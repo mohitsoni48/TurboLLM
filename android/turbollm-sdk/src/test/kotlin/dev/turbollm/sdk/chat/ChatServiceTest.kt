@@ -41,6 +41,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,12 +79,16 @@ class ChatServiceTest {
     private val setup = engines.asSetup()
     private val core by lazy { setup.create(setup.configFor(File(root, "cache"), root, maxQueuedRequests = 1), null) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Holds a load open; opened by the test, and by the teardown so a failing test never leaves it blocked. */
+    private val loadGate = CompletableDeferred<Unit>()
     private val host by lazy { EngineBridge(core, scope) }
     private val gate get() = host
     private val store by lazy { ModelStore(root, Clock { 0 }, loadedModelId = { null }) }
 
     @After
     fun closeTheCore() {
+        loadGate.complete(Unit)
         runBlocking { within("host shutdown") { host.shutdown() } }
         scope.cancel()
         core.close()
@@ -398,7 +403,7 @@ class ChatServiceTest {
     @Test
     fun anInstalledModelIsNotLoadedWhileAnotherLoadRunsWithAutoloadOff() = runTest {
         gguf("$MODEL_ID.gguf")
-        llamaEngine = FakeBackend(loadPauseMillis = 1_000)
+        llamaEngine = FakeBackend(loadGate = loadGate)
         val loading = async { host.load(target(MODEL_ID)) }
         runCurrent()
         awaitInRealTime { llamaEngine.loads.isNotEmpty() }
@@ -407,6 +412,7 @@ class ChatServiceTest {
 
         assertTrue("got $error", error is TurboLLMException.ModelNotLoaded)
         assertEquals(1, llamaEngine.loads.size)
+        loadGate.complete(Unit)
         loading.await()
     }
 

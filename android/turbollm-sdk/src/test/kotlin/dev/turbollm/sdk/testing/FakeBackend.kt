@@ -33,7 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * releases a model once, so `close` stands for the old engine's unload and close together. The engine's calls
  * run on the core's engine thread; `requestAbort` may come from any thread.
  *
- * A load waits [loadPauseMillis] and then [loadGate]. A [Step.Pause] waits in real time and then calls
+ * A load waits for [loadGate]. A [Step.Pause] waits in real time and then calls
  * [onPause], so a test that reads a clock can move it by the pause.
  */
 internal class FakeBackend(
@@ -42,7 +42,6 @@ internal class FakeBackend(
     private val loadFailure: CoreFailure? = null,
     private val loadGate: CompletableDeferred<Unit>? = null,
     private val unavailableReason: String? = null,
-    private val loadPauseMillis: Long = 0,
     private val onPause: (Long) -> Unit = {},
 ) : CoreForeignBackend {
 
@@ -80,7 +79,6 @@ internal class FakeBackend(
     override fun open(spec: CoreLoadSpec): CoreForeignModel {
         recordedLoads += spec
         recordedHistory += "load"
-        if (loadPauseMillis > 0) Thread.sleep(loadPauseMillis)
         loadGate?.let { gate -> runBlocking { gate.await() } }
         loadFailure?.let { throw CoreForeignException.Failed(it) }
         return Model()

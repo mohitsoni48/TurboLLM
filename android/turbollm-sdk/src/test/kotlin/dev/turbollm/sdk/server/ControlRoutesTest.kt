@@ -32,6 +32,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +71,9 @@ class ControlRoutesTest {
     private val outsideRoot: File by lazy { temp.newFolder("elsewhere").canonicalFile }
     private val sentinelFile: File by lazy { File(root, ".turbollm-sdk/loading.json") }
     private val backgroundWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Holds a load open; opened by the test, and by the teardown so a failing test never leaves it blocked. */
+    private val loadGate = CompletableDeferred<Unit>()
     private val engines = TestEngines().also { it.both = FakeBackend() }
     private var engine: FakeBackend by engines::both
     private val setup = engines.asSetup()
@@ -81,13 +85,14 @@ class ControlRoutesTest {
     @Test
     fun aLoadIsAcceptedAtOnceThenStatusGoesFromLoadingToReadyWithTheModel() = controlTest(allowLoadByPath = false) {
         val file = gguf("$MODEL_ID.gguf")
-        engine = FakeBackend(loadPauseMillis = 300)
+        engine = FakeBackend(loadGate = loadGate)
 
         val accepted = authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
 
         assertEquals(HttpStatusCode.Accepted, accepted.status)
         assertEquals(json("""{"state":"loading"}"""), json(accepted.bodyAsText()))
         assertEquals("loading", stateOf(status()))
+        loadGate.complete(Unit)
         awaitState("ready")
         val expected = """{"state":"ready","model":{"id":"$MODEL_ID","path":${quoted(file.path)},"format":"gguf",""" +
             """"engine":"llama.cpp","engineId":"llama.cpp-cpu","contextSize":4096,"backend":"cpu","notes":[]},""" +
@@ -172,12 +177,13 @@ class ControlRoutesTest {
     fun aSecondLoadWhileTheFirstIsLoadingIsRefusedAsLoadInProgress() = controlTest {
         gguf("$MODEL_ID.gguf")
         gguf("org/repo/other.gguf")
-        engine = FakeBackend(loadPauseMillis = 300)
+        engine = FakeBackend(loadGate = loadGate)
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
 
         val second = authorizedPost(LOAD_PATH, """{"model":"org/repo/other"}""")
 
         assertRefused(second, HttpStatusCode.Conflict, "load_in_progress")
+        loadGate.complete(Unit)
         awaitState("ready")
         assertEquals(MODEL_ID, modelIdOf(status()))
     }
@@ -188,11 +194,12 @@ class ControlRoutesTest {
         gguf("org/repo/other.gguf")
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
         awaitState("ready")
-        engine = FakeBackend(loadPauseMillis = 300)
+        engine = FakeBackend(loadGate = loadGate)
 
         authorizedPost(LOAD_PATH, """{"model":"org/repo/other"}""")
 
         assertEquals("loading", stateOf(status()))
+        loadGate.complete(Unit)
         awaitState("ready")
         assertEquals("org/repo/other", modelIdOf(status()))
     }
@@ -462,6 +469,7 @@ class ControlRoutesTest {
         try {
             block()
         } finally {
+            loadGate.complete(Unit)
             within("host shutdown") { host.shutdown() }
             backgroundWork.cancel()
             core.close()
