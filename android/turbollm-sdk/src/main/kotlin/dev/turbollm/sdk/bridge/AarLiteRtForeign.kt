@@ -23,6 +23,8 @@ import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.engine.litert.LiteRtLmEngine
 import dev.turbollm.sdk.engine.litert.LiteRtRuntime
 import dev.turbollm.sdk.internal.Clock
+import dev.turbollm.sdk.internal.Logger
+import dev.turbollm.sdk.internal.androidLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,6 +41,7 @@ private val LITERT_ID = EngineId.LITERT_LM
 internal class AarLiteRtForeign(
     private val liteRt: LiteRtRuntime,
     private val clock: Clock,
+    private val logger: Logger = androidLogger,
     private val probeReason: () -> String?,
 ) : CoreForeignBackend {
 
@@ -47,7 +50,7 @@ internal class AarLiteRtForeign(
     override fun open(spec: CoreLoadSpec): CoreForeignModel {
         val engine = LiteRtLmEngine(liteRt, clock)
         val info = asForeign { runBlocking { engine.load(spec) } }
-        return AarForeignModel(engine, info)
+        return AarForeignModel(engine, info, logger)
     }
 
     companion object {
@@ -64,6 +67,7 @@ internal class AarLiteRtForeign(
 private class AarForeignModel(
     private val engine: LiteRtLmEngine,
     private val info: CoreModelInfo,
+    private val logger: Logger,
 ) : CoreForeignModel {
 
     @Volatile
@@ -80,7 +84,18 @@ private class AarForeignModel(
         reply?.cancel()
     }
 
-    override fun release() = engine.close()
+    /**
+     * Returns only once the model is closed, on the core's engine thread where blocking is allowed: the core
+     * opens the next model, or tells a successor core the engines are closed, as soon as this returns.
+     */
+    override fun release() {
+        try {
+            runBlocking { engine.unload() }
+        } catch (failure: Exception) {
+            // The core can do nothing with a failed release; the engine has stopped its thread regardless.
+            logger.info("LiteRT-LM could not close the model cleanly: ${failure.message}")
+        }
+    }
 
     private suspend fun streamInto(sink: CoreEventSink, request: CoreGenerateRequest) {
         reply = currentCoroutineContext().job

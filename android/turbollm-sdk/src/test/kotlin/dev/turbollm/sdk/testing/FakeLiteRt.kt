@@ -40,6 +40,10 @@ internal class FakeLiteRt(val clock: SteppingClock = SteppingClock()) : LiteRtRu
     var openGate: CountDownLatch? = null
     val openStarted = CountDownLatch(1)
 
+    /** When set, a model's close blocks the engine thread until it is counted down, as a slow native free does. */
+    var closeGate: CountDownLatch? = null
+    val closeStarted = CountDownLatch(1)
+
     val calls: MutableList<Call> = CopyOnWriteArrayList()
     val opened: MutableList<LiteRtModelConfig> = CopyOnWriteArrayList()
     val conversations: MutableList<FakeConversation> = CopyOnWriteArrayList()
@@ -74,6 +78,8 @@ internal class FakeLiteRt(val clock: SteppingClock = SteppingClock()) : LiteRtRu
 
         override fun close() {
             record("closeModel")
+            closeStarted.countDown()
+            closeGate?.let { check(it.await(GATE_SECONDS, TimeUnit.SECONDS)) { "The close gate was never opened." } }
             modelsClosed++
         }
     }

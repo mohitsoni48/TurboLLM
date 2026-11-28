@@ -22,11 +22,17 @@ import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.engine.litert.LiteRtChunk
 import dev.turbollm.sdk.testing.FakeLiteRt
 import dev.turbollm.sdk.testing.assertIs
+import dev.turbollm.sdk.testing.settleInRealTime
 import dev.turbollm.sdk.testing.within
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -130,27 +136,96 @@ class AarLiteRtForeignTest {
     }
 
     @Test
-    fun unloadReleasesTheAarModel() = runBlocking<Unit> {
+    fun unloadReturnsOnlyAfterTheAarModelIsClosed() = runBlocking<Unit> {
         val core = coreOver()
         loadModel(core)
+        liteRt.closeGate = CountDownLatch(1)
 
-        within { core.unload() }
+        val unloading = async(Dispatchers.IO) { core.unload() }
+        awaitClosing()
+        settleInRealTime()
 
+        assertFalse("the unload returned while the model was still open", unloading.isCompleted)
+        assertEquals(0, liteRt.modelsClosed)
+        openTheCloseGate()
+        within("the unload") { unloading.await() }
         assertEquals(1, liteRt.modelsClosed)
     }
 
-    private fun coreOver(unavailableReason: String? = null): CoreEngines {
+    @Test
+    fun aSecondLoadOpensOnlyAfterTheFirstModelIsClosed() = runBlocking<Unit> {
+        val core = coreOver()
+        loadModel(core)
+        liteRt.closeGate = CountDownLatch(1)
+
+        val second = async(Dispatchers.IO) { runLoad(core) }
+        awaitClosing()
+        settleInRealTime()
+
+        assertEquals("the second model opened while the first was still open", 1, liteRt.opened.size)
+        openTheCloseGate()
+        within("the second load") { second.await() }
+        val modelLifecycle = liteRt.calls.map { it.name }.filter { it == "open" || it == "closeModel" }
+        assertEquals(listOf("open", "closeModel", "open"), modelLifecycle)
+    }
+
+    @Test
+    fun aSuccessorCoreOpensOnlyAfterThePredecessorsModelIsClosed() = runBlocking<Unit> {
+        val first = coreOver()
+        loadModel(first)
+        liteRt.closeGate = CountDownLatch(1)
+        val shuttingDown = async(Dispatchers.IO) { first.shutdown() }
+        awaitClosing()
+        val successor = coreOver(predecessor = first)
+
+        val loading = async(Dispatchers.IO) { runLoad(successor) }
+        settleInRealTime()
+
+        assertEquals("the successor opened a model while the predecessor's was open", 1, liteRt.opened.size)
+        openTheCloseGate()
+        within("the predecessor's shutdown") { shuttingDown.await() }
+        within("the successor's load") { loading.await() }
+        assertEquals(2, liteRt.opened.size)
+    }
+
+    @Test
+    fun unloadEndsTheRunningReplyBeforeTheModelClosesOnTheLiteRtThread() = runBlocking<Unit> {
+        liteRt.endlessReply = true
+        val core = coreOver()
+        loadModel(core)
+        val generation = within { core.generate(REQUEST) }
+        within { readUntilText(generation) }
+
+        within("the unload") { core.unload() }
+
+        val conversation = liteRt.conversations.single().history
+        assertTrue("the reply was not cancelled: $conversation", "cancel" in conversation)
+        val names = liteRt.calls.map { it.name }
+        assertTrue(names.indexOf("cancel") < names.indexOf("closeModel"))
+        val closingThread = liteRt.calls.single { it.name == "closeModel" }.thread
+        assertEquals(liteRt.calls.first { it.name == "open" }.thread, closingThread)
+        generation.close()
+    }
+
+    private fun awaitClosing() = check(liteRt.closeStarted.await(GATE_SECONDS, TimeUnit.SECONDS)) { "no close began" }
+
+    private fun openTheCloseGate() = liteRt.closeGate!!.countDown()
+
+    private fun coreOver(unavailableReason: String? = null, predecessor: CoreEngines? = null): CoreEngines {
         val backend = AarLiteRtForeign(liteRt, clock = liteRt.clock) { unavailableReason }
         val setup = EngineSetup.Foreign(listOf(AarLiteRtForeign.DESCRIPTOR), listOf(backend))
         val root = folder.newFolder()
-        val core = setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor = null)
+        val core = setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor)
         return core.also { cores += it }
     }
 
-    private suspend fun loadModel(core: CoreEngines, backend: Backend = Backend.CPU): CoreLoadedModel {
+    private suspend fun loadModel(core: CoreEngines, backend: Backend = Backend.CPU): CoreLoadedModel =
+        within("the load") { runLoad(core, backend) }
+
+    private suspend fun runLoad(core: CoreEngines, backend: Backend = Backend.CPU): CoreLoadedModel {
         val claim = core.claimLoad(targetOn(backend).toCore())
         try {
-            return within { claim.run() }
+            return claim.run()
         } finally {
             claim.abandon()
             claim.close()
@@ -186,6 +261,7 @@ class AarLiteRtForeignTest {
     )
 
     private companion object {
+        const val GATE_SECONDS = 10L
         val REQUEST = CoreGenerateRequest(
             listOf(CoreChatMessage(CoreChatRole.USER, CoreMessageContent.Text("Hi"))),
             CoreGenerationParams(16, null, null, null, null, true, emptyMap()),

@@ -58,11 +58,17 @@ internal class LiteRtLmEngine(
 
     suspend fun unload() {
         val thread = engineThread ?: return
-        withContext(thread) { closeModel() }
-        stop(thread)
+        try {
+            withContext(thread) { closeModel() }
+        } finally {
+            stop(thread)
+        }
     }
 
-    /** Closes the model on the engine thread after anything already queued there, then stops the thread. */
+    /**
+     * Closes the model on the engine thread after anything already queued there, then stops the thread. Unlike
+     * [unload] it does not wait for the close.
+     */
     fun close() {
         val thread = engineThread ?: return
         thread.executor.execute(::closeModel)
