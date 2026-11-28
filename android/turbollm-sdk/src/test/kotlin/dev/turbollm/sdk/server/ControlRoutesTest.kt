@@ -437,12 +437,9 @@ class ControlRoutesTest {
         authorizedPost(UNLOAD_PATH, "{}")
     }
 
-    /**
-     * Architecture 8.1 E-7: the core's Loading state carries no occupancy, so a swap reads idle of work, also while
-     * the old model's generation is still winding down (the old Kotlin host read busy:true there).
-     */
+    /** The core's Loading state carries the occupancy of the generation still draining under a replacing load. */
     @Test
-    fun statusDuringAModelSwapReadsLoadingWithNoOccupancyEvenWhileTheOldModelWasGenerating() = controlTest {
+    fun statusDuringAModelSwapReadsTheOldGenerationsOccupancyUntilItDrains() = controlTest {
         gguf("$MODEL_ID.gguf")
         gguf("org/repo/other.gguf")
         val oldEngine = FakeBackend(listOf(Step.Hold(drainGate))).also { engine = it }
@@ -457,6 +454,10 @@ class ControlRoutesTest {
         awaitInRealTime { oldEngine.cancelled }
 
         assertTrue("the old generation must still be running", oldEngine.generating)
+        assertEquals(json("""{"state":"loading","busy":true,"queued":0}"""), json(status().bodyAsText()))
+
+        drainGate.complete(Unit)
+        awaitInRealTime { !gate.busy }
         assertEquals(json("""{"state":"loading","busy":false,"queued":0}"""), json(status().bodyAsText()))
     }
 

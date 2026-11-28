@@ -153,12 +153,21 @@ class EngineConversionsTest {
         assertEquals(EngineState.Idle, CoreEngineState.Idle.toPublic())
         assertEquals(
             EngineState.Loading(ModelRef.File("/x.gguf")),
-            CoreEngineState.Loading(CoreModelRefKind.FILE, "/x.gguf").toPublic(),
+            CoreEngineState.Loading(CoreModelRefKind.FILE, "/x.gguf", busy = true, queued = 3).toPublic(),
         )
         assertEquals(
             EngineState.Ready(coreModel.toPublic(), busy = true, queued = 2),
             CoreEngineState.Ready(coreModel, busy = true, queued = 2).toPublic(),
         )
+    }
+
+    @Test
+    fun readyAndLoadingCarryTheirOccupancyAndEveryOtherStateHasNone() {
+        val loading = CoreEngineState.Loading(CoreModelRefKind.FILE, "/x.gguf", busy = true, queued = 3)
+
+        assertEquals(Occupancy(busy = true, queued = 3), loading.occupancy())
+        assertEquals(Occupancy(busy = true, queued = 2), CoreEngineState.Ready(coreModel, true, 2).occupancy())
+        assertEquals(Occupancy(busy = false, queued = 0), CoreEngineState.Idle.occupancy())
     }
 
     @Test

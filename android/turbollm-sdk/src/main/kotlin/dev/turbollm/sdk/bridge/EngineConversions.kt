@@ -117,6 +117,16 @@ internal fun CoreEngineState.toPublic(): EngineState = when (this) {
     )
 }
 
+/** What the generation gate holds: [queued] requests wait behind a running one when [busy]. */
+internal data class Occupancy(val busy: Boolean, val queued: Int)
+
+/** A replacing load still carries the occupancy of the generation draining under it, as a ready model does. */
+internal fun CoreEngineState.occupancy(): Occupancy = when (this) {
+    is CoreEngineState.Ready -> Occupancy(busy, queued)
+    is CoreEngineState.Loading -> Occupancy(busy, queued)
+    else -> Occupancy(busy = false, queued = 0)
+}
+
 internal fun ChatMessage.toCore() = CoreChatMessage(role.toCore(), content.toCore())
 
 private fun ChatRole.toCore() = when (this) {

@@ -55,9 +55,8 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) : Engi
     override fun status(): GatewayStatus {
         val snapshot = core.snapshot()
         show(snapshot)
-        val current = snapshot.state.toPublic()
-        val ready = current as? EngineState.Ready
-        return GatewayStatus(current, busy = ready?.busy ?: false, queued = ready?.queued ?: 0)
+        val occupancy = snapshot.state.occupancy()
+        return GatewayStatus(snapshot.state.toPublic(), occupancy.busy, occupancy.queued)
     }
 
     /** Takes the lifecycle at once, so [state] already reads Loading and a concurrent load is refused. */
