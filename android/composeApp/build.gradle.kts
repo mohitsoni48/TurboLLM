@@ -359,7 +359,7 @@ android {
                 excludes += "**/libllama_server_vk.so"
             }
             // The spawned CPU engine (shipSpawnedEngines). Named file by file, so that no pattern reaches the SDK
-            // engine's own libturbollm_llama_*.so.
+            // engine's own libturbollm_core_llama_*.so.
             if (!shipSpawnedEngines) {
                 excludes += listOf(
                     "libllama_server.so", "libllama-server-impl.so", "libllama.so", "libllama-common.so",

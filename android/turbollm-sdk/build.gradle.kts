@@ -10,6 +10,7 @@ plugins {
 android {
     namespace = "dev.turbollm.sdk"
     compileSdk = 36
+    // The same NDK as :composeApp, so both modules strip and package the core's native libraries alike.
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
