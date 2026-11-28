@@ -218,7 +218,7 @@ class TurboLLMFacadeTest {
 
     /**
      * C-6: close() returns before its unload ends. The next core must neither read the closing core's live
-     * sentinel as a crash nor load its own model while the closing core's model is still resident.
+     * journal as a crash nor load its own model while the closing core's model is still resident.
      */
     @Test
     fun aCoreCreatedWhileTheClosedOneStillLoadsWaitsForItsUnloadAndReportsNoInterruptedLoad() =

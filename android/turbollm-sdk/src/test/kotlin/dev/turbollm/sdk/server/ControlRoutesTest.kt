@@ -8,6 +8,7 @@ import dev.turbollm.core.CoreFinishReason
 import dev.turbollm.sdk.bridge.EngineBridge
 import dev.turbollm.sdk.bridge.configFor
 import dev.turbollm.sdk.bridge.create
+import dev.turbollm.sdk.bridge.loadJournalFile
 import dev.turbollm.sdk.chat.ChatService
 import dev.turbollm.sdk.chat.ModelResolver
 import dev.turbollm.sdk.internal.Clock
@@ -69,7 +70,7 @@ class ControlRoutesTest {
 
     private val root: File by lazy { temp.newFolder("models").canonicalFile }
     private val outsideRoot: File by lazy { temp.newFolder("elsewhere").canonicalFile }
-    private val sentinelFile: File by lazy { File(root, ".turbollm-sdk/loading.json") }
+    private val journalFile: File by lazy { loadJournalFile(root) }
     private val backgroundWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Holds a load open; opened by the test, and by the teardown so a failing test never leaves it blocked. */
@@ -501,7 +502,7 @@ class ControlRoutesTest {
     private fun assertNoLoadWasAttempted() {
         assertEquals("engines created", 0, engines.enginesCreated)
         assertTrue("engine loads ${engine.loads}", engine.loads.isEmpty())
-        assertFalse("sentinel left behind", sentinelFile.exists())
+        assertFalse("journal left behind", journalFile.exists())
     }
 
     private suspend fun ApplicationTestBuilder.loadByPath(path: String) =

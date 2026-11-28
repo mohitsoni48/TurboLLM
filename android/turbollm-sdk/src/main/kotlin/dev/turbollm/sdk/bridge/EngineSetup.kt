@@ -43,7 +43,7 @@ internal fun EngineSetup.create(config: CoreEngineConfig, predecessor: CoreEngin
 internal fun EngineSetup.configFor(cacheDir: File, modelRoot: File, maxQueuedRequests: Int) = CoreEngineConfig(
     cacheDir = cacheDir.path,
     nativeLibraryDir = (this as? EngineSetup.Native)?.nativeLibraryDir,
-    loadJournalPath = File(File(modelRoot, JOURNAL_FOLDER), JOURNAL_FILE).path,
+    loadJournalPath = loadJournalFile(modelRoot).path,
     maxQueuedRequests = maxQueuedRequests,
     loadStallSeconds = LOAD_STALL_SECONDS,
     forcedUnavailable = (this as? EngineSetup.Native)?.faults?.forcedUnavailable().orEmpty(),
@@ -55,3 +55,6 @@ internal fun EngineSetup.configFor(cacheDir: File, modelRoot: File, maxQueuedReq
  * debug faults' to say, so the adapter's own probe always answers "runs".
  */
 private fun aarLiteRt() = AarLiteRtForeign(AarLiteRtRuntime, monotonicClock) { null }
+
+/** The record of a load in progress: the core writes it, and the next process reads it as an interrupted load. */
+internal fun loadJournalFile(modelRoot: File) = File(File(modelRoot, JOURNAL_FOLDER), JOURNAL_FILE)

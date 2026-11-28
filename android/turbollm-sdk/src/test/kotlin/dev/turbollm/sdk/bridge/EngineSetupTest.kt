@@ -19,7 +19,7 @@ class EngineSetupTest {
         assertEquals(cacheDir.path, config.cacheDir)
         assertEquals(5, config.maxQueuedRequests)
         assertEquals(120, config.loadStallSeconds)
-        assertEquals(File(File(modelRoot, ".turbollm-sdk"), "loading.json").path, config.loadJournalPath)
+        assertEquals(loadJournalFile(modelRoot).path, config.loadJournalPath)
     }
 
     @Test
