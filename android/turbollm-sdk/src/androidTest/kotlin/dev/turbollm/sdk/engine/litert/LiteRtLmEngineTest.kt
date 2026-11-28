@@ -2,13 +2,13 @@ package dev.turbollm.sdk.engine.litert
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.turbollm.sdk.Backend
+import dev.turbollm.core.CoreBackend
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreGenerationParams
+import dev.turbollm.core.CoreLoadSpec
 import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.MessageContent
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.GenerationParams
-import dev.turbollm.sdk.engine.LoadSpec
 import dev.turbollm.sdk.internal.monotonicClock
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -33,7 +33,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class LiteRtLmEngineTest {
-    private val engine = LiteRtLmEngine(AarLiteRtRuntime, defaultThreads = { THREADS }, clock = monotonicClock)
+    private val engine = LiteRtLmEngine(AarLiteRtRuntime, clock = monotonicClock)
 
     @After
     fun closeTheEngine() = engine.close()
@@ -44,12 +44,12 @@ class LiteRtLmEngineTest {
 
         val events = withTimeout(GENERATION_MILLIS) { engine.generate(QUESTION, ROOM_TO_ANSWER).toList() }
 
-        val firstReasoning = events.indexOfFirst { it is EngineEvent.Reasoning }
-        val firstText = events.indexOfFirst { it is EngineEvent.Text }
+        val firstReasoning = events.indexOfFirst { it is CoreEngineEvent.Reasoning }
+        val firstText = events.indexOfFirst { it is CoreEngineEvent.Text }
         assertTrue("no reasoning arrived", firstReasoning >= 0)
         assertTrue("no answer text within ${ROOM_TO_ANSWER.maxTokens} tokens", firstText >= 0)
         assertTrue("the answer began before the thinking", firstReasoning < firstText)
-        val done = events.last() as EngineEvent.Done
+        val done = events.last() as CoreEngineEvent.Done
         assertTrue(done.completionTokens > 0)
     }
 
@@ -72,17 +72,17 @@ class LiteRtLmEngineTest {
 
         assertTrue(withTimeout(CANCEL_MILLIS) { ending.await() } is CancellationException)
         val next = withTimeout(GENERATION_MILLIS) { engine.generate(QUESTION, SHORT).toList() }
-        assertTrue("a cancelled conversation left the engine unusable", next.last() is EngineEvent.Done)
+        assertTrue("a cancelled conversation left the engine unusable", next.last() is CoreEngineEvent.Done)
     }
 
     @Test(timeout = 180_000)
     fun aCpuRequestReportsTheCpuBackend() = runBlocking {
-        assertEquals(Backend.CPU, engine.load(spec()).backend)
+        assertEquals(CoreBackend.CPU, engine.load(spec()).backend)
     }
 
-    private fun spec(): LoadSpec {
+    private fun spec(): CoreLoadSpec {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        return LoadSpec(File(testModelPath()), CONTEXT_SIZE, null, Backend.CPU, File(context.cacheDir, "turbollm"))
+        return CoreLoadSpec(testModelPath(), CONTEXT_SIZE, THREADS, CoreBackend.CPU, File(context.cacheDir, "turbollm").path)
     }
 
     private fun testModelPath(): String =
@@ -96,7 +96,15 @@ class LiteRtLmEngineTest {
         const val GENERATION_MILLIS = 90_000L
         const val CANCEL_MILLIS = 10_000L
         val QUESTION = listOf(ChatMessage(ChatRole.USER, MessageContent.Text("Reply with the single word: yes.")))
-        val SHORT = GenerationParams(maxTokens = 8, temperature = 0f, topP = null, topK = null, seed = null)
+        val SHORT = CoreGenerationParams(
+            maxTokens = 8,
+            temperature = 0f,
+            topP = null,
+            topK = null,
+            seed = null,
+            enableThinking = true,
+            templateKwargs = emptyMap(),
+        )
         val ENDLESS = SHORT.copy(maxTokens = 512)
         val ROOM_TO_ANSWER = SHORT.copy(maxTokens = 768)
     }

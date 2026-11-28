@@ -4,8 +4,8 @@ import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.ContentPart
 import dev.turbollm.sdk.api.MessageContent
+import dev.turbollm.core.CoreGenerationParams
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.GenerationParams
 
 private const val DEFAULT_TOP_K = 40
 private const val DEFAULT_TOP_P = 0.95
@@ -33,7 +33,7 @@ internal data class LiteRtPrompt(
 ) {
     companion object {
         /** Throws `invalid_last_message` unless the final message is the user's: that is the turn LiteRT answers. */
-        fun of(messages: List<ChatMessage>, params: GenerationParams): LiteRtPrompt {
+        fun of(messages: List<ChatMessage>, params: CoreGenerationParams): LiteRtPrompt {
             val userTurn = messages.lastOrNull()?.takeIf { it.role == ChatRole.USER } ?: throw lastTurnNotFromUser()
             val earlier = messages.dropLast(1)
             return LiteRtPrompt(
@@ -65,7 +65,7 @@ private fun turnOf(message: ChatMessage): LiteRtTurn? = when (message.role) {
     ChatRole.ASSISTANT -> LiteRtTurn(LiteRtRole.MODEL, message.text())
 }
 
-private fun samplerOf(params: GenerationParams) = LiteRtSampler(
+private fun samplerOf(params: CoreGenerationParams) = LiteRtSampler(
     topK = params.topK ?: DEFAULT_TOP_K,
     topP = params.topP?.toDouble() ?: DEFAULT_TOP_P,
     temperature = params.temperature?.toDouble() ?: DEFAULT_TEMPERATURE,

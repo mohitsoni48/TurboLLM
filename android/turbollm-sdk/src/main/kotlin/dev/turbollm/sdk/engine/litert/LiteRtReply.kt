@@ -1,8 +1,8 @@
 package dev.turbollm.sdk.engine.litert
 
-import dev.turbollm.sdk.FinishReason
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFinishReason
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.EngineEvent
 import dev.turbollm.sdk.internal.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -13,13 +13,13 @@ import kotlinx.coroutines.isActive
 
 /**
  * One reply in its own conversation, on the engine thread (architecture §2.7). A chunk's thinking becomes
- * [EngineEvent.Reasoning] and its answer text [EngineEvent.Text]. Usage is the conversation's token-count delta
+ * [CoreEngineEvent.Reasoning] and its answer text [CoreEngineEvent.Text]. Usage is the conversation's token-count delta
  * (thinking included), timings are wall-clock, and the conversation is always closed: after a cancel, first
  * stopping the process.
  */
 internal class LiteRtReply(private val model: LiteRtModel, private val clock: Clock) {
 
-    fun events(prompt: LiteRtPrompt): Flow<EngineEvent> = flow {
+    fun events(prompt: LiteRtPrompt): Flow<CoreEngineEvent> = flow {
         val conversation = model.newConversation(prompt)
         var answered = false
         try {
@@ -32,10 +32,10 @@ internal class LiteRtReply(private val model: LiteRtModel, private val clock: Cl
         }
     }
 
-    private suspend fun FlowCollector<EngineEvent>.stream(
+    private suspend fun FlowCollector<CoreEngineEvent>.stream(
         conversation: LiteRtConversation,
         prompt: LiteRtPrompt,
-    ): EngineEvent.Done {
+    ): CoreEngineEvent.Done {
         val promptTokens = conversation.tokenCount()
         val sent = clock.nowMillis()
         var firstChunkAt: Long? = null
@@ -46,7 +46,7 @@ internal class LiteRtReply(private val model: LiteRtModel, private val clock: Cl
         val ended = clock.nowMillis()
         val completionTokens = conversation.tokenCount() - promptTokens
         val prefilled = firstChunkAt ?: ended
-        return EngineEvent.Done(
+        return CoreEngineEvent.Done(
             reason = finishReason(completionTokens, prompt.maxOutputTokens),
             promptTokens = promptTokens,
             completionTokens = completionTokens,
@@ -56,21 +56,25 @@ internal class LiteRtReply(private val model: LiteRtModel, private val clock: Cl
     }
 
     /** LiteRT does not say when its prefill ends; the first chunk arriving is the earliest sign of it. */
-    private suspend fun FlowCollector<EngineEvent>.reportPrefill(promptTokens: Int, sent: Long): Long {
+    private suspend fun FlowCollector<CoreEngineEvent>.reportPrefill(promptTokens: Int, sent: Long): Long {
         val firstChunkAt = clock.nowMillis()
-        emit(EngineEvent.Prefilled(promptTokens, (firstChunkAt - sent).toDouble()))
+        emit(CoreEngineEvent.Prefilled(promptTokens, (firstChunkAt - sent).toDouble()))
         return firstChunkAt
     }
 
     /** Thinking first, as the model produced it before the answer; empty parts are not emitted. */
-    private suspend fun FlowCollector<EngineEvent>.emitParts(chunk: LiteRtChunk) {
-        if (chunk.thought.isNotEmpty()) emit(EngineEvent.Reasoning(chunk.thought))
-        if (chunk.text.isNotEmpty()) emit(EngineEvent.Text(chunk.text))
+    private suspend fun FlowCollector<CoreEngineEvent>.emitParts(chunk: LiteRtChunk) {
+        if (chunk.thought.isNotEmpty()) emit(CoreEngineEvent.Reasoning(chunk.thought))
+        if (chunk.text.isNotEmpty()) emit(CoreEngineEvent.Text(chunk.text))
     }
 
     /** LiteRT says nothing about why a reply ended; one that used its whole budget was cut short. */
-    private fun finishReason(completionTokens: Int, maxOutputTokens: Int?): FinishReason =
-        if (maxOutputTokens != null && completionTokens >= maxOutputTokens) FinishReason.LENGTH else FinishReason.STOP
+    private fun finishReason(completionTokens: Int, maxOutputTokens: Int?): CoreFinishReason =
+        if (maxOutputTokens != null && completionTokens >= maxOutputTokens) {
+            CoreFinishReason.LENGTH
+        } else {
+            CoreFinishReason.STOP
+        }
 
     /** Once the collector has cancelled, whatever LiteRT throws is that cancel showing up, not a failure. */
     private suspend fun asReplyFailure(failure: Exception): Exception = when {

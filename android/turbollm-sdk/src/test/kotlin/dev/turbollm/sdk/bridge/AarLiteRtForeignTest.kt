@@ -140,7 +140,7 @@ class AarLiteRtForeignTest {
     }
 
     private fun coreOver(unavailableReason: String? = null): CoreEngines {
-        val backend = AarLiteRtForeign(liteRt, defaultThreads = { 2 }, clock = liteRt.clock) { unavailableReason }
+        val backend = AarLiteRtForeign(liteRt, clock = liteRt.clock) { unavailableReason }
         val setup = EngineSetup.Foreign(listOf(AarLiteRtForeign.DESCRIPTOR), listOf(backend))
         val root = folder.newFolder()
         val core = setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor = null)

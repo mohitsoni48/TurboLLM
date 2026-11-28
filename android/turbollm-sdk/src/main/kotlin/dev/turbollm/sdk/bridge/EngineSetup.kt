@@ -4,7 +4,6 @@ import dev.turbollm.core.CoreEngineConfig
 import dev.turbollm.core.CoreEngineDescriptor
 import dev.turbollm.core.CoreEngines
 import dev.turbollm.core.CoreForeignBackend
-import dev.turbollm.core.defaultThreadCount
 import dev.turbollm.sdk.engine.litert.AarLiteRtRuntime
 import dev.turbollm.sdk.internal.DebugFaults
 import dev.turbollm.sdk.internal.monotonicClock
@@ -55,4 +54,4 @@ internal fun EngineSetup.configFor(cacheDir: File, modelRoot: File, maxQueuedReq
  * foreign adapter in place of its own `litert-lm` entry. Whether it runs here is `CoreAvailability`'s and the
  * debug faults' to say, so the adapter's own probe always answers "runs".
  */
-private fun aarLiteRt() = AarLiteRtForeign(AarLiteRtRuntime, ::defaultThreadCount, monotonicClock) { null }
+private fun aarLiteRt() = AarLiteRtForeign(AarLiteRtRuntime, monotonicClock) { null }
