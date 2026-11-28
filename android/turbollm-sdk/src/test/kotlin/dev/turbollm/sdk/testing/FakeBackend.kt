@@ -108,9 +108,15 @@ internal class FakeBackend(
 
     private fun play(step: Step, sink: CoreEventSink): Boolean = when (step) {
         is Step.Emit -> sink.emit(step.event)
-        is Step.Pause -> !reply.waitStopped(step.millis).also { stopped -> if (!stopped) onPause(step.millis) }
+        is Step.Pause -> !stoppedDuring(step.millis, sink).also { stopped -> if (!stopped) onPause(step.millis) }
         is Step.Fail -> throw CoreForeignException.Failed(step.failure)
     }
+
+    /**
+     * The core may ask the reply to stop before [Model.generate] started it, and [ReplyStop.start] then forgets that
+     * request; the generation's own abort flag, which the core raises before it asks, still holds it.
+     */
+    private fun stoppedDuring(millis: Long, sink: CoreEventSink) = sink.isAborted() || reply.waitStopped(millis)
 
     /** Lets a [Step.Pause] end early when the core asks the reply to stop. */
     private class ReplyStop {
