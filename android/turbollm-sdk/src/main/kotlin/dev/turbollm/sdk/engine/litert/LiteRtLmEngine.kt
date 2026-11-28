@@ -45,7 +45,12 @@ internal class LiteRtLmEngine(
     suspend fun load(spec: CoreLoadSpec): CoreModelInfo {
         check(engineThread == null) { "This engine already holds a model." }
         val thread = newEngineThread().also { engineThread = it }
-        val opened = withContext(thread) { reportingFailureAsModelLoad { openAndHold(spec) } }
+        val opened = try {
+            withContext(thread) { reportingFailureAsModelLoad { openAndHold(spec) } }
+        } catch (failure: Throwable) {
+            close()
+            throw failure
+        }
         return CoreModelInfo(opened.config.maxTokens, null, opened.backend, opened.notes)
     }
 

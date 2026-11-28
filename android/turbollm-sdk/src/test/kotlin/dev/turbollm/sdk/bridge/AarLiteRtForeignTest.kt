@@ -22,6 +22,7 @@ import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.engine.litert.LiteRtChunk
 import dev.turbollm.sdk.testing.FakeLiteRt
 import dev.turbollm.sdk.testing.assertIs
+import dev.turbollm.sdk.testing.awaitInRealTime
 import dev.turbollm.sdk.testing.settleInRealTime
 import dev.turbollm.sdk.testing.within
 import java.io.File
@@ -207,6 +208,20 @@ class AarLiteRtForeignTest {
         generation.close()
     }
 
+    @Test
+    fun aFailedOpenLeavesNoLiteRtThread() = runBlocking<Unit> {
+        liteRt.gpuFailure = IllegalStateException("no OpenCL")
+        liteRt.cpuFailure = IllegalStateException("no memory")
+        val core = coreOver()
+        val threadsBefore = liteRtThreads()
+
+        repeat(FAILED_LOADS) { assertIs<CoreEngineException.Failed>(loadFailure(core, Backend.AUTO)) }
+
+        awaitInRealTime { liteRtThreads() <= threadsBefore }
+    }
+
+    private fun liteRtThreads() = Thread.getAllStackTraces().keys.count { it.name == "turbollm-litert" && it.isAlive }
+
     private fun awaitClosing() = check(liteRt.closeStarted.await(GATE_SECONDS, TimeUnit.SECONDS)) { "no close began" }
 
     private fun openTheCloseGate() = liteRt.closeGate!!.countDown()
@@ -262,6 +277,7 @@ class AarLiteRtForeignTest {
 
     private companion object {
         const val GATE_SECONDS = 10L
+        const val FAILED_LOADS = 20
         val REQUEST = CoreGenerateRequest(
             listOf(CoreChatMessage(CoreChatRole.USER, CoreMessageContent.Text("Hi"))),
             CoreGenerationParams(16, null, null, null, null, true, emptyMap()),
