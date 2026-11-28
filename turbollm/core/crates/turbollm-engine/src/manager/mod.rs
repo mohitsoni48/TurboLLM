@@ -64,7 +64,9 @@ struct Shared {
     /// Held while a finished lifecycle publishes its outcome and lets go, and while a claim takes
     /// the lifecycle: a state read as an outcome is then never followed by a refusal for it.
     /// Publishing runs snapshot wake callbacks synchronously while this is held, so a callback
-    /// must never call `claim_load`.
+    /// must never call `claim_load`, and that includes `LoadedModel::generate`: `claim_load`
+    /// reads the resident under this lock, and `start_generation` holds that resident across its
+    /// own call.
     handoff: StdMutex<()>,
     /// Runs inside `settle` between the publish and the release, so a test can act in that window.
     #[cfg(any(test, feature = "testing"))]

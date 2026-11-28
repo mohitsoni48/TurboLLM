@@ -308,13 +308,14 @@ fn loading_occupancy(state: &EngineState) -> (bool, usize) {
     }
 }
 
-/// Slow enough to still run when the next assertion looks, short enough to keep the suite quick.
-const DRAIN: Duration = Duration::from_millis(400);
+/// A generation that runs until the test (or the load's unload) stops it, never on a timer.
+const RUNNING_UNTIL_STOPPED: Duration = Duration::from_secs(60);
 
 /// Model `a` resident with one generation in its native call, and a replacing load of `b` claimed.
 async fn replacing_load_over_a_running_generation() -> (Fixture, LoadClaim, Generation) {
     let f = fixture(
-        ScriptedBackend::new(vec![Step::Block(DRAIN)]).with_open_pause(Duration::from_millis(600)),
+        ScriptedBackend::new(vec![Step::Pause(RUNNING_UNTIL_STOPPED)])
+            .with_open_pause(Duration::from_millis(600)),
     );
     f.load("org/repo/a").await;
     let generation = f.manager.generate(request()).await.unwrap();
@@ -1813,7 +1814,8 @@ async fn a_replacing_load_shows_the_generation_still_running_as_busy() {
 #[tokio::test]
 async fn a_replacing_load_counts_the_request_queued_behind_the_running_generation() {
     let f = fixture(
-        ScriptedBackend::new(vec![Step::Block(DRAIN)]).with_open_pause(Duration::from_millis(600)),
+        ScriptedBackend::new(vec![Step::Pause(RUNNING_UNTIL_STOPPED)])
+            .with_open_pause(Duration::from_millis(600)),
     );
     f.load("org/repo/a").await;
     let running = f.manager.generate(request()).await.unwrap();
@@ -1849,8 +1851,8 @@ async fn the_revision_rises_when_occupancy_changes_during_loading() {
     let at_claim = f.manager.snapshot().revision;
     let load = tokio::spawn(claim.run());
 
-    eventually("the drain to show", || {
-        !loading_occupancy(&f.state()).0 || !matches!(f.state(), EngineState::Loading { .. })
+    eventually("the drain to show while still loading", || {
+        f.state() == idle_loading(installed("org/repo/b"))
     })
     .await;
 
