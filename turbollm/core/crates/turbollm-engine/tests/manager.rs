@@ -14,8 +14,8 @@ use turbollm_engine::testing::{FakeClock, ScriptRecord, ScriptedBackend, Step};
 use turbollm_engine::{
     Availability, Backend, BoxFuture, Catalog, CatalogEntry, ChatMessage, Engine, EngineDescriptor,
     EngineError, EngineEvent, EngineId, EngineKind, EngineManager, EngineState, FinishReason,
-    GenerateRequest, GenerationParams, InProcess, InvalidReason, LoadClaim, LoadControl,
-    LoadJournal, LoadSpec, LoadTarget, LoadedModel, LoadedModelInfo, MODEL_NOT_LOADED,
+    GenerateRequest, Generation, GenerationParams, InProcess, InvalidReason, LoadClaim,
+    LoadControl, LoadJournal, LoadSpec, LoadTarget, LoadedModel, LoadedModelInfo, MODEL_NOT_LOADED,
     MODEL_UNLOADED, ManagerConfig, MessageContent, ModelFormat, ModelInfo, ModelRef, PlatformKind,
     PlatformKinds, REPLY_CANCELLED, Role, StallPolicy,
 };
@@ -292,6 +292,37 @@ fn occupancy(state: &EngineState) -> (bool, usize) {
     }
 }
 
+/// A load that replaces nothing, or a model with nothing running on it.
+fn idle_loading(model_ref: ModelRef) -> EngineState {
+    EngineState::Loading {
+        model_ref,
+        busy: false,
+        queued: 0,
+    }
+}
+
+fn loading_occupancy(state: &EngineState) -> (bool, usize) {
+    match state {
+        EngineState::Loading { busy, queued, .. } => (*busy, *queued),
+        other => panic!("not loading: {other:?}"),
+    }
+}
+
+/// Slow enough to still run when the next assertion looks, short enough to keep the suite quick.
+const DRAIN: Duration = Duration::from_millis(400);
+
+/// Model `a` resident with one generation in its native call, and a replacing load of `b` claimed.
+async fn replacing_load_over_a_running_generation() -> (Fixture, LoadClaim, Generation) {
+    let f = fixture(
+        ScriptedBackend::new(vec![Step::Block(DRAIN)]).with_open_pause(Duration::from_millis(600)),
+    );
+    f.load("org/repo/a").await;
+    let generation = f.manager.generate(request()).await.unwrap();
+    eventually("the native call", || has(f.record(), "generate")).await;
+    let claim = f.claim("org/repo/b");
+    (f, claim, generation)
+}
+
 /// Every event up to the reply's end, or the failure it ended with.
 async fn read_to_end(
     generation: &mut turbollm_engine::Generation,
@@ -375,7 +406,7 @@ async fn a_load_publishes_loading_then_ready_with_the_loaded_model() {
     let target = f.target("org/repo/a");
 
     let load = tokio::spawn(f.claim("org/repo/a").run());
-    assert_eq!(f.state(), EngineState::Loading(installed("org/repo/a")));
+    assert_eq!(f.state(), idle_loading(installed("org/repo/a")));
     eventually("the open", || has(f.record(), "open")).await;
     assert!(f.journal_file().exists(), "journal during the native open");
     let loaded = load.await.unwrap().expect("load");
@@ -549,7 +580,7 @@ async fn a_concurrent_second_load_is_refused_as_load_in_progress() {
     let second = f.manager.claim_load(f.target("org/repo/b"));
 
     assert_eq!(refusal(second), EngineError::LoadInProgress);
-    assert_eq!(f.state(), EngineState::Loading(installed("org/repo/a")));
+    assert_eq!(f.state(), idle_loading(installed("org/repo/a")));
     first.await.unwrap().expect("first load");
 }
 
@@ -560,7 +591,7 @@ async fn a_claim_reads_loading_before_it_returns_and_before_the_old_model_unload
 
     let claim = f.claim("org/repo/b");
 
-    assert_eq!(f.state(), EngineState::Loading(installed("org/repo/b")));
+    assert_eq!(f.state(), idle_loading(installed("org/repo/b")));
     assert!(!has(f.record(), "close"), "the old model is still open");
     claim.run().await.expect("load");
     assert_eq!(ready_id(&f.state()), "org/repo/b");
@@ -1027,10 +1058,7 @@ async fn loading_is_visible_as_soon_as_claim_load_returns() {
     let _claim = f.claim("org/repo/a");
 
     let snapshot = f.manager.snapshot();
-    assert_eq!(
-        snapshot.state,
-        EngineState::Loading(installed("org/repo/a"))
-    );
+    assert_eq!(snapshot.state, idle_loading(installed("org/repo/a")));
     assert!(snapshot.revision > before);
 }
 
@@ -1089,7 +1117,7 @@ async fn a_dropped_run_future_closes_the_model_its_open_still_produced() {
 
     assert_eq!(
         f.state(),
-        EngineState::Loading(installed("org/repo/a")),
+        idle_loading(installed("org/repo/a")),
         "not Idle while the abandoned open still runs"
     );
     eventually("Idle", || f.state() == EngineState::Idle).await;
@@ -1200,10 +1228,7 @@ async fn a_successors_run_waits_for_the_predecessor_to_close() {
         first.manager.parked_snapshot_waiters() == 1
     })
     .await;
-    assert_eq!(
-        second.state(),
-        EngineState::Loading(installed("org/repo/b"))
-    );
+    assert_eq!(second.state(), idle_loading(installed("org/repo/b")));
     assert!(
         second.record().history().is_empty(),
         "no open before the predecessor closed"
@@ -1459,7 +1484,7 @@ async fn a_watcher_sees_the_next_revision() {
 
     let seen = watcher.await.unwrap();
     assert_eq!(seen.revision, start + 1);
-    assert_eq!(seen.state, EngineState::Loading(installed("org/repo/a")));
+    assert_eq!(seen.state, idle_loading(installed("org/repo/a")));
 }
 
 #[tokio::test]
@@ -1732,10 +1757,7 @@ async fn a_claim_inside_a_load_settle_is_not_refused_and_its_loading_is_the_last
         "refused inside the settle: {:?}",
         next.as_ref().err()
     );
-    assert_eq!(
-        f.state(),
-        EngineState::Loading(f.target("org/repo/a").model_ref)
-    );
+    assert_eq!(f.state(), idle_loading(f.target("org/repo/a").model_ref));
     next.unwrap().abandon();
 }
 
@@ -1753,10 +1775,7 @@ async fn a_claim_inside_an_unload_settle_is_not_refused_and_its_loading_is_the_l
         "refused inside the settle: {:?}",
         next.as_ref().err()
     );
-    assert_eq!(
-        f.state(),
-        EngineState::Loading(f.target("org/repo/a").model_ref)
-    );
+    assert_eq!(f.state(), idle_loading(f.target("org/repo/a").model_ref));
     next.unwrap().abandon();
 }
 
@@ -1782,4 +1801,59 @@ async fn a_shutdown_of_a_core_that_never_loaded_waits_for_its_predecessor_to_clo
 
     assert_eq!(first.record().history(), ["open", "close"]);
     assert_eq!(second.state(), EngineState::Closed);
+}
+
+#[tokio::test]
+async fn a_replacing_load_shows_the_generation_still_running_as_busy() {
+    let (f, _claim, _running) = replacing_load_over_a_running_generation().await;
+
+    assert_eq!(loading_occupancy(&f.state()), (true, 0));
+}
+
+#[tokio::test]
+async fn a_replacing_load_counts_the_request_queued_behind_the_running_generation() {
+    let f = fixture(
+        ScriptedBackend::new(vec![Step::Block(DRAIN)]).with_open_pause(Duration::from_millis(600)),
+    );
+    f.load("org/repo/a").await;
+    let running = f.manager.generate(request()).await.unwrap();
+    let manager = f.manager.clone();
+    let queued = tokio::spawn(async move { manager.generate(request()).await.err() });
+    eventually("one queued request", || occupancy(&f.state()).1 == 1).await;
+
+    let _claim = f.claim("org/repo/b");
+
+    assert_eq!(loading_occupancy(&f.state()), (true, 1));
+    drop(running);
+    queued.abort();
+}
+
+#[tokio::test]
+async fn loading_returns_to_idle_occupancy_once_the_old_generation_drained() {
+    let (f, claim, _running) = replacing_load_over_a_running_generation().await;
+    assert_eq!(loading_occupancy(&f.state()), (true, 0));
+    let load = tokio::spawn(claim.run());
+
+    eventually("the drain to show", || {
+        f.state() == idle_loading(installed("org/repo/b"))
+    })
+    .await;
+
+    load.await.unwrap().expect("the replacing load");
+    assert_eq!(occupancy(&f.state()), (false, 0));
+}
+
+#[tokio::test]
+async fn the_revision_rises_when_occupancy_changes_during_loading() {
+    let (f, claim, _running) = replacing_load_over_a_running_generation().await;
+    let at_claim = f.manager.snapshot().revision;
+    let load = tokio::spawn(claim.run());
+
+    eventually("the drain to show", || {
+        !loading_occupancy(&f.state()).0 || !matches!(f.state(), EngineState::Loading { .. })
+    })
+    .await;
+
+    assert!(f.manager.snapshot().revision > at_claim);
+    load.await.unwrap().expect("the replacing load");
 }

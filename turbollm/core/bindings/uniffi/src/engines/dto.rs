@@ -89,6 +89,8 @@ pub enum CoreEngineState {
     Loading {
         ref_kind: CoreModelRefKind,
         ref_value: String,
+        busy: bool,
+        queued: i32,
     },
     Ready {
         model: CoreLoadedModel,
@@ -541,11 +543,17 @@ impl From<EngineState> for CoreEngineState {
     fn from(state: EngineState) -> Self {
         match state {
             EngineState::Idle => CoreEngineState::Idle,
-            EngineState::Loading(model_ref) => {
+            EngineState::Loading {
+                model_ref,
+                busy,
+                queued,
+            } => {
                 let (ref_kind, ref_value) = ref_parts(model_ref);
                 CoreEngineState::Loading {
                     ref_kind,
                     ref_value,
+                    busy,
+                    queued: saturated(queued),
                 }
             }
             EngineState::Ready {
@@ -579,7 +587,13 @@ impl TryFrom<CoreEngineState> for EngineState {
             CoreEngineState::Loading {
                 ref_kind,
                 ref_value,
-            } => EngineState::Loading(model_ref(ref_kind, ref_value)),
+                busy,
+                queued,
+            } => EngineState::Loading {
+                model_ref: model_ref(ref_kind, ref_value),
+                busy,
+                queued: count(queued, "queued")?,
+            },
             CoreEngineState::Ready {
                 model,
                 busy,
@@ -1105,12 +1119,18 @@ mod tests {
     }
 
     #[test]
-    fn a_loading_state_mirrors_the_domain() {
+    fn a_loading_state_mirrors_the_domain_with_the_occupancy_of_the_model_it_replaces() {
         assert_mirrors(
-            EngineState::Loading(ModelRef::Installed(text("qwen3"))),
+            EngineState::Loading {
+                model_ref: ModelRef::Installed(text("qwen3")),
+                busy: true,
+                queued: 2,
+            },
             CoreEngineState::Loading {
                 ref_kind: CoreModelRefKind::Installed,
                 ref_value: text("qwen3"),
+                busy: true,
+                queued: 2,
             },
         );
     }

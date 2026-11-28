@@ -18,7 +18,7 @@ use crate::catalog::Catalog;
 use crate::descriptor::LoadedModelInfo;
 use crate::engine::LoadedModel;
 use crate::error::EngineError;
-use crate::ids::EngineKind;
+use crate::ids::{EngineKind, ModelRef};
 use crate::request::{GenerateRequest, LoadTarget};
 
 pub use claim::LoadClaim;
@@ -142,9 +142,19 @@ impl EngineManager {
             .try_lock_owned()
             .map_err(|_held| EngineError::LoadInProgress)?;
         self.refuse_when_closed()?;
-        let loading = EngineState::Loading(target.model_ref.clone());
-        self.shared.snapshots.publish(loading);
+        self.publish_loading(target.model_ref.clone());
         Ok(LoadClaim::new(self.clone(), target, lifecycle))
+    }
+
+    /// Shows the load with the occupancy of the resident it will replace. The lifecycle is held, so
+    /// that resident stays the one whose gate is read until the load ends.
+    fn publish_loading(&self, model_ref: ModelRef) {
+        let replaced = self
+            .resident()
+            .as_ref()
+            .map(|held| (held.epoch, Arc::clone(&held.gate)));
+        let replaced = replaced.map(|(epoch, gate)| (epoch, move || (gate.busy(), gate.queued())));
+        self.shared.snapshots.publish_loading(model_ref, replaced);
     }
 
     /// Cancels the resident model's generations, waits for their native calls, closes the model.
