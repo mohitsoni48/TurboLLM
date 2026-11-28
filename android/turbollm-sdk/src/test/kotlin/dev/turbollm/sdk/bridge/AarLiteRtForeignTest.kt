@@ -90,7 +90,9 @@ class AarLiteRtForeignTest {
 
         val failure = assertIs<CoreEngineException.Failed>(ending)
         assertEquals(CoreFailureCode.CANCELLED, failure.failure.code)
-        assertTrue(liteRt.conversations.single().history.containsAll(listOf("cancel", "close")))
+        val conversation = liteRt.conversations.single()
+        awaitInRealTime { "close" in conversation.history }
+        assertTrue(conversation.history.containsAll(listOf("cancel", "close")))
         generation.close()
     }
 
