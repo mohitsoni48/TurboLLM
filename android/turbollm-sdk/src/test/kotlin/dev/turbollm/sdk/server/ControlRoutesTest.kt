@@ -434,6 +434,24 @@ class ControlRoutesTest {
         authorizedPost(UNLOAD_PATH, "{}")
     }
 
+    /** Architecture 8.1 E-7: the core's Loading state carries no occupancy, so a swap reads idle of work. */
+    @Test
+    fun statusDuringAModelSwapReadsLoadingWithNoOccupancyEvenWhileTheOldModelWasGenerating() = controlTest {
+        gguf("$MODEL_ID.gguf")
+        gguf("org/repo/other.gguf")
+        engine = FakeBackend(listOf(Step.Pause(60_000)))
+        authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
+        awaitState("ready")
+        backgroundWork.async { streamingChat() }
+        awaitInRealTime { gate.busy }
+        engine = FakeBackend(loadGate = loadGate)
+
+        authorizedPost(LOAD_PATH, """{"model":"org/repo/other"}""")
+        awaitState("loading")
+
+        assertEquals(json("""{"state":"loading","busy":false,"queued":0}"""), json(status().bodyAsText()))
+    }
+
     @Test
     fun unloadWhenNothingIsLoadedAnswersIdle() = controlTest {
         val unloaded = authorizedPost(UNLOAD_PATH, "{}")
