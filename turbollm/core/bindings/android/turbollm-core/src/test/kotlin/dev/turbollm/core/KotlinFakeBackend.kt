@@ -45,7 +45,17 @@ internal class KotlinFakeBackend(
 
         override fun generate(request: CoreGenerateRequest, sink: CoreEventSink) {
             replyAborted = CompletableDeferred()
+            honourAnAbortThatCameFirst(sink)
             sink.use { reply(it) }
+        }
+
+        /**
+         * The core relays a generation's abort to [requestAbort] as soon as the generation is queued, so a cancel
+         * that wins the race against this call completed the previous reply's signal. The core raises the flag
+         * before it calls [requestAbort], so checking it after the fresh signal exists misses no abort.
+         */
+        private fun honourAnAbortThatCameFirst(sink: CoreEventSink) {
+            if (sink.isAborted()) replyAborted.complete(Unit)
         }
 
         override fun requestAbort() {
