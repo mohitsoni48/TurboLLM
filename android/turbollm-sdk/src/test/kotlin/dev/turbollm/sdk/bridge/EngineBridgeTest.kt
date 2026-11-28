@@ -19,6 +19,7 @@ import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.testing.FakeBackend
 import dev.turbollm.sdk.testing.FakeBackend.Step
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import dev.turbollm.sdk.testing.assertIs
+import dev.turbollm.sdk.testing.consumeLoadRecord
 import dev.turbollm.sdk.testing.awaitInRealTime
 import dev.turbollm.sdk.testing.within
 import org.junit.Assert.assertNull
@@ -74,6 +76,20 @@ class EngineBridgeTest {
             claim.abandon()
             claim.close()
         }
+    }
+
+    @Test
+    fun aBackgroundLoadInACancelledScopeStillReleasesTheClaim() = runBlocking<Unit> {
+        val root = folder.newFolder()
+        val bridge = bridgeOver(FakeBackend(), root = root)
+        val cancelledScope = CoroutineScope(Job().apply { cancel() })
+
+        bridge.loadInBackground(FakeBackend.target(), cancelledScope)
+
+        awaitInRealTime { bridge.state.value !is EngineState.Loading }
+        assertNull(consumeLoadRecord(root))
+        val reloaded = within { bridge.load(FakeBackend.target()) }
+        assertEquals("model-1", reloaded.id)
     }
 
     @Test
@@ -213,12 +229,11 @@ class EngineBridgeTest {
         assertEquals(EngineState.Idle, first.state.value)
     }
 
-    private fun bridgeOver(backend: FakeBackend, predecessor: CoreEngines? = null) =
-        EngineBridge(coreOver(backend, predecessor), scope)
+    private fun bridgeOver(backend: FakeBackend, predecessor: CoreEngines? = null, root: File = folder.newFolder()) =
+        EngineBridge(coreOver(backend, predecessor, root), scope)
 
-    private fun coreOver(backend: FakeBackend, predecessor: CoreEngines? = null): CoreEngines {
+    private fun coreOver(backend: FakeBackend, predecessor: CoreEngines? = null, root: File = folder.newFolder()): CoreEngines {
         val setup = backend.asSetup()
-        val root = folder.newFolder()
         return setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor).also { cores += it }
     }
 
