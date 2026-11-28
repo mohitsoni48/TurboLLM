@@ -86,9 +86,10 @@ private val COMPLETION_ID = Regex("chatcmpl-[0-9a-f]{24}")
 
 /**
  * The ping interval of the tests that wait for pings: the engine runs on the Rust manager's threads in real time,
- * so the production 15 seconds cannot pass while it works. Pauses below sit at 1.5 and 2.5 intervals of this.
+ * so the production 15 seconds cannot pass while it works. Pauses below sit at 1.5 and 2.5 intervals of this, 250 ms
+ * from the nearest ping on each side.
  */
-private val SHORT_PING_INTERVAL = 300.milliseconds
+private val SHORT_PING_INTERVAL = 500.milliseconds
 
 /** These tests assert exact frames; a client leaving is covered over a real socket in ClientDisconnectOverSocketTest. */
 private val NO_LIVENESS_PROBES = Duration.INFINITE
@@ -361,7 +362,7 @@ class OpenAiRoutesTest {
 
     @Test
     fun aPingIsSentWhenTheFirstTokenTakesLongerThanThePingInterval() = runBlocking<Unit> {
-        load(Step.Pause(450), Step.Emit(CoreEngineEvent.Text("a")), done())
+        load(Step.Pause(750), Step.Emit(CoreEngineEvent.Text("a")), done())
 
         val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
@@ -370,7 +371,7 @@ class OpenAiRoutesTest {
 
     @Test
     fun pingsRepeatEveryPingIntervalWhilePrefilling() = runBlocking<Unit> {
-        load(Step.Pause(750), Step.Emit(CoreEngineEvent.Text("a")), done())
+        load(Step.Pause(1_250), Step.Emit(CoreEngineEvent.Text("a")), done())
 
         val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
