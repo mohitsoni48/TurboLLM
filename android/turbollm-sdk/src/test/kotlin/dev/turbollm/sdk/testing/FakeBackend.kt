@@ -22,6 +22,7 @@ import dev.turbollm.sdk.bridge.EngineSetup
 import dev.turbollm.sdk.bridge.LoadTarget
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -52,6 +53,9 @@ internal class FakeBackend(
         data class Pause(val millis: Long) : Step
 
         data class Fail(val failure: CoreFailure) : Step
+
+        /** Waits for [gate] and ignores a request to stop, as an engine that is slow to wind a reply down. */
+        data class Hold(val gate: CompletableDeferred<Unit>) : Step
     }
 
     val abortRequests = Channel<Unit>(Channel.UNLIMITED)
@@ -72,6 +76,11 @@ internal class FakeBackend(
 
     val closed: Boolean get() = unloads > 0
 
+    private val running = AtomicInteger()
+
+    /** True while a generation of this engine has started and not yet returned. */
+    val generating: Boolean get() = running.get() > 0
+
     fun asSetup() = EngineSetup.Foreign(listOf(DESCRIPTOR), listOf(this))
 
     override fun probe(): String? = unavailableReason
@@ -90,7 +99,12 @@ internal class FakeBackend(
         override fun generate(request: CoreGenerateRequest, sink: CoreEventSink) {
             recordedGenerations += request.params
             reply.start()
-            sink.use { script.forEach { step -> if (!play(step, it)) return } }
+            running.incrementAndGet()
+            try {
+                sink.use { script.forEach { step -> if (!play(step, it)) return } }
+            } finally {
+                running.decrementAndGet()
+            }
         }
 
         override fun requestAbort() {
@@ -108,6 +122,7 @@ internal class FakeBackend(
         is Step.Emit -> sink.emit(step.event)
         is Step.Pause -> !stoppedDuring(step.millis, sink).also { stopped -> if (!stopped) onPause(step.millis) }
         is Step.Fail -> throw CoreForeignException.Failed(step.failure)
+        is Step.Hold -> true.also { runBlocking { step.gate.await() } }
     }
 
     /**

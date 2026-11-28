@@ -75,6 +75,9 @@ class ControlRoutesTest {
 
     /** Holds a load open; opened by the test, and by the teardown so a failing test never leaves it blocked. */
     private val loadGate = CompletableDeferred<Unit>()
+
+    /** Holds an old model's generation open past the core's request to stop; opened by the test and the teardown. */
+    private val drainGate = CompletableDeferred<Unit>()
     private val engines = TestEngines().also { it.both = FakeBackend() }
     private var engine: FakeBackend by engines::both
     private val setup = engines.asSetup()
@@ -434,12 +437,15 @@ class ControlRoutesTest {
         authorizedPost(UNLOAD_PATH, "{}")
     }
 
-    /** Architecture 8.1 E-7: the core's Loading state carries no occupancy, so a swap reads idle of work. */
+    /**
+     * Architecture 8.1 E-7: the core's Loading state carries no occupancy, so a swap reads idle of work, also while
+     * the old model's generation is still winding down (the old Kotlin host read busy:true there).
+     */
     @Test
     fun statusDuringAModelSwapReadsLoadingWithNoOccupancyEvenWhileTheOldModelWasGenerating() = controlTest {
         gguf("$MODEL_ID.gguf")
         gguf("org/repo/other.gguf")
-        engine = FakeBackend(listOf(Step.Pause(60_000)))
+        val oldEngine = FakeBackend(listOf(Step.Hold(drainGate))).also { engine = it }
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
         awaitState("ready")
         backgroundWork.async { streamingChat() }
@@ -448,7 +454,9 @@ class ControlRoutesTest {
 
         authorizedPost(LOAD_PATH, """{"model":"org/repo/other"}""")
         awaitState("loading")
+        awaitInRealTime { oldEngine.cancelled }
 
+        assertTrue("the old generation must still be running", oldEngine.generating)
         assertEquals(json("""{"state":"loading","busy":false,"queued":0}"""), json(status().bodyAsText()))
     }
 
@@ -489,6 +497,7 @@ class ControlRoutesTest {
             block()
         } finally {
             loadGate.complete(Unit)
+            drainGate.complete(Unit)
             within("host shutdown") { host.shutdown() }
             backgroundWork.cancel()
             core.close()
