@@ -182,4 +182,48 @@ class EngineFailuresTest {
             mappingCoreFailures<Unit> { throw IllegalArgumentException("not ours") }
         }
     }
+
+    @Test
+    fun everyCodeASdkExceptionCanCarryRoundTripsThroughTheCoreFailure() {
+        val sdkFailures = listOf(
+            TurboLLMException.ModelLoadFailed("load"),
+            TurboLLMException.EngineFailure("engine"),
+            TurboLLMException.ContextLengthExceeded("ctx"),
+            TurboLLMException.TemplateUnsupported("tpl"),
+            TurboLLMException.ModelNotLoaded("none"),
+            TurboLLMException.LoadInProgress(),
+            TurboLLMException.ServerBusy(),
+            TurboLLMException.InvalidRequest("messages", "last", Reason.INVALID_LAST_MESSAGE),
+            TurboLLMException.EngineUnavailable(EngineKind.LITERT_LM, "gone", EngineId.LITERT_LM),
+        )
+
+        sdkFailures.forEach { original ->
+            val roundTrip = original.toCoreFailure(EngineId.LITERT_LM).toTurboLLMException()
+
+            assertEquals(original::class, roundTrip::class)
+            assertEquals(original.message, roundTrip.message)
+        }
+    }
+
+    @Test
+    fun anUnavailableEngineWithNoIdIsReportedUnderTheEngineThatThrewIt() {
+        val thrown = TurboLLMException.EngineUnavailable(EngineKind.LITERT_LM, "gone")
+
+        assertEquals("litert-lm", thrown.toCoreFailure(EngineId.LITERT_LM).engineId)
+    }
+
+    @Test
+    fun aCancellationBecomesTheCancelledCode() {
+        val failure = CancellationException("stopped").toCoreFailure(EngineId.LITERT_LM)
+
+        assertEquals(CoreFailureCode.CANCELLED, failure.code)
+    }
+
+    @Test
+    fun anythingElseBecomesAnEngineFailureWithItsMessage() {
+        val failure = IllegalStateException("odd").toCoreFailure(EngineId.LITERT_LM)
+
+        assertEquals(CoreFailureCode.ENGINE_FAILURE, failure.code)
+        assertEquals("odd", failure.detail)
+    }
 }

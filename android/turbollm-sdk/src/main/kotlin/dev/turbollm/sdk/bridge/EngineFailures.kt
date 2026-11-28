@@ -54,3 +54,49 @@ private fun CoreInvalidReason?.toReason() = when (this) {
     CoreInvalidReason.INVALID_LAST_MESSAGE -> Reason.INVALID_LAST_MESSAGE
     CoreInvalidReason.OTHER, null -> Reason.INVALID_REQUEST
 }
+
+/**
+ * The core failure for an exception a foreign engine threw, the inverse of [toTurboLLMException]. An engine
+ * that cannot say which engine it is (the AAR runtime throws without an id) is reported as [engine].
+ */
+internal fun Exception.toCoreFailure(engine: EngineId): CoreFailure = when (this) {
+    is TurboLLMException.ModelLoadFailed -> plainFailure(CoreFailureCode.MODEL_LOAD_FAILED)
+    is TurboLLMException.EngineFailure -> plainFailure(CoreFailureCode.ENGINE_FAILURE)
+    is TurboLLMException.EngineUnavailable -> unavailableFailure(engine)
+    is TurboLLMException.ContextLengthExceeded -> plainFailure(CoreFailureCode.CONTEXT_LENGTH_EXCEEDED)
+    is TurboLLMException.TemplateUnsupported -> plainFailure(CoreFailureCode.TEMPLATE_UNSUPPORTED)
+    is TurboLLMException.ModelNotLoaded -> plainFailure(CoreFailureCode.MODEL_NOT_LOADED)
+    is TurboLLMException.LoadInProgress -> plainFailure(CoreFailureCode.LOAD_IN_PROGRESS)
+    is TurboLLMException.ServerBusy -> plainFailure(CoreFailureCode.SERVER_BUSY)
+    is TurboLLMException.InvalidRequest -> invalidRequestFailure()
+    is CancellationException -> plainFailure(CoreFailureCode.CANCELLED)
+    else -> plainFailure(CoreFailureCode.ENGINE_FAILURE)
+}
+
+private fun Exception.plainFailure(code: CoreFailureCode) =
+    CoreFailure(code, message.orEmpty(), null, null, null, null)
+
+private fun TurboLLMException.EngineUnavailable.unavailableFailure(engine: EngineId) = CoreFailure(
+    CoreFailureCode.ENGINE_UNAVAILABLE,
+    message.orEmpty(),
+    (engineId ?: engine).value,
+    kind.toCore(),
+    null,
+    null,
+)
+
+private fun TurboLLMException.InvalidRequest.invalidRequestFailure() = CoreFailure(
+    CoreFailureCode.INVALID_REQUEST,
+    message.orEmpty(),
+    null,
+    null,
+    param,
+    reasonOf(code),
+)
+
+private fun reasonOf(code: String): CoreInvalidReason = when (code) {
+    Reason.UNKNOWN_ENGINE.code -> CoreInvalidReason.UNKNOWN_ENGINE
+    Reason.ENGINE_FORMAT_MISMATCH.code -> CoreInvalidReason.ENGINE_FORMAT_MISMATCH
+    Reason.INVALID_LAST_MESSAGE.code -> CoreInvalidReason.INVALID_LAST_MESSAGE
+    else -> CoreInvalidReason.OTHER
+}
