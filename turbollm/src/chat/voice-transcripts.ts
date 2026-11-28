@@ -94,9 +94,15 @@ export class VoiceTranscripts {
   }
 
   private startNext(): void {
-    if (this.running || this.closed || this.pauses > 0) return this.settleIdle()
+    if (this.running || this.closed || this.pauses > 0) {
+      this.settleIdle()
+      return
+    }
     const job = this.pending.shift()
-    if (!job) return this.settleIdle()
+    if (!job) {
+      this.settleIdle()
+      return
+    }
     const running: RunningJob = { job, stop: new AbortController(), cancelled: false }
     this.running = running
     void this.run(running).finally(() => this.finish(running))
@@ -146,7 +152,10 @@ export class VoiceTranscripts {
   private logUnfinished(running: RunningJob, error: unknown): void {
     if (running.stop.signal.reason === YIELDED || this.closed) return
     const { messageId } = running.job
-    if (running.cancelled) return this.log(`voice transcript: message ${messageId} cancelled with its chat`)
+    if (running.cancelled) {
+      this.log(`voice transcript: message ${messageId} cancelled with its chat`)
+      return
+    }
     this.log(`voice transcript: message ${messageId} not transcribed: ${error instanceof Error ? error.message : String(error)}`)
   }
 
