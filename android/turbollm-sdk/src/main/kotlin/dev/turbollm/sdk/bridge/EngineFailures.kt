@@ -8,7 +8,7 @@ import dev.turbollm.core.InternalException
 import dev.turbollm.sdk.EngineId
 import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.api.TurboLLMException.InvalidRequest.Reason
-import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CancellationException
 
 private const val CORE_CLOSED_TEXT = "The TurboLLM core is closed."
 
@@ -74,24 +74,31 @@ internal fun Exception.toCoreFailure(engine: EngineId): CoreFailure = when (this
 }
 
 private fun Exception.plainFailure(code: CoreFailureCode) =
-    CoreFailure(code, message.orEmpty(), null, null, null, null)
+    CoreFailure(
+        code = code,
+        detail = message.orEmpty(),
+        engineId = null,
+        engineKind = null,
+        param = null,
+        invalidReason = null,
+    )
 
 private fun TurboLLMException.EngineUnavailable.unavailableFailure(engine: EngineId) = CoreFailure(
-    CoreFailureCode.ENGINE_UNAVAILABLE,
-    message.orEmpty(),
-    (engineId ?: engine).value,
-    kind.toCore(),
-    null,
-    null,
+    code = CoreFailureCode.ENGINE_UNAVAILABLE,
+    detail = message.orEmpty(),
+    engineId = (engineId ?: engine).value,
+    engineKind = kind.toCore(),
+    param = null,
+    invalidReason = null,
 )
 
 private fun TurboLLMException.InvalidRequest.invalidRequestFailure() = CoreFailure(
-    CoreFailureCode.INVALID_REQUEST,
-    message.orEmpty(),
-    null,
-    null,
-    param,
-    reasonOf(code),
+    code = CoreFailureCode.INVALID_REQUEST,
+    detail = message.orEmpty(),
+    engineId = null,
+    engineKind = null,
+    param = param,
+    invalidReason = reasonOf(code),
 )
 
 private fun reasonOf(code: String): CoreInvalidReason = when (code) {
