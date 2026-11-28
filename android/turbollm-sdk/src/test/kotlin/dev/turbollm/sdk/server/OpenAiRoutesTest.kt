@@ -86,7 +86,7 @@ private val COMPLETION_ID = Regex("chatcmpl-[0-9a-f]{24}")
 
 /**
  * The ping interval of the tests that wait for pings: the engine runs on the Rust manager's threads in real time,
- * so a virtual 15 seconds cannot pass while it works. Pauses below are chosen against this, not against 15 s.
+ * so the production 15 seconds cannot pass while it works. Pauses below sit at 1.5 and 2.5 intervals of this.
  */
 private val SHORT_PING_INTERVAL = 300.milliseconds
 
@@ -360,8 +360,8 @@ class OpenAiRoutesTest {
     }
 
     @Test
-    fun aPingIsSentWhenTheFirstTokenTakesLongerThanFifteenSeconds() = runBlocking<Unit> {
-        load(Step.Pause(400), Step.Emit(CoreEngineEvent.Text("a")), done())
+    fun aPingIsSentWhenTheFirstTokenTakesLongerThanThePingInterval() = runBlocking<Unit> {
+        load(Step.Pause(450), Step.Emit(CoreEngineEvent.Text("a")), done())
 
         val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
@@ -369,12 +369,17 @@ class OpenAiRoutesTest {
     }
 
     @Test
-    fun pingsRepeatEveryFifteenSecondsWhilePrefilling() = runBlocking<Unit> {
-        load(Step.Pause(700), Step.Emit(CoreEngineEvent.Text("a")), done())
+    fun pingsRepeatEveryPingIntervalWhilePrefilling() = runBlocking<Unit> {
+        load(Step.Pause(750), Step.Emit(CoreEngineEvent.Text("a")), done())
 
         val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
         assertEquals(listOf("role", "ping", "ping", "content:a", "finish"), events.map(::label))
+    }
+
+    @Test
+    fun theProductionPingIntervalIsFifteenSeconds() {
+        assertEquals(15.seconds, KEEP_ALIVE_INTERVAL)
     }
 
     @Test
