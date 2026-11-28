@@ -10,10 +10,6 @@ import java.io.File
  */
 internal data class DebugFaults(val unavailable: Set<EngineId>, val noServer: Boolean) {
 
-    /** [realProbe], unless this engine is faulted: then it always reports the debug reason. */
-    fun probeFor(engine: EngineId, realProbe: () -> String?): () -> String? =
-        if (engine in unavailable) { { DISABLED_REASON } } else realProbe
-
     /** The core's form of [unavailable]: each faulted engine id with the reason it reports. */
     fun forcedUnavailable(): Map<String, String> = unavailable.associate { it.value to DISABLED_REASON }
 

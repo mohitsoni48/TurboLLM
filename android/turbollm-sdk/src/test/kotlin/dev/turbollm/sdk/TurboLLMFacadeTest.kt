@@ -72,10 +72,6 @@ class TurboLLMFacadeTest {
     private val config: TurboLLMConfig get() = TurboLLMConfig(modelRoot = folder.root)
     private var scheduler: TestCoroutineScheduler? = null
 
-    /**
-     * Lets the closed core's unload finish on this test's scheduler, as a live dispatcher would: the next test's
-     * core waits for it before any load.
-     */
     /** Load gates a test opens: a failing test must not leave a load blocked, or every later core waits on it. */
     private val gates = mutableListOf<CompletableDeferred<Unit>>()
 
@@ -129,7 +125,6 @@ class TurboLLMFacadeTest {
         val core = loadedCore()
 
         core.close()
-        advanceUntilIdle()
         awaitInRealTime { engine.closed }
 
         assertEquals(1, engine.unloads)

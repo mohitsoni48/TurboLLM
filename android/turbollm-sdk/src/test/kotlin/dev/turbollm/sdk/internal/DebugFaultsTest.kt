@@ -61,14 +61,6 @@ class DebugFaultsTest {
         assertEquals(DebugFaults.NONE, DebugFaults.read(notAFolder, debuggable = true))
     }
 
-    @Test
-    fun aFaultedEngineProbeReportsTheDebugReasonAndAnotherKeepsItsRealProbe() {
-        val faults = DebugFaults(unavailable = setOf(EngineId.LITERT_LM), noServer = false)
-
-        assertEquals("Disabled for testing (debug build).", faults.probeFor(EngineId.LITERT_LM) { null }())
-        assertEquals("real reason", faults.probeFor(EngineId.LLAMA_CPP_CPU) { "real reason" }())
-    }
-
     private fun faultsDir(text: String): File {
         val dir = temp.newFolder("turbollm-sdk-debug")
         File(dir, FAULTS_FILE).writeText(text)
