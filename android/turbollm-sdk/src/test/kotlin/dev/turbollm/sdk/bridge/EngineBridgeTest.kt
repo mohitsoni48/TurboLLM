@@ -1,7 +1,9 @@
 package dev.turbollm.sdk.bridge
 
 import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreEngineState
 import dev.turbollm.core.CoreEngines
+import dev.turbollm.core.CoreGenerateRequest
 import dev.turbollm.core.CoreFailure
 import dev.turbollm.core.CoreFailureCode
 import dev.turbollm.core.CoreFinishReason
@@ -22,11 +24,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Rule
@@ -35,6 +39,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import dev.turbollm.sdk.testing.assertIs
+import dev.turbollm.sdk.testing.awaitInRealTime
 import dev.turbollm.sdk.testing.within
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -136,6 +141,25 @@ class EngineBridgeTest {
     }
 
     @Test
+    fun statusReadsTheCoresCurrentOccupancy() = runBlocking<Unit> {
+        val backend = FakeBackend(script = HOLD_AFTER_FIRST_TEXT)
+        val core = coreOver(backend)
+        val bridgeWithoutAFollower = EngineBridge(core, CoroutineScope(StandardTestDispatcher()))
+        within { bridgeWithoutAFollower.load(FakeBackend.target()) }
+        val request = CoreGenerateRequest(MESSAGES.map(ChatMessage::toCore), PARAMS)
+        val running = within { core.generate(request) }
+        val queuedBehindIt = async(Dispatchers.IO) { core.generate(request) }
+        awaitInRealTime { occupancyOf(core) == (true to 1) }
+
+        assertTrue(bridgeWithoutAFollower.busy)
+        assertEquals(1, bridgeWithoutAFollower.queued)
+        val status = bridgeWithoutAFollower.status()
+        assertEquals(true to 1, status.busy to status.queued)
+        queuedBehindIt.cancel()
+        running.close()
+    }
+
+    @Test
     fun busyIsTrueWhileTheFakeGeneratesAndFalseAfterwards() = runBlocking<Unit> {
         val bridge = bridgeOver(FakeBackend(script = HOLD_AFTER_FIRST_TEXT))
         within { bridge.load(FakeBackend.target()) }
@@ -189,13 +213,17 @@ class EngineBridgeTest {
         assertEquals(EngineState.Idle, first.state.value)
     }
 
-    private fun bridgeOver(backend: FakeBackend, predecessor: CoreEngines? = null): EngineBridge {
+    private fun bridgeOver(backend: FakeBackend, predecessor: CoreEngines? = null) =
+        EngineBridge(coreOver(backend, predecessor), scope)
+
+    private fun coreOver(backend: FakeBackend, predecessor: CoreEngines? = null): CoreEngines {
         val setup = backend.asSetup()
         val root = folder.newFolder()
-        val core = setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor)
-        cores += core
-        return EngineBridge(core, scope)
+        return setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor).also { cores += it }
     }
+
+    private fun occupancyOf(core: CoreEngines): Pair<Boolean, Int>? =
+        (core.snapshot().state as? CoreEngineState.Ready)?.let { it.busy to it.queued }
 
     private suspend fun collectUntilFirstText(bridge: EngineBridge): Job {
         val firstText = CompletableDeferred<Unit>()

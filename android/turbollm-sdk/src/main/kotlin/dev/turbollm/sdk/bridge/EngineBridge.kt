@@ -47,9 +47,18 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) : Engi
 
     override val state: StateFlow<EngineState> = published.asStateFlow()
 
-    override val busy: Boolean get() = (state.value as? EngineState.Ready)?.busy ?: false
+    override val busy: Boolean get() = status().busy
 
-    override val queued: Int get() = (state.value as? EngineState.Ready)?.queued ?: 0
+    override val queued: Int get() = status().queued
+
+    /** Reads the core's current snapshot, not [state]: a request queued inside the core is not published yet. */
+    override fun status(): GatewayStatus {
+        val snapshot = core.snapshot()
+        show(snapshot)
+        val current = snapshot.state.toPublic()
+        val ready = current as? EngineState.Ready
+        return GatewayStatus(current, busy = ready?.busy ?: false, queued = ready?.queued ?: 0)
+    }
 
     /** Takes the lifecycle at once, so [state] already reads Loading and a concurrent load is refused. */
     fun claim(target: LoadTarget): CoreLoadClaim {
@@ -95,6 +104,7 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) : Engi
                 emit(GenerationEvent.Engine(event))
             }
         } finally {
+            // A no-op once the reply has ended; it stops the engine when the collector left early.
             generation.cancel()
             generation.close()
             showLatestSnapshot()

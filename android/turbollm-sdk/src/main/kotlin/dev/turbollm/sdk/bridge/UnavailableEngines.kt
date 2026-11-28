@@ -24,6 +24,8 @@ internal class UnavailableEngines(private val unavailable: CoreAvailability.Unav
     override val busy = false
     override val queued = 0
 
+    override fun status() = GatewayStatus(state.value, busy, queued)
+
     override suspend fun load(target: LoadTarget): LoadedModel = throw unavailable.refusalFor(target.engine)
 
     override fun loadInBackground(target: LoadTarget, scope: CoroutineScope): Job =

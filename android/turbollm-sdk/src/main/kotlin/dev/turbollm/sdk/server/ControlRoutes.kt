@@ -46,8 +46,10 @@ internal class ControlRoutes(
         respondJson(StateReply.serializer(), StateReply(ControlState.LOADING), HttpStatusCode.Accepted)
     }
 
-    private suspend fun ApplicationCall.respondStatus() =
-        respondJson(EngineStatus.serializer(), engineStatus(engines.state.value, engines.busy, engines.queued))
+    private suspend fun ApplicationCall.respondStatus() {
+        val status = engines.status()
+        respondJson(EngineStatus.serializer(), engineStatus(status.state, status.busy, status.queued))
+    }
 
     private suspend fun ApplicationCall.respondEngines() =
         respondJson(EngineListReply.serializer(), engineListReply(engines.engines()))

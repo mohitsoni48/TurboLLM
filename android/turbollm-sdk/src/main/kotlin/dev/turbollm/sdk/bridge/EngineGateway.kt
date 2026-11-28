@@ -12,6 +12,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
+/** [state] with the [busy] and [queued] counts that were true when it was read. */
+internal data class GatewayStatus(val state: EngineState, val busy: Boolean, val queued: Int)
+
 /**
  * What the SDK's chat, model and server code needs of the engines. [EngineBridge] answers it over the Rust
  * manager; [UnavailableEngines] answers it on a device where the manager cannot run (debt V-14).
@@ -20,6 +23,9 @@ internal interface EngineGateway {
     val state: StateFlow<EngineState>
     val busy: Boolean
     val queued: Int
+
+    /** The state with its occupancy, all read at one moment, so the three never disagree. */
+    fun status(): GatewayStatus
 
     suspend fun load(target: LoadTarget): LoadedModel
 
