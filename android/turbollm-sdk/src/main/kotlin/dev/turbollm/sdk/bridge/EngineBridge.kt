@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
  * and the journal live in [core]. It keeps [state] current from the core's snapshots, and maps what the core
  * throws to the SDK's exceptions. Every [CoreLoadClaim] and generation it opens is released in a `finally`.
  */
-internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) {
+internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) : EngineGateway {
     private val published: MutableStateFlow<EngineState>
     private val snapshotLock = Any()
 
@@ -45,11 +45,11 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) {
         snapshotFollower = scope.launch { followSnapshots() }
     }
 
-    val state: StateFlow<EngineState> = published.asStateFlow()
+    override val state: StateFlow<EngineState> = published.asStateFlow()
 
-    val busy: Boolean get() = (state.value as? EngineState.Ready)?.busy ?: false
+    override val busy: Boolean get() = (state.value as? EngineState.Ready)?.busy ?: false
 
-    val queued: Int get() = (state.value as? EngineState.Ready)?.queued ?: 0
+    override val queued: Int get() = (state.value as? EngineState.Ready)?.queued ?: 0
 
     /** Takes the lifecycle at once, so [state] already reads Loading and a concurrent load is refused. */
     fun claim(target: LoadTarget): CoreLoadClaim {
@@ -58,14 +58,14 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) {
         return claim
     }
 
-    suspend fun load(target: LoadTarget): LoadedModel = runClaimed(claim(target))
+    override suspend fun load(target: LoadTarget): LoadedModel = runClaimed(claim(target))
 
     /**
      * Claims before returning, then runs the load in [scope]. It starts even in a cancelled [scope], so the claim
      * it holds is always released. The outcome is published in [state]; a failure is never thrown into [scope].
      */
     @OptIn(DelicateCoroutinesApi::class)
-    fun loadInBackground(target: LoadTarget, scope: CoroutineScope): Job {
+    override fun loadInBackground(target: LoadTarget, scope: CoroutineScope): Job {
         val claim = claim(target)
         return scope.launch(start = CoroutineStart.ATOMIC) {
             try {
@@ -78,13 +78,13 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) {
         }
     }
 
-    suspend fun unload() {
+    override suspend fun unload() {
         mappingCoreFailures { core.unload() }
         showLatestSnapshot()
     }
 
     /** Cold: nothing starts until it is collected. Cancelling the collector cancels the generation. */
-    fun generate(messages: List<ChatMessage>, params: CoreGenerationParams): Flow<GenerationEvent> = flow {
+    override fun generate(messages: List<ChatMessage>, params: CoreGenerationParams): Flow<GenerationEvent> = flow {
         val request = CoreGenerateRequest(messages.map(ChatMessage::toCore), params)
         val generation = mappingCoreFailures { core.generate(request) }
         try {
@@ -101,13 +101,13 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) {
         }
     }
 
-    fun engines(): List<EngineInfo> = core.list().map { it.toPublic() }
+    override fun engines(): List<EngineInfo> = core.list().map { it.toPublic() }
 
-    fun resolve(format: ModelFormat, requested: EngineId?): EngineId =
+    override fun resolve(format: ModelFormat, requested: EngineId?): EngineId =
         EngineId(mappingCoreFailures { core.resolve(format.toCore(), requested?.value) })
 
     /** Unloads and closes the core; a core waiting on this one as its predecessor then continues. */
-    suspend fun shutdown() {
+    override suspend fun shutdown() {
         core.shutdown()
         showLatestSnapshot()
         snapshotFollower.cancel()

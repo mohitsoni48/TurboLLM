@@ -1,11 +1,11 @@
 package dev.turbollm.sdk.chat
 
+import dev.turbollm.core.CoreGenerationParams
 import dev.turbollm.sdk.api.ChatCompletionRequest
 import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ContentPart
 import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.api.TurboLLMException.InvalidRequest
-import dev.turbollm.sdk.engine.GenerationParams
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -19,7 +19,7 @@ private const val ENABLE_THINKING = "enable_thinking"
 /** A request that passed validation, in the terms the engine takes. */
 internal data class ValidChatRequest(
     val messages: List<ChatMessage>,
-    val params: GenerationParams,
+    val params: CoreGenerationParams,
     val stops: List<String>,
 )
 
@@ -82,7 +82,7 @@ private fun requireValid(valid: Boolean, param: String, message: String) {
 }
 
 /** ADR-447 point 7: when both token limits are set, the smaller wins. */
-private fun ChatCompletionRequest.generationParams() = GenerationParams(
+private fun ChatCompletionRequest.generationParams() = CoreGenerationParams(
     maxTokens = listOfNotNull(maxTokens, maxCompletionTokens).minOrNull(),
     temperature = temperature,
     topP = topP,

@@ -1,9 +1,11 @@
 package dev.turbollm.sdk.server
 
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFailure
+import dev.turbollm.core.CoreFailureCode
+import dev.turbollm.core.CoreFinishReason
 import dev.turbollm.sdk.Backend
 import dev.turbollm.sdk.EngineId
-import dev.turbollm.sdk.EngineKind
-import dev.turbollm.sdk.FinishReason
 import dev.turbollm.sdk.ModelFormat
 import dev.turbollm.sdk.ModelRef
 import dev.turbollm.sdk.api.ChatCompletionRequest
@@ -11,18 +13,16 @@ import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.chat.ChatService
-import dev.turbollm.sdk.chat.GenerationGate
+import dev.turbollm.sdk.bridge.EngineBridge
+import dev.turbollm.sdk.bridge.LoadTarget
+import dev.turbollm.sdk.bridge.configFor
+import dev.turbollm.sdk.bridge.create
 import dev.turbollm.sdk.chat.ModelResolver
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.EngineHost
-import dev.turbollm.sdk.engine.LoadSpec
-import dev.turbollm.sdk.engine.LoadTarget
 import dev.turbollm.sdk.internal.Clock
-import dev.turbollm.sdk.internal.LoadSentinel
 import dev.turbollm.sdk.models.ModelStore
-import dev.turbollm.sdk.testing.FakeEngine
-import dev.turbollm.sdk.testing.FakeEngine.Step
-import dev.turbollm.sdk.testing.testCatalog
+import dev.turbollm.sdk.testing.FakeBackend
+import dev.turbollm.sdk.testing.FakeBackend.Step
+import dev.turbollm.sdk.testing.TestEngines
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -45,16 +45,20 @@ import io.ktor.utils.io.readUTF8Line
 import java.io.File
 import java.io.IOException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -64,6 +68,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,6 +85,12 @@ private const val ONE_MIB = 1024 * 1024
 private const val DONE_FRAME = "data: [DONE]\n\n"
 private val COMPLETION_ID = Regex("chatcmpl-[0-9a-f]{24}")
 
+/**
+ * The ping interval of the tests that wait for pings: the engine runs on the Rust manager's threads in real time,
+ * so a virtual 15 seconds cannot pass while it works. Pauses below are chosen against this, not against 15 s.
+ */
+private val SHORT_PING_INTERVAL = 300.milliseconds
+
 /** These tests assert exact frames; a client leaving is covered over a real socket in ClientDisconnectOverSocketTest. */
 private val NO_LIVENESS_PROBES = Duration.INFINITE
 
@@ -91,22 +102,31 @@ class OpenAiRoutesTest {
 
     private val root: File by lazy { temp.newFolder("models") }
     private val outsideRoot: File by lazy { temp.newFolder("elsewhere") }
-    private val gate = GenerationGate(maxQueuedRequests = 1)
-    private var engine = FakeEngine()
-    private val catalog = testCatalog(llamaCpp = { engine }, liteRtLm = { engine })
-    private val host by lazy { EngineHost(catalog, gate, LoadSentinel(root)) }
+    private val backgroundWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val engines = TestEngines().also { it.both = FakeBackend() }
+    private var engine: FakeBackend by engines::both
+    private val setup = engines.asSetup()
+    private val core by lazy { setup.create(setup.configFor(File(root, "cache"), root, maxQueuedRequests = 1), null) }
+    private val host by lazy { EngineBridge(core, backgroundWork) }
     private val store by lazy { ModelStore(root, Clock { 0 }, loadedModelId = { null }) }
     private val chat by lazy {
-        val resolver = ModelResolver(store, host, autoLoadOnRequest = false, cacheDir = File(root, "cache"), catalog)
-        ChatService(resolver, gate, host, epochSeconds = { CREATED })
+        val resolver = ModelResolver(store, host, autoLoadOnRequest = false)
+        ChatService(resolver, host, epochSeconds = { CREATED })
+    }
+
+    @After
+    fun closeTheCore() {
+        runBlocking { host.shutdown() }
+        backgroundWork.cancel()
+        core.close()
     }
 
     @Test
     fun aThreeTokenStreamIsFramedExactlyAsServerSentEvents() = routesTest(
-        Step.Emit(EngineEvent.Text("a")),
-        Step.Emit(EngineEvent.Text("b")),
-        Step.Emit(EngineEvent.Text("c")),
-        Step.Emit(EngineEvent.Done(FinishReason.STOP, 7, 3, 10.0, 30.0)),
+        Step.Emit(CoreEngineEvent.Text("a")),
+        Step.Emit(CoreEngineEvent.Text("b")),
+        Step.Emit(CoreEngineEvent.Text("c")),
+        Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 7, 3, 10.0, 30.0)),
     ) {
         val response = chatRequest(streaming = true)
 
@@ -120,8 +140,8 @@ class OpenAiRoutesTest {
 
     @Test
     fun includeUsageAddsAChunkWithNoChoicesBeforeDone() = routesTest(
-        Step.Emit(EngineEvent.Text("a")),
-        Step.Emit(EngineEvent.Done(FinishReason.STOP, 7, 3, 10.0, 30.0)),
+        Step.Emit(CoreEngineEvent.Text("a")),
+        Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 7, 3, 10.0, 30.0)),
     ) {
         val response = chatRequest(streaming = true, extraFields = """"stream_options":{"include_usage":true},""")
 
@@ -133,8 +153,8 @@ class OpenAiRoutesTest {
 
     @Test
     fun anErrorAfterTheHeadersIsSentAsAnErrorEventThenDone() = routesTest(
-        Step.Emit(EngineEvent.Text("a")),
-        Step.Fail(IllegalStateException("boom")),
+        Step.Emit(CoreEngineEvent.Text("a")),
+        Step.Fail(failure(CoreFailureCode.ENGINE_FAILURE, "boom")),
     ) {
         val response = chatRequest(streaming = true)
 
@@ -228,7 +248,7 @@ class OpenAiRoutesTest {
      */
     @Test
     fun aClientThatDisconnectsMidStreamCancelsTheEngine() = runTest {
-        load(Step.Emit(EngineEvent.Text("a")), *steadyTokens(count = 200, millisApart = 50), done())
+        load(Step.Emit(CoreEngineEvent.Text("a")), *steadyTokens(count = 200, millisApart = 50), done())
         val client = ByteChannel()
 
         val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(15.seconds)
@@ -237,14 +257,14 @@ class OpenAiRoutesTest {
         client.readFramesUntil("\"content\":\"a\"")
         client.cancel(IOException("The client closed the connection."))
         relay.join()
-        advanceUntilIdle()
+        awaitInRealTime { engine.cancelled }
 
         assertTrue(engine.cancelled)
     }
 
     @Test
-    fun anUnloadMidStreamEndsTheStreamWithAnErrorEvent() = runTest {
-        load(Step.Emit(EngineEvent.Text("a")), Step.Pause(60_000), Step.Emit(EngineEvent.Text("never sent")))
+    fun anUnloadMidStreamEndsTheStreamWithAnErrorEvent() = runBlocking<Unit> {
+        load(Step.Emit(CoreEngineEvent.Text("a")), Step.Pause(60_000), Step.Emit(CoreEngineEvent.Text("never sent")))
         val client = ByteChannel()
 
         val rest = coroutineScope {
@@ -263,9 +283,9 @@ class OpenAiRoutesTest {
 
     @Test
     fun aNonStreamingReplyEqualsTheGoldenJson() = routesTest(
-        Step.Emit(EngineEvent.Text("Hello")),
-        Step.Emit(EngineEvent.Text(" world")),
-        Step.Emit(EngineEvent.Done(FinishReason.STOP, 7, 3, 10.0, 30.0)),
+        Step.Emit(CoreEngineEvent.Text("Hello")),
+        Step.Emit(CoreEngineEvent.Text(" world")),
+        Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 7, 3, 10.0, 30.0)),
     ) {
         val response = chatRequest(streaming = false)
 
@@ -316,7 +336,7 @@ class OpenAiRoutesTest {
     @Test
     fun `listed = on disk, not availability (QG-6 decision)`() = routesTest(loaded = false) {
         gguf("$MODEL_ID.gguf")
-        catalog.markUnavailable(EngineId.LLAMA_CPP_CPU, "No llama.cpp library in this build runs on this CPU.")
+        engines.llamaCppProbe = { "No llama.cpp library in this build runs on this CPU." }
 
         val response = authorizedGet("/v1/models")
 
@@ -341,28 +361,28 @@ class OpenAiRoutesTest {
     }
 
     @Test
-    fun aPingIsSentWhenTheFirstTokenTakesLongerThanFifteenSeconds() = runTest {
-        load(Step.Pause(16_000), Step.Emit(EngineEvent.Text("a")), done())
+    fun aPingIsSentWhenTheFirstTokenTakesLongerThanFifteenSeconds() = runBlocking<Unit> {
+        load(Step.Pause(400), Step.Emit(CoreEngineEvent.Text("a")), done())
 
-        val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(15.seconds).toList()
+        val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
         assertEquals(listOf("role", "ping", "content:a", "finish"), events.map(::label))
     }
 
     @Test
-    fun pingsRepeatEveryFifteenSecondsWhilePrefilling() = runTest {
-        load(Step.Pause(31_000), Step.Emit(EngineEvent.Text("a")), done())
+    fun pingsRepeatEveryFifteenSecondsWhilePrefilling() = runBlocking<Unit> {
+        load(Step.Pause(700), Step.Emit(CoreEngineEvent.Text("a")), done())
 
-        val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(15.seconds).toList()
+        val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
         assertEquals(listOf("role", "ping", "ping", "content:a", "finish"), events.map(::label))
     }
 
     @Test
-    fun noPingIsSentOnceTokensFlow() = runTest {
-        load(Step.Emit(EngineEvent.Text("a")), Step.Pause(40_000), Step.Emit(EngineEvent.Text("b")), done())
+    fun noPingIsSentOnceTokensFlow() = runBlocking<Unit> {
+        load(Step.Emit(CoreEngineEvent.Text("a")), Step.Pause(800), Step.Emit(CoreEngineEvent.Text("b")), done())
 
-        val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(15.seconds).toList()
+        val events = chat.stream(chatRequestObject()).asStreamEvents().withKeepAlive(SHORT_PING_INTERVAL).toList()
 
         assertEquals(listOf("role", "content:a", "content:b", "finish"), events.map(::label))
     }
@@ -370,7 +390,7 @@ class OpenAiRoutesTest {
     @Test
     fun aPingCommitsTheStreamSoALaterFailureIsAnErrorEvent() = routesTest(
         Step.Pause(300),
-        Step.Fail(IllegalStateException("late")),
+        Step.Fail(failure(CoreFailureCode.ENGINE_FAILURE, "late")),
         keepAlive = Duration.parse("100ms"),
     ) {
         val response = chatRequest(streaming = true)
@@ -396,7 +416,7 @@ class OpenAiRoutesTest {
     }
 
     private suspend fun load(vararg script: Step) {
-        engine = FakeEngine(script.toList())
+        engine = FakeBackend(script.toList())
         host.load(target(MODEL_ID, File(root, "$MODEL_ID.gguf"), ModelRef.Installed(MODEL_ID)))
     }
 
@@ -404,9 +424,14 @@ class OpenAiRoutesTest {
         ref = ref,
         id = id,
         format = ModelFormat.GGUF,
-        spec = LoadSpec(file, contextSize = null, threads = null, Backend.AUTO, File(root, "cache")),
+        path = file,
+        contextSize = null,
+        threads = null,
+        backend = Backend.AUTO,
         engine = EngineId.LLAMA_CPP_CPU,
     )
+
+    private fun failure(code: CoreFailureCode, detail: String) = CoreFailure(code, detail, null, null, null, null)
 
     private suspend fun ApplicationTestBuilder.chatRequest(
         streaming: Boolean,
@@ -456,9 +481,9 @@ class OpenAiRoutesTest {
 
     /** Tokens arriving in real time, so the server writes again soon after a client leaves. */
     private fun steadyTokens(count: Int, millisApart: Long): Array<Step> =
-        Array(count) { listOf(Step.Pause(millisApart), Step.Emit(EngineEvent.Text("x"))) }.flatMap { it }.toTypedArray()
+        Array(count) { listOf(Step.Pause(millisApart), Step.Emit(CoreEngineEvent.Text("x"))) }.flatMap { it }.toTypedArray()
 
-    private fun done() = Step.Emit(EngineEvent.Done(FinishReason.STOP, 1, 1, 1.0, 1.0))
+    private fun done() = Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 1, 1, 1.0, 1.0))
 
     private fun chunkPrefix() =
         """{"id":"chatcmpl-ID","object":"chat.completion.chunk","created":$CREATED,"model":"$MODEL_ID","""

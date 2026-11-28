@@ -1,20 +1,21 @@
 package dev.turbollm.sdk.server
 
-import dev.turbollm.sdk.Backend
-import dev.turbollm.sdk.FinishReason
-import dev.turbollm.sdk.api.TurboLLMException
+import dev.turbollm.core.CoreBackend
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFailure
+import dev.turbollm.core.CoreFailureCode
+import dev.turbollm.core.CoreFinishReason
+import dev.turbollm.sdk.bridge.EngineBridge
+import dev.turbollm.sdk.bridge.configFor
+import dev.turbollm.sdk.bridge.create
 import dev.turbollm.sdk.chat.ChatService
-import dev.turbollm.sdk.chat.GenerationGate
 import dev.turbollm.sdk.chat.ModelResolver
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.EngineHost
 import dev.turbollm.sdk.internal.Clock
-import dev.turbollm.sdk.internal.LoadSentinel
 import dev.turbollm.sdk.models.LoadTargets
 import dev.turbollm.sdk.models.ModelStore
-import dev.turbollm.sdk.testing.FakeEngine
-import dev.turbollm.sdk.testing.FakeEngine.Step
-import dev.turbollm.sdk.testing.testCatalog
+import dev.turbollm.sdk.testing.FakeBackend
+import dev.turbollm.sdk.testing.FakeBackend.Step
+import dev.turbollm.sdk.testing.TestEngines
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -66,21 +67,19 @@ class ControlRoutesTest {
     private val root: File by lazy { temp.newFolder("models").canonicalFile }
     private val outsideRoot: File by lazy { temp.newFolder("elsewhere").canonicalFile }
     private val sentinelFile: File by lazy { File(root, ".turbollm-sdk/loading.json") }
-    private val gate = GenerationGate(maxQueuedRequests = 1)
     private val backgroundWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var engine = FakeEngine()
-    private var enginesCreated = 0
-    private var liteRtLmProbe: () -> String? = { null }
-    private val catalog by lazy {
-        testCatalog(llamaCpp = ::nextEngine, liteRtLm = ::nextEngine, liteRtLmProbe = { liteRtLmProbe() })
-    }
-    private val host by lazy { EngineHost(catalog, gate, LoadSentinel(root)) }
+    private val engines = TestEngines().also { it.both = FakeBackend() }
+    private var engine: FakeBackend by engines::both
+    private val setup = engines.asSetup()
+    private val core by lazy { setup.create(setup.configFor(File(root, "cache"), root, maxQueuedRequests = 1), null) }
+    private val host by lazy { EngineBridge(core, backgroundWork) }
+    private val gate get() = host
     private val store by lazy { ModelStore(root, Clock { 0 }, loadedModelId = { null }) }
 
     @Test
     fun aLoadIsAcceptedAtOnceThenStatusGoesFromLoadingToReadyWithTheModel() = controlTest(allowLoadByPath = false) {
         val file = gguf("$MODEL_ID.gguf")
-        engine = FakeEngine(loadPauseMillis = 300)
+        engine = FakeBackend(loadPauseMillis = 300)
 
         val accepted = authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
 
@@ -109,7 +108,7 @@ class ControlRoutesTest {
 
     @Test
     fun anEngineThatCannotRunHereIsListedUnavailableWithItsReason() = controlTest {
-        liteRtLmProbe = { "No LiteRT-LM here." }
+        engines.liteRtLmProbe = { "No LiteRT-LM here." }
 
         val liteRtLm = Json.parseToJsonElement(engines().bodyAsText()).jsonObject.getValue("data").jsonArray[1]
 
@@ -171,7 +170,7 @@ class ControlRoutesTest {
     fun aSecondLoadWhileTheFirstIsLoadingIsRefusedAsLoadInProgress() = controlTest {
         gguf("$MODEL_ID.gguf")
         gguf("org/repo/other.gguf")
-        engine = FakeEngine(loadPauseMillis = 300)
+        engine = FakeBackend(loadPauseMillis = 300)
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
 
         val second = authorizedPost(LOAD_PATH, """{"model":"org/repo/other"}""")
@@ -187,7 +186,7 @@ class ControlRoutesTest {
         gguf("org/repo/other.gguf")
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
         awaitState("ready")
-        engine = FakeEngine(loadPauseMillis = 300)
+        engine = FakeBackend(loadPauseMillis = 300)
 
         authorizedPost(LOAD_PATH, """{"model":"org/repo/other"}""")
 
@@ -199,7 +198,7 @@ class ControlRoutesTest {
     @Test
     fun aFailedLoadIsReportedAsAnErrorStatusWithItsMessageAndCode() = controlTest {
         gguf("$MODEL_ID.gguf")
-        engine = FakeEngine(loadFailure = TurboLLMException.ModelLoadFailed("The native load failed."))
+        engine = FakeBackend(loadFailure = CoreFailure(CoreFailureCode.MODEL_LOAD_FAILED, "The native load failed.", null, null, null, null))
 
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
 
@@ -219,7 +218,7 @@ class ControlRoutesTest {
         val spec = engine.loads.single()
         assertEquals(2048, spec.contextSize)
         assertEquals(3, spec.threads)
-        assertEquals(Backend.GPU, spec.backend)
+        assertEquals(CoreBackend.GPU, spec.backend)
     }
 
     @Test
@@ -292,7 +291,7 @@ class ControlRoutesTest {
 
         awaitState("ready")
         assertEquals(file.path, modelIdOf(status()))
-        assertEquals(file.path, engine.loads.single().path.path)
+        assertEquals(file.path, engine.loads.single().path)
     }
 
     @Test
@@ -393,7 +392,7 @@ class ControlRoutesTest {
     @Test
     fun unloadDuringAStreamAnswersIdleAndEndsTheStream() = controlTest {
         gguf("$MODEL_ID.gguf")
-        engine = FakeEngine(listOf(Step.Pause(60_000), Step.Emit(EngineEvent.Done(FinishReason.STOP, 1, 1, 1.0, 1.0))))
+        engine = FakeBackend(listOf(Step.Pause(60_000), Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 1, 1, 1.0, 1.0))))
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
         awaitState("ready")
         val stream = backgroundWork.async { streamingChat() }
@@ -403,7 +402,7 @@ class ControlRoutesTest {
 
         assertEquals(HttpStatusCode.OK, unloaded.status)
         assertEquals(json("""{"state":"idle"}"""), json(unloaded.bodyAsText()))
-        assertEquals(listOf("load", "cancelled", "unload", "close"), engine.history)
+        assertEquals(listOf("load", "cancelled", "close"), engine.history)
         val body = withContext(Dispatchers.Default) { withTimeout(10_000) { stream.await().bodyAsText() } }
         assertTrue(body, body.endsWith("data: [DONE]\n\n"))
         assertFalse(body, "engine_error" in body)
@@ -413,7 +412,7 @@ class ControlRoutesTest {
     @Test
     fun statusReportsAGenerationInFlightAsBusy() = controlTest {
         gguf("$MODEL_ID.gguf")
-        engine = FakeEngine(listOf(Step.Pause(60_000)))
+        engine = FakeBackend(listOf(Step.Pause(60_000)))
         authorizedPost(LOAD_PATH, """{"model":"$MODEL_ID"}""")
         awaitState("ready")
         backgroundWork.async { streamingChat() }
@@ -447,10 +446,10 @@ class ControlRoutesTest {
         allowLoadByPath: Boolean = true,
         block: suspend ApplicationTestBuilder.() -> Unit,
     ) = testApplication {
-        val targets = LoadTargets(store, root, allowLoadByPath, cacheDir = File(root, "cache"), catalog)
-        val control = ControlRoutes(catalog, targets, host, gate, backgroundWork)
-        val resolver = ModelResolver(store, host, autoLoadOnRequest = false, File(root, "cache"), catalog)
-        val chat = ChatService(resolver, gate, host)
+        val targets = LoadTargets(store, root, allowLoadByPath, host)
+        val control = ControlRoutes(host, targets, backgroundWork)
+        val resolver = ModelResolver(store, host, autoLoadOnRequest = false)
+        val chat = ChatService(resolver, host)
         val openAi = OpenAiRoutes(chat, ModelListing(store) { host.state.value })
         application {
             installLocalServer(RequestPolicy(BearerAuth(TOKEN)) { PRETEND_BOUND_PORT }) {
@@ -461,13 +460,10 @@ class ControlRoutesTest {
         try {
             block()
         } finally {
+            host.shutdown()
             backgroundWork.cancel()
+            core.close()
         }
-    }
-
-    private fun nextEngine(): FakeEngine {
-        enginesCreated++
-        return engine
     }
 
     private suspend fun ApplicationTestBuilder.assertPathRefused(path: String, rule: String) {
@@ -493,7 +489,7 @@ class ControlRoutesTest {
     }
 
     private fun assertNoLoadWasAttempted() {
-        assertEquals("engines created", 0, enginesCreated)
+        assertEquals("engines created", 0, engines.enginesCreated)
         assertTrue("engine loads ${engine.loads}", engine.loads.isEmpty())
         assertFalse("sentinel left behind", sentinelFile.exists())
     }

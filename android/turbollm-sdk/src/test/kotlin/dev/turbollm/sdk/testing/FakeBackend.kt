@@ -10,6 +10,7 @@ import dev.turbollm.core.CoreForeignBackend
 import dev.turbollm.core.CoreForeignException
 import dev.turbollm.core.CoreForeignModel
 import dev.turbollm.core.CoreGenerateRequest
+import dev.turbollm.core.CoreGenerationParams
 import dev.turbollm.core.CoreLoadSpec
 import dev.turbollm.core.CoreModelFormat
 import dev.turbollm.core.CoreModelInfo
@@ -28,8 +29,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A scripted Kotlin engine for the real Rust manager (P-14): plays [script] on every generation and records what
- * was asked of it. [history] lists `load`, `cancelled` and `close` in the order they happened. The engine's calls
+ * was asked of it. [history] lists `load`, `cancelled` and `close` in the order they happened; the manager
+ * releases a model once, so `close` stands for the old engine's unload and close together. The engine's calls
  * run on the core's engine thread; `requestAbort` may come from any thread.
+ *
+ * A load waits [loadPauseMillis] and then [loadGate]. A [Step.Pause] waits in real time and then calls
+ * [onPause], so a test that reads a clock can move it by the pause.
  */
 internal class FakeBackend(
     private val script: List<Step> = emptyList(),
@@ -37,6 +42,8 @@ internal class FakeBackend(
     private val loadFailure: CoreFailure? = null,
     private val loadGate: CompletableDeferred<Unit>? = null,
     private val unavailableReason: String? = null,
+    private val loadPauseMillis: Long = 0,
+    private val onPause: (Long) -> Unit = {},
 ) : CoreForeignBackend {
 
     sealed interface Step {
@@ -50,11 +57,21 @@ internal class FakeBackend(
 
     val abortRequests = Channel<Unit>(Channel.UNLIMITED)
     private val recordedLoads = CopyOnWriteArrayList<CoreLoadSpec>()
+    private val recordedGenerations = CopyOnWriteArrayList<CoreGenerationParams>()
     private val recordedHistory = CopyOnWriteArrayList<String>()
     private val reply = ReplyStop()
 
     val loads: List<CoreLoadSpec> get() = recordedLoads.toList()
+    val generations: List<CoreGenerationParams> get() = recordedGenerations.toList()
     val history: List<String> get() = recordedHistory.toList()
+
+    /** True once the core asked a reply of this engine to stop. */
+    val cancelled: Boolean get() = "cancelled" in recordedHistory
+
+    /** How often the core released a model of this engine: its unload, and its close. */
+    val unloads: Int get() = recordedHistory.count { it == "close" }
+
+    val closed: Boolean get() = unloads > 0
 
     fun asSetup() = EngineSetup.Foreign(listOf(DESCRIPTOR), listOf(this))
 
@@ -63,6 +80,7 @@ internal class FakeBackend(
     override fun open(spec: CoreLoadSpec): CoreForeignModel {
         recordedLoads += spec
         recordedHistory += "load"
+        if (loadPauseMillis > 0) Thread.sleep(loadPauseMillis)
         loadGate?.let { gate -> runBlocking { gate.await() } }
         loadFailure?.let { throw CoreForeignException.Failed(it) }
         return Model()
@@ -72,6 +90,7 @@ internal class FakeBackend(
         override fun info() = modelInfo
 
         override fun generate(request: CoreGenerateRequest, sink: CoreEventSink) {
+            recordedGenerations += request.params
             reply.start()
             sink.use { script.forEach { step -> if (!play(step, it)) return } }
         }
@@ -89,7 +108,7 @@ internal class FakeBackend(
 
     private fun play(step: Step, sink: CoreEventSink): Boolean = when (step) {
         is Step.Emit -> sink.emit(step.event)
-        is Step.Pause -> !reply.waitStopped(step.millis)
+        is Step.Pause -> !reply.waitStopped(step.millis).also { stopped -> if (!stopped) onPause(step.millis) }
         is Step.Fail -> throw CoreForeignException.Failed(step.failure)
     }
 

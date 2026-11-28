@@ -3,18 +3,9 @@ package dev.turbollm.sdk
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
-import dev.turbollm.sdk.engine.EngineCatalog
-import dev.turbollm.sdk.engine.liteRtLmSlot
-import dev.turbollm.sdk.engine.llamaCppCpuSlot
-import dev.turbollm.sdk.engine.litert.AarLiteRtRuntime
-import dev.turbollm.sdk.engine.litert.LiteRtLmEngine
-import dev.turbollm.sdk.engine.llama.CpuVariant
-import dev.turbollm.sdk.engine.llama.JniLlamaBinding
-import dev.turbollm.sdk.engine.llama.LlamaCppEngine
-import dev.turbollm.sdk.engine.llama.readCpuinfo
+import dev.turbollm.sdk.bridge.EngineSetup
 import dev.turbollm.sdk.internal.Clock
 import dev.turbollm.sdk.internal.DebugFaults
-import dev.turbollm.sdk.internal.DeviceInfo
 import dev.turbollm.sdk.internal.Logger
 import dev.turbollm.sdk.internal.androidLogger
 import dev.turbollm.sdk.internal.monotonicClock
@@ -29,9 +20,12 @@ import kotlinx.coroutines.Dispatchers
 private const val CACHE_FOLDER = "turbollm"
 private const val DEBUG_FAULTS_FOLDER = "turbollm-sdk-debug"
 
-/** What the [TurboLLM] core runs on: the engines, the network, the socket, time and threads. Tests pass fakes. */
+/**
+ * What the [TurboLLM] core runs on: the engines, the network, the socket, time and threads. Tests pass fakes.
+ * [deviceAbis] is what the native core is checked against; tests default to an ABI this build ships.
+ */
 internal class TurboLLMDependencies(
-    val engines: EngineCatalog,
+    val engines: EngineSetup,
     val fetcher: HttpFetcher,
     val transport: HttpTransport,
     val logger: Logger,
@@ -41,6 +35,7 @@ internal class TurboLLMDependencies(
     val freeBytes: (File) -> Long,
     val defaultCacheDir: File,
     val debugFaults: DebugFaults = DebugFaults.NONE,
+    val deviceAbis: () -> List<String> = { SHIPPED_ABIS },
 ) {
     companion object {
         /** The ABIs this module builds native code for: `abiFilters` in `turbollm-sdk/build.gradle.kts`. */
@@ -49,7 +44,7 @@ internal class TurboLLMDependencies(
         fun forAndroid(context: Context): TurboLLMDependencies {
             val faults = debugFaultsOf(context)
             return TurboLLMDependencies(
-                engines = productionEngines(androidLogger, faults = faults),
+                engines = productionEngines(context.applicationInfo.nativeLibraryDir, faults),
                 fetcher = UrlConnectionFetcher(),
                 transport = KtorTransport(),
                 logger = androidLogger,
@@ -59,33 +54,16 @@ internal class TurboLLMDependencies(
                 freeBytes = File::getUsableSpace,
                 defaultCacheDir = File(context.cacheDir, CACHE_FOLDER),
                 debugFaults = faults,
+                deviceAbis = { Build.SUPPORTED_ABIS.toList() },
             )
         }
 
         /**
-         * llama.cpp (CPU) first, then LiteRT-LM. A fresh engine per load; creating one loads no native code, its
-         * first load does, on its own thread. The probes only read the ABI list and cpuinfo.
+         * The engines the core ships: llama.cpp (CPU), then LiteRT-LM. The core finds its libraries in
+         * [nativeLibraryDir] and loads them on first use; [faults] make an engine report itself unavailable.
          */
-        fun productionEngines(
-            logger: Logger,
-            deviceAbis: () -> List<String> = { Build.SUPPORTED_ABIS.toList() },
-            cpuinfo: () -> String = ::readCpuinfo,
-            faults: DebugFaults = DebugFaults.NONE,
-        ): EngineCatalog {
-            val abiProbe = { missingShippedAbi(deviceAbis()) }
-            return EngineCatalog(
-                listOf(
-                    llamaCppCpuSlot(
-                        factory = { LlamaCppEngine(JniLlamaBinding(logger), DeviceInfo::defaultThreadCount) },
-                        probe = faults.probeFor(EngineId.LLAMA_CPP_CPU) { abiProbe() ?: missingCpuVariant(cpuinfo()) },
-                    ),
-                    liteRtLmSlot(
-                        factory = { LiteRtLmEngine(AarLiteRtRuntime, DeviceInfo::defaultThreadCount, monotonicClock) },
-                        probe = faults.probeFor(EngineId.LITERT_LM, abiProbe),
-                    ),
-                ),
-            )
-        }
+        fun productionEngines(nativeLibraryDir: String?, faults: DebugFaults): EngineSetup =
+            EngineSetup.Native(nativeLibraryDir, faults)
 
         private fun debugFaultsOf(context: Context) = DebugFaults.read(
             File(context.filesDir, DEBUG_FAULTS_FOLDER),
@@ -97,13 +75,6 @@ internal class TurboLLMDependencies(
                 null
             } else {
                 "This SDK build has no native code for this device's ABIs (${deviceAbis.joinToString()})."
-            }
-
-        private fun missingCpuVariant(cpuinfo: String): String? =
-            if (CpuVariant.candidatesFor(cpuinfo).isEmpty()) {
-                "No llama.cpp library in this build runs on this CPU."
-            } else {
-                null
             }
     }
 }

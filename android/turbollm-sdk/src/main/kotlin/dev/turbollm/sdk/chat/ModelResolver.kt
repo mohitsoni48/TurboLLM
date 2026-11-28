@@ -6,10 +6,8 @@ import dev.turbollm.sdk.InstalledModel
 import dev.turbollm.sdk.LoadedModel
 import dev.turbollm.sdk.ModelRef
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.EngineCatalog
-import dev.turbollm.sdk.engine.EngineHost
-import dev.turbollm.sdk.engine.LoadSpec
-import dev.turbollm.sdk.engine.LoadTarget
+import dev.turbollm.sdk.bridge.EngineGateway
+import dev.turbollm.sdk.bridge.LoadTarget
 import dev.turbollm.sdk.models.ModelStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -23,15 +21,13 @@ import kotlinx.coroutines.withContext
  */
 internal class ModelResolver(
     private val store: ModelStore,
-    private val host: EngineHost,
+    private val engines: EngineGateway,
     private val autoLoadOnRequest: Boolean,
-    private val cacheDir: File,
-    private val catalog: EngineCatalog,
 ) {
     suspend fun resolve(model: String): LoadedModel = loadedModelNamed(model) ?: loadOnRequest(installedModel(model))
 
     private suspend fun loadedModelNamed(model: String): LoadedModel? {
-        val loaded = (host.state.value as? EngineState.Ready)?.model ?: return null
+        val loaded = (engines.state.value as? EngineState.Ready)?.model ?: return null
         return loaded.takeIf { model == it.id || model == it.path || realPathOf(model) == it.path }
     }
 
@@ -47,14 +43,17 @@ internal class ModelResolver(
 
     private suspend fun loadOnRequest(model: InstalledModel): LoadedModel {
         if (!autoLoadOnRequest) throw TurboLLMException.ModelNotLoaded("The model '${model.id}' is not loaded.")
-        return host.load(model.loadTarget())
+        return engines.load(model.loadTarget())
     }
 
     private fun InstalledModel.loadTarget() = LoadTarget(
         ref = ModelRef.Installed(id),
         id = id,
         format = format,
-        spec = LoadSpec(File(path), contextSize = null, threads = null, backend = Backend.AUTO, cacheDir = cacheDir),
-        engine = catalog.resolve(format, requested = null).id,
+        path = File(path),
+        contextSize = null,
+        threads = null,
+        backend = Backend.AUTO,
+        engine = engines.resolve(format, requested = null),
     )
 }

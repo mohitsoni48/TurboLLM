@@ -4,7 +4,10 @@ import dev.turbollm.core.CoreEngineConfig
 import dev.turbollm.core.CoreEngineDescriptor
 import dev.turbollm.core.CoreEngines
 import dev.turbollm.core.CoreForeignBackend
+import dev.turbollm.core.defaultThreadCount
+import dev.turbollm.sdk.engine.litert.AarLiteRtRuntime
 import dev.turbollm.sdk.internal.DebugFaults
+import dev.turbollm.sdk.internal.monotonicClock
 import java.io.File
 
 private const val LOAD_STALL_SECONDS = 120
@@ -25,7 +28,13 @@ internal sealed interface EngineSetup {
 internal fun EngineSetup.create(config: CoreEngineConfig, predecessor: CoreEngines?): CoreEngines =
     mappingCoreFailures {
         when (this) {
-            is EngineSetup.Native -> CoreEngines(config, predecessor)
+            is EngineSetup.Native -> CoreEngines.withForeign(
+                config,
+                predecessor,
+                listOf(AarLiteRtForeign.DESCRIPTOR),
+                listOf(aarLiteRt()),
+                includeNative = true,
+            )
             is EngineSetup.Foreign ->
                 CoreEngines.withForeign(config, predecessor, descriptors, backends, includeNative = false)
         }
@@ -40,3 +49,10 @@ internal fun EngineSetup.configFor(cacheDir: File, modelRoot: File, maxQueuedReq
     loadStallSeconds = LOAD_STALL_SECONDS,
     forcedUnavailable = (this as? EngineSetup.Native)?.faults?.forcedUnavailable().orEmpty(),
 )
+
+/**
+ * A-1: llama.cpp is native in the core, but LiteRT-LM is still Google's AAR, so the core hosts it through this
+ * foreign adapter in place of its own `litert-lm` entry. Whether it runs here is `CoreAvailability`'s and the
+ * debug faults' to say, so the adapter's own probe always answers "runs".
+ */
+private fun aarLiteRt() = AarLiteRtForeign(AarLiteRtRuntime, ::defaultThreadCount, monotonicClock) { null }
