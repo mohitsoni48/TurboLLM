@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Rule
@@ -36,6 +35,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import dev.turbollm.sdk.testing.assertIs
+import dev.turbollm.sdk.testing.within
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
@@ -52,7 +52,7 @@ class EngineBridgeTest {
 
     @After
     fun closeEverything() {
-        runBlocking { cores.forEach { within { it.shutdown() } } }
+        runBlocking { cores.forEach { within("core shutdown") { it.shutdown() } } }
         scope.cancel()
         cores.forEach { it.close() }
     }
@@ -132,7 +132,7 @@ class EngineBridgeTest {
         val collector = collectUntilFirstText(bridge)
         collector.cancel()
 
-        within(ABORT_LIMIT_MS) { backend.abortRequests.receive() }
+        within(limitMillis = ABORT_LIMIT_MS) { backend.abortRequests.receive() }
     }
 
     @Test
@@ -208,13 +208,9 @@ class EngineBridgeTest {
         return collector
     }
 
-    private suspend fun <T> within(limitMs: Long = LIMIT_MS, block: suspend () -> T): T =
-        withTimeout(limitMs) { block() }
-
     private fun failure(code: CoreFailureCode, detail: String) = CoreFailure(code, detail, null, null, null, null)
 
     private companion object {
-        const val LIMIT_MS = 15_000L
         const val ABORT_LIMIT_MS = 1_000L
         const val WAIT_FOR_PREDECESSOR_MS = 400L
         val MESSAGES = listOf(ChatMessage(ChatRole.USER, MessageContent.Text("Hi")))

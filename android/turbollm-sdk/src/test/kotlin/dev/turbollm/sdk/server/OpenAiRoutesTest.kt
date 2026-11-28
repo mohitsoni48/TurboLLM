@@ -23,6 +23,8 @@ import dev.turbollm.sdk.models.ModelStore
 import dev.turbollm.sdk.testing.FakeBackend
 import dev.turbollm.sdk.testing.FakeBackend.Step
 import dev.turbollm.sdk.testing.TestEngines
+import dev.turbollm.sdk.testing.awaitInRealTime
+import dev.turbollm.sdk.testing.within
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -55,13 +57,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.io.readString
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -116,7 +115,7 @@ class OpenAiRoutesTest {
 
     @After
     fun closeTheCore() {
-        runBlocking { host.shutdown() }
+        runBlocking { within("host shutdown") { host.shutdown() } }
         backgroundWork.cancel()
         core.close()
     }
@@ -519,12 +518,6 @@ class OpenAiRoutesTest {
         while (true) {
             val line = checkNotNull(readUTF8Line()) { "the stream ended before $marker" }
             if (marker in line) return
-        }
-    }
-
-    private suspend fun awaitInRealTime(condition: () -> Boolean) = withContext(Dispatchers.Default) {
-        withTimeout(10_000) {
-            while (!condition()) delay(10)
         }
     }
 

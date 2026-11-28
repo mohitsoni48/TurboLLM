@@ -16,6 +16,8 @@ import dev.turbollm.sdk.models.ModelStore
 import dev.turbollm.sdk.testing.FakeBackend
 import dev.turbollm.sdk.testing.FakeBackend.Step
 import dev.turbollm.sdk.testing.TestEngines
+import dev.turbollm.sdk.testing.awaitInRealTime
+import dev.turbollm.sdk.testing.within
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -460,7 +462,7 @@ class ControlRoutesTest {
         try {
             block()
         } finally {
-            host.shutdown()
+            within("host shutdown") { host.shutdown() }
             backgroundWork.cancel()
             core.close()
         }
@@ -505,12 +507,6 @@ class ControlRoutesTest {
     private suspend fun ApplicationTestBuilder.awaitState(state: String) = withContext(Dispatchers.Default) {
         withTimeout(10_000) {
             while (stateOf(status()) != state) delay(10)
-        }
-    }
-
-    private suspend fun awaitInRealTime(condition: () -> Boolean) = withContext(Dispatchers.Default) {
-        withTimeout(10_000) {
-            while (!condition()) delay(10)
         }
     }
 

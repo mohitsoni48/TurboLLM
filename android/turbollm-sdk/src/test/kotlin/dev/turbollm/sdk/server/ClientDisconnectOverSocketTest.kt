@@ -18,7 +18,9 @@ import dev.turbollm.sdk.models.LoadTargets
 import dev.turbollm.sdk.models.ModelStore
 import dev.turbollm.sdk.testing.FakeBackend
 import dev.turbollm.sdk.testing.FakeBackend.Step
+import dev.turbollm.sdk.testing.GIVE_UP_MILLIS
 import dev.turbollm.sdk.testing.TestEngines
+import dev.turbollm.sdk.testing.within
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -39,7 +41,6 @@ private const val TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef01234
 private const val MODEL_ID = "org/repo/model-Q4_K_M"
 private const val PREFILL_BOUND_MILLIS = 500L
 private const val GENERATION_BOUND_MILLIS = 1_000L
-private const val GIVE_UP_MILLIS = 10_000L
 private const val POLL_MILLIS = 20L
 
 /**
@@ -75,7 +76,7 @@ class ClientDisconnectOverSocketTest {
     @After
     fun stopTheServer() {
         server.stop()
-        runBlocking { host.shutdown() }
+        runBlocking { within("host shutdown") { host.shutdown() } }
         backgroundWork.cancel()
         core.close()
     }

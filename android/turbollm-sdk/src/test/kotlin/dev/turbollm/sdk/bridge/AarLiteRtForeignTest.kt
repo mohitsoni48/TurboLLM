@@ -22,9 +22,9 @@ import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.engine.litert.LiteRtChunk
 import dev.turbollm.sdk.testing.FakeLiteRt
 import dev.turbollm.sdk.testing.assertIs
+import dev.turbollm.sdk.testing.within
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,7 +42,7 @@ class AarLiteRtForeignTest {
 
     @After
     fun closeEverything() {
-        runBlocking { cores.forEach { within { it.shutdown() } } }
+        runBlocking { cores.forEach { within("core shutdown") { it.shutdown() } } }
         cores.forEach { it.close() }
     }
 
@@ -174,8 +174,6 @@ class AarLiteRtForeignTest {
         while (generation.next() !is CoreEngineEvent.Text) continue
     }
 
-    private suspend fun <T> within(block: suspend () -> T): T = withTimeout(LIMIT_MS) { block() }
-
     private fun targetOn(backend: Backend) = LoadTarget(
         ref = ModelRef.Installed("gemma"),
         id = "gemma",
@@ -188,7 +186,6 @@ class AarLiteRtForeignTest {
     )
 
     private companion object {
-        const val LIMIT_MS = 15_000L
         val REQUEST = CoreGenerateRequest(
             listOf(CoreChatMessage(CoreChatRole.USER, CoreMessageContent.Text("Hi"))),
             CoreGenerationParams(16, null, null, null, null, true, emptyMap()),

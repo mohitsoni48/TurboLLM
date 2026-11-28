@@ -34,6 +34,7 @@ import dev.turbollm.sdk.testing.FakeBackend
 import dev.turbollm.sdk.testing.FakeBackend.Step
 import dev.turbollm.sdk.testing.TestEngines
 import dev.turbollm.sdk.testing.awaitInRealTime
+import dev.turbollm.sdk.testing.within
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
@@ -83,7 +84,7 @@ class ChatServiceTest {
 
     @After
     fun closeTheCore() {
-        runBlocking { host.shutdown() }
+        runBlocking { within("host shutdown") { host.shutdown() } }
         scope.cancel()
         core.close()
     }
