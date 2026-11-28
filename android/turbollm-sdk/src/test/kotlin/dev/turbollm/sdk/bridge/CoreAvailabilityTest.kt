@@ -26,6 +26,17 @@ class CoreAvailabilityTest {
     }
 
     @Test
+    fun aCoreThatCannotStartIsUnavailableNotThrown() {
+        val availability = CoreAvailability.probing(deviceAbis = SHIPPED) {
+            throw TurboLLMException.EngineFailure("The TurboLLM core runtime could not start")
+        }
+
+        val unavailable = assertIs<CoreAvailability.Unavailable>(availability)
+        assertEquals("The TurboLLM core runtime could not start", unavailable.reason)
+        assertEquals(2, unavailable.engines().size)
+    }
+
+    @Test
     fun aDeviceWithNoShippedAbiIsUnavailableWithoutTryingToLoadTheCore() {
         val availability = CoreAvailability.probing(deviceAbis = listOf("armeabi-v7a")) {
             error("must not load")

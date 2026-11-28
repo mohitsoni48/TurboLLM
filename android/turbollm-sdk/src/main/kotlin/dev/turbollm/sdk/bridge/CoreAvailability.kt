@@ -27,13 +27,15 @@ internal sealed interface CoreAvailability {
     }
 
     companion object {
-        /** Creates the core with [create], unless this device has no native code for it or it fails to link. */
+        /** Creates the core with [create], unless this device has no native code for it or it fails to link or start. */
         fun probing(deviceAbis: List<String>, create: () -> CoreEngines): CoreAvailability {
             TurboLLMDependencies.missingShippedAbi(deviceAbis)?.let { return Unavailable(it) }
             return try {
                 Available(create())
             } catch (linkFailure: LinkageError) {
                 Unavailable(linkFailure.message ?: linkFailure.javaClass.simpleName)
+            } catch (startFailure: TurboLLMException) {
+                Unavailable(startFailure.message.orEmpty())
             }
         }
     }
