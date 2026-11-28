@@ -20,12 +20,14 @@ import dev.turbollm.sdk.ModelFormat
 import dev.turbollm.sdk.ModelRef
 import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.engine.litert.LiteRtChunk
+import dev.turbollm.sdk.internal.Logger
 import dev.turbollm.sdk.testing.FakeLiteRt
 import dev.turbollm.sdk.testing.assertIs
 import dev.turbollm.sdk.testing.awaitInRealTime
 import dev.turbollm.sdk.testing.settleInRealTime
 import dev.turbollm.sdk.testing.within
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -46,9 +48,11 @@ class AarLiteRtForeignTest {
 
     private val liteRt = FakeLiteRt()
     private val cores = mutableListOf<CoreEngines>()
+    private val logged = CopyOnWriteArrayList<String>()
 
     @After
     fun closeEverything() {
+        liteRt.closeGate?.countDown()
         runBlocking { cores.forEach { within("core shutdown") { it.shutdown() } } }
         cores.forEach { it.close() }
     }
@@ -154,6 +158,19 @@ class AarLiteRtForeignTest {
     }
 
     @Test
+    fun aModelThatFailsToCloseIsLoggedAndTheUnloadStillCompletes() = runBlocking<Unit> {
+        val core = coreOver()
+        loadModel(core)
+        liteRt.closeFailure = IllegalStateException("native free failed")
+
+        within("the unload") { core.unload() }
+
+        val engineThread = liteRt.calls.first().thread
+        awaitInRealTime { !engineThread.isAlive }
+        assertTrue(logged.single().contains("native free failed"))
+    }
+
+    @Test
     fun aSecondLoadOpensOnlyAfterTheFirstModelIsClosed() = runBlocking<Unit> {
         val core = coreOver()
         loadModel(core)
@@ -227,7 +244,8 @@ class AarLiteRtForeignTest {
     private fun openTheCloseGate() = liteRt.closeGate!!.countDown()
 
     private fun coreOver(unavailableReason: String? = null, predecessor: CoreEngines? = null): CoreEngines {
-        val backend = AarLiteRtForeign(liteRt, clock = liteRt.clock) { unavailableReason }
+        val logger = Logger { logged += it }
+        val backend = AarLiteRtForeign(liteRt, clock = liteRt.clock, logger = logger) { unavailableReason }
         val setup = EngineSetup.Foreign(listOf(AarLiteRtForeign.DESCRIPTOR), listOf(backend))
         val root = folder.newFolder()
         val core = setup.create(setup.configFor(root, root, maxQueuedRequests = 8), predecessor)

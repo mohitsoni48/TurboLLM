@@ -44,6 +44,9 @@ internal class FakeLiteRt(val clock: SteppingClock = SteppingClock()) : LiteRtRu
     var closeGate: CountDownLatch? = null
     val closeStarted = CountDownLatch(1)
 
+    /** When set, closing a model throws it, as a native free that fails does. */
+    var closeFailure: Exception? = null
+
     val calls: MutableList<Call> = CopyOnWriteArrayList()
     val opened: MutableList<LiteRtModelConfig> = CopyOnWriteArrayList()
     val conversations: MutableList<FakeConversation> = CopyOnWriteArrayList()
@@ -80,6 +83,7 @@ internal class FakeLiteRt(val clock: SteppingClock = SteppingClock()) : LiteRtRu
             record("closeModel")
             closeStarted.countDown()
             closeGate?.let { check(it.await(GATE_SECONDS, TimeUnit.SECONDS)) { "The close gate was never opened." } }
+            closeFailure?.let { throw it }
             modelsClosed++
         }
     }

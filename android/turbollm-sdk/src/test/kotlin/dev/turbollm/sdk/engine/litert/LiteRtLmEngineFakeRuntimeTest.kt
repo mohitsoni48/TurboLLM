@@ -392,7 +392,7 @@ class LiteRtLmEngineFakeRuntimeTest {
     }
 
     @Test
-    fun aLoadCancelledWhileTheModelOpensLeavesThatModelForCloseToFree() = runBlocking {
+    fun aLoadCancelledWhileTheModelOpensClosesThatModelAndStopsItsThread() = runBlocking {
         val openMayFinish = CountDownLatch(1)
         liteRt.openGate = openMayFinish
         val loading = launch(Dispatchers.Default) { engine.load(spec()) }
@@ -411,7 +411,7 @@ class LiteRtLmEngineFakeRuntimeTest {
     }
 
     @Test
-    fun closingAfterAFailedLoadStopsTheEngineThread() = runBlocking<Unit> {
+    fun aFailedLoadStopsTheEngineThreadAndALaterCloseChangesNothing() = runBlocking<Unit> {
         liteRt.cpuFailure = IllegalStateException("bad file")
         assertThrows(TurboLLMException.ModelLoadFailed::class.java) {
             runBlocking { engine.load(spec(CoreBackend.CPU)) }
