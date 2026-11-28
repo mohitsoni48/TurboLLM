@@ -92,7 +92,7 @@ internal class TurboLLMDependencies(
             debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
         )
 
-        private fun missingShippedAbi(deviceAbis: List<String>): String? =
+        internal fun missingShippedAbi(deviceAbis: List<String>): String? =
             if (deviceAbis.any { it in SHIPPED_ABIS }) {
                 null
             } else {

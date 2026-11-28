@@ -14,6 +14,9 @@ internal data class DebugFaults(val unavailable: Set<EngineId>, val noServer: Bo
     fun probeFor(engine: EngineId, realProbe: () -> String?): () -> String? =
         if (engine in unavailable) { { DISABLED_REASON } } else realProbe
 
+    /** The core's form of [unavailable]: each faulted engine id with the reason it reports. */
+    fun forcedUnavailable(): Map<String, String> = unavailable.associate { it.value to DISABLED_REASON }
+
     companion object {
         val NONE = DebugFaults(unavailable = emptySet(), noServer = false)
 
