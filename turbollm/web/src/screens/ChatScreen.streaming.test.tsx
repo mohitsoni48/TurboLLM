@@ -37,6 +37,10 @@ beforeEach(() => {
   useUiStore.setState({ remoteModelId: null })
   localModelLoading = false
   modelAudioOut = false
+  modelAudio = false
+  heardCalls.length = 0
+  FakeAudioContext.made = []
+  vi.stubGlobal('AudioContext', FakeAudioContext)
   observedCanListen = undefined
   stopSpy.mockClear()
   speechStream.mockClear()
@@ -58,7 +62,7 @@ vi.mock('../lib/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/queries')>()
   return {
     ...actual,
-    useStatus: () => ({ data: { engine: { state: engineState }, model: { key: 'm1', name: 'M1', ctx: 8192, audioOut: modelAudioOut } } }),
+    useStatus: () => ({ data: { engine: { state: engineState }, model: { key: 'm1', name: 'M1', ctx: 8192, audioOut: modelAudioOut, ...(modelAudio ? { audio: true } : {}) } } }),
     useModels: () => ({ data: { models: [{ key: 'm1', name: 'M1', compatibleWithActiveEngine: true }] } }),
     useModelActions: () => ({ load: { mutate: vi.fn(), isPending: localModelLoading }, eject: { mutate: vi.fn(), isPending: false } }),
     useModelDetail: () => ({ data: undefined }),
@@ -75,6 +79,28 @@ let engineState = 'running'
 let localModelLoading = false
 /** The loaded model answers aloud (status.model.audioOut). */
 let modelAudioOut = false
+/** The loaded model takes audio input (status.model.audio). */
+let modelAudio = false
+/** reportHeard's calls: [convId, replyId, heardMs]. */
+const heardCalls: unknown[][] = []
+
+/** The browser's AudioContext, which jsdom lacks: each one made, and how often each was closed. */
+class FakeAudioContext {
+  static made: FakeAudioContext[] = []
+  closed = 0
+  currentTime = 0
+  state: 'suspended' | 'running' | 'closed' = 'running'
+  destination = {}
+  constructor() { FakeAudioContext.made.push(this) }
+  resume() { return Promise.resolve() }
+  close() { this.closed++; this.state = 'closed'; return Promise.resolve() }
+  createBuffer(_channels: number, length: number, sampleRate: number) {
+    const data = new Float32Array(length)
+    return { getChannelData: () => data, duration: length / sampleRate }
+  }
+  createBufferSource() { return { buffer: null, connect: () => {}, start: () => {}, stop: () => {}, onended: null } }
+  decodeAudioData() { return Promise.reject(new Error('no clip here')) }
+}
 let observedCanListen: boolean | undefined
 let createMutateAsync = vi.fn(() => Promise.resolve({ id: 'new1' }))
 let stopConversationReply: (() => void) | undefined
@@ -160,6 +186,7 @@ vi.mock('../lib/chat-api', async (importOriginal) => {
     sendMessage: (...args: unknown[]) => { sendCalls.push(args); return nextGen(args[2] as AbortSignal) },
     continueConversation: (...args: unknown[]) => { continueCalls.push(args); return nextGen(args[1] as AbortSignal) },
     getMessageVariants: () => Promise.resolve({ variants }),
+    reportHeard: (...args: unknown[]) => { heardCalls.push(args); return Promise.resolve({ ok: true, applied: 'pending' }) },
     activateVariant: (...args: unknown[]) => { activateCalls.push(args); return Promise.resolve({ messages: [] }) },
   }
 })
@@ -860,7 +887,12 @@ it('asks for a spoken reply for a recording sent as audio outside hands-free', a
   await waitFor(() => expect(sendCalls).toHaveLength(1))
   expect(askedForSpokenReply(sendCalls[0])).toBe(true)
 })
-it('does not ask for a spoken reply while hands-free is on, and still reads the reply aloud', async () => {
+// ADR-485 D2 changed this: in hands-free a recording to a model that answers aloud asks for the spoken reply and streams
+// its audio to the page's player, and the browser's voices do not read the same words over it. A model that does not
+// speak keeps today's cascade: no spoken reply, and the reply is read aloud.
+/** sendMessage's streamAudio argument (chat-session passes it 13th). */
+const askedForLiveAudio = (call: unknown[]) => call[12] === true
+it('in hands-free asks a model that answers aloud for a spoken reply and its live audio, and does not read it aloud', async () => {
   modelAudioOut = true
   const feed = steppedStream()
   nextGen = feed.gen
@@ -870,12 +902,122 @@ it('does not ask for a spoken reply while hands-free is on, and still reads the 
     act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
     await act(async () => { voiceOptions.onClip(clip()) })
     await waitFor(() => expect(sendCalls).toHaveLength(1))
+    expect(askedForSpokenReply(sendCalls[0])).toBe(true)
+    expect(askedForLiveAudio(sendCalls[0])).toBe(true)
+    await feed.push(meta)
+    await feed.push({ event: 'delta', data: { delta: 'A complete sentence.' } } as ChatSseEvent)
+    expect(speechStream).not.toHaveBeenCalled()
+  } finally {
+    useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+it('in hands-free a model that does not answer aloud gets no spoken-reply request, and the reply is still read aloud', async () => {
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ conversation: true, readAloud: 'off' })
+  try {
+    await renderScreen('/chat/c1')
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    await act(async () => { voiceOptions.onClip(clip()) })
+    await waitFor(() => expect(sendCalls).toHaveLength(1))
     expect(askedForSpokenReply(sendCalls[0])).toBe(false)
+    expect(sendCalls[0][12]).toBeUndefined()
     await feed.push(meta)
     await feed.push({ event: 'delta', data: { delta: 'A complete sentence.' } } as ChatSseEvent)
     await waitFor(() => expect(speechStream).toHaveBeenCalled())
   } finally {
     useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+it('a typed message in hands-free asks no spoken reply, even of a model that answers aloud', async () => {
+  modelAudioOut = true
+  nextGen = quickStream()
+  useVoiceStore.setState({ conversation: true })
+  try {
+    await renderScreen('/chat/c1')
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    await sendText('typed')
+    await waitFor(() => expect(sendCalls).toHaveLength(1))
+    expect(sendCalls[0][11]).toBeFalsy()
+    expect(sendCalls[0][12]).toBeFalsy()
+  } finally {
+    useVoiceStore.setState({ conversation: false })
+  }
+})
+it('tells the recorder the model speaks only for this machine\'s model that answers aloud', async () => {
+  modelAudioOut = true
+  await renderScreen('/chat/c1')
+  expect(voiceOptions.modelSpeaks).toBe(true)
+})
+})
+
+describe('a pure-voice turn: the player, barge-in and the heard report (C-6)', () => {
+const clip = () => ({ file: new File(['RIFF'], 'voice-message.wav', { type: 'audio/wav' }), dataUrl: 'data:audio/wav;base64,UklGRg==', durationMs: 2000 })
+const audioChunk = { event: 'audio_chunk', data: { replyId: 'a1', index: 0, sampleRate: 24000, pcm16: 'AAAA' } } as unknown as ChatSseEvent
+/** A pure-voice turn under way: hands-free on, a clip sent to a model that hears and speaks, its first audio arrived. */
+async function pureVoiceTurn() {
+  modelAudioOut = true
+  modelAudio = true
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ conversation: true, readAloud: 'off' })
+  const view = await renderScreen('/chat/c1')
+  act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+  await act(async () => { voiceOptions.onClip(clip()) })
+  await waitFor(() => expect(sendCalls).toHaveLength(1))
+  await feed.push(meta)
+  await feed.push(audioChunk)
+  return { view, feed }
+}
+
+it('a barge-in stops the reply and reports how much of it was heard', async () => {
+  try {
+    await pureVoiceTurn()
+    await act(async () => { stopConversationReply?.() })
+    await waitFor(() => expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' }))
+    expect(heardCalls).toHaveLength(1)
+    expect(heardCalls[0].slice(0, 2)).toEqual(['c1', 'a1'])
+    expect(typeof heardCalls[0][2]).toBe('number')
+  } finally {
+    useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+
+it('turning the mode off silences the reply without reporting it heard', async () => {
+  try {
+    await pureVoiceTurn()
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Stop voice conversation/ })[0]) })
+    await act(async () => { stopConversationOutput?.() })
+    expect(heardCalls).toEqual([])
+  } finally {
+    useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+
+it('leaving the screen after the mode was on closes its audio context exactly once', async () => {
+  try {
+    const { view } = await pureVoiceTurn()
+    expect(FakeAudioContext.made).toHaveLength(1)
+    view.unmount()
+    expect(FakeAudioContext.made[0].closed).toBe(1)
+  } finally {
+    useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+
+it('coming back to the screen leaves one open audio context, not two', async () => {
+  modelAudioOut = true
+  modelAudio = true
+  useVoiceStore.setState({ conversation: true })
+  try {
+    const first = await renderScreen('/chat/c1')
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    first.unmount()
+    await renderScreen('/chat/c1')
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    expect(FakeAudioContext.made.filter((c) => c.closed === 0)).toHaveLength(1)
+  } finally {
+    useVoiceStore.setState({ conversation: false })
   }
 })
 })

@@ -11,12 +11,14 @@ import type { ReplyVoice } from './reply-voice'
 
 export interface AudioContextLike {
   readonly currentTime: number
-  readonly state: 'suspended' | 'running' | 'closed'
+  /** 'interrupted': the system took the audio away (an incoming call on iOS); like 'suspended', not playing. */
+  readonly state: 'suspended' | 'running' | 'closed' | 'interrupted'
   readonly destination: unknown
   resume(): Promise<void>
   close(): Promise<void>
   createBuffer(channels: number, length: number, sampleRate: number): { getChannelData(c: number): Float32Array; duration: number }
-  createBufferSource(): { buffer: unknown; connect(d: unknown): void; start(when: number): void; stop(): void; onended: (() => void) | null }
+  // `onended` as the browser types it (it is handed the event); the player only assigns it.
+  createBufferSource(): { buffer: unknown; connect(d: unknown): void; start(when: number): void; stop(): void; onended: ((ev: Event) => unknown) | null }
   decodeAudioData(data: ArrayBuffer): Promise<{ duration: number; sampleRate: number; getChannelData(c: number): Float32Array; length: number }>
 }
 
