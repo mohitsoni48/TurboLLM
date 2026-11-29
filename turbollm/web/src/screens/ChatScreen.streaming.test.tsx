@@ -1082,6 +1082,54 @@ it('says nothing of spoken replies for a model that only hears', async () => {
   }
 })
 
+describe('the message players while a voice conversation runs', () => {
+  const voiceTurns = () => showMessages([
+    { ...message('u1', 1, 'user', ''), attachments: ['data:audio/wav;base64,AAAA'], transcript: 'what is the capital of France' },
+    { ...message('a1', 2, 'assistant', 'Paris.'), attachments: ['data:audio/wav;base64,BBBB'], stats: { totalMs: 10 } },
+  ])
+  const startConversation = () => act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+
+  it('are hidden for a model that hears and speaks, and the words stay', async () => {
+    modelAudioOut = true
+    modelAudio = true
+    voiceTurns()
+    useVoiceStore.setState({ conversation: true })
+    try {
+      await renderScreen('/chat/c1')
+      expect(await screen.findByLabelText('Voice message')).toBeInTheDocument()
+      startConversation()
+      await waitFor(() => expect(screen.queryByLabelText('Voice message')).toBeNull())
+      expect(screen.queryByLabelText('Spoken reply')).toBeNull()
+      expect(screen.getByText('what is the capital of France')).toBeInTheDocument()
+      expect(screen.getByText('Paris.')).toBeInTheDocument()
+    } finally {
+      useVoiceStore.setState({ conversation: false })
+    }
+  })
+
+  it('stay while the conversation is off', async () => {
+    modelAudioOut = true
+    modelAudio = true
+    voiceTurns()
+    await renderScreen('/chat/c1')
+    expect(await screen.findByLabelText('Voice message')).toBeInTheDocument()
+    expect(screen.getByLabelText('Spoken reply')).toBeInTheDocument()
+  })
+
+  it('stay in a conversation with a model that does not speak', async () => {
+    modelAudio = true
+    voiceTurns()
+    useVoiceStore.setState({ conversation: true })
+    try {
+      await renderScreen('/chat/c1')
+      startConversation()
+      expect(await screen.findByLabelText('Voice message')).toBeInTheDocument()
+    } finally {
+      useVoiceStore.setState({ conversation: false })
+    }
+  })
+})
+
 it('coming back to the screen leaves one open audio context, not two', async () => {
   modelAudioOut = true
   modelAudio = true

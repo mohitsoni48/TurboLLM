@@ -37,7 +37,7 @@ import { MessageBubble, StreamingBubble } from './chat/MessageBubble'
 import { ToolApprovalBar } from './chat/ToolApprovalBar'
 import { VoiceBar } from './chat/VoiceBar'
 import { PureVoiceNote } from './chat/PureVoiceNote'
-import { asksForSpokenReply } from '../lib/spoken-reply'
+import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
@@ -1343,6 +1343,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     replyVoice: () => turnVoice.current,
   })
   conversationRef.current = conversation
+  // In a pure-voice conversation the clips are heard live, so the messages show only their words.
+  const hideAudioPlayers = conversation.active && speaksAndHears(status?.model, !!activeRemoteId)
   // A followed reply's live audio goes to the player, for as long as the screen is open.
   useEffect(() => session.onAudio((convId, replyId, frame) => player().accept(convId, replyId, frame)), [session, player])
   /** The conversation toggle: turning it on creates and wakes the player's audio inside the tap (a browser plays only
@@ -1745,6 +1747,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                       isLast={i === arr.length - 1 && !live && !compactingHere}
                       daemonGenerating={daemonGenerating}
                       compacting={compactingHere}
+                      hideAudioPlayers={hideAudioPlayers}
                       onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
                       onDelete={readonly ? undefined : handleDelete}
                       onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
