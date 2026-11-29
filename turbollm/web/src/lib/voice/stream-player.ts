@@ -110,6 +110,8 @@ export class StreamPlayer implements ReplyVoice {
     this.silence()
     if (this.active !== null) this.finish(false, 'idle')
     this.resetReading()
+    // The last reading's outcome is the previous reply's: the loop must never take it as the armed reply's.
+    this.outcome = null
     this.convId = convId
     this.onInterrupted = onInterrupted
     this.phase = 'armed'

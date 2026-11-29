@@ -150,6 +150,31 @@ describe('the real order: the player hears done before the page sees the stream 
   })
 })
 
+describe('a reading from the player\'s previous turn', () => {
+  it('is not taken as the next turn\'s: a reply that brings the player nothing still fails to be heard', () => {
+    const h = setup()
+    h.sendOneClipAndStartReply()
+    h.deliver(audioChunk(200))
+    h.deliver(audioEnd(200))
+    act(() => audio.advanceTo(1))
+    h.deliver(done(['attachment:clip.wav']))
+    h.update({ replyStreaming: false })
+    act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
+    expect(h.result.current.phase).toBe('recording')
+    expect(player.lastOutcome()).toEqual({ id: 'r1', completed: true })
+
+    for (const phase of ['transcribing'] as const) h.update({ voicePhase: phase })
+    player.arm('c1', vi.fn())
+    act(() => h.result.current.emit({ type: 'message-sent' }))
+    h.update({ voicePhase: 'idle' })
+    h.update({ replyStreaming: true })
+    h.update({ replyStreaming: false })
+    act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
+    expect(h.result.current.phase).toBe('idle')
+    expect(h.start).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('a reply with no audio and no clip', () => {
   it('ends the turn through speak-failed, with the mode still on', () => {
     const h = setup()

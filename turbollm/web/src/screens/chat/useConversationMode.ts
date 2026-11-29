@@ -171,18 +171,15 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const replyStreaming = options.replyStreaming
   const sawReply = useRef(false)
   const claimedReading = useRef<string | null>(null)
-  /** How the screen's reply voice's last reading had ended when this turn began: a reading that ended since is this
-   *  turn's, one from before is not. */
-  const outcomeBefore = useRef<ReturnType<ReplyVoice['lastOutcome']> | undefined>(undefined)
-  useEffect(() => {
-    if (state.phase === 'generating') outcomeBefore.current = latest.current.replyVoice?.().lastOutcome()
-  }, [state.phase])
   /** A reading of this turn's reply that already ended complete: the player plays a short reply out, and hears its
-   *  `done`, before the page sees the stream end. Only for a voice the screen names (replyVoice). */
+   *  `done`, before the page sees the stream end. Never the browser speaker's, which reads other messages too and whose
+   *  path is as it always was; a player's outcome is only ever the reply it was armed for (StreamPlayer.arm clears it). */
   const readingFinishedThisTurn = useCallback((): string | null => {
-    const outcome = latest.current.replyVoice?.().lastOutcome()
-    return outcome?.completed && outcome !== outcomeBefore.current ? outcome.id : null
-  }, [])
+    const voice = replyVoice()
+    if (voice === speaker) return null
+    const outcome = voice.lastOutcome()
+    return outcome?.completed ? outcome.id : null
+  }, [replyVoice])
   useEffect(() => {
     if (state.phase !== 'generating') { sawReply.current = false; return }
     if (replyStreaming) { sawReply.current = true; return }

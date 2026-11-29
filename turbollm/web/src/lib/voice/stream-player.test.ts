@@ -299,6 +299,13 @@ describe('stop', () => {
     expect(onInterrupted).toHaveBeenCalledTimes(1)
   })
 
+  it('arm clears the last outcome', () => {
+    feed([0, done([])])
+    expect(player.lastOutcome()).toEqual({ id: 'r1', completed: false })
+    player.arm('c1', onInterrupted)
+    expect(player.lastOutcome()).toBeNull()
+  })
+
   it('a barge-in before any frame reports the running reply id with 0 ms', () => {
     expect(player.stop('barge-in', 'r1')).toBe(0)
     expect(onInterrupted).toHaveBeenCalledWith('r1', 0)
