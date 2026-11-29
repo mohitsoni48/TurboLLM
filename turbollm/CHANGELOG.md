@@ -23,8 +23,33 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [1.16.0] - 2026-11-29
+
+Hands-free voice, Python in the chat, and models that answer aloud; plus forking, switching agents mid-chat and
+skills that are on by default.
+
 ### Added
 
+- **Voice conversation** (Beta, off by default: *Settings → Voice → Voice conversation*). Turn it on, press the new
+  conversation button next to the microphone, and talk: TurboLLM records until you stop speaking, sends the message,
+  answers aloud and opens the microphone again for your next turn. Tap the microphone while a reply is being written
+  or spoken to cut in. A turn that goes wrong (no speech, a failed transcription or send, a reply that never starts)
+  ends that turn, not the mode; the next tap starts a fresh one. Hiding the tab or moving to another chat ends it.
+  - **With most models** it uses the speech-to-text and read-aloud setup you already have: while it is on, recordings
+    are sent as text, recording stops on silence and every reply is read aloud; your own voice settings apply again
+    once it is off.
+  - **With an audio-to-audio model loaded on this machine** (one that hears and answers aloud, see below) what you say
+    is sent to it as audio and its spoken reply plays while it is still being generated. Tapping the microphone
+    mid-reply stops it, and the chat keeps only the part you heard. Spoken replies are given a short built-in voice
+    instruction rather than your chat's long system prompt, so the model answers you instead of tripping over it.
+    While the conversation runs, the audio players on messages are hidden and the words stay. Speech-to-text is not
+    needed to talk; without it the bar above the chat box says what you said is not written down.
+- **Voice message transcripts.** When speech-to-text is set up (*Settings → Voice*), what you said in a voice message
+  that got a spoken reply is written down in the background and shown under the message. Those words are used when the
+  chat is sent back to a model, summarised or exported, instead of a bare "voice message" placeholder. The reply never
+  waits for it.
 - **`run_python` chat tool** (Experimental, with the Python sandbox switched on and its runtime installed; desktop
   only). A chat model can run Python (Pyodide inside Deno) on the files attached in the chat: pandas, numpy,
   matplotlib, Pillow and sympy, with no network, no access to your files, no environment and no programs. Every run
@@ -39,7 +64,7 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   [LFM3-Audio-2B](https://huggingface.co/LiquidAI/LFM3-Audio-2B-GGUF) on llama.cpp b11960 or newer, can now answer in
   its own voice.
   - **In the chat.** When the loaded model answers aloud, a recording sent with **Send as audio** gets a spoken reply: its text
-    with a player under it (never playing by itself), kept with the conversation and replayable after a reload. The clip is stored
+    with a player under it (never playing by itself outside a voice conversation), kept with the conversation and replayable after a reload. The clip is stored
     like a voice message's, so retention and the cleanup of unused files treat it the same, and earlier turns go back to the model as
     text. Stop cancels the reply in the engine and keeps what had arrived.
   - **How the app knows.** The loaded model's `audioOut` flag (new, optional, absent on older daemons) on `GET /api/v1/status` comes from
@@ -50,7 +75,7 @@ published version on npm has a matching `vX.Y.Z` tag in git.
     refused with a code when it cannot be answered: `audio_output_unsupported` (a text-only model, a linked machine, an engine with no
     way to return audio), `audio_stream_unsupported`, `audio_format_unsupported`, or `audio_not_returned` (502) when an engine that
     should speak sends no audio. A request that does not ask for audio is unchanged.
-  - **Limits.** A finished clip, not a stream; WAV input only; local models only; one engine slot is held while the model speaks.
+  - **Limits.** Over the API a finished clip, not a stream; WAV input only; local models only; one engine slot is held while the model speaks.
     Stop works within a fraction of a second once the reply is under way, and in about 2.4 s before (while the engine reads
     the recording) on an idle 4-core CPU, longer when the machine is busy, and never more than 30 s. Regenerate and Edit & resend answer in text. An audio request naming a model that is not loaded loads it first.
     llama.cpp returns speech only over its `/v1/realtime` WebSocket, which is what TurboLLM uses.
@@ -61,18 +86,56 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   follow-up still finds `cleaned.csv` after the sandbox closed when idle. A chat keeps at most 500 MB of files;
   deleting a message or the chat frees its files at the next daily cleanup. An exported chat carries no files and
   says so, and an imported chat's tool calls cannot point at files.
-- **Talk with an audio-to-audio model, hands-free.** With a model that hears and answers aloud loaded on this machine,
-  the voice conversation sends what you say as audio and plays the model's spoken reply while it is still being
-  generated, then listens again. Tapping the microphone mid-reply stops it, and the chat keeps only the part you
-  heard. What you said is written down under your voice message when speech-to-text is set up in Settings → Voice;
-  without it the conversation still works, and the bar above the chat box says so.
+- **Fork a chat or a Code session from a message.** *Fork from here* on any message opens a new chat, "<title>
+  (fork)", with the original's settings (system prompt, model, sampling, tools, skills, agent, folder) and the shown
+  history up to and including that message; the original is left as it was. In Code, *Fork from before this message*
+  sits beside Revert and opens a new session with everything before that instruction, in its own worktree; edits
+  copied into a fork cannot be reverted there, so reverting in a fork only walks back the fork's own edits. Not offered
+  while a Code run is live, on the reply still being written, or for sessions run by an external CLI agent. API:
+  `POST /api/v1/conversations/:id/fork` and `POST /api/v1/code/sessions/:id/fork` with `{ messageId }`.
+- **Switch a chat's agent after it has started.** The agent badge in the chat header is now a menu: picking another
+  agent changes the chat's system prompt, allowed tools, skills and Research's web search, and the next reply runs
+  under it; earlier messages are kept. If you edited the chat's system prompt yourself, TurboLLM asks before replacing
+  it. A chat's agent is now stored with the chat, so another device or a cleared browser shows the right one; a chat
+  whose agent was deleted says so and lets you pick another. Chats made by a routine keep their routine's agent.
+- **Skills on by default, and @skill mentions.** Each skill in the Skills library has an *On by default* switch, and
+  new chats start with those skills on (not on Blank or an agent that brings its own skills). Typing `@` and part of a
+  skill's name in the chat box offers it, and a message that names skills with `@` turns them on for that chat.
+  `POST /api/v1/conversations` without `skillIds` starts with the defaults; an explicit list, even an empty one, wins.
+- **Keenable web search.** A fourth built-in web search provider in *Customize → Built-in web search*, beside Tavily,
+  Kagi and SearXNG. It works without an API key (with a key the limits are higher), and the settings say plainly that
+  Keenable logs the query, the results and your IP for every request, with or without a key. Only the host can switch
+  to or from keyless Keenable. Tavily stays the default.
+- **`turbollm --version`** (`-v`) prints the installed version and exits without starting anything.
 
 ### Changed
 
-- **Voice messages answered with a spoken reply get a transcript.** After a spoken reply, what you said is written down in the
-  background (when speech-to-text is set up) and shown under your voice message. The words are used when the chat is
-  sent back to a model, summarised or exported, instead of a bare "voice message" placeholder. The reply never waits
-  for it.
+- **The MCP Web Engine** catalog entry installs version 1.2.1.
+
+### Fixed
+
+- **A chat waiting on a tool approval no longer freezes the page.** Refreshing, or opening such a chat from the sidebar,
+  showed no approval bar and stalled the whole page within seconds. It now shows the bar, and a long reply that thought
+  for a while comes back about twice as fast.
+- **Windows CUDA builds installed from another project's GitHub release** (such as Unsloth's portable build) that ship
+  without NVIDIA's CUDA runtime no longer fall back to the CPU without saying so: TurboLLM fetches the official
+  llama.cpp runtime for the same CUDA version and installs it beside the engine. If that runtime cannot be found, the
+  engine installs with the missing-runtime warning, as before.
+- **Updating the llama.cpp CUDA engine** no longer fails when the newest upstream release is missing its builds; it
+  takes the newest complete one.
+- **Building an engine in the app** no longer runs out of memory on machines with less memory than CPUs (such as WSL2
+  or a container), where the build hung or stalled the machine. It now runs as many compile jobs as both free memory
+  and CPUs allow, says how many in the build log, and `TURBOLLM_BUILD_JOBS` sets the number yourself.
+- **fetch_url's guard against local addresses** now also refuses NAT64 addresses that point at a private or local
+  IPv4 address, which on a network with DNS64 let a request reach the local machine or a cloud metadata service.
+- **The API answers 400 with a reason**, not 500, for a malformed conversation, folder, agent or skill request body.
+
+### Discord
+
+- Hands-free voice (beta): switch it on in Settings → Voice and just talk; TurboLLM listens, answers out loud and listens again. With a model that can hear and speak, like LFM3-Audio, you hear its own voice as the reply comes in, and you can cut in at any time.
+- Python in your chats (experimental): the model can analyse the files you attach, draw charts and hand you CSVs to download, in a locked-down sandbox that asks before every run.
+- Fork a chat from any message, switch a chat's agent mid-conversation, turn skills on by default, and search the web with Keenable.
+- Fixes for a page freeze while a tool waits for approval, for Windows CUDA builds that quietly ran on the CPU, and for in-app engine builds running out of memory.
 
 ## [1.15.2] - 2026-11-15
 
