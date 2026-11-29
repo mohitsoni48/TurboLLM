@@ -521,6 +521,37 @@ describe('the reply\'s voice is whatever replyVoice names (arch 3.4)', () => {
     expect(h.start).toHaveBeenCalledTimes(1)
   })
 
+  it('a reading it finished before the stream ended counts as heard: the mic reopens', () => {
+    const voice = fakeVoice()
+    const h = setup({}, () => voice)
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording')
+    act(() => h.result.current.emit({ type: 'message-sent' }))
+    h.voice('idle')
+    h.update({ replyStreaming: true })
+    voice.reading = 'reply-1'
+    act(() => voice.finish(true))
+    h.update({ replyStreaming: false })
+    expect(h.result.current.phase).toBe('recording')
+    expect(h.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('a completed reading left from an earlier turn is not this reply\'s: the turn still fails to be heard', () => {
+    vi.useFakeTimers()
+    const voice = fakeVoice()
+    voice.outcome = { id: 'reply-0', completed: true }
+    const h = setup({}, () => voice)
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording')
+    act(() => h.result.current.emit({ type: 'message-sent' }))
+    h.voice('idle')
+    h.update({ replyStreaming: true })
+    h.update({ replyStreaming: false })
+    act(() => { vi.advanceTimersByTime(SPEAK_CLAIM_MS + 200) })
+    expect(h.result.current.phase).toBe('idle')
+    expect(h.start).toHaveBeenCalledTimes(1)
+  })
+
   it('a barge-in while it speaks stops it, not the browser speaker', () => {
     const voice = fakeVoice()
     const h = toSpeaking(voice)

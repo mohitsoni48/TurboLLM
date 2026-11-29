@@ -134,6 +134,22 @@ describe('QA-PG-2: a short reply that plays out before the stream ends', () => {
   })
 })
 
+describe('the real order: the player hears done before the page sees the stream end', () => {
+  it('a one-chunk reply drained before done still counts as spoken, and the mic reopens', () => {
+    const h = setup()
+    h.sendOneClipAndStartReply()
+    h.deliver(audioChunk(200))
+    h.deliver(audioEnd(200))
+    act(() => audio.advanceTo(1))
+    h.deliver(done(['attachment:clip.wav']))
+    expect(player.activeId()).toBeNull()
+    h.update({ replyStreaming: false })
+    act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
+    expect(h.phases).toEqual(['idle', 'recording', 'transcribing', 'generating', 'speaking', 'recording'])
+    expect(h.start).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('a reply with no audio and no clip', () => {
   it('ends the turn through speak-failed, with the mode still on', () => {
     const h = setup()

@@ -171,6 +171,18 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const replyStreaming = options.replyStreaming
   const sawReply = useRef(false)
   const claimedReading = useRef<string | null>(null)
+  /** How the screen's reply voice's last reading had ended when this turn began: a reading that ended since is this
+   *  turn's, one from before is not. */
+  const outcomeBefore = useRef<ReturnType<ReplyVoice['lastOutcome']> | undefined>(undefined)
+  useEffect(() => {
+    if (state.phase === 'generating') outcomeBefore.current = latest.current.replyVoice?.().lastOutcome()
+  }, [state.phase])
+  /** A reading of this turn's reply that already ended complete: the player plays a short reply out, and hears its
+   *  `done`, before the page sees the stream end. Only for a voice the screen names (replyVoice). */
+  const readingFinishedThisTurn = useCallback((): string | null => {
+    const outcome = latest.current.replyVoice?.().lastOutcome()
+    return outcome?.completed && outcome !== outcomeBefore.current ? outcome.id : null
+  }, [])
   useEffect(() => {
     if (state.phase !== 'generating') { sawReply.current = false; return }
     if (replyStreaming) { sawReply.current = true; return }
@@ -184,7 +196,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = (): void => {
       if (stateRef.current.phase !== 'generating') return
-      const reading = replyVoice().activeId()
+      const reading = replyVoice().activeId() ?? readingFinishedThisTurn()
       if (reading !== null) {
         claimedReading.current = reading
         dispatchRef.current({ type: 'reply-done' })
@@ -195,7 +207,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     }
     check()
     return () => clearTimeout(timer)
-  }, [state.phase, replyStreaming, replyVoice])
+  }, [state.phase, replyStreaming, replyVoice, readingFinishedThisTurn])
 
   // The reply read to its end: the speaker goes silent. Then the mic reopens (the machine's speak-done effect), and only
   // then - an open mic would record the reply itself. Checked once on subscribing too: a short reply can finish before
