@@ -61,6 +61,18 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   follow-up still finds `cleaned.csv` after the sandbox closed when idle. A chat keeps at most 500 MB of files;
   deleting a message or the chat frees its files at the next daily cleanup. An exported chat carries no files and
   says so, and an imported chat's tool calls cannot point at files.
+- **Talk with an audio-to-audio model, hands-free.** With a model that hears and answers aloud loaded on this machine,
+  the voice conversation sends what you say as audio and plays the model's spoken reply while it is still being
+  generated, then listens again. Tapping the microphone mid-reply stops it, and the chat keeps only the part you
+  heard. What you said is written down under your voice message when speech-to-text is set up in Settings → Voice;
+  without it the conversation still works, and the bar above the chat box says so.
+
+### Changed
+
+- **Voice messages sent as audio get a transcript.** After a spoken reply, what you said is written down in the
+  background (when speech-to-text is set up) and shown under your voice message. The words are used when the chat is
+  sent back to a model, summarised or exported, instead of a bare "voice message" placeholder. The reply never waits
+  for it.
 
 ## [1.15.2] - 2026-11-15
 
