@@ -28,7 +28,7 @@ class FakeSource {
 
 class FakeContext implements AudioContextLike {
   currentTime = 0
-  state: 'suspended' | 'running' | 'closed' = 'running'
+  state: 'suspended' | 'running' | 'closed' | 'interrupted' = 'running'
   readonly destination = {}
   readonly sources: FakeSource[] = []
   resumes = 0
@@ -359,6 +359,48 @@ describe('AA-2: the reading lasts until the reply is done and the queue has drai
     expect(ctx.started()[0].stopped).toBe(true)
     expect(player.lastOutcome()).toEqual({ id: 'r1', completed: false })
     expect(fetchClip).not.toHaveBeenCalled()
+  })
+})
+
+describe('risky paths (review Q7)', () => {
+  it('a stop while the stored clip is being fetched schedules nothing when the fetch comes back', async () => {
+    let deliver!: (b: ArrayBuffer) => void
+    fetchClip.mockImplementationOnce(() => new Promise((resolve) => { deliver = resolve }))
+    feed([0, done(['attachment:clip.wav'])])
+    expect(fetchClip).toHaveBeenCalledTimes(1)
+    player.stop('mode-off')
+    deliver(new ArrayBuffer(8))
+    await settle()
+    expect(ctx.started()).toHaveLength(0)
+    expect(player.activeId()).toBeNull()
+  })
+
+  it('a reply waiting to be played whole plays what it holds when done comes with no audio_end, and completes', () => {
+    feed([0, chunk(0)], [300, chunk(1)], [600, chunk(2)], [900, chunk(3)])
+    expect(ctx.started()).toHaveLength(0)
+    feed([950, done(['attachment:clip.wav'])])
+    expect(ctx.started()).toHaveLength(4)
+    ctx.advanceTo(1)
+    expect(player.lastOutcome()).toEqual({ id: 'r1', completed: true })
+    expect(fetchClip).not.toHaveBeenCalled()
+  })
+
+  it('a context the system interrupted at the first schedule fails the reading', () => {
+    ctx.state = 'interrupted'
+    feed([0, chunk(0, 400)])
+    expect(ctx.started()).toHaveLength(0)
+    expect(player.activeId()).toBeNull()
+    expect(player.lastOutcome()).toEqual({ id: 'r1', completed: false })
+  })
+
+  it('re-arming while a reading is active silences it and leaves no outcome', () => {
+    feed([0, chunk(0, 400)])
+    expect(player.activeId()).toBe('r1')
+    player.arm('c1', onInterrupted)
+    expect(ctx.started().every((s) => s.stopped)).toBe(true)
+    expect(player.activeId()).toBeNull()
+    expect(player.lastOutcome()).toBeNull()
+    expect(onInterrupted).not.toHaveBeenCalled()
   })
 })
 
