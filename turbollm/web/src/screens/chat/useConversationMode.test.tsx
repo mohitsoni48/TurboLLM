@@ -4,6 +4,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useVoiceStore } from '../../stores/voice'
+import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import { REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
 
@@ -29,7 +30,7 @@ interface Props { voicePhase: VoicePhase; replyStreaming: boolean; canListen: bo
 
 let visibility: DocumentVisibilityState = 'visible'
 
-function setup(initial: Partial<Props> = {}) {
+function setup(initial: Partial<Props> = {}, replyVoice?: () => ReplyVoice) {
   const start = vi.fn(async () => {})
   const cancel = vi.fn()
   const stopReply = vi.fn()
@@ -43,6 +44,7 @@ function setup(initial: Partial<Props> = {}) {
     stopReply,
     onStop,
     enabled: p.enabled,
+    ...(replyVoice ? { replyVoice } : {}),
   }), { initialProps: props })
   const update = (change: Partial<Props>) => {
     Object.assign(props, change)
@@ -467,4 +469,63 @@ it('ignores a server-first stop refusal after barge-in starts a fresh recording'
   act(() => h.result.current.emit({ type: 'send-failed' }))
   expect(h.result.current.phase).toBe('recording')
   expect(h.result.current.active).toBe(true)
+})
+
+describe('the reply\'s voice is whatever replyVoice names (arch 3.4)', () => {
+  /** A voice the test drives: what it is reading, how its last reading ended, and its stop. */
+  function fakeVoice() {
+    const listeners = new Set<() => void>()
+    const voice = {
+      reading: null as string | null,
+      outcome: null as { id: string; completed: boolean } | null,
+      stop: vi.fn(),
+      activeId: () => voice.reading,
+      lastOutcome: () => voice.outcome,
+      subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+      finish: (completed: boolean) => {
+        voice.outcome = { id: voice.reading!, completed }
+        voice.reading = null
+        for (const l of [...listeners]) l()
+      },
+    }
+    return voice
+  }
+
+  /** Takes a turn to the reply being read by `voice`. */
+  function toSpeaking(voice: ReturnType<typeof fakeVoice>) {
+    const h = setup({}, () => voice)
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording')
+    act(() => h.result.current.emit({ type: 'message-sent' }))
+    h.voice('idle')
+    h.update({ replyStreaming: true })
+    voice.reading = 'reply-1'
+    h.update({ replyStreaming: false })
+    return h
+  }
+
+  it('hears the reply out through it and listens again, never asking the browser speaker', () => {
+    const voice = fakeVoice()
+    const h = toSpeaking(voice)
+    expect(h.result.current.phase).toBe('speaking')
+    act(() => voice.finish(true))
+    expect(h.result.current.phase).toBe('recording')
+    expect(h.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('a reading it did not finish ends the turn without opening the mic', () => {
+    const voice = fakeVoice()
+    const h = toSpeaking(voice)
+    act(() => voice.finish(false))
+    expect(h.result.current.phase).toBe('idle')
+    expect(h.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('a barge-in while it speaks stops it, not the browser speaker', () => {
+    const voice = fakeVoice()
+    const h = toSpeaking(voice)
+    act(() => h.result.current.interrupt())
+    expect(voice.stop).toHaveBeenCalled()
+    expect(fakeSpeaker.stop).not.toHaveBeenCalled()
+  })
 })
