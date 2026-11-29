@@ -69,6 +69,24 @@ test('the TurboLLM Expert persona says Pause keeps a download across a restart, 
   assert.match(downloads, /\*\*Cancel all\*\* leaves paused downloads alone, and \*\*Dismiss all\*\* clears only finished and cancelled rows/)
 })
 
+// v1.16.0: the in-app assistant answers "can I talk to it / run Python / fork / change the agent" from this text, which
+// said agents lock after the first message and named no voice, run_python, forking, default skills or Keenable at all.
+test('the TurboLLM Expert persona covers voice conversation, run_python, forking, switching agents, default skills and Keenable', () => {
+  const expert = resolveAgents([], {}).find((a) => a.id === 'expert')
+  assert.ok(expert)
+  const prompt = expert!.systemPrompt
+  assert.match(prompt, /\*\*Voice conversation\*\* \(Beta, off by default: Settings → Voice → Voice conversation\)/)
+  assert.match(prompt, /\*\*audio-to-audio model\*\*/)
+  assert.match(prompt, /- `run_python` \(experimental: Settings → Experimental → Python sandbox/)
+  assert.match(prompt, /\*\*Fork from here\*\*/)
+  assert.match(prompt, /\*\*Fork from before this message\*\*/)
+  assert.match(prompt, /\*\*switch the agent\*\*/)
+  assert.doesNotMatch(prompt, /locked after the first message|it locks after that/)
+  assert.match(prompt, /\*\*On by default\*\* switch/)
+  assert.match(prompt, /`web_search`: searches via Tavily \/ Kagi \/ SearXNG \/ Keenable/)
+  assert.match(prompt, /`TURBOLLM_BUILD_JOBS`/)
+})
+
 // getDefaultAgentId/getConvAgentId's isAndroid fallback (personas.ts) isn't covered here: both
 // read/write `localStorage`, which this suite's node:test runner (tsx --test, no
 // --localstorage-file) only stubs — setItem/removeItem are undefined, so any test touching them

@@ -185,11 +185,14 @@ const tailOf = (s, lines = 40) => String(s || '').split(/\r?\n/).slice(-lines).j
 // nothing.
 export const MAGIC_CLOSE = /\b(closes|fixes|resolves)\s+#\d+/i;
 // 1d6aabfe (#76) and 41800bc9 (#302) wrote a closing keyword in a PR body that merged to main; both issues were already
-// closed at merge, so there is nothing left to protect (acknowledged 2026-11-15).
+// closed at merge, so there is nothing left to protect (acknowledged 2026-11-15). 18ad8202 (#335, Keenable) and 736c6c2c
+// (#330, build -j) are contributor commits already on main whose issues were already closed (acknowledged 2026-11-29).
 export const MAGIC_CLOSE_ACKNOWLEDGED = new Set([
   'b387a90331e094858dcbaafd06faa0fdf15c0e7a',
   '1d6aabfe03e7c7ba9e7f8ea425a560a7ec3bc03f',
   '41800bc90296bffb53f81ce14248551b88e9a993',
+  '18ad8202582d248cd1a6f8ab3887580aa4680072',
+  '736c6c2c89c860ebbcf89b8dd6e5af0e1ee0fb2e',
 ]);
 
 /** The short shas of commits in `log` (entries of `%H\x1f%B\x1e`) whose message has a closing keyword, minus the

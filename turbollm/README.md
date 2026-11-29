@@ -280,6 +280,12 @@ the detail:
   can be read out as they are written. A model that **answers in speech** (LFM3-Audio on llama.cpp)
   replies with its own voice, in a player on the message: see
   [Audio-to-audio models](#audio-to-audio-models-a-model-that-answers-in-speech).
+- **Voice conversation** *(Beta, off by default: Settings → Voice → Voice conversation)* — hands-free: press the
+  conversation button next to the microphone and just talk. TurboLLM sends what you say when you stop speaking, reads
+  the reply aloud and listens again; tap the microphone while it answers to cut in. With an audio-to-audio model loaded
+  on this machine, the model hears your voice itself and its spoken reply plays while it is still being generated;
+  cutting in stops it and the chat keeps only the part you heard. What you said is written down under your voice
+  message when speech-to-text is set up.
 - **Markdown + syntax-highlighted code** with one-click copy — plus **inline Unicode charts**
   the model draws when a comparison, trend, or hierarchy is genuinely worth a visual.
 - **Live artifacts** — `html`, `svg`, and `mermaid` replies render as **sandboxed, offline
@@ -287,11 +293,14 @@ the detail:
 - **Agents** — pick a style (Default · **Designer** · Concise · Detailed · Blunt · Formal · Tutor ·
   Creative · Research · **Lite** · **Code**) per conversation, no prompt-wrangling required. The
   **Designer** persona produces polished, self-contained, previewable designs by default; **Lite**
-  strips the hidden prompt to the bare minimum for the fastest responses. See below for editing
-  built-ins or creating your own.
+  strips the hidden prompt to the bare minimum for the fastest responses. Switch a chat's agent
+  after it has started from the agent badge in the chat header; the next reply runs under it and
+  earlier messages are kept. See below for editing built-ins or creating your own.
 - **Edit or regenerate any message without losing history** — both branch instead of
   overwriting, with a **‹ 1/2 › switcher** to flip between versions (including nested branch
-  points); delete and copy still work as before. **Persistent, searchable conversations** with
+  points); delete and copy still work as before. **Fork from here** on any message opens a new
+  chat with the history up to that message and the same settings, leaving the original as it was
+  (in Code, *Fork from before this message* opens a new session). **Persistent, searchable conversations** with
   rename, delete, and **auto-generated titles**, organized into **drag-resizable, collapsible
   folders** you create/rename/move conversations into.
 - **A reply runs in TurboLLM, not in the page** — switching chats, closing or reloading the tab, or a dropped
@@ -309,11 +318,16 @@ the detail:
 - **Image input** for vision models, **PDF and code/text attachments** (real extracted text,
   not raw bytes), and **TurboLLM Expert** — a built-in assistant that knows the app and your
   hardware for onboarding and troubleshooting without leaving the UI.
-- **Agentic tools** — built-in `web_search` (Tavily), `fetch_url`, and sandboxed `run_code`, plus
+- **Agentic tools** — built-in `web_search` (Tavily, Kagi, SearXNG or Keenable, which works without a key),
+  `fetch_url`, and sandboxed `run_code`, plus
   an **MCP marketplace** in Customize: one-click connect for hosted MCPs (GitHub, Linear, Stripe,
   Atlassian, Neon, Supabase, Cloudflare, Zapier, Apify, Mixpanel) and open-source local MCPs
   (filesystem, git, postgres, playwright, …), plus your own custom servers. Connected tools appear
   in every chat with no restart. A **Research** persona forces multi-step web search and cites sources inline.
+- **`run_python`** *(experimental: Settings → Experimental → Python sandbox; desktop only)* — the model can run Python
+  (pandas, numpy, matplotlib, Pillow, sympy) on the files attached in the chat, with no network and no access to your
+  files. Every run asks first and shows the whole code (Allow once only); charts appear on the reply, and CSV, JSON and
+  text files it saves come back to the model and as downloads. Its Python runtime has to be installed from the same settings first.
 - **Tool-call approval gate** — every tool call asks for your approval by default before it runs,
   with **Deny**, **Allow**, **Allow for this chat**, or **Always Allow** on an inline bar above the
   composer. Set per-tool defaults globally from Settings → Tools & safety, or flip **Auto-allow
@@ -399,6 +413,9 @@ there. Entirely local; nothing leaves your machine.
 - **Create your own agent** from scratch: a name, description, and system prompt, plus a
   checklist of which shared skills and which tools it's allowed to use (everything on by
   default). Pick it from the same in-chat agent picker as the built-ins.
+- **Skills on by default** — each skill in the Skills library has an *On by default* switch, and
+  new chats start with those skills on. Type `@` and part of a skill's name in the chat box to turn
+  that skill on for the chat.
 - **MCP tools grouped by server** in the tool checklist — one toggle selects or deselects an
   entire server's tools at once, or expand it to pick individually.
 
@@ -760,6 +777,7 @@ turbollm launch opencode        # wire opencode (or kilo / openclaw) to TurboLLM
 | `--no-open` | Start without opening a browser window |
 | `--config <file>` | Path to a custom config file |
 | `--stop` | Stop a running TurboLLM daemon (reads `~/.turbollm/daemon.pid`) and exit |
+| `--version`, `-v` | Print the installed version and exit |
 | `--help`, `-h` | Show usage and exit |
 
 `turbollm launch claude` also accepts `--model <key|name>` to load a specific model before
@@ -796,7 +814,7 @@ Use `--config <file>` to point at an alternate config (its directory becomes the
 
   </details>
 
-- **Windows, macOS, or Linux** for `npx turbollm`. A native **Android app** also exists, with a
+- **Windows, macOS, or Linux** for `npx turbollm` (x64 or arm64; Linux on glibc 2.28+ or musl; Android arm64 via Termux). TurboLLM needs its native core package to start and exits with a message on any other system. A native **Android app** also exists, with a
   bundled Vulkan-accelerated engine — currently in closed/open testing, see turbollm.dev.
 - A GPU is recommended but **not required** — a CPU build is provisioned as a fallback.
 - On Windows, the first time the auto-downloaded `llama-server` runs, SmartScreen/Defender may
