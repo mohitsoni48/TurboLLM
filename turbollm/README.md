@@ -327,7 +327,7 @@ the detail:
 - **`run_python`** *(experimental: Settings → Experimental → Python sandbox; desktop only)* — the model can run Python
   (pandas, numpy, matplotlib, Pillow, sympy) on the files attached in the chat, with no network and no access to your
   files. Every run asks first and shows the whole code (Allow once only); charts appear on the reply, and CSV, JSON and
-  text files it saves come back to the model and as downloads.
+  text files it saves come back to the model and as downloads. Its Python runtime has to be installed from the same settings first.
 - **Tool-call approval gate** — every tool call asks for your approval by default before it runs,
   with **Deny**, **Allow**, **Allow for this chat**, or **Always Allow** on an inline bar above the
   composer. Set per-tool defaults globally from Settings → Tools & safety, or flip **Auto-allow
@@ -814,7 +814,7 @@ Use `--config <file>` to point at an alternate config (its directory becomes the
 
   </details>
 
-- **Windows, macOS, or Linux** for `npx turbollm`. A native **Android app** also exists, with a
+- **Windows, macOS, or Linux** for `npx turbollm` (x64 or arm64; Linux on glibc 2.28+ or musl; Android arm64 via Termux). TurboLLM needs its native core package to start and exits with a message on any other system. A native **Android app** also exists, with a
   bundled Vulkan-accelerated engine — currently in closed/open testing, see turbollm.dev.
 - A GPU is recommended but **not required** — a CPU build is provisioned as a fallback.
 - On Windows, the first time the auto-downloaded `llama-server` runs, SmartScreen/Defender may

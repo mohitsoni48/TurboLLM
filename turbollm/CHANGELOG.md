@@ -57,7 +57,7 @@ skills that are on by default.
   do not apply to it, and a Deny in Tool permissions still blocks it. Charts and images it saves appear on the reply;
   CSV, JSON and text come back to the model. A run is stopped after 60 seconds, and the Python interpreter's own
   memory is limited to 512 MB (files a run writes to its working folder are held separately and are not counted in
-  that limit yet). Each chat keeps its own sandbox, closed after 10 minutes idle. Not offered to routines, Code
+  that limit yet). Only one run goes at a time across all chats, and the sandbox is closed after 10 minutes idle. Not offered to routines, Code
   sessions, the External Chat API, remote-access tokens or keyless LAN callers, and only the host or a caller with an
   API key can allow a run.
 - **Audio-to-audio models.** A model that takes speech in and gives speech back, such as
@@ -89,7 +89,8 @@ skills that are on by default.
 - **Fork a chat or a Code session from a message.** *Fork from here* on any message opens a new chat, "<title>
   (fork)", with the original's settings (system prompt, model, sampling, tools, skills, agent, folder) and the shown
   history up to and including that message; the original is left as it was. In Code, *Fork from before this message*
-  sits beside Revert and opens a new session with everything before that instruction, in its own worktree; edits
+  sits beside Revert and opens a new session with everything before that instruction, in its own worktree when the
+  original had one; edits
   copied into a fork cannot be reverted there, so reverting in a fork only walks back the fork's own edits. Not offered
   while a Code run is live, on the reply still being written, or for sessions run by an external CLI agent. API:
   `POST /api/v1/conversations/:id/fork` and `POST /api/v1/code/sessions/:id/fork` with `{ messageId }`.
@@ -105,26 +106,30 @@ skills that are on by default.
 - **Keenable web search.** A fourth built-in web search provider in *Customize → Built-in web search*, beside Tavily,
   Kagi and SearXNG. It works without an API key (with a key the limits are higher), and the settings say plainly that
   Keenable logs the query, the results and your IP for every request, with or without a key. Only the host can switch
-  to or from keyless Keenable. Tavily stays the default.
+  to or from Keenable. Tavily stays the default.
 - **`turbollm --version`** (`-v`) prints the installed version and exits without starting anything.
 
 ### Changed
 
 - **The MCP Web Engine** catalog entry installs version 1.2.1.
+- **TurboLLM now needs its native core to start.** The core ships as a platform package (`@turbollm/core-*`) installed
+  with `turbollm`. On a system outside the supported list (Windows x64 and arm64, macOS x64 and arm64, Linux x64 and
+  arm64 on glibc 2.28 or newer or musl, Android arm64 in Termux), or an install made with `--omit=optional`, TurboLLM
+  exits at startup and says the native core is not available, instead of starting without it.
 
 ### Fixed
 
 - **A chat waiting on a tool approval no longer freezes the page.** Refreshing, or opening such a chat from the sidebar,
   showed no approval bar and stalled the whole page within seconds. It now shows the bar, and a long reply that thought
-  for a while comes back about twice as fast.
+  for a while comes back noticeably faster.
 - **Windows CUDA builds installed from another project's GitHub release** (such as Unsloth's portable build) that ship
   without NVIDIA's CUDA runtime no longer fall back to the CPU without saying so: TurboLLM fetches the official
   llama.cpp runtime for the same CUDA version and installs it beside the engine. If that runtime cannot be found, the
   engine installs with the missing-runtime warning, as before.
 - **Updating the llama.cpp CUDA engine** no longer fails when the newest upstream release is missing its builds; it
   takes the newest complete one.
-- **Building an engine in the app** no longer runs out of memory on machines with less memory than CPUs (such as WSL2
-  or a container), where the build hung or stalled the machine. It now runs as many compile jobs as both free memory
+- **Building an engine in the app** no longer runs out of memory on machines with little memory for their number of CPUs
+  (such as WSL2 or a container), where the build hung or stalled the machine. It now runs as many compile jobs as both free memory
   and CPUs allow, says how many in the build log, and `TURBOLLM_BUILD_JOBS` sets the number yourself.
 - **fetch_url's guard against local addresses** now also refuses NAT64 addresses that point at a private or local
   IPv4 address, which on a network with DNS64 let a request reach the local machine or a cloud metadata service.
