@@ -967,7 +967,8 @@ it('tells the recorder the model speaks only for this machine\'s model that answ
 
 describe('a pure-voice turn: the player, barge-in and the heard report (C-6)', () => {
 const clip = () => ({ file: new File(['RIFF'], 'voice-message.wav', { type: 'audio/wav' }), dataUrl: 'data:audio/wav;base64,UklGRg==', durationMs: 2000 })
-const audioChunk = { event: 'audio_chunk', data: { replyId: 'a1', index: 0, sampleRate: 24000, pcm16: 'AAAA' } } as unknown as ChatSseEvent
+/** 400 ms of silence at 24 kHz: past the player's start buffer, so it is scheduled at once. */
+const audioChunk = { event: 'audio_chunk', data: { replyId: 'a1', index: 0, sampleRate: 24000, pcm16: btoa('\0'.repeat(400 * 24 * 2)) } } as unknown as ChatSseEvent
 /** A pure-voice turn under way: hands-free on, a clip sent to a model that hears and speaks, its first audio arrived. */
 async function pureVoiceTurn() {
   modelAudioOut = true
@@ -987,11 +988,11 @@ async function pureVoiceTurn() {
 it('a barge-in stops the reply and reports how much of it was heard', async () => {
   try {
     await pureVoiceTurn()
+    // The chunk starts 20 ms ahead of the audio clock (the player's scheduling lead): 120 ms in, 100 ms was heard.
+    FakeAudioContext.made[0].currentTime = 0.12
     await act(async () => { stopConversationReply?.() })
     await waitFor(() => expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' }))
-    expect(heardCalls).toHaveLength(1)
-    expect(heardCalls[0].slice(0, 2)).toEqual(['c1', 'a1'])
-    expect(typeof heardCalls[0][2]).toBe('number')
+    expect(heardCalls).toEqual([['c1', 'a1', 100]])
   } finally {
     useVoiceStore.setState({ conversation: false, readAloud: 'off' })
   }
