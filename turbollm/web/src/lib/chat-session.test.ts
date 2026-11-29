@@ -170,6 +170,15 @@ describe('ChatSession.follow', () => {
     expect(onActiveReplyDone).toHaveBeenCalledTimes(1)
   })
 
+  it('takes a spoken reply\'s audio_end frame in its stride: the text and the saved reply are as without it', async () => {
+    const { qc, session } = makeSession('c1')
+    qc.setQueryData(chatKeys.detail('c1'), conversation())
+    const audioEnd: ChatFrame = { event: 'audio_end', data: { replyId: 'a1', chunks: 3, samples: 1680, sampleRate: 24000 }, seq: 1 }
+    await session.follow('c1', new AbortController(), frames(META, audioEnd, { event: 'delta', data: { delta: 'Hi' } }, { event: 'done', data: {} }))
+    expect(qc.getQueryData<Conversation>(chatKeys.detail('c1'))?.messages?.[0].content).toBe('Hi')
+    expect(session.getSnapshot().liveByConv.c1).toBeUndefined()
+  })
+
   it('marks a chat that finished in the background as recently completed, until acknowledged', async () => {
     const { session, onActiveReplyDone } = makeSession('other')
     await session.follow('c1', new AbortController(), frames(META, { event: 'done', data: {} }))
