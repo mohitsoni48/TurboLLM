@@ -148,26 +148,26 @@ test('buildEnv: preserves the parent env vars (OS-critical ones survive the copy
 
 test('buildCommands: includes --branch when a branch is given', () => {
   const cmds = buildCommands('https://github.com/owner/repo', 'main', 'windows')
-  assert.equal(cmds[0], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" turbo-build')
+  assert.equal(cmds[1], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" "%BUILD_DIR%"')
 })
 
 test('buildCommands: omits --branch when no branch (or empty/whitespace) is given', () => {
-  const expected = 'git clone --depth 1 "https://github.com/owner/repo" turbo-build'
-  assert.equal(buildCommands('https://github.com/owner/repo', undefined, 'windows')[0], expected)
-  assert.equal(buildCommands('https://github.com/owner/repo', '', 'windows')[0], expected)
-  assert.equal(buildCommands('https://github.com/owner/repo', '   ', 'windows')[0], expected)
+  const expected = 'git clone --depth 1 "https://github.com/owner/repo" "%BUILD_DIR%"'
+  assert.equal(buildCommands('https://github.com/owner/repo', undefined, 'windows')[1], expected)
+  assert.equal(buildCommands('https://github.com/owner/repo', '', 'windows')[1], expected)
+  assert.equal(buildCommands('https://github.com/owner/repo', '   ', 'windows')[1], expected)
 })
 
 test('buildCommands: passes the repo URL through verbatim', () => {
   const url = 'https://github.com/ikawrakow/ik_llama.cpp.git'
   const cmds = buildCommands(url, 'sidestream', 'windows')
-  assert.ok(cmds[0].includes(url))
+  assert.ok(cmds[1].includes(url))
 })
 
 test('buildCommands: produces the Windows + CUDA cmake steps (incl. the unsupported-compiler escape hatch) and the binary-location note', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'windows')
-  assert.deepEqual(cmds.slice(1, 4), [
-    'cd turbo-build',
+  assert.deepEqual(cmds.slice(2, 5), [
+    'cd /d "%BUILD_DIR%"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`,
     'cmake --build build --config Release -j --target llama-server',
   ])
@@ -177,8 +177,8 @@ test('buildCommands: produces the Windows + CUDA cmake steps (incl. the unsuppor
 
 test('buildCommands: produces the Linux + CUDA cmake steps (no config flag, no .exe) and the binary-location note', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'linux')
-  assert.deepEqual(cmds.slice(1, 4), [
-    'cd turbo-build',
+  assert.deepEqual(cmds.slice(2, 5), [
+    'cd "$BUILD_DIR"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`,
     'cmake --build build -j --target llama-server',
   ])
@@ -190,7 +190,7 @@ test('buildCommands: produces the Linux + CUDA cmake steps (no config flag, no .
 // but the produced engine silently ran CPU-only until the DLLs/libs were found by hand.
 test('buildCommands: Windows bundles the CUDA runtime DLLs (both CUDA 12 and 13 layouts) next to the binary', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'windows')
-  const copyStep = cmds[4]
+  const copyStep = cmds[5]
   assert.match(copyStep, /^for %f in \(.*\) do copy \/y "%f" "build\\bin\\Release\\" >nul 2>&1$/)
   assert.match(copyStep, /"%CUDA_PATH%\\bin\\cudart64_\*\.dll"/)
   assert.match(copyStep, /"%CUDA_PATH%\\bin\\x64\\cudart64_\*\.dll"/)
@@ -198,8 +198,8 @@ test('buildCommands: Windows bundles the CUDA runtime DLLs (both CUDA 12 and 13 
 
 test('buildCommands: Linux bundles the CUDA runtime shared libs next to the binary', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'linux')
-  assert.equal(cmds[4], 'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"')
-  const copyStep = cmds[5]
+  assert.equal(cmds[5], 'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"')
+  const copyStep = cmds[6]
   assert.match(copyStep, /^cp .* build\/bin\/ 2>\/dev\/null$/)
   assert.match(copyStep, /\$CUDA_ROOT\/lib64\/libcudart\.so\*/)
 })
@@ -207,8 +207,9 @@ test('buildCommands: Linux bundles the CUDA runtime shared libs next to the bina
 test('buildCommands: produces the macOS + Metal cmake steps (no CUDA flags, no runtime-copy step) and the binary-location note', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'macos')
   assert.deepEqual(cmds, [
-    'git clone --depth 1 "https://github.com/owner/repo" turbo-build',
-    'cd turbo-build',
+    'BUILD_DIR=$(mktemp -d "$HOME/turbo-build-XXXXXXXX")',
+    'git clone --depth 1 "https://github.com/owner/repo" "$BUILD_DIR"',
+    'cd "$BUILD_DIR"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
     'cmake --build build -j --target llama-server',
     '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
@@ -227,8 +228,9 @@ test('buildCommands: produces the Android/Termux cmake steps, led by the pkg ins
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'android')
   assert.deepEqual(cmds, [
     'pkg install -y git cmake clang',
-    'git clone --depth 1 "https://github.com/owner/repo" turbo-build',
-    'cd turbo-build',
+    'BUILD_DIR=$(mktemp -d "$HOME/turbo-build-XXXXXXXX")',
+    'git clone --depth 1 "https://github.com/owner/repo" "$BUILD_DIR"',
+    'cd "$BUILD_DIR"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS_ANDROID.join(' ')}`,
     'cmake --build build -j --target llama-server',
     '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
@@ -237,7 +239,7 @@ test('buildCommands: produces the Android/Termux cmake steps, led by the pkg ins
 
 test('buildCommands: Android respects --branch like every other OS', () => {
   const cmds = buildCommands('https://github.com/owner/repo', 'main', 'android')
-  assert.equal(cmds[1], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" turbo-build')
+  assert.equal(cmds[2], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" "$BUILD_DIR"')
 })
 
 // ── Package-manager install commands ────────────────────────────────────────

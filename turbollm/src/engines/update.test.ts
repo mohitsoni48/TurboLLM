@@ -226,6 +226,10 @@ test('computeUpdateStatus: an up-to-date TurboQuant install has no update', asyn
   assert.equal(st.comparable, true)
 })
 
+test('the pinned 1Cat wheel never updates from stock vLLM on PyPI', () => {
+  assert.equal(resolveUpdateSource(eng({ kind: 'vllm', version: '1cat-vllm 1.5.4+cu128' })), null)
+})
+
 test('resolveUpdateSource: mlx/vllm → PyPI package + stripped version', () => {
   assert.deepEqual(resolveUpdateSource(eng({ kind: 'mlx', version: 'mlx-lm 0.31.2' })), {
     source: 'pip',

@@ -266,6 +266,26 @@ const ALL: CatalogEngine[] = [
     ],
   },
   {
+    id: '1cat-vllm',
+    name: '1Cat-vLLM',
+    kind: 'vllm',
+    description: 'OpenAI-compatible vLLM fork for NVIDIA Tesla V100 (Volta / SM70).',
+    provision: 'pip',
+    homepage: 'https://github.com/1CatAI/1Cat-vLLM',
+    platforms: ['linux'],
+    support: 'experimental',
+    installEndpoint: '/api/v1/engines/vllm?variant=1cat',
+    variants: [{
+      id: '1cat-vllm-cu128',
+      label: 'Tesla V100 (CUDA 12.8)',
+      repo: '1CatAI/1Cat-vLLM',
+      requires: { platform: ['linux'], arch: ['x64'], gpuVendor: ['nvidia'] },
+      stability: 'experimental',
+      hasPrebuilt: true,
+    }],
+    note: 'Installs the pinned Linux x86-64 release wheel for Python 3.12 and CUDA 12.8 in a separate environment.',
+  },
+  {
     id: 'vllm',
     name: 'vLLM',
     kind: 'vllm',
@@ -790,7 +810,7 @@ const ALL: CatalogEngine[] = [
  *  it reads as a wall of things that don't apply, burying the one or two that do. Revisit if
  *  Android ever gains more runnable engines. */
 export function catalogForPlatform(platform: NodeJS.Platform = process.platform): Array<CatalogEngine & { supportedHere: boolean }> {
-  const withSupport = ALL.map((e) => ({ ...e, supportedHere: e.platforms.includes(platform) }))
+  const withSupport = ALL.map((e) => ({ ...e, supportedHere: e.platforms.includes(platform) && (e.id !== '1cat-vllm' || process.arch === 'x64') }))
   return platform === 'android' ? withSupport.filter((e) => e.supportedHere) : withSupport
 }
 
