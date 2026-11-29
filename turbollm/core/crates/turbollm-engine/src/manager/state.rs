@@ -13,7 +13,13 @@ use crate::ids::ModelRef;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineState {
     Idle,
-    Loading(ModelRef),
+    /// A load holds the lifecycle. `busy` and `queued` are the occupancy of the generation gate of
+    /// the model it replaces, which keeps answering until it has drained; idle when none is held.
+    Loading {
+        model_ref: ModelRef,
+        busy: bool,
+        queued: usize,
+    },
     Ready {
         model: LoadedModelInfo,
         busy: bool,
@@ -30,11 +36,12 @@ pub struct Snapshot {
     pub state: EngineState,
 }
 
-/// The watch the manager publishes into. `ready_epoch` names the resident whose gate may update
-/// a `Ready` state, so a closed model's gate can never overwrite its successor's occupancy.
+/// The watch the manager publishes into. `occupancy_epoch` names the resident whose gate may update
+/// the occupancy of a `Ready` or `Loading` state, so a closed model's gate can never overwrite its
+/// successor's occupancy; zero names none (epochs start at one).
 pub(super) struct Snapshots {
     current: watch::Sender<Snapshot>,
-    ready_epoch: AtomicU64,
+    occupancy_epoch: AtomicU64,
 }
 
 impl Snapshots {
@@ -44,7 +51,7 @@ impl Snapshots {
                 revision: 0,
                 state: EngineState::Idle,
             }),
-            ready_epoch: AtomicU64::new(0),
+            occupancy_epoch: AtomicU64::new(0),
         }
     }
 
@@ -85,6 +92,30 @@ impl Snapshots {
         });
     }
 
+    /// Publishes a load of `model_ref`. `replaced` is the resident it will close, with a read of its
+    /// gate: the state shows that gate's occupancy, and keeps it current while the model drains.
+    pub(super) fn publish_loading(
+        &self,
+        model_ref: ModelRef,
+        replaced: Option<(u64, impl Fn() -> (bool, usize))>,
+    ) {
+        self.current.send_modify(|snapshot| {
+            let (epoch, (busy, queued)) = match replaced {
+                Some((epoch, read_gate)) => (epoch, read_gate()),
+                None => (NO_EPOCH, (false, 0)),
+            };
+            self.occupancy_epoch.store(epoch, Ordering::SeqCst);
+            next_revision(
+                snapshot,
+                EngineState::Loading {
+                    model_ref,
+                    busy,
+                    queued,
+                },
+            );
+        });
+    }
+
     /// Publishes the resident model of `epoch` as `Ready` with its gate's occupancy.
     pub(super) fn publish_ready(
         &self,
@@ -93,7 +124,7 @@ impl Snapshots {
         (busy, queued): (bool, usize),
     ) {
         self.current.send_modify(|snapshot| {
-            self.ready_epoch.store(epoch, Ordering::SeqCst);
+            self.occupancy_epoch.store(epoch, Ordering::SeqCst);
             next_revision(
                 snapshot,
                 EngineState::Ready {
@@ -105,15 +136,15 @@ impl Snapshots {
         });
     }
 
-    /// Re-reads the gate of the resident of `epoch` into its `Ready` state, as a new revision only
+    /// Re-reads the gate of the resident of `epoch` into the `Ready` or `Loading` state, as a new revision only
     /// when `busy` or `queued` changed. Reading under the watch's lock keeps the last reader's
     /// values, so concurrent gate changes cannot leave a stale count behind.
     pub(super) fn show_occupancy(&self, epoch: u64, read_gate: impl Fn() -> (bool, usize)) {
         self.current.send_if_modified(|snapshot| {
-            if self.ready_epoch.load(Ordering::SeqCst) != epoch {
+            if self.occupancy_epoch.load(Ordering::SeqCst) != epoch {
                 return false;
             }
-            let EngineState::Ready { busy, queued, .. } = &mut snapshot.state else {
+            let Some((busy, queued)) = shown_occupancy(&mut snapshot.state) else {
                 return false;
             };
             let now = read_gate();
@@ -131,6 +162,18 @@ impl Snapshots {
         let seen = watching.wait_for(|snapshot| wanted(snapshot)).await;
         seen.map(|snapshot| snapshot.clone())
             .unwrap_or_else(|_sender_gone| self.current())
+    }
+}
+
+const NO_EPOCH: u64 = 0;
+
+/// The occupancy a state shows; only `Ready` and `Loading` carry one.
+fn shown_occupancy(state: &mut EngineState) -> Option<(&mut bool, &mut usize)> {
+    match state {
+        EngineState::Ready { busy, queued, .. } | EngineState::Loading { busy, queued, .. } => {
+            Some((busy, queued))
+        }
+        _ => None,
     }
 }
 
