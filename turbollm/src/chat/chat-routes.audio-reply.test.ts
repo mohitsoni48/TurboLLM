@@ -10,6 +10,7 @@ import { Hono } from 'hono'
 import { registerChatRoutes } from './chat-routes.js'
 import { ConversationStore } from './db.js'
 import { attachmentRefId } from './attachments.js'
+import { SPOKEN_REPLY_HEAD } from './chat-compaction.js'
 import type { Deps } from '../deps.js'
 import { pcm16ToWav, decodeWavToPcm16Mono } from '../engines/audio-reply/wav.js'
 import { chatRegistries } from '../test-support/chat-registries'
@@ -112,9 +113,11 @@ test('a recording sent with replyAudio is answered with its text and a stored cl
   assert.equal(wav.sampleRate, 24000)
   assert.equal(wav.pcm16.length, 3360)
 
-  // What the engine was asked: the conversation's system prompt as instructions, the clip as PCM, and a bounded reply.
+  // What the engine was asked: the compact voice head (not the conversation's system prompt) as instructions, the clip
+  // as PCM, and a bounded reply.
   const update = h.engine.received.find((m) => m.type === 'session.update')!
-  assert.match(update.session.instructions, /^Be brief\./)
+  assert.equal(update.session.instructions, SPOKEN_REPLY_HEAD)
+  assert.doesNotMatch(update.session.instructions, /Be brief/)
   assert.equal(update.session.audio.input.format.rate, 16000)
   assert.equal(update.session.max_output_tokens, 1024)
   assert.equal(h.engine.received.filter((m) => m.type === 'input_audio_buffer.append').length, 3)

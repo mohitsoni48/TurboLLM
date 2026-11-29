@@ -266,19 +266,28 @@ export function buildEngineMessages(
   return out
 }
 
+/** What a spoken reply is told in place of the conversation's system prompt. The first sentence is the interleaved
+ *  text-and-audio instruction LFM audio models document. The conversation's own prompt (about 4,000 characters in the
+ *  app: chart-drawing rules, the date, the user's name, a memory block) made the 2B model drift, measured live: it
+ *  answered from the memory block or refused, and charts and formatting cannot be spoken anyway. With no prompt at all
+ *  it described the clip instead of answering it, and added brevity instructions made it echo the question, so this is
+ *  exactly these words and nothing more. */
+export const SPOKEN_REPLY_HEAD = 'Respond with interleaved text and audio. You are TurboLLM, a helpful assistant. Answer the user.'
+
 /** Where the earlier conversation goes for an audio reply. The realtime engines take only user items, and never an
- *  assistant's, so the context is one block of text: the system prompt (dated, as every turn's is), the compaction
- *  summary if there is one, and the earlier turns as a transcript. Earlier turns are never sent as audio, so the
+ *  assistant's, so the context is one block of text: SPOKEN_REPLY_HEAD (never the conversation's system prompt), the
+ *  compaction summary if there is one, and the earlier turns as a transcript. Earlier turns are never sent as audio, so the
  *  context cannot grow with every clip. Built from buildEngineMessages with `hearsAudio` off, so an earlier voice
  *  message is `[Voice message]` and an earlier spoken reply with no words is `[Spoken reply]`, and an earlier reply's
  *  reasoning is left out whatever the conversation's preserve-thinking setting.
  *
  *  `activeMessages` are the turns BEFORE the one being answered: that one is the request's input. The transcript is
  *  bounded to about half of `ctxMax` (counted as compaction counts), dropping the oldest turns first, so a long chat
- *  leaves the model room for the new clip and its answer; the system prompt and summary are always kept. */
+ *  leaves the model room for the new clip and its answer; the head and summary are always kept. */
 export function buildAudioReplyInstructions(conv: Conversation, activeMessages: Message[], ctxMax: number): string {
-  const messages = buildEngineMessages({ ...conv, preserveThinking: false }, activeMessages, undefined, { hearsAudio: false })
-  const head = messages[0]?.role === 'system' ? String(messages[0].content) : ''
+  const messages = buildEngineMessages({ ...conv, systemPrompt: '', preserveThinking: false }, activeMessages, undefined, { hearsAudio: false })
+  const summary = messages[0]?.role === 'system' ? String(messages[0].content) : ''
+  const head = [SPOKEN_REPLY_HEAD, summary].filter(Boolean).join('\n\n')
   const turns = messages
     .filter((m): m is EngineMessage & { role: 'user' | 'assistant'; content: string } => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .map((m) => ({ role: m.role, text: m.content }))
