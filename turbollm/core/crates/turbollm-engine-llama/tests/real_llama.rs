@@ -10,9 +10,10 @@ mod llama_manager;
 mod native_host;
 
 use std::ffi::c_void;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use libloading::Library;
@@ -40,6 +41,7 @@ const STALLED_LOAD: &str = "llama.cpp could not load the model: no load progress
 const CANCEL_AFTER: Duration = Duration::from_millis(200);
 const ABORT_LIMIT: Duration = Duration::from_secs(1);
 const UNLOAD_LIMIT: Duration = Duration::from_secs(5);
+const SHUTDOWN_LIMIT: Duration = Duration::from_secs(30);
 const LOAD_UNLOAD_CYCLES: usize = 20;
 const SMALL_CONTEXT: u32 = 512;
 const GREEDY_PROMPT: &str = "Name three colours.";
@@ -243,7 +245,7 @@ fn twenty_load_chat_unload_cycles_leave_no_session_behind() {
 #[test]
 fn a_load_whose_progress_goes_quiet_is_stopped_by_the_stall_watch() {
     on_the_real_library(|host| async move {
-        let manager = manager_with_stall(host.backend_whose_progress_goes_quiet(), SHORT_STALL);
+        let manager = host.manager_over(host.backend_whose_progress_goes_quiet(), SHORT_STALL);
 
         let failure = host.load(&manager, None).await.err();
 
@@ -260,25 +262,50 @@ fn a_load_whose_progress_goes_quiet_is_stopped_by_the_stall_watch() {
 }
 
 /// Runs `test` on a single-threaded runtime with the host library, once it is this test's turn.
+/// The live-session count is process-wide, so a turn starts with no session open and ends only
+/// once every manager the test drove is shut down: dropping a manager with a model resident only
+/// asks its engine thread to free the session, which can land in the next test's turn.
 fn on_the_real_library<F, Fut>(test: F)
 where
-    F: FnOnce(Host) -> Fut,
+    F: FnOnce(Arc<Host>) -> Fut,
     Fut: Future<Output = ()>,
 {
-    let Some(host) = Host::from_env() else { return };
+    let Some(host) = Host::from_env().map(Arc::new) else {
+        return;
+    };
     let _turn = take_turn();
-    tokio::runtime::Builder::new_current_thread()
+    assert_eq!(
+        host.live_sessions(),
+        0,
+        "an earlier test left a session open"
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
-        .expect("a test runtime")
-        .block_on(test(host));
+        .expect("a test runtime");
+
+    let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+        runtime.block_on(test(Arc::clone(&host)));
+    }));
+    runtime.block_on(host.shut_down_managers());
+
+    if let Err(failure) = outcome {
+        panic::resume_unwind(failure);
+    }
+    assert_eq!(
+        host.live_sessions(),
+        0,
+        "the shut-down managers left a session open"
+    );
 }
 
-/// The host build and the model the environment names, and a handle on the library's test probe.
+/// The host build and the model the environment names, a handle on the library's test probe, and
+/// every manager the test drives.
 struct Host {
     library_dir: PathBuf,
     model: PathBuf,
     probe: Library,
+    managers: Mutex<Vec<EngineManager>>,
 }
 
 impl Host {
@@ -289,14 +316,36 @@ impl Host {
             library_dir,
             model,
             probe,
+            managers: Mutex::new(Vec::new()),
         })
     }
 
     fn manager(&self) -> EngineManager {
-        manager_with_stall(
+        self.manager_over(
             LlamaBackend::new(Some(self.library_dir.clone())),
             LOAD_STALL,
         )
+    }
+
+    /// A manager the harness shuts down when the test ends.
+    fn manager_over(&self, backend: LlamaBackend, stall: Duration) -> EngineManager {
+        let manager = manager_with_stall(backend, stall);
+        self.driven_managers().push(manager.clone());
+        manager
+    }
+
+    /// Bounded, so a shutdown that never frees its model fails the test instead of hanging CI.
+    async fn shut_down_managers(&self) {
+        let managers = std::mem::take(&mut *self.driven_managers());
+        for manager in managers {
+            tokio::time::timeout(SHUTDOWN_LIMIT, manager.shutdown())
+                .await
+                .unwrap_or_else(|_| panic!("a manager did not shut down in {SHUTDOWN_LIMIT:?}"));
+        }
+    }
+
+    fn driven_managers(&self) -> MutexGuard<'_, Vec<EngineManager>> {
+        self.managers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The real library, with every load progress report after the first held back.
