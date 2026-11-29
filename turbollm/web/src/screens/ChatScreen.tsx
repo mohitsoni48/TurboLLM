@@ -36,6 +36,7 @@ import { DEFAULT_REASONING_EFFORT, ReasoningEffortSelect, type ReasoningEffort }
 import { MessageBubble, StreamingBubble } from './chat/MessageBubble'
 import { ToolApprovalBar } from './chat/ToolApprovalBar'
 import { VoiceBar } from './chat/VoiceBar'
+import { PureVoiceNote } from './chat/PureVoiceNote'
 import { asksForSpokenReply } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
@@ -1881,6 +1882,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               )}
 
               <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={!activeRemoteId && status?.model?.audioOut === true} />
+              <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 
               <div className="flex items-end gap-2 p-2">
                 <button

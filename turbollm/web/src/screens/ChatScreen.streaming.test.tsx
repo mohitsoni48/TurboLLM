@@ -1005,6 +1005,33 @@ it('leaving the screen after the mode was on closes its audio context exactly on
   }
 })
 
+it('says the replies are spoken beside the voice bar while the conversation runs with a model that hears and speaks', async () => {
+  modelAudioOut = true
+  modelAudio = true
+  useVoiceStore.setState({ conversation: true })
+  try {
+    await renderScreen('/chat/c1')
+    await composer()
+    expect(screen.queryByText('Audio model: spoken replies')).toBeNull()
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    expect(await screen.findByText('Audio model: spoken replies')).toBeInTheDocument()
+  } finally {
+    useVoiceStore.setState({ conversation: false })
+  }
+})
+
+it('says nothing of spoken replies for a model that only hears', async () => {
+  modelAudio = true
+  useVoiceStore.setState({ conversation: true })
+  try {
+    await renderScreen('/chat/c1')
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    expect(screen.queryByText('Audio model: spoken replies')).toBeNull()
+  } finally {
+    useVoiceStore.setState({ conversation: false })
+  }
+})
+
 it('coming back to the screen leaves one open audio context, not two', async () => {
   modelAudioOut = true
   modelAudio = true
