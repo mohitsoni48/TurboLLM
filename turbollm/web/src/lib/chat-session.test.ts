@@ -10,11 +10,11 @@ const toastError = vi.fn()
 const toastInfo = vi.fn()
 vi.mock('../components/ui/sonner', () => ({ toast: Object.assign((m: string) => toastInfo(m), { error: (m: string) => toastError(m) }) }))
 
-const followCalls: { convId: string; first: unknown }[] = []
+const followCalls: { convId: string; first: unknown; opts?: { audio?: boolean } }[] = []
 let script: (convId: string, signal: AbortSignal) => AsyncGenerator<ChatFrame>
 vi.mock('./chat-api', () => ({
-  followChatTurn: (convId: string, first: unknown, signal: AbortSignal) => {
-    followCalls.push({ convId, first })
+  followChatTurn: (convId: string, first: unknown, signal: AbortSignal, opts?: { audio?: boolean }) => {
+    followCalls.push({ convId, first, opts })
     return script(convId, signal)
   },
   sendMessage: vi.fn(),
@@ -440,5 +440,76 @@ describe('ChatSession.send', () => {
   it('passes no audio when the message has none', async () => {
     const args = await sentArgs({ text: 'hi', images: [], docContext: '', textAttachmentNames: [] })
     expect(args[10]).toBeUndefined()
+  })
+
+  it('asks for the spoken reply\'s live audio when the message does, and follows the turn with it', async () => {
+    const args = await sentArgs({ text: '', images: [], audio: ['data:audio/wav;base64,AA'], replyAudio: true, streamAudio: true, docContext: '', textAttachmentNames: [] })
+    expect(args[12]).toBe(true)
+    expect(followCalls[0].opts?.audio).toBe(true)
+  })
+
+  it('without streamAudio the send and its follow ask for no live audio', async () => {
+    const args = await sentArgs({ text: '', images: [], audio: ['data:audio/wav;base64,AA'], replyAudio: true, docContext: '', textAttachmentNames: [] })
+    expect(args[12]).toBeUndefined()
+    expect(followCalls[0].opts?.audio).toBeFalsy()
+  })
+})
+
+describe('ChatSession.onAudio', () => {
+  const chunk = (index: number): ChatFrame => ({ event: 'audio_chunk', data: { replyId: 'a1', index, sampleRate: 24000, pcm16: 'AAAA' } })
+  type Heard = { convId: string; replyId: string; event: string; index?: number }
+  const listen = (session: ChatSession) => {
+    const heard: Heard[] = []
+    const off = session.onAudio((convId, replyId, frame) => {
+      heard.push({ convId, replyId, event: frame.event, ...(frame.event === 'audio_chunk' ? { index: frame.data.index } : {}) })
+    })
+    return { heard, off }
+  }
+
+  it('hands chunks to its listeners only: 200 of them cause no notification and leave the live view as it was', async () => {
+    const { session } = makeSession()
+    let notified = 0
+    session.subscribe(() => { notified++ })
+    const { heard } = listen(session)
+    const seen: Array<{ notified: number; live: unknown }> = []
+    async function* turn(): AsyncGenerator<ChatFrame> {
+      yield META
+      await new Promise((r) => setTimeout(r, 0))
+      seen.push({ notified, live: session.getSnapshot().liveByConv })
+      for (let i = 0; i < 200; i++) yield chunk(i)
+      seen.push({ notified, live: session.getSnapshot().liveByConv })
+    }
+    await session.follow('c1', new AbortController(), turn())
+    expect(seen[1].notified).toBe(seen[0].notified)
+    expect(seen[1].live).toBe(seen[0].live)
+    expect(heard.map((h) => h.index)).toEqual([...Array(200).keys()])
+    expect(heard.every((h) => h.convId === 'c1' && h.replyId === 'a1')).toBe(true)
+  })
+
+  it('hands audio_end, then done once the live view is final, to its listeners', async () => {
+    const { qc, session } = makeSession()
+    qc.setQueryData(chatKeys.detail('c1'), conversation())
+    const order: string[] = []
+    session.onAudio((_c, _r, frame) => {
+      if (frame.event === 'done') order.push(`done:${session.getSnapshot().liveByConv.c1 === undefined}:${qc.getQueryData<Conversation>(chatKeys.detail('c1'))?.messages?.[0].content}`)
+      else order.push(frame.event)
+    })
+    await session.follow('c1', new AbortController(), frames(META, chunk(0), { event: 'audio_end', data: { replyId: 'a1', chunks: 1, samples: 1, sampleRate: 24000 }, seq: 1 }, { event: 'delta', data: { delta: 'Hi' } }, { event: 'done', data: {} }))
+    expect(order).toEqual(['audio_chunk', 'audio_end', 'done:true:Hi'])
+  })
+
+  it('hands an error frame to its listeners too', async () => {
+    const { session } = makeSession()
+    const { heard } = listen(session)
+    await session.follow('c1', new AbortController(), frames(META, chunk(0), { event: 'error', data: { code: 'engine_error', message: 'boom' } }))
+    expect(heard.map((h) => h.event)).toEqual(['audio_chunk', 'error'])
+  })
+
+  it('a listener that unsubscribed gets nothing', async () => {
+    const { session } = makeSession()
+    const { heard, off } = listen(session)
+    off()
+    await session.follow('c1', new AbortController(), frames(META, chunk(0), { event: 'done', data: {} }))
+    expect(heard).toEqual([])
   })
 })
