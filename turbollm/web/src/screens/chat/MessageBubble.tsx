@@ -741,6 +741,12 @@ export function isAwaitingGeneration(
   return daemonGenerating && isLast && message.stats?.totalMs === undefined && !message.stats?.aborted
 }
 
+/** What stands in for a clip whose player is hidden (hideAudioPlayers) on a message with no words, so the turn is not
+ *  an empty hole. `label` is the hidden player's own label. */
+function HiddenClipLine({ label }: { label: string }) {
+  return <div className="mt-1 text-[13px] leading-[1.5] text-muted">{label}</div>
+}
+
 export function MessageBubble({
   message,
   convId,
@@ -755,6 +761,7 @@ export function MessageBubble({
   showThinking = true,
   daemonGenerating = false,
   compacting = false,
+  hideAudioPlayers = false,
 }: {
   message: Message
   /** Needed for the chat-branching variant switcher (GitHub #52); optional so read-only
@@ -778,6 +785,9 @@ export function MessageBubble({
    *  Save until it ends (409 compaction_in_progress), so the switcher's arrows and Save are
    *  disabled rather than left to toast that refusal. */
   compacting?: boolean
+  /** A hands-free voice conversation with a model that hears and speaks is running: the clips are heard live, so their
+   *  players are left off the messages and only the words show. Off, every clip can be replayed. */
+  hideAudioPlayers?: boolean
 }) {
   const [editDraft, setEditDraft] = useState(message.content)
   const isEditing = editingId === message.id
@@ -925,9 +935,16 @@ export function MessageBubble({
                   {message.content}
                 </div>
               )}
-              {message.attachments?.filter(isAudioAttachment).map((attachment, i) => (
-                <AttachmentAudio key={`clip-${i}`} attachment={attachment} />
-              ))}
+              {hideAudioPlayers
+                ? !message.content && !message.transcript && message.attachments?.some(isAudioAttachment) && <HiddenClipLine label="Voice message" />
+                : message.attachments?.filter(isAudioAttachment).map((attachment, i) => (
+                  <AttachmentAudio key={`clip-${i}`} attachment={attachment} />
+                ))}
+              {message.transcript && (
+                <div className="mt-1 whitespace-pre-wrap break-words text-right text-[13px] leading-[1.5] text-muted">
+                  {message.transcript}
+                </div>
+              )}
               {message.attachments?.filter(isImageAttachment).map((attachment, i) => (
                 <AttachmentImage key={i} attachment={attachment} />
               ))}
@@ -1045,9 +1062,11 @@ export function MessageBubble({
           }
         </div>
       )}
-      {!isEditing && !hasError && !stillGenerating && spokenClips.map((attachment, i) => (
-        <AttachmentAudio key={`reply-clip-${i}`} attachment={attachment} label="Spoken reply" />
-      ))}
+      {!isEditing && !hasError && !stillGenerating && (hideAudioPlayers
+        ? !hasWords && spokenClips.length > 0 && <HiddenClipLine label="Spoken reply" />
+        : spokenClips.map((attachment, i) => (
+          <AttachmentAudio key={`reply-clip-${i}`} attachment={attachment} label="Spoken reply" />
+        )))}
       {/* F-021: confidence badge */}
       {rm?.confidence !== undefined && (
         <div className="mt-1.5">

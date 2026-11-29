@@ -602,3 +602,58 @@ describe('useVoiceInput while hands-free voice mode is on', () => {
     expect(hook.result.current.phase).toBe('choosing')
   })
 })
+
+describe('useVoiceInput hands-free with a model that hears and speaks (ADR-485 D2)', () => {
+  const modes = ['ask', 'audio', 'text'] as const
+
+  it('sends every recording as audio, whatever the saved choice and whether speech-to-text is set up, and never warms whisper', async () => {
+    for (const sttReady of [true, false]) {
+      for (const audioMode of modes) {
+        vi.clearAllMocks()
+        stt.available = sttReady
+        useVoiceStore.setState({ audioMode })
+        const hook = mount(true, { handsFree: () => true, modelSpeaks: true })
+        await begin(hook)
+        await finish(hook)
+        const why = `${audioMode}, stt ${sttReady}`
+        expect(onClip, why).toHaveBeenCalledTimes(1)
+        expect(transcribe, why).not.toHaveBeenCalled()
+        expect(warmVoice, why).not.toHaveBeenCalled()
+        expect(useVoiceStore.getState().audioMode, 'the saved choice is never rewritten').toBe(audioMode)
+        hook.unmount()
+      }
+    }
+  })
+
+  it('outside hands-free a speaking model gets today\'s routing for each saved choice', async () => {
+    stt.available = true
+    const expected = { ask: 'choosing', audio: 'clip', text: 'text' } as const
+    for (const audioMode of modes) {
+      vi.clearAllMocks()
+      transcribe.mockResolvedValueOnce(said('typed out'))
+      useVoiceStore.setState({ audioMode })
+      const hook = mount(true, { handsFree: () => false, modelSpeaks: true })
+      await begin(hook)
+      await finish(hook)
+      const got = hook.result.current.phase === 'choosing' ? 'choosing' : onClip.mock.calls.length ? 'clip' : onText.mock.calls.length ? 'text' : 'none'
+      expect(got, audioMode).toBe(expected[audioMode])
+      hook.unmount()
+    }
+  })
+
+  it('a model that hears but does not speak keeps today\'s hands-free routing: "ask" and "text" go as text', async () => {
+    stt.available = true
+    for (const audioMode of ['ask', 'text'] as const) {
+      vi.clearAllMocks()
+      transcribe.mockResolvedValueOnce(said('typed out'))
+      useVoiceStore.setState({ audioMode })
+      const hook = mount(true, { handsFree: () => true, modelSpeaks: false })
+      await begin(hook)
+      await finish(hook)
+      expect(onText, audioMode).toHaveBeenCalledWith('typed out')
+      expect(onClip, audioMode).not.toHaveBeenCalled()
+      expect(warmVoice, audioMode).toHaveBeenCalled()
+      hook.unmount()
+    }
+  })
+})

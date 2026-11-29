@@ -13,6 +13,8 @@ export interface MessageStats {
   ctxMax: number
   model: string
   aborted: boolean
+  /** How much of a spoken reply its listener heard before interrupting it; the reply was cut to that. */
+  heardMs?: number
 }
 
 /** A file a run_python call handed back (GitHub #52; the daemon's chat/db.ts ToolOutput). */
@@ -116,6 +118,8 @@ export interface Message {
   reasoning: string
   attachments: string[]
   textAttachments: string[]
+  /** The words of a voice message, made by speech-to-text after the reply (ADR-485 D1). */
+  transcript?: string
   toolCalls: ToolCallRecord[]
   /** Code, item 6 — see MessageTimelineBlock's own comment. */
   timeline?: MessageTimelineBlock[]
@@ -225,3 +229,24 @@ export type ChatSseEvent =
 export type ChatFrame =
   | (ChatSseEvent & { seq?: number })
   | { event: 'reset'; data: Record<string, never>; seq?: undefined }
+  /** A piece of a spoken reply's speech, live only: never numbered, never replayed (asked for with streamAudio or
+   *  audio=1; ADR-486). */
+  | { event: 'audio_chunk'; data: AudioChunkFrame; seq?: undefined }
+  /** How much speech was streamed for the reply, so a page can tell it missed some. Numbered. */
+  | { event: 'audio_end'; data: AudioEndFrame; seq?: number }
+
+/** One `audio_chunk`: base64 PCM16, mono, little-endian (the daemon's chat/audio-frames.ts). */
+export interface AudioChunkFrame {
+  replyId: string
+  index: number
+  sampleRate: number
+  pcm16: string
+}
+
+/** The totals `audio_end` reports for a reply's streamed speech. */
+export interface AudioEndFrame {
+  replyId: string
+  chunks: number
+  samples: number
+  sampleRate: number
+}

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowDown, AudioLines, Copy, Download, Loader2, Mic, PanelLeft, Paperclip, Search, SendHorizontal, Share2, Shrink, SlidersHorizontal, Square, X } from 'lucide-react'
-import { fetchSysInfo, forkConversation, getConversation, listMemoryFacts } from '../lib/chat-api'
+import { fetchSysInfo, forkConversation, getConversation, listMemoryFacts, reportHeard } from '../lib/chat-api'
 import { extractPdfText } from '../lib/pdf-extract'
 import { chatKeys, useConversation, useConversationMutations } from '../lib/chat-queries'
 import { queryKeys, useBuiltinAgentOverrides, useChatAgents, useEngines, useModelActions, useModelDetail, useModels, useSettings, useShowAllEngineModels, useStatus, useSysInfo } from '../lib/queries'
@@ -9,7 +9,7 @@ import { isAndroidOs } from '../lib/platform'
 import { copyToClipboard } from '../lib/clipboard'
 import type { Conversation, Message } from '../lib/chat-types'
 import { useChatSession } from '../lib/use-chat-session'
-import { ApiError, downloadChatExport, getDebugSnapshot, getShareUrl, importChat, track } from '../lib/api'
+import { ApiError, authHeaders, downloadChatExport, getDebugSnapshot, getShareUrl, importChat, track } from '../lib/api'
 import { classifyStatusError } from '../lib/connection-state'
 import { useWorkspaceSidebarOpen } from '../lib/workspace-sidebar'
 import { useBackableOverlay } from '../lib/use-backable-overlay'
@@ -36,12 +36,15 @@ import { DEFAULT_REASONING_EFFORT, ReasoningEffortSelect, type ReasoningEffort }
 import { MessageBubble, StreamingBubble } from './chat/MessageBubble'
 import { ToolApprovalBar } from './chat/ToolApprovalBar'
 import { VoiceBar } from './chat/VoiceBar'
-import { asksForSpokenReply } from '../lib/spoken-reply'
+import { PureVoiceNote } from './chat/PureVoiceNote'
+import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
 import { formatClock } from '../lib/voice/pcm'
 import { speaker, ttsAvailable, type SpeechStream } from '../lib/voice/tts'
+import type { ReplyVoice } from '../lib/voice/reply-voice'
+import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
 import { useVoiceStore } from '../stores/voice'
 import { ContextMeter } from './chat/ContextMeter'
@@ -85,6 +88,13 @@ const onMac = () => /Mac/i.test(navigator.platform)
 /** The daemon's own text for its 409 compaction_in_progress (chat-routes.ts), for a Save refused
  *  here before it is sent. */
 const COMPACTING_MESSAGE = 'This chat is being compacted. Try again when it finishes.'
+
+/** A spoken reply's saved clip, as the player plays it when the live audio did not all arrive: a stored reference is
+ *  read from the attachment route (as AttachmentImage does), an inline one from itself. */
+function fetchReplyClip(attachment: string): Promise<ArrayBuffer> {
+  const url = attachment.startsWith('attachment:') ? `/api/v1/attachments/${encodeURIComponent(attachment.slice('attachment:'.length))}` : attachment
+  return fetch(url, { headers: authHeaders() }).then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`status ${res.status}`))))
+}
 
 // Ctrl+F is "forward one character" in a Mac text field, so on a Mac only Cmd+F opens find.
 function isFindShortcut(e: KeyboardEvent): boolean {
@@ -154,6 +164,35 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // is to be read aloud as it streams.
   const voiceUsed = useRef(false)
   const speakNextReplyIn = useRef<string | null>(null)
+  // The player of a pure-voice reply's own audio (ADR-485 D2): one per screen, made on first use and let go when the
+  // screen goes (AA-3). Made again after that, so a remount (StrictMode's in development) gets a fresh one.
+  const playerRef = useRef<StreamPlayer | null>(null)
+  const player = useCallback((): StreamPlayer => (playerRef.current ??= new StreamPlayer({
+    createContext: () => new AudioContext(),
+    now: () => performance.now(),
+    fetchClip: fetchReplyClip,
+  })), [])
+  useEffect(() => () => {
+    playerRef.current?.dispose()
+    playerRef.current = null
+  }, [])
+  // What the conversation loop hears this turn's reply through: the player for a pure-voice turn, the browser's
+  // speaker otherwise. `armedFor`: the chat the player follows a reply of.
+  const turnVoice = useRef<ReplyVoice>(speaker)
+  const armedFor = useRef<string | null>(null)
+  /** The next reply of `convId` is a pure-voice one, played by the player, its barge-in reported so the daemon cuts it to
+   *  what was heard (a failed report is logged, never shown: PG-7); null, the browser's speaker as before. */
+  const armPureVoice = (convId: string | null): void => {
+    armedFor.current = convId
+    if (convId === null) {
+      turnVoice.current = speaker
+      return
+    }
+    turnVoice.current = player()
+    player().arm(convId, (replyId, heardMs) => {
+      reportHeard(convId, replyId, heardMs).catch((e) => console.warn('Could not report how much of the reply was heard:', e))
+    })
+  }
   // `durationMs`: a voice clip's length, for its chip. Clips have file.type audio/wav and go out as `audio`.
   const [attachments, setAttachments] = useState<{ file: File; dataUrl: string; durationMs?: number }[]>([])
   // Share menu clipboard fallback (F-023)
@@ -784,6 +823,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // was stopped elsewhere) is the same for this page, with no toast.
   const pendingCreate = useRef<Promise<{ id: string }> | null>(null)
   const pendingSend = useRef<{ cancelled: boolean } | null>(null)
+  /** The reply running in `convId`, as this page knows it: its stream's, or the one the daemon reported. */
+  const runningReplyOf = (convId: string): string | undefined =>
+    liveByConv[convId]?.assistantId ?? (conv?.id === convId ? conv.runningReplyId ?? undefined : undefined)
   const handleStop = async () => {
     // First-message setup can still be awaiting memory/hardware/create, before
     // activeId exists. Cancel that handover too, not just an established stream.
@@ -791,7 +833,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     speaker.stop()
     const convId = activeId
     if (!convId) return
-    const replyId = liveByConv[convId]?.assistantId ?? (conv?.id === convId ? conv.runningReplyId ?? undefined : undefined)
+    const replyId = runningReplyOf(convId)
+    // A pure-voice reply of this chat is cut where it was heard (its barge-in report), even before its first audio.
+    if (armedFor.current === convId) playerRef.current?.stop('barge-in', replyId)
     await session.stop(convId, replyId, () => mut.stop.mutateAsync({ convId, messageId: replyId }))
   }
 
@@ -923,14 +967,17 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     const spoken = voiceUsed.current
     voiceUsed.current = false
     speaker.stop()
+    // The pure-voice player gives way too, silently: a typed send never cut a reply's text (PG-9).
+    playerRef.current?.stop('mode-off')
     const { readAloud } = useVoiceStore.getState()
     // Hands-free voice mode reads every reply to the end (it is how the loop knows when to listen again), whatever the saved
     // setting says: the setting itself is left alone.
     const handsFree = !!conversationRef.current?.active
     // A recording sent as audio to a model that answers aloud gets its answer as speech, which has its own player: the
-    // browser's voices do not read the same words over it. Not in hands-free mode: nothing plays that clip by itself,
-    // and the loop listens again only once the browser has read the reply aloud.
-    const replyAudio = !handsFree && asksForSpokenReply(status?.model, !!activeRemoteId, audio, images, audioAttachments.reduce((ms, a) => ms + (a.durationMs ?? 0), 0))
+    // browser's voices do not read the same words over it. In hands-free mode that is the pure-voice turn (ADR-485 D2):
+    // the reply's audio streams to this page's player as it is generated, and the loop hears the reply through it.
+    const replyAudio = asksForSpokenReply(status?.model, !!activeRemoteId, audio, images, audioAttachments.reduce((ms, a) => ms + (a.durationMs ?? 0), 0))
+    const pureVoice = handsFree && replyAudio
     const speakReply = (readAloud === 'always' || (readAloud === 'voice' && spoken) || handsFree) && ttsAvailable() && !replyAudio
 
     const sentAttachments = outgoing
@@ -1032,7 +1079,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
       const textAttachmentNames = textAttachments.map((a) => a.file.name)
       speakNextReplyIn.current = speakReply ? convId : null
-      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames }, turnSettings)
+      armPureVoice(pureVoice ? convId : null)
+      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}) }, turnSettings)
       // The session toasts the error itself and never rethrows. An abort is the user (or Eject)
       // stopping it, not a refusal.
       if (!started && !aborted) restoreComposer()
@@ -1234,6 +1282,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Only this machine's own engine says whether its model hears audio; a linked machine's model is taken not to, so
   // a recording for it is converted to text here first.
   const modelHears = !activeRemoteId && status?.model?.audio === true
+  const modelAnswersAloud = !activeRemoteId && status?.model?.audioOut === true
   const composerLocked = !ready || !!live || !!editingId || mut.compact.isPending || compactingHere
   // "Send automatically" only when a send can go out now. One that send() would refuse (a reply still streaming, no
   // model ready) leaves what was said in the chat box, where it used to be dropped.
@@ -1243,6 +1292,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const conversationRef = useRef<ConversationMode | null>(null)
   const voice = useVoiceInput({
     modelHears,
+    modelSpeaks: modelAnswersAloud,
     handsFree: () => !!conversationRef.current?.active,
     onText: (text) => {
       voiceUsed.current = true
@@ -1280,14 +1330,33 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     replyStreaming: !!live || daemonGenerating,
     canListen: ready && (activeRemoteId ? true : !modelBusy),
     chatKey: activeId,
-    stopReply: () => { void handleStop() },
+    stopReply: () => {
+      playerRef.current?.stop('barge-in', armedFor.current ? runningReplyOf(armedFor.current) : undefined)
+      void handleStop()
+    },
     enabled: conversationEnabled,
     onStop: () => {
       speakNextReplyIn.current = null
       speaker.stop()
+      playerRef.current?.stop('mode-off')
     },
+    replyVoice: () => turnVoice.current,
   })
   conversationRef.current = conversation
+  // In a pure-voice conversation the clips are heard live, so the messages show only their words.
+  const hideAudioPlayers = conversation.active && speaksAndHears(status?.model, !!activeRemoteId)
+  // A followed reply's live audio goes to the player, for as long as the screen is open.
+  useEffect(() => session.onAudio((convId, replyId, frame) => player().accept(convId, replyId, frame)), [session, player])
+  /** The conversation toggle: turning it on creates and wakes the player's audio inside the tap (a browser plays only
+   *  audio a user's gesture started). */
+  const toggleConversation = (): void => {
+    if (conversation.active) {
+      conversation.disable()
+      return
+    }
+    player().unlock()
+    conversation.enable()
+  }
   const onMicClick = () => {
     // Voice conversation on: a tap on the mic is barge-in (stop the reply, hear me now), except
     // mid-recording, where it still finishes the clip like always.
@@ -1678,6 +1747,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                       isLast={i === arr.length - 1 && !live && !compactingHere}
                       daemonGenerating={daemonGenerating}
                       compacting={compactingHere}
+                      hideAudioPlayers={hideAudioPlayers}
                       onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
                       onDelete={readonly ? undefined : handleDelete}
                       onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
@@ -1818,7 +1888,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 </div>
               )}
 
-              <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={!activeRemoteId && status?.model?.audioOut === true} />
+              <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />
+              <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 
               <div className="flex items-end gap-2 p-2">
                 <button
@@ -1843,7 +1914,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 {conversationEnabled && (
                   <button
                     type="button"
-                    onClick={() => (conversation.active ? conversation.disable() : conversation.enable())}
+                    onClick={toggleConversation}
                     disabled={(composerLocked && !conversation.active) || !!voice.block}
                     className="hidden h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-panel-2 disabled:opacity-40 sm:grid"
                     title={conversationLabel}
@@ -1927,7 +1998,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         size="icon"
                         variant={conversation.active ? 'default' : 'outline'}
                         className="sm:hidden"
-                        onClick={() => (conversation.active ? conversation.disable() : conversation.enable())}
+                        onClick={toggleConversation}
                         disabled={(composerLocked && !conversation.active) || !!voice.block}
                         aria-label={conversationLabel}
                         aria-pressed={conversation.active}

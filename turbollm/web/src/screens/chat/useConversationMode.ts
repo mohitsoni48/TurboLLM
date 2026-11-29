@@ -21,6 +21,7 @@ import {
   type ConversationPhase,
   type ConversationState,
 } from '../../lib/voice/conversation-mode'
+import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import { speaker } from '../../lib/voice/tts'
 import type { VoicePhase } from './useVoiceInput'
 
@@ -49,6 +50,8 @@ export interface ConversationModeOptions {
   /** End mode-owned output, including queued speech and current manual or
    *  always-on reading. Does not cancel generation. */
   onStop?: () => void
+  /** What the reply is heard through: the browser's speaker by default, or the player of a spoken reply's own audio. */
+  replyVoice?: () => ReplyVoice
 }
 
 export interface ConversationMode {
@@ -78,6 +81,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const stateRef = useRef<ConversationState>(CONVERSATION_OFF)
   const latest = useRef(options)
   latest.current = options
+  /** What the reply is heard through now (the browser's speaker unless the screen says otherwise). */
+  const replyVoice = useCallback((): ReplyVoice => latest.current.replyVoice?.() ?? speaker, [])
   const dispatchRef = useRef<(event: ConversationEvent) => void>(() => {})
   /** The machine wants the mic open and is waiting for the recorder to be free. */
   const wantMic = useRef(false)
@@ -109,13 +114,13 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
         latest.current.voice.cancel()
         return
       case 'stop-speaking':
-        speaker.stop()
+        replyVoice().stop()
         return
       case 'stop-reply':
         latest.current.stopReply()
         return
     }
-  }, [tryStartMic])
+  }, [replyVoice, tryStartMic])
 
   const dispatch = useCallback((event: ConversationEvent) => {
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
@@ -166,6 +171,15 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const replyStreaming = options.replyStreaming
   const sawReply = useRef(false)
   const claimedReading = useRef<string | null>(null)
+  /** A reading of this turn's reply that already ended complete: the player plays a short reply out, and hears its
+   *  `done`, before the page sees the stream end. Never the browser speaker's, which reads other messages too and whose
+   *  path is as it always was; a player's outcome is only ever the reply it was armed for (StreamPlayer.arm clears it). */
+  const readingFinishedThisTurn = useCallback((): string | null => {
+    const voice = replyVoice()
+    if (voice === speaker) return null
+    const outcome = voice.lastOutcome()
+    return outcome?.completed ? outcome.id : null
+  }, [replyVoice])
   useEffect(() => {
     if (state.phase !== 'generating') { sawReply.current = false; return }
     if (replyStreaming) { sawReply.current = true; return }
@@ -179,7 +193,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = (): void => {
       if (stateRef.current.phase !== 'generating') return
-      const reading = speaker.activeId()
+      const reading = replyVoice().activeId() ?? readingFinishedThisTurn()
       if (reading !== null) {
         claimedReading.current = reading
         dispatchRef.current({ type: 'reply-done' })
@@ -190,7 +204,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     }
     check()
     return () => clearTimeout(timer)
-  }, [state.phase, replyStreaming])
+  }, [state.phase, replyStreaming, replyVoice, readingFinishedThisTurn])
 
   // The reply read to its end: the speaker goes silent. Then the mic reopens (the machine's speak-done effect), and only
   // then - an open mic would record the reply itself. Checked once on subscribing too: a short reply can finish before
@@ -198,15 +212,16 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   useEffect(() => {
     if (state.phase !== 'speaking') return
     const readingId = claimedReading.current
+    const voice = replyVoice()
     const check = (): void => {
-      if (speaker.activeId() !== null) return
-      const outcome = speaker.lastOutcome()
+      if (voice.activeId() !== null) return
+      const outcome = voice.lastOutcome()
       dispatchRef.current({ type: outcome?.id === readingId && outcome.completed ? 'speak-done' : 'speak-failed' })
     }
-    const unsubscribe = speaker.subscribe(check)
+    const unsubscribe = voice.subscribe(check)
     check()
     return unsubscribe
-  }, [state.phase])
+  }, [state.phase, replyVoice])
 
   // Nothing is recorded while the page is not on screen. The recorder's own handler would send what was said so far and the
   // loop would go on listening in the background, so the mode ends instead (this listener is registered first, and the
@@ -250,9 +265,9 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   useEffect(() => () => {
     if (stateRef.current.on) {
       stateRef.current = CONVERSATION_OFF
-      speaker.stop()
+      replyVoice().stop()
     }
-  }, [])
+  }, [replyVoice])
 
   return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree }
 }

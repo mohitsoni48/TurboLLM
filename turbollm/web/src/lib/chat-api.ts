@@ -63,6 +63,12 @@ export function stopGeneration(conversationId: string, messageId?: string): Prom
   return req('/api/v1/chat/stop', { method: 'POST', json: { conversationId, messageId } })
 }
 
+/** How much of a spoken reply was heard before its listener interrupted it: the daemon cuts the reply to the last
+ *  whole sentence heard, now or as it saves the reply (`pending`). */
+export function reportHeard(convId: string, messageId: string, heardMs: number, signal?: AbortSignal): Promise<{ ok: true; applied: 'pending' | 'saved' | 'unchanged' }> {
+  return req(`/api/v1/conversations/${encodeURIComponent(convId)}/messages/${encodeURIComponent(messageId)}/heard`, { method: 'POST', json: { heardMs }, signal })
+}
+
 // ── folders (v10) ─────────────────────────────────────────────────────────────
 
 export function listFolders(): Promise<{ folders: Folder[] }> {
@@ -181,11 +187,14 @@ export async function* sendMessage(
   /** Ask for the reply as speech: sent only for a recording sent as audio to a local model that answers aloud, and not
    *  at all otherwise, so every other send's body is what it always was. */
   replyAudio?: boolean,
+  /** Ask for the spoken reply's speech as it is generated (`audio_chunk` frames), for a page that plays it as it
+   *  arrives. Sent only when true, so every other send's body is what it always was. */
+  streamAudio?: boolean,
 ): AsyncGenerator<ChatFrame> {
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined, model: model || undefined }),
+    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined, model: model || undefined }),
     signal,
   })
   if (!res.ok || !res.body) {
@@ -211,11 +220,13 @@ async function* chatSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<
 
 /** The frames of the chat's running reply, as GET /api/v1/conversations/:id/stream serves them: without `run`, the
  *  reply that holds the chat now (an empty stream when none does); with `run` (a reply's id) and `fromSeq`, the rest
- *  of that reply from the cursor, while the daemon still has it. Errors as {@link sendMessage}'s. */
-export async function* streamConversation(convId: string, cursor: { run?: string; fromSeq?: number }, signal: AbortSignal): AsyncGenerator<ChatFrame> {
+ *  of that reply from the cursor, while the daemon still has it. `audio`: also the spoken reply's speech produced from
+ *  now on (`audio_chunk`, never replayed). Errors as {@link sendMessage}'s. */
+export async function* streamConversation(convId: string, cursor: { run?: string; fromSeq?: number; audio?: boolean }, signal: AbortSignal): AsyncGenerator<ChatFrame> {
   const q = new URLSearchParams()
   if (cursor.run) q.set('run', cursor.run)
   if (cursor.fromSeq !== undefined) q.set('fromSeq', String(cursor.fromSeq))
+  if (cursor.audio) q.set('audio', '1')
   const qs = q.toString()
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/stream${qs ? `?${qs}` : ''}`, {
     headers: { Accept: 'text/event-stream', ...authHeaders() },
@@ -263,12 +274,16 @@ export async function* followChatTurn(
   convId: string,
   first: ((onAccepted: () => void) => AsyncGenerator<ChatFrame>) | null,
   signal: AbortSignal,
+  opts: { audio?: boolean } = {},
 ): AsyncGenerator<ChatFrame> {
   let run: string | undefined
   let next = 0
   let accepted = first === null
   let attempt = 0
-  let source = first ? first(() => { accepted = true }) : streamConversation(convId, {}, signal)
+  // Dropped for the rest of the turn once the daemon dropped this view for falling behind on it (AA-4): a link too slow
+  // for live speech keeps the text, which is small and must not be lost, and the stored clip plays on `done`.
+  let audio = opts.audio === true
+  let source = first ? first(() => { accepted = true }) : streamConversation(convId, { audio }, signal)
   /** The cursor this connection asked for; null for a fresh attach. */
   let asked: number | null = first ? 0 : null
   for (;;) {
@@ -290,6 +305,7 @@ export async function* followChatTurn(
         if (f.event === 'done' || f.event === 'error') return
       }
       if (!lagged) return
+      audio = false
       if (++attempt > RESUME_ATTEMPTS) throw new Error('The reply could not be followed: its stream kept falling behind.')
     } catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw e
@@ -298,7 +314,7 @@ export async function* followChatTurn(
       if (++attempt > RESUME_ATTEMPTS) throw e
       await sleep(resumeDelay(attempt), signal)
     }
-    source = streamConversation(convId, run ? { run, fromSeq: next } : {}, signal)
+    source = streamConversation(convId, run ? { run, fromSeq: next, audio } : { audio }, signal)
     asked = run ? next : null
   }
 }

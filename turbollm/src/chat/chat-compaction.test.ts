@@ -8,7 +8,7 @@ import {
   withCurrentDate, shouldAutoCompact, lastCtxUsage, resolveCompactionCut,
   buildEngineMessages, userTurnContent, VOICE_MESSAGE_PLACEHOLDER, pickCompactionCut, AUTO_COMPACT_THRESHOLD,
   compactConversation, maybeAutoCompact, setAsideFrozenCut,
-  buildAudioReplyInstructions, SPOKEN_REPLY_PLACEHOLDER, voiceTurnWords,
+  buildAudioReplyInstructions, SPOKEN_REPLY_HEAD, SPOKEN_REPLY_PLACEHOLDER, voiceTurnWords,
 } from './chat-compaction.js'
 import type { Conversation, Message } from './db.js'
 import type { ChatUpstream } from './chat-upstream.js'
@@ -1124,7 +1124,7 @@ test('buildEngineMessages: the answered turn carries its clip whether or not the
 
 const REPLY_CLIP_REF = `attachment:${'cd'.repeat(32)}.wav`
 
-test('buildAudioReplyInstructions: system prompt with the date, then the summary, then the earlier turns as a text transcript', () => {
+test('buildAudioReplyInstructions: the voice head, then the summary, then the earlier turns as a text transcript', () => {
   const m1 = makeMsg('user', 'old question')
   const m2 = makeMsg('assistant', 'old answer')
   const m3 = makeMsg('user', 'What is the capital of France?')
@@ -1132,15 +1132,26 @@ test('buildAudioReplyInstructions: system prompt with the date, then the summary
   const conv = makeConv({ systemPrompt: 'Be brief.', compactionSummary: 'They talked about geography.', compactionUpToMessageId: m2.id })
   const out = buildAudioReplyInstructions(conv, [m1, m2, m3, m4], 8192)
   assert.equal(out, [
-    withCurrentDate('Be brief.'),
+    SPOKEN_REPLY_HEAD,
     'Earlier conversation summary:\n\nThey talked about geography.',
     'Earlier conversation (text transcript):\nUser: What is the capital of France?\nAssistant: Paris.',
   ].join('\n\n'))
 })
 
-test('buildAudioReplyInstructions: nothing to say is an empty string, and no transcript header without turns', () => {
-  assert.equal(buildAudioReplyInstructions(makeConv(), [], 8192), '')
-  assert.equal(buildAudioReplyInstructions(makeConv({ systemPrompt: 'Be brief.' }), [], 8192), withCurrentDate('Be brief.'))
+test('buildAudioReplyInstructions: the conversation\'s long system prompt is replaced by the voice head, the transcript kept, within budget', () => {
+  const longPrompt = `MARKER-SYSTEM-PROMPT Draw charts with fenced blocks. ${'What you know about the user from past conversations. '.repeat(70)}`
+  const history = [makeMsg('user', 'What is the capital of France?'), makeMsg('assistant', 'Paris.')]
+  const out = buildAudioReplyInstructions(makeConv({ systemPrompt: longPrompt }), history, 1000)
+  assert.ok(out.startsWith(SPOKEN_REPLY_HEAD), out)
+  assert.ok(!out.includes('MARKER-SYSTEM-PROMPT'))
+  assert.ok(!out.includes('past conversations'))
+  assert.ok(out.endsWith('Earlier conversation (text transcript):\nUser: What is the capital of France?\nAssistant: Paris.'), out)
+  assert.ok(estimateTokens([{ role: 'system', content: out }]) <= 500 + 10, 'about half of the 1000-token context')
+})
+
+test('buildAudioReplyInstructions: with no earlier turns it is the voice head alone, whatever the system prompt', () => {
+  assert.equal(buildAudioReplyInstructions(makeConv(), [], 8192), SPOKEN_REPLY_HEAD)
+  assert.equal(buildAudioReplyInstructions(makeConv({ systemPrompt: 'Be brief.' }), [], 8192), SPOKEN_REPLY_HEAD)
 })
 
 test('buildAudioReplyInstructions: earlier voice messages are [Voice message], a wordless spoken reply is [Spoken reply], and no clip is ever sent', () => {
@@ -1149,7 +1160,7 @@ test('buildAudioReplyInstructions: earlier voice messages are [Voice message], a
   const typed = makeMsg('user', 'and now?')
   const words = makeMsg('assistant', 'Berlin.', { attachments: [REPLY_CLIP_REF] })
   const out = buildAudioReplyInstructions(makeConv(), [voice, spokenOnly, typed, words], 8192)
-  assert.equal(out, `Earlier conversation (text transcript):\nUser: ${VOICE_MESSAGE_PLACEHOLDER}\nAssistant: ${SPOKEN_REPLY_PLACEHOLDER}\nUser: and now?\nAssistant: Berlin.`)
+  assert.equal(out, `${SPOKEN_REPLY_HEAD}\n\nEarlier conversation (text transcript):\nUser: ${VOICE_MESSAGE_PLACEHOLDER}\nAssistant: ${SPOKEN_REPLY_PLACEHOLDER}\nUser: and now?\nAssistant: Berlin.`)
   assert.ok(!out.includes('attachment:'))
 })
 
@@ -1160,19 +1171,19 @@ test('buildAudioReplyInstructions: a past reply\'s reasoning is left out even wh
   assert.ok(!out.includes('<think>'))
 })
 
-test('buildAudioReplyInstructions: the transcript fits about half the context, oldest turns dropped first, system prompt kept', () => {
+test('buildAudioReplyInstructions: the transcript fits about half the context, oldest turns dropped first, voice head kept', () => {
   const turns: Message[] = []
   for (let i = 0; i < 20; i++) turns.push(makeMsg(i % 2 ? 'assistant' : 'user', `turn ${i} ${'x'.repeat(200)}`))
   const conv = makeConv({ systemPrompt: 'Be brief.' })
   const out = buildAudioReplyInstructions(conv, turns, 1000)
-  assert.ok(out.startsWith(withCurrentDate('Be brief.')))
+  assert.ok(out.startsWith(SPOKEN_REPLY_HEAD))
   assert.ok(out.includes('turn 19 '), 'the newest turn is kept')
   assert.ok(!out.includes('turn 0 '), 'the oldest is dropped')
   const kept = out.split('\n').filter((l) => /^(User|Assistant): turn/.test(l)).map((l) => Number(l.match(/turn (\d+)/)![1]))
   assert.deepEqual(kept, Array.from({ length: kept.length }, (_, i) => 20 - kept.length + i), 'a contiguous run ending at the newest')
   assert.ok(estimateTokens([{ role: 'system', content: out }]) <= 500 + 10, 'about half of the 1000-token context')
-  // A window too small for the system prompt alone still sends it, with no turns.
-  assert.equal(buildAudioReplyInstructions(conv, turns, 10), withCurrentDate('Be brief.'))
+  // A window too small for the head alone still sends it, with no turns.
+  assert.equal(buildAudioReplyInstructions(conv, turns, 10), SPOKEN_REPLY_HEAD)
 })
 
 test('buildEngineMessages: an assistant message that is only a clip is [Spoken reply] for a text model, whether or not it hears audio', () => {
@@ -1238,7 +1249,7 @@ test('history with no transcript is byte-identical to before transcripts existed
   assert.equal(JSON.stringify(buildEngineMessages(makeConv(), history, answered, { hearsAudio: true })),
     `[{"role":"user","content":[${clip}]},{"role":"assistant","content":"[Spoken reply]"},{"role":"user","content":[{"type":"text","text":"my question"},${clip}]},${laterTurns}]`)
   assert.equal(buildAudioReplyInstructions(makeConv(), history.slice(0, -1), 8192),
-    'Earlier conversation (text transcript):\nUser: [Voice message]\nAssistant: [Spoken reply]\nUser: my question\nAssistant: Berlin.\nUser: look\nAssistant: a cat')
+    `${SPOKEN_REPLY_HEAD}\n\n` + 'Earlier conversation (text transcript):\nUser: [Voice message]\nAssistant: [Spoken reply]\nUser: my question\nAssistant: Berlin.\nUser: look\nAssistant: a cat')
   assert.equal(await summaryTranscript((db, convId) => { addVoiceOnlyAndNotedTurns(db, convId) }),
     `User: [Voice message]\n\nAssistant: ok\n\nUser: my question\n\n${longTurns}`)
 })
@@ -1267,7 +1278,7 @@ test('buildEngineMessages: an engine that hears still gets the clip, and not the
 test('buildAudioReplyInstructions: an earlier voice turn is its transcript, not [Voice message]', () => {
   const history = voiceHistory({ voiceOnly: 'what is the weather' })
   const out = buildAudioReplyInstructions(makeConv(), history.slice(0, -1), 8192)
-  assert.ok(out.startsWith('Earlier conversation (text transcript):\nUser: what is the weather\n'), out)
+  assert.ok(out.startsWith(`${SPOKEN_REPLY_HEAD}\n\nEarlier conversation (text transcript):\nUser: what is the weather\n`), out)
 })
 
 test('compactConversation: the summary prompt writes a voice turn as its transcript', async () => {

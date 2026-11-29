@@ -18,7 +18,7 @@ use crate::catalog::Catalog;
 use crate::descriptor::LoadedModelInfo;
 use crate::engine::LoadedModel;
 use crate::error::EngineError;
-use crate::ids::EngineKind;
+use crate::ids::{EngineKind, ModelRef};
 use crate::request::{GenerateRequest, LoadTarget};
 
 pub use claim::LoadClaim;
@@ -64,7 +64,9 @@ struct Shared {
     /// Held while a finished lifecycle publishes its outcome and lets go, and while a claim takes
     /// the lifecycle: a state read as an outcome is then never followed by a refusal for it.
     /// Publishing runs snapshot wake callbacks synchronously while this is held, so a callback
-    /// must never call `claim_load`.
+    /// must never call `claim_load`, and that includes `LoadedModel::generate`: `claim_load`
+    /// reads the resident under this lock, and `start_generation` holds that resident across its
+    /// own call.
     handoff: StdMutex<()>,
     /// Runs inside `settle` between the publish and the release, so a test can act in that window.
     #[cfg(any(test, feature = "testing"))]
@@ -142,9 +144,19 @@ impl EngineManager {
             .try_lock_owned()
             .map_err(|_held| EngineError::LoadInProgress)?;
         self.refuse_when_closed()?;
-        let loading = EngineState::Loading(target.model_ref.clone());
-        self.shared.snapshots.publish(loading);
+        self.publish_loading(target.model_ref.clone());
         Ok(LoadClaim::new(self.clone(), target, lifecycle))
+    }
+
+    /// Shows the load with the occupancy of the resident it will replace. The lifecycle is held, so
+    /// that resident stays the one whose gate is read until the load ends.
+    fn publish_loading(&self, model_ref: ModelRef) {
+        let replaced = self
+            .resident()
+            .as_ref()
+            .map(|held| (held.epoch, Arc::clone(&held.gate)));
+        let replaced = replaced.map(|(epoch, gate)| (epoch, move || (gate.busy(), gate.queued())));
+        self.shared.snapshots.publish_loading(model_ref, replaced);
     }
 
     /// Cancels the resident model's generations, waits for their native calls, closes the model.

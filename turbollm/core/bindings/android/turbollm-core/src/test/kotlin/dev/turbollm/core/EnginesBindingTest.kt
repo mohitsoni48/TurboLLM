@@ -39,7 +39,7 @@ class EnginesBindingTest {
         withCore(KotlinFakeBackend()) { core ->
             val claim = core.claimLoad(target())
             try {
-                assertEquals(CoreEngineState.Loading(CoreModelRefKind.INSTALLED, MODEL), core.snapshot().state)
+                assertEquals(CoreEngineState.Loading(CoreModelRefKind.INSTALLED, MODEL, false, 0), core.snapshot().state)
             } finally {
                 claim.abandon()
                 claim.close()

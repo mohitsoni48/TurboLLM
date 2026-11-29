@@ -240,6 +240,61 @@ describe('followChatTurn', () => {
   })
 })
 
+// ── a spoken reply's streamed audio (arch 3.6, A1, AA-4) ────────────────────────────────────────────
+
+const chunk = (index: number): Wire => ({ event: 'audio_chunk', data: { replyId: 'a1', index, sampleRate: 24000, pcm16: 'AAAA' } })
+const lagged: Wire = { event: 'lagged', data: {} }
+
+/** Answers each resume by what it asked for: `withAudio` when its URL carries audio=1, `withoutAudio` otherwise. */
+const byAudio = (withAudio: Reply, withoutAudio: Reply): Reply => (signal) =>
+  (requests.at(-1)!.url.includes('audio=1') ? withAudio : withoutAudio)(signal)
+
+describe('followChatTurn with streamed audio', () => {
+  it('passes audio_chunk frames through without moving the cursor', async () => {
+    replies = [
+      stream([meta(0), chunk(0), chunk(1), delta(1, 'a')], 'drop'),
+      stream([delta(2, 'b'), done(3)]),
+    ]
+    const ac = new AbortController()
+    const { frames, error } = await follow(followChatTurn('c1', send(ac.signal), ac.signal, { audio: true }))
+    expect(error).toBeUndefined()
+    expect(frames).toEqual([['meta', 0], ['audio_chunk', undefined], ['audio_chunk', undefined], ['delta', 1], ['delta', 2], ['done', 3]])
+    expect(requests[1].url).toBe('/api/v1/conversations/c1/stream?run=a1&fromSeq=2&audio=1')
+  })
+
+  it('a follow that did not ask for audio never resumes with audio=1', async () => {
+    replies = [stream([meta(0), delta(1, 'a')], 'drop'), stream([delta(2, 'b'), done(3)])]
+    const ac = new AbortController()
+    await follow(followChatTurn('c1', send(ac.signal), ac.signal))
+    expect(requests[1].url).toBe('/api/v1/conversations/c1/stream?run=a1&fromSeq=2')
+  })
+
+  it('after falling behind on audio it resumes without audio=1 for the rest of the turn', async () => {
+    replies = [
+      stream([meta(0), delta(1, 'a'), chunk(0), chunk(1), lagged]),
+      stream([delta(2, 'b')], 'drop'),
+      stream([done(3)]),
+    ]
+    const ac = new AbortController()
+    const { error } = await follow(followChatTurn('c1', send(ac.signal), ac.signal, { audio: true }))
+    expect(error).toBeUndefined()
+    expect(requests.slice(1).map((r) => r.url)).toEqual([
+      '/api/v1/conversations/c1/stream?run=a1&fromSeq=2',
+      '/api/v1/conversations/c1/stream?run=a1&fromSeq=3',
+    ])
+  })
+
+  it('a viewer that keeps lagging on audio is followed to done once its audio-free resume delivers frames', async () => {
+    const lagOnAudio = stream([chunk(0), chunk(1), lagged])
+    const textOnly = stream([delta(2, 'b'), done(3)])
+    replies = [stream([meta(0), delta(1, 'a'), chunk(0), lagged]), ...Array.from({ length: 7 }, () => byAudio(lagOnAudio, textOnly))]
+    const ac = new AbortController()
+    const { frames, error } = await follow(followChatTurn('c1', send(ac.signal), ac.signal, { audio: true }))
+    expect(error).toBeUndefined()
+    expect(frames.at(-1)).toEqual(['done', 3])
+  })
+})
+
 // What sendMessage puts in the POST body: a voice clip travels as `audio` (data:audio/wav URLs) beside the images, and
 // only when there is one.
 describe('sendMessage request body', () => {
