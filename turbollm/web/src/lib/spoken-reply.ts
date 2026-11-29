@@ -12,6 +12,12 @@ import { MAX_RECORDING_MS } from './voice/recorder'
  *  over before it stops (the daemon's MAX_SPOKEN_INPUT_MS). A message with more is sent as the ordinary turn. */
 export const MAX_SPOKEN_TURN_MS = MAX_RECORDING_MS + 10_000
 
+/** The loaded model takes a recording as audio and answers it in speech, on this machine: hands-free sends every
+ *  recording to it as audio (ADR-485 D2). */
+export function speaksAndHears(model: Pick<LoadedModel, 'audio' | 'audioOut'> | null | undefined, remote: boolean): boolean {
+  return !remote && model?.audio === true && model?.audioOut === true
+}
+
 export function asksForSpokenReply(model: Pick<LoadedModel, 'audioOut'> | null | undefined, remote: boolean, clips: string[], images: string[] = [], clipsMs = 0): boolean {
   return !remote && model?.audioOut === true && clips.length > 0 && images.length === 0 && clipsMs <= MAX_SPOKEN_TURN_MS && clips.every((c) => c.startsWith('data:audio/wav'))
 }

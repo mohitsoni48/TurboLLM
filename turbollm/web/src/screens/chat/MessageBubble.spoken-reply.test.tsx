@@ -74,3 +74,50 @@ describe('MessageBubble — a spoken reply', () => {
     expect(screen.getByLabelText('Voice message')).toBeInTheDocument()
   })
 })
+
+describe('MessageBubble — what the user said in a voice message', () => {
+  const VOICE_CLIP = 'data:audio/wav;base64,AAAA'
+  const SAID = 'What is the capital of France?'
+  const voiceMessage = (over: Partial<Message> = {}): Message => ({ ...reply('', [VOICE_CLIP]), id: 'u1', seq: 1, role: 'user', ...over })
+  const columnOf = async () => (await screen.findByLabelText('Voice message')).closest('.flex-col') as HTMLElement
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response(new Blob(['wav']), { status: 200 })))
+    URL.createObjectURL = vi.fn(() => 'blob:voice-clip')
+    URL.revokeObjectURL = vi.fn()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the written-down words under the player, in the muted style', async () => {
+    show(voiceMessage({ transcript: SAID }))
+    const column = await columnOf()
+    const words = screen.getByText(SAID)
+    expect(words).toHaveClass('text-muted')
+    expect(column.lastElementChild).toBe(words)
+    expect(screen.getByLabelText('Voice message').compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows them under the typed note and the player when the message has both', async () => {
+    show(voiceMessage({ content: 'Quick one:', transcript: SAID }))
+    await columnOf()
+    expect(screen.getByText('Quick one:')).toBeInTheDocument()
+    expect(screen.getByText(SAID)).toHaveClass('text-muted')
+  })
+
+  it('adds nothing to the message while there are no words yet', async () => {
+    show(voiceMessage())
+    expect((await columnOf()).children).toHaveLength(1)
+  })
+
+  it('adds nothing for empty words', async () => {
+    show(voiceMessage({ transcript: '' }))
+    expect((await columnOf()).children).toHaveLength(1)
+  })
+
+  it('never shows a transcript on a reply', async () => {
+    show({ ...reply('Paris.', [CLIP]), transcript: SAID })
+    await screen.findByLabelText('Spoken reply')
+    expect(screen.getByText('Paris.')).toBeInTheDocument()
+    expect(screen.queryByText(SAID)).toBeNull()
+  })
+})

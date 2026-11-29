@@ -66,9 +66,14 @@ export interface SentMessage {
   audio?: string[]
   /** The reply is asked for as speech (spoken-reply.ts). */
   replyAudio?: boolean
+  /** Its speech is asked for as it is generated, for a player on this page (pure-voice conversation, ADR-486). */
+  streamAudio?: boolean
   docContext: string
   textAttachmentNames: string[]
 }
+
+/** Hears a followed reply's audio frames, and its end (see ChatSession.onAudio). */
+export type AudioListener = (convId: string, replyId: string, frame: ChatFrame) => void
 
 type FollowHooks = { start?: () => void; refused?: (e: unknown) => void; quiet?: boolean; gaveUp?: () => void }
 
@@ -77,6 +82,9 @@ const EMPTY_IDS = new Set<string>()
 export class ChatSession {
   private state: ChatSessionSnapshot = { liveByConv: {}, recentlyCompletedIds: EMPTY_IDS }
   private listeners = new Set<() => void>()
+  // A spoken reply's streamed speech goes only to these, never into the snapshot: a render per chunk, and the
+  // chunks kept in the live view, are what they are kept out of.
+  private audioListeners = new Set<AudioListener>()
   // A burst of changes is held and notified once more at its end (notify()).
   private notifyHeld = false
   private notifyOwed = false
@@ -113,6 +121,18 @@ export class ChatSession {
   }
 
   getSnapshot = (): ChatSessionSnapshot => this.state
+
+  /** A followed reply's `audio_chunk` and `audio_end` frames, and its `done` or `error` once the session has dealt
+   *  with it, for the page's player. Never stored. */
+  onAudio = (listener: AudioListener): (() => void) => {
+    this.audioListeners.add(listener)
+    return () => { this.audioListeners.delete(listener) }
+  }
+
+  private handToAudio(convId: string, replyId: string | undefined, frame: ChatFrame) {
+    if (replyId === undefined) return
+    for (const listener of this.audioListeners) listener(convId, replyId, frame)
+  }
 
   private setLiveByConv(next: Record<string, LiveState>) {
     this.state = { ...this.state, liveByConv: next }
@@ -268,6 +288,9 @@ export class ChatSession {
     let started = false
     /** The reply this stream follows (its meta's). */
     let own: string | undefined
+    /** The reply the streamed audio belongs to, and whether its listeners were told it ended (done or error). */
+    let audioReply: string | undefined
+    let audioEnded = false
     try {
       for await (const evt of gen) {
         if (evt.event === 'meta') {
@@ -284,6 +307,9 @@ export class ChatSession {
           }
           // Optimistically reflect the new/last user msg in the UI by invalidating
           void qc.invalidateQueries({ queryKey: ['conversation', convId] })
+        } else if (evt.event === 'audio_chunk' || evt.event === 'audio_end') {
+          audioReply ??= evt.data.replyId
+          this.handToAudio(convId, own ?? evt.data.replyId, evt)
         } else if (evt.event === 'reset') {
           this.deltaTimestamps[convId] = []
           this.updateLive(convId, (l) => ({ ...l, content: '', reasoning: '', progress: null, liveGenTps: 0, genTokens: 0, timeline: [], compacting: false }))
@@ -341,12 +367,16 @@ export class ChatSession {
           // up-thread — or a restored mid-thread offset — keeps their place, and a
           // background completion must not yank the conversation being looked at.
           if (isOpenChat) setTimeout(() => this.deps.onActiveReplyDone(), 80)
+          audioEnded = true
+          this.handToAudio(convId, own, evt)
         } else if (evt.event === 'error') {
           if (own) this.finishedReplies.add(own)
           this.clearLive(convId, own)
           if (convId !== this.deps.getActiveId()) this.markCompleted(convId)
           void qc.invalidateQueries({ queryKey: ['conversation', convId] })
           toast.error(evt.data.message)
+          audioEnded = true
+          this.handToAudio(convId, own, evt)
         }
       }
       // The stream ended without done or error: the daemon has no reply to follow (it ended, or
@@ -376,6 +406,9 @@ export class ChatSession {
     } finally {
       this.posting.delete(ac)
       if (this.abortRefs[convId] === ac) delete this.abortRefs[convId]
+      // A stream that ended or broke with no done or error: the player hears it ended, or its reading never finishes
+      // and the voice loop waits on it (review B1). Never after a done: a reply still playing out would be cut.
+      if (!audioEnded) this.handToAudio(convId, own ?? audioReply, { event: 'error', data: { code: 'stream_ended', message: 'The reply stream ended.' } })
     }
     return started
   }
@@ -418,8 +451,8 @@ export class ChatSession {
     // not set yet: that Regenerate keeps the chat's abort entry, and the daemon refuses this
     // send (one turn per chat). Should this one start instead, its meta takes the entry.
     if (!this.abortRefs[convId]) this.abortRefs[convId] = ac
-    const { text, images, audio, replyAudio, docContext, textAttachmentNames } = message
-    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio), ac.signal))
+    const { text, images, audio, replyAudio, streamAudio, docContext, textAttachmentNames } = message
+    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio), ac.signal, { audio: streamAudio }))
     // follow toasts the error itself and never rethrows. An abort is the user (or Eject)
     // stopping it, not a refusal.
     return { started, aborted: ac.signal.aborted }

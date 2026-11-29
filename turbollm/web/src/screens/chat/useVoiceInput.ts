@@ -52,6 +52,10 @@ export interface VoiceInputOptions {
    *  recording ends on silence whatever the auto-stop setting says: nobody is there to tap. The saved settings are not
    *  changed; they apply again the moment the mode is off. */
   handsFree?: () => boolean
+  /** The model the chat is pointed at answers aloud (this machine's own). In hands-free, with a model that also hears,
+   *  every recording then goes to it as audio, whatever the saved choice and whether speech-to-text is set up: the
+   *  conversation is spoken both ways (ADR-485 D2). The saved choice is not changed. */
+  modelSpeaks?: boolean
 }
 
 /** A recording shorter than this holds no word: a tap on the button, not a message. */
@@ -72,6 +76,12 @@ export function useVoiceInput(opts: VoiceInputOptions) {
   // started it.
   const latest = useRef({ ...opts, sttAvailable })
   latest.current = { ...opts, sttAvailable }
+
+  /** Hands-free with a model that hears and speaks: the recording goes as audio, certainly. */
+  const spokenBothWays = useCallback(() => {
+    const { modelHears, modelSpeaks, handsFree } = latest.current
+    return modelHears && modelSpeaks === true && handsFree?.() === true
+  }, [])
 
   const recorder = useRef<VoiceRecorder | null>(null)
   const pending = useRef<VoiceClip | null>(null)
@@ -138,6 +148,10 @@ export function useVoiceInput(opts: VoiceInputOptions) {
       return
     }
     const { modelHears, sttAvailable: stt } = latest.current
+    if (spokenBothWays()) {
+      void attach(clip)
+      return
+    }
     if (modelHears && stt) {
       const stored = useVoiceStore.getState().audioMode
       const mode = stored === 'ask' && latest.current.handsFree?.() ? 'text' : stored
@@ -158,7 +172,7 @@ export function useVoiceInput(opts: VoiceInputOptions) {
       latest.current.notify(SETUP_MESSAGE, 'error')
       idle()
     }
-  }, [attach, idle, setLevel, transcribe])
+  }, [attach, idle, setLevel, spokenBothWays, transcribe])
 
   const finish = useCallback(async () => {
     const active = recorder.current
@@ -206,7 +220,7 @@ export function useVoiceInput(opts: VoiceInputOptions) {
     const audioMode = store.audioMode === 'ask' && handsFree ? 'text' : store.audioMode
     const autoStop = handsFree ? true : store.autoStop
     // whisper loads its model while the user is still talking, unless the clip is certain to go as audio.
-    if (stt && !(modelHears && audioMode === 'audio')) warmVoice()
+    if (stt && !(modelHears && audioMode === 'audio') && !spokenBothWays()) warmVoice()
     try {
       const started = await VoiceRecorder.start({ autoStop, onLevel: setLevel, onAutoStop })
       if (mine !== run.current) {
@@ -221,7 +235,7 @@ export function useVoiceInput(opts: VoiceInputOptions) {
       latest.current.notify(e instanceof MicError ? e.message : 'The microphone could not be opened.', 'error')
       idle()
     }
-  }, [idle, onAutoStop, phase, setLevel])
+  }, [idle, onAutoStop, phase, setLevel, spokenBothWays])
 
   /** The answer to "send as audio, or convert to text?" for the recording waiting on it. */
   const choose = useCallback((mode: 'audio' | 'text', remember: boolean) => {

@@ -1,6 +1,6 @@
 // When a send asks for its reply as speech: a recording sent as audio, to this machine's own model, which answers aloud.
 import { describe, expect, it } from 'vitest'
-import { asksForSpokenReply, MAX_SPOKEN_TURN_MS } from './spoken-reply'
+import { asksForSpokenReply, MAX_SPOKEN_TURN_MS, speaksAndHears } from './spoken-reply'
 
 describe('asksForSpokenReply', () => {
   it('is true only when the model answers aloud, the model is local, and the message carries a recording sent as audio', () => {
@@ -36,5 +36,22 @@ describe('asksForSpokenReply', () => {
 
   it('is false for a linked machine\'s model, which this machine\'s status says nothing about', () => {
     expect(asksForSpokenReply({ audioOut: true }, true, ['data:audio/wav;base64,AA'])).toBe(false)
+  })
+})
+
+describe('speaksAndHears', () => {
+  it('is true only for this machine\'s model that both takes audio and answers aloud', () => {
+    const cases: Array<[{ audio?: boolean; audioOut?: boolean } | null | undefined, boolean, boolean]> = [
+      [{ audio: true, audioOut: true }, false, true],
+      [{ audio: true, audioOut: true }, true, false],
+      [{ audio: true, audioOut: false }, false, false],
+      [{ audio: true }, false, false],
+      [{ audio: false, audioOut: true }, false, false],
+      [{ audioOut: true }, false, false],
+      [{}, false, false],
+      [null, false, false],
+      [undefined, false, false],
+    ]
+    for (const [model, remote, expected] of cases) expect(speaksAndHears(model, remote), JSON.stringify({ model, remote })).toBe(expected)
   })
 })
