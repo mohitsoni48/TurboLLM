@@ -327,7 +327,7 @@ impl Host {
         )
     }
 
-    /// A manager the harness shuts down when the test ends.
+    /// A manager the harness shuts down when the test ends, still inside the test's turn.
     fn manager_over(&self, backend: LlamaBackend, stall: Duration) -> EngineManager {
         let manager = manager_with_stall(backend, stall);
         self.driven_managers().push(manager.clone());
