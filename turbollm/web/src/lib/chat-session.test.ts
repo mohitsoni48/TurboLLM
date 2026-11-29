@@ -482,7 +482,7 @@ describe('ChatSession.onAudio', () => {
     await session.follow('c1', new AbortController(), turn())
     expect(seen[1].notified).toBe(seen[0].notified)
     expect(seen[1].live).toBe(seen[0].live)
-    expect(heard.map((h) => h.index)).toEqual([...Array(200).keys()])
+    expect(heard.filter((h) => h.event === 'audio_chunk').map((h) => h.index)).toEqual([...Array(200).keys()])
     expect(heard.every((h) => h.convId === 'c1' && h.replyId === 'a1')).toBe(true)
   })
 
@@ -503,6 +503,27 @@ describe('ChatSession.onAudio', () => {
     const { heard } = listen(session)
     await session.follow('c1', new AbortController(), frames(META, chunk(0), { event: 'error', data: { code: 'engine_error', message: 'boom' } }))
     expect(heard.map((h) => h.event)).toEqual(['audio_chunk', 'error'])
+  })
+
+  it('an audio listener hears an error when a followed reply\'s stream ends without done', async () => {
+    const { session } = makeSession()
+    const { heard } = listen(session)
+    await session.follow('c1', new AbortController(), frames(META, chunk(0)))
+    expect(heard.map((h) => [h.event, h.replyId])).toEqual([['audio_chunk', 'a1'], ['error', 'a1']])
+  })
+
+  it('an audio listener hears an error when the follow throws', async () => {
+    const { session } = makeSession()
+    const { heard } = listen(session)
+    await session.follow('c1', new AbortController(), frames(META, chunk(0), new TypeError('network error')))
+    expect(heard.map((h) => h.event)).toEqual(['audio_chunk', 'error'])
+  })
+
+  it('no extra frame after done: a reply still playing out is not cut', async () => {
+    const { session } = makeSession()
+    const { heard } = listen(session)
+    await session.follow('c1', new AbortController(), frames(META, chunk(0), { event: 'done', data: {} }))
+    expect(heard.map((h) => h.event)).toEqual(['audio_chunk', 'done'])
   })
 
   it('a listener that unsubscribed gets nothing', async () => {

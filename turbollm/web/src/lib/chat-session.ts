@@ -288,6 +288,9 @@ export class ChatSession {
     let started = false
     /** The reply this stream follows (its meta's). */
     let own: string | undefined
+    /** The reply the streamed audio belongs to, and whether its listeners were told it ended (done or error). */
+    let audioReply: string | undefined
+    let audioEnded = false
     try {
       for await (const evt of gen) {
         if (evt.event === 'meta') {
@@ -305,6 +308,7 @@ export class ChatSession {
           // Optimistically reflect the new/last user msg in the UI by invalidating
           void qc.invalidateQueries({ queryKey: ['conversation', convId] })
         } else if (evt.event === 'audio_chunk' || evt.event === 'audio_end') {
+          audioReply ??= evt.data.replyId
           this.handToAudio(convId, own ?? evt.data.replyId, evt)
         } else if (evt.event === 'reset') {
           this.deltaTimestamps[convId] = []
@@ -363,6 +367,7 @@ export class ChatSession {
           // up-thread — or a restored mid-thread offset — keeps their place, and a
           // background completion must not yank the conversation being looked at.
           if (isOpenChat) setTimeout(() => this.deps.onActiveReplyDone(), 80)
+          audioEnded = true
           this.handToAudio(convId, own, evt)
         } else if (evt.event === 'error') {
           if (own) this.finishedReplies.add(own)
@@ -370,6 +375,7 @@ export class ChatSession {
           if (convId !== this.deps.getActiveId()) this.markCompleted(convId)
           void qc.invalidateQueries({ queryKey: ['conversation', convId] })
           toast.error(evt.data.message)
+          audioEnded = true
           this.handToAudio(convId, own, evt)
         }
       }
@@ -400,6 +406,9 @@ export class ChatSession {
     } finally {
       this.posting.delete(ac)
       if (this.abortRefs[convId] === ac) delete this.abortRefs[convId]
+      // A stream that ended or broke with no done or error: the player hears it ended, or its reading never finishes
+      // and the voice loop waits on it (review B1). Never after a done: a reply still playing out would be cut.
+      if (!audioEnded) this.handToAudio(convId, own ?? audioReply, { event: 'error', data: { code: 'stream_ended', message: 'The reply stream ended.' } })
     }
     return started
   }

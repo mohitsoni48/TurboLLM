@@ -104,6 +104,8 @@ class FakeAudioContext {
 let observedCanListen: boolean | undefined
 let createMutateAsync = vi.fn(() => Promise.resolve({ id: 'new1' }))
 let stopConversationReply: (() => void) | undefined
+/** The conversation loop as the screen last rendered it. */
+let observedMode: { active: boolean; phase: string } | undefined
 let stopConversationOutput: (() => void) | undefined
 const speechStream = vi.hoisted(() => vi.fn(() => ({ update: vi.fn(), end: vi.fn() })))
 vi.mock('../lib/voice/tts', async (importOriginal) => {
@@ -116,7 +118,9 @@ vi.mock('./chat/useConversationMode', async (importOriginal) => {
     observedCanListen = options.canListen
     stopConversationReply = options.stopReply
     stopConversationOutput = options.onStop
-    return actual.useConversationMode(options)
+    const mode = actual.useConversationMode(options)
+    observedMode = { active: mode.active, phase: mode.phase }
+    return mode
   } }
 })
 /** What GET /skills lists. */
@@ -228,9 +232,11 @@ function quickStream(): Gen {
 function steppedStream() {
   const queue: ChatSseEvent[] = []
   let wake: (() => void) | undefined
+  let ended = false
   const gen: Gen = async function* () {
     for (;;) {
       while (queue.length) yield queue.shift()!
+      if (ended) return
       await new Promise<void>((resolve) => { wake = resolve })
     }
   }
@@ -241,7 +247,15 @@ function steppedStream() {
       await new Promise((r) => setTimeout(r, 0))
     })
   }
-  return { gen, push }
+  /** The stream ends here, with no done or error (the daemon went away). */
+  const end = async () => {
+    await act(async () => {
+      ended = true
+      wake?.()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+  }
+  return { gen, push, end }
 }
 
 async function renderScreen(path: string, props: { embedded?: boolean; convIdOverride?: string } = {}) {
@@ -978,6 +992,18 @@ it('a barge-in stops the reply and reports how much of it was heard', async () =
     expect(heardCalls).toHaveLength(1)
     expect(heardCalls[0].slice(0, 2)).toEqual(['c1', 'a1'])
     expect(typeof heardCalls[0][2]).toBe('number')
+  } finally {
+    useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+
+it('a reply whose stream ends without done leaves the turn, and the mode stays on', async () => {
+  try {
+    const { feed } = await pureVoiceTurn()
+    await feed.end()
+    // Through the loop's claim grace (SPEAK_CLAIM_MS, 1.5 s): the reading ended unfinished, so the turn fails to be heard.
+    await waitFor(() => expect(observedMode?.phase).toBe('idle'), { timeout: 3000 })
+    expect(observedMode?.active).toBe(true)
   } finally {
     useVoiceStore.setState({ conversation: false, readAloud: 'off' })
   }
