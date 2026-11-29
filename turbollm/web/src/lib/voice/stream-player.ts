@@ -76,6 +76,8 @@ export class StreamPlayer implements ReplyVoice {
   private held: Piece[] = []
   private heldMs = 0
   private scheduled: ScheduledPiece[] = []
+  /** What of the live audio had been heard when the reply fell back to its stored clip. */
+  private heardBeforeClipMs = 0
   private readonly live = new Set<Source>()
   private nextStart = 0
   /** Goes up whenever what is playing is dropped, so a clip still being fetched for it is not played after. */
@@ -137,10 +139,12 @@ export class StreamPlayer implements ReplyVoice {
     return heard
   }
 
+  /** What was heard: of the live audio, or of the stored clip after a fallback (which replays from its start, so what
+   *  was heard is the larger of the two, not their sum). */
   heardMs = (): number => {
     const now = this.context?.currentTime ?? 0
     const seconds = this.scheduled.reduce((sum, piece) => sum + playedOf(piece, now), 0)
-    return Math.round(seconds * 1000)
+    return Math.max(this.heardBeforeClipMs, Math.round(seconds * 1000))
   }
 
   /** The screen is going away: silence, no cut reported, and the context is released. Every later call does nothing. */
@@ -237,6 +241,7 @@ export class StreamPlayer implements ReplyVoice {
   /** A chunk went missing or the totals disagree: the stream cannot be trusted, so the stored clip is played whole. */
   private fallBackToClip(): void {
     this.silence()
+    this.heardBeforeClipMs = Math.max(this.heardBeforeClipMs, this.heardMs())
     this.scheduled = []
     this.phase = 'clip'
   }
@@ -320,6 +325,7 @@ export class StreamPlayer implements ReplyVoice {
     this.arrivedChunks = 0
     this.arrivedSamples = 0
     this.scheduled = []
+    this.heardBeforeClipMs = 0
   }
 
   private audio(): AudioContextLike {

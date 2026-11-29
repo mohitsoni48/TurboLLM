@@ -205,6 +205,14 @@ describe('falling back to the stored clip', () => {
     expect(player.activeId()).toBe('r1')
   })
 
+  it('what was heard before the fallback is still reported by a barge-in before done', () => {
+    feed([0, chunk(0, 5000)])
+    ctx.advanceTo(4.1)
+    feed([4100, chunk(2)])
+    player.stop('barge-in')
+    expect(onInterrupted).toHaveBeenCalledWith('r1', 4080)
+  })
+
   it('audio_end totals that differ from what arrived fall back to the clip too', async () => {
     feed([0, chunk(0, 300)], [10, audioEnd(2, 400)], [20, done(['attachment:clip.wav'])])
     await settle()
