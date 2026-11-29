@@ -290,6 +290,22 @@ describe('stop', () => {
     player.stop('barge-in')
     expect(onInterrupted).toHaveBeenCalledTimes(1)
   })
+
+  it('a barge-in before any frame reports the running reply id with 0 ms', () => {
+    expect(player.stop('barge-in', 'r1')).toBe(0)
+    expect(onInterrupted).toHaveBeenCalledWith('r1', 0)
+  })
+
+  it('a mode-off stop with a running id reports nothing', () => {
+    player.stop('mode-off', 'r1')
+    expect(onInterrupted).not.toHaveBeenCalled()
+  })
+
+  it('a bound reply id wins over the one passed in', () => {
+    feed([0, chunk(0, 300)])
+    player.stop('barge-in', 'other')
+    expect(onInterrupted).toHaveBeenCalledWith('r1', expect.any(Number))
+  })
 })
 
 describe('AA-2: the reading lasts until the reply is done and the queue has drained', () => {

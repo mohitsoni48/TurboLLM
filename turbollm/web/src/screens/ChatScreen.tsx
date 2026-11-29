@@ -823,16 +823,19 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // was stopped elsewhere) is the same for this page, with no toast.
   const pendingCreate = useRef<Promise<{ id: string }> | null>(null)
   const pendingSend = useRef<{ cancelled: boolean } | null>(null)
+  /** The reply running in `convId`, as this page knows it: its stream's, or the one the daemon reported. */
+  const runningReplyOf = (convId: string): string | undefined =>
+    liveByConv[convId]?.assistantId ?? (conv?.id === convId ? conv.runningReplyId ?? undefined : undefined)
   const handleStop = async () => {
     // First-message setup can still be awaiting memory/hardware/create, before
     // activeId exists. Cancel that handover too, not just an established stream.
     if (pendingSend.current) pendingSend.current.cancelled = true
     speaker.stop()
     const convId = activeId
-    // A pure-voice reply of this chat is cut where it was heard (its barge-in report).
-    if (convId && armedFor.current === convId) playerRef.current?.stop('barge-in')
     if (!convId) return
-    const replyId = liveByConv[convId]?.assistantId ?? (conv?.id === convId ? conv.runningReplyId ?? undefined : undefined)
+    const replyId = runningReplyOf(convId)
+    // A pure-voice reply of this chat is cut where it was heard (its barge-in report), even before its first audio.
+    if (armedFor.current === convId) playerRef.current?.stop('barge-in', replyId)
     await session.stop(convId, replyId, () => mut.stop.mutateAsync({ convId, messageId: replyId }))
   }
 
@@ -1327,7 +1330,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     canListen: ready && (activeRemoteId ? true : !modelBusy),
     chatKey: activeId,
     stopReply: () => {
-      playerRef.current?.stop('barge-in')
+      playerRef.current?.stop('barge-in', armedFor.current ? runningReplyOf(armedFor.current) : undefined)
       void handleStop()
     },
     enabled: conversationEnabled,

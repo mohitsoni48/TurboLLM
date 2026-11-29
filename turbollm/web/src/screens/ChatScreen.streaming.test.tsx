@@ -997,6 +997,26 @@ it('a barge-in stops the reply and reports how much of it was heard', async () =
   }
 })
 
+it('a barge-in before the reply\'s first audio still reports it heard for 0 ms', async () => {
+  modelAudioOut = true
+  modelAudio = true
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ conversation: true, readAloud: 'off' })
+  try {
+    await renderScreen('/chat/c1')
+    act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+    await act(async () => { voiceOptions.onClip(clip()) })
+    await waitFor(() => expect(sendCalls).toHaveLength(1))
+    await feed.push(meta)
+    await act(async () => { stopConversationReply?.() })
+    await waitFor(() => expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' }))
+    expect(heardCalls).toEqual([['c1', 'a1', 0]])
+  } finally {
+    useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+  }
+})
+
 it('a reply whose stream ends without done leaves the turn, and the mode stays on', async () => {
   try {
     const { feed } = await pureVoiceTurn()

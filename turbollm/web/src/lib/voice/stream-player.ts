@@ -124,13 +124,16 @@ export class StreamPlayer implements ReplyVoice {
   }
 
   /** Silence the reply and stop following it. Returns what was heard; a barge-in (the default) also reports it. */
-  stop = (reason: StopReason = 'barge-in'): number => {
+  /** `runningReplyId`: the reply the page knows is running, for a barge-in before its first frame reached the player
+   *  (nothing heard yet, 0 ms). A reply the player already follows wins. */
+  stop = (reason: StopReason = 'barge-in', runningReplyId?: string): number => {
     const following = !this.disposed && !NOT_FOLLOWING.has(this.phase)
     this.silence()
     const heard = this.heardMs()
     if (!following) return heard
     this.finish(false, 'stopped')
-    if (reason === 'barge-in' && this.replyId !== null) this.onInterrupted(this.replyId, heard)
+    const interrupted = this.replyId ?? runningReplyId ?? null
+    if (reason === 'barge-in' && interrupted !== null) this.onInterrupted(interrupted, heard)
     return heard
   }
 
