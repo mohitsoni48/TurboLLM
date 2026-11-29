@@ -928,6 +928,11 @@ export function MessageBubble({
               {message.attachments?.filter(isAudioAttachment).map((attachment, i) => (
                 <AttachmentAudio key={`clip-${i}`} attachment={attachment} />
               ))}
+              {message.transcript && (
+                <div className="mt-1 whitespace-pre-wrap break-words text-right text-[13px] leading-[1.5] text-muted">
+                  {message.transcript}
+                </div>
+              )}
               {message.attachments?.filter(isImageAttachment).map((attachment, i) => (
                 <AttachmentImage key={i} attachment={attachment} />
               ))}
