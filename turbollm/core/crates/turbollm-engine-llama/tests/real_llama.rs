@@ -41,6 +41,9 @@ const CANCEL_AFTER: Duration = Duration::from_millis(200);
 const ABORT_LIMIT: Duration = Duration::from_secs(1);
 const UNLOAD_LIMIT: Duration = Duration::from_secs(5);
 const LOAD_UNLOAD_CYCLES: usize = 20;
+/// How long a session an earlier test dropped may take to be freed by its detached engine thread.
+const EARLIER_SESSIONS_FREED: Duration = Duration::from_secs(10);
+const SETTLE_POLL: Duration = Duration::from_millis(5);
 const SMALL_CONTEXT: u32 = 512;
 const GREEDY_PROMPT: &str = "Name three colours.";
 const GREEDY_SEED: i64 = 42;
@@ -259,7 +262,8 @@ fn a_load_whose_progress_goes_quiet_is_stopped_by_the_stall_watch() {
     });
 }
 
-/// Runs `test` on a single-threaded runtime with the host library, once it is this test's turn.
+/// Runs `test` on a single-threaded runtime with the host library, once it is this test's turn and
+/// the sessions earlier tests left behind are freed.
 fn on_the_real_library<F, Fut>(test: F)
 where
     F: FnOnce(Host) -> Fut,
@@ -267,6 +271,7 @@ where
 {
     let Some(host) = Host::from_env() else { return };
     let _turn = take_turn();
+    host.wait_for_earlier_sessions_to_be_freed();
     tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -355,6 +360,22 @@ impl Host {
             context_size,
             threads: None,
             backend: Backend::Auto,
+        }
+    }
+
+    /// A test that ends with its model still loaded drops its manager, and the engine thread frees
+    /// the session after the test returns (the detached close, T-5): tens of milliseconds later on a
+    /// desktop. The live-session count is process-wide, so the next test waits for that free before
+    /// it counts; a session still live after `EARLIER_SESSIONS_FREED` was leaked, not slow.
+    fn wait_for_earlier_sessions_to_be_freed(&self) {
+        let started = Instant::now();
+        while self.live_sessions() != 0 {
+            assert!(
+                started.elapsed() < EARLIER_SESSIONS_FREED,
+                "an earlier test left {} session(s) live for {EARLIER_SESSIONS_FREED:?}",
+                self.live_sessions()
+            );
+            std::thread::sleep(SETTLE_POLL);
         }
     }
 
