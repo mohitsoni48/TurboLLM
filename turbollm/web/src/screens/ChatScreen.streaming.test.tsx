@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../lib/api'
 import { toast } from '../components/ui/sonner'
 import { useUiStore } from '../stores/ui'
@@ -24,6 +24,9 @@ vi.mock('./chat/useVoiceInput', () => ({
     }
   },
 }))
+
+// AudioContext and localStorage are stubbed per test; the vitest config does not undo stubs by itself.
+afterEach(() => { vi.unstubAllGlobals() })
 
 beforeEach(() => {
   const store = new Map<string, string>()

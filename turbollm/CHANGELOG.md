@@ -69,7 +69,7 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ### Changed
 
-- **Voice messages sent as audio get a transcript.** After a spoken reply, what you said is written down in the
+- **Voice messages answered with a spoken reply get a transcript.** After a spoken reply, what you said is written down in the
   background (when speech-to-text is set up) and shown under your voice message. The words are used when the chat is
   sent back to a model, summarised or exported, instead of a bare "voice message" placeholder. The reply never waits
   for it.

@@ -89,7 +89,6 @@ const onMac = () => /Mac/i.test(navigator.platform)
  *  here before it is sent. */
 const COMPACTING_MESSAGE = 'This chat is being compacted. Try again when it finishes.'
 
-// Ctrl+F is "forward one character" in a Mac text field, so on a Mac only Cmd+F opens find.
 /** A spoken reply's saved clip, as the player plays it when the live audio did not all arrive: a stored reference is
  *  read from the attachment route (as AttachmentImage does), an inline one from itself. */
 function fetchReplyClip(attachment: string): Promise<ArrayBuffer> {
@@ -97,6 +96,7 @@ function fetchReplyClip(attachment: string): Promise<ArrayBuffer> {
   return fetch(url, { headers: authHeaders() }).then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`status ${res.status}`))))
 }
 
+// Ctrl+F is "forward one character" in a Mac text field, so on a Mac only Cmd+F opens find.
 function isFindShortcut(e: KeyboardEvent): boolean {
   // `key` is undefined on the keydown events browser autofill fires, so it cannot be assumed a string.
   if (e.shiftKey || e.altKey || e.key?.toLowerCase() !== 'f') return false
@@ -1282,6 +1282,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Only this machine's own engine says whether its model hears audio; a linked machine's model is taken not to, so
   // a recording for it is converted to text here first.
   const modelHears = !activeRemoteId && status?.model?.audio === true
+  const modelAnswersAloud = !activeRemoteId && status?.model?.audioOut === true
   const composerLocked = !ready || !!live || !!editingId || mut.compact.isPending || compactingHere
   // "Send automatically" only when a send can go out now. One that send() would refuse (a reply still streaming, no
   // model ready) leaves what was said in the chat box, where it used to be dropped.
@@ -1291,7 +1292,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const conversationRef = useRef<ConversationMode | null>(null)
   const voice = useVoiceInput({
     modelHears,
-    modelSpeaks: !activeRemoteId && status?.model?.audioOut === true,
+    modelSpeaks: modelAnswersAloud,
     handsFree: () => !!conversationRef.current?.active,
     onText: (text) => {
       voiceUsed.current = true
@@ -1884,7 +1885,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 </div>
               )}
 
-              <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={!activeRemoteId && status?.model?.audioOut === true} />
+              <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 
               <div className="flex items-end gap-2 p-2">
