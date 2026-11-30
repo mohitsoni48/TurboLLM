@@ -1,3 +1,5 @@
+import type { ToolOutput } from '@contract/chat'
+
 export interface MessageStats {
   promptTokens: number
   promptMs: number
@@ -17,16 +19,8 @@ export interface MessageStats {
   heardMs?: number
 }
 
-/** A file a run_python call handed back (GitHub #52; the daemon's chat/db.ts ToolOutput). */
-export interface ToolOutput {
-  /** The name the code saved it under. */
-  name: string
-  /** Its attachment reference (`attachment:<id>`). */
-  file: string
-  size: number
-  /** A CSV with a cell a spreadsheet may run as a formula. */
-  formulaCells?: true
-}
+/** A file a run_python call handed back (GitHub #52): the daemon's own declaration, so the two cannot drift. */
+export type { ToolOutput }
 
 export interface ToolCallRecord {
   id: string
