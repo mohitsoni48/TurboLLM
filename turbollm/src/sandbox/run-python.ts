@@ -388,7 +388,9 @@ export function sandboxTurn(o: {
         sent = true
         ranHere = true
         const r = await o.manager.run(o.convId, code, files, signal)
-        const room = MAX_CHAT_FILES_BYTES - chatFilesBytes(rows.length ? rows : o.history(), keptThisTurn, o.store)
+        // The room left is only for keeping the files a run made, and most runs make none: those never count the
+        // chat's files (nor read its rows again to find them).
+        const room = r.files.length ? MAX_CHAT_FILES_BYTES - chatFilesBytes(rows.length ? rows : o.history(), keptThisTurn, o.store) : 0
         const done = await describeRun(r, o.store, o.resultChars?.() ?? RESULT_MAX_CHARS, Math.max(0, room))
         for (const f of done.files) keptThisTurn.add(f)
         const notIn = leftOut.length
