@@ -310,11 +310,11 @@ export async function describeRun(r: SandboxRunResult, store: Pick<AttachmentSto
     outputs.push({ name: f.name, ...(f.as !== undefined ? { sandboxName: f.as } : {}), file: saved, size: f.bytes.length, ...(formulaCells ? { formulaCells: true as const } : {}) })
   }
   // Text files come back while the result's budget lasts; the rest are named, so the model can read what it needs in
-  // another run.
+  // another run. What is quoted has the host's folders out of it, as printed output has; the saved file is as written.
   const leftOut: string[] = []
   let used = lines.reduce((n, l) => n + l.length + 2, 0)
   for (const t of texts) {
-    const piece = `${t.name}:\n${cut(t.text, TEXT_BACK_LIMIT)}`
+    const piece = `${t.name}:\n${cut(r.hidePaths(t.text), TEXT_BACK_LIMIT)}`
     if (used + piece.length + 2 > budget - RESULT_TAIL_RESERVE) { leftOut.push(t.name); continue }
     lines.push(piece)
     used += piece.length + 2

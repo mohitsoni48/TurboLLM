@@ -165,7 +165,7 @@ test('turnFiles: an output comes back under the name the code gave it, not the p
   ], 'Data.csv and data.csv are two files in the folder; a sandbox name that breaks the rule falls back to the plain one')
 })
 
-const result = (over: Partial<SandboxRunResult>): SandboxRunResult => ({ ok: true, stdout: '', stderr: '', files: [], skipped: [], ...over })
+const result = (over: Partial<SandboxRunResult>): SandboxRunResult => ({ ok: true, stdout: '', stderr: '', files: [], skipped: [], hidePaths: (t) => t, ...over })
 
 test('describeRun: images shown, text files given to download and back to the model, the rest named', async () => {
   const big = 'x'.repeat(9000)
@@ -186,6 +186,16 @@ test('describeRun: images shown, text files given to download and back to the mo
   assert.match(r.result, /\[cut off: 9000 characters in all\]/)
   assert.match(r.result, /Shown to the user in the chat: chart\.png/)
   assert.match(r.result, /Not returned .*evil\.exe/)
+})
+
+test('describeRun: a text file quoted back has the host folders out of it, and is saved as written (GitHub #52)', async () => {
+  const written = 'Traceback at C:/Users/someone/.turbollm/x.py'
+  const saved: Buffer[] = []
+  const keep = { ...store, saveFile: async (bytes: Buffer, ext: string) => { saved.push(bytes); return store.saveFile(bytes, ext) } }
+  const r = await describeRun(result({ files: [{ name: 'err.txt', bytes: Buffer.from(written) }], hidePaths: (t) => t.replace('C:/Users/someone', '~') }), keep)
+  assert.match(r.result, /err\.txt:\nTraceback at ~\/\.turbollm\/x\.py/)
+  assert.doesNotMatch(r.result, /someone/)
+  assert.equal(saved[0].toString(), written)
 })
 
 // Found attacking run_python by hand: 10 MB printed and 25 CSVs of 1 MB each came back as 230,000 characters, the engine
