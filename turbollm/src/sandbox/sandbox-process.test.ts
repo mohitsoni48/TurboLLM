@@ -4,7 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, sep } from 'node:path'
 import { tmpDir } from '../test-support/tmp'
 import { encodeFrame } from './sandbox-frames'
 import { checkResult, denoArgs, denoEnv, isSandboxName, SandboxError, SandboxProcess } from './sandbox-process'
@@ -41,7 +42,8 @@ else {
       // ok: echo the code to stdout, send each input back as an output with a .txt name
       const out = Buffer.from('ran: ' + h.code)
       const files = h.files.map((f, i) => ({ name: 'echo-' + i + '.txt', size: f.size }))
-      process.stdout.write(frame({ t: 'result', ok: !h.code.includes('raise'), error: h.code.includes('raise') ? 'ValueError: boom' : undefined, stdout: out.length, stderr: 0, files, skipped: ['a.exe'] }, Buffer.concat([out, payload])))
+      const error = h.code.startsWith('error:') ? h.code.slice(6) : h.code.includes('raise') ? 'ValueError: boom' : undefined
+      process.stdout.write(frame({ t: 'result', ok: error === undefined, error, stdout: out.length, stderr: 0, files, skipped: ['a.exe'] }, Buffer.concat([out, payload])))
     }
   })
 }
@@ -134,12 +136,30 @@ test('process: one run at a time', async () => {
   await first.catch(() => {})
 })
 
+test('process: the folder it runs from and the home folder are taken out of what a run prints, never out of its files (GitHub #52)', async () => {
+  const p = proc('ok')
+  await p.start()
+  const where = `${dir}${sep}pyodide-0.29.5 and ${homedir()}${sep}notes`
+  const r = await p.run(`print(${JSON.stringify(where)})`, [{ name: 'in.txt', bytes: Buffer.from(where) }])
+  assert.equal(r.stdout, `ran: print(${JSON.stringify(`<sandbox>${sep}pyodide-0.29.5 and ~${sep}notes`)})`)
+  assert.equal(r.files[0].bytes.toString(), where, 'a file the run wrote is the user\'s data, as it is')
+  assert.equal(r.hidePaths(where), `<sandbox>${sep}pyodide-0.29.5 and ~${sep}notes`, 'text quoted from a file is scrubbed the same way')
+  // A long error is cut after the folders are out of it, so the cut never leaves the start of a path.
+  const long = await p.run(`error:${'x'.repeat(3990)} ${dir}${sep}pyodide-0.29.5`)
+  assert.equal(long.error, `${'x'.repeat(3990)} <sandbox>${sep}pyodide-0.29.5`.slice(0, 4000))
+  p.kill()
+  await p.whenExited()
+})
+
 test('process: Deno gets the locked-down command line and no daemon environment', () => {
   const args = denoArgs('/rt/pyodide-0.29.5', '/pkg/sandbox-host.mjs')
   for (const flag of ['--no-prompt', '--no-config', '--no-npm', '--no-remote', '--unstable-detect-cjs', '--allow-read=/rt/pyodide-0.29.5', '--v8-flags=--wasm-max-mem-pages=8192']) {
     assert.ok(args.includes(flag), flag)
   }
-  assert.ok(!args.some((a) => /^--allow-(net|env|write|run|ffi|sys|all)|^-A$/.test(a)), args.join(' '))
+  // Sandboxed code can read the host folders the runtime sits in, which name the user's account; the paths are only
+  // taken out of what a run prints (host-paths.ts), which code that means to can get around. With no network that
+  // reaches nobody but this machine's model and the user: grant any of these and decide that again first (GitHub #52).
+  assert.ok(!args.some((a) => /^--allow-(net|env|write|run|ffi|sys|all)|^-A$/.test(a)), `${args.join(' ')}: re-decide host-path exposure (host-paths.ts) before granting this`)
   assert.deepEqual(args.slice(-2), ['/pkg/sandbox-host.mjs', '/rt/pyodide-0.29.5'])
   const before = process.env.TURBOLLM_TEST_SECRET
   process.env.TURBOLLM_TEST_SECRET = 'x'
