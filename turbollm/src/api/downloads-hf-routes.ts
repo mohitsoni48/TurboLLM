@@ -10,7 +10,7 @@ import type { EnqueueInput } from '../downloads/downloads'
 import { enqueueDownload, listDownloads, removeDownload, toDownloadFailure } from '../services/download-lifecycle'
 import { annotateCheckpoint } from '../hf/checkpoints'
 import { litertlmHost, litertlmRunsHere } from '../models/litertlm'
-import { err, body, regErr, type Status } from './http'
+import { err, body, regErr, stringFieldRefusal, type Status } from './http'
 
 /** Model folders, Hugging Face search and repo detail, and the download queue. */
 export function registerDownloadsHfRoutes(app: Hono, d: Deps): void {
@@ -29,6 +29,8 @@ export function registerDownloadsHfRoutes(app: Hono, d: Deps): void {
   app.post('/api/v1/modeldirs', async (c) => {
     if (!isLocalOrAuthenticated(c, d)) return err(c, 403, 'api_key_required', MODEL_DIRS_KEY_REQUIRED)
     const b = await body<{ dir?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'dir')
+    if (badField) return badField
     const dir = (b.dir ?? '').trim()
     if (!dir || !/^([a-zA-Z]:[\\/]|[\\/])/.test(dir)) return err(c, 400, 'invalid_config_value', 'Path must be absolute.')
     if (!existsSync(dir)) return err(c, 400, 'invalid_config_value', 'That folder does not exist.')
@@ -60,6 +62,8 @@ export function registerDownloadsHfRoutes(app: Hono, d: Deps): void {
   app.post('/api/v1/modeldirs/primary', async (c) => {
     if (!isLocalOrAuthenticated(c, d)) return err(c, 403, 'api_key_required', MODEL_DIRS_KEY_REQUIRED)
     const b = await body<{ dir?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'dir')
+    if (badField) return badField
     const dir = (b.dir ?? '').trim()
     if (!dir || !d.store.snapshot().modelDirs.includes(dir)) {
       return err(c, 400, 'invalid_config_value', 'Primary folder must be one of your model folders.')
@@ -185,6 +189,8 @@ export function registerDownloadsHfRoutes(app: Hono, d: Deps): void {
   // Enqueue from an HF repo file {repo, rfilename} OR a raw URL {url}. 202.
   app.post('/api/v1/downloads', async (c) => {
     const b = await body<EnqueueInput>(c)
+    const badField = stringFieldRefusal(c, b, 'repo', 'rfilename', 'url', 'sha256', 'subdir')
+    if (badField) return badField
     // A `url` is fetched from any origin the caller names (the host's own LAN, a cloud metadata
     // endpoint) and, with a `subdir`, written under any name the URL ends in, replacing a file
     // already there. So a caller isLocalOrAuthenticated refuses (a keyless Serve identity, Access
