@@ -4,6 +4,7 @@ import { tetheredExecFile } from '../util/tether'
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { FlagInfo } from '../config/config'
+import { describeHostProblem, diagnoseEngineDir, distroFamily, mergeDiagnoses, parseLoaderOutput, readOsRelease, type HostDiagnosis } from './host-deps'
 
 /** Every binary this module probes is a native engine (llama.cpp/koboldcpp/llamafile and their
  *  forks) — Python engines (MLX, vLLM, SGLang, …) install through their own dedicated routes and
@@ -39,6 +40,9 @@ export class ProbeError extends Error {
   constructor(
     public code: string,
     msg: string,
+    /** What the host lacks, for `probe_missing_library` and `probe_host_too_old` (host-deps.ts): kept as data so a
+     *  caller can act on it (the seed stops a fallback chain no build can survive) without re-reading the message. */
+    public details?: HostDiagnosis,
   ) {
     super(msg)
     this.name = 'ProbeError'
@@ -142,6 +146,18 @@ export async function probe(bin: string): Promise<ProbeResult> {
     if (isTimeout(v.err) && isTimeout(h.err)) {
       const timeoutSec = process.platform === 'darwin' ? 60 : 15
       throw new ProbeError('probe_timeout', `The binary did not respond within ${timeoutSec} seconds.`)
+    }
+    // The dynamic loader refused to start it (a library this system lacks, or a glibc too old for the build): say what
+    // is missing and how to install it, for every file in the build at once (host-deps.ts), instead of the loader's
+    // last line. The codes keep the `probe_` prefix release-install.ts passes through as they are.
+    const loader = process.platform === 'linux' ? parseLoaderOutput(v.out + '\n' + h.out) : null
+    if (loader) {
+      const d = mergeDiagnoses(loader, await diagnoseEngineDir(bin))
+      throw new ProbeError(
+        d.tooOld.length ? 'probe_host_too_old' : 'probe_missing_library',
+        describeHostProblem(d, distroFamily(readOsRelease())),
+        d,
+      )
     }
     let msg = 'Could not run the binary (--version and --help both failed).'
     const tail = lastLine(v.out)

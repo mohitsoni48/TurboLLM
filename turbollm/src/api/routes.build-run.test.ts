@@ -39,6 +39,9 @@ type Toolchain = 'no-cmake' | 'compile-error' | 'builds' | 'builds-broken' | 'bu
 
 /** `cmake --build`'s stand-in for a llama-server that cannot start here. */
 const BROKEN_SERVER = String.raw`mkdir -p "$2/bin" && printf '#!/bin/sh\necho "libcuda.so.1: cannot open shared object file" >&2\nexit 127\n' > "$2/bin/llama-server" && chmod 755 "$2/bin/llama-server"`
+/** The probe's words for BROKEN_SERVER: on Linux it names the missing library (engines/host-deps.ts); elsewhere a
+ *  loader line is not read that way, and the generic message stays. */
+const CANNOT_RUN = String.raw`(?:This engine can't start: this system is missing libcuda\.so\.1|Could not run the binary)`
 
 function script(dir: string, name: string, lines: string[]): void {
   writeFileSync(join(dir, name), ['#!/bin/sh', ...lines, ''].join('\n'))
@@ -253,7 +256,7 @@ test('POST /build/run: a rebuild whose new binary fails its probe puts the previ
     c.engines.push({ id: 'other', name: 'Other', binPath: '/opt/other/llama-server', kind: 'llama-server', version: '', capabilities: { kvTypes: [], flags: [] }, addedAt: '' })
   })
   assert.equal(await h.rebuild(), 'fail')
-  assert.match(h.build.get().error ?? '', /couldn't register the engine, so the previous build was kept: Could not run the binary/)
+  assert.match(h.build.get().error ?? '', new RegExp(`couldn't register the engine, so the previous build was kept: ${CANNOT_RUN}`))
   assert.equal(readFileSync(h.binPath, 'utf8'), PREVIOUS_BUILD, 'the previous build is back where the engine runs it from')
   const eng = h.registry.active()
   assert.equal(eng?.id, 'fork', 'the same registration is back, and still active')
@@ -271,7 +274,7 @@ test('POST /build/run: a failed registration whose previous build cannot be put 
   assert.equal(await h.rebuild(), 'fail')
   const error = h.build.get().error ?? ''
   assert.doesNotMatch(error, /previous build was kept/)
-  assert.match(error, /couldn't register the engine \(the previous build could not be moved back: the log says where it is kept\): Could not run the binary/)
+  assert.match(error, new RegExp(String.raw`couldn't register the engine \(the previous build could not be moved back: the log says where it is kept\): ${CANNOT_RUN}`))
   assert.ok(h.build.get().log.some((l) => l.startsWith('Could not put the previous build back')), 'the log says where it is')
   assert.equal(h.registry.active()?.id, 'fork', 'the registration is back')
 })
@@ -305,7 +308,7 @@ test('POST /build/run: a failed rebuild of a deleted build directory does not pu
   assert.equal(await h.rebuild(), 'fail')
   const error = h.build.get().error ?? ''
   assert.doesNotMatch(error, /previous build/)
-  assert.match(error, /couldn't register the engine: Could not run the binary/)
+  assert.match(error, new RegExp(`couldn't register the engine: ${CANNOT_RUN}`))
   assert.equal(h.registry.get('fork'), undefined, 'no registration for a build that is gone')
 })
 

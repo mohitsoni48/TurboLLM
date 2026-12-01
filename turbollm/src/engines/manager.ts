@@ -15,6 +15,7 @@ import { mlxVlmServerCommand } from './mlx-vlm'
 import { koboldcppServerCommand } from './koboldcpp'
 import { llamafileServerCommand } from './llamafile'
 import { slotCacheDir } from './slot-cache'
+import { hostFailureMessage } from './host-deps'
 import { emitInvalidation } from '../events/bus'
 import { probeAudioInput, probeAudioOutput } from './modalities'
 import { rememberLitertLmModel, type LitertLmRequestInfo } from './litert-lm-request'
@@ -1034,11 +1035,15 @@ export class Manager {
       this.state = 'stopped'
     } else if (!preDiagnosed) {
       this.state = 'error'
+      const logTail = readTail(this.logPathStr, 20)
       this.errInfo = {
         code: errMsg ? 'engine_spawn_failed' : 'engine_exited',
-        message: errMsg ?? 'The engine process exited unexpectedly.',
+        // An engine that ran before can stop starting (a system upgrade removed a library it needs, or the TurboLLM
+        // folder moved to another machine): say what is missing and how to install it (host-deps.ts). The code
+        // stays, so telemetry still counts it as the start-up crash it is.
+        message: hostFailureMessage(logTail.join('\n')) ?? errMsg ?? 'The engine process exited unexpectedly.',
         exitCode: code,
-        logTail: readTail(this.logPathStr, 20),
+        logTail,
       }
     }
     this.child = null

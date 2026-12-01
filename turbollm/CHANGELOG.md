@@ -23,7 +23,18 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- **A Linux system missing a library the engine needs is now told what to install.** On a minimal server or cloud
+  image (a clean Ubuntu 24.04 server, for one), the first start downloaded the CPU build of llama.cpp, could not run
+  it because `libgomp.so.1` was missing, downloaded the Vulkan build, which failed the same way, and ended with
+  "Could not download a default engine", although both downloads had worked. TurboLLM now names every library the
+  build lacks (asking `ldd` about the engine and the libraries it loads later, not only the first one the system
+  refused) and gives the command that installs them on this distribution. A missing library every build needs, or a
+  system too old for the build, stops the first start at once instead of downloading builds that fail the same way;
+  a missing GPU runtime still falls back to the next build, as before. A system whose glibc is older than the build
+  needs is told so before any download. An engine that ran before and stops starting (a system upgrade removed a
+  library it needs) gets the same message.
 
 ## [1.16.0] - 2026-11-29
 

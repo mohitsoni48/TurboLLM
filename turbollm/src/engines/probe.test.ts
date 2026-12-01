@@ -1,7 +1,32 @@
 // Capability-flag extraction from --help output (GitHub #43 regression).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractFlags, detectKvTypes, parseEnumList, classifyFlag, extractSpecTypeValues, parseDeviceNames } from './probe'
+import { chmodSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { extractFlags, detectKvTypes, parseEnumList, classifyFlag, extractSpecTypeValues, parseDeviceNames, probe, ProbeError } from './probe'
+import { tmpDir } from '../test-support/tmp'
+
+test('a binary the loader refuses names what is missing, with a probe_ code and the details as data', { skip: process.platform !== 'linux' && 'a Linux loader message' }, async () => {
+  // A stand-in that fails exactly as llama.cpp b9608's llama-server does on a server image without libgomp1.
+  const bin = join(tmpDir('tllm-probe-'), 'llama-server')
+  writeFileSync(bin, '#!/bin/sh\necho "llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory" >&2\nexit 127\n')
+  chmodSync(bin, 0o755)
+  await assert.rejects(probe(bin), (e: unknown) => {
+    assert.ok(e instanceof ProbeError)
+    assert.equal(e.code, 'probe_missing_library')
+    assert.deepEqual(e.details?.missingLibraries, ['libgomp.so.1'])
+    assert.match(e.message, /missing libgomp\.so\.1/)
+    assert.doesNotMatch(e.message, /Could not run the binary/)
+    return true
+  })
+})
+
+test('a binary that fails for another reason keeps the old message', { skip: process.platform === 'win32' && 'a shell-script stand-in' }, async () => {
+  const bin = join(tmpDir('tllm-probe-'), 'llama-server')
+  writeFileSync(bin, '#!/bin/sh\necho "segmentation fault" >&2\nexit 139\n')
+  chmodSync(bin, 0o755)
+  await assert.rejects(probe(bin), (e: unknown) => e instanceof ProbeError && e.code === 'probe_failed' && /Could not run the binary/.test(e.message))
+})
 
 test('parseDeviceNames: reads ggml device lines, knows its (none) answer, admits what it cannot read', () => {
   // The shapes come from common_print_available_devices() in llama.cpp's common/arg.cpp.
