@@ -10,6 +10,7 @@
 // difference spelled out below.
 
 import { Worker } from 'node:worker_threads'
+import { loadOcrLangData } from './pdf-ocr-lang.js'
 
 /** Pages read before stopping. The worker side (pdf-text-extract.ts) holds its own copy of
  *  this value — the worker thread does not import this module — so keep the two in sync. */
@@ -73,10 +74,15 @@ function releasePdfSlot(): void {
 }
 
 export type PdfParseOutcome =
-  | { kind: 'text'; text: string }
+  /** `ocrPages`: scanned pages whose text came from OCR (so numbers may be misread);
+   *  `skippedPages`: scanned pages that were not read (over the OCR page cap or unreadable). */
+  | { kind: 'text'; text: string; ocrPages?: number[]; skippedPages?: number[] }
   | { kind: 'unreadable' }
   | { kind: 'timeout' }
   | { kind: 'busy' }
+  /** The PDF has scanned pages with no text layer and the OCR language data could not be
+   *  fetched (offline, blocked, or corrupt), so nothing could be read. */
+  | { kind: 'scanned_offline' }
   /** The PDF reader itself could not be loaded in this install (pdfjs-dist or its native canvas
    *  addon missing, e.g. a platform without the prebuilt binary). Distinct from 'unreadable' so a
    *  broken install is never reported as a bad document. */
@@ -88,8 +94,83 @@ const MISSING_WORKER_CODES = new Set(['MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND'
 const WORKER_EXT = import.meta.url.endsWith('.ts') ? '.ts' : '.js'
 const WORKER_PATH = new URL(`./pdf-text-worker${WORKER_EXT}`, import.meta.url)
 
-/** Parse a PDF's text layer in a dedicated worker thread. Returns the extracted text, or a
- *  failure kind execFetchUrl turns into a static, content-free note. Never throws.
+interface WorkerMessage {
+  text?: string | null
+  unavailable?: boolean
+  blankPages?: number[]
+  ocrPages?: number[]
+  skippedPages?: number[]
+  data?: Uint8Array
+}
+
+type WorkerRun = { outcome: PdfParseOutcome; scanned?: { data: Uint8Array } }
+
+/** One worker run. A text-layer pass over a document with scanned pages and no `langData`
+ *  resolves with `scanned` (the bytes handed back by the worker) so the caller can retry with OCR. */
+async function runPdfWorker(
+  owned: Uint8Array,
+  langData: Uint8Array | undefined,
+  timeoutMs: number,
+  workerPath: URL,
+): Promise<WorkerRun> {
+  let worker: Worker
+  const transfer: ArrayBuffer[] = [owned.buffer as ArrayBuffer]
+  if (langData) transfer.push(langData.buffer as ArrayBuffer)
+  try {
+    worker = new Worker(workerPath, {
+      workerData: { data: owned, langData },
+      transferList: transfer,
+      // 10 MB in, and a heap ceiling that lets pdfjs work while keeping a runaway document
+      // from growing the JS heap without limit. External (ArrayBuffer) memory is NOT covered
+      // — see the header comment.
+      resourceLimits: { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64 },
+    })
+  } catch {
+    // `new Worker(...)` can throw SYNCHRONOUSLY (ERR_WORKER_INIT_FAILED under thread or
+    // memory pressure).
+    return { outcome: { kind: 'unreadable' } }
+  }
+  return await new Promise<WorkerRun>((resolve) => {
+    let settled = false
+    const finish = (run: WorkerRun) => {
+      if (settled) return
+      settled = true
+      clearTimeout(watchdog)
+      void worker.terminate()
+      resolve(run)
+    }
+    const watchdog = setTimeout(() => finish({ outcome: { kind: 'timeout' } }), timeoutMs)
+    worker.once('message', (m: WorkerMessage) => {
+      if (m?.unavailable === true) return finish({ outcome: { kind: 'unavailable' } })
+      const text = typeof m?.text === 'string' ? m.text : ''
+      const blank = Array.isArray(m?.blankPages) ? m.blankPages : []
+      if (!langData && blank.length > 0 && m.data instanceof Uint8Array) {
+        // Scanned pages and no OCR model yet. Pages WITH text are not lost: the retry re-reads them.
+        return finish({ outcome: { kind: 'unreadable' }, scanned: { data: m.data } })
+      }
+      if (!text) return finish({ outcome: { kind: 'unreadable' } })
+      const outcome: PdfParseOutcome = { kind: 'text', text }
+      if (m.ocrPages?.length) outcome.ocrPages = m.ocrPages
+      if (m.skippedPages?.length) outcome.skippedPages = m.skippedPages
+      finish({ outcome })
+    })
+    // A worker (or a module it imports) that is not in this install is a broken install, not a bad document.
+    worker.once('error', (e: NodeJS.ErrnoException) => finish({ outcome: { kind: MISSING_WORKER_CODES.has(e?.code ?? '') ? 'unavailable' : 'unreadable' } }))
+    // An exit with no message means the worker died before posting (OOM at its own heap
+    // ceiling reports as an exit code, not necessarily an 'error' event). finish() is a
+    // no-op once a message settled, so classifying EVERY exit as unreadable is safe -
+    // and a clean-but-silent exit is reported promptly instead of waiting out the watchdog.
+    worker.once('exit', () => finish({ outcome: { kind: 'unreadable' } }))
+  })
+}
+
+/** Parse a PDF's text layer in a dedicated worker thread, and OCR its scanned pages. Returns the
+ *  extracted text, or a failure kind execFetchUrl turns into a static, content-free note. Never throws.
+ *
+ *  A page with no text layer is a scan. When a document has any, the English OCR model is
+ *  fetched once and cached (pdf-ocr-lang.ts) and the document is read again with OCR on; each
+ *  pass has its own watchdog. `opts.ocr: false` skips OCR; `opts.loadLangData` replaces the model
+ *  loader (tests).
  *
  *  resourceLimits below bounds the worker's V8 OLD-GENERATION heap only: pdfjs's big
  *  allocations are typed-array/ArrayBuffer backing stores, which are EXTERNAL memory the V8
@@ -99,56 +180,33 @@ const WORKER_PATH = new URL(`./pdf-text-worker${WORKER_EXT}`, import.meta.url)
  *  cap (at most two such spikes at once). */
 export async function extractPdfText(
   data: Uint8Array,
-  opts?: { timeoutMs?: number; queueTimeoutMs?: number; workerPath?: URL },
+  opts?: {
+    timeoutMs?: number
+    queueTimeoutMs?: number
+    workerPath?: URL
+    ocr?: boolean
+    loadLangData?: () => Promise<Uint8Array | null>
+  },
 ): Promise<PdfParseOutcome> {
   const timeoutMs = opts?.timeoutMs ?? PDF_PARSE_TIMEOUT_MS
+  const workerPath = opts?.workerPath ?? WORKER_PATH
   if (!(await acquirePdfSlot(opts?.queueTimeoutMs ?? PDF_PARSE_QUEUE_TIMEOUT_MS))) {
     return { kind: 'busy' }
   }
-  // The bytes are TRANSFERRED to the worker rather than structured-cloned (a clone of a 10 MB
-  // PDF is a second 10 MB copy plus the parse). A view that does not own its whole buffer
-  // (a pooled Buffer slice) is copied first so the transfer cannot detach someone else's memory.
-  const owned = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data : data.slice()
-  let worker: Worker
-    try {
-      worker = new Worker(opts?.workerPath ?? WORKER_PATH, {
-        workerData: { data: owned },
-        transferList: [owned.buffer as ArrayBuffer],
-        // 10 MB in, and a heap ceiling that lets pdfjs work while keeping a runaway document
-        // from growing the JS heap without limit. External (ArrayBuffer) memory is NOT covered
-        // — see the header comment.
-        resourceLimits: { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64 },
-      })
-    } catch {
-      // `new Worker(...)` can throw SYNCHRONOUSLY (ERR_WORKER_INIT_FAILED under thread or
-      // memory pressure) — the slot is ours to give back on that path.
-      releasePdfSlot()
-      return { kind: 'unreadable' }
-    }
-    try {
-      return await new Promise<PdfParseOutcome>((resolve) => {
-        let settled = false
-        const finish = (outcome: PdfParseOutcome) => {
-          if (settled) return
-          settled = true
-          clearTimeout(watchdog)
-          void worker.terminate()
-          resolve(outcome)
-        }
-        const watchdog = setTimeout(() => finish({ kind: 'timeout' }), timeoutMs)
-        worker.once('message', (m: { text?: string | null; unavailable?: boolean }) => {
-          if (m?.unavailable === true) return finish({ kind: 'unavailable' })
-          finish(typeof m?.text === 'string' && m.text ? { kind: 'text', text: m.text } : { kind: 'unreadable' })
-        })
-        // A worker (or a module it imports) that is not in this install is a broken install, not a bad document.
-        worker.once('error', (e: NodeJS.ErrnoException) => finish({ kind: MISSING_WORKER_CODES.has(e?.code ?? '') ? 'unavailable' : 'unreadable' }))
-        // An exit with no message means the worker died before posting (OOM at its own heap
-        // ceiling reports as an exit code, not necessarily an 'error' event). finish() is a
-        // no-op once a message settled, so classifying EVERY exit as unreadable is safe -
-        // and a clean-but-silent exit is reported promptly instead of waiting out the watchdog.
-        worker.once('exit', () => finish({ kind: 'unreadable' }))
-      })
-    } finally {
-      releasePdfSlot()
-    }
+  try {
+    // The bytes are TRANSFERRED to the worker rather than structured-cloned (a clone of a 10 MB
+    // PDF is a second 10 MB copy plus the parse). A view that does not own its whole buffer
+    // (a pooled Buffer slice) is copied first so the transfer cannot detach someone else's memory.
+    const owned = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data : data.slice()
+    const first = await runPdfWorker(owned, undefined, timeoutMs, workerPath)
+    if (!first.scanned || opts?.ocr === false) return first.outcome
+    // Scanned pages: the second pass needs the OCR model. Fetch it WITHOUT holding the worker
+    // slot's CPU budget (it is network, bounded by its own timeout in the loader).
+    const langData = await (opts?.loadLangData ?? loadOcrLangData)()
+    if (!langData) return { kind: 'scanned_offline' }
+    const second = await runPdfWorker(first.scanned.data, langData, timeoutMs, workerPath)
+    return second.outcome
+  } finally {
+    releasePdfSlot()
+  }
 }
