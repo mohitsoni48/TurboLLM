@@ -13,7 +13,7 @@ import { packagedAndroidApp } from '../engines/zip-install'
 import { provisionCuda } from '../engines/cuda-provision'
 import { API_TIMEOUT_MS } from '../util/fetch-timeout'
 import { stopEngineUsers } from '../engines/serving'
-import { err, body } from './http'
+import { err, body, stringFieldRefusal } from './http'
 import { engineWorkBusy, autoTuneUpdateBlock, engineBusy, type EngineJobs } from './engine-work'
 
 /** Compile-from-source (ADR-089/100): prerequisites, branches, the 1-click build and its toolchain installs. */
@@ -101,6 +101,8 @@ export function registerBuildRoutes(app: Hono, d: Deps, jobs: EngineJobs): void 
     if (!buildPlatform)
       return err(c, 409, 'unsupported_platform', 'In-app build is currently Windows, Linux, macOS, or Android (Termux) only.')
     const b = await body<{ repoUrl?: string; branch?: string; commit?: string; name?: string; patchUrl?: string; patchSha256?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'repoUrl', 'branch', 'commit', 'name', 'patchUrl', 'patchSha256')
+    if (badField) return badField
     const repoUrl = (b.repoUrl ?? '').trim()
     if (!/^https?:\/\//i.test(repoUrl))
       return err(c, 400, 'invalid_config_value', 'A http(s) repo URL is required.')

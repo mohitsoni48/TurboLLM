@@ -10,7 +10,7 @@ import { holdOpen, hostGate } from '../auth'
 import type { LoadProfile } from '../models/profile'
 import { BenchError } from '../bench/bench'
 import { launchFieldsRefusal, loadsWithNow } from './profile-validate'
-import { err, body, type Status } from './http'
+import { err, body, stringFieldRefusal, type Status } from './http'
 
 /** Engine logs, the developer request log, and auto-benchmark/auto-tune. */
 export function registerDiagnosticsRoutes(app: Hono, d: Deps): void {
@@ -227,6 +227,8 @@ export function registerDiagnosticsRoutes(app: Hono, d: Deps): void {
   // active or the engine is busy (the UI offers "Stop & benchmark" to free it first).
   app.post('/api/v1/bench', async (c) => {
     const b = await body<{ modelKey?: string; base?: Partial<LoadProfile> }>(c)
+    const badField = stringFieldRefusal(c, b, 'modelKey')
+    if (badField) return badField
     const key = (b.modelKey ?? '').trim()
     if (!key) return err(c, 400, 'invalid_config_value', 'modelKey is required.')
     // The base's flags and files go onto every candidate's command line and into the tune Save

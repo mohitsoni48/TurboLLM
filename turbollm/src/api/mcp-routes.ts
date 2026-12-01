@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import type { McpServer } from '../config/config'
 import type { Deps } from '../deps'
 import { isLocalOrAuthenticated } from '../auth'
-import { err, body } from './http'
+import { err, body, stringFieldRefusal } from './http'
 
 /** MCP server management (v0.7.0). */
 export function registerMcpRoutes(app: Hono, d: Deps): void {
@@ -18,6 +18,8 @@ export function registerMcpRoutes(app: Hono, d: Deps): void {
     if (!isLocalOrAuthenticated(c, d))
       return err(c, 403, 'forbidden', 'Adding an MCP server requires a valid API key from a non-host device.')
     const b = await body<Partial<McpServer>>(c)
+    const badField = stringFieldRefusal(c, b, 'name', 'command', 'url')
+    if (badField) return badField
     const transport = b.transport === 'sse' ? 'sse' : 'stdio'
     if (!b.name?.trim()) return err(c, 400, 'invalid_config_value', 'name is required.')
     if (transport === 'stdio' && !b.command?.trim()) return err(c, 400, 'invalid_config_value', 'command is required for stdio transport.')
@@ -57,6 +59,8 @@ export function registerMcpRoutes(app: Hono, d: Deps): void {
       return err(c, 403, 'forbidden', 'Editing an MCP server requires a valid API key from a non-host device.')
     const id = c.req.param('id')
     const b = await body<Partial<McpServer>>(c)
+    const badField = stringFieldRefusal(c, b, 'name', 'command', 'url')
+    if (badField) return badField
     const cfg = d.store.snapshot()
     if (!cfg.mcp.servers.some((s) => s.id === id)) return err(c, 404, 'not_found', 'MCP server not found.')
     if (b.transport && b.transport !== 'stdio' && b.transport !== 'sse') return err(c, 400, 'invalid_config_value', 'transport must be stdio or sse.')
