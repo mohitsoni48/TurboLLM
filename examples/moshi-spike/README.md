@@ -1,0 +1,57 @@
+﻿# PersonaPlex recorded-turn spike (TurboLLM #369)
+
+This standalone experiment asks whether the pinned moshi.cpp library can process recorded speech twice while keeping the 7B weights resident. It uses the NATF0 preset voice, accepts mono 24 kHz PCM16, and writes decoded PCM16 plus the model's own transcript for each turn. No microphone or sound device is opened.
+
+## Reproduce on Windows x64
+
+1. Extract the Windows x64 archive from [moshi.cpp v0.8.0-beta](https://github.com/Codes4Fun/moshi.cpp/releases/tag/v0.8.0-beta). Keep its DLLs and GGML backends together. Check the archive digest against the release metadata.
+2. Check out the three header trees at the revisions below. Use the upstream [model manifest](https://github.com/Codes4Fun/moshi.cpp/blob/f1fabbd14a506076d4d0a9755811598220ee9e13/tools/Codes4Fun_personaplex-7b-v1-q4_k-GGUF.txt) for the weights, config, NATF0 voice embedding, Mimi codec and SentencePiece tokenizer. Preserve the manifest directory layout and verify its checksums. Only the NATF0 voice is needed.
+3. From an x64 MSVC developer prompt, build the probe. The build script links the release DLLs to a probe compiled from source. It writes moshi-probe.exe next to the DLLs.
+
+| Header tree | Revision |
+|---|---|
+| Codes4Fun/moshi.cpp | f1fabbd14a506076d4d0a9755811598220ee9e13 |
+| Codes4Fun/ggml | 8cf09e9cd3c227ecb42aefc544c820b6c63a28f3 |
+| google/sentencepiece | 17d7580d6407802f85855d2cc9190634e2c95624 |
+
+```bat
+python build_windows.py PATH_TO_EXTRACTED_RUNTIME PATH_TO_MOSHI_CPP PATH_TO_GGML PATH_TO_SENTENCEPIECE
+ffmpeg -i question.wav -ac 1 -ar 24000 -f s16le question.pcm
+PATH_TO_EXTRACTED_RUNTIME\moshi-probe.exe CPU PATH_TO_MODEL_DIRECTORY turns question.pcm question.pcm
+ffmpeg -f s16le -ar 24000 -ac 1 -i turns\1.pcm reply.wav
+```
+
+The model directory contains personaplex-config.json. The output directory must be new. A run uses four CPU threads and a 512-frame context. Pass short inputs. Each turn starts fresh generator and codec state and receives a four-second silence tail. The fixed tail makes runs comparable and can truncate a long answer.
+
+## Measurement boundaries
+
+- Weights and codec load time includes backend initialization up to tokenizer and codec readiness.
+- Time to first decoded frame starts at the turn request and includes preset voice, prompt and generator initialization. The first decoded frame can contain silence. This metric is distinct from time to first audible speech.
+- Frame rate divides emitted frames by wall time in the encode/generate/decode loop. Realtime requires 12.5 frames/s.
+- The CLI has no transport or user-facing cancellation protocol. Ending its process releases model memory. Its numbered files are diagnostic output, not TurboLLM chat attachments.
+
+## Integration findings
+
+The released personaplex CLI accepts a recorded file, but its ordinary path opens SDL devices and falls back to microphone input after file EOF. Benchmark mode decodes and discards audio. The library API lets a worker supply each frame directly and receive text tokens and decoded samples together.
+
+A production adapter can return a clip and transcript through TurboLLM's existing audio-reply runtime and chat attachment persistence. Library selection must resolve the LM, config, codec, tokenizer, and preset together. An arbitrary GGUF file alone is insufficient.
+
+Before shipping a long-lived worker, verify bounded memory over many turns. In the pinned upstream source, moshi_lm_start allocates generator state and scratch contexts with raw pointers, while unref(moshi_lm_gen_t*) deletes the generator. The PersonaPlex path also bypasses the state machine used by moshi_lm_machine_reset. Neither generator disposal nor that reset call establishes complete reclamation and isolation for independent chat turns. Compare repeated-turn memory on both CPU and GPU and resolve ownership before enabling a catalog install.
+
+## Recorded run
+
+Windows x64, Intel Core i5-12450HX, CPU backend with four threads, Q4_K PersonaPlex 7B, NATF0. A 3.284-second synthesized recording asked “Hello, what is the capital of France?” The same process received the recording twice, with fresh turn state each time and one model load. Hardware enumeration also found CUDA and Vulkan; the timings below are CPU only.
+
+| Measurement | First turn | Second turn |
+|---|---:|---:|
+| Model and codec load | 23.17 s | Already loaded |
+| Turn start to first decoded frame | 31.98 s | 41.51 s |
+| Emitted frames | 92 | 92 |
+| Frame rate | 1.95 fps | 1.88 fps |
+| Saved audio | 7.36 s | 7.36 s |
+
+Both transcripts answered Paris. Both PCM files had 176,640 samples. The second transcript was “Hey, hi, The capital of France is Paris, that's the one, right?” WAV conversion produced a mono 24 kHz PCM16 clip. The measured throughput was about 15% of realtime; the warm second turn still had substantial generator initialization time.
+
+This run used the compiled probe and the upstream release DLLs. It verifies neither a source-only installer nor integration with the TurboLLM Engines screen, switching, chat storage or replay after reload.
+
+A separate run was terminated after its first decoded frame. Windows reported process exit in 0.461 s. No probe remained after termination. This tests a hard stop, which also unloads the weights.
