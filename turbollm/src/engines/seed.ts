@@ -10,6 +10,8 @@ import type { ConfigStore } from '../config/config'
 import type { ProvisionState } from './provision-state'
 import { amdApuOnly, getSysInfo, primaryVendor } from '../sysinfo/sysinfo'
 import { LLAMA_BUILD, fallbackChain, provisionBackend, recommendBackendId, type BackendId, type ProvisionProgress } from './download'
+import { blocksEveryBuild } from './host-deps'
+import { ProbeError } from './probe'
 
 const VALID_BACKENDS: BackendId[] = ['cuda', 'rocm', 'sycl', 'vulkan', 'metal', 'cpu']
 
@@ -77,6 +79,8 @@ export async function seedDefaultEngines(
   }
 
   let lastError: string | undefined
+  // Set when the last failure was this host, not the download: its message already says what to do.
+  let hostProblem = false
   for (const backend of chain) {
     try {
       provision.start(backend.id, 'seed')
@@ -92,13 +96,22 @@ export async function seedDefaultEngines(
       process.stdout.write('\n')
       lastError = e instanceof Error ? e.message : String(e)
       console.warn(`seed: ${backend.id} engine unavailable (${lastError})`)
-      // try next backend in the fallback chain
+      hostProblem = e instanceof ProbeError && !!e.details
+      // A library every build needs (libgomp on a minimal server image), or a glibc too old for the build: the next
+      // backend fails the same way, so stop here instead of downloading it. Anything else (libcuda on a box without
+      // the NVIDIA driver, a network error) is this backend's own problem: try the next one, as before.
+      if (e instanceof ProbeError && e.details && blocksEveryBuild(e.details)) break
     }
   }
   // Surface the real last-backend error alongside the generic message — a bare "could not
   // download" hides whether it was actually a network failure, a bad archive, or (Android's
   // real-world case) the download succeeding but the binary failing its post-download probe.
-  provision.fail(`Could not download a default engine.${lastError ? ` [${lastError}]` : ' Check your connection or add one manually.'}`)
+  // A host problem is not a download failure: its own message is the whole story.
+  provision.fail(
+    hostProblem && lastError
+      ? `No default engine could be installed. ${lastError}`
+      : `Could not download a default engine.${lastError ? ` [${lastError}]` : ' Check your connection or add one manually.'}`,
+  )
   console.warn('seed: could not provision a default engine — add one manually in Settings.')
 }
 
