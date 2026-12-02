@@ -48,7 +48,7 @@ int main(int argc, char** argv) try {
     if (!codec || !tokenizer) throw std::runtime_error("missing codec or tokenizer");
     const int samples = mimi_frame_size(codec);
     std::cout << "MOSHI_READY" << std::endl;
-    if (command.get() != "reply") return 0;
+    if (command.get() != "reply") std::_Exit(0);
     using Clock = std::chrono::steady_clock;
     const auto requested = Clock::now();
     {
@@ -104,9 +104,11 @@ int main(int argc, char** argv) try {
         std::cerr << "frames=" << frames << " fps="
                   << frames / std::chrono::duration<double>(Clock::now() - streaming).count() << '\n';
 
+        // The parent holds stdin open to signal cancellation on EOF. The stdin
+        // reader is still blocked, so bypass static stream teardown on Linux.
+        std::_Exit(0);
     }
-    return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
-    return 1;
+    std::_Exit(1);
 }
