@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ToolRegistry, ToolCall } from './tool-registry'
-import { executeToolCallWithApproval } from './execute-with-approval'
+import { executeToolCallWithApproval, unattendedRefusal } from './execute-with-approval'
+import { ALWAYS_ASK_TOOLS } from './tool-policy'
 import { resolveToolApproval } from './approval-gate'
 
 function fakeTools(result = 'ok'): ToolRegistry {
@@ -278,4 +279,21 @@ test('run_python: a Deny in Settings blocks it without asking', async () => {
   const r = await pythonCall({ sandbox, globalPolicies: { run_python: 'deny' } })
   assert.match(r.result, /^Blocked/)
   assert.equal(runs.length, 0)
+})
+
+test('every tool that asks before each call is refused to a run with nobody to ask, whatever its agent or policy allows', async () => {
+  for (const name of ALWAYS_ASK_TOOLS) {
+    let ran = 0
+    const { sandbox, runs } = pythonTurn()
+    const r = await pythonCall({
+      name, sandbox, interactive: false, agentAllowedTools: [name], globalPolicies: { [name]: 'allow' }, autoAllowAll: true,
+      tools: { executeTool: async () => { ran++; return 'ran' } } as unknown as ToolRegistry,
+    })
+    assert.equal(r.result, unattendedRefusal(name), name)
+    assert.equal(ran + runs.length, 0, name)
+  }
+})
+
+test('a tool that does not ask before each call is left to its policy where nobody is there to ask', () => {
+  assert.equal(unattendedRefusal('web_search'), null)
 })
