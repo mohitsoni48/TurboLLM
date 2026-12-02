@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <thread>
 #include <cstdlib>
 #include <future>
@@ -48,6 +49,8 @@ int main(int argc, char** argv) try {
     const int samples = mimi_frame_size(codec);
     std::cout << "MOSHI_READY" << std::endl;
     if (command.get() != "reply") return 0;
+    using Clock = std::chrono::steady_clock;
+    const auto requested = Clock::now();
     {
         std::ifstream input(output / "input.pcm", std::ios::binary);
         std::ifstream prompt(output / "prompt.txt", std::ios::binary);
@@ -70,6 +73,7 @@ int main(int argc, char** argv) try {
 
         int limit = 1024;
         std::ifstream(output / "limit.txt") >> limit;
+        const auto streaming = Clock::now();
         while (tail > 0 && frames < limit) {
             std::fill(raw.begin(), raw.end(), 0);
             input.read(reinterpret_cast<char*>(raw.data()), samples * sizeof(int16_t));
@@ -83,6 +87,8 @@ int main(int argc, char** argv) try {
             mimi_decode_send(decoder, codes.data());
             mimi_decode_receive(decoder, audio.data());
             ++frames;
+            if (frames == 1)
+                std::cerr << "first_decoded_frame_s=" << std::chrono::duration<double>(Clock::now() - requested).count() << '\n';
             for (int j = 0; j < samples; ++j)
                 raw[j] = static_cast<int16_t>(std::clamp(audio[j], -1.f, 1.f) * 32767.f);
             pcm.write(reinterpret_cast<char*>(raw.data()), samples * sizeof(int16_t));
@@ -95,6 +101,8 @@ int main(int argc, char** argv) try {
         pcm.close();
         transcript.close();
         if (!frames) throw std::runtime_error("no decoded frames");
+        std::cerr << "frames=" << frames << " fps="
+                  << frames / std::chrono::duration<double>(Clock::now() - streaming).count() << '\n';
 
     }
     return 0;
