@@ -7,7 +7,7 @@ import { buildNodeReuseEnv } from './build-runner'
 
 export const MOSHI_COMMIT = 'f1fabbd14a506076d4d0a9755811598220ee9e13'
 const run = tetheredExecFile({ kind: 'provision' })
-const native = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../../native/moshi/' : './native/moshi/', import.meta.url))
+const native = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../../native/moshi/' : './moshi/', import.meta.url))
 const filename = process.platform === 'win32' ? 'moshi-worker.exe' : 'moshi-worker'
 export const moshiBin = (root: string) => join(root, 'moshi', MOSHI_COMMIT, filename)
 
