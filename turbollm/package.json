@@ -34,7 +34,8 @@
   },
   "files": [
     "bin",
-    "dist"
+    "dist",
+    "native/moshi"
   ],
   "scripts": {
     "dev": "tsx watch src/cli.ts",

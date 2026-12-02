@@ -55,3 +55,15 @@ Both transcripts answered Paris. Both PCM files had 176,640 samples. The second 
 This run used the compiled probe and the upstream release DLLs. It verifies neither a source-only installer nor integration with the TurboLLM Engines screen, switching, chat storage or replay after reload.
 
 A separate run was terminated after its first decoded frame. Windows reported process exit in 0.461 s. No probe remained after termination. This tests a hard stop, which also unloads the weights.
+
+## TurboLLM integration
+
+The experimental moshi.cpp card compiles the pinned worker from source. On Windows x64 install Visual Studio C++ Build Tools with CMake. On Linux x64 install CMake 3.24 or newer and a C++20 toolchain. CUDA requires a compatible toolkit and host compiler. When the CUDA build fails, installation retries with the CPU backend.
+
+Add the model directory from the manifest to the Library. Keep its LM GGUF, personaplex-config.json, NATF0 voice embedding, and the sibling moshi-common directory at their original relative paths. Select PersonaPlex in the Library, load it with moshi.cpp, then record and send a voice message in Chat. The reply is stored as a normal chat audio attachment alongside its transcript.
+
+Each turn uses a separate native process. The first worker preloads with the model, and a later turn starts a new worker to release upstream generator allocations between requests. Stop terminates the worker, and ejecting the model terminates its supervisor. The implementation uses a four-second silence tail and the built-in NATF0 preset.
+
+Windows integration verification used a CPU build after the local CUDA toolkit failed configuration. The Engines card completed installation, a Library model produced a spoken reply in Chrome, and the saved clip played after a reload. Stop cancelled an in-flight reply, eject and switch left zero Moshi processes, and stock llama.cpp generated a text-only reply.
+
+The standalone CUDA probe measured 6.44 s to load the weights and codec on one Kaggle Tesla T4. The first and second turns reached 12.645 and 14.2191 fps, with first decoded frames at 30.92 s and 3.57 s. The integrated worker's per-turn reload latency is separate from that warm probe result.

@@ -29,6 +29,10 @@ export function modelIncompatibility(
   entry: Pick<ModelEntry, 'format' | 'audio' | 'jev' | 'laya'> & Partial<Pick<ModelEntry, 'arch'>>,
 ): Incompatibility | null {
   const engineKind = engine.kind
+  if ((engineKind === 'moshi') !== (entry.arch === 'personaplex')) {
+    const message = engineKind === 'moshi' ? 'moshi.cpp reads PersonaPlex models.' : 'This PersonaPlex model requires moshi.cpp.'
+    return { code: 'format', label: message, message }
+  }
   if (entry.format === 'gguf' && entry.arch === GGMLC_ARCH) return GGMLC_GGUF
   if (entry.laya) return engineKind === 'laya' ? null : NEEDS_LAYA
   if (entry.jev && engineKind !== 'vllm') return needsVllm(engineKind)

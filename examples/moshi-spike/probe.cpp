@@ -28,7 +28,7 @@ int main(int argc, char** argv) try {
     if (!fs::create_directory(output)) throw std::runtime_error("output directory already exists");
     const auto started = Clock::now();
     common_ggml_t backend{};
-    init_ggml(backend, argv[1], 4);
+    init_ggml(backend, argv[1], std::string(argv[1]) == "CPU" ? 4 : 0);
     moshi_config_t config{};
     if (moshi_get_config(&config, (dir / "personaplex-config.json").string().c_str()))
         throw std::runtime_error("cannot read PersonaPlex config");
