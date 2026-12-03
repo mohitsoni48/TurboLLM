@@ -704,8 +704,18 @@ export async function execFetchUrl(
       // Both failure notes are static text, like the truncation marker's: no document bytes
       // reach them, so a hostile file cannot spoof the message. Scans are the common
       // text-less case; a model told plainly will not invent the document's contents.
+      // OCR'd pages are flagged in a static note (page numbers only): recognition can misread
+      // digits, and a model told so will say it instead of presenting a total as certain.
+      const ocrNote = outcome.kind === 'text' && outcome.ocrPages?.length
+        ? `(Pages ${outcome.ocrPages.join(', ')} are scans and were read by text recognition (OCR). Check amounts and names against the original before relying on them.)\n`
+        : ''
+      const skippedNote = outcome.kind === 'text' && outcome.skippedPages?.length
+        ? `\n(Pages ${outcome.skippedPages.join(', ')} are scans that could not be read.)`
+        : ''
       content = outcome.kind === 'text'
-        ? outcome.text
+        ? ocrNote + outcome.text + skippedNote
+        : outcome.kind === 'scanned_offline'
+          ? '(this PDF is a scan with no text layer. Reading it needs a one-time download of the text-recognition language data, which could not be fetched right now (offline or blocked). Try again when online. Its contents are not available.)'
         : outcome.kind === 'busy'
           ? '(the document reader is busy with other PDFs right now and this one was queued too long. Try again shortly.)'
           : outcome.kind === 'unavailable'

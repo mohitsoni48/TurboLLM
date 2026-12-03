@@ -16,17 +16,28 @@ if (!parentPort) {
 // Loading the reader is the one step that can fail because of the INSTALL (pdfjs-dist missing,
 // or its platform binary absent), not because of the document: say so, separately from a bad
 // PDF, so a broken install is never reported as an unreadable file.
-let parsePdfText: ((data: Uint8Array) => Promise<string | null>) | null = null
+type PagesResult = { text: string; blankPages: number[]; ocrPages: number[]; skippedPages: number[] }
+let parsePdfPages: ((data: Uint8Array, langData?: Uint8Array) => Promise<PagesResult | null>) | null = null
 try {
-  parsePdfText = (await import(EXTRACT_URL.href) as typeof import('./pdf-text-extract.js')).parsePdfText
+  parsePdfPages = (await import(EXTRACT_URL.href) as typeof import('./pdf-text-extract.js')).parsePdfPages
 } catch {
-  parsePdfText = null
+  parsePdfPages = null
 }
 
-if (!parsePdfText) {
+if (!parsePdfPages) {
   parentPort.postMessage({ unavailable: true })
 } else {
-  const data = (workerData as { data?: unknown } | undefined)?.data
-  const text = data instanceof Uint8Array ? await parsePdfText(data) : null
-  parentPort.postMessage({ text })
+  const wd = workerData as { data?: unknown; langData?: unknown } | undefined
+  const data = wd?.data instanceof Uint8Array ? wd.data : undefined
+  const langData = wd?.langData instanceof Uint8Array ? wd.langData : undefined
+  const result = data ? await parsePdfPages(data, langData) : null
+  if (!result) {
+    parentPort.postMessage({ text: null })
+  } else if (result.blankPages.length > 0 && !langData && data) {
+    // Some pages are scans and no OCR model was supplied: the host may fetch it and ask again,
+    // so hand the (still intact) bytes back instead of making it keep a second copy of up to 10 MB.
+    parentPort.postMessage({ ...result, data }, [data.buffer as ArrayBuffer])
+  } else {
+    parentPort.postMessage(result)
+  }
 }
