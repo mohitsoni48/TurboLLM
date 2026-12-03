@@ -7,7 +7,7 @@ import { getLanIp } from '../net'
 import { endStaleStreams, generateApiKey, hostGate, isLocalRequest } from '../auth'
 import { localDaemonOrigin } from '../daemon-pid'
 import { dropStaleTerminalSockets } from '../terminal/terminal-routes'
-import { err, body } from './http'
+import { err, body, stringFieldRefusal } from './http'
 
 /** GET /api/v1/settings/network: the LAN exposure the keys and connect pages read. */
 export function registerNetworkInfoRoutes(app: Hono, d: Deps): void {
@@ -52,6 +52,8 @@ export function registerKeysConnectRoutes(app: Hono, d: Deps): void {
   app.post('/api/v1/keys', async (c) => {
     if (!keysHostGate(c)) return err(c, 403, 'forbidden', 'API keys can only be created from this machine until "Require an API key" is turned on.')
     const b = await body<{ name?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'name')
+    if (badField) return badField
     const name = (b.name ?? '').trim()
     if (!name) return err(c, 400, 'invalid_config_value', 'name is required.')
     const { full, hash, prefix } = generateApiKey()
