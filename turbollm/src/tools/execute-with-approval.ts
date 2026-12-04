@@ -7,6 +7,7 @@ import { type ToolPolicy, resolveToolPolicy } from './tool-policy'
 import { waitForToolApproval } from './approval-gate'
 import { RUN_PYTHON, RUN_PYTHON_UNAVAILABLE, type SandboxTurn } from '../sandbox/run-python'
 import type { ToolOutput } from '../chat/db'
+import type { TurnTool } from './turn-tool'
 
 /** The result a call gets when its approval wait (approvalWaitMinutes) ran out. */
 export function approvalTimeoutResult(minutes: number): string {
@@ -85,6 +86,9 @@ export async function executeToolCallWithApproval(params: {
    *  run_python. Without it run_python is refused before its policy is read, as is any run_python a caller with
    *  nobody to ask (`interactive` false) gets: every run must be seen before it starts (GitHub #52). */
   sandbox?: SandboxTurn
+  /** Tools that exist for this chat turn only (GitHub #341). A call naming one runs it, after the same policy, deny,
+   *  ask and timeout handling as every other tool. */
+  turnTools?: TurnTool[]
 }): Promise<{ result: string; error?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[] }> {
   const { tools, sink, convId, id, name, args, globalPolicies, convOverrides, signal, interactive, agentAllowedTools, autoAllowAll } = params
 
@@ -169,8 +173,11 @@ export async function executeToolCallWithApproval(params: {
   let files: string[] | undefined
   let outputs: ToolOutput[] | undefined
   let notKept: string[] | undefined
+  const turnTool = params.turnTools?.find((t) => t.name === name)
   try {
-    if (name === RUN_PYTHON && params.sandbox) {
+    if (turnTool) {
+      result = (await turnTool.run(args, signal)).result
+    } else if (name === RUN_PYTHON && params.sandbox) {
       // Reached only through an approved 'ask' (resolveToolPolicy never allows it outright).
       const ran = await params.sandbox.run(args, signal)
       result = ran.result
