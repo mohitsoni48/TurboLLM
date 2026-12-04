@@ -33,6 +33,13 @@ const routineRunKeys: Announcement = (_args, run) =>
 const updatedChatMessage: Announcement = (_args, msg) =>
   msg ? [conversationKey((msg as { chatId: string }).chatId)] : []
 
+const folderFilesKey = (folderId: unknown): string => `folder-files:${String(folderId)}`
+const addedFolderFile: Announcement = ([row]) => [folderFilesKey((row as { folderId: string }).folderId)]
+const deletedFolderFile: Announcement = ([folderId], file) => (file ? [folderFilesKey(folderId)] : [])
+/** A deleted folder unassigns its chats (list rows change) and takes its files with it. */
+const deletedFolder = (index: number, wasDeleted: (result: unknown) => boolean): Announcement => (args, result) =>
+  wasDeleted(result) ? [CONVERSATIONS, folderFilesKey(args[index])] : []
+
 /** A message write, addressed by the message id at `index`, names that message's conversation. */
 const messageConversation = (index: number): PriorAnnouncement => (store, args) => {
   const convId = store.getMessage(String(args[index]))?.convId
@@ -68,7 +75,9 @@ const CONVERSATION_STORE_WRITES: Writes<ConversationStore> = {
   abortUnfinishedReplies: constant(CONVERSATIONS),
   createFolder: constant(CONVERSATIONS),
   renameFolder: constant(CONVERSATIONS),
-  deleteFolder: constant(CONVERSATIONS),
+  deleteFolder: deletedFolder(0, (result) => (result as { deleted: boolean }).deleted),
+  addFolderFile: addedFolderFile,
+  deleteFolderFile: deletedFolderFile,
   addMemoryFact: constant('memory'),
   deleteMemoryFact: constant('memory'),
   createRoutine: constant('routines'),
@@ -110,7 +119,7 @@ const CHAT_STORE_WRITES: Writes<SqliteChatStore> = {
   restoreTail: contentByArg(1),
   createFolder: constant(CONVERSATIONS),
   renameFolder: constant(CONVERSATIONS),
-  deleteFolder: constant(CONVERSATIONS),
+  deleteFolder: deletedFolder(1, (result) => result === true),
 }
 
 const CHAT_STORE_PRIOR_WRITES: PriorWrites<SqliteChatStore> = {
