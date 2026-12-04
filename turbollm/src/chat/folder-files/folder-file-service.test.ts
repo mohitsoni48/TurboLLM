@@ -47,6 +47,11 @@ function numberedLines(count: number): string {
   return Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n')
 }
 
+/** The text a read handed back, without its header. */
+function readBody(result: string): string {
+  return result.slice(result.indexOf('\n\n') + 2)
+}
+
 test('list and upload of an unknown folder are null', async () => {
   const { service } = setup()
   assert.equal(service.list('nope'), null)
@@ -194,6 +199,57 @@ test('readForModel honours limit', async () => {
   const result = await service.readForModel(folderId, 'spec.md', { offset: 10, limit: 3 }, 10_000)
   assert.ok(result.startsWith('spec.md, lines 10-12 of 50,'))
   assert.ok(result.includes('Call again with offset=13 to continue.'))
+})
+
+const LONG_LINE_NOTE = ' Lines longer than 2,000 characters are counted as several lines.'
+
+/** Every window of `name` from offset 1 to the end, at `budgetChars`. */
+async function readAllWindows(service: FolderFileService, folderId: string, name: string, budgetChars: number) {
+  const windows: string[] = []
+  let offset: number | undefined = 1
+  while (offset !== undefined) {
+    const result = await service.readForModel(folderId, name, { offset }, budgetChars)
+    windows.push(result)
+    const next = /Call again with offset=(\d+)/.exec(result)?.[1]
+    offset = next === undefined ? undefined : Number(next)
+  }
+  return windows
+}
+
+test('readForModel counts a minified one-line file as 2,000-character lines and pages through all of it', async () => {
+  const { service, folderId } = setup()
+  const line = Array.from({ length: 118_891 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('')
+  await service.upload(folderId, [text('data.json', line)])
+
+  const windows = await readAllWindows(service, folderId, 'data.json', 20_000)
+  assert.equal(windows[0].split('\n')[0],
+    `data.json, lines 1-10 of 60, 116.1 KB. Call again with offset=11 to continue.${LONG_LINE_NOTE}`)
+  assert.equal(windows.length, 6)
+  assert.ok(!windows[5].includes('Call again'), windows[5].split('\n')[0])
+  assert.equal(windows.map(readBody).join(''), line)
+})
+
+test('readForModel splits a 2,001-character line into two lines', async () => {
+  const { service, folderId } = setup()
+  await service.upload(folderId, [text('wide.txt', `${'x'.repeat(2_001)}\nnext`)])
+  const result = await service.readForModel(folderId, 'wide.txt', {}, 20_000)
+  assert.equal(result.split('\n')[0], `wide.txt, lines 1-3 of 3, 2 KB.${LONG_LINE_NOTE}`)
+  assert.equal(readBody(result), `${'x'.repeat(2_001)}\nnext`)
+})
+
+test('readForModel never splits a long line inside a surrogate pair', async () => {
+  const { service, folderId } = setup()
+  await service.upload(folderId, [text('emoji.txt', `${'a'.repeat(1_999)}😀b`)])
+  const first = await service.readForModel(folderId, 'emoji.txt', { limit: 1 }, 20_000)
+  const second = await service.readForModel(folderId, 'emoji.txt', { offset: 2 }, 20_000)
+  assert.equal(readBody(first), 'a'.repeat(1_999))
+  assert.equal(readBody(second), '😀b')
+})
+
+test('readForModel of a file with no long line adds no note', async () => {
+  const { service, folderId } = setup()
+  await service.upload(folderId, [text('short.md', numberedLines(3))])
+  assert.ok(!(await service.readForModel(folderId, 'short.md', {}, 20_000)).includes(LONG_LINE_NOTE))
 })
 
 test('readForModel of an unknown name lists the folder\'s names', async () => {

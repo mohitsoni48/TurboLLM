@@ -252,7 +252,7 @@ function refusalMessage(name: string, reason: FolderFileRefusal, cause: string):
 /** `<name>, lines a-b of n, <size>.` plus how to continue, then the lines: at most `limit` of them (default as many
  *  as fit), cut at `budgetChars`. */
 function textWindow(file: FolderFile, text: string, window: ReadWindow, budgetChars: number): string {
-  const lines = splitLines(text)
+  const lines = readLines(text)
   if (lines.length === 0) return `${file.name} is empty.`
   const start = window.offset ?? 1
   if (start > lines.length) return `${file.name} has ${lines.length} lines; offset=${start} is past the end.`
@@ -260,7 +260,23 @@ function textWindow(file: FolderFile, text: string, window: ReadWindow, budgetCh
   const body = linesWithinBudget(wanted, budgetChars)
   const end = start + body.length - 1
   const more = end < lines.length ? ` Call again with offset=${end + 1} to continue.` : ''
-  return `${file.name}, lines ${start}-${end} of ${lines.length}, ${formatSize(file.sizeBytes)}.${more}\n\n${body.join('\n')}`
+  const note = lines.some((line) => line.continues) ? LONG_LINE_NOTE : ''
+  return `${file.name}, lines ${start}-${end} of ${lines.length}, ${formatSize(file.sizeBytes)}.${more}${note}\n\n${joinLines(body)}`
+}
+
+/** Lines longer than this are read as several lines of at most this length. resultBudget never goes below it, so
+ *  every line fits every read, and a file's line numbers are the same on a local and a remote turn. */
+const MAX_LINE_CHARS = 2_000
+const LONG_LINE_NOTE = ' Lines longer than 2,000 characters are counted as several lines.'
+
+/** One numbered line of a read: a whole line, or a piece of a longer one that `continues` on the next. */
+interface ReadLine {
+  text: string
+  continues: boolean
+}
+
+function readLines(text: string): ReadLine[] {
+  return splitLines(text).flatMap(piecesOfLine)
 }
 
 function splitLines(text: string): string[] {
@@ -269,17 +285,41 @@ function splitLines(text: string): string[] {
   return lines
 }
 
+function piecesOfLine(line: string): ReadLine[] {
+  const pieces: ReadLine[] = []
+  let from = 0
+  while (line.length - from > MAX_LINE_CHARS) {
+    const to = cutOutsideSurrogatePair(line, from + MAX_LINE_CHARS)
+    pieces.push({ text: line.slice(from, to), continues: true })
+    from = to
+  }
+  pieces.push({ text: line.slice(from), continues: false })
+  return pieces
+}
+
+/** `cut`, or one earlier when it would part the two halves of a surrogate pair. */
+function cutOutsideSurrogatePair(line: string, cut: number): number {
+  const code = line.charCodeAt(cut)
+  return code >= 0xdc00 && code <= 0xdfff ? cut - 1 : cut
+}
+
 /** The leading lines whose joined text fits `budgetChars`; at least one, cut to the budget when it alone is longer. */
-function linesWithinBudget(lines: string[], budgetChars: number): string[] {
-  const kept: string[] = []
+function linesWithinBudget(lines: ReadLine[], budgetChars: number): ReadLine[] {
+  const kept: ReadLine[] = []
   let used = 0
   for (const line of lines) {
-    const cost = line.length + (kept.length > 0 ? 1 : 0)
+    const cost = line.text.length + (kept.length > 0 && !kept[kept.length - 1].continues ? 1 : 0)
     if (used + cost > budgetChars) break
     kept.push(line)
     used += cost
   }
-  return kept.length > 0 || lines.length === 0 ? kept : [lines[0].slice(0, Math.max(budgetChars, 1))]
+  if (kept.length > 0 || lines.length === 0) return kept
+  return [{ text: lines[0].text.slice(0, Math.max(budgetChars, 1)), continues: false }]
+}
+
+/** The lines as text: a piece that continues runs straight into the next, so the original text comes back exactly. */
+function joinLines(lines: ReadLine[]): string {
+  return lines.map((line, i) => (line.continues || i === lines.length - 1 ? line.text : `${line.text}\n`)).join('')
 }
 
 function imageSentence(file: FolderFile): string {
