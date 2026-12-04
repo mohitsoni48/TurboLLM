@@ -94,15 +94,46 @@ test('a duplicate name is stored as "name (2).ext"', async () => {
   assert.deepEqual(result?.stored.map((f) => f.name), ['REPORT (2).md', 'report (3).md'])
 })
 
-test('a failed row insert removes its blob and refuses the file as name_invalid, without throwing', async () => {
+test('a failed row insert removes its blob and refuses the file as name_conflict, without throwing', async () => {
   const { db, service, folderId, blobs } = setup()
   db.addFolderFile = () => { throw new Error('UNIQUE constraint failed: folder_files.folder_id, folder_files.name') }
   const result = await service.upload(folderId, [text('spec.md', 'x')])
   assert.deepEqual(result?.stored, [])
-  assert.equal(result?.refused[0].reason, 'name_invalid')
+  assert.equal(result?.refused[0].reason, 'name_conflict')
   assert.equal(result?.refused[0].message,
     '"spec.md" could not be saved because a file with the same name was added at the same time. Try again.')
   assert.equal(await blobs.sweepOrphans(new Set(), 0), 0, 'no blob was left behind')
+})
+
+/** Real blobs whose second write fails as a full disk does. */
+function blobsWithFullDiskOnSecondWrite(): { blobs: FolderFileBlobs; removed: string[] } {
+  const real = new FolderFileBlobs(tmpDir('folder-file-service-enospc'))
+  const blobs = Object.create(real) as FolderFileBlobs
+  const removed: string[] = []
+  let writes = 0
+  blobs.write = async (id, ext, bytes) => {
+    if (++writes === 2) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+    return real.write(id, ext, bytes)
+  }
+  blobs.remove = async (id, ext) => {
+    removed.push(id)
+    return real.remove(id, ext)
+  }
+  return { blobs, removed }
+}
+
+test('a blob write that fails refuses that file as write_failed, cleans up and still tries the next', async () => {
+  const { blobs, removed } = blobsWithFullDiskOnSecondWrite()
+  const { service, folderId } = setup({ blobs })
+  const result = await service.upload(folderId, [text('a.md', 'a'), text('b.md', 'b'), text('c.md', 'c')])
+  assert.deepEqual(result?.stored.map((f) => f.name), ['a.md', 'c.md'])
+  assert.deepEqual(result?.refused, [{
+    name: 'b.md',
+    reason: 'write_failed',
+    message: '"b.md" could not be saved: the data folder could not be written (ENOSPC).',
+  }])
+  assert.equal(removed.length, 1, 'the partial blob is removed')
+  assert.deepEqual(service.list(folderId)?.files.map((f) => f.name), ['a.md', 'c.md'])
 })
 
 test('remove deletes the row and the blob', async () => {

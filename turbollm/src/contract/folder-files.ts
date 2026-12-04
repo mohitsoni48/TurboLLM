@@ -17,6 +17,8 @@ export interface FolderFileLimits {
   maxFiles: number
   maxFolderBytes: number
   maxBytesByKind: Record<FolderFileKind, number>
+  /** Every extension (lowercase, no dot) a folder may keep, for the upload picker. */
+  acceptedExts: string[]
 }
 
 export interface FolderFilesList {
@@ -32,7 +34,8 @@ export type FolderFileRefusal =
   | 'file_too_large'
   | 'folder_full'
   | 'folder_too_large'
-  | 'name_invalid'
+  | 'name_conflict'
+  | 'write_failed'
 
 export interface FolderFilesUploadResult {
   stored: FolderFile[]

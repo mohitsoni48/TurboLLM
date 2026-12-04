@@ -46,12 +46,17 @@ function refusal(name: string, bytes: Uint8Array): string | undefined {
   return result.ok ? undefined : result.reason
 }
 
-test('limits are 50 files, 200 MB per folder and per-kind caps', () => {
+test('limits are 50 files, 200 MB per folder, per-kind caps and the accepted extensions', () => {
   assert.deepEqual(FOLDER_FILE_LIMITS, {
     maxFiles: 50,
     maxFolderBytes: 200 * MB,
     maxBytesByKind: { text: 10 * MB, image: 20 * MB, pdf: 10 * MB },
+    acceptedExts: [...TEXT_EXTS, ...Object.keys(IMAGE_HEADERS), 'pdf'],
   })
+})
+
+test('the accepted extensions are exactly the extensions a folder file may have', () => {
+  assert.deepEqual(new Set(FOLDER_FILE_LIMITS.acceptedExts), FOLDER_FILE_EXTS)
 })
 
 test('every allowed text extension accepts valid UTF-8', () => {

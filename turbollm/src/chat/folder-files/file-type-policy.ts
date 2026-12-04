@@ -7,12 +7,6 @@ import { downloadFileName } from '../attachments'
 const MB = 1024 * 1024
 const TEXT_MIME = 'text/plain; charset=utf-8'
 
-export const FOLDER_FILE_LIMITS: FolderFileLimits = {
-  maxFiles: 50,
-  maxFolderBytes: 200 * MB,
-  maxBytesByKind: { text: 10 * MB, image: 20 * MB, pdf: 10 * MB },
-}
-
 const TEXT_EXTS = ['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'log', 'xml',
   'html', 'css', 'js', 'jsx', 'mjs', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'kt', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb',
   'php', 'sh', 'ps1', 'sql', 'swift', 'lua', 'r']
@@ -37,8 +31,17 @@ const IMAGE_SIGNATURE_BY_EXT: Record<string, (bytes: Uint8Array) => boolean> = {
   avif: (b) => startsWithText(b.subarray(4), 'ftypavif') || startsWithText(b.subarray(4), 'ftypavis'),
 }
 
+const ACCEPTED_EXTS = [...TEXT_EXTS, ...Object.keys(IMAGE_MIME_BY_EXT), 'pdf']
+
 /** Every extension a folder file may have; the blob store builds paths only from these. */
-export const FOLDER_FILE_EXTS: ReadonlySet<string> = new Set([...TEXT_EXTS, ...Object.keys(IMAGE_MIME_BY_EXT), 'pdf'])
+export const FOLDER_FILE_EXTS: ReadonlySet<string> = new Set(ACCEPTED_EXTS)
+
+export const FOLDER_FILE_LIMITS: FolderFileLimits = {
+  maxFiles: 50,
+  maxFolderBytes: 200 * MB,
+  maxBytesByKind: { text: 10 * MB, image: 20 * MB, pdf: 10 * MB },
+  acceptedExts: ACCEPTED_EXTS,
+}
 
 export type FolderFileClassification =
   | { ok: true; kind: FolderFileKind; ext: string; mime: string }

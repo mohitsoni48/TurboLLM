@@ -33,7 +33,7 @@ function fakeReader(files: FolderFile[] | null): FolderFileReader & { calls: Rea
   return {
     calls,
     list: (folderId) => files && folderId === Q3_PLAN.id
-      ? { files, totalBytes: 0, limits: { maxFiles: 50, maxFolderBytes: 0, maxBytesByKind: { text: 0, image: 0, pdf: 0 } } } satisfies FolderFilesList
+      ? { files, totalBytes: 0, limits: { maxFiles: 50, maxFolderBytes: 0, maxBytesByKind: { text: 0, image: 0, pdf: 0 }, acceptedExts: [] } } satisfies FolderFilesList
       : null,
     readForModel: async (folderId, name, window, budgetChars) => {
       calls.push({ folderId, name, window, budgetChars })

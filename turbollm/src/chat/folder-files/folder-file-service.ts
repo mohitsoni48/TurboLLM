@@ -138,14 +138,19 @@ export class FolderFileService {
       sizeBytes: upload.bytes.byteLength,
       sha256: createHash('sha256').update(upload.bytes).digest('hex'),
     }
-    await this.blobs.write(row.id, row.ext, upload.bytes)
+    try {
+      await this.blobs.write(row.id, row.ext, upload.bytes)
+    } catch (e) {
+      await this.blobs.remove(row.id, row.ext)
+      return refusal(row.name, 'write_failed', errorCode(e))
+    }
     try {
       const stored = this.db.addFolderFile(row)
       folder.add(stored)
       return stored
     } catch {
       await this.blobs.remove(row.id, row.ext)
-      return refusal(row.name, 'name_invalid')
+      return refusal(row.name, 'name_conflict')
     }
   }
 
@@ -212,11 +217,17 @@ class FolderContents {
   }
 }
 
-function refusal(name: string, reason: FolderFileRefusal): Refusal {
-  return { name, reason, message: refusalMessage(name, reason) }
+/** `cause` is the error code of a failed write, named in the write_failed message. */
+function refusal(name: string, reason: FolderFileRefusal, cause = 'unknown error'): Refusal {
+  return { name, reason, message: refusalMessage(name, reason, cause) }
 }
 
-function refusalMessage(name: string, reason: FolderFileRefusal): string {
+function errorCode(e: unknown): string | undefined {
+  const code = (e as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? code : undefined
+}
+
+function refusalMessage(name: string, reason: FolderFileRefusal, cause: string): string {
   const quoted = `"${name}"`
   switch (reason) {
     case 'type_not_allowed':
@@ -231,8 +242,10 @@ function refusalMessage(name: string, reason: FolderFileRefusal): string {
       return `${quoted} was not added: a folder can hold ${FOLDER_FILE_LIMITS.maxFiles} files.`
     case 'folder_too_large':
       return `${quoted} was not added: a folder's files can total ${formatSize(FOLDER_FILE_LIMITS.maxFolderBytes)}.`
-    case 'name_invalid':
+    case 'name_conflict':
       return `${quoted} could not be saved because a file with the same name was added at the same time. Try again.`
+    case 'write_failed':
+      return `${quoted} could not be saved: the data folder could not be written (${cause}).`
   }
 }
 
