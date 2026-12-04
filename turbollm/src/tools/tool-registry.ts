@@ -114,6 +114,14 @@ export class ToolRegistry {
     this.isRoutinesEnabled = routinesEnabled ?? (() => true)
   }
 
+  /** Why a call to `name` is refused before its policy is read, when no turn tool by that name exists; undefined for
+   *  every other tool. A tool that runs only as a chat turn's tool (read_folder_file, GitHub #341) can only fail
+   *  without one, so nobody is asked to approve it. Static: it depends on no registry state, so every caller and test
+   *  fake of the registry shares one rule. */
+  static refusalBeforePolicy(name: string): string | undefined {
+    return name === READ_FOLDER_FILE ? READ_FOLDER_FILE_UNAVAILABLE : undefined
+  }
+
   /** Does this key name a text classification model (Jev or Laya)? One labels or scores text: it can
    *  neither chat nor run a routine (ADR-434 (f), ADR-444), so the tool path refuses it in the same
    *  words the REST route does. Undefined when no models store was injected, which leaves the check off. */

@@ -2,7 +2,7 @@
 // Both live foreground chat (chat-routes.ts) and the background agent runner
 // (generation.ts) call this single implementation instead of maintaining their
 // own inline per-tool-call blocks.
-import { isMcpToolName, type ToolRegistry, type ToolCall } from './tool-registry'
+import { isMcpToolName, ToolRegistry, type ToolCall } from './tool-registry'
 import { type ToolPolicy, resolveToolPolicy } from './tool-policy'
 import { waitForToolApproval } from './approval-gate'
 import { RUN_PYTHON, RUN_PYTHON_UNAVAILABLE, type SandboxTurn } from '../sandbox/run-python'
@@ -87,7 +87,8 @@ export async function executeToolCallWithApproval(params: {
    *  nobody to ask (`interactive` false) gets: every run must be seen before it starts (GitHub #52). */
   sandbox?: SandboxTurn
   /** Tools that exist for this chat turn only (GitHub #341). A call naming one runs it, after the same policy, deny,
-   *  ask and timeout handling as every other tool. */
+   *  ask and timeout handling as every other tool. A call to a turn-only tool this turn lacks is refused before its
+   *  policy (ToolRegistry.refusalBeforePolicy). */
   turnTools?: TurnTool[]
 }): Promise<{ result: string; error?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[] }> {
   const { tools, sink, convId, id, name, args, globalPolicies, convOverrides, signal, interactive, agentAllowedTools, autoAllowAll } = params
@@ -103,6 +104,13 @@ export async function executeToolCallWithApproval(params: {
   if (name === RUN_PYTHON && (!params.sandbox || !interactive)) {
     await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result: RUN_PYTHON_UNAVAILABLE } })
     return { result: RUN_PYTHON_UNAVAILABLE }
+  }
+
+  const turnTool = params.turnTools?.find((t) => t.name === name)
+  const refused = turnTool ? undefined : ToolRegistry.refusalBeforePolicy(name)
+  if (refused) {
+    await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result: refused } })
+    return { result: refused }
   }
 
   const policy = resolveToolPolicy(name, globalPolicies, convOverrides, autoAllowAll)
@@ -173,7 +181,6 @@ export async function executeToolCallWithApproval(params: {
   let files: string[] | undefined
   let outputs: ToolOutput[] | undefined
   let notKept: string[] | undefined
-  const turnTool = params.turnTools?.find((t) => t.name === name)
   try {
     if (turnTool) {
       result = (await turnTool.run(args, signal)).result

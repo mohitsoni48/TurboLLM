@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import type { ToolRegistry, ToolCall } from './tool-registry'
 import { executeToolCallWithApproval } from './execute-with-approval'
 import { resolveToolApproval } from './approval-gate'
+import { READ_FOLDER_FILE, READ_FOLDER_FILE_UNAVAILABLE } from '../chat/folder-files/folder-files-tool'
 
 function fakeTools(result = 'ok'): ToolRegistry {
   return {
@@ -338,6 +339,36 @@ test('turn tool: a call to a name that is not a turn tool still goes to the regi
   const r = await turnToolCall({ turnTools: [tool], name: 'web_search', globalPolicies: { web_search: 'allow' } })
   assert.equal(r.result, 'registry ran it')
   assert.equal(runs.length, 0)
+})
+
+test('turn tool: a turn-only tool called with no such turn tool is refused before its policy, without asking', async () => {
+  const { sink, events } = collectSink()
+  const pending = turnToolCall({ name: READ_FOLDER_FILE, sink, id: 'tt-none' })
+  await new Promise((r) => setImmediate(r))
+  try {
+    assert.deepEqual(events.map((e) => e.data), [
+      { id: 'tt-none', name: READ_FOLDER_FILE, args: { name: 'brief.md' }, status: 'done', result: READ_FOLDER_FILE_UNAVAILABLE },
+    ])
+  } finally {
+    resolveToolApproval('c-turn:tt-none', 'deny')
+  }
+  assert.deepEqual(await pending, { result: READ_FOLDER_FILE_UNAVAILABLE })
+})
+
+test('turn tool: a run with nobody to ask gets the turn-only refusal, not the interactive-approval block', async () => {
+  const r = await turnToolCall({ name: READ_FOLDER_FILE, interactive: false })
+  assert.equal(r.result, READ_FOLDER_FILE_UNAVAILABLE)
+})
+
+test('turn tool: a turn-only tool that is this turn\'s tool still asks by default', async () => {
+  const { tool, runs } = turnTool()
+  const { sink, events } = collectSink()
+  const pending = turnToolCall({ turnTools: [{ ...tool, name: READ_FOLDER_FILE }], name: READ_FOLDER_FILE, sink, id: 'tt-folder' })
+  await new Promise((r) => setImmediate(r))
+  assert.equal((events[0].data as { status: string }).status, 'awaiting_approval')
+  resolveToolApproval('c-turn:tt-folder', 'allow')
+  assert.equal((await pending).result, 'turn result')
+  assert.equal(runs.length, 1)
 })
 
 test('turn tool: a run that throws is reported as an error result', async () => {

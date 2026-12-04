@@ -669,3 +669,8 @@ test('read_folder_file is in the catalog only, and executeTool refuses it outsid
   assert.equal((await names({ forGeneration: true })).includes(READ_FOLDER_FILE), false)
   assert.equal(await reg.executeTool({ id: 'x', name: READ_FOLDER_FILE, args: { name: 'brief.md' } }, true), READ_FOLDER_FILE_UNAVAILABLE)
 })
+
+test('refusalBeforePolicy refuses read_folder_file, which runs only as a turn tool, and no other tool', () => {
+  assert.equal(ToolRegistry.refusalBeforePolicy(READ_FOLDER_FILE), READ_FOLDER_FILE_UNAVAILABLE)
+  assert.equal(ToolRegistry.refusalBeforePolicy('fetch_url'), undefined)
+})
