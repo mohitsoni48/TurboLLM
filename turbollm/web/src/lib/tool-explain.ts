@@ -1,9 +1,14 @@
 /** Tools that ask before every call, offered no standing approval (the daemon's tool-policy.ts ALWAYS_ASK_TOOLS). */
 export const ALWAYS_ASK_TOOLS: ReadonlySet<string> = new Set(['run_python'])
 
+/** Labels a tool's own name does not spell out when its underscores become spaces. */
+const FRIENDLY_NAMES: Readonly<Record<string, string>> = { read_folder_file: 'Read folder file' }
+
 /** Strips an MCP tool's server-prefix (`mcp__server__tool` → `tool`) and turns
  *  underscores into spaces for display, e.g. in the approval bar and tool-call cards. */
 export function friendlyName(name: string): string {
+  const label = FRIENDLY_NAMES[name]
+  if (label) return label
   if (name.startsWith('mcp__')) return name.replace(/^mcp__[^_]+(?:_[^_]+)*__/, '')
   return name.replace(/_/g, ' ')
 }
@@ -31,10 +36,16 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
     const lines = String(args.code ?? '').split('\n').length
     return `Run Python in the sandbox (${lines} ${lines === 1 ? 'line' : 'lines'})`
   }
+  if (name === 'read_folder_file') return describeFolderFileRead(args)
   if (name.startsWith('mcp__')) {
     const match = name.match(/^mcp__([^_]+(?:_[^_]+)*)__/)
     const server = match?.[1] ?? 'server'
     return `Call "${friendlyName(name)}" on ${server}`
   }
   return `Run "${name}"`
+}
+
+function describeFolderFileRead(args: Record<string, unknown>): string {
+  const read = `Read "${String(args.name ?? '')}" from this chat's folder`
+  return typeof args.offset === 'number' && args.offset > 1 ? `${read}, from line ${args.offset}` : read
 }
