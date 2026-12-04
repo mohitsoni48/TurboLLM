@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { ConversationStore } from './db.js'
 import { tmpDir } from '../test-support/tmp'
 
@@ -134,11 +135,11 @@ test('moveConversationToFolder reports a missing conversation', () => {
 
 // ── delete: unassign, do NOT cascade ────────────────────────────────────────────
 
-test('deleteFolder removes the folder and returns true', () => {
+test('deleteFolder removes the folder and reports it deleted', () => {
   const { store, cleanup } = makeStore()
   try {
     const f = store.createFolder('Temp')
-    assert.equal(store.deleteFolder(f.id), true)
+    assert.deepEqual(store.deleteFolder(f.id), { deleted: true, files: [] })
     assert.equal(store.getFolder(f.id), null)
     assert.deepEqual(store.listFolders(), [])
   } finally {
@@ -146,10 +147,10 @@ test('deleteFolder removes the folder and returns true', () => {
   }
 })
 
-test('deleteFolder returns false for an unknown folder', () => {
+test('deleteFolder reports nothing deleted for an unknown folder', () => {
   const { store, cleanup } = makeStore()
   try {
-    assert.equal(store.deleteFolder('nope'), false)
+    assert.deepEqual(store.deleteFolder('nope'), { deleted: false, files: [] })
   } finally {
     cleanup()
   }
@@ -163,7 +164,7 @@ test('deleteFolder UNASSIGNS member conversations — it does NOT cascade-delete
     const c2 = store.createConversation({ title: 'Keep me 2', folderId: f.id })
     const outside = store.createConversation({ title: 'Unrelated' })
 
-    assert.equal(store.deleteFolder(f.id), true)
+    assert.deepEqual(store.deleteFolder(f.id), { deleted: true, files: [] })
 
     // The conversations must still exist …
     assert.ok(store.getConversation(c1.id), 'c1 must survive folder deletion')
@@ -178,6 +179,28 @@ test('deleteFolder UNASSIGNS member conversations — it does NOT cascade-delete
     assert.ok(listedIds.includes(c1.id))
     assert.ok(listedIds.includes(c2.id))
     assert.ok(listedIds.includes(outside.id))
+  } finally {
+    cleanup()
+  }
+})
+
+test('deleteFolder removes its file rows, returns them, and still only unassigns its chats', () => {
+  const { store, cleanup } = makeStore()
+  try {
+    const f = store.createFolder('With files')
+    const c1 = store.createConversation({ title: 'Keep 1', folderId: f.id })
+    const c2 = store.createConversation({ title: 'Keep 2', folderId: f.id })
+    const row = { folderId: f.id, ext: 'md', kind: 'text' as const, sizeBytes: 3, sha256: 'cd'.repeat(32) }
+    const a = store.addFolderFile({ ...row, id: randomUUID(), name: 'a.md' })
+    const b = store.addFolderFile({ ...row, id: randomUUID(), name: 'b.md' })
+
+    const result = store.deleteFolder(f.id)
+
+    assert.equal(result.deleted, true)
+    assert.deepEqual(result.files.map((file) => file.id).sort(), [a.id, b.id].sort())
+    assert.equal(store.getConversation(c1.id)?.folderId, null)
+    assert.equal(store.getConversation(c2.id)?.folderId, null)
+    assert.deepEqual(store.listFolderFiles(f.id), [])
   } finally {
     cleanup()
   }
