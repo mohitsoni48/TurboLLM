@@ -96,6 +96,12 @@ test('control characters and newlines are stripped from the folder name and file
   assert.match(description, /folder "Q3plan":\n- evilname\.md \(text, 10 B\)\n/)
 })
 
+test('line and paragraph separators and format characters are stripped, so a folder name lists on one line', () => {
+  const { tool } = planTool([folderFile('a b‮.md', 'text', 10)], { id: Q3_PLAN.id, name: 'Q3 plan​' })
+  const description = String(tool?.definition().function.description)
+  assert.match(description, /folder "Q3plan":\n- ab\.md \(text, 10 B\)\n/)
+})
+
 test('run forwards the name, the line window and the budget to the reader', async () => {
   const { tool, service } = planTool()
   const { result } = await run(tool, { name: 'brief.md', offset: 401, limit: 50 })

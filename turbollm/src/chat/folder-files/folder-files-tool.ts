@@ -62,9 +62,10 @@ function folderDescription(folderName: string, files: FolderFile[]): string {
   return [`${PURPOSE} Files in this chat's folder "${modelSafe(folderName)}":`, ...listing, PAGING_RULE].join('\n')
 }
 
-/** User text going into a model-facing string: no control characters, so no newline can forge a listing line. */
+/** User text going into a model-facing string: no control, format (bidi) or line/paragraph separator characters, so
+ *  no line break can forge a listing line and no override can disguise a name (the set downloadFileName strips). */
 function modelSafe(userText: string): string {
-  return userText.replace(/\p{Cc}/gu, '')
+  return userText.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
 }
 
 function humanSize(bytes: number): string {
