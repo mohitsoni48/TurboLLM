@@ -11,7 +11,7 @@ import { Button } from '../../components/ui/button'
 import { CopyButton } from '../../components/ui/copy-button'
 import { ArtifactCard, isArtifactLang } from '../../components/ArtifactCard'
 import { isRoutineConfirmTool, isSupersededUpdatePreview, RoutineConfirmToolCard } from '../../components/routines/RoutineConfirmToolCard'
-import { friendlyName } from '../../lib/tool-explain'
+import { READ_FOLDER_FILE, friendlyName } from '../../lib/tool-explain'
 import { AttachmentAudio, isAudioAttachment } from './AttachmentAudio'
 import { AttachmentImage, isDownloadAttachment, isImageAttachment } from './AttachmentImage'
 import { AttachmentDownload } from './AttachmentDownload'
@@ -313,7 +313,7 @@ const OPEN_FILE_CLASS = 'inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 
 /** "Open <name>" under a read_folder_file card (GitHub #341): opens the Files panel on that file in the chat's folder. */
 function FolderFileOpener({ call, chatFolderId }: { call: CardCall; chatFolderId: ChatFolderId }) {
   const fileName = call.args.name
-  if (call.name !== 'read_folder_file' || typeof fileName !== 'string' || chatFolderId === undefined) return null
+  if (call.name !== READ_FOLDER_FILE || typeof fileName !== 'string' || chatFolderId === undefined) return null
   return (
     <div className="border-t border-border px-2 py-1">
       {chatFolderId === null

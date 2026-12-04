@@ -4,13 +4,12 @@ import { useRef, type ReactNode } from 'react'
 import { ArrowLeft, X } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import { useFolderFiles } from '../../../lib/chat-queries'
+import { READ_FOLDER_FILE } from '../../../lib/tool-explain'
 import { useBackableOverlay } from '../../../lib/use-backable-overlay'
 import { FilePreview } from './FilePreview'
 import { FolderFileList } from './FolderFileList'
 import { PanelResizeHandle } from './PanelResizeHandle'
 import { useFolderFilesPanel } from './useFolderFilesPanel'
-
-export const READ_FOLDER_FILE = 'read_folder_file'
 
 interface FolderFilesPanelProps {
   folderName: string

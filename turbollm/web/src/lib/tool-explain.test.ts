@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ALWAYS_ASK_TOOLS, describeToolCall, friendlyName } from './tool-explain'
+import { ALWAYS_ASK_TOOLS, READ_FOLDER_FILE, describeToolCall, friendlyName } from './tool-explain'
 
 // Regression: a model emitting `queries: [...]` instead of the schema's `query` used to render
 // as the literal string "undefined" in the tool-approval dialog. Mirrors resolveSearchQuery in
@@ -41,6 +41,10 @@ test('describeToolCall: read_folder_file names the file, and the starting line p
     describeToolCall('read_folder_file', { name: 'spec.md', offset: 401 }),
     'Read "spec.md" from this chat\'s folder, from line 401',
   )
+})
+
+test('READ_FOLDER_FILE is the daemon\'s tool name, the one place the web spells it', () => {
+  assert.equal(READ_FOLDER_FILE, 'read_folder_file')
 })
 
 test('read_folder_file asks by the usual policy, not before every call', () => {
