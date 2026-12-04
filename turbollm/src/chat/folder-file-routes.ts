@@ -13,7 +13,6 @@ import { FolderFilesUnavailableError, type FolderFileService, type UploadedFile 
 const MAX_UPLOAD_REQUEST_BYTES = 64 * 1024 * 1024
 const FOLDER_NOT_FOUND = 'Folder not found.'
 const FILE_NOT_FOUND = 'File not found.'
-const STORAGE_UNAVAILABLE = 'Folder files need a data folder on disk; this daemon runs on an in-memory database.'
 
 export function registerFolderFileRoutes(app: Hono, d: Deps): void {
   app.get('/api/v1/folders/:id/files', (c) => {
@@ -43,7 +42,7 @@ export function registerFolderFileRoutes(app: Hono, d: Deps): void {
 }
 
 async function uploadFiles(c: Context, folderFiles: FolderFileService, folderId: string): Promise<Response> {
-  if (!folderFiles.enabled) return err(c, 503, 'storage_unavailable', STORAGE_UNAVAILABLE)
+  if (!folderFiles.enabled) return storageUnavailable(c, new FolderFilesUnavailableError())
   const files = await uploadedFiles(c)
   if (files === null) return err(c, 400, 'invalid_input', 'Could not read the uploaded form data.')
   if (files.length === 0) return err(c, 400, 'invalid_input', 'A multipart form with one or more "file" fields is required.')
@@ -51,11 +50,15 @@ async function uploadFiles(c: Context, folderFiles: FolderFileService, folderId:
   try {
     result = await folderFiles.upload(folderId, files)
   } catch (e) {
-    if (e instanceof FolderFilesUnavailableError) return err(c, 503, 'storage_unavailable', STORAGE_UNAVAILABLE)
+    if (e instanceof FolderFilesUnavailableError) return storageUnavailable(c, e)
     throw e
   }
   if (!result) return err(c, 404, 'not_found', FOLDER_NOT_FOUND)
   return c.json(result satisfies FolderFilesUploadResult, result.stored.length > 0 ? 201 : 400)
+}
+
+function storageUnavailable(c: Context, e: FolderFilesUnavailableError): Response {
+  return err(c, 503, 'storage_unavailable', e.message)
 }
 
 /** Every `file` field of the multipart body with its bytes; the part's own Content-Type is ignored. Null when the

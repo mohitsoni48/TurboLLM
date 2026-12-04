@@ -11,7 +11,7 @@ import { tmpDir } from '../test-support/tmp'
 import { ConversationStore, IN_MEMORY_DATA_DIR } from './db'
 import { registerFolderFileRoutes } from './folder-file-routes'
 import { FolderFileBlobs } from './folder-files/folder-file-blobs'
-import { FolderFileService } from './folder-files/folder-file-service'
+import { FolderFileService, FolderFilesUnavailableError } from './folder-files/folder-file-service'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 const MB = 1024 * 1024
@@ -23,13 +23,24 @@ interface Harness {
   blobDir: string
 }
 
-function harness(o: { inMemoryBlobs?: boolean } = {}): Harness {
+function harness(o: { inMemoryBlobs?: boolean; secondWriteFails?: boolean } = {}): Harness {
   const db = new ConversationStore(IN_MEMORY_DATA_DIR)
   const dataDir = tmpDir('folder-file-routes')
-  const blobs = new FolderFileBlobs(o.inMemoryBlobs ? IN_MEMORY_DATA_DIR : dataDir)
+  const real = new FolderFileBlobs(o.inMemoryBlobs ? IN_MEMORY_DATA_DIR : dataDir)
+  const blobs = o.secondWriteFails ? fullDiskOnSecondWrite(real) : real
   const app = new Hono()
   registerFolderFileRoutes(app, { db, folderFiles: new FolderFileService({ db, blobs }) } as unknown as Deps)
   return { app, db, folderId: db.createFolder('Q3 plan').id, blobDir: join(dataDir, 'folder-files') }
+}
+
+function fullDiskOnSecondWrite(real: FolderFileBlobs): FolderFileBlobs {
+  const blobs = Object.create(real) as FolderFileBlobs
+  let writes = 0
+  blobs.write = async (id, ext, bytes) => {
+    if (++writes === 2) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+    return real.write(id, ext, bytes)
+  }
+  return blobs
 }
 
 function form(...files: File[]): FormData {
@@ -60,6 +71,7 @@ test('list is 200 with the files, 404 for an unknown folder', async () => {
   const list = (await res.json()) as FolderFilesList
   assert.deepEqual(list.files.map((f) => f.name), ['a.md'])
   assert.equal(list.limits.maxFiles, 50)
+  assert.ok(list.limits.acceptedExts.includes('md') && !list.limits.acceptedExts.includes('svg'))
 
   const missing = await h.app.request('/api/v1/folders/nope/files')
   assert.equal(missing.status, 404)
@@ -73,6 +85,15 @@ test('upload is 201 with stored and refused files', async () => {
   const body = (await res.json()) as FolderFilesUploadResult
   assert.deepEqual(body.stored.map((f) => f.name), ['a.md'])
   assert.deepEqual(body.refused.map((r) => [r.name, r.reason]), [['logo.svg', 'type_not_allowed']])
+})
+
+test('a file the data folder could not take is refused as write_failed, not a 500, and the rest are stored', async () => {
+  const h = harness({ secondWriteFails: true })
+  const res = await upload(h, md('a.md'), md('b.md'))
+  assert.equal(res.status, 201)
+  const body = (await res.json()) as FolderFilesUploadResult
+  assert.deepEqual(body.stored.map((f) => f.name), ['a.md'])
+  assert.deepEqual(body.refused.map((r) => [r.name, r.reason]), [['b.md', 'write_failed']])
 })
 
 test('upload with every file refused is 400 with the same body', async () => {
@@ -115,7 +136,8 @@ test('upload with an in-memory data folder is 503 storage_unavailable', async ()
   const h = harness({ inMemoryBlobs: true })
   const res = await upload(h, md('a.md'))
   assert.equal(res.status, 503)
-  assert.equal(await errorCode(res), 'storage_unavailable')
+  const { error } = (await res.json()) as { error: { code: string; message: string } }
+  assert.deepEqual(error, { code: 'storage_unavailable', message: new FolderFilesUnavailableError().message })
 })
 
 test('delete is 200, then 404', async () => {
