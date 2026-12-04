@@ -19,6 +19,9 @@ import { SpeakButton } from './SpeakButton'
 import { ApiError, track } from '../../lib/api'
 import { toast } from '../../components/ui/sonner'
 import { saveThinkingBlockHeight, useThinkingBlockHeight } from '../../lib/thinking-block-size'
+import { useFolderFiles } from '../../lib/chat-queries'
+import type { FolderFile } from '@contract/folder-files'
+import { useFolderFilesPanel } from './folder-files/useFolderFilesPanel'
 
 // ── Thinking block ────────────────────────────────────────────────────────────
 
@@ -300,7 +303,52 @@ function ToolFiles({ files, outputs, notKept }: { files?: string[]; outputs?: To
   )
 }
 
-function ToolCallCard({ call }: { call: CardCall }) {
+/** The chat's folder as the card sees it: `undefined` when the caller does not say (no button), `null` when the chat is
+ *  in no folder (a disabled button), else the folder's id. The card never looks the folder up anywhere else. */
+type ChatFolderId = string | null | undefined
+
+const NOT_IN_A_FOLDER = 'File is no longer in a folder'
+const OPEN_FILE_CLASS = 'inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[12px] text-accent hover:bg-panel disabled:cursor-not-allowed disabled:text-faint disabled:hover:bg-transparent'
+
+/** "Open <name>" under a read_folder_file card (GitHub #341): opens the Files panel on that file in the chat's folder. */
+function FolderFileOpener({ call, chatFolderId }: { call: CardCall; chatFolderId: ChatFolderId }) {
+  const fileName = call.args.name
+  if (call.name !== 'read_folder_file' || typeof fileName !== 'string' || chatFolderId === undefined) return null
+  return (
+    <div className="border-t border-border px-2 py-1">
+      {chatFolderId === null
+        ? (
+          <button type="button" disabled title={NOT_IN_A_FOLDER} aria-label={`Open ${fileName} (${NOT_IN_A_FOLDER})`} className={OPEN_FILE_CLASS}>
+            <FileText size={12} /> Open {fileName}
+          </button>
+        )
+        : <OpenFolderFileButton fileName={fileName} folderId={chatFolderId} />}
+    </div>
+  )
+}
+
+function OpenFolderFileButton({ fileName, folderId }: { fileName: string; folderId: string }) {
+  const { data: list } = useFolderFiles(folderId)
+  const { openFile, openFolder } = useFolderFilesPanel()
+  const open = () => {
+    const file = findFolderFileByName(list?.files ?? [], fileName)
+    if (file) openFile(folderId, file.id)
+    else openFolder(folderId)
+  }
+  return (
+    <button type="button" onClick={open} className={OPEN_FILE_CLASS}>
+      <FileText size={12} /> Open {fileName}
+    </button>
+  )
+}
+
+/** Exact name first, then case-insensitive: the order the daemon resolves the model's `name` in. */
+function findFolderFileByName(files: FolderFile[], name: string): FolderFile | undefined {
+  const lower = name.toLowerCase()
+  return files.find((file) => file.name === name) ?? files.find((file) => file.name.toLowerCase() === lower)
+}
+
+function ToolCallCard({ call, chatFolderId }: { call: CardCall; chatFolderId?: ChatFolderId }) {
   const [expanded, setExpanded] = useState(false)
   const hasDiff = !!call.diff?.trim()
   const hasOutput = !!(call.result?.length) || hasDiff
@@ -333,6 +381,7 @@ function ToolCallCard({ call }: { call: CardCall }) {
         )}
       </button>
       <ToolFiles files={call.files} outputs={call.outputs} notKept={call.notKept} />
+      <FolderFileOpener call={call} chatFolderId={chatFolderId} />
       {expanded && hasDiff && <DiffView diff={call.diff!} />}
       {expanded && !hasDiff && call.result && (
         <pre className="max-h-48 overflow-auto border-t border-border px-3 pb-3 pt-2 font-mono text-[11px] leading-relaxed text-muted whitespace-pre-wrap">
@@ -353,11 +402,11 @@ function ToolCallCard({ call }: { call: CardCall }) {
   return generic
 }
 
-function ToolCallsPanel({ calls }: { calls: CardCall[] }) {
+function ToolCallsPanel({ calls, chatFolderId }: { calls: CardCall[]; chatFolderId: ChatFolderId }) {
   if (!calls.length) return null
   return (
     <div className="mb-3 space-y-1">
-      {calls.map((c) => <ToolCallCard key={c.id} call={c} />)}
+      {calls.map((c) => <ToolCallCard key={c.id} call={c} chatFolderId={chatFolderId} />)}
     </div>
   )
 }
@@ -762,6 +811,7 @@ export function MessageBubble({
   daemonGenerating = false,
   compacting = false,
   hideAudioPlayers = false,
+  chatFolderId,
 }: {
   message: Message
   /** Needed for the chat-branching variant switcher (GitHub #52); optional so read-only
@@ -788,6 +838,9 @@ export function MessageBubble({
   /** A hands-free voice conversation with a model that hears and speaks is running: the clips are heard live, so their
    *  players are left off the messages and only the words show. Off, every clip can be replayed. */
   hideAudioPlayers?: boolean
+  /** The chat's folder, for a read_folder_file card's "Open <name>" (GitHub #341): omitted, the card shows no button;
+   *  `null` (the chat is in no folder), a disabled one. */
+  chatFolderId?: string | null
 }) {
   const [editDraft, setEditDraft] = useState(message.content)
   const isEditing = editingId === message.id
@@ -1019,7 +1072,7 @@ export function MessageBubble({
       {message.reasoning?.trim() && (
         <ThinkingBlock reasoning={message.reasoning} thinkMs={message.stats.thinkMs} showThinking={showThinking} />
       )}
-      <ToolCallsPanel calls={completedToolCalls} />
+      <ToolCallsPanel calls={completedToolCalls} chatFolderId={chatFolderId} />
       {isEditing ? (
         // Pinned to the width the display bubble was occupying (beginEdit); the textarea
         // mirrors the prose display's metrics (leading-[1.7], no padding — the prose column
