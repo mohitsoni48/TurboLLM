@@ -55,8 +55,8 @@ function scriptedEngine(t: TestContext, fileName?: string) {
 }
 
 /** A chat daemon whose local engine has a model of `localCtx` tokens (undefined: it reports none), and one linked
- *  host serving REMOTE_MODEL with a native context of HOST_NATIVE_CTX. */
-function routes(t: TestContext, o: { localCtx?: number } = {}) {
+ *  host serving REMOTE_MODEL with a native context of `hostNativeCtx` (default HOST_NATIVE_CTX). */
+function routes(t: TestContext, o: { localCtx?: number; hostNativeCtx?: number } = {}) {
   const dir = tmpDir('tllm-chat-folder-files-')
   const store = new ConversationStore(dir)
   const folderFiles = new FolderFileService({ db: store, blobs: new FolderFileBlobs(dir) })
@@ -76,7 +76,7 @@ function routes(t: TestContext, o: { localCtx?: number } = {}) {
     registry: { active: () => ({ kind: 'llama.cpp', id: 'e1', capabilities: {} }) },
     remoteCatalog: {
       modelOn: (linkId: string, key: string) => (linkId === REMOTE.linkId && key === REMOTE.modelKey
-        ? { key, name: 'Qwen3 35B', quant: 'Q4_K_M', nativeCtx: HOST_NATIVE_CTX, vision: false, loaded: true }
+        ? { key, name: 'Qwen3 35B', quant: 'Q4_K_M', nativeCtx: o.hostNativeCtx ?? HOST_NATIVE_CTX, vision: false, loaded: true }
         : undefined),
     },
     modelRouter: {
@@ -183,6 +183,16 @@ test('folder files: a Turbo Link turn sizes a read from the host model\'s contex
   const body = readBody(engine.toolResultSent())
   assert.equal(resultBudget(HOST_NATIVE_CTX), 4_096)
   assert.ok(body.length <= 4_096 && body.length > 4_096 - 100, `sized to the host's 8192 tokens, got ${body.length} chars`)
+})
+
+test('folder files: a Turbo Link turn never sizes a read past an 8,192-token load, whatever the host model\'s native context', async (t) => {
+  const engine = scriptedEngine(t, 'long.txt')
+  const h = routes(t, { localCtx: 131_072, hostNativeCtx: 262_144 })
+  const folder = await folderWithFile(h, 'long.txt', LONG_FILE)
+  const conv = h.store.createConversation({ folderId: folder.id })
+  await chatTurn(h, conv.id, REMOTE_MODEL)
+  const body = readBody(engine.toolResultSent())
+  assert.ok(body.length <= 4_096 && body.length > 4_096 - 100, `capped as an 8192-token load, got ${body.length} chars`)
 })
 
 test('folder files: a local turn sizes a read from the local model\'s context, and 20,000 when it reports none', async (t) => {

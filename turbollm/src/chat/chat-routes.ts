@@ -1426,15 +1426,22 @@ function chatSandbox(d: Deps, convId: string, assistantId: string, isCodeAuthori
   })
 }
 
+/** A linked host's default load profile caps context here (models/profile.ts), and the link advertises only the
+ *  model's native ceiling, not what it loaded with. */
+const REMOTE_CTX_ASSUMED = 8192
+
 /** This turn's read_folder_file (GitHub #341), or undefined when the chat is in no folder or its folder has no files.
- *  A read is sized to the context of the model that answers this turn: a linked host's for a Turbo Link turn (ADR-376,
- *  ADR-420), else the local engine's, read at the call as run_python reads it. */
+ *  A local turn's read is sized to the local engine's loaded context, read at the call as run_python reads it. A Turbo
+ *  Link turn's is sized to the host model's advertised native context capped at REMOTE_CTX_ASSUMED (ADR-376, ADR-420),
+ *  since the host may have loaded it far below that ceiling. */
 function chatFolderFilesTool(d: Deps, conv: GenerationCtx['conv'], upstream: ChatUpstream): TurnTool | undefined {
   if (!conv.folderId) return undefined
   return folderFilesTurnTool({
     service: d.folderFiles,
     folder: d.db.getFolder(conv.folderId),
-    budgetChars: () => resultBudget(upstream.remote ? upstream.ctxMax : d.manager.status().model?.ctx),
+    budgetChars: () => resultBudget(
+      upstream.remote ? Math.min(upstream.ctxMax, REMOTE_CTX_ASSUMED) : d.manager.status().model?.ctx,
+    ),
   })
 }
 
