@@ -17,6 +17,8 @@ interface FolderFilesPanelState {
   openFile: (folderId: string, fileId: string) => void
   select: (fileId: string | null) => void
   close: () => void
+  /** Closes the panel and drops its selection when it is showing `folderId`, a folder that no longer exists. */
+  forgetFolder: (folderId: string) => void
   toggle: (folderId: string) => void
   setWidth: (px: number) => void
 }
@@ -34,6 +36,9 @@ export const useFolderFilesPanel = create<FolderFilesPanelState>((set, get) => (
   openFile: (folderId, fileId) => set({ open: true, folderId, selectedFileId: fileId }),
   select: (fileId) => set({ selectedFileId: fileId }),
   close: () => set({ open: false }),
+  forgetFolder: (folderId) => {
+    if (get().folderId === folderId) set({ open: false, folderId: null, selectedFileId: null })
+  },
   toggle: (folderId) => {
     if (get().open && get().folderId === folderId) get().close()
     else get().openFolder(folderId)

@@ -33,6 +33,7 @@ export function ChatFolderFilesPanel({ activeFolderId, allowedTools, isDesktop, 
 }) {
   useFollowActiveFolder(activeFolderId)
   const shownFolderId = useFolderFilesPanel((panel) => panel.folderId)
+  useForgetDeletedFolder(shownFolderId)
   const name = useFolderName(shownFolderId)
   return <FolderFilesPanel folderName={name} allowedTools={allowedTools} isDesktop={isDesktop} readOnly={readOnly} />
 }
@@ -49,6 +50,16 @@ function useFollowActiveFolder(activeFolderId: string | null | undefined): void 
     if (activeFolderId === null) close()
     else openFolder(activeFolderId)
   }, [activeFolderId])
+}
+
+/** A folder deleted while its panel is open (from the sidebar, or another tab) takes the panel and selection with it. */
+function useForgetDeletedFolder(folderId: string | null): void {
+  const { data } = useFolders()
+  const forgetFolder = useFolderFilesPanel((panel) => panel.forgetFolder)
+  useEffect(() => {
+    if (!folderId || !data) return
+    if (!data.folders.some((folder) => folder.id === folderId)) forgetFolder(folderId)
+  }, [folderId, data, forgetFolder])
 }
 
 function useFolderName(folderId: string | null): string {

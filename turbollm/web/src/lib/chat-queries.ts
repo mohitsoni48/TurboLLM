@@ -158,6 +158,7 @@ export function useConversationMutations() {
 
   const invalidateList = () => void qc.invalidateQueries({ queryKey: ['conversations'] })
   const invalidateDetail = (id: string) => void qc.invalidateQueries({ queryKey: chatKeys.detail(id) })
+  const invalidateEveryDetail = () => void qc.invalidateQueries({ queryKey: ['conversation'] })
   const invalidateFolders = () => void qc.invalidateQueries({ queryKey: chatKeys.folders })
   const invalidateFolderFiles = (folderId: string) => void qc.invalidateQueries({ queryKey: chatKeys.folderFiles(folderId) })
 
@@ -211,8 +212,12 @@ update: useMutation({
     }),
     deleteFolder: useMutation({
       mutationFn: (id: string) => deleteFolder(id),
-      // Deleting a folder unassigns its members, so the conversations list changes too; its files go with it.
-      onSuccess: () => { invalidateFolders(); invalidateList(); void qc.invalidateQueries({ queryKey: ['folder-files'] }) },
+      // Deleting a folder unassigns its members, so the conversations list and any open chat's folderId change too;
+      // its files go with it.
+      onSuccess: () => {
+        invalidateFolders(); invalidateList(); invalidateEveryDetail()
+        void qc.invalidateQueries({ queryKey: ['folder-files'] })
+      },
     }),
     uploadFolderFiles: useMutation({
       mutationFn: (v: { folderId: string; files: File[] }) => uploadFolderFiles(v.folderId, v.files),

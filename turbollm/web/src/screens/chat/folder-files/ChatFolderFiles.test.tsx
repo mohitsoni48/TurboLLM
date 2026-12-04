@@ -97,6 +97,19 @@ describe('ChatFolderFilesPanel', () => {
     expect(panel()).toMatchObject({ open: true, folderId: 'f2' })
   })
 
+  it('closes and drops its selection once the folder it is open on no longer exists', async () => {
+    useFolderFilesPanel.setState({ open: true, folderId: 'gone', selectedFileId: 'gone-a.md' })
+    render(mount(null), { wrapper })
+    await vi.waitFor(() => expect(panel()).toMatchObject({ open: false, selectedFileId: null }))
+  })
+
+  it('stays open on a folder that still exists', async () => {
+    useFolderFilesPanel.setState({ open: true, folderId: 'f2' })
+    render(mount('f1'), { wrapper })
+    await screen.findByRole('heading', { name: 'Taxes · Files' })
+    expect(panel()).toMatchObject({ open: true, folderId: 'f2' })
+  })
+
   it('passes the read-only flag through: no upload control in the share view', async () => {
     useFolderFilesPanel.setState({ open: true, folderId: 'f1' })
     render(mount('f1', { readOnly: true }), { wrapper })
