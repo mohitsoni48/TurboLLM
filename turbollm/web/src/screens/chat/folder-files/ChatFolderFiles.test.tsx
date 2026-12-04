@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.mocked(listFolders).mockReset().mockResolvedValue({ folders: [folder('f1', 'Q3 plan'), folder('f2', 'Taxes')] })
   vi.mocked(listFolderFiles).mockReset().mockImplementation(async (folderId: string) => {
     const files = folderId === 'f1' ? [fileIn('f1', 'a.md'), fileIn('f1', 'b.md'), fileIn('f1', 'c.md')] : [fileIn(folderId, 'x.md')]
-    return { files, totalBytes: files.length, limits: { maxFiles: 50, maxFolderBytes: 1, maxBytesByKind: { text: 1, image: 1, pdf: 1 } } }
+    return { files, totalBytes: files.length, limits: { maxFiles: 50, maxFolderBytes: 1, maxBytesByKind: { text: 1, image: 1, pdf: 1 }, acceptedExts: ['md'] } }
   })
   useFolderFilesPanel.setState({ open: false, folderId: null, selectedFileId: null, width: PANEL_DEFAULT_W })
 })

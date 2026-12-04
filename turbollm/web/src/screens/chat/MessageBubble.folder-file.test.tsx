@@ -47,7 +47,7 @@ const readSpec = replyCalling('read_folder_file', { name: 'spec.md' })
 beforeEach(() => {
   vi.mocked(listFolderFiles).mockReset().mockResolvedValue({
     files: [spec], totalBytes: 10,
-    limits: { maxFiles: 50, maxFolderBytes: 1, maxBytesByKind: { text: 1, image: 1, pdf: 1 } },
+    limits: { maxFiles: 50, maxFolderBytes: 1, maxBytesByKind: { text: 1, image: 1, pdf: 1 }, acceptedExts: ['md'] },
   })
   useFolderFilesPanel.setState({ open: false, folderId: null, selectedFileId: null, width: PANEL_DEFAULT_W })
 })

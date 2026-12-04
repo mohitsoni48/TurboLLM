@@ -13,14 +13,6 @@ import { ApiError } from '../../../lib/api'
 import { useConversationMutations } from '../../../lib/chat-queries'
 import { cn } from '../../../lib/utils'
 
-/** The extensions a folder accepts (the daemon's file-type-policy.ts decides; this only narrows the picker). */
-const ACCEPTED_EXTS = [
-  'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'log', 'xml', 'html', 'css',
-  'js', 'jsx', 'mjs', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'kt', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'sh',
-  'ps1', 'sql', 'swift', 'lua', 'r', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'pdf',
-]
-const ACCEPT = ACCEPTED_EXTS.map((ext) => `.${ext}`).join(',')
-
 const KB = 1024
 const MB = 1024 * 1024
 
@@ -47,7 +39,7 @@ export function FolderFileList({ folderId, list, selectedFileId, onSelect, isDes
 
   return (
     <div className="flex min-h-0 flex-col">
-      {!readOnly && <UploadButton onPick={upload} />}
+      {!readOnly && <UploadButton acceptedExts={list.limits.acceptedExts} onPick={upload} />}
       <ul className="min-h-0 overflow-y-auto">
         {list.files.map((file) => (
           <FileRow
@@ -91,7 +83,8 @@ function showMutationFailure(e: unknown): void {
   toast.error(e instanceof ApiError ? e.message : 'That did not work. Try again.')
 }
 
-function UploadButton({ onPick }: { onPick: (files: File[]) => void }) {
+/** The daemon's file-type policy decides what a folder keeps; its accepted extensions only narrow the picker. */
+function UploadButton({ acceptedExts, onPick }: { acceptedExts: string[]; onPick: (files: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="border-b border-border px-3 py-2">
@@ -102,7 +95,7 @@ function UploadButton({ onPick }: { onPick: (files: File[]) => void }) {
         ref={input}
         type="file"
         multiple
-        accept={ACCEPT}
+        accept={acceptedExts.map((ext) => `.${ext}`).join(',')}
         className="hidden"
         onChange={(e) => {
           onPick(Array.from(e.target.files ?? []))

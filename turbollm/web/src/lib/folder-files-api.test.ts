@@ -42,7 +42,7 @@ const headerOf = (s: Sent, name: string) => new Headers(s.init?.headers).get(nam
 
 describe('folder files API', () => {
   it('lists a folder with its id encoded and the auth header sent', async () => {
-    const list = { files: [], totalBytes: 0, limits: { maxFiles: 50, maxFolderBytes: 1, maxBytesByKind: { text: 1, image: 1, pdf: 1 } } }
+    const list = { files: [], totalBytes: 0, limits: { maxFiles: 50, maxFolderBytes: 1, maxBytesByKind: { text: 1, image: 1, pdf: 1 }, acceptedExts: ['md'] } }
     reply = () => json(200, list)
     expect(await listFolderFiles('a/b c')).toEqual(list)
     expect(sent[0].url).toBe('/api/v1/folders/a%2Fb%20c/files')

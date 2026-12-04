@@ -31,7 +31,12 @@ function fileOf(name: string, sizeBytes: number, kind: FolderFile['kind'] = 'tex
 const twoFiles: FolderFilesList = {
   files: [fileOf('brief.md', 12 * 1024), fileOf('site.png', 1.2 * MB, 'image')],
   totalBytes: 12 * 1024 + 1.2 * MB,
-  limits: { maxFiles: 50, maxFolderBytes: 200 * MB, maxBytesByKind: { text: 10 * MB, image: 20 * MB, pdf: 10 * MB } },
+  limits: {
+    maxFiles: 50,
+    maxFolderBytes: 200 * MB,
+    maxBytesByKind: { text: 10 * MB, image: 20 * MB, pdf: 10 * MB },
+    acceptedExts: ['md', 'png', 'rst'],
+  },
 }
 
 function renderPanel(props: Partial<Parameters<typeof FolderFilesPanel>[0]> = {}) {
@@ -85,6 +90,25 @@ describe('FolderFilesPanel upload', () => {
     await waitFor(() => expect(uploadFolderFiles).toHaveBeenCalledWith('f1', picked))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('"logo.svg": SVG files are not allowed.'))
     expect(panel().selectedFileId).toBe('id-new.md')
+  })
+
+  it('narrows the picker to the extensions the folder list says it accepts', async () => {
+    const { container } = renderPanel()
+    await screen.findByText('brief.md')
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input.accept).toBe('.md,.png,.rst')
+  })
+
+  it.each([
+    ['name_conflict', '"brief.md" is already in this folder.'],
+    ['write_failed', '"brief.md" could not be saved: the data folder could not be written (ENOSPC).'],
+  ] as const)('toasts the daemon\'s own words for a %s refusal', async (reason, message) => {
+    vi.mocked(uploadFolderFiles).mockResolvedValue({ stored: [], refused: [{ name: 'brief.md', reason, message }] })
+    const { container } = renderPanel()
+    await screen.findByText('brief.md')
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'brief.md')] } })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
   })
 
   it('has a drop zone on desktop that uploads dropped files', async () => {
