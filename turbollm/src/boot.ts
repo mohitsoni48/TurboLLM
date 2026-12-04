@@ -22,6 +22,8 @@ import { UpdateScheduler } from './engines/update-scheduler'
 import { RoutineScheduler } from './routines/scheduler'
 import { RetentionSweeper } from './chat/retention'
 import { AttachmentJanitor } from './chat/attachment-janitor'
+import { FolderFileBlobs } from './chat/folder-files/folder-file-blobs'
+import { FolderFileService } from './chat/folder-files/folder-file-service'
 import { SearchIndexBackfill } from './chat/search-index-backfill'
 import { executeRoutine } from './routines/execute'
 import { sweepInteractiveCliRuns, terminalLookupsBySession, type CliInteractiveSweepDeps } from './routines/cli-interactive-runner'
@@ -268,6 +270,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // hasn't resolved yet. A no-op on every other platform.
   await preloadSqlJs()
   const db = announceChatStoreChanges(new ConversationStore(store.dir()))
+  // Files kept in chat folders (GitHub #341): rows in `db`, bytes in <data folder>/folder-files (ADR-215).
+  const folderFiles = new FolderFileService({ db, blobs: new FolderFileBlobs(store.dir()) })
   const hf = new HfClient(() => store.snapshot().hf.token, version)
   // A completed download triggers a rescan so the new model shows up in the library.
   const downloads = new DownloadManager(
@@ -376,7 +380,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     process.exit(1)
   }
   // `requestRestart` is attached after the server is created (it must close over it).
-  const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt }
+  const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt }
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
@@ -817,6 +821,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // into files, and deletes files no message names any more. Its first run waits two minutes, clear of boot.
   const attachmentJanitor = new AttachmentJanitor({
     db,
+    folderFiles,
     log: (line) => console.log(line),
   })
   attachmentJanitor.start()
