@@ -6,10 +6,13 @@ import { useFolderFiles, useFolders } from '../../../lib/chat-queries'
 import { FolderFilesPanel } from './FolderFilesPanel'
 import { useFolderFilesPanel } from './useFolderFilesPanel'
 
+/** Hidden once the folder is gone, deleted here or in another tab, even while the chat still names it. */
 export function FolderFilesChip({ folderId }: { folderId: string }) {
   const name = useFolderName(folderId)
+  const deleted = useIsDeletedFolder(folderId)
   const { data: list } = useFolderFiles(folderId)
   const toggle = useFolderFilesPanel((panel) => panel.toggle)
+  if (deleted) return null
   const label = list ? `${name} · ${fileCount(list.files.length)}` : name
   return (
     <button
@@ -54,12 +57,18 @@ function useFollowActiveFolder(activeFolderId: string | null | undefined): void 
 
 /** A folder deleted while its panel is open (from the sidebar, or another tab) takes the panel and selection with it. */
 function useForgetDeletedFolder(folderId: string | null): void {
-  const { data } = useFolders()
+  const deleted = useIsDeletedFolder(folderId)
   const forgetFolder = useFolderFilesPanel((panel) => panel.forgetFolder)
   useEffect(() => {
-    if (!folderId || !data) return
-    if (!data.folders.some((folder) => folder.id === folderId)) forgetFolder(folderId)
-  }, [folderId, data, forgetFolder])
+    if (folderId && deleted) forgetFolder(folderId)
+  }, [folderId, deleted, forgetFolder])
+}
+
+/** True once the folders list has loaded without `folderId`; false while it loads, so nothing flickers away. */
+function useIsDeletedFolder(folderId: string | null): boolean {
+  const { data } = useFolders()
+  if (!folderId || !data) return false
+  return !data.folders.some((folder) => folder.id === folderId)
 }
 
 function useFolderName(folderId: string | null): string {

@@ -57,6 +57,12 @@ describe('FolderFilesChip', () => {
     render(<FolderFilesChip folderId="f2" />, { wrapper })
     expect(await screen.findByRole('button', { name: 'Taxes · 1 file' })).toBeInTheDocument()
   })
+
+  it('disappears once the folders list no longer has its folder (deleted here or in another tab)', async () => {
+    render(<FolderFilesChip folderId="gone" />, { wrapper })
+    await vi.waitFor(() => expect(listFolders).toHaveBeenCalled())
+    await vi.waitFor(() => expect(screen.queryByRole('button')).toBeNull())
+  })
 })
 
 describe('ChatFolderFilesPanel', () => {
