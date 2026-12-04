@@ -165,6 +165,17 @@ test('a folder-file sweep that throws is logged and the run still succeeds', () 
   assert.ok(logged.some((line) => line.includes('disk gone')), logged.join('\n'))
 }))
 
+test('a failing attachment collection still sweeps folder-file blobs, and the run reports the failure', () => withFileStore('node:sqlite', async (store) => {
+  store.attachments.collectGarbage = async () => { throw new Error('collection broke') }
+  let sweeps = 0
+  const folderFiles = { sweepOrphans: async () => { sweeps++; return 0 } }
+
+  const summary = await new AttachmentJanitor({ db: store, log: () => {}, folderFiles }).run()
+
+  assert.equal(sweeps, 1)
+  assert.equal(summary, null)
+}))
+
 test('a janitor without folder files still runs', () => withFileStore('node:sqlite', async (store) => {
   assert.notEqual(await janitor(store).run(), null)
 }))

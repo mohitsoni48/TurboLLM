@@ -86,11 +86,12 @@ export class AttachmentJanitor {
       if (summary.converted || summary.deleted) {
         this.d.log(`[attachments] moved images of ${summary.converted} messages into files; deleted ${summary.deleted} unused files`)
       }
-      await this.sweepFolderFiles()
       return summary
     } catch (e) {
       this.d.log(`[attachments] attachment cleanup failed: ${e instanceof Error ? e.message : String(e)}`)
       return null
+    } finally {
+      await this.sweepFolderFiles()
     }
   }
 
