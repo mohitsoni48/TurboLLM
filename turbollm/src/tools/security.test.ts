@@ -101,6 +101,45 @@ test('checkSsrf blocks a name that resolves to a NAT64 address embedding a priva
   assert.strictEqual(await checkSsrf('https://nat64.example.com/'), null)
 })
 
+// ── One address, every textual form ───────────────────────────────────────────────
+
+/** The forms a resolver, a library or an operator may write the IPv4-carrying IPv6 addresses in: compressed, expanded,
+ *  zero-padded, upper case, with a dotted tail, and with a zone id. */
+function textualForms(a: number, b: number, c: number, d: number): string[] {
+  const hi = ((a << 8) | b).toString(16)
+  const lo = ((c << 8) | d).toString(16)
+  const pad = (s: string) => s.padStart(4, '0')
+  const v4 = `${a}.${b}.${c}.${d}`
+  return [
+    `::ffff:${v4}`, `::ffff:${hi}:${lo}`, `::FFFF:${hi.toUpperCase()}:${lo.toUpperCase()}`, `0:0:0:0:0:ffff:${hi}:${lo}`,
+    `0000:0000:0000:0000:0000:ffff:${pad(hi)}:${pad(lo)}`, `::ffff:${pad(hi)}:${pad(lo)}`, `0:0:0:0:0:ffff:${v4}`,
+    `64:ff9b::${v4}`, `64:ff9b::${hi}:${lo}`, `64:FF9B::${hi.toUpperCase()}:${lo.toUpperCase()}`, `64:ff9b:0:0:0:0:${hi}:${lo}`,
+    `0064:ff9b:0000:0000:0000:0000:${pad(hi)}:${pad(lo)}`, `64:ff9b:0:0:0:0:${v4}`, `64:ff9b::${v4}%eth0`,
+  ]
+}
+
+test('isPrivateIp: an IPv4-mapped or NAT64 address gets its embedded IPv4 address answer, in every textual form', () => {
+  let seed = 12345
+  const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff)
+  const addresses: Array<[number, number, number, number]> = [[127, 0, 0, 1], [10, 0, 0, 1], [172, 16, 0, 1], [172, 31, 255, 254], [172, 32, 0, 1],
+    [192, 168, 1, 1], [169, 254, 169, 254], [100, 64, 0, 1], [100, 128, 0, 1], [0, 0, 0, 0], [0, 1, 2, 3], [8, 8, 8, 8], [93, 184, 216, 34]]
+  for (let i = 0; i < 20_000; i++) addresses.push([(next() >> 8) & 255, (next() >> 8) & 255, (next() >> 8) & 255, (next() >> 8) & 255])
+  for (const [a, b, c, d] of addresses) {
+    const expected = isPrivateIp(`${a}.${b}.${c}.${d}`)
+    for (const form of textualForms(a, b, c, d)) assert.equal(isPrivateIp(form), expected, `${form} (${a}.${b}.${c}.${d})`)
+  }
+})
+
+test('isPrivateIp: loopback, unspecified, unique-local and link-local IPv6 are private in every textual form', () => {
+  for (const ip of ['0:0:0:0:0:0:0:1', '0000:0000:0000:0000:0000:0000:0000:0001', '::0001', '0:0:0:0:0:0:0:0', '::0', 'FC00:0:0:0:0:0:0:1',
+    'FD12:3456:789A::1', 'FE80:0:0:0:0:0:0:1', 'fe80::1%eth0', 'FEBF::1', '64:ff9b:1:0:0:0:0:1', '0064:ff9b:0001::1']) {
+    assert.equal(isPrivateIp(ip), true, ip)
+  }
+  for (const ip of ['2606:4700::1', '2606:4700:0:0:0:0:0:1', 'fec0::1', '::2', '0:0:0:0:0:0:0:2', '64:ff9a::7f00:1', '2001:db8::1']) {
+    assert.equal(isPrivateIp(ip), false, ip)
+  }
+})
+
 test('checkSsrf blocks 0.0.0.0', async () => {
   assert.match((await checkSsrf('http://0.0.0.0:6996/api/v1/settings'))!, /blocked/)
 })
