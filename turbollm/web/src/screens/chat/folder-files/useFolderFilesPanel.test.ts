@@ -78,6 +78,17 @@ describe('panel width', () => {
     expect(readSavedPanelWidth()).toBe(512)
   })
 
+  it.each([
+    ['wider than the window allows', '1100', 768],
+    ['below the minimum', '100', PANEL_MIN_W],
+  ])('clamps a saved width %s when the panel first loads', async (_case, saved, expected) => {
+    vi.stubGlobal('innerWidth', 1280)
+    localStorage.setItem(PANEL_WIDTH_KEY, saved)
+    vi.resetModules()
+    const freshlyLoaded = await import('./useFolderFilesPanel')
+    expect(freshlyLoaded.useFolderFilesPanel.getState().width).toBe(expected)
+  })
+
   it('survives storage that throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied') })

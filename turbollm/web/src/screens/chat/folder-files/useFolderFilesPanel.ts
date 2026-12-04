@@ -25,7 +25,7 @@ export const useFolderFilesPanel = create<FolderFilesPanelState>((set, get) => (
   open: false,
   folderId: null,
   selectedFileId: null,
-  width: readSavedPanelWidth(),
+  width: clampPanelWidth(readSavedPanelWidth()),
   openFolder: (folderId) => set({
     open: true,
     folderId,
