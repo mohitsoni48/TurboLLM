@@ -5,7 +5,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { FolderFile, FolderFileRefusal, FolderFilesList, FolderFilesUploadResult } from '../../contract/folder-files'
 import { extractPdfText, type PdfParseOutcome } from '../../tools/pdf-text'
 import type { ConversationStore } from '../db'
-import { FOLDER_FILE_LIMITS, classifyFolderFile, sanitizeDisplayName, uniqueName } from './file-type-policy'
+import {
+  FOLDER_FILE_LIMITS,
+  classifyFolderFile,
+  formatFileSize,
+  sanitizeDisplayName,
+  uniqueName,
+} from './file-type-policy'
 import type { FolderFileBlobs } from './folder-file-blobs'
 
 /** No sweep deletes a blob younger than this: an upload writes its blob before its row. */
@@ -237,11 +243,11 @@ function refusalMessage(name: string, reason: FolderFileRefusal, cause: string):
     case 'content_mismatch':
       return `${quoted} does not contain what its extension says it is.`
     case 'file_too_large':
-      return `${quoted} is too large: text and PDF files can be up to ${formatSize(FOLDER_FILE_LIMITS.maxBytesByKind.text)}, images up to ${formatSize(FOLDER_FILE_LIMITS.maxBytesByKind.image)}.`
+      return `${quoted} is too large: text and PDF files can be up to ${formatFileSize(FOLDER_FILE_LIMITS.maxBytesByKind.text)}, images up to ${formatFileSize(FOLDER_FILE_LIMITS.maxBytesByKind.image)}.`
     case 'folder_full':
       return `${quoted} was not added: a folder can hold ${FOLDER_FILE_LIMITS.maxFiles} files.`
     case 'folder_too_large':
-      return `${quoted} was not added: a folder's files can total ${formatSize(FOLDER_FILE_LIMITS.maxFolderBytes)}.`
+      return `${quoted} was not added: a folder's files can total ${formatFileSize(FOLDER_FILE_LIMITS.maxFolderBytes)}.`
     case 'name_conflict':
       return `${quoted} could not be saved because a file with the same name was added at the same time. Try again.`
     case 'write_failed':
@@ -261,7 +267,7 @@ function textWindow(file: FolderFile, text: string, window: ReadWindow, budgetCh
   const end = start + body.length - 1
   const more = end < lines.length ? ` Call again with offset=${end + 1} to continue.` : ''
   const note = lines.some((line) => line.continues) ? LONG_LINE_NOTE : ''
-  return `${file.name}, lines ${start}-${end} of ${lines.length}, ${formatSize(file.sizeBytes)}.${more}${note}\n\n${joinLines(body)}`
+  return `${file.name}, lines ${start}-${end} of ${lines.length}, ${formatFileSize(file.sizeBytes)}.${more}${note}\n\n${joinLines(body)}`
 }
 
 /** Lines longer than this are read as several lines of at most this length. resultBudget never goes below it, so
@@ -323,7 +329,7 @@ function joinLines(lines: ReadLine[]): string {
 }
 
 function imageSentence(file: FolderFile): string {
-  return `${file.name} is an image (${file.mime}, ${formatSize(file.sizeBytes)}). Images cannot be read as text; ask the user to attach it to their message.`
+  return `${file.name} is an image (${file.mime}, ${formatFileSize(file.sizeBytes)}). Images cannot be read as text; ask the user to attach it to their message.`
 }
 
 function missingContentsSentence(file: FolderFile): string {
@@ -341,15 +347,4 @@ function pdfFailureSentence(file: FolderFile, outcome: Exclude<PdfParseOutcome, 
     case 'unavailable':
       return `The PDF reader is not available in this install, so "${file.name}" cannot be read.`
   }
-}
-
-/** Bytes as B, KB or MB with at most one decimal. */
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${oneDecimal(bytes / 1024)} KB`
-  return `${oneDecimal(bytes / (1024 * 1024))} MB`
-}
-
-function oneDecimal(value: number): string {
-  return String(Math.round(value * 10) / 10)
 }

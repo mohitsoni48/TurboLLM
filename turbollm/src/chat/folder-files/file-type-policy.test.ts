@@ -6,6 +6,7 @@ import {
   FOLDER_FILE_LIMITS,
   classifyFolderFile,
   folderFileServeMime,
+  formatFileSize,
   sanitizeDisplayName,
   uniqueName,
 } from './file-type-policy'
@@ -53,6 +54,14 @@ test('limits are 50 files, 200 MB per folder, per-kind caps and the accepted ext
     maxBytesByKind: { text: 10 * MB, image: 20 * MB, pdf: 10 * MB },
     acceptedExts: [...TEXT_EXTS, ...Object.keys(IMAGE_HEADERS), 'pdf'],
   })
+})
+
+test('a file size reads as B, KB or MB with at most one decimal', () => {
+  assert.equal(formatFileSize(512), '512 B')
+  assert.equal(formatFileSize(1536), '1.5 KB')
+  assert.equal(formatFileSize(12 * 1024), '12 KB')
+  assert.equal(formatFileSize(1.2 * MB), '1.2 MB')
+  assert.equal(formatFileSize(200 * MB), '200 MB')
 })
 
 test('the accepted extensions are exactly the extensions a folder file may have', () => {

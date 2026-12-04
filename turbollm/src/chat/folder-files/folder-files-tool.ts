@@ -4,6 +4,7 @@
 import type { FolderFile, FolderFilesList } from '../../contract/folder-files'
 import type { ToolDefinition } from '../../tools/tool-registry'
 import type { TurnTool } from '../../tools/turn-tool'
+import { formatFileSize } from './file-type-policy'
 
 export const READ_FOLDER_FILE = 'read_folder_file'
 
@@ -58,7 +59,7 @@ function readFolderFileDefinition(description: string): ToolDefinition {
 }
 
 function folderDescription(folderName: string, files: FolderFile[]): string {
-  const listing = files.map((f) => `- ${modelSafe(f.name)} (${f.kind}, ${humanSize(f.sizeBytes)})`)
+  const listing = files.map((f) => `- ${modelSafe(f.name)} (${f.kind}, ${formatFileSize(f.sizeBytes)})`)
   return [`${PURPOSE} Files in this chat's folder "${modelSafe(folderName)}":`, ...listing, PAGING_RULE].join('\n')
 }
 
@@ -66,16 +67,6 @@ function folderDescription(folderName: string, files: FolderFile[]): string {
  *  no line break can forge a listing line and no override can disguise a name (the set downloadFileName strips). */
 function modelSafe(userText: string): string {
   return userText.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
-}
-
-function humanSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${oneDecimal(bytes / 1024)} KB`
-  return `${oneDecimal(bytes / (1024 * 1024))} MB`
-}
-
-function oneDecimal(n: number): string {
-  return String(Number(n.toFixed(1)))
 }
 
 function positiveInteger(value: unknown): number | undefined {

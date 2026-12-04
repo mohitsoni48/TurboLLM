@@ -70,6 +70,17 @@ export function sanitizeDisplayName(raw: string, ext: string): string {
   return downloadFileName(raw, `x.${ext}`)
 }
 
+/** Bytes as B, KB or MB with at most one decimal, as every daemon-written folder-file message gives a size. */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < MB) return `${oneDecimal(bytes / 1024)} KB`
+  return `${oneDecimal(bytes / MB)} MB`
+}
+
+function oneDecimal(value: number): string {
+  return String(Math.round(value * 10) / 10)
+}
+
 /** `wanted`, or `wanted` with " (2)", " (3)"... before its extension, so it differs from every taken name ignoring case. */
 export function uniqueName(wanted: string, taken: ReadonlySet<string>): string {
   const takenLower = new Set(Array.from(taken, (name) => name.toLowerCase()))
