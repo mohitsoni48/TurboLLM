@@ -28,6 +28,14 @@ export async function body<T>(c: Context): Promise<T> {
   return (typeof b === 'object' && b !== null && !Array.isArray(b) ? b : {}) as T
 }
 
+/** A Content-Disposition that always downloads, under `name` (already cleaned: downloadFileName). `filename` is the
+ *  ASCII fallback for old clients; `filename*` carries the name as written (RFC 6266). */
+export function contentDisposition(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_')
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
+}
+
 export function regErr(c: Context, e: unknown) {
   if (e instanceof NotFoundError) return err(c, 404, 'engine_not_found', 'No engine with that id.')
   if (e instanceof ValueError) return err(c, 400, 'invalid_config_value', e.message)
