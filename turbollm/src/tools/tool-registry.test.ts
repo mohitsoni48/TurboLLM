@@ -18,6 +18,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpDir } from '../test-support/tmp'
 import { dummyPdf } from '../test-support/dummy-pdf'
+import { READ_FOLDER_FILE, READ_FOLDER_FILE_UNAVAILABLE } from '../chat/folder-files/folder-files-tool'
 import { stubFetch } from '../test-support/fetch-stub'
 
 const EMPTY_TOOLS_CFG = {} as ToolsConfig
@@ -659,4 +660,12 @@ test('run_python is offered only when asked for, and executeTool never runs it (
   // A Code session, a routine or anything else reaching the registry directly is refused: only the approval executor
   // runs it, with a live chat turn's sandbox.
   assert.match(await reg.executeTool({ id: 'x', name: 'run_python', args: { code: 'print(1)' } }, true), /only available in a chat on this computer/)
+})
+
+test('read_folder_file is in the catalog only, and executeTool refuses it outside a chat turn (GitHub #341)', async () => {
+  const reg = new ToolRegistry(EMPTY_TOOLS_CFG)
+  const names = async (opts?: Parameters<ToolRegistry['buildToolDefinitions']>[0]) => (await reg.buildToolDefinitions(opts)).map((t) => t.function.name)
+  assert.equal((await names()).includes(READ_FOLDER_FILE), true)
+  assert.equal((await names({ forGeneration: true })).includes(READ_FOLDER_FILE), false)
+  assert.equal(await reg.executeTool({ id: 'x', name: READ_FOLDER_FILE, args: { name: 'brief.md' } }, true), READ_FOLDER_FILE_UNAVAILABLE)
 })

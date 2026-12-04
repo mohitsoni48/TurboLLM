@@ -20,6 +20,7 @@ import {
 import { LIST_MODELS_TOOL, execListModels, type ModelToolsStore } from '../models/model-tools'
 import { isTextClassifierKey } from '../models/text-classifier'
 import { RUN_PYTHON, RUN_PYTHON_TOOL, RUN_PYTHON_UNAVAILABLE } from '../sandbox/run-python'
+import { READ_FOLDER_FILE, READ_FOLDER_FILE_CATALOG_TOOL, READ_FOLDER_FILE_UNAVAILABLE } from '../chat/folder-files/folder-files-tool'
 
 export interface ToolDefinition {
   type: 'function'
@@ -189,6 +190,9 @@ export class ToolRegistry {
     defs.push(FETCH_URL_TOOL)
     defs.push(RUN_CODE_TOOL)
     if (opts.sandbox) defs.push(RUN_PYTHON_TOOL)
+    // read_folder_file is listed so Tool Permissions and an agent's allow-list can name it; a generation is offered
+    // its folder's own definition through the turn's turnTools instead (GitHub #341).
+    if (!opts.forGeneration) defs.push(READ_FOLDER_FILE_CATALOG_TOOL)
     // Routine tools (Phase 4) — gated on whether a RoutineToolsStore was actually injected
     // (production always injects one via cli.ts; tests that construct a bare ToolRegistry to
     // exercise fetch_url/run_code/MCP behavior are unaffected). Persona scoping is NOT done
@@ -299,6 +303,8 @@ export class ToolRegistry {
     // run_python runs only through executeToolCallWithApproval with a live chat turn's sandbox (GitHub #52), which
     // asks before every run. Every other way here (a Code session, a routine, anything added later) is refused.
     if (name === RUN_PYTHON) return RUN_PYTHON_UNAVAILABLE
+    // read_folder_file exists only as a chat turn's tool (executeToolCallWithApproval's turnTools); here it is refused.
+    if (name === READ_FOLDER_FILE) return READ_FOLDER_FILE_UNAVAILABLE
 
     // Routine tools (Phase 4) — the same shared executors chat and the in-app Code/pi session
     // both reach (code-session.ts calls THIS method too, not a second implementation).
