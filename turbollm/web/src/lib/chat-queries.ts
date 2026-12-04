@@ -7,6 +7,7 @@ import {
 } from './chat-api'
 import type { ConversationPage, ConversationPatch } from './chat-api'
 import type { Conversation, MemoryFact } from './chat-types'
+import { deleteFolderFile, fetchFolderDeletePreview, listFolderFiles, uploadFolderFiles } from './folder-files-api'
 import { FIRST_PAGE, flattenPages, nextCursorOf } from './paging'
 import { pollWhileLive } from './live-events'
 
@@ -16,6 +17,9 @@ export const chatKeys = {
   listHead: (q?: string) => ['conversations', q ?? '', 'head'] as const,
   detail: (id: string | null) => ['conversation', id] as const,
   folders: ['folders'] as const,
+  /** A chat folder's files (GitHub #341); the events stream's `folder-files:<id>` key refreshes this prefix. */
+  folderFiles: (folderId: string) => ['folder-files', folderId] as const,
+  folderDeletePreview: (folderId: string) => ['folder-files', folderId, 'delete-preview'] as const,
 }
 
 export const memoryKeys = {
@@ -109,6 +113,28 @@ export function useFolders() {
   })
 }
 
+/** A folder's files; inert (no request) without a folder. */
+export function useFolderFiles(folderId: string | null | undefined) {
+  return useQuery({
+    queryKey: chatKeys.folderFiles(folderId ?? ''),
+    queryFn: () => listFolderFiles(folderId!),
+    enabled: !!folderId,
+    staleTime: 0,
+    retry: false,
+  })
+}
+
+/** What deleting a folder would touch, counted by the server (never from the paged sidebar). */
+export function useFolderDeletePreview(folderId: string | null) {
+  return useQuery({
+    queryKey: chatKeys.folderDeletePreview(folderId ?? ''),
+    queryFn: () => fetchFolderDeletePreview(folderId!),
+    enabled: !!folderId,
+    staleTime: 0,
+    retry: false,
+  })
+}
+
 export function useConversation(id: string | null) {
   return useQuery({
     queryKey: chatKeys.detail(id),
@@ -133,6 +159,7 @@ export function useConversationMutations() {
   const invalidateList = () => void qc.invalidateQueries({ queryKey: ['conversations'] })
   const invalidateDetail = (id: string) => void qc.invalidateQueries({ queryKey: chatKeys.detail(id) })
   const invalidateFolders = () => void qc.invalidateQueries({ queryKey: chatKeys.folders })
+  const invalidateFolderFiles = (folderId: string) => void qc.invalidateQueries({ queryKey: chatKeys.folderFiles(folderId) })
 
   return {
     create: useMutation({
@@ -184,8 +211,16 @@ update: useMutation({
     }),
     deleteFolder: useMutation({
       mutationFn: (id: string) => deleteFolder(id),
-      // Deleting a folder unassigns its members, so the conversations list changes too.
-      onSuccess: () => { invalidateFolders(); invalidateList() },
+      // Deleting a folder unassigns its members, so the conversations list changes too; its files go with it.
+      onSuccess: () => { invalidateFolders(); invalidateList(); void qc.invalidateQueries({ queryKey: ['folder-files'] }) },
+    }),
+    uploadFolderFiles: useMutation({
+      mutationFn: (v: { folderId: string; files: File[] }) => uploadFolderFiles(v.folderId, v.files),
+      onSuccess: (_d, v) => invalidateFolderFiles(v.folderId),
+    }),
+    deleteFolderFile: useMutation({
+      mutationFn: (v: { folderId: string; fileId: string }) => deleteFolderFile(v.folderId, v.fileId),
+      onSuccess: (_d, v) => invalidateFolderFiles(v.folderId),
     }),
     moveToFolder: useMutation({
       mutationFn: (v: { convId: string; folderId: string | null }) => moveConversationToFolder(v.convId, v.folderId),
