@@ -3,9 +3,9 @@
 // stubbed like CodeSessionScreen.test.tsx. The daemon is mocked at the fetch boundary (the shell
 // routes do not exist yet in this branch), and the stream client is a fake that hands its handlers
 // back so a test can deliver a frame.
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeSessionClientHandlers, LiveState } from '../../lib/code-session-client'
@@ -46,7 +46,9 @@ vi.mock('../chat/ToolApprovalBar', () => ({
   ToolApprovalBar: (props: { pending: { name: string } }) => <div>Approve {props.pending.name}</div>,
 }))
 vi.mock('./CodeTranscript', () => ({
-  CodeTranscript: () => null,
+  CodeTranscript: (props: { onFork?: (messageId: string) => void }) => (
+    props.onFork ? <button type="button" onClick={() => props.onFork!('m1')}>Fork from here</button> : null
+  ),
   CodeTranscriptSkeleton: () => null,
   TodoChecklist: () => null,
 }))
@@ -67,8 +69,32 @@ vi.mock('../../components/ui/sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 
-const SHELL_GONE_MESSAGE = 'The shell "WSL: Arch" is not available on this computer.'
-const BANNER = 'This session\'s shell (WSL: Arch) is no longer available. Reinstall it, or fork the session or start a new one with another shell.'
+// The daemon's own wording; the banner must show it as sent, not a sentence of the client's.
+const SHELL_GONE_MESSAGE = 'This session\'s shell (WSL: Arch) is no longer available. Reinstall it, or fork the session and pick another shell for the fork.'
+const FORK_REFUSAL = 'The shell WSL: Arch is gone (fork refusal from the daemon).'
+
+const WSL_ARCH = { shell: 'wsl:Arch', shellLabel: 'WSL: Arch' }
+
+const SHELLS = {
+  shells: [
+    { ref: 'auto', label: 'Automatic', family: 'auto', os: 'Windows' },
+    { ref: 'git-bash', label: 'Git Bash', family: 'posix', os: 'Windows', detail: 'C:\\Program Files\\Git\\bin\\bash.exe' },
+  ],
+  default: 'auto',
+  defaultAvailable: true,
+  canUseCustom: true,
+}
+
+/** How the daemon answers a fork that names no shell: it creates the fork, or refuses because the inherited shell is gone. */
+type ForkAnswer = 'created' | 'shell_unavailable'
+
+interface SentRequest { url: string; method: string; body: Record<string, unknown> | undefined }
+
+let sent: SentRequest[] = []
+
+function forkRequests(): SentRequest[] {
+  return sent.filter((r) => r.url === '/api/v1/code/sessions/sess-1/fork')
+}
 
 function sessionDetail(shell: { shell?: string; shellLabel?: string }) {
   const now = new Date().toISOString()
@@ -88,12 +114,23 @@ function sessionDetail(shell: { shell?: string; shellLabel?: string }) {
   }
 }
 
-function startFakeDaemon(shell: { shell?: string; shellLabel?: string }) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/v1/code/sessions/sess-1') return json(200, sessionDetail(shell))
+function startFakeDaemon(shell: { shell?: string; shellLabel?: string }, forkAnswer: ForkAnswer) {
+  sent = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(init.body as string) : undefined
+    sent.push({ url, method: init?.method ?? 'GET', body })
+    if (url === '/api/v1/code/sessions/sess-1' || url === '/api/v1/code/sessions/sess-2') return json(200, sessionDetail(shell))
     if (url === '/api/v1/code/sessions/sess-1/exec') return json(409, { error: { code: 'shell_unavailable', message: SHELL_GONE_MESSAGE } })
+    if (url === '/api/v1/code/sessions/sess-1/fork') return forkResponse(forkAnswer, body)
+    if (url.startsWith('/api/v1/code/shells')) return json(200, SHELLS)
     return new Response(null, { status: 204 })
   }))
+}
+
+function forkResponse(forkAnswer: ForkAnswer, body: { shell?: string }) {
+  const inheritsGoneShell = forkAnswer === 'shell_unavailable' && body.shell === undefined
+  if (inheritsGoneShell) return json(400, { error: { code: 'shell_unavailable', message: FORK_REFUSAL } })
+  return json(201, { sessionId: 'sess-2', convId: 'conv-2' })
 }
 
 function json(status: number, body: unknown) {
@@ -113,8 +150,12 @@ beforeEach(() => {
   })
 })
 
-async function renderSession(shell: { shell?: string; shellLabel?: string }) {
-  startFakeDaemon(shell)
+function CurrentPath() {
+  return <output data-testid="current-path">{useLocation().pathname}</output>
+}
+
+async function renderSession(shell: { shell?: string; shellLabel?: string }, forkAnswer: ForkAnswer = 'created') {
+  startFakeDaemon(shell, forkAnswer)
   const { CodeSessionScreen } = await import('./CodeSessionScreen')
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
@@ -123,6 +164,7 @@ async function renderSession(shell: { shell?: string; shellLabel?: string }) {
         <Routes>
           <Route path="/workspace/code/:sessionId" element={<CodeSessionScreen />} />
         </Routes>
+        <CurrentPath />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -151,13 +193,13 @@ describe('CodeSessionScreen — the session\'s shell', () => {
   it('explains a missing shell when a turn fails with shell_unavailable', async () => {
     await renderSession({ shell: 'wsl:Arch', shellLabel: 'WSL: Arch' })
     act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
-    expect(await screen.findByText(BANNER)).toBeInTheDocument()
+    expect(await screen.findByText(SHELL_GONE_MESSAGE)).toBeInTheDocument()
   })
 
   it('shows no shell banner for other turn errors', async () => {
     await renderSession({ shell: 'wsl:Arch', shellLabel: 'WSL: Arch' })
     act(() => { streamHandlers!.onTurnError('The model crashed.', 'run_error') })
-    expect(screen.queryByText(BANNER)).not.toBeInTheDocument()
+    expect(screen.queryByText(SHELL_GONE_MESSAGE)).not.toBeInTheDocument()
   })
 
   it('explains a missing shell when a !command is refused with shell_unavailable', async () => {
@@ -165,7 +207,7 @@ describe('CodeSessionScreen — the session\'s shell', () => {
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('composer'), '!ls')
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    expect(await screen.findByText(BANNER)).toBeInTheDocument()
+    expect(await screen.findByText(SHELL_GONE_MESSAGE)).toBeInTheDocument()
   })
 
   it('says where an approved bash command will run', async () => {
@@ -187,5 +229,64 @@ describe('CodeSessionScreen — the session\'s shell', () => {
     act(() => { streamHandlers!.onLive(awaitingApproval('bash')) })
     expect(await screen.findByText('Approve bash')).toBeInTheDocument()
     expect(screen.queryByText(/^runs in /)).not.toBeInTheDocument()
+  })
+})
+
+async function clickForkFromHere() {
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Fork from here' }))
+}
+
+async function pickShellInDialog(dialog: HTMLElement, label: string) {
+  const user = userEvent.setup()
+  within(dialog).getByRole('button', { name: 'Shell' }).focus()
+  await user.keyboard('{Enter}')
+  await user.click(await screen.findByRole('menuitem', { name: label }))
+}
+
+describe('CodeSessionScreen — forking a session whose shell is gone', () => {
+  it('forks in one click, inheriting the shell, while the shell is available', async () => {
+    await renderSession(WSL_ARCH)
+
+    await clickForkFromHere()
+
+    await waitFor(() => expect(screen.getByTestId('current-path')).toHaveTextContent('/workspace/code/sess-2'))
+    expect(forkRequests().map((r) => r.body)).toEqual([{ messageId: 'm1' }])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('asks for another shell instead of forking when the shell is known gone', async () => {
+    await renderSession(WSL_ARCH)
+    act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
+
+    await clickForkFromHere()
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/shell is no longer available/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Fork' })).toBeDisabled()
+    expect(forkRequests()).toHaveLength(0)
+  })
+
+  it('forks into the shell picked in the dialog and opens the fork', async () => {
+    await renderSession(WSL_ARCH)
+    act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
+    await clickForkFromHere()
+    const dialog = await screen.findByRole('dialog')
+
+    await pickShellInDialog(dialog, 'Git Bash')
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Fork' }))
+
+    await waitFor(() => expect(screen.getByTestId('current-path')).toHaveTextContent('/workspace/code/sess-2'))
+    expect(forkRequests().map((r) => r.body)).toEqual([{ messageId: 'm1', shell: 'git-bash' }])
+  })
+
+  it('asks for another shell when a one-click fork is refused with shell_unavailable', async () => {
+    await renderSession(WSL_ARCH, 'shell_unavailable')
+
+    await clickForkFromHere()
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Fork' })).toBeDisabled()
+    expect(screen.getByText(FORK_REFUSAL)).toBeInTheDocument()
+    expect(forkRequests().map((r) => r.body)).toEqual([{ messageId: 'm1' }])
   })
 })

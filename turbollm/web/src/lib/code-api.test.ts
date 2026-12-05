@@ -3,7 +3,7 @@
 // fetch/Blob/anchor-download plumbing, mocked at the browser API boundary (fetch, URL.createObjectURL,
 // anchor.click), not the function's own logic.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createCodeSession, downloadCodeSessionExport, getCodeShells, streamCodeSession, validateCustomShell } from './code-api'
+import { createCodeSession, downloadCodeSessionExport, forkCodeSession, getCodeShells, streamCodeSession, validateCustomShell } from './code-api'
 import { ApiError } from './api'
 import type { CodeShellsResponse } from './code-types'
 
@@ -54,6 +54,25 @@ describe('createCodeSession', () => {
     await createCodeSession({ repoRoot: '/work/repo', mode: 'auto', task: 'Fix it' })
 
     expect(sentBody(fetchMock)).not.toHaveProperty('shell')
+  })
+})
+
+describe('forkCodeSession', () => {
+  it('sends the shell picked for the fork', async () => {
+    const fetchMock = jsonFetch({ sessionId: 's2', convId: 'c2' }, 201)
+
+    await forkCodeSession('s1', 'm1', 'git-bash')
+
+    expect(sentRequest(fetchMock)[0]).toBe('/api/v1/code/sessions/s1/fork')
+    expect(sentBody(fetchMock)).toEqual({ messageId: 'm1', shell: 'git-bash' })
+  })
+
+  it('leaves shell out so the fork inherits the original session\'s shell', async () => {
+    const fetchMock = jsonFetch({ sessionId: 's2', convId: 'c2' }, 201)
+
+    await forkCodeSession('s1', 'm1')
+
+    expect(sentBody(fetchMock)).toEqual({ messageId: 'm1' })
   })
 })
 

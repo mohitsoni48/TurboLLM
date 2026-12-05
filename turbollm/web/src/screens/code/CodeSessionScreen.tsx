@@ -40,6 +40,7 @@ import { FsBrowser } from '../engines/FsBrowser'
 import { CodeComposer } from './CodeComposer'
 import { CodeResourcesHeader } from './CodeResourcesHeader'
 import { CodeGitDialog } from './CodeGitDialog'
+import { ForkShellDialog } from './ForkShellDialog'
 import { CodeTranscript, CodeTranscriptSkeleton, TodoChecklist } from './CodeTranscript'
 import { AGENT_MODES, type AgentModeId } from './code-mock'
 import { TerminalView, type TerminalViewHandle } from './TerminalView'
@@ -382,9 +383,10 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   // Transcript-only `!!command` results (ADR-258) — client-side, never persisted, rendered at the
   // transcript tail. `!command` results are NOT here; they come back as a persisted message.
   const [shellRuns, setShellRuns] = useState<ShellRun[]>([])
-  // The session's shell (fixed at creation) is no longer installed: a turn or a `!command` was refused
-  // with shell_unavailable. Shown as a banner instead of a toast, since it lasts until the user acts.
-  const [shellGone, setShellGone] = useState(false)
+  // The session's shell (fixed at creation) is no longer installed: a turn, a `!command` or a fork was refused
+  // with shell_unavailable. Holds the daemon's message, shown as a banner instead of a toast, since it lasts
+  // until the user acts.
+  const [shellGone, setShellGone] = useState<string | null>(null)
   // A queued follow-up's user message is persisted (POST /messages) the moment it's SUBMITTED,
   // not when its own turn actually starts — code-routes.ts's `enqueue` can leave it waiting
   // behind the active run for a while. Since `messages` renders in seq order, that follow-up's
@@ -470,7 +472,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
         void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
         void qc.invalidateQueries({ queryKey: ['code-sessions'] })
         void qc.invalidateQueries({ queryKey: ['code-stats'] })
-        if (code === SHELL_UNAVAILABLE) setShellGone(true)
+        if (code === SHELL_UNAVAILABLE) setShellGone(message)
         else toast.error(message)
       },
       onIdle: () => {
@@ -480,7 +482,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       onLostConnection: (silent) => { if (!silent) toast.error('Lost connection to the run.') },
     })
     clientRef.current = client
-    setShellGone(false)
+    setShellGone(null)
     return () => {
       // DETACHES this client without stopping the daemon-owned run; discarding the instance resets
       // the reconnect cursor for the next session.
@@ -645,20 +647,36 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   // Fork from before an instruction (GitHub issue 323): a new session keeps everything up to `uptoMessageId` and opens;
   // this one is left as it is.
   // One fork at a time: a double-click made two sessions (and two worktrees).
+  // When the session's shell is gone (#52 item 4) the fork must run in another shell, so the user picks one in
+  // ForkShellDialog instead; a one-click fork the daemon refuses for that reason opens the same dialog.
   const forking = useRef(false)
+  const [forkShellFrom, setForkShellFrom] = useState<string | null>(null)
+  const forkFrom = (uptoMessageId: string) => {
+    if (shellGone) setForkShellFrom(uptoMessageId)
+    else void runFork(uptoMessageId)
+  }
   const runFork = async (uptoMessageId: string) => {
     if (!effectiveSessionId || forking.current) return
     forking.current = true
     try {
       const { sessionId } = await forkCodeSession(effectiveSessionId, uptoMessageId)
-      void qc.invalidateQueries({ queryKey: ['code-sessions'] })
-      navigate(`/workspace/code/${sessionId}`)
-      toast('Forked into a new session.')
+      openForkedSession(sessionId)
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Could not fork this session.')
+      if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) {
+        setShellGone(e.message)
+        setForkShellFrom(uptoMessageId)
+      } else {
+        toast.error(e instanceof ApiError ? e.message : 'Could not fork this session.')
+      }
     } finally {
       forking.current = false
     }
+  }
+  const openForkedSession = (forkedSessionId: string) => {
+    setForkShellFrom(null)
+    void qc.invalidateQueries({ queryKey: ['code-sessions'] })
+    navigate(`/workspace/code/${forkedSessionId}`)
+    toast('Forked into a new session.')
   }
   const runRevert = async (messageId: string, revertFiles: boolean) => {
     if (!effectiveSessionId) return
@@ -698,7 +716,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       setTimeout(() => scrollToBottom(true), 60)
     } catch (e) {
       setInput(`${bang}${command}`) // restore so the command isn't lost
-      if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) setShellGone(true)
+      if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) setShellGone(e.message)
       else toast.error(e instanceof ApiError ? e.message : 'Could not run the command.')
     }
   }
@@ -1112,9 +1130,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
                 {!notFound && shellGone && (
                   <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-panel-2 px-3 py-2 text-[12px] text-muted">
                     <TerminalSquare size={13} className="shrink-0 text-faint" />
-                    <span className="flex-1">
-                      {`This session's shell (${session?.shellLabel ?? session?.shell}) is no longer available. Reinstall it, or fork the session or start a new one with another shell.`}
-                    </span>
+                    <span className="flex-1">{shellGone}</span>
                   </div>
                 )}
                 {initialLoading && <CodeTranscriptSkeleton />}
@@ -1124,7 +1140,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
                     liveAssistantId={live?.assistantId}
                     live={live ? { timeline: live.timeline, reasoning: live.reasoning, compacting: live.compacting, retry: live.retry, prefill: live.prefill } : null}
                     onRevert={live || queued.length > 0 || compacting ? undefined : openRevertConfirm}
-                    onFork={isTerminalSession || live || queued.length > 0 || compacting ? undefined : (id) => void runFork(id)}
+                    onFork={isTerminalSession || live || queued.length > 0 || compacting ? undefined : forkFrom}
                     queued={queued}
                     onSendNowQueued={(id) => void handleSendNow(id)}
                     shellRuns={shellRuns}
@@ -1216,6 +1232,15 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       </div>
       <ModelDetailDialog modelKey={settingsKey} onClose={() => setSettingsKey(null)} />
       {session && <CodeGitDialog sessionId={session.id} open={gitDialogOpen} onOpenChange={setGitDialogOpen} />}
+      {session && (
+        <ForkShellDialog
+          sessionId={session.id}
+          forkFrom={forkShellFrom}
+          goneShell={session.shell ?? 'auto'}
+          onClose={() => setForkShellFrom(null)}
+          onForked={openForkedSession}
+        />
+      )}
       <FsBrowser
         open={contextBrowserOpen}
         onOpenChange={setContextBrowserOpen}
