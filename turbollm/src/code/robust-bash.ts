@@ -42,6 +42,7 @@ import type { BashOperations } from '@earendil-works/pi-coding-agent'
 import { killTetheredTree, spawnHeld, tetherPlatform } from '../util/tether'
 import { withForegroundGitGc } from '../util/git-gc'
 import { AUTO_LAUNCH } from './shells/launch-auto'
+import { sessionScope } from './shells/session-release'
 import type { ShellLaunchSpec } from './shells/types'
 
 export { TIE_GATE } from './shells/gates'
@@ -270,7 +271,7 @@ async function killProcessTreeVerified(child: ChildProcess, sessionLabel: string
  *  never the shell's pid). `exitStdioGraceMs` is for tests only: a window after the shell's exit longer
  *  than pi's 100 ms, which a loaded machine's scheduling cannot outlast between two lines of a job. */
 export function createRobustBashOperations(options?: { launch?: ShellLaunchSpec; sessionLabel: string; sessionId?: string; exitStdioGraceMs?: number }): BashOperations {
-  const scope = `code-session:${options?.sessionId ?? options?.sessionLabel ?? 'unknown'}`
+  const scope = sessionScope(options?.sessionId ?? options?.sessionLabel ?? 'unknown')
   const sessionLabel = options?.sessionLabel ?? 'unknown'
   const launch = options?.launch ?? AUTO_LAUNCH
   return {
@@ -289,7 +290,7 @@ export function createRobustBashOperations(options?: { launch?: ShellLaunchSpec;
       // shell that takes its command on stdin (WSL's bash) simply gets the command then. The launch spec decides
       // what goes on the argv and what on stdin; robust-bash only times the write.
       const gate = tetherPlatform() === 'win32'
-      const built = launch.build(command, cwd, gate)
+      const built = launch.build(command, cwd, gate, scope)
       // The command leads a process group of its own (the tether makes it one, as `detached` did), which is what
       // killProcessTreeVerified's group kill needs. git's automatic gc runs in the foreground, inside that group:
       // daemonized (setsid), it escaped the tie (util/git-gc.ts).

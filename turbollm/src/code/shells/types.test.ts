@@ -36,7 +36,7 @@ test('the seams name every MSYS2 environment and every ShellRef kind', () => {
 })
 
 test('a launch spec builds the program, argv and spawn folder for a command', () => {
-  assert.deepEqual(ECHO_SPEC.build('echo hi', '/repo', false), { program: '/bin/sh', args: ['-c', 'echo hi'], spawnCwd: '/repo' })
+  assert.deepEqual(ECHO_SPEC.build('echo hi', '/repo', false, 'code-session:test'), { program: '/bin/sh', args: ['-c', 'echo hi'], spawnCwd: '/repo' })
 })
 
 test('a catalog port resolves a known ref and refuses an unknown one', async () => {

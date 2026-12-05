@@ -12,7 +12,7 @@ import type { CodeSessionRunner } from '../code/code-run-manager'
 import { waitForToolApproval } from '../tools/approval-gate'
 import { releaseTetherScope, spawnHeld } from '../util/tether'
 import { isGone, killRecorded, record, waitGone } from '../test-support/stand-in-daemon'
-import { _setWslRunner, registerWslGroup, wslReleaseArgs } from '../code/shells/wsl-reaper'
+import { _setWslRunner, registerWslGroup, scopePrefix, wslReleaseArgs } from '../code/shells/wsl-reaper'
 
 function freshStore(): ConversationStore {
   return new ConversationStore(IN_MEMORY_DATA_DIR)
@@ -395,12 +395,13 @@ test('a routine run denied at its approval ends what its stalled turn\'s command
 // GitHub #52 item 4 (G-1): what a routine's WSL commands left running inside the distro is released with the run, like
 // its tethered jobs, through the same helper archive and delete use. The fake turn registers a WSL group under its
 // session's scope, as a WSL command's afterExit does; wsl.exe is a recording stand-in.
-const WSL_TOKEN = 'fedcba9876543210'
+let lastWslScope = ''
 
 function runnerLeavingAWslGroup(events: Array<{ event: string; data: unknown }> = [], opts: { hang?: boolean } = {}): CodeSessionRunner {
   const turn = fakeRunner(events, opts)
   return (async (params) => {
-    registerWslGroup(`code-session:${params.sessionId}`, 'Arch', WSL_TOKEN)
+    lastWslScope = `code-session:${params.sessionId}`
+    registerWslGroup(lastWslScope, 'Arch')
     return turn(params)
   }) as CodeSessionRunner
 }
@@ -429,7 +430,7 @@ test("a routine run that completes releases its session's WSL processes once", a
   const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
   const outcome = await runCodeRoutine(depsWith(store, runnerLeavingAWslGroup()), routine, run, new AbortController().signal)
   assert.equal(outcome.status, 'ok')
-  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', [WSL_TOKEN])])
+  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', scopePrefix(lastWslScope))])
 })
 
 test("a routine run that errors releases its session's WSL processes once", async (t) => {
@@ -455,7 +456,7 @@ test("a routine run parked for an approval keeps its session's WSL processes, an
   const pending = parsePendingToolCall(store.getRoutineRun(run.id)?.pendingToolCall)
   assert.ok(pending)
   await resumeCodeRoutine(deps, routine, run, pending, 'deny', new AbortController().signal)
-  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', [WSL_TOKEN])])
+  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', scopePrefix(lastWslScope))])
 })
 
 // A routine creates a session per fire that nothing deletes for a long while, so the language server its edits started

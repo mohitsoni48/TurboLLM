@@ -16,7 +16,7 @@ test('Automatic is the auto family, with no description and no kill hooks', () =
 
 test('ungated, Automatic spawns pi\'s shell with the command as its last argument and no stdin payload', () => {
   const cfg = getShellConfig()
-  const built = AUTO_LAUNCH.build('echo hi', CWD, false)
+  const built = AUTO_LAUNCH.build('echo hi', CWD, false, 'code-session:test')
   if (cfg.commandTransport === 'stdin') {
     assert.deepEqual(built, { program: cfg.shell, args: cfg.args, stdinPayload: 'echo hi', spawnCwd: CWD })
     return
@@ -26,7 +26,7 @@ test('ungated, Automatic spawns pi\'s shell with the command as its last argumen
 
 test('gated, Automatic puts the tie gate before the command and writes one newline once tied', () => {
   const cfg = getShellConfig()
-  const built = AUTO_LAUNCH.build('echo hi', CWD, true)
+  const built = AUTO_LAUNCH.build('echo hi', CWD, true, 'code-session:test')
   if (cfg.commandTransport === 'stdin') {
     assert.deepEqual(built, { program: cfg.shell, args: cfg.args, stdinPayload: 'echo hi', spawnCwd: CWD })
     return
@@ -35,12 +35,12 @@ test('gated, Automatic puts the tie gate before the command and writes one newli
 })
 
 test('Automatic sets no environment and no kill token', () => {
-  const built = AUTO_LAUNCH.build('echo hi', CWD, true)
+  const built = AUTO_LAUNCH.build('echo hi', CWD, true, 'code-session:test')
   assert.equal(built.env, undefined)
   assert.equal(built.killToken, undefined)
 })
 
 test('Automatic hands its args a fresh array, so a caller cannot change pi\'s config through it', () => {
-  const built = AUTO_LAUNCH.build('echo hi', CWD, false)
+  const built = AUTO_LAUNCH.build('echo hi', CWD, false, 'code-session:test')
   assert.notEqual(built.args, getShellConfig().args)
 })

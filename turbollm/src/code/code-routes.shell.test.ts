@@ -12,7 +12,7 @@ import type { Deps } from '../deps'
 import { tmpGitRepo } from '../test-support/git-repo'
 import type { CodeRunManager } from './code-run-manager'
 import { registerCodeRoutes } from './code-routes'
-import { _setWslRunner, registerWslGroup } from './shells/wsl-reaper'
+import { _setWslRunner, registerWslGroup, scopePrefix } from './shells/wsl-reaper'
 import type { ResolvedShell, ResolveResult, ShellCatalogPort } from './shells/types'
 import { WORKTREES_SUBDIR } from './worktree'
 
@@ -286,10 +286,10 @@ test("archiving a session releases what its WSL commands left running", async (t
   t.after(() => _setWslRunner(null))
   const { app, db } = makeApp()
   const id = codeSession(db, 'wsl:Arch')
-  registerWslGroup(`code-session:${id}`, 'Arch', '00112233aabbccdd')
+  registerWslGroup(`code-session:${id}`, 'Arch')
   const res = await post(app, `/api/v1/code/sessions/${id}/archive`, {})
   assert.equal(res.status, 200)
   for (let waited = 0; released.length === 0 && waited < 2000; waited += 20) await new Promise((r) => setTimeout(r, 20))
   assert.equal(released.length, 1)
-  assert.match(released[0].at(-1) ?? '', /00112233aabbccdd/)
+  assert.ok((released[0].at(-1) ?? '').includes(scopePrefix(`code-session:${id}`)))
 })

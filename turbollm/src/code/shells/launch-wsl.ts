@@ -1,19 +1,30 @@
 import os from 'node:os'
 import type { ResolvedShell, ShellLaunchSpec } from './types'
-import { killWslGroup, newKillToken, registerWslGroup, requireKillToken, requireWslDistro } from './wsl-reaper'
+import {
+  killWslGroup,
+  newKillToken,
+  registerWslGroup,
+  requireKillToken,
+  requireWslDistro,
+  WSL_TOKEN_VAR,
+  wslPidfile,
+} from './wsl-reaper'
 
 // What this file hands wsl.exe is pinned by unit tests, and the Linux side of it (the stdin script, setsid, the kill
 // scripts) can be exercised in a Linux container. wsl.exe's own launch (-d, --cd, path translation, UNC repos) and
 // the Windows-side kill of wsl.exe still need a check by hand on a machine with a WSL distro.
 
 /** The command goes over stdin, never on the argv, so nothing in it is ever parsed by wsl.exe or Windows. */
-export function createWslLaunchSpec(shell: ResolvedShell, mintToken: () => string = newKillToken): ShellLaunchSpec {
+export function createWslLaunchSpec(
+  shell: ResolvedShell,
+  mintToken: (scope: string) => string = newKillToken,
+): ShellLaunchSpec {
   const distro = requireWslDistro(shell.distro)
   return {
     ref: shell.ref,
     family: 'wsl',
-    build(command, cwd) {
-      const token = mintToken()
+    build(command, cwd, _gate, scope) {
+      const token = mintToken(scope)
       return {
         program: shell.program,
         args: wslLaunchArgs(distro, cwd),
@@ -25,9 +36,7 @@ export function createWslLaunchSpec(shell: ResolvedShell, mintToken: () => strin
     },
     onKill: (token) => (token ? killWslGroup(distro, token) : Promise.resolve()),
     /** Also after a kill: a process that escaped the group kill is swept when the session is released. */
-    afterExit: (token, scope) => {
-      if (token) registerWslGroup(scope, distro, token)
-    },
+    afterExit: (_token, scope) => registerWslGroup(scope, distro),
     describe: { label: `WSL: ${distro}`, os: 'Linux', pathStyle: 'linux' },
   }
 }
@@ -42,8 +51,8 @@ export function wslLaunchArgs(distro: string, winCwd: string): string[] {
 export function wslStdinPayload(command: string, token: string): string {
   const checked = requireKillToken(token)
   return (
-    `export TURBOLLM_CMD_TOKEN=${checked}\n` +
-    `printf %s "$$" >/tmp/.turbollm-cmd-${checked}\n` +
+    `export ${WSL_TOKEN_VAR}=${checked}\n` +
+    `printf %s "$$" >${wslPidfile(checked)}\n` +
     `{\n${command}\n} </dev/null\n`
   )
 }

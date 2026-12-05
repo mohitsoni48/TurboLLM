@@ -37,8 +37,9 @@ export interface BuiltCommand {
 export interface ShellLaunchSpec {
   ref: string
   family: ShellFamily
-  /** Resolved at exec time (auto calls getShellConfig() then; the others are fixed). */
-  build(command: string, cwd: string, gate: boolean): BuiltCommand
+  /** Resolved at exec time (auto calls getShellConfig() then; the others are fixed). `scope` is the session scope the
+   *  command is held under (session-release.ts). */
+  build(command: string, cwd: string, gate: boolean, scope: string): BuiltCommand
   /** Runs after the verified Windows/POSIX kill. */
   onKill?(killToken: string | undefined, scope: string): Promise<void>
   /** Registers leftover groups for release. */

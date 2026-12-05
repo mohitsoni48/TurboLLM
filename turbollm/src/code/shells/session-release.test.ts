@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { releaseSessionProcesses, sessionScope } from './session-release'
-import { _setWslRunner, registerWslGroup, wslReleaseArgs } from './wsl-reaper'
+import { _setWslRunner, registerWslGroup, scopePrefix, wslReleaseArgs } from './wsl-reaper'
 
-const TOKEN = '0123456789abcdef'
 
 function recordWslCalls(t: { after(fn: () => void): void }, answer: () => Promise<void> = async () => {}): string[][] {
   const calls: string[][] = []
@@ -21,16 +20,16 @@ test("a session's scope is the one its bash commands are held under", () => {
 
 test("releasing a session ends what its WSL commands left running, once", async (t) => {
   const calls = recordWslCalls(t)
-  registerWslGroup(sessionScope('s1'), 'Arch', TOKEN)
+  registerWslGroup(sessionScope('s1'), 'Arch')
   await releaseSessionProcesses('s1')
-  assert.deepEqual(calls, [wslReleaseArgs('Arch', [TOKEN])])
+  assert.deepEqual(calls, [wslReleaseArgs('Arch', scopePrefix(sessionScope('s1')))])
   await releaseSessionProcesses('s1')
   assert.equal(calls.length, 1, 'the scope was forgotten after its release')
 })
 
 test('a failing wsl.exe call does not make the release fail', async (t) => {
   recordWslCalls(t, () => Promise.reject(new Error('wsl.exe missing')))
-  registerWslGroup(sessionScope('s2'), 'Arch', TOKEN)
+  registerWslGroup(sessionScope('s2'), 'Arch')
   await releaseSessionProcesses('s2')
 })
 

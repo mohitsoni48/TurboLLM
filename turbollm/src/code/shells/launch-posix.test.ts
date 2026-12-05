@@ -31,7 +31,7 @@ test('the spec carries the shell ref and the posix family, with no kill hooks', 
 })
 
 test('ungated, the command is the -c argument and nothing goes to stdin', () => {
-  assert.deepEqual(createPosixLaunchSpec(GIT_BASH).build('make -j8', 'D:\\repo', false), {
+  assert.deepEqual(createPosixLaunchSpec(GIT_BASH).build('make -j8', 'D:\\repo', false, 'code-session:test'), {
     program: GIT_BASH.program,
     args: ['-c', 'make -j8'],
     stdinPayload: undefined,
@@ -40,7 +40,7 @@ test('ungated, the command is the -c argument and nothing goes to stdin', () => 
 })
 
 test('gated, the tie gate comes before the command and one newline is written once tied', () => {
-  assert.deepEqual(createPosixLaunchSpec(GIT_BASH).build('make -j8', 'D:\\repo', true), {
+  assert.deepEqual(createPosixLaunchSpec(GIT_BASH).build('make -j8', 'D:\\repo', true, 'code-session:test'), {
     program: GIT_BASH.program,
     args: ['-c', `${TIE_GATE}make -j8`],
     stdinPayload: '\n',
@@ -49,7 +49,7 @@ test('gated, the tie gate comes before the command and one newline is written on
 })
 
 test('the spec never sets an environment or a kill token', () => {
-  const built = createPosixLaunchSpec(GIT_BASH).build('ls', 'D:\\repo', true)
+  const built = createPosixLaunchSpec(GIT_BASH).build('ls', 'D:\\repo', true, 'code-session:test')
   assert.equal(built.env, undefined)
   assert.equal(built.killToken, undefined)
 })
@@ -73,7 +73,7 @@ test('on macOS the description also uses POSIX (linux-style) paths', () => {
 
 test('the built command really runs under /bin/sh', { skip: process.platform === 'win32' }, () => {
   const sh: ResolvedShell = { ref: 'posix:/bin/sh', label: 'sh (/bin/sh)', family: 'posix', os: 'Linux', program: '/bin/sh' }
-  const built = createPosixLaunchSpec(sh).build('echo hi', process.cwd(), false)
+  const built = createPosixLaunchSpec(sh).build('echo hi', process.cwd(), false, 'code-session:test')
   const run = spawnSync(built.program, built.args, { cwd: built.spawnCwd, encoding: 'utf8' })
   assert.equal(run.stdout, 'hi\n')
 })

@@ -12,7 +12,10 @@ import {
   registerWslGroup,
   releaseAllWslScopes,
   releaseWslScope,
+  scopePrefix,
+  WSL_TOKEN_VAR,
   wslKillArgs,
+  wslPidfile,
   wslReleaseArgs,
 } from './wsl-reaper'
 
@@ -20,7 +23,8 @@ import {
 // Docker fixture); the Windows side, wsl.exe itself on a real distro, is checked by hand.
 
 const T1 = '0123456789abcdef'
-const T2 = 'fedcba9876543210'
+const PREFIX = '89abcdef'
+const SCOPE_A = 'code-session:a'
 
 let calls: string[][] = []
 
@@ -37,10 +41,22 @@ afterEach(() => {
   _setWslRunner(null)
 })
 
-test('a kill token is 16 lowercase hex digits and fresh each time', () => {
-  const first = newKillToken()
+test('a kill token is 16 lowercase hex digits, starts with its scope\'s prefix, and is fresh each time', () => {
+  const first = newKillToken(SCOPE_A)
   assert.match(first, KILL_TOKEN_RE)
-  assert.notEqual(newKillToken(), first)
+  assert.ok(first.startsWith(scopePrefix(SCOPE_A)))
+  assert.notEqual(newKillToken(SCOPE_A), first)
+})
+
+test('a scope prefix is 8 hex digits, the same for one scope and different for two', () => {
+  assert.match(scopePrefix(SCOPE_A), /^[0-9a-f]{8}$/)
+  assert.equal(scopePrefix(SCOPE_A), scopePrefix(SCOPE_A))
+  assert.notEqual(scopePrefix(SCOPE_A), scopePrefix('code-session:b'))
+})
+
+test('the token variable and the pidfile are named once, for the launch and the reaper alike', () => {
+  assert.equal(WSL_TOKEN_VAR, 'TURBOLLM_CMD_TOKEN')
+  assert.equal(wslPidfile(T1), `/tmp/.turbollm-cmd-${T1}`)
 })
 
 test('the kill token pattern refuses anything a shell could read as more than a word', () => {
@@ -62,30 +78,24 @@ test('the kill argv kills the pidfile\'s group, then every process carrying the 
   ])
 })
 
-test('the release argv sweeps by any of the tokens, with no group kill, then removes each pidfile', () => {
-  assert.deepEqual(wslReleaseArgs('Arch', [T1, T2]), [
+test('the release argv sweeps every token with the scope\'s prefix, with no group kill, then removes their pidfiles', () => {
+  assert.deepEqual(wslReleaseArgs('Arch', PREFIX), [
     '-d',
     'Arch',
     '--exec',
     'sh',
     '-c',
-    `for d in /proc/[0-9]*; do tr '\\0' '\\n' <"$d/environ" 2>/dev/null | grep -qxE 'TURBOLLM_CMD_TOKEN=(${T1}|${T2})' ` +
-      `&& kill -KILL "\${d#/proc/}" 2>/dev/null; done; rm -f /tmp/.turbollm-cmd-${T1} /tmp/.turbollm-cmd-${T2}`,
+    `for d in /proc/[0-9]*; do tr '\\0' '\\n' <"$d/environ" 2>/dev/null | grep -qxE 'TURBOLLM_CMD_TOKEN=${PREFIX}[0-9a-f]{8}' ` +
+      `&& kill -KILL "\${d#/proc/}" 2>/dev/null; done; rm -f /tmp/.turbollm-cmd-${PREFIX}*`,
   ])
 })
 
-test('the argv builders refuse a distro or token that is not a plain name', () => {
+test('the argv builders refuse a distro, token or prefix that is not a plain name', () => {
   assert.throws(() => wslKillArgs('bad name', T1))
   assert.throws(() => wslKillArgs('Arch', "x'; reboot; '"))
-  assert.throws(() => wslReleaseArgs('bad name', [T1]))
-})
-
-test('the release argv drops an invalid token with a warning and keeps the valid ones', (t) => {
-  const warn = t.mock.method(console, 'warn', () => {})
-  const args = wslReleaseArgs('Arch', [T1, 'zz;reboot'])
-  assert.ok(!args.join(' ').includes('reboot'))
-  assert.ok(args[5].includes(T1))
-  assert.equal(warn.mock.callCount(), 1)
+  assert.throws(() => wslReleaseArgs('bad name', PREFIX))
+  assert.throws(() => wslReleaseArgs('Arch', "x'; reboot"))
+  assert.throws(() => wslReleaseArgs('Arch', T1))
 })
 
 test('killing a group runs the kill argv once through wsl.exe', async () => {
@@ -110,24 +120,24 @@ test('a kill whose wsl.exe call fails only warns', async (t) => {
   assert.equal(warn.mock.callCount(), 1)
 })
 
-test('releasing a scope with tokens on two distros makes one call per distro, then forgets the scope', async () => {
-  registerWslGroup('code-session:a', 'Arch', T1)
-  registerWslGroup('code-session:a', 'Ubuntu', T2)
-  await releaseWslScope('code-session:a')
+test('releasing a scope that ran commands on two distros makes one call per distro, then forgets the scope', async () => {
+  registerWslGroup(SCOPE_A, 'Arch')
+  registerWslGroup(SCOPE_A, 'Ubuntu')
+  await releaseWslScope(SCOPE_A)
   assert.deepEqual(
     calls.sort((x, y) => x[1].localeCompare(y[1])),
-    [wslReleaseArgs('Arch', [T1]), wslReleaseArgs('Ubuntu', [T2])],
+    [wslReleaseArgs('Arch', scopePrefix(SCOPE_A)), wslReleaseArgs('Ubuntu', scopePrefix(SCOPE_A))],
   )
   calls = []
-  await releaseWslScope('code-session:a')
+  await releaseWslScope(SCOPE_A)
   assert.deepEqual(calls, [])
 })
 
-test('tokens of one scope on one distro are swept in a single call', async () => {
-  registerWslGroup('code-session:a', 'Arch', T1)
-  registerWslGroup('code-session:a', 'Arch', T2)
-  await releaseWslScope('code-session:a')
-  assert.deepEqual(calls, [wslReleaseArgs('Arch', [T1, T2])])
+test('commands of one scope on one distro are swept in a single call', async () => {
+  registerWslGroup(SCOPE_A, 'Arch')
+  registerWslGroup(SCOPE_A, 'Arch')
+  await releaseWslScope(SCOPE_A)
+  assert.deepEqual(calls, [wslReleaseArgs('Arch', scopePrefix(SCOPE_A))])
 })
 
 test('releasing a scope that registered nothing runs nothing', async () => {
@@ -135,23 +145,21 @@ test('releasing a scope that registered nothing runs nothing', async () => {
   assert.deepEqual(calls, [])
 })
 
-test('a scope keeps at most 64 groups, forgetting the oldest with one warning that names the scope', async (t) => {
+test('a scope that ran 200 commands is released by one call, with no warning: nothing is ever evicted', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {})
-  const tokens = Array.from({ length: 65 }, (_, i) => i.toString(16).padStart(16, '0'))
-  for (const token of tokens) registerWslGroup('code-session:many', 'Arch', token)
-  assert.equal(warn.mock.callCount(), 1)
-  assert.match(String(warn.mock.calls[0].arguments[0]), /code-session:many/)
+  for (let i = 0; i < 200; i++) registerWslGroup('code-session:many', 'Arch')
   await releaseWslScope('code-session:many')
-  assert.deepEqual(calls, [wslReleaseArgs('Arch', tokens.slice(1))])
+  assert.deepEqual(calls, [wslReleaseArgs('Arch', scopePrefix('code-session:many'))])
+  assert.ok(calls[0][5].includes(`TURBOLLM_CMD_TOKEN=${scopePrefix('code-session:many')}[0-9a-f]{8}`))
+  assert.equal(warn.mock.callCount(), 0)
 })
 
-test('registering an invalid token or distro warns and is never placed in any script', async (t) => {
+test('registering an invalid distro warns and is never placed in any script', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {})
-  registerWslGroup('code-session:bad', 'Arch', "zz'; reboot; '")
-  registerWslGroup('code-session:bad', 'bad name', T1)
+  registerWslGroup('code-session:bad', 'bad name')
   await releaseWslScope('code-session:bad')
   assert.deepEqual(calls, [])
-  assert.equal(warn.mock.callCount(), 2)
+  assert.equal(warn.mock.callCount(), 1)
 })
 
 test('a release whose wsl.exe call rejects does not reject, and the scope is still forgotten', async (t) => {
@@ -159,18 +167,18 @@ test('a release whose wsl.exe call rejects does not reject, and the scope is sti
   _setWslRunner(async () => {
     throw new Error('timed out')
   })
-  registerWslGroup('code-session:a', 'Arch', T1)
-  await releaseWslScope('code-session:a')
+  registerWslGroup(SCOPE_A, 'Arch')
+  await releaseWslScope(SCOPE_A)
   _setWslRunner(async (args) => {
     calls.push(args)
   })
-  await releaseWslScope('code-session:a')
+  await releaseWslScope(SCOPE_A)
   assert.deepEqual(calls, [])
 })
 
 test('releasing all scopes covers every scope and leaves none behind', async () => {
-  registerWslGroup('code-session:a', 'Arch', T1)
-  registerWslGroup('code-session:b', 'Arch', T2)
+  registerWslGroup(SCOPE_A, 'Arch')
+  registerWslGroup('code-session:b', 'Arch')
   await releaseAllWslScopes()
   assert.equal(calls.length, 2)
   calls = []
@@ -182,7 +190,7 @@ const linuxOnly = process.platform !== 'linux' && 'needs Linux: setsid and /proc
 
 test('on Linux, the kill script ends a real setsid bash tree, including a child that left the group', { skip: linuxOnly }, async () => {
   _setWslRunner(runLocallyInsteadOfWsl)
-  const token = newKillToken()
+  const token = newKillToken('code-session:linux')
   const child = spawn('setsid', ['bash', '-s'], { stdio: ['pipe', 'ignore', 'ignore'] })
   child.stdin.end(wslStdinPayload('sleep 601 & nohup sleep 602 >/dev/null 2>&1 & setsid sleep 603 & sleep 604', token))
   try {

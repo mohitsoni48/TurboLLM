@@ -28,13 +28,13 @@ test('each other family dispatches to its own strategy, keeping the shell ref', 
 })
 
 test('a posix shell gets the -c strategy and an MSYS2 one the login -lc strategy', () => {
-  assert.equal(toLaunchSpec(shell('git-bash', 'posix')).build('ls', 'D:\\repo', false).args[0], '-c')
+  assert.equal(toLaunchSpec(shell('git-bash', 'posix')).build('ls', 'D:\\repo', false, 'code-session:test').args[0], '-c')
   const msys = shell('msys2:ucrt64', 'msys', { msysEnv: 'ucrt64', msysRoot: 'C:\\msys64' })
-  assert.equal(toLaunchSpec(msys).build('ls', 'D:\\repo', false).args[0], '-lc')
+  assert.equal(toLaunchSpec(msys).build('ls', 'D:\\repo', false, 'code-session:test').args[0], '-lc')
 })
 
 test('a PowerShell shell gets the encoded-command strategy', () => {
-  assert.ok(toLaunchSpec(shell('pwsh', 'powershell')).build('ls', 'D:\\repo', false).args.includes('-EncodedCommand'))
+  assert.ok(toLaunchSpec(shell('pwsh', 'powershell')).build('ls', 'D:\\repo', false, 'code-session:test').args.includes('-EncodedCommand'))
 })
 
 test('an unknown family is refused rather than run as Automatic', () => {

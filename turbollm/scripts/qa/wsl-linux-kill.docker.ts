@@ -17,12 +17,14 @@ import {
   registerWslGroup,
   releaseAllWslScopes,
   releaseWslScope,
+  scopePrefix,
 } from '../../src/code/shells/wsl-reaper'
 
 const CONTAINER = 'turbollm-wsl-kill-qa'
 const DEFAULT_IMAGE = 'ubuntu:24.04'
 const DISTRO = 'qa'
 const SETTLE_MS = 2000
+const LONG_SESSION_COMMANDS = 70
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
 
 interface Options {
@@ -52,11 +54,11 @@ function parseOptions(argv: string[]): Options {
 }
 
 function buildSteps(): Step[] {
-  return [abortStep(), archiveStep(), shutdownStep(), stdinReadingStep()]
+  return [abortStep(), archiveStep(), shutdownStep(), longSessionStep(), stdinReadingStep()]
 }
 
 function abortStep(): Step {
-  const token = mintToken()
+  const token = mintToken('code-session:qa-abort')
   const payload = wslStdinPayload('sleep 601 & nohup sleep 602 >/dev/null 2>&1 & setsid sleep 603 & sleep 604', token)
   return {
     name: 'abort: the group kill plus token sweep ends the whole tree after the client is killed',
@@ -72,14 +74,14 @@ function abortStep(): Step {
 }
 
 function archiveStep(): Step {
-  const token = mintToken()
+  const token = mintToken('code-session:qa')
   const payload = wslStdinPayload('sleep 701 & setsid sleep 702 & echo started', token)
   return {
     name: 'archive/delete: releasing a session scope ends what its finished command left running',
     payloads: [payload],
     async run() {
       await runToMarker(payload, 'started')
-      registerWslGroup('code-session:qa', DISTRO, token)
+      registerWslGroup('code-session:qa', DISTRO)
       await expectEventually(() => allAlive([/sleep 701/, /sleep 702/]), 'the leftovers never started')
       await releaseWslScope('code-session:qa')
       await expectEventually(async () => !(await anyAlive(/sleep 70[12]/)), 'a sleep 70x survived the release')
@@ -88,8 +90,8 @@ function archiveStep(): Step {
 }
 
 function shutdownStep(): Step {
-  const first = mintToken()
-  const second = mintToken()
+  const first = mintToken('code-session:qa-1')
+  const second = mintToken('code-session:qa-2')
   const payloads = [
     wslStdinPayload('sleep 801 & setsid sleep 802 & echo started', first),
     wslStdinPayload('sleep 811 & setsid sleep 812 & echo started', second),
@@ -100,8 +102,8 @@ function shutdownStep(): Step {
     async run() {
       await runToMarker(payloads[0], 'started')
       await runToMarker(payloads[1], 'started')
-      registerWslGroup('code-session:qa-1', DISTRO, first)
-      registerWslGroup('code-session:qa-2', DISTRO, second)
+      registerWslGroup('code-session:qa-1', DISTRO)
+      registerWslGroup('code-session:qa-2', DISTRO)
       await expectEventually(() => allAlive([/sleep 801/, /sleep 802/, /sleep 811/, /sleep 812/]), 'leftovers missing')
       await releaseAllWslScopes()
       await expectEventually(async () => !(await anyAlive(/sleep 8[01][12]/)), 'a sleep 8xx survived the release')
@@ -109,8 +111,30 @@ function shutdownStep(): Step {
   }
 }
 
+/** The release finds an early command's leftover by the scope prefix, however many commands came after it. */
+function longSessionStep(): Step {
+  const scope = 'code-session:qa-long'
+  const leaving = wslStdinPayload('nohup sleep 901 >/dev/null 2>&1 & echo started', mintToken(scope))
+  const ordinary = () => wslStdinPayload('echo ok', mintToken(scope))
+  return {
+    name: `long session: a leftover of the first command is still released after ${LONG_SESSION_COMMANDS} more commands`,
+    payloads: [leaving, ordinary()],
+    async run() {
+      await runToMarker(leaving, 'started')
+      registerWslGroup(scope, DISTRO)
+      for (let i = 0; i < LONG_SESSION_COMMANDS; i++) {
+        await runToExit(ordinary())
+        registerWslGroup(scope, DISTRO)
+      }
+      await expectEventually(() => allAlive([/sleep 901/]), 'the first command\'s leftover never started')
+      await releaseWslScope(scope)
+      await expectEventually(async () => !(await anyAlive(/sleep 901/)), 'sleep 901 survived the release')
+    },
+  }
+}
+
 function stdinReadingStep(): Step {
-  const payload = wslStdinPayload('cat; echo after', mintToken())
+  const payload = wslStdinPayload('cat; echo after', mintToken('code-session:qa-stdin'))
   return {
     name: 'a command that reads stdin gets /dev/null, and the rest of the script still runs',
     payloads: [payload],
@@ -121,9 +145,11 @@ function stdinReadingStep(): Step {
   }
 }
 
-function mintToken(): string {
-  const token = newKillToken()
-  if (!KILL_TOKEN_RE.test(token)) throw new Error(`newKillToken made an invalid token: ${token}`)
+function mintToken(scope: string): string {
+  const token = newKillToken(scope)
+  if (!KILL_TOKEN_RE.test(token) || !token.startsWith(scopePrefix(scope))) {
+    throw new Error(`newKillToken made an invalid token for ${scope}: ${token}`)
+  }
   return token
 }
 
@@ -173,11 +199,11 @@ async function printDryRun(options: Options, steps: Step[]): Promise<void> {
 }
 
 async function showReaperCalls(): Promise<void> {
-  const token = mintToken()
+  const token = mintToken('code-session:dry-run')
   console.log('\n## kill on Stop or timeout')
   await killWslGroup(DISTRO, token)
   console.log('\n## release of a session scope')
-  registerWslGroup('code-session:dry-run', DISTRO, token)
+  registerWslGroup('code-session:dry-run', DISTRO)
   await releaseWslScope('code-session:dry-run')
 }
 

@@ -25,7 +25,7 @@ test('the spec carries the shell ref and the msys family, with no kill hooks', (
 })
 
 test('ungated, a login shell runs the command with MSYSTEM set and the cwd kept', () => {
-  assert.deepEqual(createMsysLaunchSpec(msys2('clang64')).build('cmake --build .', 'D:\\repo', false), {
+  assert.deepEqual(createMsysLaunchSpec(msys2('clang64')).build('cmake --build .', 'D:\\repo', false, 'code-session:test'), {
     program: 'D:\\msys64\\usr\\bin\\bash.exe',
     args: ['-lc', 'cmake --build .'],
     env: { MSYSTEM: 'CLANG64', CHERE_INVOKING: '1' },
@@ -35,7 +35,7 @@ test('ungated, a login shell runs the command with MSYSTEM set and the cwd kept'
 })
 
 test('gated, the tie gate comes before the command and one newline is written once tied', () => {
-  assert.deepEqual(createMsysLaunchSpec(msys2('ucrt64')).build('make', 'D:\\repo', true), {
+  assert.deepEqual(createMsysLaunchSpec(msys2('ucrt64')).build('make', 'D:\\repo', true, 'code-session:test'), {
     program: 'D:\\msys64\\usr\\bin\\bash.exe',
     args: ['-lc', `${TIE_GATE}make`],
     env: { MSYSTEM: 'UCRT64', CHERE_INVOKING: '1' },
@@ -45,7 +45,7 @@ test('gated, the tie gate comes before the command and one newline is written on
 })
 
 test('the environment never sets MSYS2_PATH_TYPE, HOME or PATH', () => {
-  const env = createMsysLaunchSpec(msys2('mingw64')).build('make', 'D:\\repo', true).env ?? {}
+  const env = createMsysLaunchSpec(msys2('mingw64')).build('make', 'D:\\repo', true, 'code-session:test').env ?? {}
   assert.deepEqual(Object.keys(env).sort(), ['CHERE_INVOKING', 'MSYSTEM'])
 })
 

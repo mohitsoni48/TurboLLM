@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ShellCatalog } from './code/shells/catalog'
-import { _setWslRunner, registerWslGroup } from './code/shells/wsl-reaper'
+import { _setWslRunner, registerWslGroup, scopePrefix } from './code/shells/wsl-reaper'
 import { bootTestDaemon } from './test-support/test-daemon'
 
 test('the daemon has one shell catalog, and boot runs no detection', async () => {
@@ -24,9 +24,9 @@ test('stopping the daemon releases what WSL commands left running', async (t) =>
   })
   t.after(() => _setWslRunner(null))
   const d = await bootTestDaemon()
-  registerWslGroup('code-session:boot-wiring', 'Arch', '0123456789abcdef')
+  registerWslGroup('code-session:boot-wiring', 'Arch')
   await d.stop()
   assert.equal(calls.length, 1)
   assert.deepEqual(calls[0].slice(0, 2), ['-d', 'Arch'])
-  assert.match(calls[0].at(-1) ?? '', /0123456789abcdef/)
+  assert.ok((calls[0].at(-1) ?? '').includes(scopePrefix('code-session:boot-wiring')))
 })

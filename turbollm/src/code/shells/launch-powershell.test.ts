@@ -73,7 +73,7 @@ test('quotes, dollars, backticks and newlines in the command survive unchanged',
 })
 
 test('the spec runs the encoded script with no profile, no logo and no prompts', () => {
-  const built = createPowerShellLaunchSpec(PWSH).build('Get-ChildItem', 'D:\\repo', false)
+  const built = createPowerShellLaunchSpec(PWSH).build('Get-ChildItem', 'D:\\repo', false, 'code-session:test')
   assert.deepEqual(built, {
     program: PWSH.program,
     args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShellCommand('Get-ChildItem', false)],
@@ -83,20 +83,20 @@ test('the spec runs the encoded script with no profile, no logo and no prompts',
 })
 
 test('gated, the spec writes one newline to stdin once tied', () => {
-  const built = createPowerShellLaunchSpec(PWSH).build('Get-ChildItem', 'D:\\repo', true)
+  const built = createPowerShellLaunchSpec(PWSH).build('Get-ChildItem', 'D:\\repo', true, 'code-session:test')
   assert.equal(built.stdinPayload, '\n')
   assert.equal(built.args.at(-1), encodePowerShellCommand('Get-ChildItem', true))
 })
 
 test('the execution policy is never overridden', () => {
-  const built = createPowerShellLaunchSpec(PWSH).build('Get-ChildItem', 'D:\\repo', true)
+  const built = createPowerShellLaunchSpec(PWSH).build('Get-ChildItem', 'D:\\repo', true, 'code-session:test')
   assert.ok(!built.args.some((arg) => arg.toLowerCase() === '-executionpolicy'))
 })
 
 test('a command too long for the Windows command line is refused, not truncated', () => {
   const spec = createPowerShellLaunchSpec(PWSH)
-  assert.throws(() => spec.build('x'.repeat(12_000), 'D:\\repo', false), { message: TOO_LONG })
-  assert.doesNotThrow(() => spec.build('x'.repeat(11_000), 'D:\\repo', false))
+  assert.throws(() => spec.build('x'.repeat(12_000), 'D:\\repo', false, 'code-session:test'), { message: TOO_LONG })
+  assert.doesNotThrow(() => spec.build('x'.repeat(11_000), 'D:\\repo', false, 'code-session:test'))
 })
 
 test('the spec carries the ref and the powershell family, with no kill hooks', () => {
@@ -117,7 +117,7 @@ test('the description names the PowerShell version and Windows paths', () => {
 })
 
 test('Windows PowerShell really runs the command and passes its exit code back', { skip: process.platform !== 'win32' }, () => {
-  const built = createPowerShellLaunchSpec(WINDOWS_POWERSHELL).build('Write-Output hi; cmd /c exit 3', process.cwd(), false)
+  const built = createPowerShellLaunchSpec(WINDOWS_POWERSHELL).build('Write-Output hi; cmd /c exit 3', process.cwd(), false, 'code-session:test')
   const run = spawnSync(built.program, built.args, { cwd: built.spawnCwd, encoding: 'utf8', timeout: 20_000, windowsHide: true })
   assert.equal(run.stdout.trim(), 'hi')
   assert.equal(run.status, 3)
