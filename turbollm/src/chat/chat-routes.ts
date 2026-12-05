@@ -34,6 +34,9 @@ import { conversationBodyError, CREATE_FIELDS, PATCH_FIELDS, patchFields } from 
 import { isSandboxEnabled } from '../sandbox/gate'
 import { resultBudget, sandboxTurn, type SandboxTurn } from '../sandbox/run-python'
 import { ALWAYS_ASK_TOOLS } from '../tools/tool-policy'
+import type { TurnTool } from '../tools/turn-tool'
+import { contentDisposition } from '../api/http'
+import { folderFilesTurnTool } from './folder-files/folder-files-tool'
 
 /** The per-request code-routine trust decision. Exported ONLY so it can be behaviourally
  *  pinned — both generation entry points must call this, never inline the expression.
@@ -292,9 +295,11 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
   app.delete('/api/v1/folders/:id', (c) => {
     // Deleting a folder unassigns its member conversations (folder_id → NULL); it never
-    // deletes the conversations themselves.
-    const ok = db.deleteFolder(c.req.param('id'))
-    if (!ok) return err(c, 404, 'not_found', 'Folder not found.')
+    // deletes the conversations themselves. Its files' bytes go after the commit, best effort: the janitor sweeps any
+    // blob this misses, so a failure here never fails the delete.
+    const { deleted, files } = db.deleteFolder(c.req.param('id'))
+    if (!deleted) return err(c, 404, 'not_found', 'Folder not found.')
+    d.folderFiles.removeBlobs(files).catch(() => {})
     return c.json({ ok: true })
   })
 
@@ -1317,14 +1322,6 @@ function importOpenAiMessages(
   return c.json({ id: newConv.id }, 201)
 }
 
-/** A Content-Disposition that always downloads, under `name` (already cleaned: downloadFileName). `filename` is the
- *  ASCII fallback for old clients; `filename*` carries the name as written (RFC 6266). */
-function contentDisposition(name: string): string {
-  const ascii = name.replace(/[^\x20-\x7e]/g, '_')
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
-}
-
 // ── LAN share target (F-023) ───────────────────────────────────────────────────
 
 /** Host + port to advertise in a chat share URL, and whether that URL is loopback-only
@@ -1429,6 +1426,29 @@ function chatSandbox(d: Deps, convId: string, assistantId: string, isCodeAuthori
   })
 }
 
+/** A linked host's default load profile caps context here (models/profile.ts), and the link advertises only the
+ *  model's native ceiling, not what it loaded with. */
+const REMOTE_CTX_ASSUMED = 8192
+
+/** This turn's read_folder_file (GitHub #341), or undefined when the chat is in no folder or its folder has no files.
+ *  A local turn's read is sized to the local engine's loaded context, read at the call as run_python reads it. A Turbo
+ *  Link turn's is sized to the host model's advertised native context capped at REMOTE_CTX_ASSUMED (ADR-376, ADR-420),
+ *  since the host may have loaded it far below that ceiling. */
+function chatFolderFilesTool(d: Deps, conv: GenerationCtx['conv'], upstream: ChatUpstream): TurnTool | undefined {
+  if (!conv.folderId) return undefined
+  return folderFilesTurnTool({
+    service: d.folderFiles,
+    folder: d.db.getFolder(conv.folderId),
+    budgetChars: () => resultBudget(
+      upstream.remote ? Math.min(upstream.ctxMax, REMOTE_CTX_ASSUMED) : d.manager.status().model?.ctx,
+    ),
+  })
+}
+
+function isTurnTool(tool: TurnTool | undefined): tool is TurnTool {
+  return tool !== undefined
+}
+
 /** The whole generation turn: engine call(s), tool loop, and the ONE write-back that persists
  *  the reply. Exported ONLY so tests can drive it with a sink of their own — the persistence
  *  invariant this function owns (GitHub #177: generated output must survive a failing sink, an
@@ -1529,6 +1549,7 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
       // An MCP call the model makes anyway, unoffered, is refused before any approval prompt.
       refuseMcp: !ctx.isCodeAuthorized,
       sandbox: chatSandbox(d, convId, assistantMsg.id, ctx.isCodeAuthorized),
+      turnTools: [chatFolderFilesTool(d, conv, upstream)].filter(isTurnTool),
     },
     onSettled: () => d.chatTurns.release(convId, ac),
     onSaveSkill: () => saveSkillFromConversation(d, convId),

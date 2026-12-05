@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import type { ToolRegistry, ToolCall } from './tool-registry'
 import { executeToolCallWithApproval } from './execute-with-approval'
 import { resolveToolApproval } from './approval-gate'
+import { READ_FOLDER_FILE, READ_FOLDER_FILE_UNAVAILABLE } from '../chat/folder-files/folder-files-tool'
 
 function fakeTools(result = 'ok'): ToolRegistry {
   return {
@@ -278,4 +279,103 @@ test('run_python: a Deny in Settings blocks it without asking', async () => {
   const r = await pythonCall({ sandbox, globalPolicies: { run_python: 'deny' } })
   assert.match(r.result, /^Blocked/)
   assert.equal(runs.length, 0)
+})
+
+// ── Turn tools (GitHub #341): a tool that exists for one chat turn runs under the same policy as any other ──────────
+
+const turnTool = (behaviour: (args: Record<string, unknown>) => string = () => 'turn result') => {
+  const runs: Array<Record<string, unknown>> = []
+  const tool = {
+    name: 't1',
+    definition: () => ({ type: 'function' as const, function: { name: 't1' } }),
+    run: async (args: Record<string, unknown>) => { runs.push(args); return { result: behaviour(args) } },
+  }
+  return { runs, tool }
+}
+const turnToolCall = (over: Partial<Parameters<typeof executeToolCallWithApproval>[0]>) => executeToolCallWithApproval({
+  tools: fakeTools('registry ran it'),
+  sink: () => {},
+  convId: 'c-turn',
+  id: 'tt1',
+  name: 't1',
+  args: { name: 'brief.md' },
+  globalPolicies: {},
+  convOverrides: {},
+  signal: new AbortController().signal,
+  interactive: true,
+  ...over,
+})
+
+test('turn tool: allowed, it runs instead of the registry and its result is returned and sunk', async () => {
+  const { tool, runs } = turnTool()
+  const { sink, events } = collectSink()
+  const r = await turnToolCall({ turnTools: [tool], sink, globalPolicies: { t1: 'allow' } })
+  assert.equal(r.result, 'turn result')
+  assert.deepEqual(runs, [{ name: 'brief.md' }])
+  assert.deepEqual(events.at(-1)!.data, { id: 'tt1', name: 't1', args: { name: 'brief.md' }, status: 'done', result: 'turn result' })
+})
+
+test('turn tool: a Deny in Settings never runs it', async () => {
+  const { tool, runs } = turnTool()
+  const r = await turnToolCall({ turnTools: [tool], globalPolicies: { t1: 'deny' } })
+  assert.match(r.result, /^Blocked/)
+  assert.equal(runs.length, 0)
+})
+
+test('turn tool: an Ask runs it only after the user allows it', async () => {
+  const { tool, runs } = turnTool()
+  const { sink, events } = collectSink()
+  const pending = turnToolCall({ turnTools: [tool], sink, id: 'tt-ask' })
+  await new Promise((r) => setImmediate(r))
+  assert.equal((events[0].data as { status: string }).status, 'awaiting_approval')
+  assert.equal(runs.length, 0)
+  resolveToolApproval('c-turn:tt-ask', 'allow')
+  assert.equal((await pending).result, 'turn result')
+  assert.equal(runs.length, 1)
+})
+
+test('turn tool: a call to a name that is not a turn tool still goes to the registry', async () => {
+  const { tool, runs } = turnTool()
+  const r = await turnToolCall({ turnTools: [tool], name: 'web_search', globalPolicies: { web_search: 'allow' } })
+  assert.equal(r.result, 'registry ran it')
+  assert.equal(runs.length, 0)
+})
+
+test('turn tool: a turn-only tool called with no such turn tool is refused before its policy, without asking', async () => {
+  const { sink, events } = collectSink()
+  const pending = turnToolCall({ name: READ_FOLDER_FILE, sink, id: 'tt-none' })
+  await new Promise((r) => setImmediate(r))
+  try {
+    assert.deepEqual(events.map((e) => e.data), [
+      { id: 'tt-none', name: READ_FOLDER_FILE, args: { name: 'brief.md' }, status: 'done', result: READ_FOLDER_FILE_UNAVAILABLE },
+    ])
+  } finally {
+    resolveToolApproval('c-turn:tt-none', 'deny')
+  }
+  assert.deepEqual(await pending, { result: READ_FOLDER_FILE_UNAVAILABLE })
+})
+
+test('turn tool: a run with nobody to ask gets the turn-only refusal, not the interactive-approval block', async () => {
+  const r = await turnToolCall({ name: READ_FOLDER_FILE, interactive: false })
+  assert.equal(r.result, READ_FOLDER_FILE_UNAVAILABLE)
+})
+
+test('turn tool: a turn-only tool that is this turn\'s tool still asks by default', async () => {
+  const { tool, runs } = turnTool()
+  const { sink, events } = collectSink()
+  const pending = turnToolCall({ turnTools: [{ ...tool, name: READ_FOLDER_FILE }], name: READ_FOLDER_FILE, sink, id: 'tt-folder' })
+  await new Promise((r) => setImmediate(r))
+  assert.equal((events[0].data as { status: string }).status, 'awaiting_approval')
+  resolveToolApproval('c-turn:tt-folder', 'allow')
+  assert.equal((await pending).result, 'turn result')
+  assert.equal(runs.length, 1)
+})
+
+test('turn tool: a run that throws is reported as an error result', async () => {
+  const { tool } = turnTool(() => { throw new Error('disk gone') })
+  const { sink, events } = collectSink()
+  const r = await turnToolCall({ turnTools: [tool], sink, globalPolicies: { t1: 'allow' } })
+  assert.equal(r.error, 'disk gone')
+  assert.equal(r.result, 'Error: disk gone')
+  assert.equal((events.at(-1)!.data as { status: string }).status, 'error')
 })

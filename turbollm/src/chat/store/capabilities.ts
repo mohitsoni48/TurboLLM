@@ -1,7 +1,7 @@
 // BranchingStore + FolderStore for SQLite (spec 27 §4.2). Split out of
 // sqlite-chat-store.ts so the required 13-method core stays readable on its own.
 import { randomUUID } from 'node:crypto'
-import type { SqlDb, SqlValue } from './sqlite-adapter.js'
+import { inTransaction, type SqlDb, type SqlValue } from './sqlite-adapter.js'
 import type { Folder } from './chat-store.js'
 import type { ChatMessage, MessageStatus, Scope } from './types.js'
 
@@ -86,13 +86,18 @@ export function folderMethods(db: SqlDb) {
       return r.changes > 0
     },
 
-    /** Unassigns member chats rather than cascading — the guarantee folders.test.ts pins. */
+    /** Unassigns member chats rather than cascading — the guarantee folders.test.ts pins — and deletes the folder's
+     *  file rows, in one transaction. folder_files has no tenant column, so its rows are scoped through the folder.
+     *  Their blobs are left to the janitor's orphan sweep: this store has no blob store. */
     async deleteFolder(s: Scope, id: string): Promise<boolean> {
-      db.prepare(`UPDATE conversations SET folder_id = NULL WHERE folder_id = $id AND tenant = $t AND owner = $o`)
-        .run({ $id: id, $t: s.tenant, $o: s.owner } as P)
-      const r = db.prepare(`DELETE FROM folders WHERE id = $id AND tenant = $t AND owner = $o`)
-        .run({ $id: id, $t: s.tenant, $o: s.owner } as P) as unknown as Changes
-      return r.changes > 0
+      const scoped = { $id: id, $t: s.tenant, $o: s.owner } as P
+      return inTransaction(db, () => {
+        db.prepare(`UPDATE conversations SET folder_id = NULL WHERE folder_id = $id AND tenant = $t AND owner = $o`).run(scoped)
+        db.prepare(`DELETE FROM folder_files WHERE folder_id IN (SELECT id FROM folders WHERE id = $id AND tenant = $t AND owner = $o)`)
+          .run(scoped)
+        const r = db.prepare(`DELETE FROM folders WHERE id = $id AND tenant = $t AND owner = $o`).run(scoped) as unknown as Changes
+        return r.changes > 0
+      })
     },
 
     /** Mirrors ConversationStore.moveConversationToFolder's guard (db.ts, pinned by

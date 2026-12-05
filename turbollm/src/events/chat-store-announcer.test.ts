@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import { ConversationStore, IN_MEMORY_DATA_DIR } from '../chat/db'
 import { LOCAL_SCOPE } from '../chat/store/chat-store'
@@ -150,4 +151,39 @@ test('writes through the chat store the public API uses announce like the app\'s
 
   await chats.deleteChat(LOCAL_SCOPE, chat.id)
   assert.deepEqual(drain(), both)
+})
+
+// GitHub #341: a folder's file list changing names that folder alone, so an open Files panel refetches; deleting the
+// folder also changes the sidebar rows (its chats are unassigned).
+test('folder-file writes announce their folder\'s file list', (t) => {
+  const { db, drain } = observed(t)
+  const folder = db.createFolder('Q3')
+  drain()
+  const file = db.addFolderFile({ id: randomUUID(), folderId: folder.id, name: 'a.md', ext: 'md', kind: 'text', sizeBytes: 1, sha256: 'x' })
+  assert.deepEqual(drain(), [`folder-files:${folder.id}`])
+
+  db.deleteFolderFile(folder.id, file.id)
+  assert.deepEqual(drain(), [`folder-files:${folder.id}`])
+  db.deleteFolderFile(folder.id, file.id)
+  assert.deepEqual(drain(), [], 'a delete that found nothing announces nothing')
+})
+
+test('deleting a folder announces the list and its file list, and nothing when there was no folder', (t) => {
+  const { db, drain } = observed(t)
+  const folder = db.createFolder('Q3')
+  drain()
+  db.deleteFolder(folder.id)
+  assert.deepEqual(drain(), ['conversations', `folder-files:${folder.id}`])
+  db.deleteFolder(folder.id)
+  assert.deepEqual(drain(), [])
+})
+
+test('deleting a folder through the chat store announces like the app\'s own, and nothing across scopes', async (t) => {
+  const { db, drain } = observed(t)
+  const folder = await db.chatStore.createFolder(LOCAL_SCOPE, 'Q3')
+  drain()
+  await db.chatStore.deleteFolder({ tenant: 'other', owner: 'someone' }, folder.id)
+  assert.deepEqual(drain(), [], 'a delete that changed nothing announces nothing')
+  await db.chatStore.deleteFolder(LOCAL_SCOPE, folder.id)
+  assert.deepEqual(drain(), ['conversations', `folder-files:${folder.id}`])
 })

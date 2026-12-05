@@ -63,6 +63,7 @@ const FAMILY_TARGETS: Record<string, InvalidateQueryFilters[]> = {
 const ENTITY_TARGETS: Record<string, (id: string) => InvalidateQueryFilters> = {
   conversation: (id) => byPrefix('conversation', id),
   'routine-runs': (id) => byPrefix('routine-runs', id),
+  'folder-files': (id) => byPrefix('folder-files', id),
 }
 
 /** The queries an invalidation key names; none for a key this build does not know. */

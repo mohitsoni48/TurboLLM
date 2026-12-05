@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describeToolCall } from './tool-explain'
+import { ALWAYS_ASK_TOOLS, READ_FOLDER_FILE, describeToolCall, friendlyName } from './tool-explain'
 
 // Regression: a model emitting `queries: [...]` instead of the schema's `query` used to render
 // as the literal string "undefined" in the tool-approval dialog. Mirrors resolveSearchQuery in
@@ -27,4 +27,26 @@ test('describeToolCall: web_search never renders the literal string "undefined"'
 test('describeToolCall: run_python says how much code it is; the bar shows the code itself (GitHub #52)', () => {
   assert.equal(describeToolCall('run_python', { code: 'import pandas as pd\nprint(1)' }), 'Run Python in the sandbox (2 lines)')
   assert.equal(describeToolCall('run_python', { code: 'print(1)' }), 'Run Python in the sandbox (1 line)')
+})
+
+test('friendlyName: read_folder_file reads as "Read folder file" (GitHub #341)', () => {
+  assert.equal(friendlyName('read_folder_file'), 'Read folder file')
+  assert.equal(friendlyName('web_search'), 'web search')
+})
+
+test('describeToolCall: read_folder_file names the file, and the starting line past the first', () => {
+  assert.equal(describeToolCall('read_folder_file', { name: 'spec.md' }), 'Read "spec.md" from this chat\'s folder')
+  assert.equal(describeToolCall('read_folder_file', { name: 'spec.md', offset: 1 }), 'Read "spec.md" from this chat\'s folder')
+  assert.equal(
+    describeToolCall('read_folder_file', { name: 'spec.md', offset: 401 }),
+    'Read "spec.md" from this chat\'s folder, from line 401',
+  )
+})
+
+test('READ_FOLDER_FILE is the daemon\'s tool name, the one place the web spells it', () => {
+  assert.equal(READ_FOLDER_FILE, 'read_folder_file')
+})
+
+test('read_folder_file asks by the usual policy, not before every call', () => {
+  assert.equal(ALWAYS_ASK_TOOLS.has('read_folder_file'), false)
 })

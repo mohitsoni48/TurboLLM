@@ -115,3 +115,47 @@ test('moveChatToFolder rejects a folder id that does not exist in the caller\'s 
     cleanup()
   }
 })
+
+function insertFolderFileRows(conv: ConversationStore, folderId: string, count: number): void {
+  const insert = conv.handle.prepare(`INSERT INTO folder_files (id, folder_id, name, ext, kind, size_bytes, sha256, created_at)
+    VALUES (?, ?, ?, 'md', 'text', 1, 'x', '2026-12-01T00:00:00.000Z')`)
+  for (let i = 0; i < count; i++) insert.run(`file-${folderId}-${i}`, folderId, `f${i}.md`)
+}
+
+function folderFileRowCount(conv: ConversationStore, folderId: string): number {
+  return (conv.handle.prepare('SELECT COUNT(*) AS n FROM folder_files WHERE folder_id = ?').get(folderId) as { n: number }).n
+}
+
+test('deleteFolder in scope removes that folder\'s folder_files rows', async () => {
+  const { conv, store, cleanup } = make()
+  try {
+    const f = await store.createFolder(S, 'With files')
+    const kept = await store.createFolder(S, 'Untouched')
+    // The rows must go by an explicit delete, not by the foreign key's ON DELETE CASCADE.
+    conv.handle.exec('PRAGMA foreign_keys = OFF')
+    insertFolderFileRows(conv, f.id, 2)
+    insertFolderFileRows(conv, kept.id, 1)
+
+    assert.equal(await store.deleteFolder(S, f.id), true)
+
+    assert.equal(folderFileRowCount(conv, f.id), 0)
+    assert.equal(folderFileRowCount(conv, kept.id), 1)
+  } finally {
+    cleanup()
+  }
+})
+
+test('deleteFolder from another scope leaves the folder\'s folder_files rows alone', async () => {
+  const { conv, store, cleanup } = make()
+  try {
+    const f = await store.createFolder(S, 'Private files')
+    insertFolderFileRows(conv, f.id, 2)
+    const before = folderFileRowCount(conv, f.id)
+
+    assert.equal(await store.deleteFolder({ tenant: 'globex', owner: 'u1' }, f.id), false)
+
+    assert.equal(folderFileRowCount(conv, f.id), before)
+  } finally {
+    cleanup()
+  }
+})
