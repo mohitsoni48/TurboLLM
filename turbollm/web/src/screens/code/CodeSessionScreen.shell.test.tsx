@@ -121,6 +121,7 @@ function startFakeDaemon(shell: { shell?: string; shellLabel?: string }, forkAns
     sent.push({ url, method: init?.method ?? 'GET', body })
     if (url === '/api/v1/code/sessions/sess-1' || url === '/api/v1/code/sessions/sess-2') return json(200, sessionDetail(shell))
     if (url === '/api/v1/code/sessions/sess-1/exec') return json(409, { error: { code: 'shell_unavailable', message: SHELL_GONE_MESSAGE } })
+    if (url === '/api/v1/code/sessions/sess-1/messages') return json(409, { error: { code: 'shell_unavailable', message: SHELL_GONE_MESSAGE } })
     if (url === '/api/v1/code/sessions/sess-1/fork') return forkResponse(forkAnswer, body)
     if (url.startsWith('/api/v1/code/shells')) return json(200, SHELLS)
     return new Response(null, { status: 204 })
@@ -206,6 +207,14 @@ describe('CodeSessionScreen — the session\'s shell', () => {
     await renderSession({ shell: 'wsl:Arch', shellLabel: 'WSL: Arch' })
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('composer'), '!ls')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText(SHELL_GONE_MESSAGE)).toBeInTheDocument()
+  })
+
+  it('explains a missing shell when a turn is refused with shell_unavailable (QA F-1)', async () => {
+    await renderSession({ shell: 'wsl:Arch', shellLabel: 'WSL: Arch' })
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('composer'), 'next step')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByText(SHELL_GONE_MESSAGE)).toBeInTheDocument()
   })

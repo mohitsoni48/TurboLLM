@@ -387,6 +387,12 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   // with shell_unavailable. Holds the daemon's message, shown as a banner instead of a toast, since it lasts
   // until the user acts.
   const [shellGone, setShellGone] = useState<string | null>(null)
+  /** A refused turn or `!command`: a gone shell becomes the banner, anything else a toast (`fallback` when the
+   *  daemon gave no message). */
+  const reportRunRefusal = (e: unknown, fallback: string) => {
+    if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) setShellGone(e.message)
+    else toast.error(e instanceof ApiError ? e.message : fallback)
+  }
   // A queued follow-up's user message is persisted (POST /messages) the moment it's SUBMITTED,
   // not when its own turn actually starts — code-routes.ts's `enqueue` can leave it waiting
   // behind the active run for a while. Since `messages` renders in seq order, that follow-up's
@@ -522,7 +528,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       // localStorage read, immune to that ordering race.
       void startCodeRun(effectiveSessionId, '', readThinkingBudget(effectiveSessionId), undefined, undefined, undefined, loadedSupportsReasoningEffort ? readReasoningEffort(effectiveSessionId) : undefined, activeRemoteId ?? undefined)
         .then(() => { void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) }); clientRef.current?.connect() })
-        .catch((e) => { autoStartedRef.current = null; toast.error(e instanceof ApiError ? e.message : 'Could not start the run.') })
+        .catch((e) => { autoStartedRef.current = null; reportRunRefusal(e, 'Could not start the run.') })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveSessionId, detailQ.isSuccess, messages.length])
@@ -716,8 +722,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       setTimeout(() => scrollToBottom(true), 60)
     } catch (e) {
       setInput(`${bang}${command}`) // restore so the command isn't lost
-      if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) setShellGone(e.message)
-      else toast.error(e instanceof ApiError ? e.message : 'Could not run the command.')
+      reportRunRefusal(e, 'Could not run the command.')
     }
   }
 
@@ -776,7 +781,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
     } catch (e) {
       setInput(text) // restore so the message isn't lost
       setContextFiles(filesToSend)
-      toast.error(e instanceof ApiError ? e.message : 'Could not send.')
+      reportRunRefusal(e, 'Could not send.')
     }
   }
 
