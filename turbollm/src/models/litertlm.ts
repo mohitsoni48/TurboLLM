@@ -535,6 +535,7 @@ export function litertlmEntryFor(
     ...(typeof h.reasoningHistory === 'boolean' ? { reasoningHistory: h.reasoningHistory } : {}),
     mmprojPath: null,
     mmprojSizeBytes: 0,
+    perLayerEmbdBytes: 0,
     hasChatTemplate: true, // the bundle embeds its own template; the runtime applies it
     reasoningEffort: false,
     embedding: false,

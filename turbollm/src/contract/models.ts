@@ -65,6 +65,8 @@ export type ModelEntry = {
   mmprojPath: string | null
   /** On-disk size of the mmproj file, bytes (0 when `mmprojPath` is null) — sizes the projector's VRAM. */
   mmprojSizeBytes?: number
+  /** Bytes of the per-layer embedding table (summed over a split's parts); 0 or absent when the model has none. */
+  perLayerEmbdBytes?: number
   hasChatTemplate: boolean
   /** True when the model's chat template supports a `reasoning_effort` control
    *  (low/medium/xhigh) — Qwen3.8's reasoning-depth control. Composers gate the

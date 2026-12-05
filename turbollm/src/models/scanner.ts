@@ -89,6 +89,9 @@ export interface ModelEntry {
   /** On-disk size of the mmproj file, bytes (0 when `mmprojPath` is null). Used to size
    *  the vision projector's VRAM contribution instead of a flat guess. */
   mmprojSizeBytes: number
+  /** Bytes of the per-layer embedding table (`per_layer_token_embd*` tensors), summed over a split's
+   *  parts; 0 when the model has none. */
+  perLayerEmbdBytes: number
   hasChatTemplate: boolean
   /** True when the model's chat template itself supports a `reasoning_effort` control
    *  (low/medium/xhigh) — see GgufMeta.reasoningEffort. Detected per-file (never from
@@ -135,7 +138,9 @@ interface CacheRow {
 // forever for a model that genuinely supports it.
 // 7: dataEnd (the length a GGUF needs to hold its tensors) — a row cached by an older build
 // predates it, so a file already cut short when it was scanned would keep reading complete.
-const CACHE_VERSION = 7
+// 8: perLayerEmbdBytes and chatTemplate — a row cached by an older build predates them, so a model
+// with a per-layer embedding table would keep reporting none.
+const CACHE_VERSION = 8
 
 /** Optional attention-layout metadata the GGUF parser surfaces (ADR-223).
  *
@@ -494,12 +499,34 @@ export class Scanner {
             }
         }
         const mmproj = resolveMmproj(first, mmprojFiles)
-        entries.push(await this.entryFor(first.path, totalSize, first.size, first.mtime, dir, mmproj?.path ?? null, mmproj?.size ?? 0, incomplete))
+        entries.push(await this.entryFor(first.path, totalSize, first.size, first.mtime, dir, mmproj?.path ?? null, mmproj?.size ?? 0, incomplete, present.slice(1)))
         await tick()
       }
     }
     entries.sort((a, b) => a.name.localeCompare(b.name))
     return entries
+  }
+
+  /** `path`'s parsed header, from the cache when its size and mtime still match. Throws when it cannot be parsed. */
+  private async metaFor(path: string, sizeBytes: number, mtimeMs: number): Promise<GgufMeta> {
+    const cached = this.cache.get(path)
+    if (cached && cached.size === sizeBytes && cached.mtime === mtimeMs) return cached.meta
+    const meta = await parseGgufAsync(path)
+    this.cache.set(path, { size: sizeBytes, mtime: mtimeMs, meta })
+    return meta
+  }
+
+  /** The per-layer embedding table bytes held by a split's later parts; a part that fails to parse holds none. */
+  private async perLayerEmbdBytesOf(parts: FileInfo[]): Promise<number> {
+    let total = 0
+    for (const part of parts) {
+      try {
+        total += (await this.metaFor(part.path, part.size, part.mtime)).perLayerEmbdBytes
+      } catch {
+        // an unreadable part contributes nothing; it must not break the entry
+      }
+    }
+    return total
   }
 
   private async entryFor(
@@ -512,21 +539,18 @@ export class Scanner {
     mmprojPath: string | null,
     mmprojSizeBytes: number,
     incomplete: boolean,
+    /** A split's parts after the first (empty for a single file). */
+    shardParts: FileInfo[] = [],
   ): Promise<ModelEntry> {
     let meta: GgufMeta | null = null
     let parseError: string | null = null
 
-    const cached = this.cache.get(path)
-    if (cached && cached.size === sizeBytes && cached.mtime === mtimeMs) {
-      meta = cached.meta
-    } else {
-      try {
-        meta = await parseGgufAsync(path)
-        this.cache.set(path, { size: sizeBytes, mtime: mtimeMs, meta })
-      } catch (e) {
-        parseError = e instanceof GgufError ? e.message : (e as Error).message
-      }
+    try {
+      meta = await this.metaFor(path, sizeBytes, mtimeMs)
+    } catch (e) {
+      parseError = e instanceof GgufError ? e.message : (e as Error).message
     }
+    const perLayerEmbdBytes = (meta?.perLayerEmbdBytes ?? 0) + (await this.perLayerEmbdBytesOf(shardParts))
 
     // A GGUF whose tensors' data runs past its end is cut short (a download that stopped early
     // with no length to check it against, a copy that did not finish): flagged like a split with
@@ -596,6 +620,7 @@ export class Scanner {
       audio: false,
       mmprojPath: vision ? mmprojPath : null,
       mmprojSizeBytes: vision ? mmprojSizeBytes : 0,
+      perLayerEmbdBytes,
       hasChatTemplate: meta?.hasChatTemplate ?? false,
       reasoningEffort: meta?.reasoningEffort ?? false,
       embedding: isEmbeddingModel(arch, fileName),
@@ -868,6 +893,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
     audio: cfg.audio_config != null,
     mmprojPath: null,
     mmprojSizeBytes: 0,
+    perLayerEmbdBytes: 0,
     hasChatTemplate,
     reasoningEffort,
     embedding: !isJev && isEmbeddingModel(arch, basename(dir)),
