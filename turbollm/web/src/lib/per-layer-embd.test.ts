@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { loadsTableIntoRam, LAZY_AUTO_THRESHOLD_BYTES, MMAP_OFF_LOAD_MODES, turnsMmapOff, wouldReadFromDisk } from './per-layer-embd'
+import { locksTableIntoRam, MMAP_LOCKING_LOAD_MODES, loadsTableIntoRam, LAZY_AUTO_THRESHOLD_BYTES, MMAP_OFF_LOAD_MODES, turnsMmapOff, wouldReadFromDisk } from './per-layer-embd'
 
 const GIB = 2 ** 30
 
@@ -49,5 +49,19 @@ describe('loadsTableIntoRam', () => {
     expect(loadsTableIntoRam(10.73 * GIB, { loadMode: 'none', lazyMode: 'off' }, modes)).toBe(true)
     expect(loadsTableIntoRam(2.15 * GIB, { noMmap: true }, modes)).toBe(true)
     expect(loadsTableIntoRam(2.15 * GIB, { loadMode: 'dio', lazyMode: 'auto' }, modes)).toBe(true)
+  })
+})
+
+describe('locksTableIntoRam', () => {
+  it('true for mmap+mlock', () => {
+    expect(locksTableIntoRam({ loadMode: 'mmap+mlock' }, MMAP_LOCKING_LOAD_MODES)).toBe(true)
+  })
+  it('false for other or missing load modes', () => {
+    expect(locksTableIntoRam({ loadMode: 'none' }, MMAP_LOCKING_LOAD_MODES)).toBe(false)
+    expect(locksTableIntoRam({ loadMode: 'mmap' }, MMAP_LOCKING_LOAD_MODES)).toBe(false)
+    expect(locksTableIntoRam({}, MMAP_LOCKING_LOAD_MODES)).toBe(false)
+  })
+  it('never overlaps the mmap-off modes', () => {
+    expect(MMAP_LOCKING_LOAD_MODES.filter((m) => MMAP_OFF_LOAD_MODES.includes(m))).toEqual([])
   })
 })

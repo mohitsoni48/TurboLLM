@@ -8,6 +8,9 @@ export const LAZY_AUTO_THRESHOLD_BYTES = 4 * 2 ** 30
 /** `--load-mode` values that turn mmap off, so the table is read into RAM instead of mapped. */
 export const MMAP_OFF_LOAD_MODES: readonly string[] = ['none', 'mlock', 'dio']
 
+/** `--load-mode` values that keep mmap on but lock the mapped pages into physical RAM. */
+export const MMAP_LOCKING_LOAD_MODES: readonly string[] = ['mmap+mlock']
+
 /** True when the engine will read the table from disk for these settings. */
 export function wouldReadFromDisk(tableBytes: number, lazyMode: string | undefined): boolean {
   if (lazyMode === 'on') return true
@@ -30,4 +33,12 @@ export function loadsTableIntoRam(
   mmapOffModes: readonly string[],
 ): boolean {
   return turnsMmapOff(p, mmapOffModes) && !wouldReadFromDisk(tableBytes, p.lazyMode)
+}
+
+/** True when the load mode locks the table into RAM; independent of lazy mode, which mlock overrides. */
+export function locksTableIntoRam(
+  p: { loadMode?: string },
+  lockingModes: readonly string[],
+): boolean {
+  return p.loadMode !== undefined && lockingModes.includes(p.loadMode)
 }

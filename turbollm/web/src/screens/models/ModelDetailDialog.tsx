@@ -8,7 +8,7 @@ import { userSetPayload, userSetView, withUserGroupValue, withUserSet, withUserV
 import { Input } from '../../components/ui/input'
 import { defaultGpu, defaultLitertLm, defaultVllm } from '../../lib/types'
 import { loadModeFor } from '../../lib/load-mode'
-import { loadsTableIntoRam, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
+import { LAZY_AUTO_THRESHOLD_BYTES, loadsTableIntoRam, locksTableIntoRam, MMAP_LOCKING_LOAD_MODES, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
 import { isChatModel } from '../../lib/model-kind'
 import { estimateVram, gpuBudgetMb } from '../../lib/vram'
 import { tokenizeExtraArgs } from '../../lib/argv'
@@ -382,6 +382,12 @@ export function ModelDetailDialog({
   // With mmap off, an engine that can't read the table lazily loads all of it into RAM. Another registered engine
   // whose probed flags include --lazy-mode (an explicit match: no flags means unprobed) is the way out.
   const engineLacksLazyMode = !hasFlag('--lazy-mode')
+  // A carried-over value for a flag this engine doesn't expose must not raise a warning.
+  const effectiveMemory = {
+    noMmap: hasFlag('--no-mmap') ? draft?.noMmap : undefined,
+    loadMode: hasFlag('--load-mode') ? draft?.loadMode : undefined,
+    lazyMode: draft?.lazyMode,
+  }
   const engineWithLazyMode = engineLacksLazyMode
     ? enginesQ.data?.engines.find((e) => e.id !== activeEngine?.id && e.capabilities.flags.includes('--lazy-mode'))
     : undefined
@@ -996,7 +1002,7 @@ export function ModelDetailDialog({
                   </Row>
                 )}
                 {lazyModeValues.length > 0 && perLayerEmbdBytes > 0 && (
-                  <Row label="Per-layer embeddings" hint={`This model has a ${fmtSize(perLayerEmbdBytes)} per-layer embedding table. Reading it from disk on demand frees that much RAM or VRAM; keeping it loaded is faster. Leave on engine default unless memory is tight.`}>
+                  <Row label="Per-layer embeddings" hint={`This model has a ${fmtSize(perLayerEmbdBytes)} per-layer embedding table. Matters only when memory-mapping is off: Disk reads it on demand instead of loading it all into RAM; RAM is faster. Leave on engine default unless memory is tight.`}>
                     <Select
                       value={draft.lazyMode || ENGINE_DEFAULT_OPTION}
                       options={[ENGINE_DEFAULT_OPTION, ...lazyModeValues]}
@@ -1006,15 +1012,20 @@ export function ModelDetailDialog({
                   </Row>
                 )}
                 {lazyModeValues.length > 0 && perLayerEmbdBytes > 0
-                  && loadsTableIntoRam(perLayerEmbdBytes, draft, MMAP_OFF_LOAD_MODES) && (
+                  && loadsTableIntoRam(perLayerEmbdBytes, effectiveMemory, MMAP_OFF_LOAD_MODES) && (
                   <p className="text-[11px] text-warning">
                     Loads this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table into RAM. Memory-mapping is off and it isn't read from disk on demand.
                   </p>
                 )}
-                {engineLacksLazyMode && perLayerEmbdBytes > 0 && turnsMmapOff(draft, MMAP_OFF_LOAD_MODES) && (
+                {engineLacksLazyMode && perLayerEmbdBytes > 0 && turnsMmapOff(effectiveMemory, MMAP_OFF_LOAD_MODES) && (
                   <p className="text-[11px] text-warning">
                     {activeEngine?.name ?? 'This engine'} can't read this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table from disk, so it stays in RAM as it's used.
-                    {engineWithLazyMode ? ` ${engineWithLazyMode.name} can.` : ''}
+                    {engineWithLazyMode && perLayerEmbdBytes > LAZY_AUTO_THRESHOLD_BYTES ? ` ${engineWithLazyMode.name} can.` : ''}
+                  </p>
+                )}
+                {perLayerEmbdBytes > 0 && locksTableIntoRam(effectiveMemory, MMAP_LOCKING_LOAD_MODES) && (
+                  <p className="text-[11px] text-warning">
+                    Locks this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table into RAM.
                   </p>
                 )}
                 {hasFlag('--no-mmap') && (

@@ -22,7 +22,7 @@ function profile(): LoadProfile {
   }
 }
 
-function detail(perLayerEmbdBytes: number): ModelDetail {
+function detail(perLayerEmbdBytes: number, profileOverride: Partial<LoadProfile> = {}): ModelDetail {
   return {
     key: 'm', name: 'm', path: '/models/m.gguf', dir: '/models', format: 'gguf',
     sizeBytes: 5e9, sizeLabel: '5 GB', arch: 'qwen4', quant: 'Q4_K_M', nativeCtx: 32768, blockCount: 32,
@@ -30,7 +30,7 @@ function detail(perLayerEmbdBytes: number): ModelDetail {
     mmprojPath: null, hasChatTemplate: true, reasoningEffort: false, embedding: false, incomplete: false,
     parseError: null, loaded: false, hasProfile: false, benchTps: null, lastTps: null, liveTps: null,
     compatibleWithActiveEngine: true, mtime: '', perLayerEmbdBytes,
-    profile: profile(), vramFit: { estMb: 0, totalVramMb: 0, pct: 0, verdict: 'fits' },
+    profile: { ...profile(), ...profileOverride }, vramFit: { estMb: 0, totalVramMb: 0, pct: 0, verdict: 'fits' },
     gpu: { name: 'Test GPU', vramMb: 16000 }, gpus: [{ name: 'Test GPU', vramMb: 16000 }], cores: 8,
   } as unknown as ModelDetail
 }
@@ -53,6 +53,10 @@ const ENGINES_ACTIVE_WITHOUT_LAZY = {
   activeEngineId: 'e1',
 }
 const ENGINES_NONE_WITH_LAZY = { engines: [eng('e1', 'Stock llama.cpp', WITHOUT_LAZY_FLAGS)], activeEngineId: 'e1' }
+const ENGINES_WITHOUT_MMAP_FLAGS = {
+  engines: [eng('e1', 'Old llama.cpp', ['-c', '--lazy-mode'])], activeEngineId: 'e1',
+}
+const ENGINES_NO_LOAD_MODE = { engines: [eng('e1', 'Old llama.cpp', ['-c', '--lazy-mode', '--no-mmap'])], activeEngineId: 'e1' }
 const QWEN4 = detail(10.73 * GIB)
 const GEMMA = detail(2.15 * GIB)
 const FIXED_PRESETS = { presets: [], pinnedId: null }
@@ -103,6 +107,7 @@ async function openAdvancedSettings() {
 }
 
 const intoRam = (size: string) => new RegExp(`Loads this model's ${size} per-layer embedding table into RAM\\.`)
+const locksIntoRam = /Locks this model's .* per-layer embedding table into RAM\./
 const noDiskRead = /can't read this model's .* per-layer embedding table from disk/
 
 async function chooseSelect(labelText: string, value: string) {
@@ -166,6 +171,22 @@ describe('per-layer embeddings warning (a): the table is loaded into RAM', () =>
     expect(screen.queryByText(intoRam('.*'))).toBeNull()
   })
 
+  it('not shown for a carried-over No-mmap when the engine has no --no-mmap', async () => {
+    enginesState = ENGINES_WITHOUT_MMAP_FLAGS
+    detailState = detail(2.15 * GIB, { noMmap: true })
+    await openAdvancedSettings()
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
+    expect(screen.queryByText(noDiskRead)).toBeNull()
+  })
+
+  it('not shown for a carried-over load mode when the engine has no --load-mode', async () => {
+    enginesState = ENGINES_NO_LOAD_MODE
+    detailState = detail(2.15 * GIB, { loadMode: 'none', lazyMode: 'off' })
+    await openAdvancedSettings()
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
+    expect(screen.queryByText(locksIntoRam)).toBeNull()
+  })
+
   it('not shown for Gemma with load mmap+mlock and lazy off (mmap kept)', async () => {
     detailState = GEMMA
     await openAdvancedSettings()
@@ -184,11 +205,20 @@ describe('per-layer embeddings warning (b): mmap is off and the active engine ca
     expect(screen.getByText(/Stock llama.cpp can't read/)).toBeTruthy()
   })
 
-  it('names an installed engine whose flags include it', async () => {
+  it('names an installed engine whose flags include it, for a table over 4 GiB', async () => {
     enginesState = ENGINES_ACTIVE_WITHOUT_LAZY
     await openAdvancedSettings()
     await chooseSelect('Load mode', 'none')
     expect(screen.getByText(/TurboQuant fork can./)).toBeTruthy()
+  })
+
+  it('leaves the second sentence out for a table under 4 GiB (the other engine also keeps it in RAM)', async () => {
+    enginesState = ENGINES_ACTIVE_WITHOUT_LAZY
+    detailState = GEMMA
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
+    expect(screen.getByText(noDiskRead)).toBeTruthy()
+    expect(screen.queryByText(/TurboQuant fork can\./)).toBeNull()
   })
 
   it('leaves the second sentence out when none does', async () => {
@@ -209,5 +239,42 @@ describe('per-layer embeddings warning (b): mmap is off and the active engine ca
     await openAdvancedSettings()
     await chooseSelect('Load mode', 'none')
     expect(screen.queryByText(noDiskRead)).toBeNull()
+  })
+})
+
+describe('per-layer embeddings warning (c): mmap+mlock locks the table into RAM', () => {
+  it('shown for Gemma with load mmap+mlock whatever the lazy mode', async () => {
+    detailState = GEMMA
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'mmap+mlock')
+    expect(screen.getByText(/Locks this model's 2\.3 GB per-layer embedding table into RAM\./)).toBeTruthy()
+    await chooseSelect('Per-layer embeddings', 'on')
+    expect(screen.getByText(locksIntoRam)).toBeTruthy()
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
+  })
+
+  it('shown even when the engine has no --lazy-mode', async () => {
+    enginesState = ENGINES_NONE_WITH_LAZY
+    detailState = GEMMA
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'mmap+mlock')
+    expect(screen.getByText(locksIntoRam)).toBeTruthy()
+  })
+
+  it('not shown under the default load mode or load none', async () => {
+    detailState = GEMMA
+    await openAdvancedSettings()
+    expect(screen.queryByText(locksIntoRam)).toBeNull()
+    await chooseSelect('Load mode', 'none')
+    expect(screen.queryByText(locksIntoRam)).toBeNull()
+  })
+})
+
+describe('per-layer embeddings hint', () => {
+  it('says the choice matters only when memory-mapping is off, and never claims VRAM', async () => {
+    await openAdvancedSettings()
+    const hint = document.body.textContent ?? ''
+    expect(hint).toMatch(/Matters only when memory-mapping is off/)
+    expect(hint).not.toMatch(/frees that much RAM or VRAM/)
   })
 })
