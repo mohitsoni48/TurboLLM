@@ -10,6 +10,7 @@
 // intended behavior of a shell escape — the user IS the author), never concatenated into a larger
 // script we build. A hard output cap and wall-clock timeout bound a runaway command.
 import { createRobustBashOperations } from './robust-bash'
+import type { ShellLaunchSpec } from './shells/types'
 
 /** Default ceilings — a `!command` is an interactive peek, not a build: keep output bounded so a
  *  chatty command can't blow up the transcript or the next turn's context window, and time-box it
@@ -38,11 +39,11 @@ export async function runShellCommand(
   command: string,
   repoRoot: string,
   sessionLabel: string,
-  opts?: { maxOutput?: number; timeoutSec?: number; signal?: AbortSignal },
+  opts?: { maxOutput?: number; timeoutSec?: number; signal?: AbortSignal; launch?: ShellLaunchSpec },
 ): Promise<ShellRunResult> {
   const maxOutput = opts?.maxOutput ?? SHELL_MAX_OUTPUT
   const timeoutSec = opts?.timeoutSec ?? SHELL_TIMEOUT_SEC
-  const ops = createRobustBashOperations({ sessionLabel, sessionId: sessionLabel })
+  const ops = createRobustBashOperations({ launch: opts?.launch, sessionLabel, sessionId: sessionLabel })
 
   let output = ''
   let truncated = false
