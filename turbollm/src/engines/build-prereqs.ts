@@ -390,13 +390,20 @@ export function buildCommands(
   const b = (branch ?? '').trim()
   // Quote the branch + URL so the copy-pasted command survives a space/special char
   // in either (display-only; values come from the catalog, but the user pastes this).
+  const windows = os === 'windows'
+  const folder = windows ? '"%BUILD_DIR%"' : '"$BUILD_DIR"'
+  const chooseFolder = windows
+    ? 'for /f %i in (\'powershell -NoProfile -Command "[guid]::NewGuid().ToString()"\') do set "BUILD_DIR=%USERPROFILE%\\turbo-build-%i"'
+    : 'BUILD_DIR=$(mktemp -d "$HOME/turbo-build-XXXXXXXX")'
   const clone = b
-    ? `git clone --branch "${b}" --depth 1 "${repoUrl}" turbo-build`
-    : `git clone --depth 1 "${repoUrl}" turbo-build`
+    ? `git clone --branch "${b}" --depth 1 "${repoUrl}" ${folder}`
+    : `git clone --depth 1 "${repoUrl}" ${folder}`
+  const enterFolder = windows ? `cd /d ${folder}` : `cd ${folder}`
   if (os === 'macos') {
     return [
+      chooseFolder,
       clone,
-      'cd turbo-build',
+      enterFolder,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
       'cmake --build build -j --target llama-server',
       '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
@@ -408,8 +415,9 @@ export function buildCommands(
     // install step rather than pointing at an external download page.
     return [
       'pkg install -y git cmake clang',
+      chooseFolder,
       clone,
-      'cd turbo-build',
+      enterFolder,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_ANDROID.join(' ')}`,
       'cmake --build build -j --target llama-server',
       '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
@@ -424,8 +432,9 @@ export function buildCommands(
       .flatMap((dir) => CUDA_RUNTIME_SO_PREFIXES.map((p) => `$CUDA_ROOT/${dir}/${p}*`))
       .join(' ')
     return [
+      chooseFolder,
       clone,
-      'cd turbo-build',
+      enterFolder,
       configure,
       'cmake --build build -j --target llama-server',
       'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"',
@@ -438,8 +447,9 @@ export function buildCommands(
     .flatMap((dir) => CUDA_RUNTIME_DLL_PREFIXES.map((p) => `"%CUDA_PATH%\\${dir}\\${p}*.dll"`))
     .join(' ')
   return [
+    chooseFolder,
     clone,
-    'cd turbo-build',
+    enterFolder,
     configure,
     'cmake --build build --config Release -j --target llama-server',
     `for %f in (${dllGlobs}) do copy /y "%f" "build\\bin\\Release\\" >nul 2>&1`,
