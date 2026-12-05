@@ -7,7 +7,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { realpathSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { join } from 'node:path'
-import { createRobustBashOperations, TIE_GATE } from './robust-bash'
+import { EventEmitter } from 'node:events'
+import { _probeDescendantsViaWmiForTest, _setWmiProbe, createRobustBashOperations, TIE_GATE } from './robust-bash'
 import type { BuiltCommand, ShellLaunchSpec } from './shells/types'
 import { tetherPlatform } from '../util/tether'
 import { tmpDir } from '../test-support/tmp'
@@ -268,6 +269,56 @@ test('launch spec: a build that throws rejects exec with its message and spawns 
   const ops = createRobustBashOperations({ launch: spec, sessionLabel: 'test-build-throws' })
   await assert.rejects(() => execCollecting(ops, tmp()), /This command is too long for PowerShell/)
   assert.equal(afterExitCalls, 0)
+})
+
+/** A stand-in for the WMI PowerShell process: never closes unless `output` is given, records kill(). */
+function fakePowerShell(output?: string) {
+  const calls: Array<{ file: string; args: readonly string[] }> = []
+  let killed = 0
+  const fake = ((file: string, args: readonly string[]) => {
+    calls.push({ file, args })
+    const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => { killed++; return true } })
+    if (output !== undefined) {
+      setImmediate(() => { proc.stdout.emit('data', Buffer.from(output)); proc.emit('close', 0) })
+    }
+    return proc
+  }) as unknown as typeof spawn
+  return { fake, calls, killedCount: () => killed }
+}
+
+test('WMI probe: a PowerShell that never answers is given up on at the bound, killed by its own handle, and yields no pids', async (t) => {
+  const ps = fakePowerShell()
+  _setWmiProbe({ spawn: ps.fake, timeoutMs: 50 })
+  t.after(() => _setWmiProbe(null))
+  const start = Date.now()
+  const pids = await _probeDescendantsViaWmiForTest(4242)
+  assert.deepEqual(pids, [])
+  assert.ok(Date.now() - start < 2000, `resolved after ${Date.now() - start} ms`)
+  assert.equal(ps.killedCount(), 1)
+})
+
+test('WMI probe: a PowerShell that answers yields its output as unique pids, and is not killed', async (t) => {
+  const ps = fakePowerShell('123\r\n456\n123\nnot-a-pid\n')
+  _setWmiProbe({ spawn: ps.fake })
+  t.after(() => _setWmiProbe(null))
+  const pids = await _probeDescendantsViaWmiForTest(4242)
+  assert.deepEqual(pids, [123, 456])
+  assert.equal(ps.calls[0].file, 'powershell')
+  assert.equal(ps.killedCount(), 0)
+})
+
+test('WMI probe: the spawn is bounded at 10 s', async (t) => {
+  let options: { timeout?: number } | undefined
+  const fake = ((_file: string, _args: readonly string[], o: { timeout?: number }) => {
+    options = o
+    const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true })
+    setImmediate(() => proc.emit('close', 0))
+    return proc
+  }) as unknown as typeof spawn
+  _setWmiProbe({ spawn: fake })
+  t.after(() => _setWmiProbe(null))
+  await _probeDescendantsViaWmiForTest(4242)
+  assert.equal(options?.timeout, 10_000)
 })
 
 async function waitUntil(condition: () => boolean, timeoutMs: number): Promise<void> {

@@ -127,31 +127,65 @@ function sleep(ms: number): Promise<void> {
  *  taskkill — sidestepping whatever /T's own walk gets wrong for an MSYS2-rooted tree. Returns
  *  the pids it attempted to kill, for logging. */
 async function killDescendantsViaWmi(rootPid: number): Promise<number[]> {
-  const psScript =
-    `$all = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId; ` +
+  const pids = await probeDescendantsViaWmi(rootPid)
+  for (const pid of pids) {
+    try { spawn('taskkill', ['/F', '/PID', String(pid)], { stdio: 'ignore', detached: true, windowsHide: true }) } catch { /* best-effort */ }
+  }
+  return pids
+}
+
+const WMI_PROBE_TIMEOUT_MS = 10_000
+let wmiProbeOverride: { spawn?: typeof spawn; timeoutMs?: number } | null = null
+
+/** Test-only: replace the WMI probe's spawn and its bound (null: the real ones). */
+export function _setWmiProbe(o: { spawn?: typeof spawn; timeoutMs?: number } | null): void {
+  wmiProbeOverride = o
+}
+
+/** The pids of `rootPid` and its live descendants, from WMI. Bounded (ADR-459): a PowerShell that has not answered
+ *  within the bound is killed by its own handle and the probe yields none, so a wedged WMI never holds up Stop. */
+function probeDescendantsViaWmi(rootPid: number): Promise<number[]> {
+  const spawnProbe = wmiProbeOverride?.spawn ?? spawn
+  const boundMs = wmiProbeOverride?.timeoutMs ?? WMI_PROBE_TIMEOUT_MS
+  return new Promise<number[]>((resolve) => {
+    let settled = false
+    const settle = (pids: number[]) => {
+      if (settled) return
+      settled = true
+      clearTimeout(guard)
+      resolve(pids)
+    }
+    const proc = spawnProbe('powershell', ['-NoProfile', '-NonInteractive', '-Command', wmiDescendantsScript(rootPid)], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+      timeout: WMI_PROBE_TIMEOUT_MS,
+    })
+    const guard = setTimeout(() => {
+      settle([])
+      try { proc.kill() } catch { /* already gone */ }
+    }, boundMs)
+    let out = ''
+    proc.stdout?.on('data', (d: Buffer) => { out += d.toString() })
+    proc.on('close', () => settle(parsePids(out)))
+    proc.on('error', () => settle([]))
+  })
+}
+
+export const _probeDescendantsViaWmiForTest = probeDescendantsViaWmi
+
+function wmiDescendantsScript(rootPid: number): string {
+  return `$all = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId; ` +
     `$ids = @(${rootPid}); $frontier = @(${rootPid}); ` +
     `for ($i = 0; $i -lt 8; $i++) { ` +
     `  $children = $all | Where-Object { $frontier -contains $_.ParentProcessId } | Select-Object -ExpandProperty ProcessId; ` +
     `  if (-not $children) { break }; $ids += $children; $frontier = $children ` +
     `}; ` +
     `$ids | Select-Object -Unique | ForEach-Object { Write-Output $_ }`
-  const pids = await new Promise<number[]>((resolve) => {
-    const proc = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    })
-    let out = ''
-    proc.stdout.on('data', (d: Buffer) => { out += d.toString() })
-    proc.on('close', () => {
-      const found = out.split(/\r?\n/).map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0)
-      resolve([...new Set(found)])
-    })
-    proc.on('error', () => resolve([]))
-  })
-  for (const pid of pids) {
-    try { spawn('taskkill', ['/F', '/PID', String(pid)], { stdio: 'ignore', detached: true, windowsHide: true }) } catch { /* best-effort */ }
-  }
-  return pids
+}
+
+function parsePids(out: string): number[] {
+  const found = out.split(/\r?\n/).map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0)
+  return [...new Set(found)]
 }
 
 /** First attempt — same mechanism pi's own killProcessTree uses (fast, works most of the time,
