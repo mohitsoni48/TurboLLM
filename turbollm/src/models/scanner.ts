@@ -167,11 +167,6 @@ interface AttentionLayoutMeta {
   ssmConvKernel?: number
 }
 
-/** Copy the declared attention-layout fields onto a ModelEntry, omitting anything the
- *  GGUF didn't declare. Omitting rather than storing 0/[] matters twice over: the model
- *  list is serialized to the API and to the on-disk cache for EVERY model, and — more
- *  importantly — it keeps "absent" unambiguous for {@link kvCacheElems}, which must not
- *  mistake a zeroed placeholder for a real declaration. */
 /** The ModelEntry fields for a model's reasoning levels: the boolean flag, and the lists only when levels exist. */
 function reasoningFieldsOf(levels: ReasoningLevels | undefined): Pick<ModelEntry, 'reasoningEffort' | 'reasoningEfforts' | 'reasoningEffortDefault'> {
   if (!levels) return { reasoningEffort: false }
@@ -189,6 +184,11 @@ function tokenizerConfigTemplate(tcText: string): string {
   }
 }
 
+/** Copy the declared attention-layout fields onto a ModelEntry, omitting anything the
+ *  GGUF didn't declare. Omitting rather than storing 0/[] matters twice over: the model
+ *  list is serialized to the API and to the on-disk cache for EVERY model, and — more
+ *  importantly — it keeps "absent" unambiguous for {@link kvCacheElems}, which must not
+ *  mistake a zeroed placeholder for a real declaration. */
 function attentionLayoutOf(meta: GgufMeta | null): Partial<ModelEntry> {
   const a: AttentionLayoutMeta = meta ?? {}
   const out: Partial<ModelEntry> = {}
@@ -439,7 +439,7 @@ export class Scanner {
       litertlmEntryFor(f.path, dirname(f.path), f.size, f.mtime, await litertlmHeaderFromFile(f.path))))
     this.entries = [...gguf, ...mlx, ...laya, ...litertlm].sort((a, b) => a.name.localeCompare(b.name))
     this.lastScanAt = new Date().toISOString()
-    this.pruneCache(gguf, walkedRoots)
+    this.pruneCache(scan.ggufs, walkedRoots)
     this.saveCache()
     // One config write for the whole scan (see `entryFor`), not one per affected model.
     if (this.pendingKeyMigrations.length > 0) {
@@ -449,10 +449,11 @@ export class Scanner {
     emitInvalidation('models')
   }
 
-  /** Drop cache rows of files this scan did not see. A row under a root that was not walked (missing or
-   *  unmounted for now) stays: the folder may come back, and its headers need not be re-parsed. */
-  private pruneCache(seen: ModelEntry[], walkedRoots: string[]): void {
-    const seenPaths = new Set(seen.map((e) => e.path))
+  /** Drop cache rows of files this scan did not see: every file, not just a split's first part, since later
+   *  parts have rows too. A row under a root that was not walked (missing or unmounted for now) stays: the
+   *  folder may come back, and its headers need not be re-parsed. */
+  private pruneCache(seen: FileInfo[], walkedRoots: string[]): void {
+    const seenPaths = new Set(seen.map((f) => f.path))
     for (const key of this.cache.keys()) {
       if (!seenPaths.has(key) && walkedRoots.some((root) => isWithin(root, key))) this.cache.delete(key)
     }

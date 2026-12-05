@@ -1177,6 +1177,8 @@ export function profileToArgs(
     // Mainline llama.cpp and the TurboQuant fork renamed `draft` to `draft-simple` and exit at launch
     // on the old value; ik_llama.cpp still calls it `draft`. An engine without --spec-type needs neither.
     const draftVal = specType ? ['draft-simple', 'draft'].find((v) => specAccepts(v)) : undefined
+    // With --spec-type probed but no draft value captured, the draft model is dropped rather than launched
+    // on a value the engine rejects (same rule as the dflash and nextn branches).
     if (!specType || draftVal) {
       if (draftVal) a.push('--spec-type', draftVal)
       a.push('--model-draft', p.draftModelPath)

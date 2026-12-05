@@ -12,8 +12,8 @@ const QWEN38_LEVELS: ReasoningLevels = { efforts: ['xhigh', 'medium', 'low'], de
 // which the unanchored match covers.
 const LEVEL_TUPLE = /reasoning_effort\s+not\s+in\s*\(([^)]*)\)/
 // `reasoning_effort|default('x')` or `reasoning_effort if ... else 'x'`.
-const DEFAULT_FILTER = /reasoning_effort\s*\|\s*default\(\s*'([^']+)'/
-const DEFAULT_CONDITIONAL = /reasoning_effort\s+if\s+[^'\n]*?\belse\s+'([^']+)'/
+const DEFAULT_FILTER = /reasoning_effort\s*\|\s*default\(\s*(?:'([^']+)'|"([^"]+)")/
+const DEFAULT_CONDITIONAL = /reasoning_effort\s+if\s+[^'"\n]*?\belse\s+(?:'([^']+)'|"([^"]+)")/
 
 function quotedStrings(tuple: string): string[] {
   return [...tuple.matchAll(/'([^']*)'|"([^"]*)"/g)].map((m) => m[1] ?? m[2] ?? '')
@@ -26,7 +26,8 @@ export function extractReasoningLevels(template: string): ReasoningLevels | unde
   const tuple = LEVEL_TUPLE.exec(template)
   const efforts = tuple ? quotedStrings(tuple[1]!) : []
   if (efforts.length === 0) return { ...QWEN38_LEVELS, efforts: [...QWEN38_LEVELS.efforts] }
-  const defaultEffort = (DEFAULT_FILTER.exec(template) ?? DEFAULT_CONDITIONAL.exec(template))?.[1] ?? null
+  const match = DEFAULT_FILTER.exec(template) ?? DEFAULT_CONDITIONAL.exec(template)
+  const defaultEffort = match?.[1] ?? match?.[2] ?? null
   return { efforts, defaultEffort }
 }
 

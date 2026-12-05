@@ -46,3 +46,10 @@ test('reasoningLevelsOf builds levels from an entry and is undefined without the
   assert.equal(reasoningLevelsOf({}), undefined)
   assert.equal(reasoningLevelsOf({ reasoningEfforts: [] }), undefined)
 })
+
+test('a double-quoted default is read like a single-quoted one, in both the filter and the conditional form', () => {
+  const filter = `{% if reasoning_effort not in ('low', 'high') %}x{% endif %}{% set r = reasoning_effort|default("high") %}`
+  assert.deepEqual(extractReasoningLevels(filter), { efforts: ['low', 'high'], defaultEffort: 'high' })
+  const conditional = `{% if reasoning_effort not in ("low", "high") %}x{% endif %}{% set r = reasoning_effort if reasoning_effort is not none else "low" %}`
+  assert.deepEqual(extractReasoningLevels(conditional), { efforts: ['low', 'high'], defaultEffort: 'low' })
+})

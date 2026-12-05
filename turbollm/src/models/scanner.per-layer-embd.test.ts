@@ -3,7 +3,7 @@
 // any part (Qwen4's is in the second).
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import type { ConfigStore } from '../config/config'
 import { Scanner } from './scanner'
@@ -82,6 +82,36 @@ test('the cache is written at version 8, so rows from before the table field are
     await scanOnly(root)
     const cache = JSON.parse(readFileSync(join(root, 'models-cache.json'), 'utf8')) as { version: number }
     assert.equal(cache.version, 8)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a rescan keeps the cache row of a later split part, so an unchanged part is not re-parsed', async () => {
+  const root = tmpDir('turbollm-per-layer-')
+  try {
+    writeFileSync(join(root, 'm-00001-of-00002.gguf'), ggufFile([WEIGHTS], KVS))
+    writeFileSync(join(root, 'm-00002-of-00002.gguf'), ggufFile([TABLE], KVS))
+    const scanner = new Scanner(stubStore(root))
+    await scanner.rescan()
+    await scanner.rescan()
+    const raw = JSON.parse(readFileSync(join(root, 'models-cache.json'), 'utf8')) as { entries: Record<string, unknown> }
+    const cached = Object.keys(raw.entries).map((p) => basename(p)).sort()
+    assert.deepEqual(cached, ['m-00001-of-00002.gguf', 'm-00002-of-00002.gguf'])
+    assert.equal(scanner.list().models[0]!.perLayerEmbdBytes, TABLE_BYTES)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('an incomplete split still reports the table held by a present later part', async () => {
+  const root = tmpDir('turbollm-per-layer-')
+  try {
+    writeFileSync(join(root, 'm-00002-of-00003.gguf'), ggufFile([WEIGHTS], KVS))
+    writeFileSync(join(root, 'm-00003-of-00003.gguf'), ggufFile([TABLE], KVS))
+    const model = await scanOnly(root)
+    assert.equal(model.incomplete, true)
+    assert.equal(model.perLayerEmbdBytes, TABLE_BYTES)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

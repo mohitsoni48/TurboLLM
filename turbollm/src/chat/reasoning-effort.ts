@@ -2,11 +2,12 @@ import type { Deps } from '../deps'
 import type { RemoteTarget } from '../link/link-proxy'
 import { reasoningLevelsOf, type ReasoningLevels } from '../models/reasoning-levels'
 
-// Qwen3.8's chat-template reasoning-depth control. 'low'/'medium'/'xhigh' are sent as
-// `chat_template_kwargs.reasoning_effort`; the template `raise_exception`s on anything
-// outside those three (verified against the real Qwen3.8-27B chat_template.jinja), so every
-// caller on the way from client JSON to the engine request must go through this parser
-// rather than forwarding a client-supplied string directly. 'off' is NOT a template value —
+// A chat template's reasoning-depth control. The levels differ per model (Qwen3.8: low/medium/xhigh;
+// Qwen4: low/high/xhigh, read from the model's own template into ReasoningLevels) and are sent as
+// `chat_template_kwargs.reasoning_effort`; a template `raise_exception`s on a level it does not
+// list, so every caller on the way from client JSON to the engine request must go through this
+// parser and then `fitReasoningEffort`, which maps the value onto the model's own levels, rather
+// than forwarding a client-supplied string directly. 'off' is NOT a template value —
 // it's this control's way of disabling thinking entirely, same as the old thinking-budget
 // slider's 0 position. Callers must translate 'off' into `enable_thinking: false` (and,
 // for parity with that slider, `thinking_budget_tokens: 0`) instead of ever putting the
