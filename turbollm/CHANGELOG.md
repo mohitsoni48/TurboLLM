@@ -25,6 +25,54 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 _Nothing yet._
 
+## [1.16.1] - 2026-12-05
+
+Qwen4 and Gemma's per-layer embedding tables, thinking levels that follow each model, and Draft and Load mode working
+on current llama.cpp builds.
+
+### Added
+
+- **Thinking levels follow each model.** The thinking slider shows the levels the loaded model's own chat template
+  accepts and starts on that model's default: Qwen4 offers Off / Low / High / xhigh and starts on High, while
+  Qwen3.8 keeps Off / Low / Medium / xhigh. Your saved choice is never changed: Medium picked on Qwen3.8 is sent as
+  High on Qwen4 and is still Medium when you switch back. The same fitting applies to the API (`reasoning_effort`,
+  top-level or in `chat_template_kwargs`), Code sessions and Turbo Link.
+- **Per-layer embeddings** setting (*Model → Advanced*, on llama.cpp builds with `--lazy-mode`, for models that carry
+  a per-layer embedding table such as Qwen4 and Gemma 4 E-series): **Disk** reads the table on demand, **RAM** keeps it
+  loaded, **Auto** lets the engine decide (disk for tables over 4 GiB). It matters only when memory-mapping is off.
+- **RAM warnings for per-layer embedding tables.** The model dialog says when a Load mode setting puts the table in
+  RAM: memory-mapping turned off while the table isn't read from disk, or `mmap+mlock`, which locks it. On an engine
+  without `--lazy-mode` it names an installed engine that has it.
+
+### Changed
+
+- **A model on a Turbo Link host running an older TurboLLM** shows the thinking-budget slider in Chat. It used to show
+  the local model's thinking control and send that model's level to the remote one.
+
+### Fixed
+
+- **VRAM estimate for Qwen4, Gemma 4 E-series and Gemma 3n.** Their per-layer embedding table (10.7 GiB in
+  Qwen4-35B-A3B Q4_K_XL) was counted as GPU memory, though it never goes to the GPU, so the fit badge said "overflow"
+  and new profiles put more experts on the CPU than needed. On an RTX 5070 Ti, Qwen4's estimate is now 16.4 GB against
+  about 15.5 GB used (it was 20.7 GB).
+- **Qwen4 failed with a "medium" thinking level** ("Unexpected reasoning effort medium"), and with any level while
+  thinking was turned off by the budget slider. Levels are now read from each model's template and fitted before they
+  are sent.
+- **Draft speculative decoding failed to start on current llama.cpp.** b12986 and the TurboQuant fork exit on
+  `--spec-type draft`; TurboLLM now sends `draft-simple` where the engine asks for it.
+- **Load mode never showed its options on current llama.cpp builds.** The engine's option list is now read correctly,
+  and each engine is checked once after updating, so the choices appear without a manual Re-probe.
+- **The Android app could abort at launch.** The embedded daemon no longer uses regex syntax that the app's Node
+  runtime can't parse.
+
+### Discord
+
+- Qwen4 works properly: its thinking slider shows the levels it actually supports, and "medium" no longer errors.
+- Qwen4's and Gemma's big embedding tables no longer count as GPU memory, so TurboLLM fits more of the model on your
+  GPU.
+- New **Per-layer embeddings** setting to keep that table on disk or in RAM.
+- Draft speculative decoding and the Load mode setting work on the newest llama.cpp builds.
+
 ## [1.16.0] - 2026-11-29
 
 Hands-free voice, Python in the chat, and models that answer aloud; plus forking, switching agents mid-chat and
