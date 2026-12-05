@@ -38,11 +38,11 @@
 import { access as fsAccess } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { getShellConfig } from '@earendil-works/pi-coding-agent'
 import type { BashOperations } from '@earendil-works/pi-coding-agent'
 import { killTetheredTree, spawnHeld, tetherPlatform } from '../util/tether'
 import { withForegroundGitGc } from '../util/git-gc'
-import { TIE_GATE } from './shells/gates'
+import { AUTO_LAUNCH } from './shells/launch-auto'
+import type { ShellLaunchSpec } from './shells/types'
 
 export { TIE_GATE } from './shells/gates'
 
@@ -235,60 +235,59 @@ async function killProcessTreeVerified(child: ChildProcess, sessionLabel: string
  *  also once the shell has exited while a job it left still writes to its output (through the tether,
  *  never the shell's pid). `exitStdioGraceMs` is for tests only: a window after the shell's exit longer
  *  than pi's 100 ms, which a loaded machine's scheduling cannot outlast between two lines of a job. */
-export function createRobustBashOperations(options?: { shellPath?: string; sessionLabel: string; sessionId?: string; exitStdioGraceMs?: number }): BashOperations {
+export function createRobustBashOperations(options?: { launch?: ShellLaunchSpec; sessionLabel: string; sessionId?: string; exitStdioGraceMs?: number }): BashOperations {
   const scope = `code-session:${options?.sessionId ?? options?.sessionLabel ?? 'unknown'}`
+  const sessionLabel = options?.sessionLabel ?? 'unknown'
+  const launch = options?.launch ?? AUTO_LAUNCH
   return {
     exec: async (command, cwd, { onData, signal, timeout, env }) => {
       if (signal?.aborted) throw new Error('aborted')
-      const shellConfig = getShellConfig(options?.shellPath)
       try {
         await fsAccess(cwd, constants.F_OK)
       } catch {
         throw new Error(`Working directory does not exist: ${cwd}\nCannot execute bash commands.`)
       }
-      const commandFromStdin = shellConfig.commandTransport === 'stdin'
       // Windows: the command starts only once its tie exists. The job sentinel puts the shell in a job of its own
       // (util/tether.ts), but a command that returns within milliseconds (`nohup srv &`, `cmd //c start srv`) could
       // leave srv running, born outside that job, before the tie was made. So the shell first waits for one line on
       // a stdin pipe, which is written once the sentinel has answered for it (or after 2 s; at once without a
       // sentinel), whatever TMOUT says (TIE_GATE), and then gives the command /dev/null as its stdin, as before. A
-      // shell that takes its command on stdin (WSL's bash) simply gets the command then.
+      // shell that takes its command on stdin (WSL's bash) simply gets the command then. The launch spec decides
+      // what goes on the argv and what on stdin; robust-bash only times the write.
       const gate = tetherPlatform() === 'win32'
+      const built = launch.build(command, cwd, gate)
       // The command leads a process group of its own (the tether makes it one, as `detached` did), which is what
       // killProcessTreeVerified's group kill needs. git's automatic gc runs in the foreground, inside that group:
       // daemonized (setsid), it escaped the tie (util/git-gc.ts).
       const { child, tied } = spawnHeld(
-        shellConfig.shell,
-        commandFromStdin ? shellConfig.args : [...shellConfig.args, gate ? `${TIE_GATE}${command}` : command],
+        built.program,
+        built.args,
         {
-          cwd,
-          env: withForegroundGitGc(env ?? process.env),
-          stdio: [commandFromStdin || gate ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+          cwd: built.spawnCwd,
+          env: withForegroundGitGc({ ...(env ?? process.env), ...(built.env ?? {}) }),
+          stdio: [built.stdinPayload !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
           windowsHide: true,
         },
         { kind: 'code-bash', hold: scope },
       )
-      if (commandFromStdin || gate) child.stdin?.on('error', () => { /* best-effort */ })
-      if (commandFromStdin && gate) void tied.then(() => child.stdin?.end(command))
-      else if (commandFromStdin) child.stdin?.end(command)
-      else if (gate) void tied.then(() => child.stdin?.end('\n'))
+      writeStdinPayload(child, built.stdinPayload, gate ? tied : null)
 
       let timedOut = false
       let timeoutHandle: ReturnType<typeof setTimeout> | undefined
-      const onAbort = () => { void killProcessTreeVerified(child, options?.sessionLabel ?? 'unknown') }
+      const killAll = () => { void killThenNotifySpec(child, launch, built.killToken, scope, sessionLabel) }
 
       try {
         if (timeout !== undefined && timeout > 0) {
           timeoutHandle = setTimeout(() => {
             timedOut = true
-            void killProcessTreeVerified(child, options?.sessionLabel ?? 'unknown')
+            killAll()
           }, timeout * 1000)
         }
         child.stdout?.on('data', onData)
         child.stderr?.on('data', onData)
         if (signal) {
-          if (signal.aborted) onAbort()
-          else signal.addEventListener('abort', onAbort, { once: true })
+          if (signal.aborted) killAll()
+          else signal.addEventListener('abort', killAll, { once: true })
         }
         const exitCode = await waitForChildProcess(child, options?.exitStdioGraceMs)
         if (signal?.aborted) throw new Error('aborted')
@@ -296,8 +295,36 @@ export function createRobustBashOperations(options?: { shellPath?: string; sessi
         return { exitCode }
       } finally {
         if (timeoutHandle) clearTimeout(timeoutHandle)
-        if (signal) signal.removeEventListener('abort', onAbort)
+        if (signal) signal.removeEventListener('abort', killAll)
+        notifySpecOfExit(launch, built.killToken, scope, sessionLabel)
       }
     },
+  }
+}
+
+/** Writes the spec's stdin payload and ends stdin: behind the tie when `tied` is given (the Windows gate), at once
+ *  otherwise. No payload means stdin was never a pipe. */
+function writeStdinPayload(child: ChildProcess, payload: string | undefined, tied: Promise<void> | null): void {
+  if (payload === undefined) return
+  child.stdin?.on('error', () => { /* best-effort */ })
+  if (tied) void tied.then(() => child.stdin?.end(payload))
+  else child.stdin?.end(payload)
+}
+
+/** The verified kill first, then the spec's own (WSL's Linux-side group, which the Windows-side kill cannot reach). */
+async function killThenNotifySpec(child: ChildProcess, launch: ShellLaunchSpec, killToken: string | undefined, scope: string, sessionLabel: string): Promise<void> {
+  await killProcessTreeVerified(child, sessionLabel)
+  try {
+    await launch.onKill?.(killToken, scope)
+  } catch (e) {
+    console.warn(`[code-session:${sessionLabel}] the ${launch.ref} shell's own kill failed: ${(e as Error).message}`)
+  }
+}
+
+function notifySpecOfExit(launch: ShellLaunchSpec, killToken: string | undefined, scope: string, sessionLabel: string): void {
+  try {
+    launch.afterExit?.(killToken, scope)
+  } catch (e) {
+    console.warn(`[code-session:${sessionLabel}] the ${launch.ref} shell's after-exit step failed: ${(e as Error).message}`)
   }
 }
