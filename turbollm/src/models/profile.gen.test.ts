@@ -357,6 +357,46 @@ test('draftMin 0 is emitted (not treated as unset)', () => {
   assert.equal(args[args.indexOf('--draft-min') + 1], '0')
 })
 
+// Regression: mainline llama.cpp (b12986) and the TurboQuant fork renamed the separate-draft-model
+// spec-type from `draft` to `draft-simple`, and exit at launch on `--spec-type draft`
+// ("unknown speculative type: draft"), so Draft mode failed to load on both.
+test('draft mode on mainline (spec-type:draft-simple) emits --spec-type draft-simple', () => {
+  const capMainline = { kvTypes: [], flags: ['--spec-type', '--model-draft', 'spec-type:draft-simple', 'spec-type:draft-mtp'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capMainline)
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft-simple')
+  assert.equal(args[args.indexOf('--model-draft') + 1], '/models/draft.gguf')
+})
+
+test('draft mode on ik_llama.cpp (spec-type:draft) keeps the bare draft value', () => {
+  const capIkLlama = { kvTypes: [], flags: ['--spec-type', '--model-draft', 'spec-type:draft', 'spec-type:dflash'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capIkLlama)
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft')
+})
+
+test('draft mode is gated on the engine accepting a draft spec-type value', () => {
+  const capNoDraft = { kvTypes: [], flags: ['--spec-type', '--model-draft', 'spec-type:draft-mtp'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capNoDraft)
+  assert.ok(!args.includes('--model-draft'), 'Draft mode must not launch with a --spec-type the engine rejects')
+  assert.ok(!args.includes('--draft-max') && !args.includes('--spec-draft-n-max'), 'no draft window without a draft model')
+})
+
+test('draft mode on an unprobed engine assumes the mainline draft-simple value', () => {
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), caps)
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft-simple')
+})
+
+test('draft mode on an engine without --spec-type passes only --model-draft', () => {
+  const capOldEngine = { kvTypes: [], flags: ['--model-draft'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capOldEngine)
+  assert.ok(!args.includes('--spec-type'))
+  assert.equal(args[args.indexOf('--model-draft') + 1], '/models/draft.gguf')
+})
+
 test('dflash mode emits --spec-type draft-dflash and --spec-draft-model', () => {
   const p = { ...base(), speculative: 'dflash' as const, draftModelPath: '/models/draft-dflash.gguf' }
   const args = profileToArgs(p, model(), caps)

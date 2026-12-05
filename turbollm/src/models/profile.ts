@@ -1124,7 +1124,7 @@ export function profileToArgs(
   // Speculative decoding (spec 05 §8). TurboQuant forks expose `--spec-type`:
   //   mtp   → Gemma-4 MTP: a separate gemma4_assistant GGUF via --mtp-head
   //   nextn → Qwen3 NextN: the model's OWN built-in head as the draft
-  //   draft → mainline: a separate small draft GGUF
+  //   draft → a separate small draft GGUF (`draft-simple` on mainline, `draft` on ik_llama.cpp)
   const specType = has('--spec-type')
   // Whether the engine accepts a given `--spec-type` value (captured by the probe
   // as `spec-type:<value>`). Empty flags = unprobed → allow (graceful degrade).
@@ -1159,9 +1159,14 @@ export function profileToArgs(
       specActive = true
     }
   } else if (p.speculative === 'draft' && p.draftModelPath && has('--model-draft')) {
-    if (specType) a.push('--spec-type', 'draft')
-    a.push('--model-draft', p.draftModelPath)
-    specActive = true
+    // Mainline llama.cpp and the TurboQuant fork renamed `draft` to `draft-simple` and exit at launch
+    // on the old value; ik_llama.cpp still calls it `draft`. An engine without --spec-type needs neither.
+    const draftVal = specType ? ['draft-simple', 'draft'].find((v) => specAccepts(v)) : undefined
+    if (!specType || draftVal) {
+      if (draftVal) a.push('--spec-type', draftVal)
+      a.push('--model-draft', p.draftModelPath)
+      specActive = true
+    }
   } else if (p.speculative === 'dflash' && p.draftModelPath && specType) {
     // DFlash: adaptive speculative decoding with a separate draft GGUF (same
     // --spec-draft-model flag as 'draft' mode's --model-draft — llama.cpp aliases
