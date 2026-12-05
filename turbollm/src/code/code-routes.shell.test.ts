@@ -344,6 +344,16 @@ test('`!command` in a session whose shell has gone is refused with shell_unavail
   assert.match(error.message, /is no longer available/)
 })
 
+test('a turn in a session whose shell has gone is refused with shell_unavailable before anything is stored (QA F-1)', async () => {
+  const { app, db } = makeApp({ known: [] })
+  const id = codeSession(db, 'wsl:Arch')
+  const convId = db.getAgentRun(id)!.convId
+  const res = await post(app, `/api/v1/code/sessions/${id}/messages`, { content: 'next step' })
+  assert.equal(res.status, 409)
+  assert.deepEqual(await errorOf(res), { code: 'shell_unavailable', message: shellUnavailableMessage('wsl:Arch') })
+  assert.equal(db.getConversation(convId, true)?.messages?.length ?? 0, 0, 'no user message stored')
+})
+
 test("archiving a session releases what its WSL commands left running", async (t) => {
   const released: string[][] = []
   _setWslRunner(async (args) => {
