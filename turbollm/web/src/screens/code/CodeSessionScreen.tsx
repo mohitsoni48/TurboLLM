@@ -385,10 +385,12 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   const [shellRuns, setShellRuns] = useState<ShellRun[]>([])
   // The session's shell (fixed at creation) is no longer installed: a turn, a `!command` or a fork was refused
   // with shell_unavailable. Holds the daemon's message, shown as a banner instead of a toast, since it lasts
-  // until the user acts.
+  // until the user acts, or until the shell is seen working again (a turn starts, or a turn or `!command` the
+  // daemon checked the shell for is accepted), so a fork is not sent through ForkShellDialog for nothing.
   const [shellGone, setShellGone] = useState<string | null>(null)
+  const noteShellWorks = () => setShellGone(null)
   /** A refused turn or `!command`: a gone shell becomes the banner, anything else a toast (`fallback` when the
-   *  daemon gave no message). */
+   *  daemon gave no message), a timed-out shell detection included: it is worth retrying, not reinstalling. */
   const reportRunRefusal = (e: unknown, fallback: string) => {
     if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) setShellGone(e.message)
     else toast.error(e instanceof ApiError ? e.message : fallback)
@@ -467,7 +469,10 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
     const client = new CodeSessionClient(effectiveSessionId, {
       onLive: setLive,
       onQueue: setQueued,
-      onTurnStart: () => { void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) }) },
+      onTurnStart: () => {
+        noteShellWorks()
+        void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
+      },
       onTurnDone: () => {
         void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
         void qc.invalidateQueries({ queryKey: ['code-sessions'] })
@@ -527,7 +532,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       // would still hold the PREVIOUS session's value. readThinkingBudget is a synchronous
       // localStorage read, immune to that ordering race.
       void startCodeRun(effectiveSessionId, '', readThinkingBudget(effectiveSessionId), undefined, undefined, undefined, loadedSupportsReasoningEffort ? readReasoningEffort(effectiveSessionId) : undefined, activeRemoteId ?? undefined)
-        .then(() => { void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) }); clientRef.current?.connect() })
+        .then(() => { noteShellWorks(); void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) }); clientRef.current?.connect() })
         .catch((e) => { autoStartedRef.current = null; reportRunRefusal(e, 'Could not start the run.') })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -714,6 +719,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
     userScrolledUp.current = false
     try {
       const res = await execShellCommand(effectiveSessionId, command, feedToModel)
+      noteShellWorks()
       if (feedToModel) {
         void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
       } else {
@@ -776,6 +782,8 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       // `steered` reports whether a steer actually injected into the live turn vs. was queued —
       // confirm the real outcome. followUp needs no toast: its queued card already shows inline.
       if (kind === 'steer') toast.success(steerOutcomeMessage(res.steered))
+      // A steer into a live turn skips the daemon's shell check (that turn keeps its shell), so it proves nothing.
+      else noteShellWorks()
       void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
       clientRef.current?.connect()
     } catch (e) {

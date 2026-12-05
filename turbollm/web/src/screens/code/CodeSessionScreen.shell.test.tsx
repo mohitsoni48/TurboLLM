@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeSessionClientHandlers, LiveState } from '../../lib/code-session-client'
+import { toast } from '../../components/ui/sonner'
 
 let streamHandlers: CodeSessionClientHandlers | null = null
 vi.mock('../../lib/code-session-client', () => ({
@@ -88,6 +89,12 @@ const SHELLS = {
 /** How the daemon answers a fork that names no shell: it creates the fork, or refuses because the inherited shell is gone. */
 type ForkAnswer = 'created' | 'shell_unavailable'
 
+/** How the daemon answers a turn or a `!command`: refused because the shell is gone, refused because shell detection
+ *  timed out (retryable), or accepted. */
+type RunAnswer = 'shell_unavailable' | 'shell_detection_incomplete' | 'accepted'
+const DETECTION_TIMED_OUT_MESSAGE = 'Shell detection timed out; try again.'
+let runAnswer: RunAnswer = 'shell_unavailable'
+
 interface SentRequest { url: string; method: string; body: Record<string, unknown> | undefined }
 
 let sent: SentRequest[] = []
@@ -120,12 +127,18 @@ function startFakeDaemon(shell: { shell?: string; shellLabel?: string }, forkAns
     const body = init?.body ? JSON.parse(init.body as string) : undefined
     sent.push({ url, method: init?.method ?? 'GET', body })
     if (url === '/api/v1/code/sessions/sess-1' || url === '/api/v1/code/sessions/sess-2') return json(200, sessionDetail(shell))
-    if (url === '/api/v1/code/sessions/sess-1/exec') return json(409, { error: { code: 'shell_unavailable', message: SHELL_GONE_MESSAGE } })
-    if (url === '/api/v1/code/sessions/sess-1/messages') return json(409, { error: { code: 'shell_unavailable', message: SHELL_GONE_MESSAGE } })
+    if (url === '/api/v1/code/sessions/sess-1/exec') return runResponse({ ok: true, command: 'ls', output: 'a.txt', exitCode: 0, timedOut: false, truncated: false })
+    if (url === '/api/v1/code/sessions/sess-1/messages') return runResponse({ ok: true, queued: false, steered: false, userMessageId: 'm3' })
     if (url === '/api/v1/code/sessions/sess-1/fork') return forkResponse(forkAnswer, body)
     if (url.startsWith('/api/v1/code/shells')) return json(200, SHELLS)
     return new Response(null, { status: 204 })
   }))
+}
+
+function runResponse(accepted: unknown) {
+  if (runAnswer === 'shell_unavailable') return json(409, { error: { code: 'shell_unavailable', message: SHELL_GONE_MESSAGE } })
+  if (runAnswer === 'shell_detection_incomplete') return json(503, { error: { code: 'shell_detection_incomplete', message: DETECTION_TIMED_OUT_MESSAGE } })
+  return json(202, accepted)
 }
 
 function forkResponse(forkAnswer: ForkAnswer, body: { shell?: string }) {
@@ -140,6 +153,8 @@ function json(status: number, body: unknown) {
 
 beforeEach(() => {
   streamHandlers = null
+  runAnswer = 'shell_unavailable'
+  vi.mocked(toast.error).mockClear()
   // jsdom has no scrolling; a live turn scrolls the transcript to its end.
   Element.prototype.scrollTo = vi.fn()
   const store = new Map<string, string>()
@@ -219,6 +234,40 @@ describe('CodeSessionScreen — the session\'s shell', () => {
     expect(await screen.findByText(SHELL_GONE_MESSAGE)).toBeInTheDocument()
   })
 
+  it('drops the missing-shell banner once a turn is accepted again (review 2 m1)', async () => {
+    await renderSession(WSL_ARCH)
+    act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
+    await screen.findByText(SHELL_GONE_MESSAGE)
+    runAnswer = 'accepted'
+    await submit('next step')
+    await waitFor(() => expect(screen.queryByText(SHELL_GONE_MESSAGE)).not.toBeInTheDocument())
+  })
+
+  it('drops the missing-shell banner once a !command runs again (review 2 m1)', async () => {
+    await renderSession(WSL_ARCH)
+    act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
+    await screen.findByText(SHELL_GONE_MESSAGE)
+    runAnswer = 'accepted'
+    await submit('!!ls')
+    await waitFor(() => expect(screen.queryByText(SHELL_GONE_MESSAGE)).not.toBeInTheDocument())
+  })
+
+  it('drops the missing-shell banner when a turn starts (review 2 m1)', async () => {
+    await renderSession(WSL_ARCH)
+    act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
+    await screen.findByText(SHELL_GONE_MESSAGE)
+    act(() => { streamHandlers!.onTurnStart() })
+    await waitFor(() => expect(screen.queryByText(SHELL_GONE_MESSAGE)).not.toBeInTheDocument())
+  })
+
+  it('shows a timed-out shell detection as a toast to retry, not as the missing-shell banner', async () => {
+    await renderSession(WSL_ARCH)
+    runAnswer = 'shell_detection_incomplete'
+    await submit('next step')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(DETECTION_TIMED_OUT_MESSAGE))
+    expect(screen.queryByText(DETECTION_TIMED_OUT_MESSAGE)).not.toBeInTheDocument()
+  })
+
   it('says where an approved bash command will run', async () => {
     await renderSession({ shell: 'wsl:Arch', shellLabel: 'WSL: Arch' })
     act(() => { streamHandlers!.onLive(awaitingApproval('bash')) })
@@ -240,6 +289,12 @@ describe('CodeSessionScreen — the session\'s shell', () => {
     expect(screen.queryByText(/^runs in /)).not.toBeInTheDocument()
   })
 })
+
+async function submit(text: string) {
+  const user = userEvent.setup()
+  await user.type(screen.getByLabelText('composer'), text)
+  await user.click(screen.getByRole('button', { name: 'Send' }))
+}
 
 async function clickForkFromHere() {
   await userEvent.setup().click(screen.getByRole('button', { name: 'Fork from here' }))
@@ -273,6 +328,19 @@ describe('CodeSessionScreen — forking a session whose shell is gone', () => {
     expect(within(dialog).getByText(/shell is no longer available/)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Fork' })).toBeDisabled()
     expect(forkRequests()).toHaveLength(0)
+  })
+
+  it('forks in one click again once the shell has worked since it was reported gone (review 2 m1)', async () => {
+    await renderSession(WSL_ARCH)
+    act(() => { streamHandlers!.onTurnError(SHELL_GONE_MESSAGE, 'shell_unavailable') })
+    runAnswer = 'accepted'
+    await submit('next step')
+    await waitFor(() => expect(screen.queryByText(SHELL_GONE_MESSAGE)).not.toBeInTheDocument())
+
+    await clickForkFromHere()
+
+    await waitFor(() => expect(screen.getByTestId('current-path')).toHaveTextContent('/workspace/code/sess-2'))
+    expect(forkRequests().map((r) => r.body)).toEqual([{ messageId: 'm1' }])
   })
 
   it('forks into the shell picked in the dialog and opens the fork', async () => {
