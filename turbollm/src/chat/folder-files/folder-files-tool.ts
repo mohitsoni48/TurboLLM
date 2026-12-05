@@ -4,6 +4,7 @@
 import type { FolderFile, FolderFilesList } from '../../contract/folder-files'
 import type { ToolDefinition } from '../../tools/tool-registry'
 import type { TurnTool } from '../../tools/turn-tool'
+import { isControl, isInvisibleOrSeparator } from '../../util/invisible-chars'
 import { formatFileSize } from './file-type-policy'
 
 export const READ_FOLDER_FILE = 'read_folder_file'
@@ -64,9 +65,10 @@ function folderDescription(folderName: string, files: FolderFile[]): string {
 }
 
 /** User text going into a model-facing string: no control, format (bidi) or line/paragraph separator characters, so
- *  no line break can forge a listing line and no override can disguise a name (the set downloadFileName strips). */
+ *  no line break can forge a listing line and no override can disguise a name (the set downloadFileName strips).
+ *  Code-point checks, not a Unicode-property regex: nodejs-mobile cannot parse one (no-unicode-property-regex.test). */
 function modelSafe(userText: string): string {
-  return userText.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
+  return Array.from(userText, (ch) => (isControl(ch) || isInvisibleOrSeparator(ch) ? '' : ch)).join('')
 }
 
 function positiveInteger(value: unknown): number | undefined {

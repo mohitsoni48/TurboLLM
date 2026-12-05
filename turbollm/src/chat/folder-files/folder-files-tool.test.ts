@@ -102,6 +102,13 @@ test('line and paragraph separators and format characters are stripped, so a fol
   assert.match(description, /folder "Q3plan":\n- ab\.md \(text, 10 B\)\n/)
 })
 
+test('every control, separator and format range is stripped from names while visible text of any script survives', () => {
+  const hidden = '\u0000\u001f\u007f\u0085\u009f­  ​‏‪‮⁠⁤﻿\u{e0001}'
+  const { tool } = planTool([folderFile(`中😀${hidden}é.md`, 'text', 10)], { id: Q3_PLAN.id, name: `Q3${hidden} plan` })
+  const description = String(tool?.definition().function.description)
+  assert.match(description, /folder "Q3 plan":\n- 中😀é\.md \(text, 10 B\)\n/)
+})
+
 test('run forwards the name, the line window and the budget to the reader', async () => {
   const { tool, service } = planTool()
   const { result } = await run(tool, { name: 'brief.md', offset: 401, limit: 50 })
