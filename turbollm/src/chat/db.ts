@@ -163,6 +163,9 @@ export interface AgentRun {
    *  creation — code-routes.ts). 'turbollm' (or absent, for pre-existing rows) is the built-in
    *  chat UI; the others launch full-screen inside the embedded terminal. */
   codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode'
+  /** The ShellRef this Code session's bash tool runs in (ADR-491), snapshotted at creation and never
+   *  changed. Absent means Automatic, the behaviour of every session created before it existed. */
+  shell?: string
   /** Whether the composer's "isolate in a worktree" tickbox was checked. */
   useWorktree?: boolean
   /** Absolute path of the git worktree this session actually runs in (ADR-316). Absent when the
@@ -1510,7 +1513,7 @@ export class ConversationStore {
   }
 
   // Agent / Code session runs, track records, lessons and skills: AgentRunRepo
-  createAgentRun(params: { convId: string; title: string; allowedTools: string[]; agentId?: string; repoRoot?: string; repoBranch?: string; useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; worktreePath?: string; codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode' }): AgentRun {
+  createAgentRun(params: { convId: string; title: string; allowedTools: string[]; agentId?: string; repoRoot?: string; repoBranch?: string; useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; worktreePath?: string; codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode'; shell?: string }): AgentRun {
     return this.agentRuns.createAgentRun(params)
   }
 
