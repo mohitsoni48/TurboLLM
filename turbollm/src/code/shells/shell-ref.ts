@@ -1,4 +1,5 @@
 import path from 'node:path'
+import type { ShellOption } from '../../contract/code-shells'
 import type { Msys2Env, ParsedShellRef } from './types'
 
 /** The persisted name of a session's shell (architecture 2.2), e.g. 'auto', 'wsl:Arch', 'custom:C:\tools\bash.exe'. */
@@ -45,6 +46,11 @@ export function formatShellRef(p: ParsedShellRef): ShellRef {
     default:
       return p.kind
   }
+}
+
+export function osOfPlatform(platform: NodeJS.Platform): ShellOption['os'] {
+  if (platform === 'win32') return 'Windows'
+  return platform === 'darwin' ? 'macOS' : 'Linux'
 }
 
 /** Sync, no fs: architecture 3.3 steps 1, 3 (extension) and 4 (basename allow-list and refusals). */

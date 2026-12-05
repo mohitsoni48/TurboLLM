@@ -1,4 +1,6 @@
 import path from 'node:path'
+import type { ShellOption } from '../../contract/code-shells'
+import { osOfPlatform } from './shell-ref'
 import type { DetectIO, ResolvedShell, ShellDetection } from './types'
 
 const ETC_SHELLS = '/etc/shells'
@@ -20,7 +22,7 @@ async function listedShells(io: DetectIO): Promise<ResolvedShell[]> {
   if (contents === null) return []
   const listed = await executableShells(io, absoluteEntries(contents))
   const loginShell = io.env.SHELL ? await realPathOf(io, io.env.SHELL) : undefined
-  const os = io.platform === 'darwin' ? 'macOS' : 'Linux'
+  const os = osOfPlatform(io.platform)
   return uniqueByRealPath(listed).flatMap((shell) => toResolvedShell(shell, os, loginShell) ?? [])
 }
 
@@ -51,7 +53,7 @@ function uniqueByRealPath(shells: ListedShell[]): ListedShell[] {
   })
 }
 
-function toResolvedShell(shell: ListedShell, os: 'macOS' | 'Linux', loginShell: string | undefined): ResolvedShell | null {
+function toResolvedShell(shell: ListedShell, os: ShellOption['os'], loginShell: string | undefined): ResolvedShell | null {
   const name = path.posix.basename(shell.listedPath)
   const family = familyOf(name)
   if (!family) return null

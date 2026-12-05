@@ -7,7 +7,7 @@ import { resolveLikeExec } from '../../util/tether'
 import { validateCustomShellPath } from './custom-path'
 import { detectPosixShells } from './detect-posix'
 import { detectWindowsShells } from './detect-windows'
-import { parseShellRef } from './shell-ref'
+import { osOfPlatform, parseShellRef } from './shell-ref'
 import type {
   DetectIO,
   RegistryAnswer,
@@ -105,12 +105,7 @@ export class ShellCatalog implements ShellCatalogPort {
 }
 
 function autoOptionFor(platform: NodeJS.Platform): ShellOption {
-  return { ref: 'auto', label: 'Automatic (Git Bash / bash)', family: 'auto', os: osOf(platform) }
-}
-
-function osOf(platform: NodeJS.Platform): ShellOption['os'] {
-  if (platform === 'win32') return 'Windows'
-  return platform === 'darwin' ? 'macOS' : 'Linux'
+  return { ref: 'auto', label: 'Automatic (Git Bash / bash)', family: 'auto', os: osOfPlatform(platform) }
 }
 
 function toWireOption(shell: ResolvedShell): ShellOption {

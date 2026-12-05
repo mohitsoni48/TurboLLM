@@ -1,6 +1,6 @@
 import path from 'node:path'
 import type { ValidateShellResponse } from '../../contract/code-shells'
-import { checkCustomShellPathShape } from './shell-ref'
+import { checkCustomShellPathShape, osOfPlatform } from './shell-ref'
 import type { DetectIO, ResolvedShell } from './types'
 
 type CustomPathRefusal = Extract<ValidateShellResponse, { ok: false }>
@@ -19,7 +19,7 @@ export async function validateCustomShellPath(p: string, io: DetectIO): Promise<
     ref: `custom:${p}`,
     label: `${pathFlavour.basename(p)} (custom)`,
     family: shape.family,
-    os: osOf(io.platform),
+    os: osOfPlatform(io.platform),
     detail: (await io.realpath(p)) ?? p,
     program: p,
   }
@@ -34,11 +34,6 @@ async function fileRefusal(p: string, io: DetectIO): Promise<CustomPathRefusal |
     return refuse('not_executable', 'That file is not executable. Give it execute permission first.')
   }
   return null
-}
-
-function osOf(platform: NodeJS.Platform): ResolvedShell['os'] {
-  if (platform === 'win32') return 'Windows'
-  return platform === 'darwin' ? 'macOS' : 'Linux'
 }
 
 function refuse(code: CustomPathRefusal['code'], message: string): CustomPathRefusal {

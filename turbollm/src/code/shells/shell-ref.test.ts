@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkCustomShellPathShape, formatShellRef, MSYS2_ENVS, parseShellRef, SHELL_REF_MAX } from './shell-ref'
+import { checkCustomShellPathShape, formatShellRef, MSYS2_ENVS, osOfPlatform, parseShellRef, SHELL_REF_MAX } from './shell-ref'
+
+test('a platform maps to the OS a shell option names: Windows, macOS, and Linux for everything else', () => {
+  assert.equal(osOfPlatform('win32'), 'Windows')
+  assert.equal(osOfPlatform('darwin'), 'macOS')
+  assert.equal(osOfPlatform('linux'), 'Linux')
+  assert.equal(osOfPlatform('android'), 'Linux')
+})
 
 const VALID_REFS = [
   'auto',
