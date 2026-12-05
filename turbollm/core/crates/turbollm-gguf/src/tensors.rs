@@ -11,54 +11,112 @@ pub(crate) const DEFAULT_ALIGNMENT: f64 = 32.0;
 /// GGML_MAX_DIMS: a tensor info claiming more is not one llama.cpp would read either.
 const MAX_DIMS: u32 = 4;
 
-/// Reads the tensor infos and returns `dataEnd`: the header's end for no tensors, the aligned data start plus
-/// the furthest tensor end when every tensor is understood, 0 otherwise.
-pub(crate) fn read_data_end<R: ReadAt>(
+/// Name prefix of the per-layer embedding table (Gemma-style `per_layer_token_embd.weight`).
+const PER_LAYER_EMBD_PREFIX: &str = "per_layer_token_embd";
+/// Longest tensor name read to test the prefix; a longer name is skipped, as no table is named that way.
+const MAX_NAME_READ: u64 = 256;
+
+/// What the tensor infos say about the file's data section.
+pub(crate) struct TensorLayout {
+    /// `dataEnd`: the header's end for no tensors, the aligned data start plus the furthest tensor end when every
+    /// tensor is understood, 0 otherwise.
+    pub data_end: u64,
+    /// The bytes of every tensor named `per_layer_token_embd*`; a tensor of unknown type or a partial block adds 0.
+    pub per_layer_embd_bytes: u64,
+}
+
+/// Reads the tensor infos and reports the data section's end and the per-layer embedding table's size.
+pub(crate) fn read_tensor_layout<R: ReadAt>(
     reader: &mut Reader<R>,
     tensor_count: u64,
     alignment: f64,
-) -> Result<u64, GgufError> {
-    let tensors_end = read_tensors_end(reader, tensor_count)?;
+) -> Result<TensorLayout, GgufError> {
+    let scan = scan_tensors(reader, tensor_count)?;
     let header_end = reader.offset();
+    let per_layer_embd_bytes = u64::try_from(scan.per_layer_embd_bytes).unwrap_or(u64::MAX);
     if tensor_count == 0 {
-        return Ok(header_end);
+        return Ok(TensorLayout {
+            data_end: header_end,
+            per_layer_embd_bytes,
+        });
     }
-    let data_end = match (tensors_end, valid_alignment(alignment)) {
+    let data_end = match (scan.tensors_end, valid_alignment(alignment)) {
         (Some(tensors_end), Some(alignment)) => {
             aligned(header_end, alignment).saturating_add(tensors_end)
         }
         _ => 0,
     };
-    Ok(u64::try_from(data_end).unwrap_or(u64::MAX))
+    Ok(TensorLayout {
+        data_end: u64::try_from(data_end).unwrap_or(u64::MAX),
+        per_layer_embd_bytes,
+    })
 }
 
-/// The furthest end of any tensor's data, relative to the data section; `None` when a tensor has more than
-/// [`MAX_DIMS`] dimensions (the read stops there), an unknown type or a partial block.
-fn read_tensors_end<R: ReadAt>(
+struct TensorScan {
+    /// The furthest end of any tensor's data, relative to the data section; `None` when a tensor has more than
+    /// [`MAX_DIMS`] dimensions (the read stops there), an unknown type or a partial block.
+    tensors_end: Option<u128>,
+    per_layer_embd_bytes: u128,
+}
+
+fn scan_tensors<R: ReadAt>(
     reader: &mut Reader<R>,
     tensor_count: u64,
-) -> Result<Option<u128>, GgufError> {
-    let mut tensors_end = Some(0u128);
+) -> Result<TensorScan, GgufError> {
+    let mut scan = TensorScan {
+        tensors_end: Some(0),
+        per_layer_embd_bytes: 0,
+    };
     for _ in 0..tensor_count {
-        let name_len = reader.u64()?;
-        reader.skip(name_len);
+        let is_per_layer_embd = read_is_per_layer_embd_name(reader)?;
         let dims = reader.u32()?;
         if dims > MAX_DIMS {
-            return Ok(None);
+            scan.tensors_end = None;
+            return Ok(scan);
         }
-        let tensor_end = read_tensor_end(reader, dims)?;
-        tensors_end = tensors_end
-            .zip(tensor_end)
+        let extent = read_tensor_extent(reader, dims)?;
+        scan.tensors_end = scan
+            .tensors_end
+            .zip(extent.end())
             .map(|(furthest, end)| furthest.max(end));
+        if is_per_layer_embd {
+            scan.per_layer_embd_bytes = scan
+                .per_layer_embd_bytes
+                .saturating_add(extent.bytes.unwrap_or(0));
+        }
     }
-    Ok(tensors_end)
+    Ok(scan)
+}
+
+/// Reads a tensor name, only far enough to test the per-layer embedding prefix.
+fn read_is_per_layer_embd_name<R: ReadAt>(reader: &mut Reader<R>) -> Result<bool, GgufError> {
+    let name_len = reader.u64()?;
+    if name_len > MAX_NAME_READ {
+        reader.skip(name_len);
+        return Ok(false);
+    }
+    Ok(reader
+        .bytes(name_len)?
+        .starts_with(PER_LAYER_EMBD_PREFIX.as_bytes()))
+}
+
+/// Where a tensor's data sits in the data section; `bytes` is `None` for an unknown type or a partial block.
+struct TensorExtent {
+    offset: u128,
+    bytes: Option<u128>,
+}
+
+impl TensorExtent {
+    fn end(&self) -> Option<u128> {
+        self.bytes.map(|bytes| self.offset.saturating_add(bytes))
+    }
 }
 
 /// One tensor info after its name and dimension count: the dimensions, the type, the offset.
-fn read_tensor_end<R: ReadAt>(
+fn read_tensor_extent<R: ReadAt>(
     reader: &mut Reader<R>,
     dims: u32,
-) -> Result<Option<u128>, GgufError> {
+) -> Result<TensorExtent, GgufError> {
     let dims = (0..dims)
         .map(|_| reader.u64())
         .collect::<Result<Vec<u64>, GgufError>>()?;
@@ -67,7 +125,7 @@ fn read_tensor_end<R: ReadAt>(
     let bytes = block.and_then(|(elements_per_block, bytes_per_block)| {
         whole_blocks_bytes(&dims, elements_per_block, bytes_per_block)
     });
-    Ok(bytes.map(|bytes| offset.saturating_add(bytes)))
+    Ok(TensorExtent { offset, bytes })
 }
 
 /// The bytes of a tensor that is a whole number of blocks, `None` for a partial block. Whether the blocks are
@@ -173,7 +231,9 @@ mod tests {
         bytes.extend(tensor_type.to_le_bytes());
         bytes.extend(0u64.to_le_bytes());
         let mut reader = Reader::new(bytes.as_slice(), u64::MAX);
-        read_tensor_end(&mut reader, dims.len() as u32).unwrap()
+        read_tensor_extent(&mut reader, dims.len() as u32)
+            .unwrap()
+            .end()
     }
 
     #[test]

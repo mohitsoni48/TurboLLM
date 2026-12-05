@@ -41,6 +41,8 @@ pub struct GgufMeta {
     pub ssm_state_size: u32,
     pub ssm_conv_kernel: u32,
     pub data_end: f64,
+    pub per_layer_embd_bytes: f64,
+    pub chat_template: String,
 }
 
 #[napi(object)]
@@ -180,6 +182,8 @@ impl From<gguf::GgufMeta> for GgufMeta {
             ssm_conv_kernel: meta.ssm_conv_kernel,
             // Exact below 2^53, the nearest double above (declared divergence D-2).
             data_end: meta.data_end as f64,
+            per_layer_embd_bytes: meta.per_layer_embd_bytes as f64,
+            chat_template: meta.chat_template,
         }
     }
 }
@@ -245,6 +249,8 @@ mod tests {
             ssm_state_size: 128,
             ssm_conv_kernel: 4,
             data_end: 15_859_712,
+            per_layer_embd_bytes: 4_700_000_000,
+            chat_template: "{{ messages }}".to_string(),
         }
     }
 
@@ -285,6 +291,8 @@ mod tests {
             [4, 4096, 128, 4]
         );
         assert_eq!(js.data_end, 15_859_712.0);
+        assert_eq!(js.per_layer_embd_bytes, 4_700_000_000.0);
+        assert_eq!(js.chat_template, "{{ messages }}");
     }
 
     #[test]
