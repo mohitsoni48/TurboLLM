@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from 'react'
 import { Check, ChevronDown, FolderOpen, RefreshCw, TerminalSquare } from 'lucide-react'
 import {
   DropdownMenu,
@@ -6,7 +7,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
-import type { ShellFamily, ShellOption } from '../../lib/code-types'
+import { getCodeShells } from '../../lib/code-api'
+import type { CodeShellsResponse, ShellFamily, ShellOption } from '../../lib/code-types'
 
 type ShellChoice = Pick<ShellOption, 'ref' | 'label' | 'family' | 'detail'>
 
@@ -63,6 +65,31 @@ export function ShellPicker({ value, options, canUseCustom, loading, onChange, o
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+/** The daemon's detected shells for a screen that shows a ShellPicker. Asks once when `enabled`
+ *  turns on; until the answer, `catalog` is null and the picker offers Automatic. A failed request
+ *  leaves it null too: Automatic always works. */
+export function useShellCatalog(enabled: boolean) {
+  const [catalog, setCatalog] = useState<CodeShellsResponse | null>(null)
+  const [detecting, setDetecting] = useState(false)
+
+  const detect = useCallback(async (refresh: boolean) => {
+    setDetecting(true)
+    try {
+      setCatalog(await getCodeShells(refresh))
+    } catch {
+      // Keep the last answer; the picker still offers Automatic.
+    } finally {
+      setDetecting(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (enabled) void detect(false)
+  }, [enabled, detect])
+
+  return { catalog, detecting, redetect: () => { void detect(true) } }
 }
 
 function ShellGroup({ choices, value, onChange, separated }: {

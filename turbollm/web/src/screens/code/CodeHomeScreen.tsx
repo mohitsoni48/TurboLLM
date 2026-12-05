@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PanelLeft, Pencil } from 'lucide-react'
 import { Button } from '../../components/ui/button'
@@ -13,10 +13,10 @@ import { useLinks, useRemoteModels } from '../../lib/link-queries'
 import { findRemoteChoice, selectModel } from '../../lib/remote-models'
 import { chatModelsForPicker } from '../../lib/model-kind'
 import { useUiStore } from '../../stores/ui'
-import { createCodeSession, getCodeShells } from '../../lib/code-api'
+import { createCodeSession } from '../../lib/code-api'
 import { useCodeStats } from '../../lib/code-queries'
 import { useWorkspaceSidebarOpen } from '../../lib/workspace-sidebar'
-import type { CodeAgent, CodeShellsResponse, CodeStatsRange, ShellOption } from '../../lib/code-types'
+import type { CodeAgent, CodeStatsRange, ShellOption } from '../../lib/code-types'
 import { ConversationSidebar } from '../chat/ConversationSidebar'
 import { readSavedSidebarWidth, SIDEBAR_MIN_W, sidebarMaxW, SidebarResizeHandle } from '../chat/SidebarResizeHandle'
 import { FsBrowser } from '../engines/FsBrowser'
@@ -25,7 +25,7 @@ import { Skeleton } from '../../components/ui/skeleton'
 import { CodeActivityHeatmap } from './CodeActivityHeatmap'
 import { CodeComposer } from './CodeComposer'
 import { CustomShellDialog } from './CustomShellDialog'
-import { ShellPicker } from './ShellPicker'
+import { ShellPicker, useShellCatalog } from './ShellPicker'
 import { AGENT_MODES, STARTER_TASKS } from './code-mock'
 
 /** Recently-used repo folders (this browser only) — a plain path list so the composer's
@@ -596,30 +596,16 @@ export function CodeHomeScreen() {
 function useLaunchpadShell() {
   const agent = useNewSessionAgent()
   const offered = agent === 'turbollm'
-  const [catalog, setCatalog] = useState<CodeShellsResponse | null>(null)
-  const [detecting, setDetecting] = useState(false)
+  const { catalog, detecting, redetect } = useShellCatalog(offered)
   const [choice, setChoice] = useState('auto')
   const [customOption, setCustomOption] = useState<ShellOption>()
-
-  const detect = useCallback(async (refresh: boolean) => {
-    setDetecting(true)
-    try {
-      const found = await getCodeShells(refresh)
-      setCatalog(found)
-      return found
-    } catch {
-      return null
-    } finally {
-      setDetecting(false)
-    }
-  }, [])
+  const defaultAdopted = useRef(false)
 
   useEffect(() => {
-    if (!offered) return
-    void detect(false).then((found) => {
-      if (found?.defaultAvailable) setChoice((picked) => (picked === 'auto' ? found.default : picked))
-    })
-  }, [offered, detect])
+    if (!catalog || defaultAdopted.current) return
+    defaultAdopted.current = true
+    if (catalog.defaultAvailable) setChoice((picked) => (picked === 'auto' ? catalog.default : picked))
+  }, [catalog])
 
   const acceptCustom = (option: ShellOption) => {
     setCustomOption(option)
@@ -632,7 +618,7 @@ function useLaunchpadShell() {
     detecting,
     choice,
     choose: setChoice,
-    redetect: () => { void detect(true) },
+    redetect,
     customOption,
     acceptCustom,
     missingDefault: catalog && !catalog.defaultAvailable ? catalog.default : null,

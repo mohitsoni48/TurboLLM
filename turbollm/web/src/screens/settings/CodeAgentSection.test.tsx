@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { ApiError } from '../../lib/api'
 import { CodeAgentSection } from './CodeAgentSection'
 
 // `node-pty` is an optional native dependency, so a healthy install can have no way to spawn a
@@ -31,6 +32,9 @@ vi.mock('../../lib/queries', () => ({
   useAgentAvailability: () => availabilityMock,
 }))
 
+const toastErrorMock = vi.hoisted(() => vi.fn())
+vi.mock('../../components/ui/sonner', () => ({ toast: { error: toastErrorMock, success: vi.fn() } }))
+
 function renderSection() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -40,10 +44,15 @@ function renderSection() {
   )
 }
 
+/** The agent selector's trigger: every button in the section except the Shell picker's. */
+function agentTrigger(): HTMLElement {
+  return screen.getByRole('button', { name: (name) => name !== 'Shell' })
+}
+
 /** Open the picker and return the option labels actually offered. */
 async function openedOptions(): Promise<string[]> {
   const user = userEvent.setup()
-  screen.getByRole('button').focus()
+  agentTrigger().focus()
   await user.keyboard('{Enter}')
   await waitFor(() => expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0))
   return screen.getAllByRole('menuitem').map((el) => el.textContent ?? '')
@@ -117,5 +126,75 @@ describe('CodeAgentSection — an install the daemon is running', () => {
     renderSection()
     await openedOptions()
     expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled()
+  })
+})
+
+// GitHub #52 item 4: the default shell new Code sessions run in. The shells route does not exist yet
+// in this branch, so it is mocked at the fetch boundary; saving goes through the mocked settings hook.
+describe('CodeAgentSection — default shell', () => {
+  const DETECTED = {
+    shells: [
+      { ref: 'auto', label: 'Automatic', family: 'auto', os: 'Windows' },
+      { ref: 'wsl:Arch', label: 'WSL: Arch', family: 'wsl', os: 'Windows' },
+    ],
+    default: 'auto',
+    defaultAvailable: true,
+    canUseCustom: true,
+  }
+  const CUSTOM = { ref: 'custom:C:\\tools\\bash.exe', label: 'bash (C:\\tools\\bash.exe)', family: 'posix', os: 'Windows', detail: 'C:\\tools\\bash.exe' }
+
+  beforeEach(() => {
+    settingsMock.data = { code: { defaultAgent: 'turbollm', defaultShell: 'auto' } }
+    statusMock.data = { terminalAvailable: true }
+    saveMock.mutate.mockReset()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const body = url === '/api/v1/code/shells/validate' ? { ok: true, option: CUSTOM } : DETECTED
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  async function chooseShell(label: string) {
+    const user = userEvent.setup()
+    screen.getByRole('button', { name: 'Shell' }).focus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('menuitem', { name: label }))
+    return user
+  }
+
+  it('is not offered when new sessions launch another agent', () => {
+    settingsMock.data = { code: { defaultAgent: 'claude', defaultShell: 'auto' } }
+    renderSection()
+    expect(screen.queryByText('Default shell')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Shell' })).not.toBeInTheDocument()
+  })
+
+  it('names the saved default shell', async () => {
+    settingsMock.data = { code: { defaultAgent: 'turbollm', defaultShell: 'wsl:Arch' } }
+    renderSection()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Shell' })).toHaveTextContent('WSL: Arch'))
+  })
+
+  it('saves the chosen shell as the default', async () => {
+    renderSection()
+    await chooseShell('WSL: Arch')
+    expect(saveMock.mutate).toHaveBeenCalledWith({ code: { defaultShell: 'wsl:Arch' } }, expect.anything())
+  })
+
+  it('saves a custom shell the daemon validated as the default', async () => {
+    renderSection()
+    const user = await chooseShell('Custom path…')
+    await user.type(await screen.findByLabelText('Shell path'), 'C:\\tools\\bash.exe')
+    await user.click(screen.getByRole('button', { name: 'Use this shell' }))
+    await waitFor(() => expect(saveMock.mutate).toHaveBeenCalledWith({ code: { defaultShell: CUSTOM.ref } }, expect.anything()))
+  })
+
+  it('shows the daemon\'s refusal when this device may not change it', async () => {
+    saveMock.mutate.mockImplementation((_patch: unknown, options: { onError: (e: unknown) => void }) => {
+      options.onError(new ApiError('api_key_required', 'Changing the default Code shell needs the API key from a remote device.', 403))
+    })
+    renderSection()
+    await chooseShell('WSL: Arch')
+    expect(toastErrorMock).toHaveBeenCalledWith('Changing the default Code shell needs the API key from a remote device.')
   })
 })
