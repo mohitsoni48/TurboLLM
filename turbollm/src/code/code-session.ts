@@ -689,10 +689,6 @@ export function pickPrefillProgress(slots: unknown): PrefillProgress | null {
   return { processed, total, pct }
 }
 
-/**
- * Run a Code session end-to-end against `repoRoot`, streaming SSE to `sink`.
- * Resolves when the pi agentic loop settles (or the run is aborted).
- */
 /** A bash tool that runs in the session's shell with the verified kill (robust-bash.ts), described for that shell.
  *  The name stays `bash` (ADR-151, ADR-269); Automatic keeps pi's description word for word. Used by the main
  *  session, skill sub-sessions and delegates alike, each with its own label. */
@@ -707,6 +703,10 @@ async function sessionShellOrThrow(d: Deps, sessionId: string): Promise<ShellLau
   return resolved.spec
 }
 
+/**
+ * Run a Code session end-to-end against `repoRoot`, streaming SSE to `sink`.
+ * Resolves when the pi agentic loop settles (or the run is aborted).
+ */
 export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResult> {
   const { d, convId, sessionId, repoRoot, mode, thinkingBudget, reasoningEffort, task: rawTask, signal, sink } = params
   // First, before the model, the engine or pi is touched: a session whose shell has gone fails here, never in
