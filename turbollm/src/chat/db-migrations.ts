@@ -692,6 +692,10 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   (ctx) => {
     if (!ctx.hasColumn('messages', 'transcript')) ctx.db.exec(`ALTER TABLE messages ADD COLUMN transcript TEXT;`)
   },
+  // ADR-491 (GitHub #52 item 4): the Code session's shell (a ShellRef name, never a command). NULL = auto = the old behaviour. Immutable.
+  (ctx) => {
+    if (!ctx.hasColumn('agent_runs', 'shell')) ctx.db.exec(`ALTER TABLE agent_runs ADD COLUMN shell TEXT;`)
+  },
 ]
 
 function contextFor(db: SqlDb): MigrationContext {

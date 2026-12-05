@@ -163,6 +163,9 @@ export interface AgentRun {
    *  creation — code-routes.ts). 'turbollm' (or absent, for pre-existing rows) is the built-in
    *  chat UI; the others launch full-screen inside the embedded terminal. */
   codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode'
+  /** The ShellRef this Code session's bash tool runs in (ADR-491), snapshotted at creation and never
+   *  changed. Absent means Automatic, the behaviour of every session created before it existed. */
+  shell?: string
   /** Whether the composer's "isolate in a worktree" tickbox was checked. */
   useWorktree?: boolean
   /** Absolute path of the git worktree this session actually runs in (ADR-316). Absent when the
@@ -656,6 +659,17 @@ export { InvalidCursorError, type PageOpts }
 
 export const IN_MEMORY_DATA_DIR = ':memory:'
 
+/** Columns the code reads that a data dir can lack even at the latest user_version (ADR-491, G-6): kept even after
+ *  the migration step exists, because a data dir can skip a step when two branches claimed the same version. Idempotent,
+ *  and never touches user_version, so the migration ladder (and its golden schema hashes) stays as it is. */
+export function ensureLateColumns(db: SqlDb): void {
+  if (!tableHasColumn(db, 'agent_runs', 'shell')) db.exec('ALTER TABLE agent_runs ADD COLUMN shell TEXT;')
+}
+
+function tableHasColumn(db: SqlDb, table: string, column: string): boolean {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((r) => r.name === column)
+}
+
 export class ConversationStore {
   private db: SqlDb
 
@@ -695,6 +709,7 @@ export class ConversationStore {
     this.attachments = new AttachmentStore(dataDir)
     try {
       runMigrations(this.db)
+      ensureLateColumns(this.db)
       this.reconcileSearchIndex()
     } catch (e) {
       this.db.close()
@@ -1510,7 +1525,7 @@ export class ConversationStore {
   }
 
   // Agent / Code session runs, track records, lessons and skills: AgentRunRepo
-  createAgentRun(params: { convId: string; title: string; allowedTools: string[]; agentId?: string; repoRoot?: string; repoBranch?: string; useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; worktreePath?: string; codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode' }): AgentRun {
+  createAgentRun(params: { convId: string; title: string; allowedTools: string[]; agentId?: string; repoRoot?: string; repoBranch?: string; useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; worktreePath?: string; codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode'; shell?: string }): AgentRun {
     return this.agentRuns.createAgentRun(params)
   }
 

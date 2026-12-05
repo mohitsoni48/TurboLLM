@@ -10,7 +10,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
-import { availableCodeAgents, CODE_AGENTS } from '../../lib/code-types'
+import { availableCodeAgents, CODE_AGENTS, type ShellOption } from '../../lib/code-types'
+import { CustomShellDialog } from '../code/CustomShellDialog'
+import { ShellPicker, useShellCatalog } from '../code/ShellPicker'
 
 /** Which coding agent NEW Code sessions launch with. Read once, at session creation
  *  (code-routes.ts) — changing this only affects sessions created afterward; an
@@ -146,6 +148,45 @@ export function CodeAgentSection() {
           })}
         </DropdownMenuContent>
       </DropdownMenu>
+      {current === 'turbollm' && (
+        <DefaultShellRow
+          value={settingsQ.data?.code?.defaultShell ?? 'auto'}
+          onSave={(defaultShell) => save.mutate({ code: { defaultShell } }, { onError })}
+        />
+      )}
     </section>
+  )
+}
+
+/** The shell new built-in-agent sessions run in when none is picked on the launchpad. Like the agent,
+ *  it applies only going forward: a session keeps the shell it was created with. */
+function DefaultShellRow({ value, onSave }: { value: string; onSave(ref: string): void }) {
+  const { catalog, detecting, redetect } = useShellCatalog(true)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customOption, setCustomOption] = useState<ShellOption>()
+
+  const saveCustom = (option: ShellOption) => {
+    setCustomOption(option)
+    onSave(option.ref)
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="mb-1 text-[13px] font-medium text-ink">Default shell</div>
+      <p className="mb-2 text-[12px] text-muted">
+        Where new sessions run commands, unless you pick another shell when starting one.
+      </p>
+      <ShellPicker
+        value={value}
+        options={catalog?.shells ?? []}
+        canUseCustom={catalog?.canUseCustom ?? false}
+        loading={detecting}
+        onChange={(ref) => { if (ref !== value) onSave(ref) }}
+        onRefresh={redetect}
+        onCustom={() => setCustomOpen(true)}
+        extraOption={customOption}
+      />
+      <CustomShellDialog open={customOpen} onClose={() => setCustomOpen(false)} onValidated={saveCustom} />
+    </div>
   )
 }

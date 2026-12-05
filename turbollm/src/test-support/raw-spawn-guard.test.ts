@@ -54,6 +54,8 @@ const RAW_SPAWN_SITES: Record<string, string> = {
   // ── Windows kill helpers ──
   'code/robust-bash.ts#killDescendantsViaWmi:spawn': WIN_KILL,
   'code/robust-bash.ts#killProcessTreeFast:spawn': WIN_KILL,
+  'code/robust-bash.ts#probeDescendantsViaWmi:spawn': WIN_KILL,
+  'code/shells/wsl-reaper.ts#runWslExe:execFile': 'the WSL reaper (Windows only): `wsl.exe -d <distro>` kills a Code turn\'s Linux-side processes; bounded by its own timeout, and it only kills',
   'routines/cli-process.ts#killCliProcessTree:spawn': WIN_KILL,
   'engines/transport.ts#forceKill:execFile': WIN_KILL,
   'engines/manager.ts#killPidTree:execFile': WIN_KILL,
@@ -78,6 +80,9 @@ const RAW_SPAWN_SITES: Record<string, string> = {
   'sysinfo/sysinfo.ts#rocmSmiGpus:execFileSync': SYNC,
   'terminal/pty-session.ts#resolveWindowsShell:execFileSync': LOOKUP,
   'util/process-start-time.ts#processStartTimes:spawnSync': SYNC,
+
+  // ── Bounded asynchronous reads ──
+  'code/shells/catalog.ts#queryRegistry:execFile': 'Code shell detection reads the registry with `reg.exe query` (Windows only): bounded by its own timeout, and it only reads',
 
   // ── Tied another way ──
   'terminal/pty-session.ts#PTYSession.doSpawn:ptyModule.spawn': 'a Code terminal\'s shell: node-pty forks it, so it cannot get a lifeline fd; tetherTerminal (util/tether.ts) gives it a stand-alone watcher that ends its whole session (POSIX; Windows keeps the exit handler\'s taskkill /T)',

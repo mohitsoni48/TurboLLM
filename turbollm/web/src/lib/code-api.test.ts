@@ -3,8 +3,9 @@
 // fetch/Blob/anchor-download plumbing, mocked at the browser API boundary (fetch, URL.createObjectURL,
 // anchor.click), not the function's own logic.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createCodeSession, downloadCodeSessionExport, streamCodeSession } from './code-api'
+import { createCodeSession, downloadCodeSessionExport, forkCodeSession, getCodeShells, streamCodeSession, validateCustomShell } from './code-api'
 import { ApiError } from './api'
+import type { CodeShellsResponse } from './code-types'
 
 // jsdom doesn't implement localStorage's methods by default (authHeaders() reads it on every
 // call) — same gap CodeComposer.test.tsx already works around; stubbed locally, not in the
@@ -37,6 +38,95 @@ describe('createCodeSession', () => {
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(JSON.parse(init.body as string)).toMatchObject({ task: 'Fix the login bug', title: 'Login fix' })
+  })
+
+  it('sends the chosen shell', async () => {
+    const fetchMock = jsonFetch({ sessionId: 's1', convId: 'c1' }, 201)
+
+    await createCodeSession({ repoRoot: '/work/repo', mode: 'auto', task: 'Fix it', shell: 'wsl:Arch' })
+
+    expect(sentBody(fetchMock)).toMatchObject({ shell: 'wsl:Arch' })
+  })
+
+  it('leaves shell out of the request when none was chosen', async () => {
+    const fetchMock = jsonFetch({ sessionId: 's1', convId: 'c1' }, 201)
+
+    await createCodeSession({ repoRoot: '/work/repo', mode: 'auto', task: 'Fix it' })
+
+    expect(sentBody(fetchMock)).not.toHaveProperty('shell')
+  })
+})
+
+describe('forkCodeSession', () => {
+  it('sends the shell picked for the fork', async () => {
+    const fetchMock = jsonFetch({ sessionId: 's2', convId: 'c2' }, 201)
+
+    await forkCodeSession('s1', 'm1', 'git-bash')
+
+    expect(sentRequest(fetchMock)[0]).toBe('/api/v1/code/sessions/s1/fork')
+    expect(sentBody(fetchMock)).toEqual({ messageId: 'm1', shell: 'git-bash' })
+  })
+
+  it('leaves shell out so the fork inherits the original session\'s shell', async () => {
+    const fetchMock = jsonFetch({ sessionId: 's2', convId: 'c2' }, 201)
+
+    await forkCodeSession('s1', 'm1')
+
+    expect(sentBody(fetchMock)).toEqual({ messageId: 'm1' })
+  })
+})
+
+function jsonFetch(body: unknown, status = 200) {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  }))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function sentRequest(fetchMock: ReturnType<typeof jsonFetch>): [string, RequestInit] {
+  return fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+}
+
+function sentBody(fetchMock: ReturnType<typeof jsonFetch>): Record<string, unknown> {
+  return JSON.parse(sentRequest(fetchMock)[1].body as string)
+}
+
+const SHELLS: CodeShellsResponse = {
+  shells: [{ ref: 'auto', label: 'Automatic', family: 'auto', os: 'Windows' }],
+  default: 'auto',
+  defaultAvailable: true,
+  canUseCustom: true,
+}
+
+describe('getCodeShells', () => {
+  it('fetches the detected shells', async () => {
+    const fetchMock = jsonFetch(SHELLS)
+
+    expect(await getCodeShells()).toEqual(SHELLS)
+    expect(sentRequest(fetchMock)[0]).toBe('/api/v1/code/shells')
+  })
+
+  it('asks the daemon to detect again when refreshing', async () => {
+    const fetchMock = jsonFetch(SHELLS)
+
+    await getCodeShells(true)
+
+    expect(sentRequest(fetchMock)[0]).toBe('/api/v1/code/shells?refresh=1')
+  })
+})
+
+describe('validateCustomShell', () => {
+  it('posts the path to the validate route and returns the verdict', async () => {
+    const verdict = { ok: false, code: 'not_found', message: 'No file at that path.' }
+    const fetchMock = jsonFetch(verdict)
+
+    expect(await validateCustomShell('C:\\tools\\bash.exe')).toEqual(verdict)
+    const [url, init] = sentRequest(fetchMock)
+    expect(url).toBe('/api/v1/code/shells/validate')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ path: 'C:\\tools\\bash.exe' })
   })
 })
 

@@ -35,6 +35,9 @@ import {
 } from '@earendil-works/pi-coding-agent'
 import { estimateTokens, calculateContextTokens } from '@earendil-works/pi-coding-agent'
 import { createRobustBashOperations } from './robust-bash'
+import { withShellDescription } from './shells/describe'
+import { resolveSessionShell, sessionShellError } from './shells/resolve-session'
+import type { ShellLaunchSpec } from './shells/types'
 import { searchToolsFor } from './search-tools'
 import type { TextContent, ToolCall as PiToolCall, Usage } from '@earendil-works/pi-ai'
 import type { Deps } from '../deps'
@@ -354,6 +357,9 @@ export interface RunCodeParams {
    *  finally when the turn settles, so the manager never routes a steer into a disposed session.
    *  Optional: the reconnect tests' injected runners don't steer and simply omit it. */
   onSteerable?: (steer: SteerHandle | null) => void
+  /** The shell this turn's bash tools run in. Tests pass one; otherwise it is the session's stored shell, resolved
+   *  again for every turn (ADR-491). */
+  shell?: ShellLaunchSpec
 }
 
 export interface RunCodeResult {
@@ -683,12 +689,29 @@ export function pickPrefillProgress(slots: unknown): PrefillProgress | null {
   return { processed, total, pct }
 }
 
+/** A bash tool that runs in the session's shell with the verified kill (robust-bash.ts), described for that shell.
+ *  The name stays `bash` (ADR-151, ADR-269); Automatic keeps pi's description word for word. Used by the main
+ *  session, skill sub-sessions and delegates alike, each with its own label. */
+export function buildSessionBashTool(repoRoot: string, shell: ShellLaunchSpec, sessionLabel: string, sessionId: string) {
+  const operations = createRobustBashOperations({ launch: shell, sessionLabel, sessionId })
+  return withShellDescription(createBashTool(repoRoot, { operations }), shell, repoRoot)
+}
+
+async function sessionShellOrThrow(d: Deps, sessionId: string): Promise<ShellLaunchSpec> {
+  const resolved = await resolveSessionShell(d, d.db.getAgentRun(sessionId) ?? {})
+  if (!resolved.ok) throw sessionShellError(resolved)
+  return resolved.spec
+}
+
 /**
  * Run a Code session end-to-end against `repoRoot`, streaming SSE to `sink`.
  * Resolves when the pi agentic loop settles (or the run is aborted).
  */
 export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResult> {
   const { d, convId, sessionId, repoRoot, mode, thinkingBudget, reasoningEffort, task: rawTask, signal, sink } = params
+  // First, before the model, the engine or pi is touched: a session whose shell has gone fails here, never in
+  // Automatic instead (architecture §3.6).
+  const shell = params.shell ?? (await sessionShellOrThrow(d, sessionId))
 
   // Local engine or linked host — resolved ONCE for the whole turn, including every
   // sub-session it spawns (delegate_task, invoke_skill), so a delegated sub-agent can never
@@ -980,7 +1003,7 @@ export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResu
     // Same verified-kill bash tool the main session uses (see its own registration above for the
     // full root-cause writeup) — a skill sub-session runs real bash calls too and deserves the
     // same reliable Stop behavior, not just the outer session.
-    const skillBash = createBashTool(repoRoot, { operations: createRobustBashOperations({ sessionLabel: `${sessionId}:skill:${skill.id}`, sessionId }) })
+    const skillBash = buildSessionBashTool(repoRoot, shell, `${sessionId}:skill:${skill.id}`, sessionId)
     const { session: skillSession } = await createAgentSession({
       cwd: repoRoot,
       agentDir: skillAgentDir,
@@ -1174,7 +1197,7 @@ export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResu
     await subResourceLoader.reload()
 
     const subTools = toolsForMode(subMode)
-    const subBash = createBashTool(repoRoot, { operations: createRobustBashOperations({ sessionLabel: `${sessionId}:delegate`, sessionId }) })
+    const subBash = buildSessionBashTool(repoRoot, shell, `${sessionId}:delegate`, sessionId)
     const { session: subSession } = await createAgentSession({
       cwd: repoRoot,
       agentDir: subAgentDir,
@@ -2019,7 +2042,7 @@ export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResu
   // live, repeated, timed testing): pi's own bash tool already wires abort correctly, but its
   // Windows kill (taskkill /F /T against a Git-Bash-rooted process tree) intermittently fails to
   // actually kill the spawned process — this swaps in a verified, escalating kill instead.
-  const robustBash = createBashTool(repoRoot, { operations: createRobustBashOperations({ sessionLabel: sessionId, sessionId }) })
+  const robustBash = buildSessionBashTool(repoRoot, shell, sessionId, sessionId)
 
   const { session } = await createAgentSession({
     cwd: repoRoot,
