@@ -40,7 +40,7 @@ function fakeRunner(events: Array<{ event: string; data: unknown }>, opts: { han
   }) as CodeSessionRunner
 }
 
-function depsWith(store: ConversationStore, runner: CodeSessionRunner): Deps {
+function depsWith(store: ConversationStore, runner: CodeSessionRunner, defaultShell = 'auto'): Deps {
   // `store` (the config store, unrelated to `db`) is stubbed the same way
   // code-run-manager.reconnect.test.ts's own makeDeps() does — CodeRunManager.pump()'s success
   // path fires a fire-and-forget autoTitleFromConversation() call that reads
@@ -52,7 +52,10 @@ function depsWith(store: ConversationStore, runner: CodeSessionRunner): Deps {
   const d = {
     db: store,
     manager: { status: () => ({ state: 'running', model: { key: 'm' } }) },
-    store: { snapshot: () => ({ daemon: { autoGenerateTitles: false } }), read: () => ({ daemon: { autoGenerateTitles: false } }) },
+    store: {
+      snapshot: () => ({ daemon: { autoGenerateTitles: false }, code: { defaultShell } }),
+      read: () => ({ daemon: { autoGenerateTitles: false }, code: { defaultShell } }),
+    },
   } as unknown as Deps
   d.codeRuns = new CodeRunManager(d, { runner })
   return d
@@ -84,6 +87,25 @@ test('runCodeRoutine persists the run.codeSessionId it created, and it resolves 
   const agentRun = store.getAgentRun(reloaded!.codeSessionId!)
   assert.ok(agentRun)
   assert.equal(store.getConversation(agentRun!.convId)?.kind, 'code')
+})
+
+// GitHub #52 item 4 (ADR-283): a routine's session snapshots the default shell at creation, as the launchpad does.
+// Routines have no browser and count as the host, so a custom: default is stored too (G-2).
+async function sessionShellAfterARun(defaultShell: string): Promise<string | undefined> {
+  const store = freshStore()
+  const routine = codeRoutine(store)
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const d = depsWith(store, fakeRunner([{ event: 'delta', data: { delta: 'done' } }]), defaultShell)
+  await runCodeRoutine(d, routine, run, new AbortController().signal)
+  return store.getAgentRun(store.getRoutineRun(run.id)?.codeSessionId ?? '')?.shell
+}
+
+test("a routine's session stores the configured default shell", async () => {
+  assert.equal(await sessionShellAfterARun('git-bash'), 'git-bash')
+})
+
+test("a routine's session stores a custom default shell too: routines count as the host", async () => {
+  assert.equal(await sessionShellAfterARun('custom:/opt/shells/bash'), 'custom:/opt/shells/bash')
 })
 
 // create_routine (the chat tool) and REST create both accept no permissionMode. Such a routine
