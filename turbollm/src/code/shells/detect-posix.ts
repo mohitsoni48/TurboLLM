@@ -1,10 +1,9 @@
 import path from 'node:path'
 import type { ShellOption } from '../../contract/code-shells'
-import { osOfPlatform } from './shell-ref'
+import { osOfPlatform, shellFamilyByName } from './shell-ref'
 import type { DetectIO, ResolvedShell, ShellDetection } from './types'
 
 const ETC_SHELLS = '/etc/shells'
-const POSIX_SHELLS = new Set(['bash', 'sh', 'dash', 'zsh', 'ksh', 'mksh'])
 
 interface ListedShell {
   listedPath: string
@@ -55,7 +54,7 @@ function uniqueByRealPath(shells: ListedShell[]): ListedShell[] {
 
 function toResolvedShell(shell: ListedShell, os: ShellOption['os'], loginShell: string | undefined): ResolvedShell | null {
   const name = path.posix.basename(shell.listedPath)
-  const family = familyOf(name)
+  const family = shellFamilyByName(name)
   if (!family) return null
   const resolved: ResolvedShell = {
     ref: `posix:${shell.listedPath}`,
@@ -68,10 +67,4 @@ function toResolvedShell(shell: ListedShell, os: ShellOption['os'], loginShell: 
   if (name === 'fish') resolved.nonPosix = true
   if (loginShell === shell.realPath || loginShell === shell.listedPath) resolved.isLoginShell = true
   return resolved
-}
-
-function familyOf(name: string): 'posix' | 'powershell' | null {
-  if (POSIX_SHELLS.has(name) || name === 'fish') return 'posix'
-  if (name === 'pwsh') return 'powershell'
-  return null
 }

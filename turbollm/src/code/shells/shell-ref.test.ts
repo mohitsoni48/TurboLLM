@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkCustomShellPathShape, formatShellRef, MSYS2_ENVS, osOfPlatform, parseShellRef, SHELL_REF_MAX } from './shell-ref'
+import {
+  checkCustomShellPathShape,
+  formatShellRef,
+  MSYS2_ENVS,
+  osOfPlatform,
+  parseShellRef,
+  SHELL_REF_MAX,
+  shellFamilyByName,
+} from './shell-ref'
+
+test('a shell program name maps to its family, and anything else to none', () => {
+  for (const name of ['bash', 'sh', 'dash', 'zsh', 'ksh', 'mksh', 'fish']) assert.equal(shellFamilyByName(name), 'posix', name)
+  for (const name of ['pwsh', 'powershell']) assert.equal(shellFamilyByName(name), 'powershell', name)
+  for (const name of ['python', 'cmd', 'nu']) assert.equal(shellFamilyByName(name), undefined, name)
+})
 
 test('a platform maps to the OS a shell option names: Windows, macOS, and Linux for everything else', () => {
   assert.equal(osOfPlatform('win32'), 'Windows')

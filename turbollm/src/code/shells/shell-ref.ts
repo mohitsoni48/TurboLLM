@@ -53,6 +53,13 @@ export function osOfPlatform(platform: NodeJS.Platform): ShellOption['os'] {
   return platform === 'darwin' ? 'macOS' : 'Linux'
 }
 
+/** The family of a shell program by its lower-case name (no extension), or undefined for one this app cannot drive. */
+export function shellFamilyByName(name: string): 'posix' | 'powershell' | undefined {
+  if (POWERSHELL_SHELLS.has(name)) return 'powershell'
+  if (POSIX_FAMILY_SHELLS.has(name)) return 'posix'
+  return undefined
+}
+
 /** Sync, no fs: architecture 3.3 steps 1, 3 (extension) and 4 (basename allow-list and refusals). */
 export function checkCustomShellPathShape(p: string, platform: NodeJS.Platform): PathShape {
   if (p.length > CUSTOM_PATH_MAX || p.includes('\0')) {
@@ -107,8 +114,8 @@ function isInWindowsSystemFolder(p: string): boolean {
 }
 
 function shellFamilyOf(name: string): PathShape {
-  if (POWERSHELL_SHELLS.has(name)) return { ok: true, family: 'powershell' }
-  if (POSIX_FAMILY_SHELLS.has(name)) return { ok: true, family: 'posix' }
+  const family = shellFamilyByName(name)
+  if (family) return { ok: true, family }
   return unsupported('Only bash, sh, dash, zsh, ksh, mksh, fish, pwsh and powershell can be used as the shell.')
 }
 
