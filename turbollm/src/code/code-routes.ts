@@ -1142,8 +1142,12 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     // Refused here, as `!command` is, rather than as the turn's stream error: the web opens its stream only after this
     // answers, and a turn that fails at once has ended by then, so the frame would reach nobody (QA F-1). A shell that
     // goes while a turn waits in the queue still fails that turn with the stream error, to a stream already open.
-    const shell = await resolveSessionShell(d, run)
-    if (!shell.ok) return err(c, shellRefusalStatus(shell.code, 409), shell.code, shell.message)
+    // A steer into a live turn starts nothing: that turn keeps the launch spec it was built with (review 2 m3).
+    const steersLiveTurn = kind === 'steer' && runs.isActive(id)
+    if (!steersLiveTurn) {
+      const shell = await resolveSessionShell(d, run)
+      if (!shell.ok) return err(c, shellRefusalStatus(shell.code, 409), shell.code, shell.message)
+    }
 
     // Fail fast with a clear message if there is nothing to run against right now. (A turn
     // that queues while a model is loaded but is then unloaded before it runs fails cleanly

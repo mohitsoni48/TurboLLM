@@ -63,6 +63,8 @@ interface AppOptions {
   known?: ResolvedShell[]
   withoutCatalog?: boolean
   detectionTimedOut?: boolean
+  /** A turn is live in every session, with a model loaded; steers are recorded and delivered into it. */
+  liveTurn?: boolean
 }
 
 const DETECTION_TIMED_OUT: ResolveResult = { ok: false, code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' }
@@ -82,10 +84,21 @@ function makeApp(o: AppOptions = {}) {
     version: 'test',
     store: { snapshot: () => config, read: () => config },
     shells: o.withoutCatalog ? undefined : catalog,
+    manager: { status: () => ({ state: 'running', model: { key: 'm' } }), target: () => ({ url: 'http://engine' }) },
   } as unknown as Deps
-  const runs = { reconcileOnStartup() {}, isActive: () => false, queued: () => [], todos: () => [] } as unknown as CodeRunManager
+  const steers: string[] = []
+  const runs = {
+    reconcileOnStartup() {},
+    isActive: () => o.liveTurn ?? false,
+    queued: () => [],
+    todos: () => [],
+    async steer(_id: string, params: { task: string }) {
+      steers.push(params.task)
+      return { steered: true, queued: false }
+    },
+  } as unknown as CodeRunManager
   registerCodeRoutes(app, d, runs)
-  return { app, db, calls }
+  return { app, db, calls, steers }
 }
 
 const post = (app: Hono, path: string, body: unknown) =>
@@ -356,6 +369,32 @@ test('a turn in a session whose shell has gone is refused with shell_unavailable
   assert.equal(res.status, 409)
   assert.deepEqual(await errorOf(res), { code: 'shell_unavailable', message: shellUnavailableMessage('wsl:Arch') })
   assert.equal(db.getConversation(convId, true)?.messages?.length ?? 0, 0, 'no user message stored')
+})
+
+test('a steer into a live turn is delivered even though the shell has gone: the live turn keeps its launch spec (review 2 m3)', async () => {
+  const { app, db, steers } = makeApp({ known: [], liveTurn: true })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await post(app, `/api/v1/code/sessions/${id}/messages`, { content: 'also do this', kind: 'steer' })
+  assert.equal(res.status, 202, await res.clone().text())
+  assert.equal(((await res.json()) as { steered: boolean }).steered, true)
+  assert.deepEqual(steers, ['also do this'])
+})
+
+test('a follow-up queued behind a live turn is still refused when the shell has gone', async () => {
+  const { app, db } = makeApp({ known: [], liveTurn: true })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await post(app, `/api/v1/code/sessions/${id}/messages`, { content: 'then this' })
+  assert.equal(res.status, 409)
+  assert.equal((await errorOf(res)).code, 'shell_unavailable')
+})
+
+test('a steer with no live turn starts a new turn, so it is refused when the shell has gone', async () => {
+  const { app, db, steers } = makeApp({ known: [] })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await post(app, `/api/v1/code/sessions/${id}/messages`, { content: 'go', kind: 'steer' })
+  assert.equal(res.status, 409)
+  assert.equal((await errorOf(res)).code, 'shell_unavailable')
+  assert.deepEqual(steers, [])
 })
 
 test('a turn while shell detection has timed out is refused as retryable (503), never as a gone shell, and nothing is stored', async () => {
