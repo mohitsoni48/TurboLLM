@@ -23,7 +23,7 @@ function realFsIO(): DetectIO {
         () => false,
       ),
     realpath: (p) => realpath(p).catch(() => null),
-    regQuery: async () => null,
+    regQuery: async () => ({ stdout: null, timedOut: false }),
     resolveExecutable: () => null,
     now: () => 0,
   }

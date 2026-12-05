@@ -8,7 +8,14 @@ import { validateCustomShellPath } from './custom-path'
 import { detectPosixShells } from './detect-posix'
 import { detectWindowsShells } from './detect-windows'
 import { parseShellRef } from './shell-ref'
-import type { DetectIO, ResolvedShell, ResolveResult, ShellCatalogPort, ShellCatalogView } from './types'
+import type {
+  DetectIO,
+  RegistryAnswer,
+  ResolvedShell,
+  ResolveResult,
+  ShellCatalogPort,
+  ShellCatalogView,
+} from './types'
 
 // A light module (plan rule 11): boot.ts imports it, so it must never reach a launch strategy or pi.
 
@@ -74,14 +81,16 @@ export class ShellCatalog implements ShellCatalogPort {
     return this.detecting
   }
 
+  /** Only a complete detection is kept: a partial one would report a present shell as gone for a whole minute. */
   private async detect(): Promise<ResolvedShell[]> {
     const detector = this.io.platform === 'win32' ? detectWindowsShells : detectPosixShells
     const startedAt = this.io.now()
     try {
-      const shells = await detector(this.io)
-      this.lastDetection = { at: startedAt, shells }
+      const { shells, complete } = await detector(this.io)
+      if (complete) this.lastDetection = { at: startedAt, shells }
       return shells
-    } catch {
+    } catch (e) {
+      console.warn(`[shells] detection failed: ${e instanceof Error ? e.message : String(e)}`)
       return []
     }
   }
@@ -126,10 +135,11 @@ function defaultDetectIO(): DetectIO {
   }
 }
 
-function queryRegistry(args: string[], timeoutMs: number): Promise<string | null> {
+function queryRegistry(args: string[], timeoutMs: number): Promise<RegistryAnswer> {
   return new Promise((resolve) => {
     execFile('reg.exe', args, { timeout: timeoutMs, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
-      resolve(error ? null : stdout)
+      const timedOut = error !== null && (error.killed === true || error.signal != null)
+      resolve({ stdout: error ? null : stdout, timedOut })
     })
   })
 }

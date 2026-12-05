@@ -48,6 +48,25 @@ function fakeLinux(opts: { held?: boolean } = {}): FakeLinux {
   }
 }
 
+/** A Windows machine with wsl.exe whose registry query for distros is counted. */
+function fakeWindowsWithWsl(opts: { registryTimedOut: boolean }) {
+  const wslExe = 'E:\\Windows\\System32\\wsl.exe'
+  let queries = 0
+  const io: Partial<DetectIO> = {
+    platform: 'win32',
+    env: { SystemRoot: 'E:\\Windows' },
+    exists: async (p) => p === wslExe,
+    stat: async () => null,
+    resolveExecutable: () => null,
+    regQuery: async () => {
+      queries++
+      return { stdout: null, timedOut: opts.registryTimedOut }
+    },
+    now: () => 1_000,
+  }
+  return { io, registryQueries: () => queries }
+}
+
 function realFsIO(): Partial<DetectIO> {
   return {
     platform: process.platform,
@@ -125,6 +144,39 @@ test('list does not throw when detection fails, and lists Automatic alone', asyn
     shells.map((s) => s.ref),
     ['auto'],
   )
+})
+
+test('an incomplete detection is not cached: the next resolve detects again', async () => {
+  const machine = fakeWindowsWithWsl({ registryTimedOut: true })
+  const catalog = createShellCatalog(machine.io)
+  await catalog.resolve('wsl:Arch')
+  await catalog.resolve('wsl:Arch')
+  assert.equal(machine.registryQueries(), 2)
+})
+
+test('a complete detection is cached: the next resolve reuses it', async () => {
+  const machine = fakeWindowsWithWsl({ registryTimedOut: false })
+  const catalog = createShellCatalog(machine.io)
+  await catalog.resolve('wsl:Arch')
+  await catalog.resolve('wsl:Arch')
+  assert.equal(machine.registryQueries(), 1)
+})
+
+test('a failed detection is logged and not cached', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  let reads = 0
+  const io: Partial<DetectIO> = {
+    platform: 'linux',
+    readFile: async () => {
+      reads++
+      throw new Error('EIO')
+    },
+  }
+  const catalog = createShellCatalog(io)
+  await catalog.list()
+  await catalog.list()
+  assert.equal(reads, 2)
+  assert.ok(warn.mock.calls.some((call) => String(call.arguments[0]).startsWith('[shells] detection failed')))
 })
 
 test('resolve gives a launchable shell for a detected ref', async () => {

@@ -39,6 +39,7 @@ interface FakeWindows {
   pwsh?: string | null
   env?: NodeJS.ProcessEnv
   hangOn?: string
+  registryTimedOut?: boolean
 }
 
 function fakeWindowsIO(machine: FakeWindows): DetectIO & { regQueries: string[][] } {
@@ -57,7 +58,7 @@ function fakeWindowsIO(machine: FakeWindows): DetectIO & { regQueries: string[][
     realpath: async (p) => p,
     regQuery: async (args) => {
       regQueries.push(args)
-      return machine.lxss ?? null
+      return { stdout: machine.lxss ?? null, timedOut: machine.registryTimedOut ?? false }
     },
     resolveExecutable: (name) => (name === 'pwsh.exe' ? (machine.pwsh ?? null) : null),
     now: () => 0,
@@ -72,7 +73,7 @@ const EVERYTHING: FakeWindows = {
 }
 
 test('with everything installed, every shell is listed with its ref, label, family and program', async () => {
-  const shells = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
+  const { shells } = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
   assert.deepEqual(
     shells.map((s) => [s.ref, s.label, s.family, s.program]),
     [
@@ -89,7 +90,7 @@ test('with everything installed, every shell is listed with its ref, label, fami
 })
 
 test('every option is Windows, and shows its program as detail except WSL, which has none', async () => {
-  const shells = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
+  const { shells } = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
   for (const shell of shells) {
     assert.equal(shell.os, 'Windows')
     assert.equal(shell.detail, shell.family === 'wsl' ? undefined : shell.program)
@@ -97,7 +98,7 @@ test('every option is Windows, and shows its program as detail except WSL, which
 })
 
 test('MSYS2 options carry their root and environment, WSL its distro, PowerShell its major version', async () => {
-  const shells = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
+  const { shells } = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
   const byRef = new Map(shells.map((s) => [s.ref, s]))
   assert.equal(byRef.get('msys2:ucrt64')?.msysRoot, 'E:\\msys64')
   assert.equal(byRef.get('msys2:ucrt64')?.msysEnv, 'ucrt64')
@@ -114,8 +115,27 @@ test('the WSL registry query asks only for DistributionName under Lxss, with a 3
   ])
 })
 
-test('nothing installed gives an empty list', async () => {
-  assert.deepEqual(await detectWindowsShells(fakeWindowsIO({})), [])
+test('nothing installed gives an empty, complete list', async () => {
+  assert.deepEqual(await detectWindowsShells(fakeWindowsIO({})), { shells: [], complete: true })
+})
+
+test('a detection where every probe answered is complete', async () => {
+  assert.equal((await detectWindowsShells(fakeWindowsIO(EVERYTHING))).complete, true)
+})
+
+test('a detection cut short by the budget is incomplete', async () => {
+  const detection = await detectWindowsShells(fakeWindowsIO({ ...EVERYTHING, hangOn: GIT_BASH }), 10)
+  assert.equal(detection.complete, false)
+})
+
+test('a registry query that timed out makes the detection incomplete', async () => {
+  const detection = await detectWindowsShells(fakeWindowsIO({ files: [WSL_EXE], lxss: null, registryTimedOut: true }))
+  assert.deepEqual(detection, { shells: [], complete: false })
+})
+
+test('an absent Lxss key means no distros, and the detection is still complete', async () => {
+  const detection = await detectWindowsShells(fakeWindowsIO({ files: [WSL_EXE], lxss: null }))
+  assert.deepEqual(detection, { shells: [], complete: true })
 })
 
 test('without wsl.exe the registry is never queried', async () => {
@@ -125,12 +145,12 @@ test('without wsl.exe the registry is never queried', async () => {
 })
 
 test('a failed registry query gives no WSL entries and does not throw', async () => {
-  const shells = await detectWindowsShells(fakeWindowsIO({ files: [WSL_EXE], lxss: null }))
+  const { shells } = await detectWindowsShells(fakeWindowsIO({ files: [WSL_EXE], lxss: null }))
   assert.deepEqual(shells, [])
 })
 
 test('Docker Desktop distros and names that are not valid distro names are left out', async () => {
-  const shells = await detectWindowsShells(fakeWindowsIO({ files: [WSL_EXE], lxss: LXSS_OUTPUT }))
+  const { shells } = await detectWindowsShells(fakeWindowsIO({ files: [WSL_EXE], lxss: LXSS_OUTPUT }))
   assert.deepEqual(
     shells.map((s) => s.ref),
     ['wsl:Arch', 'wsl:Ubuntu-24.04'],
@@ -139,7 +159,7 @@ test('Docker Desktop distros and names that are not valid distro names are left 
 
 test('a probe that never answers does not hold back the others past the budget', async () => {
   const io = fakeWindowsIO({ ...EVERYTHING, hangOn: GIT_BASH })
-  const shells = await detectWindowsShells(io, 50)
+  const { shells } = await detectWindowsShells(io, 50)
   const refs = shells.map((s) => s.ref)
   assert.ok(!refs.includes('git-bash'))
   assert.ok(refs.includes('windows-powershell'))
@@ -151,13 +171,13 @@ test('a probe that throws counts as not found', async () => {
   io.resolveExecutable = () => {
     throw new Error('PATH lookup failed')
   }
-  const refs = (await detectWindowsShells(io)).map((s) => s.ref)
+  const refs = (await detectWindowsShells(io)).shells.map((s) => s.ref)
   assert.ok(!refs.includes('pwsh'))
   assert.ok(refs.includes('git-bash'))
 })
 
 test('the system drive comes from %SystemDrive%, never a hard-coded C:', async () => {
-  const shells = await detectWindowsShells(fakeWindowsIO({ files: [MSYS_BASH] }))
+  const { shells } = await detectWindowsShells(fakeWindowsIO({ files: [MSYS_BASH] }))
   assert.deepEqual(
     shells.map((s) => [s.ref, s.msysRoot]),
     [['msys2:msys', 'E:\\msys64']],
@@ -166,13 +186,13 @@ test('the system drive comes from %SystemDrive%, never a hard-coded C:', async (
 
 test('%MSYS2_ROOT% wins over the default roots when it holds an MSYS2 install', async () => {
   const env = { ...WINDOWS_ENV, MSYS2_ROOT: 'F:\\tools\\msys2' }
-  const shells = await detectWindowsShells(fakeWindowsIO({ env, files: ['F:\\tools\\msys2\\usr\\bin\\bash.exe', MSYS_BASH] }))
+  const { shells } = await detectWindowsShells(fakeWindowsIO({ env, files: ['F:\\tools\\msys2\\usr\\bin\\bash.exe', MSYS_BASH] }))
   assert.equal(shells[0]?.msysRoot, 'F:\\tools\\msys2')
 })
 
 test('Git Bash is also found under Program Files (x86) and the per-user install folder', async () => {
   const perUser = 'E:\\Users\\dev\\AppData\\Local\\Programs\\Git\\bin\\bash.exe'
-  const shells = await detectWindowsShells(fakeWindowsIO({ files: [perUser] }))
+  const { shells } = await detectWindowsShells(fakeWindowsIO({ files: [perUser] }))
   assert.deepEqual(
     shells.map((s) => [s.ref, s.program]),
     [['git-bash', perUser]],

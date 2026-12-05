@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { DetectIO, ResolvedShell } from './types'
+import type { DetectIO, ResolvedShell, ShellDetection } from './types'
 
 const ETC_SHELLS = '/etc/shells'
 const POSIX_SHELLS = new Set(['bash', 'sh', 'dash', 'zsh', 'ksh', 'mksh'])
@@ -10,8 +10,12 @@ interface ListedShell {
 }
 
 /** Lists the login shells in /etc/shells that this app can drive, once per real file, and marks $SHELL. A machine with
- *  no /etc/shells (Termux) lists none, which leaves only Automatic (ADR-399). */
-export async function detectPosixShells(io: DetectIO): Promise<ResolvedShell[]> {
+ *  no /etc/shells (Termux) lists none, which leaves only Automatic (ADR-399). Always complete: nothing here can time out. */
+export async function detectPosixShells(io: DetectIO): Promise<ShellDetection> {
+  return { shells: await listedShells(io), complete: true }
+}
+
+async function listedShells(io: DetectIO): Promise<ResolvedShell[]> {
   const contents = await io.readFile(ETC_SHELLS)
   if (contents === null) return []
   const listed = await executableShells(io, absoluteEntries(contents))

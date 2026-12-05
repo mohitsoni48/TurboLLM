@@ -60,11 +60,22 @@ export interface DetectIO {
   /** X_OK */
   access(p: string): Promise<boolean>
   realpath(p: string): Promise<string | null>
-  /** reg.exe stdout, null on failure or timeout. */
-  regQuery(args: string[], timeoutMs: number): Promise<string | null>
+  regQuery(args: string[], timeoutMs: number): Promise<RegistryAnswer>
   /** resolveLikeExec (util/tether.ts) */
   resolveExecutable(name: string): string | null
   now(): number
+}
+
+/** reg.exe's stdout (null when it failed), and whether it failed by running out of time rather than finding no key. */
+export interface RegistryAnswer {
+  stdout: string | null
+  timedOut: boolean
+}
+
+/** What a detector found. Incomplete when a probe ran out of time: the list may be missing shells that are there. */
+export interface ShellDetection {
+  shells: ResolvedShell[]
+  complete: boolean
 }
 
 export type ResolveResult =
