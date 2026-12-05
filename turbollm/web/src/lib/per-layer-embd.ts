@@ -1,5 +1,6 @@
-// Whether a model's per-layer embedding table would be read from disk on demand, and which
-// settings stop that from happening. Drives the two warnings in the model dialog.
+// Whether a model's per-layer embedding table ends up in RAM. Measured on the real engine: under
+// mmap the table is file-backed whatever --lazy-mode says; with mmap off it is loaded into RAM
+// unless lazily read. Drives the two warnings in the model dialog.
 
 /** llama.cpp's `--lazy-mode auto` reads the table from disk once it is bigger than this. */
 export const LAZY_AUTO_THRESHOLD_BYTES = 4 * 2 ** 30
@@ -14,10 +15,19 @@ export function wouldReadFromDisk(tableBytes: number, lazyMode: string | undefin
   return tableBytes > LAZY_AUTO_THRESHOLD_BYTES
 }
 
-/** True when the profile turns mmap off, which pulls the whole table into RAM. */
-export function defeatsDiskReading(
+/** True when the profile turns mmap off (No-mmap, or a load mode that does). */
+export function turnsMmapOff(
   p: { noMmap?: boolean; loadMode?: string },
   mmapOffModes: readonly string[],
 ): boolean {
   return p.noMmap === true || (p.loadMode !== undefined && mmapOffModes.includes(p.loadMode))
+}
+
+/** True when the table is loaded into RAM: mmap is off and the engine does not read it lazily. */
+export function loadsTableIntoRam(
+  tableBytes: number,
+  p: { noMmap?: boolean; loadMode?: string; lazyMode?: string },
+  mmapOffModes: readonly string[],
+): boolean {
+  return turnsMmapOff(p, mmapOffModes) && !wouldReadFromDisk(tableBytes, p.lazyMode)
 }

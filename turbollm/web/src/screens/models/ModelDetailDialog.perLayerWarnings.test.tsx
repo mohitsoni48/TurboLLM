@@ -1,5 +1,5 @@
-// Two inline warnings next to the "Per-layer embeddings" control: (a) a setting that turns mmap off
-// pulls the whole table into RAM; (b) the active engine has no --lazy-mode, so a big table stays in RAM.
+// Two inline warnings next to the "Per-layer embeddings" control: (a) with mmap off and no lazy reading
+// leaves the whole table in RAM unless it is lazily read; (b) with mmap off, the active engine has no --lazy-mode. Under mmap the table is file-backed: no warning.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -37,7 +37,7 @@ function detail(perLayerEmbdBytes: number): ModelDetail {
 
 const FLAG_INFO = [
   { name: '--lazy-mode', kind: 'enum', enumValues: ['on', 'auto', 'off'] },
-  { name: '--load-mode', kind: 'enum', enumValues: ['mmap', 'none', 'dio'] },
+  { name: '--load-mode', kind: 'enum', enumValues: ['mmap', 'mmap+mlock', 'none', 'mlock', 'dio'] },
 ]
 const WITH_LAZY_FLAGS = ['-c', '--lazy-mode', '--load-mode', '--no-mmap']
 const WITHOUT_LAZY_FLAGS = ['-c', '--load-mode', '--no-mmap']
@@ -110,70 +110,104 @@ async function chooseSelect(labelText: string, value: string) {
   await userEvent.selectOptions(row?.querySelector('select') as HTMLSelectElement, value)
 }
 
-describe('per-layer embeddings warning (a): the table would be read into RAM', () => {
-  it('shown for Qwen4 with No-mmap on', async () => {
+describe('per-layer embeddings warning (a): the table is loaded into RAM', () => {
+  it('not shown for Qwen4 under the default load mode', async () => {
     await openAdvancedSettings()
-    await userEvent.click(screen.getByLabelText(/disable memory-mapping/i))
-    expect(screen.getByText(intoRam('11\\.5 GB'))).toBeTruthy()
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
   })
 
-  it('shown with Load mode none', async () => {
+  it('not shown for Qwen4 with load none and lazy unset (over 4 GiB: lazily read)', async () => {
     await openAdvancedSettings()
     await chooseSelect('Load mode', 'none')
-    expect(screen.getByText(intoRam('11\\.5 GB'))).toBeTruthy()
-  })
-
-  it('not shown with Load mode mmap', async () => {
-    await openAdvancedSettings()
-    await chooseSelect('Load mode', 'mmap')
     expect(screen.queryByText(intoRam('.*'))).toBeNull()
   })
 
-  it('not shown for Gemma under default settings', async () => {
+  it('not shown for Qwen4 with load none and lazy auto', async () => {
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
+    await chooseSelect('Per-layer embeddings', 'auto')
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
+  })
+
+  it('shown for Qwen4 with load none and lazy off', async () => {
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
+    await chooseSelect('Per-layer embeddings', 'off')
+    expect(screen.getByText(intoRam('11\.5 GB'))).toBeTruthy()
+  })
+
+  it('shown for Gemma with load none and lazy unset', async () => {
+    detailState = GEMMA
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
+    expect(screen.getByText(intoRam('2\.3 GB'))).toBeTruthy()
+  })
+
+  it('shown for Gemma with load none and lazy auto', async () => {
+    detailState = GEMMA
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
+    await chooseSelect('Per-layer embeddings', 'auto')
+    expect(screen.getByText(intoRam('2\.3 GB'))).toBeTruthy()
+  })
+
+  it('shown for Gemma with No-mmap on', async () => {
     detailState = GEMMA
     await openAdvancedSettings()
     await userEvent.click(screen.getByLabelText(/disable memory-mapping/i))
-    expect(screen.queryByText(intoRam('.*'))).toBeNull()
+    expect(screen.getByText(intoRam('2\.3 GB'))).toBeTruthy()
   })
 
-  it('shown for Gemma with Disk selected and No-mmap on', async () => {
+  it('not shown for Gemma with load none and lazy on', async () => {
     detailState = GEMMA
     await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
     await chooseSelect('Per-layer embeddings', 'on')
-    await userEvent.click(screen.getByLabelText(/disable memory-mapping/i))
-    expect(screen.getByText(intoRam('2\\.3 GB'))).toBeTruthy()
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
+  })
+
+  it('not shown for Gemma with load mmap+mlock and lazy off (mmap kept)', async () => {
+    detailState = GEMMA
+    await openAdvancedSettings()
+    await chooseSelect('Load mode', 'mmap+mlock')
+    await chooseSelect('Per-layer embeddings', 'off')
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
   })
 })
 
-describe('per-layer embeddings warning (b): the active engine cannot read it from disk', () => {
-  it('shown for Qwen4 on an engine whose flags lack --lazy-mode', async () => {
+describe('per-layer embeddings warning (b): mmap is off and the active engine cannot read it lazily', () => {
+  it('shown for Qwen4 with load none, naming the engine', async () => {
     enginesState = ENGINES_NONE_WITH_LAZY
     await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
     expect(screen.getByText(noDiskRead)).toBeTruthy()
-    expect(screen.getByText(/Stock llama\.cpp can't read/)).toBeTruthy()
+    expect(screen.getByText(/Stock llama.cpp can't read/)).toBeTruthy()
   })
 
   it('names an installed engine whose flags include it', async () => {
     enginesState = ENGINES_ACTIVE_WITHOUT_LAZY
     await openAdvancedSettings()
-    expect(screen.getByText(/TurboQuant fork can\./)).toBeTruthy()
+    await chooseSelect('Load mode', 'none')
+    expect(screen.getByText(/TurboQuant fork can./)).toBeTruthy()
   })
 
   it('leaves the second sentence out when none does', async () => {
     enginesState = ENGINES_NONE_WITH_LAZY
     await openAdvancedSettings()
-    expect(screen.getByText(noDiskRead).textContent).not.toMatch(/ can\.$/)
+    await chooseSelect('Load mode', 'none')
+    expect(screen.getByText(noDiskRead).textContent).not.toMatch(/ can.$/)
   })
 
-  it('not shown for Gemma under default settings', async () => {
+  it('not shown under the default load mode, with or without the flag', async () => {
     enginesState = ENGINES_NONE_WITH_LAZY
-    detailState = GEMMA
     await openAdvancedSettings()
     expect(screen.queryByText(noDiskRead)).toBeNull()
+    expect(screen.queryByText(intoRam('.*'))).toBeNull()
   })
 
   it('not shown when the active engine has --lazy-mode', async () => {
     await openAdvancedSettings()
+    await chooseSelect('Load mode', 'none')
     expect(screen.queryByText(noDiskRead)).toBeNull()
   })
 })

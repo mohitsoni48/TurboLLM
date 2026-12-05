@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { defeatsDiskReading, LAZY_AUTO_THRESHOLD_BYTES, MMAP_OFF_LOAD_MODES, wouldReadFromDisk } from './per-layer-embd'
+import { loadsTableIntoRam, LAZY_AUTO_THRESHOLD_BYTES, MMAP_OFF_LOAD_MODES, turnsMmapOff, wouldReadFromDisk } from './per-layer-embd'
 
 const GIB = 2 ** 30
 
@@ -22,15 +22,32 @@ describe('wouldReadFromDisk', () => {
   })
 })
 
-describe('defeatsDiskReading', () => {
+describe('turnsMmapOff', () => {
   it('true with No-mmap on', () => {
-    expect(defeatsDiskReading({ noMmap: true }, MMAP_OFF_LOAD_MODES)).toBe(true)
+    expect(turnsMmapOff({ noMmap: true }, MMAP_OFF_LOAD_MODES)).toBe(true)
   })
   it('true with a load mode that turns mmap off', () => {
-    expect(defeatsDiskReading({ loadMode: 'none' }, MMAP_OFF_LOAD_MODES)).toBe(true)
+    expect(turnsMmapOff({ loadMode: 'none' }, MMAP_OFF_LOAD_MODES)).toBe(true)
   })
   it('false with mmap load mode and No-mmap off', () => {
-    expect(defeatsDiskReading({ loadMode: 'mmap' }, MMAP_OFF_LOAD_MODES)).toBe(false)
-    expect(defeatsDiskReading({}, MMAP_OFF_LOAD_MODES)).toBe(false)
+    expect(turnsMmapOff({ loadMode: 'mmap' }, MMAP_OFF_LOAD_MODES)).toBe(false)
+    expect(turnsMmapOff({}, MMAP_OFF_LOAD_MODES)).toBe(false)
+  })
+})
+
+describe('loadsTableIntoRam', () => {
+  const modes = MMAP_OFF_LOAD_MODES
+  it('false under mmap whatever the lazy mode', () => {
+    expect(loadsTableIntoRam(10.73 * GIB, { lazyMode: 'off' }, modes)).toBe(false)
+    expect(loadsTableIntoRam(2.15 * GIB, { loadMode: 'mmap+mlock', lazyMode: 'off' }, modes)).toBe(false)
+  })
+  it('false with mmap off when the table is lazily read', () => {
+    expect(loadsTableIntoRam(10.73 * GIB, { loadMode: 'none' }, modes)).toBe(false)
+    expect(loadsTableIntoRam(2.15 * GIB, { loadMode: 'none', lazyMode: 'on' }, modes)).toBe(false)
+  })
+  it('true with mmap off when the table is not lazily read', () => {
+    expect(loadsTableIntoRam(10.73 * GIB, { loadMode: 'none', lazyMode: 'off' }, modes)).toBe(true)
+    expect(loadsTableIntoRam(2.15 * GIB, { noMmap: true }, modes)).toBe(true)
+    expect(loadsTableIntoRam(2.15 * GIB, { loadMode: 'dio', lazyMode: 'auto' }, modes)).toBe(true)
   })
 })

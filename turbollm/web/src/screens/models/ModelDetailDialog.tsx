@@ -8,7 +8,7 @@ import { userSetPayload, userSetView, withUserGroupValue, withUserSet, withUserV
 import { Input } from '../../components/ui/input'
 import { defaultGpu, defaultLitertLm, defaultVllm } from '../../lib/types'
 import { loadModeFor } from '../../lib/load-mode'
-import { defeatsDiskReading, LAZY_AUTO_THRESHOLD_BYTES, MMAP_OFF_LOAD_MODES, wouldReadFromDisk } from '../../lib/per-layer-embd'
+import { loadsTableIntoRam, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
 import { isChatModel } from '../../lib/model-kind'
 import { estimateVram, gpuBudgetMb } from '../../lib/vram'
 import { tokenizeExtraArgs } from '../../lib/argv'
@@ -379,7 +379,7 @@ export function ModelDetailDialog({
     ? activeEngine?.capabilities.flagInfo?.find((f) => f.name === '--lazy-mode')?.enumValues ?? []
     : []
   const perLayerEmbdBytes = detail?.perLayerEmbdBytes ?? 0
-  // A big table on an engine that can't read it from disk stays in RAM. Another registered engine
+  // With mmap off, an engine that can't read the table lazily loads all of it into RAM. Another registered engine
   // whose probed flags include --lazy-mode (an explicit match: no flags means unprobed) is the way out.
   const engineLacksLazyMode = !hasFlag('--lazy-mode')
   const engineWithLazyMode = engineLacksLazyMode
@@ -1006,13 +1006,12 @@ export function ModelDetailDialog({
                   </Row>
                 )}
                 {lazyModeValues.length > 0 && perLayerEmbdBytes > 0
-                  && wouldReadFromDisk(perLayerEmbdBytes, draft.lazyMode)
-                  && defeatsDiskReading(draft, MMAP_OFF_LOAD_MODES) && (
+                  && loadsTableIntoRam(perLayerEmbdBytes, draft, MMAP_OFF_LOAD_MODES) && (
                   <p className="text-[11px] text-warning">
-                    Loads this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table into RAM. Memory-mapping is off, so it can't be read from disk on demand.
+                    Loads this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table into RAM. Memory-mapping is off and it isn't read from disk on demand.
                   </p>
                 )}
-                {engineLacksLazyMode && perLayerEmbdBytes > LAZY_AUTO_THRESHOLD_BYTES && (
+                {engineLacksLazyMode && perLayerEmbdBytes > 0 && turnsMmapOff(draft, MMAP_OFF_LOAD_MODES) && (
                   <p className="text-[11px] text-warning">
                     {activeEngine?.name ?? 'This engine'} can't read this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table from disk, so it stays in RAM as it's used.
                     {engineWithLazyMode ? ` ${engineWithLazyMode.name} can.` : ''}
