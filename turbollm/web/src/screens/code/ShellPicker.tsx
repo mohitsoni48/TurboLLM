@@ -16,6 +16,8 @@ const AUTOMATIC: ShellChoice = { ref: 'auto', label: 'Automatic', family: 'auto'
 
 const FAMILY_ORDER: readonly ShellFamily[] = ['auto', 'wsl', 'msys', 'posix', 'powershell']
 
+const CUSTOM_REF_PREFIX = 'custom:'
+
 export interface ShellPickerProps {
   value: string
   options: ShellOption[]
@@ -42,7 +44,7 @@ export function ShellPicker({ value, options, canUseCustom, loading, onChange, o
           className="inline-flex items-center gap-1.5 rounded-full border border-border bg-panel-2 px-2.5 py-1 text-[12px] leading-none text-muted transition-colors hover:border-border-strong hover:text-ink"
         >
           <TerminalSquare size={12} className="shrink-0" />
-          {selected?.label ?? value}
+          {selected?.label ?? unlistedShellLabel(value)}
           <ChevronDown size={11} className="text-faint" />
         </button>
       </DropdownMenuTrigger>
@@ -115,6 +117,14 @@ function choicesFor(options: ShellOption[], extraOption?: ShellOption): ShellCho
   const withAutomatic: ShellChoice[] = options.some((option) => option.ref === AUTOMATIC.ref) ? options : [AUTOMATIC, ...options]
   const isExtraNew = extraOption && !withAutomatic.some((choice) => choice.ref === extraOption.ref)
   return isExtraNew ? [...withAutomatic, extraOption] : withAutomatic
+}
+
+/** A custom shell the catalog does not list (yet) is named by its file name; the full path stays out of the trigger. */
+function unlistedShellLabel(ref: string): string {
+  if (!ref.startsWith(CUSTOM_REF_PREFIX)) return ref
+  const path = ref.slice(CUSTOM_REF_PREFIX.length)
+  const separator = path.includes('\\') ? '\\' : '/'
+  return path.slice(path.lastIndexOf(separator) + 1)
 }
 
 function groupByFamily(choices: ShellChoice[]): ShellChoice[][] {

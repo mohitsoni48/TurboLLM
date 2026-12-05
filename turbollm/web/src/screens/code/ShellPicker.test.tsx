@@ -98,6 +98,16 @@ describe('ShellPicker', () => {
     expect(props.onChange).toHaveBeenCalledWith(custom.ref)
   })
 
+  it('names an unlisted Windows custom shell by its file name, not its raw ref', () => {
+    renderPicker({ value: 'custom:C:\\x\\bash.exe', options: [] })
+    expect(screen.getByRole('button', { name: 'Shell' })).toHaveTextContent(/^bash\.exe$/)
+  })
+
+  it('names an unlisted POSIX custom shell by its file name, not its raw ref', () => {
+    renderPicker({ value: 'custom:/opt/tools/zsh', options: [] })
+    expect(screen.getByRole('button', { name: 'Shell' })).toHaveTextContent(/^zsh$/)
+  })
+
   it('stays usable with Automatic while shells are being detected', async () => {
     const props = renderPicker({ options: [], loading: true })
     expect(screen.getByRole('button', { name: 'Shell' })).toHaveTextContent('Automatic')
