@@ -97,10 +97,9 @@ test('every option is Windows, and shows its program as detail except WSL, which
   }
 })
 
-test('MSYS2 options carry their root and environment, WSL its distro, PowerShell its major version', async () => {
+test('MSYS2 options carry their environment, WSL its distro, PowerShell its major version', async () => {
   const { shells } = await detectWindowsShells(fakeWindowsIO(EVERYTHING))
   const byRef = new Map(shells.map((s) => [s.ref, s]))
-  assert.equal(byRef.get('msys2:ucrt64')?.msysRoot, 'E:\\msys64')
   assert.equal(byRef.get('msys2:ucrt64')?.msysEnv, 'ucrt64')
   assert.equal(byRef.get('wsl:Arch')?.distro, 'Arch')
   assert.equal(byRef.get('pwsh')?.powershellMajor, 7)
@@ -179,15 +178,15 @@ test('a probe that throws counts as not found', async () => {
 test('the system drive comes from %SystemDrive%, never a hard-coded C:', async () => {
   const { shells } = await detectWindowsShells(fakeWindowsIO({ files: [MSYS_BASH] }))
   assert.deepEqual(
-    shells.map((s) => [s.ref, s.msysRoot]),
-    [['msys2:msys', 'E:\\msys64']],
+    shells.map((s) => [s.ref, s.program]),
+    [['msys2:msys', MSYS_BASH]],
   )
 })
 
 test('%MSYS2_ROOT% wins over the default roots when it holds an MSYS2 install', async () => {
   const env = { ...WINDOWS_ENV, MSYS2_ROOT: 'F:\\tools\\msys2' }
   const { shells } = await detectWindowsShells(fakeWindowsIO({ env, files: ['F:\\tools\\msys2\\usr\\bin\\bash.exe', MSYS_BASH] }))
-  assert.equal(shells[0]?.msysRoot, 'F:\\tools\\msys2')
+  assert.equal(shells[0]?.program, 'F:\\tools\\msys2\\usr\\bin\\bash.exe')
 })
 
 test('Git Bash is also found under Program Files (x86) and the per-user install folder', async () => {

@@ -18,7 +18,7 @@ const WSL_ARCH: ResolvedShell = {
 }
 const MSYS_CLANG64: ResolvedShell = {
   ref: 'msys2:clang64', label: 'MSYS2 CLANG64', family: 'msys', os: 'Windows', program: 'C:\\msys64\\usr\\bin\\bash.exe',
-  msysRoot: 'C:\\msys64', msysEnv: 'clang64',
+  msysEnv: 'clang64',
 }
 const PWSH: ResolvedShell = {
   ref: 'pwsh', label: 'PowerShell 7', family: 'powershell', os: 'Windows', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',

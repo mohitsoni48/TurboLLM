@@ -11,7 +11,6 @@ function msys2(env: Msys2Env): ResolvedShell {
     family: 'msys',
     os: 'Windows',
     program: 'D:\\msys64\\usr\\bin\\bash.exe',
-    msysRoot: 'D:\\msys64',
     msysEnv: env,
   }
 }

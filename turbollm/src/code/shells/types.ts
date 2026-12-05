@@ -16,7 +16,6 @@ export type ParsedShellRef =
 export interface ResolvedShell extends ShellOption {
   /** Absolute path of the executable to spawn ('' for auto). */
   program: string
-  msysRoot?: string
   msysEnv?: Msys2Env
   distro?: string
   /** fish */

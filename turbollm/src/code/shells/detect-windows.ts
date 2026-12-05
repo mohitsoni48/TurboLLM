@@ -53,7 +53,7 @@ async function findMsys2Environments(io: DetectIO): Promise<ShellDetection> {
   if (!root) return NOTHING_FOUND
   const program = path.win32.join(root, 'usr', 'bin', 'bash.exe')
   const present = await Promise.all(MSYS2_ENVS.map((env) => hasMsys2Environment(io, root, env)))
-  return found(MSYS2_ENVS.filter((_, i) => present[i]).map((env) => msys2Shell(root, env, program)))
+  return found(MSYS2_ENVS.filter((_, i) => present[i]).map((env) => msys2Shell(env, program)))
 }
 
 async function findMsys2Root(io: DetectIO): Promise<string | null> {
@@ -76,9 +76,9 @@ async function hasMsys2Environment(io: DetectIO, root: string, env: Msys2Env): P
   return stat?.isDirectory() ?? false
 }
 
-function msys2Shell(root: string, env: Msys2Env, program: string): ResolvedShell {
+function msys2Shell(env: Msys2Env, program: string): ResolvedShell {
   const label = `MSYS2 ${env.toUpperCase()}`
-  return { ...windowsShell({ ref: `msys2:${env}`, label, family: 'msys', program }), msysRoot: root, msysEnv: env }
+  return { ...windowsShell({ ref: `msys2:${env}`, label, family: 'msys', program }), msysEnv: env }
 }
 
 /** A registry query that ran out of time leaves the detection incomplete; a missing Lxss key just means no distros. */

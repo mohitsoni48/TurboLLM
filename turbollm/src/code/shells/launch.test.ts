@@ -16,7 +16,7 @@ test('each other family dispatches to its own strategy, keeping the shell ref', 
   const cases: ResolvedShell[] = [
     shell('git-bash', 'posix'),
     shell('custom:C:\\tools\\bash.exe', 'posix'),
-    shell('msys2:clang64', 'msys', { msysEnv: 'clang64', msysRoot: 'C:\\msys64' }),
+    shell('msys2:clang64', 'msys', { msysEnv: 'clang64' }),
     shell('pwsh', 'powershell', { powershellMajor: 7 }),
     shell('wsl:Arch', 'wsl', { distro: 'Arch' }),
   ]
@@ -29,7 +29,7 @@ test('each other family dispatches to its own strategy, keeping the shell ref', 
 
 test('a posix shell gets the -c strategy and an MSYS2 one the login -lc strategy', () => {
   assert.equal(toLaunchSpec(shell('git-bash', 'posix')).build('ls', 'D:\\repo', false, 'code-session:test').args[0], '-c')
-  const msys = shell('msys2:ucrt64', 'msys', { msysEnv: 'ucrt64', msysRoot: 'C:\\msys64' })
+  const msys = shell('msys2:ucrt64', 'msys', { msysEnv: 'ucrt64' })
   assert.equal(toLaunchSpec(msys).build('ls', 'D:\\repo', false, 'code-session:test').args[0], '-lc')
 })
 
