@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, Diff, Download, Eraser, FolderOpen, GitBranch, MoreHorizontal, PanelLeft, Pencil, RotateCcw } from 'lucide-react'
+import { ArrowDown, Diff, Download, Eraser, FolderOpen, GitBranch, MoreHorizontal, PanelLeft, Pencil, RotateCcw, TerminalSquare } from 'lucide-react'
 import { ApiError, track } from '../../lib/api'
 import { skillKeys, fetchSkills } from '../../lib/agent-api'
 import { useModelActions, useModels, useShowAllEngineModels, useStatus } from '../../lib/queries'
@@ -56,6 +56,9 @@ const INIT_AGENTS_PROMPT =
   'anything non-obvious about the architecture. If an AGENTS.md already exists, review and improve ' +
   'it rather than overwriting it wholesale. Keep it practical and specific to THIS repo — no ' +
   'generic boilerplate.'
+
+/** The error code a turn or a `!command` gets when the session's shell is no longer installed. */
+const SHELL_UNAVAILABLE = 'shell_unavailable'
 
 /** The real execution view for a Code session (Phase 1 plan §5) — streams from
  *  the real pi-SDK run via code-api.ts. Renders CodeTranscript.tsx (a
@@ -379,6 +382,9 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   // Transcript-only `!!command` results (ADR-258) — client-side, never persisted, rendered at the
   // transcript tail. `!command` results are NOT here; they come back as a persisted message.
   const [shellRuns, setShellRuns] = useState<ShellRun[]>([])
+  // The session's shell (fixed at creation) is no longer installed: a turn or a `!command` was refused
+  // with shell_unavailable. Shown as a banner instead of a toast, since it lasts until the user acts.
+  const [shellGone, setShellGone] = useState(false)
   // A queued follow-up's user message is persisted (POST /messages) the moment it's SUBMITTED,
   // not when its own turn actually starts — code-routes.ts's `enqueue` can leave it waiting
   // behind the active run for a while. Since `messages` renders in seq order, that follow-up's
@@ -460,11 +466,12 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
         void qc.invalidateQueries({ queryKey: ['code-stats'] })
         setTimeout(() => scrollToBottom(true), 80)
       },
-      onTurnError: (message) => {
+      onTurnError: (message, code) => {
         void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
         void qc.invalidateQueries({ queryKey: ['code-sessions'] })
         void qc.invalidateQueries({ queryKey: ['code-stats'] })
-        toast.error(message)
+        if (code === SHELL_UNAVAILABLE) setShellGone(true)
+        else toast.error(message)
       },
       onIdle: () => {
         void qc.invalidateQueries({ queryKey: codeKeys.detail(effectiveSessionId) })
@@ -473,6 +480,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       onLostConnection: (silent) => { if (!silent) toast.error('Lost connection to the run.') },
     })
     clientRef.current = client
+    setShellGone(false)
     return () => {
       // DETACHES this client without stopping the daemon-owned run; discarding the instance resets
       // the reconnect cursor for the next session.
@@ -690,7 +698,8 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
       setTimeout(() => scrollToBottom(true), 60)
     } catch (e) {
       setInput(`${bang}${command}`) // restore so the command isn't lost
-      toast.error(e instanceof ApiError ? e.message : 'Could not run the command.')
+      if (e instanceof ApiError && e.code === SHELL_UNAVAILABLE) setShellGone(true)
+      else toast.error(e instanceof ApiError ? e.message : 'Could not run the command.')
     }
   }
 
@@ -774,6 +783,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   // sequential — same invariant ChatScreen relies on).
   const pendingApprovalBlock = live?.timeline.find((b) => b.kind === 'tool' && b.call.status === 'awaiting_approval')
   const pendingApproval = pendingApprovalBlock?.kind === 'tool' ? pendingApprovalBlock.call : undefined
+  const chosenShellLabel = session?.shell && session.shell !== 'auto' ? (session.shellLabel ?? session.shell) : null
 
   // The last assistant message with a REAL ctxUsed, not just the last assistant row — a new turn
   // gets an empty placeholder row (code-run-manager.ts's pump(), `stats: {aborted: false}`, no
@@ -939,6 +949,15 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
                     <span className="max-w-[70px] truncate md:max-w-none">{formatDiff(session.add, session.del)}</span>
                   </span>
                 )}
+                {chosenShellLabel && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted"
+                    title={`Shell: ${chosenShellLabel}`}
+                  >
+                    <TerminalSquare size={11} className="shrink-0" />
+                    <span className="max-w-[70px] truncate md:max-w-none">{chosenShellLabel}</span>
+                  </span>
+                )}
                 {/* Session actions (Phase 3, ADR-251/259) — Export + Git grouped into one overflow
                     menu rather than two more standalone buttons: neither action is frequent
                     enough to earn its own always-visible icon. Works regardless of run state —
@@ -1090,6 +1109,14 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
                     </button>
                   </div>
                 )}
+                {!notFound && shellGone && (
+                  <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-panel-2 px-3 py-2 text-[12px] text-muted">
+                    <TerminalSquare size={13} className="shrink-0 text-faint" />
+                    <span className="flex-1">
+                      {`This session's shell (${session?.shellLabel ?? session?.shell}) is no longer available. Reinstall it, or fork the session or start a new one with another shell.`}
+                    </span>
+                  </div>
+                )}
                 {initialLoading && <CodeTranscriptSkeleton />}
                 {!notFound && !initialLoading && (
                   <CodeTranscript
@@ -1118,6 +1145,9 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
 
             {effectiveSessionId && pendingApproval && (
               <ToolApprovalBar key={pendingApproval.id} pending={pendingApproval} convId={session?.convId ?? ''} onResolved={() => {}} />
+            )}
+            {effectiveSessionId && pendingApproval?.name === 'bash' && chosenShellLabel && (
+              <p className="-mt-2 mx-3 mb-3 text-[12px] text-muted md:mx-8">runs in {chosenShellLabel}</p>
             )}
 
             {/* The live turn's plan — pinned above the composer */}
