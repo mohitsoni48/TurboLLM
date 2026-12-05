@@ -28,6 +28,7 @@ import type { Deps } from '../deps'
 import type { ToolCallRecord, MessageTimelineBlock } from '../chat/db'
 import { autoTitleFromConversation } from '../chat/chat-routes'
 import { runCodeSession, type SteerHandle, type TodoItem } from './code-session'
+import { ShellUnavailableError } from './shells/resolve-session'
 import type { CodeMode } from './persona'
 import type { ReasoningEffort } from '../chat/reasoning-effort'
 // Re-exported from run-buffer.ts (moved out — see that file's header for why: these have
@@ -493,7 +494,7 @@ export class CodeRunManager {
       })
       // A terminal frame either way, so a live subscriber's loop always ends.
       if (isAbort) push('done', { contextUsed: carried?.ctxUsed ?? 0, contextMax: carried?.ctxMax ?? 0, aborted: true })
-      else push('error', { code: 'run_error', message })
+      else push('error', { code: e instanceof ShellUnavailableError ? e.code : 'run_error', message })
     } finally {
       const ss = this.sessions.get(sessionId)
       if (ss) {
