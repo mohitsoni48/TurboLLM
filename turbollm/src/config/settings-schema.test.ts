@@ -96,6 +96,38 @@ test('a type error anywhere wins over a value error anywhere, as the hand-writte
   assert.equal(r.message, 'autoAllowAll must be true or false.')
 })
 
+test('code.defaultShell stores a known shell name', () => {
+  const after = patched({ code: { defaultShell: 'wsl:Arch' } })
+  assert.ok(!(after instanceof Refusal), after instanceof Refusal ? after.message : '')
+  assert.equal(after.code.defaultShell, 'wsl:Arch')
+})
+
+test('code.defaultShell refuses an unknown name or a custom path of the wrong shape with a 400, applying nothing', () => {
+  for (const defaultShell of ['msys2:nope', 'custom:relative', 'custom:/opt/tools/python', 'garbage!']) {
+    const r = patched({ code: { defaultShell }, theme: 'dark' })
+    assert.ok(r instanceof Refusal, defaultShell)
+    assert.equal(r.status, 400, defaultShell)
+    assert.equal(r.code, 'invalid_config_value', defaultShell)
+    assert.ok(r.message.length > 0, defaultShell)
+  }
+})
+
+test('changing code.defaultShell is a host-only change; echoing it unchanged is not', () => {
+  const before = defaultConfig()
+  const after = patched({ code: { defaultShell: 'pwsh' } }, before)
+  assert.ok(!(after instanceof Refusal))
+  assert.equal(hostOnlyChange(before, after)?.field, 'code.defaultShell')
+  const echoed = patched({ code: { defaultShell: 'auto' } }, before)
+  assert.ok(!(echoed instanceof Refusal))
+  assert.equal(hostOnlyChange(before, echoed), null)
+})
+
+test('the GET payload carries code.defaultShell', () => {
+  const cfg = defaultConfig()
+  cfg.code.defaultShell = 'git-bash'
+  assert.equal(settingsView(cfg).code.defaultShell, 'git-bash')
+})
+
 test('row keys are unique, and so are PATCH keys', () => {
   const rows = SETTINGS.map((r) => r.key)
   assert.equal(new Set(rows).size, rows.length)

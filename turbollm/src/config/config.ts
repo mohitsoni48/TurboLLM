@@ -14,6 +14,7 @@ import type { ModelFormat } from '../engines/compat'
 import { CHAT_APPROVAL_WAIT_MINUTES, DOWNLOAD_CONCURRENCY, ENGINE_LOAD_STALL_SECONDS, GATEWAY_MAX_BODY_MB, RETENTION_BOUNDS, loadBounded } from './config-bounds'
 import { writeFileAtomicSync } from '../util/atomic-write'
 import { isWhisperLanguage } from '../voice/whisper-catalog'
+import { formatShellRef, parseShellRef } from '../code/shells/shell-ref'
 
 export const SCHEMA_VERSION = 4
 
@@ -443,6 +444,10 @@ export interface CodeConfig {
    *  changes after creation, same as repoRoot. Changing this only affects sessions
    *  created afterward. */
   defaultAgent: 'turbollm' | 'pi' | 'claude' | 'opencode'
+  /** The ShellRef new Code sessions run in when the launchpad picks none (ADR-491): 'auto' (today's Git Bash / bash
+   *  choice), a detected shell such as 'wsl:Arch', or a 'custom:<path>' set from the host only. Snapshotted onto the
+   *  AgentRun at creation, like defaultAgent. */
+  defaultShell: string
 }
 /** Cloud Launch deploy-link settings (ADR-153, RunPod recipe). RunPod is the only
  *  provider for now — a user who has published their own RunPod Template (following
@@ -914,7 +919,7 @@ export function defaultConfig(): Config {
     customAgents: [],
     builtinAgentOverrides: {},
     build: { toolchainDirs: [] },
-    code: { agentsMdProjectCandidates: ['AGENTS.md', 'agents.md', 'CLAUDE.md'], agentsMdGlobalCandidates: ['agents.md', 'AGENTS.md', 'CLAUDE.md'], defaultAgent: 'turbollm' },
+    code: { agentsMdProjectCandidates: ['AGENTS.md', 'agents.md', 'CLAUDE.md'], agentsMdGlobalCandidates: ['agents.md', 'AGENTS.md', 'CLAUDE.md'], defaultAgent: 'turbollm', defaultShell: 'auto' },
     cloudDeploy: { runpodTemplateId: '' },
     remoteAccess: {
       enabled: false,
@@ -1585,6 +1590,7 @@ function normalize(c: Config): void {
     agentsMdGlobalCandidates: cleanCandidates(cc.agentsMdGlobalCandidates, ['agents.md', 'AGENTS.md', 'CLAUDE.md']),
     // Unrecognized/absent → 'turbollm' (the built-in chat UI), never a silently-broken terminal launch.
     defaultAgent: ALLOWED_AGENTS.has(cc.defaultAgent as string) ? (cc.defaultAgent as CodeConfig['defaultAgent']) : 'turbollm',
+    defaultShell: storedShellOrAuto(cc.defaultShell),
   }
   // Cloud Launch deploy-link settings (ADR-153): absent in pre-ADR-153 configs → ''.
   const cd = (c.cloudDeploy ?? {}) as Partial<CloudDeployConfig>
@@ -1715,6 +1721,13 @@ function normalizeTelemetryLevel(level: unknown): string {
   if (level === 'benchmarks' || level === 'anonymous') return 'anon' // legacy spec label
   if (level === undefined || level === null || level === 'unset') return 'full'
   return 'off'
+}
+
+/** A stored code.defaultShell that is not a shell name (hand-edited, or from a future schema) loads as 'auto', never as
+ *  a broken launch. Only the name is checked here: whether that shell still exists is decided at each session start. */
+function storedShellOrAuto(stored: unknown): string {
+  const parsed = parseShellRef(stored)
+  return parsed.ok ? formatShellRef(parsed.ref) : 'auto'
 }
 
 function validate(c: Config): void {

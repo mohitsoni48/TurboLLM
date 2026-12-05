@@ -4,7 +4,7 @@ import type { Config } from '../config/config'
 import { Refusal, hostOnlyChange, parseSettingsPatch, settingsView, type SettingEffect } from '../config/settings-schema'
 import type { RebindInfo, SettingsPatchResponse } from '../contract/settings'
 import type { Deps } from '../deps'
-import { endStaleStreams, hostGate } from '../auth'
+import { endStaleStreams, hostGate, isLocalRequest } from '../auth'
 import { sendConsentChoice } from '../telemetry/consent'
 import { stopRemoteAccess } from '../remote/routes'
 import { err, jsonBody } from './http'
@@ -54,6 +54,13 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
         return c.json({ error: { code: 'api_key_required', message, field: changed.field } }, 403)
       }
     }
+    // ADR-491, G-2: a key is not enough to make a custom shell path the default, since every new Code session would then
+    // run a program the key holder chose. Only the host may. Judged on the outcome, like the block above, so a Save that
+    // echoes the stored custom default unchanged still works.
+    if (setsCustomDefaultShell(stored, parsed) && !isLocalRequest(c, d)) {
+      const message = 'A custom shell path can only be set as the default from the computer running TurboLLM.'
+      return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
+    }
 
     const before = d.store.snapshot()
     d.store.update(parsed.apply)
@@ -62,6 +69,14 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
     const response: SettingsPatchResponse = { ...settingsView(d.store.snapshot()), rebind: rebindAfterSave(d, before, after) }
     return c.json(response)
   })
+}
+
+/** Does applying this patch change the default Code shell to a custom: path? */
+function setsCustomDefaultShell(stored: Config, patch: { apply: (cfg: Config) => void }): boolean {
+  const trial = structuredClone(stored)
+  patch.apply(trial)
+  const next = trial.code.defaultShell
+  return next !== stored.code.defaultShell && next.startsWith('custom:')
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a
