@@ -225,7 +225,7 @@ mod tests {
     const Q4_0: u32 = 2;
     const F32: u32 = 0;
 
-    /// One tensor info after its name and dimension count, as `read_tensor_end` reads it.
+    /// One tensor info after its name and dimension count, as `read_tensor_extent` reads it.
     fn tensor_end(dims: &[u64], tensor_type: u32) -> Option<u128> {
         let mut bytes: Vec<u8> = dims.iter().flat_map(|d| d.to_le_bytes()).collect();
         bytes.extend(tensor_type.to_le_bytes());

@@ -183,6 +183,8 @@ mod tests {
             ssm_inner_size: 4096,
             ssm_state_size: 128,
             ssm_conv_kernel: 4,
+            per_layer_embd_bytes: 0,
+            chat_template: String::new(),
             data_end: 15_859_712,
         }
     }
