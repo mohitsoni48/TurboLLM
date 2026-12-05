@@ -1,0 +1,58 @@
+import { existsSync } from 'node:fs'
+import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { tetheredExecFile } from '../util/tether'
+import { buildNodeReuseEnv } from './build-runner'
+
+export const MOSHI_COMMIT = 'f1fabbd14a506076d4d0a9755811598220ee9e13'
+const run = tetheredExecFile({ kind: 'provision' })
+const native = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../../native/moshi/' : './moshi/', import.meta.url))
+const filename = process.platform === 'win32' ? 'moshi-worker.exe' : 'moshi-worker'
+export const moshiBin = (root: string) => join(root, 'moshi', MOSHI_COMMIT, filename)
+
+async function cmakePath(): Promise<string> {
+  if (process.platform === 'win32') {
+    const vswhere = join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+    if (existsSync(vswhere)) {
+      const { stdout } = await run(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.CMake.Project', '-find', 'Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe'])
+      const bundled = stdout.trim().split(/\r?\n/)[0]
+      if (bundled && existsSync(bundled)) return bundled
+    }
+  }
+  return 'cmake'
+}
+
+export async function installMoshi(root: string, nvidia: boolean, signal: AbortSignal): Promise<string> {
+  const bin = moshiBin(root)
+  if (existsSync(bin)) return bin
+  const parent = dirname(dirname(bin))
+  await mkdir(parent, { recursive: true })
+  const stage = await mkdtemp(join(parent, '.compile-'))
+  try {
+    const cmake = await cmakePath()
+    let cuda = false
+    if (nvidia) {
+      try { await run('nvcc', ['--version'], { signal }); cuda = true } catch { signal.throwIfAborted() }
+    }
+    const build = join(stage, 'build')
+    const opts = { signal, env: { ...process.env, ...buildNodeReuseEnv(process.platform) }, maxBuffer: 32 * 1024 * 1024 }
+    async function compile(withCuda: boolean) {
+      await run(cmake, ['-S', native, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON', '-DGGML_CUDA=' + (withCuda ? 'ON' : 'OFF')], opts)
+      await run(cmake, ['--build', build, '--config', 'Release', '--target', 'moshi-worker', '--parallel', '4'], opts)
+    }
+    try { await compile(cuda) } catch (error) {
+      if (!cuda || signal.aborted) throw error
+      console.warn('moshi.cpp CUDA build failed; retrying the pinned source build for CPU:', String(error).slice(-1200))
+      cuda = false
+      await compile(false)
+    }
+    const out = [join(build, 'bin', 'Release'), join(build, 'bin')].find(p => existsSync(join(p, filename)))
+    if (!out) throw new Error('CMake did not produce moshi-worker')
+    await cp(join(native, 'server.mjs'), join(out, 'server.mjs'))
+    await writeFile(join(out, 'device'), cuda ? 'CUDA0' : 'CPU')
+    signal.throwIfAborted()
+    await rename(out, dirname(bin))
+    return bin
+  } finally { await rm(stage, { recursive: true, force: true }) }
+}

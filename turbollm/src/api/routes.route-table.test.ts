@@ -39,6 +39,7 @@ test('registerApi mounts every /api/v1 route in its original registration order'
     'POST /api/v1/engines/sglang',
     'POST /api/v1/engines/litert-lm',
     'POST /api/v1/engines/turboquant',
+    'POST /api/v1/engines/moshi',
     'POST /api/v1/engines/koboldcpp',
     'POST /api/v1/engines/llamafile',
     'POST /api/v1/engines',

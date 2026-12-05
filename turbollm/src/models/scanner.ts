@@ -557,7 +557,15 @@ export class Scanner {
     const quant = quantFromName(fileName) !== '?' ? quantFromName(fileName) : meta?.quant || '?'
     const name = meta?.name || cleanName(fileName)
     const vision = mmprojPath !== null
-    const arch = meta?.arch ?? 'unknown'
+    const sidecar = join(dirname(path), 'personaplex-config.json')
+    let personaPlex = false
+    if (existsSync(sidecar)) {
+      try {
+        const config = JSON.parse(readFileSync(sidecar, 'utf8'))
+        personaPlex = config.model_type === 'personaplex' && config.moshi_name === fileName
+      } catch { /* An unreadable companion is not enough to identify the model. */ }
+    }
+    const arch = personaPlex ? 'personaplex' : meta?.arch ?? 'unknown'
     const key = `${name.toLowerCase()}|${quant}|${sizeBytes}`
 
     // The key this same file would have gotten under the PRE-fix precedence (metadata trusted
@@ -574,7 +582,7 @@ export class Scanner {
 
     return {
       key,
-      name,
+      name: personaPlex ? 'PersonaPlex ' + quant : name,
       path,
       dir,
       format: 'gguf',
@@ -593,7 +601,7 @@ export class Scanner {
       expertCount: meta?.expertCount ?? 0,
       nextnLayers: meta?.nextnLayers ?? 0,
       vision,
-      audio: false,
+      audio: personaPlex,
       mmprojPath: vision ? mmprojPath : null,
       mmprojSizeBytes: vision ? mmprojSizeBytes : 0,
       hasChatTemplate: meta?.hasChatTemplate ?? false,

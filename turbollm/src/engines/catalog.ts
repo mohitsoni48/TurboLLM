@@ -21,7 +21,7 @@ import { type BackendId, availableBackends } from './download'
 import type { Arch } from './hardware'
 import type { GpuVendor } from '../sysinfo/sysinfo'
 
-export type ProvisionType = 'github-release' | 'pip' | 'builtin'
+export type ProvisionType = 'github-release' | 'pip' | 'builtin' | 'source'
 
 // ─── Variant model (engine overhaul, Phase 1) ───────────────────────────────
 // A catalog engine can ship several installable *variants* — one per hardware
@@ -580,6 +580,16 @@ const ALL: CatalogEngine[] = [
         hasPrebuilt: true,
       },
     ],
+  },
+  {
+    id: 'moshi', name: 'moshi.cpp', kind: 'moshi',
+    description: 'Recorded speech in, a spoken answer and transcript out with PersonaPlex.',
+    provision: 'source', platforms: ['linux', 'win32'], support: 'experimental',
+    homepage: 'https://github.com/Codes4Fun/moshi.cpp',
+    sourceCommit: 'f1fabbd14a506076d4d0a9755811598220ee9e13',
+    installEndpoint: '/api/v1/engines/moshi',
+    note: 'Requires CMake and a C++ compiler. Uses CUDA if the local toolkit can build it, with CPU fallback. Select the PersonaPlex LM GGUF alongside its config, Mimi codec, tokenizer and NATF0 preset.',
+    variants: [{ id: 'moshi-source', label: 'CPU / CUDA', repo: 'Codes4Fun/moshi.cpp', requires: { platform: ['win32','linux'], arch: ['x64'] }, stability: 'experimental', hasPrebuilt: false }],
   },
   {
     id: 'koboldcpp',
