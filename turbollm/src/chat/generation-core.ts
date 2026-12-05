@@ -1325,7 +1325,7 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
     reqBody.thinking_budget_tokens = thinkingBudget
   }
   if (shaping.preserveThinking) templateKwargs.preserve_thinking = true
-  // Independent of thinkingBudget/enable_thinking above — only sent when the caller
+  // Not sent while thinkingBudget is 0 (see below), and only sent when the caller
   // passed a value that survived parseReasoningEffort (chat-routes.ts's body parsing),
   // so a client typo or an unsupported model can never make it into a request the
   // engine's chat template would raise_exception on. 'off' is this control's own way of

@@ -485,3 +485,22 @@ test('the Anthropic path fits a Code-session override to the target model and le
     assert.equal(sessionAuth.getReasoningEffortForToken(token), 'medium')
   } finally { sessionAuth.revoke('sess-fit-anthropic') }
 })
+
+test('a chat_template_kwargs that is not an object is forwarded unchanged, not a 500', async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps('llama.cpp', QWEN4_ENTRY))
+  for (const odd of ['x', 7, true]) {
+    const capture = captureOutboundFetch()
+    let status = 0
+    try {
+      const res = await app.request('/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer turbollm-local' },
+        body: JSON.stringify({ model: 'qwen3-8b|Q4|123', messages: [], stream: false, chat_template_kwargs: odd }),
+      })
+      status = res.status
+    } finally { capture.restore() }
+    assert.equal(capture.calls[0]?.body?.chat_template_kwargs, odd, `forwarded as sent: ${JSON.stringify(odd)}`)
+    assert.equal(status, 500, 'the fake engine answers 500; a gateway crash would have sent no request at all')
+  }
+})

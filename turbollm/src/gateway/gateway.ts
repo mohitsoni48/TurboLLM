@@ -1373,7 +1373,7 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // through the same fit as the top-level field, which wins when both are present. Removed here, written back
       // below from the one fitted value. LiteRT-LM keeps its own path.
       const clientKwargs = parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined
-      if (parsedBody && clientKwargs && 'reasoning_effort' in clientKwargs && !litertLocal) {
+      if (parsedBody && isJsonObject(clientKwargs) && 'reasoning_effort' in clientKwargs && !litertLocal) {
         effort ??= parseReasoningEffort(clientKwargs.reasoning_effort)
         const { reasoning_effort: _level, ...rest } = clientKwargs
         if (Object.keys(rest).length) parsedBody.chat_template_kwargs = rest
@@ -1445,7 +1445,7 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // thinking_budget_tokens 0, which vLLM, SGLang, MLX and llama.cpp builds without that sampler field ignore, so
       // the model went on thinking.
       const thinkingIsOff = (parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined)?.enable_thinking === false
-      // Fitted to the model this request reaches (a linked host fits for its own); the raw level is never stored.
+      // Fitted to the model this request reaches (a linked host's levels are the ones it advertised); the raw level is never stored.
       const fittedEffort = effort === undefined ? undefined : fitReasoningEffort(effort, reasoningLevelsOfTarget(d, routeResult, requestedEntry))
       // The prior keys are cleared whenever a level won, even when the fitted one is "omit" (the model's default).
       if (parsedBody && effort !== undefined && (effort === 'off' || !thinkingIsOff)) {
