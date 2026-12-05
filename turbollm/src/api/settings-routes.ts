@@ -8,6 +8,7 @@ import { endStaleStreams, hostGate, isLocalRequest } from '../auth'
 import { sendConsentChoice } from '../telemetry/consent'
 import { stopRemoteAccess } from '../remote/routes'
 import { err, jsonBody } from './http'
+import { isCustomShellRef } from '../code/shells/shell-ref'
 
 /** GET and PATCH /api/v1/settings: the UI-exposed settings subset, declared by the SETTINGS table
  *  (config/settings-schema.ts). This module owns only what needs the running daemon: the host-only gate, the side
@@ -76,7 +77,7 @@ function setsCustomDefaultShell(stored: Config, patch: { apply: (cfg: Config) =>
   const trial = structuredClone(stored)
   patch.apply(trial)
   const next = trial.code.defaultShell
-  return next !== stored.code.defaultShell && next.startsWith('custom:')
+  return next !== stored.code.defaultShell && isCustomShellRef(next)
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a

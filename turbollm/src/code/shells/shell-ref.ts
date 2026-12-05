@@ -48,6 +48,11 @@ export function formatShellRef(p: ParsedShellRef): ShellRef {
   }
 }
 
+/** A user-picked program path, which only the host may choose (architecture §3.4). */
+export function isCustomShellRef(ref: ShellRef): boolean {
+  return ref.startsWith('custom:')
+}
+
 export function osOfPlatform(platform: NodeJS.Platform): ShellOption['os'] {
   if (platform === 'win32') return 'Windows'
   return platform === 'darwin' ? 'macOS' : 'Linux'

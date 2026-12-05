@@ -3,12 +3,19 @@ import { test } from 'node:test'
 import {
   checkCustomShellPathShape,
   formatShellRef,
+  isCustomShellRef,
   MSYS2_ENVS,
   osOfPlatform,
   parseShellRef,
   SHELL_REF_MAX,
   shellFamilyByName,
 } from './shell-ref'
+
+test('a custom shell ref is one with the custom: prefix, and no other', () => {
+  assert.equal(isCustomShellRef('custom:/opt/shells/bash'), true)
+  assert.equal(isCustomShellRef('custom:C:\\tools\\bash.exe'), true)
+  for (const ref of ['auto', 'posix:/bin/bash', 'wsl:custom', 'git-bash']) assert.equal(isCustomShellRef(ref), false, ref)
+})
 
 test('a shell program name maps to its family, and anything else to none', () => {
   for (const name of ['bash', 'sh', 'dash', 'zsh', 'ksh', 'mksh', 'fish']) assert.equal(shellFamilyByName(name), 'posix', name)

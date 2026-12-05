@@ -25,7 +25,7 @@ import type { CodeShellsResponse, ForkCodeSessionRequest } from '../contract/cod
 import { AUTO_OPTION } from './shells/catalog'
 import { resolveSessionShell, shellUnavailableMessage } from './shells/resolve-session'
 import { releaseSessionProcesses } from './shells/session-release'
-import { formatShellRef, parseShellRef } from './shells/shell-ref'
+import { formatShellRef, isCustomShellRef, parseShellRef } from './shells/shell-ref'
 import type { ShellCatalogPort } from './shells/types'
 import { forkTitle, type AgentRun, type ConversationStore, type Message } from '../chat/db'
 import { CodeRunManager, type SteerKind } from './code-run-manager'
@@ -386,7 +386,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
   app.get('/api/v1/code/shells', async (c) => {
     const defaultShell = d.store.snapshot().code.defaultShell
     const canUseCustom = isLocalRequest(c, d)
-    const unusableCustomDefault = defaultShell.startsWith('custom:') && !canUseCustom
+    const unusableCustomDefault = isCustomShellRef(defaultShell) && !canUseCustom
     const response: CodeShellsResponse = {
       shells: await listShellOptions(d.shells, { refresh: c.req.query('refresh') === '1' }),
       default: defaultShell,
