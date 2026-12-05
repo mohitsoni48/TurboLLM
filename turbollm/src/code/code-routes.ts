@@ -21,9 +21,9 @@ import type { Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { CodeSessionDeletion, Deps } from '../deps'
 import { holdOpen, isLocalRequest } from '../auth'
-import type { CodeShellsResponse } from '../contract/code-shells'
+import type { CodeShellsResponse, ForkCodeSessionRequest } from '../contract/code-shells'
 import { AUTO_OPTION } from './shells/catalog'
-import { resolveSessionShell } from './shells/resolve-session'
+import { resolveSessionShell, shellUnavailableMessage } from './shells/resolve-session'
 import { releaseSessionProcesses } from './shells/session-release'
 import { formatShellRef, parseShellRef } from './shells/shell-ref'
 import type { ShellCatalogPort } from './shells/types'
@@ -181,22 +181,38 @@ const CUSTOM_SHELL_HOST_ONLY = 'Custom shell paths can only be chosen on the com
 
 type ShellAvailability = { ok: true } | { ok: false; code: 'invalid_input' | 'shell_unavailable'; message: string }
 
-type NewSessionShell =
+type ShellChoice =
   | { ok: true; ref: string }
   | { ok: false; status: 400 | 403; code: string; message: string }
 
 /** The shell a new built-in-agent session starts in: the one asked for, or the configured default, checked now so a
  *  refusal leaves nothing behind (ADR-283 snapshot). A custom path is the host's alone (§3.4), whether asked for or
  *  inherited from the default (G-2); there is never a silent fallback to Automatic. */
-async function chooseNewSessionShell(c: Context, d: Deps, requested: string | undefined): Promise<NewSessionShell> {
+async function chooseNewSessionShell(c: Context, d: Deps, requested: string | undefined): Promise<ShellChoice> {
   const explicit = requested?.trim()
+  if (explicit) return checkShellChoice(c, d, explicit, async () => CUSTOM_SHELL_HOST_ONLY)
   // The config loader already turns a missing or unreadable default into 'auto'.
-  const ref = explicit || d.store.snapshot().code.defaultShell || 'auto'
+  return checkShellChoice(c, d, d.store.snapshot().code.defaultShell || 'auto', () => customDefaultRefusal(d.shells))
+}
+
+/** The shell a fork runs in, checked before its worktree exists: the one asked for, checked like a new session's, or
+ *  else the original's. An inherited shell must still be available, so a doomed fork is refused rather than made;
+ *  inheriting is not choosing, so a remote caller may inherit a custom path. */
+async function chooseForkShell(c: Context, d: Deps, requested: string | undefined, inherited: string | undefined): Promise<ShellChoice> {
+  const explicit = requested?.trim()
+  if (explicit) return checkShellChoice(c, d, explicit, async () => CUSTOM_SHELL_HOST_ONLY)
+  const ref = inherited ?? 'auto'
+  if ((await shellAvailability(d.shells, ref)).ok) return { ok: true, ref }
+  return { ok: false, status: 400, code: 'shell_unavailable', message: shellUnavailableMessage(d.shells?.cachedLabel(ref) ?? ref) }
+}
+
+/** A shell ref parses, a custom path comes only from the host (refused with `hostOnlyMessage` otherwise), and the
+ *  shell is available now. Answers the ref in its stored form. */
+async function checkShellChoice(c: Context, d: Deps, ref: string, hostOnlyMessage: () => Promise<string>): Promise<ShellChoice> {
   const parsed = parseShellRef(ref)
   if (!parsed.ok) return { ok: false, status: 400, code: 'invalid_input', message: parsed.message }
   if (parsed.ref.kind === 'custom' && !isLocalRequest(c, d)) {
-    const message = explicit ? CUSTOM_SHELL_HOST_ONLY : await customDefaultRefusal(d.shells)
-    return { ok: false, status: 403, code: 'host_only', message }
+    return { ok: false, status: 403, code: 'host_only', message: await hostOnlyMessage() }
   }
   const availability = await shellAvailability(d.shells, ref)
   if (!availability.ok) return { ok: false, status: 400, code: availability.code, message: availability.message }
@@ -803,10 +819,12 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
   // never changed. A worktree session forks onto a NEW worktree branched from the original's branch, so the two
   // never edit one working tree: it starts from that branch's last commit, so changes the original has not
   // committed are not in the fork. Not while a run or a compaction is going: the transcript is still being written.
+  // The fork may run in another shell (`shell`): that is how a session whose shell has gone carries on (BQ-2).
   app.post('/api/v1/code/sessions/:id/fork', async (c) => {
     const id = c.req.param('id')
-    const b = await body<{ messageId?: string }>(c)
-    if (nonStringField(b, ['messageId'])) return err(c, 400, 'invalid_input', 'messageId must be a string.')
+    const b = await body<Partial<ForkCodeSessionRequest>>(c)
+    const notString = nonStringField(b, ['messageId', 'shell'])
+    if (notString) return err(c, 400, 'invalid_input', `${notString} must be a string.`)
     const messageId = (b.messageId ?? '').trim()
     if (!messageId) return err(c, 400, 'invalid_input', 'messageId is required.')
 
@@ -820,6 +838,9 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     // Before any worktree is made: a bad id must not create (and remove) a real worktree and branch.
     const from = db.getMessage(messageId)
     if (!from || from.convId !== run.convId || !from.isActive) return err(c, 404, 'not_found', 'That message is not in this session.')
+    // Before any worktree too: a refused shell leaves no worktree or branch behind.
+    const shell = await chooseForkShell(c, d, b.shell, run.shell)
+    if (!shell.ok) return err(c, shell.status, shell.code, shell.message)
 
     let worktreePath: string | undefined
     let worktreeBranch: string | undefined
@@ -849,7 +870,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
         worktreeBase: worktreePath ? run.worktreeBranch : run.worktreeBase,
         worktreePath,
         codeAgent: run.codeAgent,
-        shell: run.shell,
+        shell: shell.ref,
       })
       // A Code session's compaction lives on its run (resolveEffectiveHistory reads it there), not the conversation:
       // carry it over when its cut is among the copied messages, pointed at the copy. Not past a /clear, which

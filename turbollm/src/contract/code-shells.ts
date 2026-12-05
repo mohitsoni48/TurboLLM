@@ -26,6 +26,13 @@ export interface CodeShellsResponse {
   canUseCustom: boolean
 }
 
+/** POST /api/v1/code/sessions/:id/fork. Without `shell` the fork inherits the original's, if it is still available. */
+export interface ForkCodeSessionRequest {
+  messageId: string
+  /** A ShellRef, checked like a new session's explicit shell. */
+  shell?: string
+}
+
 export interface ValidateShellRequest {
   path: string
 }

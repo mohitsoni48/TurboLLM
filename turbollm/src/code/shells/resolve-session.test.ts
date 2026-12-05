@@ -58,7 +58,7 @@ test('a shell that has gone is refused with a message naming it and the way out,
     ok: false,
     code: 'shell_unavailable',
     message:
-      "This session's shell (WSL: Gone) is no longer available. Reinstall it, or fork the session or start a new one with another shell.",
+      "This session's shell (WSL: Gone) is no longer available. Reinstall it, or fork the session and pick another shell for the fork.",
   })
 })
 

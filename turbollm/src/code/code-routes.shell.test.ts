@@ -2,7 +2,8 @@
 // the shell snapshotted and validated when a session is created (before anything is made), shown on sidebar rows,
 // copied by a fork, used by `!command`, and released on archive. A custom path is the host's alone (§3.4, G-2).
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { Hono } from 'hono'
@@ -12,6 +13,7 @@ import type { Deps } from '../deps'
 import { tmpGitRepo } from '../test-support/git-repo'
 import type { CodeRunManager } from './code-run-manager'
 import { registerCodeRoutes } from './code-routes'
+import { shellUnavailableMessage } from './shells/resolve-session'
 import { _setWslRunner, registerWslGroup, scopePrefix } from './shells/wsl-reaper'
 import type { ResolvedShell, ResolveResult, ShellCatalogPort } from './shells/types'
 import { WORKTREES_SUBDIR } from './worktree'
@@ -266,6 +268,70 @@ test("a fork keeps the original session's shell", async () => {
   assert.equal(res.status, 201, await res.clone().text())
   const { sessionId } = (await res.json()) as { sessionId: string }
   assert.equal(db.getAgentRun(sessionId)?.shell, 'wsl:Arch')
+})
+
+/** Forks session `id` from a new message, with `extra` in the body. */
+function forkSession(app: Hono, db: ConversationStore, id: string, extra: Record<string, unknown> = {}) {
+  const conv = db.getAgentRun(id)?.convId ?? ''
+  const message = db.addMessage(conv, 'user', 'hello')
+  return post(app, `/api/v1/code/sessions/${id}/fork`, { messageId: message.id, ...extra })
+}
+
+test('a fork started with another shell stores that shell and leaves the original unchanged', async () => {
+  const { app, db } = makeApp()
+  const id = codeSession(db, 'wsl:Arch')
+  assert.equal(await shellOfCreated(db, await forkSession(app, db, id, { shell: 'posix:/bin/bash' })), 'posix:/bin/bash')
+  assert.equal(db.getAgentRun(id)?.shell, 'wsl:Arch')
+})
+
+test('a fork without a shell whose original shell has gone is refused, naming the shell, and nothing is made', async () => {
+  const { app, db } = makeApp({ known: [] })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await forkSession(app, db, id)
+  assert.equal(res.status, 400)
+  assert.deepEqual(await errorOf(res), { code: 'shell_unavailable', message: shellUnavailableMessage('wsl:Arch') })
+  assert.equal(db.listAgentRuns().length, 1)
+  assert.equal(db.listConversations().length, 1)
+})
+
+test("a remote caller may fork a custom-shell session without choosing: inheriting is not choosing", async () => {
+  const { app, db } = makeApp({ remote: true })
+  const id = codeSession(db, CUSTOM)
+  assert.equal(await shellOfCreated(db, await forkSession(app, db, id)), CUSTOM)
+})
+
+test('a remote caller cannot fork into a custom shell', async () => {
+  const { app, db } = makeApp({ remote: true })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await forkSession(app, db, id, { shell: CUSTOM })
+  assert.equal(res.status, 403)
+  assert.deepEqual(await errorOf(res), { code: 'host_only', message: 'Custom shell paths can only be chosen on the computer running TurboLLM.' })
+  assert.equal(db.listAgentRuns().length, 1)
+})
+
+test('a fork shell that does not parse, or is not text, is refused as invalid input', async () => {
+  const { app, db } = makeApp()
+  const id = codeSession(db, 'wsl:Arch')
+  for (const shell of ['msys2:bogus', 5]) {
+    const res = await forkSession(app, db, id, { shell })
+    assert.equal(res.status, 400, String(shell))
+    assert.equal((await errorOf(res)).code, 'invalid_input')
+  }
+  assert.equal(db.listAgentRuns().length, 1)
+})
+
+test('a worktree session forked into an unavailable shell leaves no new worktree or branch', async () => {
+  const { app, db } = makeApp()
+  const repoRoot = tmpGitRepo('tllm-code-fork-shell-')
+  const created = await createSession(app, { repoRoot, useWorktree: true, worktreeBranch: 'feature', shell: 'wsl:Arch' })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { sessionId } = (await created.json()) as { sessionId: string }
+  const worktreesBefore = readdirSync(join(repoRoot, WORKTREES_SUBDIR))
+  const res = await forkSession(app, db, sessionId, { shell: 'wsl:Gone' })
+  assert.equal(res.status, 400)
+  assert.equal((await errorOf(res)).code, 'shell_unavailable')
+  assert.deepEqual(readdirSync(join(repoRoot, WORKTREES_SUBDIR)), worktreesBefore)
+  assert.ok(!execFileSync('git', ['branch', '--list', 'feature-fork*'], { cwd: repoRoot, encoding: 'utf8', windowsHide: true }).trim(), 'no fork branch')
 })
 
 test('`!command` in a session whose shell has gone is refused with shell_unavailable', async () => {

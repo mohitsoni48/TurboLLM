@@ -22,9 +22,11 @@ export async function resolveSessionShell(
   if (!ref || ref === 'auto') return { ok: true, spec: AUTO_LAUNCH }
   const resolved = await d.shells?.resolve(ref)
   if (resolved?.ok) return { ok: true, spec: toLaunchSpec(resolved.shell) }
-  return { ok: false, code: 'shell_unavailable', message: unavailableMessage(d.shells?.cachedLabel(ref) ?? ref) }
+  return { ok: false, code: 'shell_unavailable', message: shellUnavailableMessage(d.shells?.cachedLabel(ref) ?? ref) }
 }
 
-function unavailableMessage(shellName: string): string {
-  return `This session's shell (${shellName}) is no longer available. Reinstall it, or fork the session or start a new one with another shell.`
+/** The one wording for a session whose shell has gone, for its turns and for a fork that would inherit it. Forking is
+ *  the way to pick another shell for the same work (BQ-2). */
+export function shellUnavailableMessage(shellName: string): string {
+  return `This session's shell (${shellName}) is no longer available. Reinstall it, or fork the session and pick another shell for the fork.`
 }
