@@ -353,6 +353,8 @@ export function classifyFlag(flagName: string, helpText: string): FlagInfo {
   if (enumValues.length > 0) return { name: flagName, kind: 'enum', enumValues }
   const bracket = parseEnumBrackets(scanText)
   if (bracket.length > 0) return { name: flagName, kind: 'enum', enumValues: bracket }
+  const bullets = parseEnumBullets(helpFromFlag(helpText, m.index))
+  if (bullets.length > 0) return { name: flagName, kind: 'enum', enumValues: bullets }
   // gap !== 1 (either 0 — bare flag, nothing follows at all — or 2+ — straight into prose, no
   // placeholder) or no placeholder captured at all → boolean. Only a single-space gap followed by
   // a real placeholder token is a value-taking flag with no detected enum.
@@ -369,6 +371,25 @@ export function parseEnumBrackets(blockText: string): string[] {
   const raw = braceMatch?.[1] ?? parenMatch?.[1]
   if (!raw) return []
   const values = raw.split(/[|,]/).map((s) => s.trim()).filter((s) => /^[a-z][a-z0-9_-]*$/i.test(s))
+  return values.length >= 2 ? values : []
+}
+
+/** The help text from a flag's own definition line up to the next flag definition. Unlike the
+ *  block captured by classifyFlag it does NOT stop at a `(default: x)` line, because llama.cpp
+ *  (b12986 --lazy-mode) prints that line BEFORE its value list. */
+function helpFromFlag(helpText: string, flagStart: number): string {
+  const rest = helpText.slice(flagStart)
+  const firstLineEnd = rest.indexOf('\n', 1)
+  if (firstLineEnd === -1) return rest
+  const nextFlag = /\n[ \t]*-{1,2}[a-zA-Z][a-zA-Z0-9-]*/.exec(rest.slice(firstLineEnd))
+  return nextFlag ? rest.slice(0, firstLineEnd + nextFlag.index) : rest
+}
+
+/** Parse llama.cpp's "- value: description" bullet list (b12986 --load-mode / --lazy-mode).
+ *  A value may contain `+` (`mmap+mlock`) — it travels as one argv entry. Returns [] unless
+ *  there are 2+ bullets; NEVER guesses beyond what's actually printed. */
+export function parseEnumBullets(blockText: string): string[] {
+  const values = [...blockText.matchAll(/^[ \t]*-[ \t]+([a-z][a-z0-9_+-]*):/gim)].map((m) => m[1])
   return values.length >= 2 ? values : []
 }
 

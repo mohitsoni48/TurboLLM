@@ -33,6 +33,14 @@ import { toast } from '../../components/ui/sonner'
  *  `/^[a-z][a-z0-9_-]*$/` (`parseEnumList`, probe.ts), and the space here can't appear in one. */
 const ENGINE_DEFAULT_OPTION = 'engine default'
 
+/** Friendly dropdown labels for the three `--lazy-mode` values llama.cpp documents; any other value
+ *  (a fork's extra mode) is shown raw. The values themselves still come from the engine's `--help`. */
+const LAZY_MODE_LABELS: Record<string, string> = {
+  on: 'Disk (read on demand)',
+  off: 'RAM (keep loaded)',
+  auto: 'Auto (disk if over 4 GiB)',
+}
+
 // ── Presets panel (ADR-353) ───────────────────────────────────────────────────
 // Named load configs per model. Selecting a preset pins it (POST /apply) and merges it
 // into the draft — it does NOT load; the Load button stays the only thing that loads.
@@ -363,6 +371,12 @@ export function ModelDetailDialog({
   const loadModeValues = hasFlag('--load-mode')
     ? activeEngine?.capabilities.flagInfo?.find((f) => f.name === '--load-mode')?.enumValues ?? []
     : []
+  // Per-layer embeddings (`--lazy-mode`): same per-flag reader as `--load-mode` above; the control
+  // additionally needs a model that actually has a per-layer embedding table.
+  const lazyModeValues = hasFlag('--lazy-mode')
+    ? activeEngine?.capabilities.flagInfo?.find((f) => f.name === '--lazy-mode')?.enumValues ?? []
+    : []
+  const perLayerEmbdBytes = detail?.perLayerEmbdBytes ?? 0
   const arch = (detail?.arch ?? '').toLowerCase()
   const modelName = (detail?.name ?? '').toLowerCase()
   // MTP uses a SEPARATE Gemma-4 assistant head GGUF the user supplies, so it's gated
@@ -973,6 +987,16 @@ export function ModelDetailDialog({
                     />
                   </Row>
                 )}
+                {lazyModeValues.length > 0 && perLayerEmbdBytes > 0 && (
+                  <Row label="Per-layer embeddings" hint={`This model has a ${fmtSize(perLayerEmbdBytes)} per-layer embedding table. Reading it from disk on demand frees that much RAM or VRAM; keeping it loaded is faster. Leave on engine default unless memory is tight.`}>
+                    <Select
+                      value={draft.lazyMode || ENGINE_DEFAULT_OPTION}
+                      options={[ENGINE_DEFAULT_OPTION, ...lazyModeValues]}
+                      labels={LAZY_MODE_LABELS}
+                      onChange={(v) => { track('models', 'set_model_lazy_mode'); set('lazyMode', v === ENGINE_DEFAULT_OPTION ? '' : v) }}
+                    />
+                  </Row>
+                )}
                 {hasFlag('--no-mmap') && (
                   <Toggle
                     label="Disable memory-mapping"
@@ -1440,11 +1464,11 @@ function DefaultableNumberInput({ value, placeholder, min, max, step = 1, onChan
   )
 }
 
-function Select({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+function Select({ value, options, labels, onChange }: { value: string; options: string[]; labels?: Record<string, string>; onChange: (v: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-ink outline-none">
       {options.map((o) => (
-        <option key={o} value={o}>{o}</option>
+        <option key={o} value={o}>{labels?.[o] ?? o}</option>
       ))}
     </select>
   )

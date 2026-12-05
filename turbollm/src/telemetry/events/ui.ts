@@ -706,7 +706,7 @@ export const UI_ACTIONS = [
   'switch_monitor_view', 'toggle_request_column', 'toggle_request_log_bodies', 'export_request_log',
   'clear_request_log', 'open_request_detail',
   'open_system_from_hw_bar', 'switch_engines_tab', 'check_engine_update', 'save_gh_token',
-  'cancel_all_downloads', 'dismiss_all_downloads', 'set_litert_backend', 'set_model_load_mode', 'set_model_no_mmap',
+  'cancel_all_downloads', 'dismiss_all_downloads', 'set_litert_backend', 'set_model_load_mode', 'set_model_lazy_mode', 'set_model_no_mmap',
 ] as const
 
 export const uiAction = defineEvent({

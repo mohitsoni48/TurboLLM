@@ -838,3 +838,21 @@ test('cache-ram: 0 survives a resolveProfile round-trip from a saved profile', (
   const args = profileToArgs(resolveProfile(m, sys(), { cacheRam: 0 }), m, caps)
   assert.equal(args[args.indexOf('--cache-ram') + 1], '0')
 })
+
+// ── Per-layer embeddings: --lazy-mode (spec 3, ADR-415 shape, same as --load-mode) ──
+
+test('lazyMode emits --lazy-mode when set and supported', () => {
+  const args = profileToArgs({ ...base(), lazyMode: 'on' }, model(), caps)
+  assert.equal(args[args.indexOf('--lazy-mode') + 1], 'on')
+})
+
+test('lazyMode unset leaves default args byte-identical', () => {
+  assert.deepEqual(profileToArgs(base(), model(), caps), DEFAULT_ARGS)
+  assert.equal(base().lazyMode, undefined)
+  assert.equal(profileToArgs({ ...base(), lazyMode: '' }, model(), caps).includes('--lazy-mode'), false)
+})
+
+test('lazyMode gated on capability', () => {
+  const noLazyMode = { kvTypes: [], flags: ['-c', '--parallel'] }
+  assert.equal(profileToArgs({ ...base(), lazyMode: 'on' }, model(), noLazyMode).includes('--lazy-mode'), false)
+})

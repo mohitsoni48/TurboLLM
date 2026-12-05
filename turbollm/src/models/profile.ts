@@ -205,6 +205,15 @@ export interface LoadProfile {
    *  spell the same idea `-dio` (single-dash, so not capability-probeable — ADR-324); that
    *  spelling stays available through {@link LoadProfile.extraArgs}. */
   loadMode?: string
+  /** llama.cpp --lazy-mode (spec 3 "Per-layer embeddings"): whether a large per-layer
+   *  embedding table (Gemma 4 E-series, Qwen4) is read from disk row by row on demand (`on`),
+   *  kept resident (`off`), or left to the engine's size threshold (`auto`). Empty/absent →
+   *  the flag is not emitted, so an untouched profile launches exactly as before.
+   *
+   *  Same shape as {@link LoadProfile.loadMode} (ADR-415): the accepted values are NOT a union
+   *  here — the UI renders what this engine's own `--help` advertised, so a rename or a fork's
+   *  extra mode needs no change on our side. */
+  lazyMode?: string
   /** llama.cpp --no-mmap (GitHub #222): read the whole file into memory instead of mapping
    *  it. Absent/false → not emitted (engine default, mmap on). Independent of the automatic
    *  ROCm + AMD-unified-APU workaround (GitHub #85 / ADR-324), which fires on its own; when
@@ -1245,6 +1254,9 @@ export function profileToArgs(
   // so nothing here needs updating when upstream adds or renames a mode. Empty/absent leaves
   // the engine's default, which keeps an untouched profile's launch command unchanged.
   if (p.loadMode && has('--load-mode')) a.push('--load-mode', p.loadMode)
+  // Per-layer embeddings (spec 3): same contract as --load-mode above — engine-advertised
+  // values, emitted only when the user chose one and the engine has the flag.
+  if (p.lazyMode && has('--lazy-mode')) a.push('--lazy-mode', p.lazyMode)
   // --no-mmap has two independent sources: the user's explicit toggle (GitHub #222) and the
   // automatic ROCm + AMD-unified-APU hang workaround (GitHub #85 / ADR-324). ONE emission
   // site, so a load matching both still passes the flag exactly once.
