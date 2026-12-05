@@ -19,7 +19,7 @@ import type { CodeMode } from '../code/persona'
 import { toolsForMode } from '../code/persona'
 import { stallRoutineRun, type PendingRoutineToolCall } from './approval'
 import { resolveToolApproval } from '../tools/approval-gate'
-import { releaseTetherScope } from '../util/tether'
+import { releaseSessionProcesses } from '../code/shells/session-release'
 import { lspPool } from '../code/lsp-pool'
 
 export type CodeRunOutcome =
@@ -67,7 +67,7 @@ export async function resumeCodeRoutine(
   // longer continue) ends it all the same: what the stalled turn's bash commands left running,
   // kept in the session's scope for this resume, ends with it, as at the end of any other run.
   const ended = (outcome: CodeRunOutcome): CodeRunOutcome => {
-    void releaseTetherScope(`code-session:${sessionId}`)
+    void releaseSessionProcesses(sessionId)
     lspPool.disposeConv(pending.convId)
     return outcome
   }
@@ -152,7 +152,7 @@ async function driveCodeSession(
     return outcome
   } finally {
     if (outcome?.status !== 'needs_approval') {
-      void releaseTetherScope(`code-session:${sessionId}`)
+      void releaseSessionProcesses(sessionId)
       lspPool.disposeConv(convId) // its language servers too; a parked run keeps both for its resume
     }
   }

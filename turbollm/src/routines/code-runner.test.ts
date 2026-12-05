@@ -12,6 +12,7 @@ import type { CodeSessionRunner } from '../code/code-run-manager'
 import { waitForToolApproval } from '../tools/approval-gate'
 import { releaseTetherScope, spawnHeld } from '../util/tether'
 import { isGone, killRecorded, record, waitGone } from '../test-support/stand-in-daemon'
+import { _setWslRunner, registerWslGroup, wslReleaseArgs } from '../code/shells/wsl-reaper'
 
 function freshStore(): ConversationStore {
   return new ConversationStore(IN_MEMORY_DATA_DIR)
@@ -389,6 +390,72 @@ test('a routine run denied at its approval ends what its stalled turn\'s command
   } finally {
     killRecorded()
   }
+})
+
+// GitHub #52 item 4 (G-1): what a routine's WSL commands left running inside the distro is released with the run, like
+// its tethered jobs, through the same helper archive and delete use. The fake turn registers a WSL group under its
+// session's scope, as a WSL command's afterExit does; wsl.exe is a recording stand-in.
+const WSL_TOKEN = 'fedcba9876543210'
+
+function runnerLeavingAWslGroup(events: Array<{ event: string; data: unknown }> = [], opts: { hang?: boolean } = {}): CodeSessionRunner {
+  const turn = fakeRunner(events, opts)
+  return (async (params) => {
+    registerWslGroup(`code-session:${params.sessionId}`, 'Arch', WSL_TOKEN)
+    return turn(params)
+  }) as CodeSessionRunner
+}
+
+function recordWslReleases(t: { after(fn: () => void): void }): string[][] {
+  const calls: string[][] = []
+  _setWslRunner(async (args) => {
+    calls.push(args)
+  })
+  t.after(() => _setWslRunner(null))
+  return calls
+}
+
+/** The release is fire-and-forget (`void`), as the tether release is, so give it a moment to arrive. */
+async function settledReleases(calls: string[][]): Promise<string[][]> {
+  for (let waited = 0; calls.length === 0 && waited < 1000; waited += 20) await new Promise((r) => setTimeout(r, 20))
+  return calls
+}
+
+const AWAITING_APPROVAL = { event: 'tool_call', data: { id: 'c1', name: 'bash', args: { command: 'ls' }, status: 'awaiting_approval' } }
+
+test("a routine run that completes releases its session's WSL processes once", async (t) => {
+  const calls = recordWslReleases(t)
+  const store = freshStore()
+  const routine = codeRoutine(store)
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const outcome = await runCodeRoutine(depsWith(store, runnerLeavingAWslGroup()), routine, run, new AbortController().signal)
+  assert.equal(outcome.status, 'ok')
+  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', [WSL_TOKEN])])
+})
+
+test("a routine run that errors releases its session's WSL processes once", async (t) => {
+  const calls = recordWslReleases(t)
+  const store = freshStore()
+  const routine = codeRoutine(store)
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const runner = runnerLeavingAWslGroup([{ event: 'error', data: { message: 'boom' } }])
+  const outcome = await runCodeRoutine(depsWith(store, runner), routine, run, new AbortController().signal)
+  assert.equal(outcome.status, 'errored')
+  assert.equal((await settledReleases(calls)).length, 1)
+})
+
+test("a routine run parked for an approval keeps its session's WSL processes, and the denied resume releases them", async (t) => {
+  const calls = recordWslReleases(t)
+  const store = freshStore()
+  const routine = codeRoutine(store, { permissionMode: 'ask' })
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const deps = depsWith(store, runnerLeavingAWslGroup([AWAITING_APPROVAL], { hang: true }))
+  assert.deepEqual(await runCodeRoutine(deps, routine, run, new AbortController().signal), { status: 'needs_approval' })
+  await new Promise((r) => setTimeout(r, 200))
+  assert.equal(calls.length, 0, 'kept for the resume')
+  const pending = parsePendingToolCall(store.getRoutineRun(run.id)?.pendingToolCall)
+  assert.ok(pending)
+  await resumeCodeRoutine(deps, routine, run, pending, 'deny', new AbortController().signal)
+  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', [WSL_TOKEN])])
 })
 
 // A routine creates a session per fire that nothing deletes for a long while, so the language server its edits started
