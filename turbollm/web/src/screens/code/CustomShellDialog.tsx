@@ -7,8 +7,6 @@ import { ApiError } from '../../lib/api'
 import { validateCustomShell } from '../../lib/code-api'
 import type { ShellOption } from '../../lib/code-types'
 
-const HOST_ONLY_MESSAGE = 'Custom shells can only be chosen on the computer running TurboLLM.'
-
 /** Lets a host user point a session at a shell binary of their own. The daemon decides whether the
  *  path is usable; this dialog only refuses an empty field. */
 export function CustomShellDialog({ open, onClose, onValidated }: {
@@ -74,6 +72,5 @@ export function CustomShellDialog({ open, onClose, onValidated }: {
 }
 
 function validationFailureMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 403) return HOST_ONLY_MESSAGE
   return error instanceof ApiError ? error.message : 'Could not check that shell.'
 }

@@ -62,13 +62,13 @@ describe('CustomShellDialog', () => {
     expect(props.onClose).not.toHaveBeenCalled()
   })
 
-  it('explains that custom shells are host-only when the daemon answers 403', async () => {
-    answerWith(403, { error: { code: 'host_only', message: 'Forbidden.' } })
+  it('shows the daemon\'s own host-only message when it answers 403', async () => {
+    answerWith(403, { error: { code: 'host_only', message: 'Custom shells are host-only (server text).' } })
     const props = renderDialog()
 
     await submitPath('/opt/tools/bash')
 
-    expect(await screen.findByText('Custom shells can only be chosen on the computer running TurboLLM.')).toBeInTheDocument()
+    expect(await screen.findByText('Custom shells are host-only (server text).')).toBeInTheDocument()
     expect(props.onClose).not.toHaveBeenCalled()
   })
 
