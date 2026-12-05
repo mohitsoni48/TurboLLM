@@ -78,9 +78,13 @@ export interface ShellDetection {
   complete: boolean
 }
 
+/** `shell_detection_incomplete` is retryable: detection ran out of time and no complete one says whether the shell
+ *  is here. It never means the shell has gone. */
+export type ResolveRefusalCode = 'invalid_input' | 'shell_unavailable' | 'shell_detection_incomplete'
+
 export type ResolveResult =
   | { ok: true; shell: ResolvedShell }
-  | { ok: false; code: 'invalid_input' | 'shell_unavailable'; message: string }
+  | { ok: false; code: ResolveRefusalCode; message: string }
 
 export interface ShellCatalogView {
   shells: ShellOption[]

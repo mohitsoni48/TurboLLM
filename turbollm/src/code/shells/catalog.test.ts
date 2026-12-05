@@ -48,10 +48,14 @@ function fakeLinux(opts: { held?: boolean } = {}): FakeLinux {
   }
 }
 
-/** A Windows machine with wsl.exe whose registry query for distros is counted. */
-function fakeWindowsWithWsl(opts: { registryTimedOut: boolean }) {
+/** A Windows machine with wsl.exe and `distros`, whose registry query for them is counted, on a clock the test
+ *  moves. registryTimesOut() makes every later query run out of time. */
+function fakeWindowsWithWsl(opts: { registryTimedOut: boolean; distros?: string[] }) {
   const wslExe = 'E:\\Windows\\System32\\wsl.exe'
   let queries = 0
+  let clock = 1_000
+  let timedOut = opts.registryTimedOut
+  const lxss = (opts.distros ?? []).map((name) => `    DistributionName    REG_SZ    ${name}`).join('\r\n')
   const io: Partial<DetectIO> = {
     platform: 'win32',
     env: { SystemRoot: 'E:\\Windows' },
@@ -60,11 +64,20 @@ function fakeWindowsWithWsl(opts: { registryTimedOut: boolean }) {
     resolveExecutable: () => null,
     regQuery: async () => {
       queries++
-      return { stdout: null, timedOut: opts.registryTimedOut }
+      return timedOut ? { stdout: null, timedOut: true } : { stdout: lxss, timedOut: false }
     },
-    now: () => 1_000,
+    now: () => clock,
   }
-  return { io, registryQueries: () => queries }
+  return {
+    io,
+    registryQueries: () => queries,
+    advance: (ms: number) => {
+      clock += ms
+    },
+    registryTimesOut: () => {
+      timedOut = true
+    },
+  }
 }
 
 function realFsIO(): Partial<DetectIO> {
@@ -146,12 +159,42 @@ test('list does not throw when detection fails, and lists Automatic alone', asyn
   )
 })
 
-test('an incomplete detection is not cached: the next resolve detects again', async () => {
+test('an incomplete detection is not cached: a resolve after a 5 s backoff detects again', async () => {
   const machine = fakeWindowsWithWsl({ registryTimedOut: true })
   const catalog = createShellCatalog(machine.io)
   await catalog.resolve('wsl:Arch')
+  machine.advance(5_001)
   await catalog.resolve('wsl:Arch')
   assert.equal(machine.registryQueries(), 2)
+})
+
+test('an incomplete detection is not re-run within its 5 s backoff', async () => {
+  const machine = fakeWindowsWithWsl({ registryTimedOut: true })
+  const catalog = createShellCatalog(machine.io)
+  await catalog.resolve('wsl:Arch')
+  machine.advance(4_000)
+  await catalog.resolve('wsl:Arch')
+  assert.equal(machine.registryQueries(), 1)
+})
+
+test('a stale complete detection answers a resolve when the detection after it times out', async () => {
+  const machine = fakeWindowsWithWsl({ registryTimedOut: false, distros: ['Arch'] })
+  const catalog = createShellCatalog(machine.io)
+  assert.ok((await catalog.resolve('wsl:Arch')).ok)
+  machine.advance(61_000)
+  machine.registryTimesOut()
+  const result = await catalog.resolve('wsl:Arch')
+  assert.ok(result.ok, JSON.stringify(result))
+  assert.equal(result.shell.distro, 'Arch')
+  assert.equal(machine.registryQueries(), 2)
+})
+
+test('a timed-out detection with no complete one before it is a retryable refusal, never shell_unavailable', async () => {
+  const machine = fakeWindowsWithWsl({ registryTimedOut: true })
+  const result = await createShellCatalog(machine.io).resolve('wsl:Arch')
+  assert.ok(!result.ok)
+  assert.equal(result.code, 'shell_detection_incomplete')
+  assert.equal(result.message, 'Shell detection timed out; try again.')
 })
 
 test('a complete detection is cached: the next resolve reuses it', async () => {

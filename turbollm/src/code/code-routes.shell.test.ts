@@ -62,7 +62,10 @@ interface AppOptions {
   defaultAgent?: string
   known?: ResolvedShell[]
   withoutCatalog?: boolean
+  detectionTimedOut?: boolean
 }
+
+const DETECTION_TIMED_OUT: ResolveResult = { ok: false, code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' }
 
 /** A remote caller is an open-LAN peer: app.request() carries no TCP connection, so isLoopback fails closed. */
 function makeApp(o: AppOptions = {}) {
@@ -73,6 +76,7 @@ function makeApp(o: AppOptions = {}) {
     daemon: { lanBind: o.remote ?? false },
   }
   const { catalog, calls } = fakeCatalog(o.known ?? [BASH, ARCH, CUSTOM_SHELL])
+  if (o.detectionTimedOut) catalog.resolve = async () => DETECTION_TIMED_OUT
   const d = {
     db,
     version: 'test',
@@ -352,6 +356,41 @@ test('a turn in a session whose shell has gone is refused with shell_unavailable
   assert.equal(res.status, 409)
   assert.deepEqual(await errorOf(res), { code: 'shell_unavailable', message: shellUnavailableMessage('wsl:Arch') })
   assert.equal(db.getConversation(convId, true)?.messages?.length ?? 0, 0, 'no user message stored')
+})
+
+test('a turn while shell detection has timed out is refused as retryable (503), never as a gone shell, and nothing is stored', async () => {
+  const { app, db } = makeApp({ detectionTimedOut: true })
+  const id = codeSession(db, 'wsl:Arch')
+  const convId = db.getAgentRun(id)!.convId
+  const res = await post(app, `/api/v1/code/sessions/${id}/messages`, { content: 'next step' })
+  assert.equal(res.status, 503)
+  assert.deepEqual(await errorOf(res), { code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' })
+  assert.equal(db.getConversation(convId, true)?.messages?.length ?? 0, 0, 'no user message stored')
+})
+
+test('`!command` while shell detection has timed out is refused as retryable (503)', async () => {
+  const { app, db } = makeApp({ detectionTimedOut: true })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await post(app, `/api/v1/code/sessions/${id}/exec`, { command: 'echo hi' })
+  assert.equal(res.status, 503)
+  assert.equal((await errorOf(res)).code, 'shell_detection_incomplete')
+})
+
+test('a fork inheriting its shell while shell detection has timed out is refused as retryable (503)', async () => {
+  const { app, db } = makeApp({ detectionTimedOut: true })
+  const id = codeSession(db, 'wsl:Arch')
+  const res = await forkSession(app, db, id)
+  assert.equal(res.status, 503)
+  assert.deepEqual(await errorOf(res), { code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' })
+  assert.equal(db.listAgentRuns().length, 1)
+})
+
+test('a new session in a shell while shell detection has timed out is refused as retryable (503)', async () => {
+  const { app, db } = makeApp({ detectionTimedOut: true })
+  const res = await createSession(app, { shell: 'wsl:Arch' })
+  assert.equal(res.status, 503)
+  assert.equal((await errorOf(res)).code, 'shell_detection_incomplete')
+  assert.equal(db.listAgentRuns().length, 0)
 })
 
 test("archiving a session releases what its WSL commands left running", async (t) => {

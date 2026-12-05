@@ -36,7 +36,7 @@ import {
 import { estimateTokens, calculateContextTokens } from '@earendil-works/pi-coding-agent'
 import { createRobustBashOperations } from './robust-bash'
 import { withShellDescription } from './shells/describe'
-import { ShellUnavailableError, resolveSessionShell } from './shells/resolve-session'
+import { resolveSessionShell, sessionShellError } from './shells/resolve-session'
 import type { ShellLaunchSpec } from './shells/types'
 import { searchToolsFor } from './search-tools'
 import type { TextContent, ToolCall as PiToolCall, Usage } from '@earendil-works/pi-ai'
@@ -699,7 +699,7 @@ export function buildSessionBashTool(repoRoot: string, shell: ShellLaunchSpec, s
 
 async function sessionShellOrThrow(d: Deps, sessionId: string): Promise<ShellLaunchSpec> {
   const resolved = await resolveSessionShell(d, d.db.getAgentRun(sessionId) ?? {})
-  if (!resolved.ok) throw new ShellUnavailableError(resolved.message)
+  if (!resolved.ok) throw sessionShellError(resolved)
   return resolved.spec
 }
 

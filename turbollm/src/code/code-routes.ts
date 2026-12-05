@@ -26,7 +26,7 @@ import { AUTO_OPTION, shellNotAvailableMessage } from './shells/catalog'
 import { resolveSessionShell, shellUnavailableMessage } from './shells/resolve-session'
 import { releaseSessionProcesses } from './shells/session-release'
 import { formatShellRef, isCustomShellRef, parseShellRef } from './shells/shell-ref'
-import type { ShellCatalogPort } from './shells/types'
+import type { ResolveRefusalCode, ShellCatalogPort } from './shells/types'
 import { forkTitle, type AgentRun, type ConversationStore, type Message } from '../chat/db'
 import { CodeRunManager, type SteerKind } from './code-run-manager'
 import { parseReasoningEffort } from '../chat/reasoning-effort'
@@ -179,11 +179,16 @@ export function releaseCodeSessionProcesses(sessionId: string): Promise<void> {
 
 const CUSTOM_SHELL_HOST_ONLY = 'Custom shell paths can only be chosen on the computer running TurboLLM.'
 
-type ShellAvailability = { ok: true } | { ok: false; code: 'invalid_input' | 'shell_unavailable'; message: string }
+type ShellAvailability = { ok: true } | { ok: false; code: ResolveRefusalCode; message: string }
 
 type ShellChoice =
   | { ok: true; ref: string }
-  | { ok: false; status: 400 | 403; code: string; message: string }
+  | { ok: false; status: 400 | 403 | 503; code: string; message: string }
+
+/** A timed-out shell detection is answered as retryable (503), whatever status a gone shell gets on that route. */
+function shellRefusalStatus<Gone extends 400 | 409>(code: string, goneStatus: Gone): Gone | 503 {
+  return code === 'shell_detection_incomplete' ? 503 : goneStatus
+}
 
 /** The shell a new built-in-agent session starts in: the one asked for, or the configured default, checked now so a
  *  refusal leaves nothing behind (ADR-283 snapshot). A custom path is the host's alone (§3.4), whether asked for or
@@ -202,7 +207,9 @@ async function chooseForkShell(c: Context, d: Deps, requested: string | undefine
   const explicit = requested?.trim()
   if (explicit) return checkShellChoice(c, d, explicit, async () => CUSTOM_SHELL_HOST_ONLY)
   const ref = inherited ?? 'auto'
-  if ((await shellAvailability(d.shells, ref)).ok) return { ok: true, ref }
+  const availability = await shellAvailability(d.shells, ref)
+  if (availability.ok) return { ok: true, ref }
+  if (availability.code === 'shell_detection_incomplete') return { ok: false, status: 503, code: availability.code, message: availability.message }
   return { ok: false, status: 400, code: 'shell_unavailable', message: shellUnavailableMessage(d.shells?.cachedLabel(ref) ?? ref) }
 }
 
@@ -215,7 +222,7 @@ async function checkShellChoice(c: Context, d: Deps, ref: string, hostOnlyMessag
     return { ok: false, status: 403, code: 'host_only', message: await hostOnlyMessage() }
   }
   const availability = await shellAvailability(d.shells, ref)
-  if (!availability.ok) return { ok: false, status: 400, code: availability.code, message: availability.message }
+  if (!availability.ok) return { ok: false, status: shellRefusalStatus(availability.code, 400), code: availability.code, message: availability.message }
   return { ok: true, ref: formatShellRef(parsed.ref) }
 }
 
@@ -1056,7 +1063,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
 
     // The session's own shell, as its agent's bash tool uses (ADR-491); a shell that has gone is refused, not swapped.
     const shell = await resolveSessionShell(d, run)
-    if (!shell.ok) return err(c, 409, shell.code, shell.message)
+    if (!shell.ok) return err(c, shellRefusalStatus(shell.code, 409), shell.code, shell.message)
 
     let result: Awaited<ReturnType<typeof runShellCommand>>
     try {
@@ -1136,7 +1143,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     // answers, and a turn that fails at once has ended by then, so the frame would reach nobody (QA F-1). A shell that
     // goes while a turn waits in the queue still fails that turn with the stream error, to a stream already open.
     const shell = await resolveSessionShell(d, run)
-    if (!shell.ok) return err(c, 409, shell.code, shell.message)
+    if (!shell.ok) return err(c, shellRefusalStatus(shell.code, 409), shell.code, shell.message)
 
     // Fail fast with a clear message if there is nothing to run against right now. (A turn
     // that queues while a model is loaded but is then unloaded before it runs fails cleanly

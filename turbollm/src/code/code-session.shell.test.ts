@@ -10,7 +10,7 @@ import { CodeRunManager, type CodeSessionRunner } from './code-run-manager'
 import { buildSessionBashTool, runCodeSession } from './code-session'
 import { FILE_TOOLS_SENTENCE } from './shells/describe'
 import { AUTO_LAUNCH, toLaunchSpec } from './shells/launch'
-import { ShellUnavailableError } from './shells/resolve-session'
+import { ShellDetectionIncompleteError, ShellUnavailableError } from './shells/resolve-session'
 import type { ResolvedShell, ShellCatalogPort } from './shells/types'
 
 const WSL_ARCH: ResolvedShell = {
@@ -115,4 +115,22 @@ test('the run manager reports an unavailable shell as shell_unavailable, other f
   assert.deepEqual(await errorFrameOf(gone), { code: 'shell_unavailable', message: 'The shell is gone.' })
   const broken = (async () => { throw new Error('boom') }) as CodeSessionRunner
   assert.deepEqual(await errorFrameOf(broken), { code: 'run_error', message: 'boom' })
+})
+
+test('the run manager reports a timed-out shell detection by its retryable code, not as a gone shell', async () => {
+  const timedOut = (async () => { throw new ShellDetectionIncompleteError('Shell detection timed out; try again.') }) as CodeSessionRunner
+  assert.deepEqual(await errorFrameOf(timedOut), { code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' })
+})
+
+test('a queued turn whose shell detection timed out fails as ShellDetectionIncompleteError', async () => {
+  const { db, conv, run, shells } = sessionWithGoneShell('wsl:Arch')
+  shells.resolve = async () => ({ ok: false, code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' })
+  const d = { db, shells } as unknown as Deps
+  await assert.rejects(
+    runCodeSession({
+      d, convId: conv.id, sessionId: run.id, repoRoot: run.repoRoot ?? '', mode: 'auto', thinkingBudget: -1, reasoningEffort: undefined,
+      task: 'build it', excludeFromHistory: [], signal: new AbortController().signal, sink: () => {},
+    }),
+    (e: unknown) => e instanceof ShellDetectionIncompleteError,
+  )
 })

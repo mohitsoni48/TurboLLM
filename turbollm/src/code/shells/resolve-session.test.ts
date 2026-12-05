@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AUTO_LAUNCH } from './launch-auto'
-import { ShellUnavailableError, resolveSessionShell } from './resolve-session'
+import { ShellDetectionIncompleteError, ShellUnavailableError, resolveSessionShell, sessionShellError } from './resolve-session'
 import type { ResolveResult, ResolvedShell, ShellCatalogPort } from './types'
 
 const GIT_BASH: ResolvedShell = {
@@ -68,6 +68,21 @@ test('an invalid stored ref is reported as unavailable, named by its ref', async
   assert.equal(r.ok, false)
   assert.equal(!r.ok && r.code, 'shell_unavailable')
   assert.match(!r.ok ? r.message : '', /\(msys2:nope\) is no longer available/)
+})
+
+test('a detection that timed out is passed on as the retryable refusal, never as a gone shell', async () => {
+  const { catalog } = fakeCatalog(() => ({ ok: false, code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' }))
+  const r = await resolveSessionShell({ shells: catalog }, { shell: 'wsl:Arch' })
+  assert.deepEqual(r, { ok: false, code: 'shell_detection_incomplete', message: 'Shell detection timed out; try again.' })
+})
+
+test('sessionShellError turns each refusal into the error the run manager reports by its code', () => {
+  const gone = sessionShellError({ code: 'shell_unavailable', message: 'gone' })
+  assert.ok(gone instanceof ShellUnavailableError)
+  const timedOut = sessionShellError({ code: 'shell_detection_incomplete', message: 'try again' })
+  assert.ok(timedOut instanceof ShellDetectionIncompleteError)
+  assert.equal(timedOut.code, 'shell_detection_incomplete')
+  assert.equal(timedOut.message, 'try again')
 })
 
 test('with no catalog a chosen shell is unavailable', async () => {
