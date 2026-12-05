@@ -15,21 +15,30 @@ const CUSTOM: ShellOption = { ref: 'custom:C:\\tools\\bash.exe', label: 'bash (C
 
 const DETECTED: CodeShellsResponse = { shells: [AUTO, GIT_BASH, WSL], default: 'auto', defaultAvailable: true, canUseCustom: true }
 
-interface FakeDaemon { agent?: string; shells?: CodeShellsResponse }
+/** How the daemon answers the shell catalog request: normally, with a server error, or never. */
+type CatalogAnswer = 'answer' | 'fail' | 'hang'
+
+interface FakeDaemon { agent?: string; shells?: CodeShellsResponse; catalog?: CatalogAnswer }
 interface SentRequest { url: string; method: string; body: Record<string, unknown> | undefined }
 
 let sent: SentRequest[] = []
 
-function startFakeDaemon({ agent = 'turbollm', shells = DETECTED }: FakeDaemon = {}) {
+function startFakeDaemon({ agent = 'turbollm', shells = DETECTED, catalog = 'answer' }: FakeDaemon = {}) {
   sent = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     sent.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body as string) : undefined })
     if (url === '/api/v1/settings') return json({ code: { defaultAgent: agent, defaultShell: shells.default } })
     if (url === '/api/v1/code/shells/validate') return json({ ok: true, option: CUSTOM })
-    if (url.startsWith('/api/v1/code/shells')) return json(shells)
+    if (url.startsWith('/api/v1/code/shells')) return catalogResponse(catalog, shells)
     if (url === '/api/v1/code/sessions') return json({ sessionId: 's1', convId: 'c1' }, 201)
     return json({}, 204)
   }))
+}
+
+function catalogResponse(catalog: CatalogAnswer, shells: CodeShellsResponse): Promise<Response> | Response {
+  if (catalog === 'hang') return new Promise<Response>(() => {})
+  if (catalog === 'fail') return json({ error: { code: 'internal', message: 'Detection failed.' } }, 500)
+  return json(shells)
 }
 
 function json(body: unknown, status = 200) {
@@ -167,6 +176,30 @@ describe('CodeHomeScreen — Shell picker', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Shell' })).toHaveTextContent(CUSTOM.label))
     expect(await submitAndReadCreate()).toMatchObject({ shell: CUSTOM.ref })
+  })
+
+  it('sends no shell when the catalog request failed, so the daemon applies the default', async () => {
+    await renderLaunchpad({ shells: { ...DETECTED, default: 'wsl:Arch' }, catalog: 'fail' })
+    await waitForShellsDetected()
+    await screen.findByRole('button', { name: 'Shell' })
+
+    expect(await submitAndReadCreate()).not.toHaveProperty('shell')
+  })
+
+  it('sends no shell when Start comes before the catalog answers', async () => {
+    await renderLaunchpad({ shells: { ...DETECTED, default: 'wsl:Arch' }, catalog: 'hang' })
+    await waitForShellsDetected()
+    await screen.findByRole('button', { name: 'Shell' })
+
+    expect(await submitAndReadCreate()).not.toHaveProperty('shell')
+  })
+
+  it('sends Automatic when the user picked it before the catalog answered', async () => {
+    await renderLaunchpad({ shells: { ...DETECTED, default: 'wsl:Arch' }, catalog: 'hang' })
+    await waitForShellsDetected()
+    await chooseFromShellMenu('Automatic')
+
+    expect(await submitAndReadCreate()).toMatchObject({ shell: 'auto' })
   })
 
   it('has no picker and sends no shell when new sessions launch another agent', async () => {

@@ -320,7 +320,7 @@ export function CodeHomeScreen() {
         worktreeBranch: useWorktree ? (branchName.trim() || suggestBranchName(task)) : undefined,
         worktreeBase: useWorktree ? baseBranch : undefined,
         contextFiles: contextFiles.length ? contextFiles : undefined,
-        shell: shell.offered ? shell.choice : undefined,
+        shell: shell.offered ? shell.requestShell : undefined,
       })
       navigate(`/workspace/code/${sessionId}`)
     } catch (e) {
@@ -598,18 +598,25 @@ function useLaunchpadShell() {
   const offered = agent === 'turbollm'
   const { catalog, detecting, redetect } = useShellCatalog(offered)
   const [choice, setChoice] = useState('auto')
+  const [settled, setSettled] = useState(false)
   const [customOption, setCustomOption] = useState<ShellOption>()
   const defaultAdopted = useRef(false)
 
   useEffect(() => {
     if (!catalog || defaultAdopted.current) return
     defaultAdopted.current = true
+    setSettled(true)
     if (catalog.defaultAvailable) setChoice((picked) => (picked === 'auto' ? catalog.default : picked))
   }, [catalog])
 
+  const choose = (ref: string) => {
+    setChoice(ref)
+    setSettled(true)
+  }
+
   const acceptCustom = (option: ShellOption) => {
     setCustomOption(option)
-    setChoice(option.ref)
+    choose(option.ref)
   }
 
   return {
@@ -617,7 +624,10 @@ function useLaunchpadShell() {
     catalog,
     detecting,
     choice,
-    choose: setChoice,
+    /** What Start sends: nothing until the catalog answered or the user picked, so the daemon's
+     *  default applies instead of an Automatic the user never saw. */
+    requestShell: settled ? choice : undefined,
+    choose,
     redetect,
     customOption,
     acceptCustom,
