@@ -3,6 +3,7 @@ import os from 'node:os'
 import { test } from 'node:test'
 import { createWslLaunchSpec, wslGitConfigWslenv, wslLaunchArgs, wslStdinPayload } from './launch-wsl'
 import type { ResolvedShell } from './types'
+import { _setWslRunner, releaseWslScope, wslKillArgs, wslReleaseArgs } from './wsl-reaper'
 
 // These tests pin what the daemon hands to wsl.exe. They do not run wsl.exe: the launch on a real distro (-d, --cd,
 // UNC repos) and the Windows-side kill of wsl.exe are checked by hand on a machine with a WSL distro.
@@ -82,6 +83,48 @@ test('a shell without a distro is refused', () => {
 test('a kill token that is not 16 hex digits is refused rather than placed in the script', () => {
   assert.throws(() => wslStdinPayload('ls', 'zz'))
   assert.throws(() => createWslLaunchSpec(wslShell('Arch'), () => 'zz').build('ls', 'D:\\repo', true))
+})
+
+test('on Stop or timeout, the spec kills the command\'s Linux group in its distro', async () => {
+  const calls: string[][] = []
+  _setWslRunner(async (args) => {
+    calls.push(args)
+  })
+  try {
+    await createWslLaunchSpec(wslShell('Arch'), fixedToken).onKill?.(TOKEN, 'code-session:s1')
+    assert.deepEqual(calls, [wslKillArgs('Arch', TOKEN)])
+  } finally {
+    _setWslRunner(null)
+  }
+})
+
+test('a kill without a token runs nothing', async () => {
+  const calls: string[][] = []
+  _setWslRunner(async (args) => {
+    calls.push(args)
+  })
+  try {
+    await createWslLaunchSpec(wslShell('Arch'), fixedToken).onKill?.(undefined, 'code-session:s1')
+    assert.deepEqual(calls, [])
+  } finally {
+    _setWslRunner(null)
+  }
+})
+
+test('after a command exits, its token is held under the session scope until the scope is released', async () => {
+  const calls: string[][] = []
+  _setWslRunner(async (args) => {
+    calls.push(args)
+  })
+  try {
+    const spec = createWslLaunchSpec(wslShell('Arch'), fixedToken)
+    spec.afterExit?.(TOKEN, 'code-session:s2')
+    spec.afterExit?.(undefined, 'code-session:s2')
+    await releaseWslScope('code-session:s2')
+    assert.deepEqual(calls, [wslReleaseArgs('Arch', [TOKEN])])
+  } finally {
+    _setWslRunner(null)
+  }
 })
 
 test('WSLENV forwarding keeps the existing WSLENV and names the two gc entries after none already set', () => {
