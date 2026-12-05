@@ -1,22 +1,25 @@
 package dev.turbollm.sdk
 
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFinishReason
 import dev.turbollm.sdk.api.ChatCompletionRequest
 import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.EngineFactory
 import dev.turbollm.sdk.internal.Clock
 import dev.turbollm.sdk.internal.DebugFaults
-import dev.turbollm.sdk.internal.LoadSentinel
 import dev.turbollm.sdk.internal.Logger
 import dev.turbollm.sdk.models.HttpFetcher
 import dev.turbollm.sdk.models.HttpResponse
 import dev.turbollm.sdk.server.HttpTransport
-import dev.turbollm.sdk.testing.FakeEngine
-import dev.turbollm.sdk.testing.FakeEngine.Step
-import dev.turbollm.sdk.testing.testCatalog
+import dev.turbollm.sdk.testing.FakeBackend
+import dev.turbollm.sdk.testing.FakeBackend.Step
+import dev.turbollm.sdk.testing.TestEngines
+import dev.turbollm.sdk.testing.awaitInRealTime
+import dev.turbollm.sdk.testing.consumeLoadRecord
+import dev.turbollm.sdk.testing.leaveLoadRecord
+import dev.turbollm.sdk.testing.settleInRealTime
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -35,7 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -63,18 +65,21 @@ class TurboLLMFacadeTest {
     val folder = TemporaryFolder()
 
     private val transport = RecordingTransport()
-    private var enginesCreated = 0
-    private var engine = FakeEngine(listOf(Step.Emit(EngineEvent.Text("hi")), done()))
+    private val fakes = TestEngines().also { it.both = FakeBackend(listOf(Step.Emit(CoreEngineEvent.Text("hi")), done())) }
+    private var engine: FakeBackend by fakes::both
+    private val enginesCreated get() = fakes.enginesCreated
 
     private val config: TurboLLMConfig get() = TurboLLMConfig(modelRoot = folder.root)
     private var scheduler: TestCoroutineScheduler? = null
 
-    /**
-     * Lets the closed core's unload finish on this test's scheduler, as a live dispatcher would: the next test's
-     * core waits for it before any load.
-     */
+    /** Load gates a test opens: a failing test must not leave a load blocked, or every later core waits on it. */
+    private val gates = mutableListOf<CompletableDeferred<Unit>>()
+
+    private fun gate() = CompletableDeferred<Unit>().also { gates += it }
+
     @After
     fun closeTheLiveCore() {
+        gates.forEach { it.complete(Unit) }
         TurboLLM.currentOrNull()?.close()
         scheduler?.advanceUntilIdle()
     }
@@ -120,7 +125,7 @@ class TurboLLMFacadeTest {
         val core = loadedCore()
 
         core.close()
-        advanceUntilIdle()
+        awaitInRealTime { engine.closed }
 
         assertEquals(1, engine.unloads)
         assertTrue(engine.closed)
@@ -192,7 +197,7 @@ class TurboLLMFacadeTest {
     @Test
     fun anInterruptedLoadIsReportedOnceByTheNextCore() = runTest {
         val model = gguf("$MODEL_ID.gguf")
-        LoadSentinel(folder.root).write(model)
+        leaveLoadRecord(folder.root, model)
 
         val first = create()
         assertEquals(model.absolutePath, first.interruptedLoad)
@@ -208,14 +213,14 @@ class TurboLLMFacadeTest {
 
     /**
      * C-6: close() returns before its unload ends. The next core must neither read the closing core's live
-     * sentinel as a crash nor load its own model while the closing core's model is still resident.
+     * journal as a crash nor load its own model while the closing core's model is still resident.
      */
     @Test
     fun aCoreCreatedWhileTheClosedOneStillLoadsWaitsForItsUnloadAndReportsNoInterruptedLoad() =
         runTest(timeout = 10.seconds) {
-            val closingLoad = CompletableDeferred<Unit>()
-            val closingEngine = FakeEngine(listOf(done()), loadGate = closingLoad)
-            val nextEngine = FakeEngine(listOf(done()), loadGate = CompletableDeferred())
+            val closingLoad = gate()
+            val closingEngine = FakeBackend(listOf(done()), loadGate = closingLoad)
+            val nextEngine = FakeBackend(listOf(done()), loadGate = gate())
             gguf("x.gguf")
             val y = gguf("y.gguf")
             engine = closingEngine
@@ -223,6 +228,7 @@ class TurboLLMFacadeTest {
             backgroundScope.launch { closing.load(ModelRef.Installed("x")) }
             closing.state.first { it is EngineState.Loading }
             runCurrent()
+            awaitInRealTime { closingEngine.loads.isNotEmpty() }
 
             closing.close()
             engine = nextEngine
@@ -230,21 +236,23 @@ class TurboLLMFacadeTest {
             backgroundScope.launch { next.load(ModelRef.Installed("y")) }
             next.state.first { it is EngineState.Loading }
             runCurrent()
+            settleInRealTime()
 
             assertNull(next.interruptedLoad)
             assertTrue("the next load began while the closed model was resident", nextEngine.loads.isEmpty())
             closingLoad.complete(Unit)
             runCurrent()
-            assertEquals(listOf("load", "unload", "close"), closingEngine.history)
+            awaitInRealTime { nextEngine.loads.isNotEmpty() }
+            assertEquals(listOf("load", "close"), closingEngine.history)
             assertEquals(1, nextEngine.loads.size)
-            assertEquals(y.canonicalPath, LoadSentinel(folder.root).consumeStale())
+            assertEquals(y.canonicalPath, consumeLoadRecord(folder.root))
         }
 
     @Test
     fun aCoreClosedBeforeItLoadsStillPassesTheEarlierUnloadOnToTheNextCore() = runTest(timeout = 10.seconds) {
-        val firstLoad = CompletableDeferred<Unit>()
-        val firstEngine = FakeEngine(listOf(done()), loadGate = firstLoad)
-        val thirdEngine = FakeEngine(listOf(done()))
+        val firstLoad = gate()
+        val firstEngine = FakeBackend(listOf(done()), loadGate = firstLoad)
+        val thirdEngine = FakeBackend(listOf(done()))
         gguf("x.gguf")
         gguf("y.gguf")
         engine = firstEngine
@@ -252,6 +260,7 @@ class TurboLLMFacadeTest {
         backgroundScope.launch { first.load(ModelRef.Installed("x")) }
         first.state.first { it is EngineState.Loading }
         runCurrent()
+        awaitInRealTime { firstEngine.loads.isNotEmpty() }
 
         first.close()
         create().close()
@@ -260,40 +269,47 @@ class TurboLLMFacadeTest {
         backgroundScope.launch { third.load(ModelRef.Installed("y")) }
         third.state.first { it is EngineState.Loading }
         runCurrent()
+        settleInRealTime()
 
         assertTrue("the third load began while the first model was resident", thirdEngine.loads.isEmpty())
         firstLoad.complete(Unit)
         runCurrent()
+        awaitInRealTime { thirdEngine.loads.isNotEmpty() }
         assertEquals(1, thirdEngine.loads.size)
     }
 
     /** G-9: a Quit kills the process mid-load, so the load's own cleanup never runs. The next process must see it. */
     @Test
     fun aLoadTheProcessEndsDuringIsLeftForTheNextProcessAsInterrupted() = runTest(timeout = 10.seconds) {
-        engine = FakeEngine(listOf(done()), loadPauseMillis = 60_000)
+        val loadEnds = gate()
+        engine = FakeBackend(listOf(done()), loadGate = loadEnds)
         val model = gguf("$MODEL_ID.gguf")
         val core = create()
 
         backgroundScope.launch { core.load(ModelRef.Installed(MODEL_ID)) }
         core.state.first { it is EngineState.Loading }
         runCurrent()
+        awaitInRealTime { engine.loads.isNotEmpty() }
 
-        assertEquals(model.canonicalPath, LoadSentinel(folder.root).consumeStale())
+        assertEquals(model.canonicalPath, consumeLoadRecord(folder.root))
+        loadEnds.complete(Unit)
     }
 
     @Test
     fun stateShowsAGenerationInFlightAsBusyAndAWaitingOneAsQueued() = runTest {
-        engine = FakeEngine(listOf(Step.Pause(60_000), done()))
+        engine = FakeBackend(listOf(Step.Pause(60_000), done()))
         val core = loadedCore()
 
         val first = backgroundScope.launch { core.chat(request()) }
         val second = backgroundScope.launch { core.chat(request()) }
         runCurrent()
+        awaitOccupancy(core, true to 1)
         assertEquals(true to 1, core.state.value.occupancy())
 
         first.cancel()
         second.cancel()
         runCurrent()
+        awaitOccupancy(core, false to 0)
         assertEquals(false to 0, core.state.value.occupancy())
     }
 
@@ -324,14 +340,15 @@ class TurboLLMFacadeTest {
 
     @Test
     fun stateShowsTheModelFreeAgainOnceItsOnlyGenerationEnds() = runTest {
-        engine = FakeEngine(listOf(Step.Pause(1_000), done()))
+        engine = FakeBackend(listOf(Step.Pause(1_000), done()))
         val core = loadedCore()
 
         backgroundScope.launch { core.chat(request()) }
         runCurrent()
+        awaitOccupancy(core, true to 0)
         assertEquals(true to 0, core.state.value.occupancy())
 
-        advanceTimeBy(2_000)
+        awaitOccupancy(core, false to 0)
         assertEquals(false to 0, core.state.value.occupancy())
     }
 
@@ -371,12 +388,9 @@ class TurboLLMFacadeTest {
     ): TurboLLM {
         scheduler = testScheduler
         val dispatcher = StandardTestDispatcher(testScheduler)
+        fakes.liteRtLmProbe = liteRtLmProbe
         val dependencies = TurboLLMDependencies(
-            engines = testCatalog(
-                llamaCpp = EngineFactory(::nextEngine),
-                liteRtLm = EngineFactory(::nextEngine),
-                liteRtLmProbe = liteRtLmProbe,
-            ),
+            engines = fakes.asSetup(),
             fetcher = fetcher,
             transport = transport,
             logger = Logger {},
@@ -395,11 +409,6 @@ class TurboLLMFacadeTest {
         header(HttpHeaders.Authorization, "Bearer $token")
     }
 
-    private fun nextEngine(): FakeEngine {
-        enginesCreated++
-        return engine
-    }
-
     private fun gguf(relative: String): File {
         val file = File(folder.root, relative)
         file.outputStream().use { out ->
@@ -414,7 +423,11 @@ class TurboLLMFacadeTest {
         messages = listOf(ChatMessage(ChatRole.USER, MessageContent.Text("hi"))),
     )
 
-    private fun done() = Step.Emit(EngineEvent.Done(FinishReason.STOP, 1, 1, 1.0, 1.0))
+    private fun done() = Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 1, 1, 1.0, 1.0))
+
+    private suspend fun awaitOccupancy(core: TurboLLM, expected: Pair<Boolean, Int>) = awaitInRealTime {
+        (core.state.value as? EngineState.Ready)?.let { it.busy to it.queued } == expected
+    }
 
     private fun EngineState.occupancy(): Pair<Boolean, Int> {
         val ready = this as EngineState.Ready

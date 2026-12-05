@@ -1,11 +1,11 @@
 package dev.turbollm.sdk.engine.litert
 
+import dev.turbollm.core.CoreGenerationParams
 import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.ContentPart
 import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.GenerationParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -111,6 +111,14 @@ class LiteRtMessagesTest {
     private fun assistant(text: String) = ChatMessage(ChatRole.ASSISTANT, MessageContent.Text(text))
 
     private companion object {
-        val UNSET = GenerationParams(maxTokens = null, temperature = null, topP = null, topK = null, seed = null)
+        val UNSET = CoreGenerationParams(
+            maxTokens = null,
+            temperature = null,
+            topP = null,
+            topK = null,
+            seed = null,
+            enableThinking = true,
+            templateKwargs = emptyMap(),
+        )
     }
 }

@@ -1,9 +1,7 @@
 package dev.turbollm.sdk.server
 
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.chat.GenerationGate
-import dev.turbollm.sdk.engine.EngineCatalog
-import dev.turbollm.sdk.engine.EngineHost
+import dev.turbollm.sdk.bridge.EngineGateway
 import dev.turbollm.sdk.internal.sdkJson
 import dev.turbollm.sdk.models.LoadTargets
 import io.ktor.http.ContentType
@@ -26,10 +24,8 @@ internal const val ENGINES_PATH = "/sdk/v1/engines"
  * accepted with 202 and run in [loadScope]: loads can outlast an HTTP client's patience, so callers poll status.
  */
 internal class ControlRoutes(
-    private val catalog: EngineCatalog,
+    private val engines: EngineGateway,
     private val targets: LoadTargets,
-    private val host: EngineHost,
-    private val gate: GenerationGate,
     private val loadScope: CoroutineScope,
 ) {
     fun install(route: Route) {
@@ -43,21 +39,23 @@ internal class ControlRoutes(
         try {
             val request = decodeLoadRequest(receiveBoundedText())
             val target = targets.of(request.modelRef(), request.options())
-            host.loadInBackground(target, loadScope)
+            engines.loadInBackground(target, loadScope)
         } catch (refusal: TurboLLMException) {
             return respondError(refusal.toErrorReply())
         }
         respondJson(StateReply.serializer(), StateReply(ControlState.LOADING), HttpStatusCode.Accepted)
     }
 
-    private suspend fun ApplicationCall.respondStatus() =
-        respondJson(EngineStatus.serializer(), engineStatus(host.state.value, gate.busy, gate.queued))
+    private suspend fun ApplicationCall.respondStatus() {
+        val status = engines.status()
+        respondJson(EngineStatus.serializer(), engineStatus(status.state, status.busy, status.queued))
+    }
 
     private suspend fun ApplicationCall.respondEngines() =
-        respondJson(EngineListReply.serializer(), engineListReply(catalog.list()))
+        respondJson(EngineListReply.serializer(), engineListReply(engines.engines()))
 
     private suspend fun ApplicationCall.unload() {
-        host.unload()
+        engines.unload()
         respondJson(StateReply.serializer(), StateReply(ControlState.IDLE))
     }
 }

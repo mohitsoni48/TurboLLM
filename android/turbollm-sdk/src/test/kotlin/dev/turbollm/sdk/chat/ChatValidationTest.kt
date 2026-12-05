@@ -1,8 +1,8 @@
 package dev.turbollm.sdk.chat
 
+import dev.turbollm.core.CoreGenerationParams
 import dev.turbollm.sdk.api.ChatCompletionRequest
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.GenerationParams
 import dev.turbollm.sdk.internal.sdkJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,7 +125,15 @@ class ChatValidationTest {
     fun samplerFieldsAndStopsAreCarriedOver() {
         val valid = request(requestJson(""""temperature":0.5,"top_p":0.9,"top_k":40,"seed":7,"stop":"END"""")).validated()
 
-        val expected = GenerationParams(maxTokens = null, temperature = 0.5f, topP = 0.9f, topK = 40, seed = 7)
+        val expected = CoreGenerationParams(
+            maxTokens = null,
+            temperature = 0.5f,
+            topP = 0.9f,
+            topK = 40,
+            seed = 7,
+            enableThinking = true,
+            templateKwargs = emptyMap(),
+        )
         assertEquals(expected, valid.params)
         assertEquals(listOf("END"), valid.stops)
     }
@@ -180,7 +188,7 @@ class ChatValidationTest {
 
     private fun maxTokensOf(fields: String): Int? = paramsOf(fields).maxTokens
 
-    private fun paramsOf(fields: String): GenerationParams = request(requestJson(fields)).validated().params
+    private fun paramsOf(fields: String): CoreGenerationParams = request(requestJson(fields)).validated().params
 
     private fun refusal(json: String): TurboLLMException.InvalidRequest =
         assertThrows(TurboLLMException.InvalidRequest::class.java) { request(json).validated() }

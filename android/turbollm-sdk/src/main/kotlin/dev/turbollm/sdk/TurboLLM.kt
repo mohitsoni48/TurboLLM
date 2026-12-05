@@ -1,14 +1,19 @@
 package dev.turbollm.sdk
 
 import android.content.Context
+import dev.turbollm.core.CoreEngines
+import dev.turbollm.core.consumeStaleLoad
 import dev.turbollm.sdk.api.ChatCompletion
 import dev.turbollm.sdk.api.ChatCompletionChunk
 import dev.turbollm.sdk.api.ChatCompletionRequest
+import dev.turbollm.sdk.bridge.CoreAvailability
+import dev.turbollm.sdk.bridge.EngineBridge
+import dev.turbollm.sdk.bridge.EngineGateway
+import dev.turbollm.sdk.bridge.UnavailableEngines
+import dev.turbollm.sdk.bridge.configFor
+import dev.turbollm.sdk.bridge.create
 import dev.turbollm.sdk.chat.ChatService
-import dev.turbollm.sdk.chat.GenerationGate
 import dev.turbollm.sdk.chat.ModelResolver
-import dev.turbollm.sdk.engine.EngineHost
-import dev.turbollm.sdk.internal.LoadSentinel
 import dev.turbollm.sdk.models.DownloadEnvironment
 import dev.turbollm.sdk.models.DownloadPlanner
 import dev.turbollm.sdk.models.Downloader
@@ -26,8 +31,6 @@ import java.io.Closeable
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -46,22 +49,26 @@ import kotlinx.coroutines.withContext
 class TurboLLM private constructor(
     private val config: TurboLLMConfig,
     private val dependencies: TurboLLMDependencies,
+    predecessor: CoreEngines?,
 ) : Closeable {
 
     private val modelRoot = config.modelRoot.canonicalFile
     private val cacheDir = config.cacheDir ?: dependencies.defaultCacheDir
     private val scope = CoroutineScope(SupervisorJob() + dependencies.coreDispatcher)
     private val unloadScope = CoroutineScope(SupervisorJob() + dependencies.coreDispatcher)
-    private val previousUnload: Job? = closing
-    private val gate: GenerationGate = GenerationGate(config.maxQueuedRequests) { host.showOccupancy() }
-    private val sentinel = LoadSentinel(modelRoot)
-    private val host: EngineHost = EngineHost(dependencies.engines, gate, sentinel) { previousUnload?.join() }
+    private val engineConfig = dependencies.engines.configFor(cacheDir, modelRoot, config.maxQueuedRequests)
+    private val availability = CoreAvailability.probing(dependencies.deviceAbis()) {
+        dependencies.engines.create(engineConfig, predecessor)
+    }
+    private val gateway: EngineGateway = when (availability) {
+        is CoreAvailability.Available -> EngineBridge(availability.core, scope)
+        is CoreAvailability.Unavailable -> UnavailableEngines(availability)
+    }
     private val store = ModelStore(modelRoot, dependencies.clock) { loadedModel()?.id }
-    private val targets = LoadTargets(store, modelRoot, config.allowLoadByPath, cacheDir, dependencies.engines)
+    private val targets = LoadTargets(store, modelRoot, config.allowLoadByPath, gateway)
     private val chatService = ChatService(
-        ModelResolver(store, host, config.autoLoadOnRequest, cacheDir, dependencies.engines),
-        gate,
-        host,
+        ModelResolver(store, gateway, config.autoLoadOnRequest),
+        gateway,
         dependencies.clock,
     )
     private val localServer = LocalServer(dependencies.transport, dependencies.logger) { installRoutes(this) }
@@ -76,9 +83,9 @@ class TurboLLM private constructor(
      * may have crashed, been quit or been killed during that load: nothing tells these apart, so a host should
      * not reload that model automatically.
      */
-    val interruptedLoad: String? = staleLoadOnce(modelRoot, sentinel)
+    val interruptedLoad: String? = staleLoadOnce(modelRoot, journalPath = engineConfig.loadJournalPath.takeIf { availability is CoreAvailability.Available })
 
-    val state: StateFlow<EngineState> = host.state
+    val state: StateFlow<EngineState> = gateway.state
 
     /** Created on first use: it reads the download manifest, which creating the core must not. */
     val models: ModelManager get() = modelManager.value
@@ -86,12 +93,12 @@ class TurboLLM private constructor(
     val server: StateFlow<ServerHandle?> = runningServer.asStateFlow()
 
     /** The engines this SDK build hosts. Catalog order is the preference order for by-format routing. */
-    fun engines(): List<EngineInfo> = dependencies.engines.list()
+    fun engines(): List<EngineInfo> = gateway.engines()
 
     suspend fun load(model: ModelRef, options: LoadOptions = LoadOptions()): LoadedModel =
-        host.load(targets.of(model, options))
+        gateway.load(targets.of(model, options))
 
-    suspend fun unload() = host.unload()
+    suspend fun unload() = gateway.unload()
 
     suspend fun chat(request: ChatCompletionRequest): ChatCompletion = chatService.complete(request)
 
@@ -109,20 +116,17 @@ class TurboLLM private constructor(
     }
 
     /**
-     * Stops the server, cancels in-flight work and pauses running downloads, then unloads the model in the
+     * Stops the server, cancels in-flight work and pauses running downloads, then shuts the engines down in the
      * background: it never blocks on a generation that has to finish on the caller's own thread. Afterwards
-     * [getOrCreate] makes a fresh core, whose loads wait until this unload has ended.
+     * [getOrCreate] makes a fresh core, which takes this one's engines as its predecessor: its loads wait until
+     * they have shut down.
      */
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        val unloading = unloadScope.launch(start = CoroutineStart.LAZY) {
-            previousUnload?.join()
-            host.unload()
-        }
-        retire(this, unloading)
+        retire(this, (availability as? CoreAvailability.Available)?.core)
         stopServerNow()
         scope.cancel()
-        unloading.start()
+        unloadScope.launch { gateway.shutdown() }
     }
 
     private fun refuseServerDisabledForTesting() {
@@ -137,8 +141,8 @@ class TurboLLM private constructor(
     }
 
     private fun installRoutes(route: Route) {
-        ControlRoutes(dependencies.engines, targets, host, gate, scope).install(route)
-        OpenAiRoutes(chatService, ModelListing(store) { host.state.value }).install(route)
+        ControlRoutes(gateway, targets, scope).install(route)
+        OpenAiRoutes(chatService, ModelListing(store) { gateway.state.value }).install(route)
     }
 
     private fun createModelManager(): ModelManager {
@@ -158,7 +162,7 @@ class TurboLLM private constructor(
         return ModelManagerImpl(store, catalog, downloader)
     }
 
-    private fun loadedModel(): LoadedModel? = (host.state.value as? EngineState.Ready)?.model
+    private fun loadedModel(): LoadedModel? = (gateway.state.value as? EngineState.Ready)?.model
 
     private fun sharedWith(requested: TurboLLMConfig): TurboLLM {
         check(requested == config) { "TurboLLM is already running with a different config; a process has one." }
@@ -171,9 +175,9 @@ class TurboLLM private constructor(
         @Volatile
         private var live: TurboLLM? = null
 
-        /** The unload of the last closed core; the next core's loads wait for it. */
+        /** The engines of the last closed core; the next core takes them as its predecessor. */
         @Volatile
-        private var closing: Job? = null
+        private var closing: CoreEngines? = null
 
         private val rootsReadForStaleLoads = mutableSetOf<File>()
 
@@ -191,16 +195,17 @@ class TurboLLM private constructor(
 
         private fun liveOrNew(config: TurboLLMConfig, dependencies: () -> TurboLLMDependencies): TurboLLM =
             synchronized(lock) {
-                live?.sharedWith(config) ?: TurboLLM(config, dependencies()).also { live = it }
+                live?.sharedWith(config) ?: TurboLLM(config, dependencies(), closing).also { live = it }
             }
 
-        private fun retire(core: TurboLLM, unloading: Job) = synchronized(lock) {
+        private fun retire(core: TurboLLM, engines: CoreEngines?) = synchronized(lock) {
             if (live === core) live = null
-            closing = unloading
+            if (engines != null) closing = engines
         }
 
-        private fun staleLoadOnce(modelRoot: File, sentinel: LoadSentinel): String? = synchronized(lock) {
-            if (rootsReadForStaleLoads.add(modelRoot)) sentinel.consumeStale() else null
+        /** [journalPath] is null when the native core cannot run here: there is no journal to read then. */
+        private fun staleLoadOnce(modelRoot: File, journalPath: String?): String? = synchronized(lock) {
+            if (journalPath != null && rootsReadForStaleLoads.add(modelRoot)) consumeStaleLoad(journalPath) else null
         }
     }
 }

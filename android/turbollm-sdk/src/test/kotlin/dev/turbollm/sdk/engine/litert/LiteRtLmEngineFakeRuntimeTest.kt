@@ -1,15 +1,15 @@
 package dev.turbollm.sdk.engine.litert
 
-import dev.turbollm.sdk.Backend
+import dev.turbollm.core.CoreBackend
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFinishReason
+import dev.turbollm.core.CoreGenerationParams
+import dev.turbollm.core.CoreLoadSpec
 import dev.turbollm.sdk.EngineKind
-import dev.turbollm.sdk.FinishReason
 import dev.turbollm.sdk.api.ChatMessage
 import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.api.TurboLLMException
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.GenerationParams
-import dev.turbollm.sdk.engine.LoadSpec
 import dev.turbollm.sdk.testing.FakeLiteRt
 import dev.turbollm.sdk.testing.pieces
 import java.io.File
@@ -41,36 +41,28 @@ class LiteRtLmEngineFakeRuntimeTest {
     val timeout: Timeout = Timeout.seconds(20)
 
     private val liteRt = FakeLiteRt()
-    private val engine = LiteRtLmEngine(liteRt, defaultThreads = { DEVICE_THREADS }, clock = liteRt.clock)
+    private val engine = LiteRtLmEngine(liteRt, clock = liteRt.clock)
 
     @After
     fun closeTheEngine() = engine.close()
 
     @Test
     fun aCpuLoadOpensTheModelWithItsThreadsContextAndCacheFolder() = runBlocking {
-        val info = engine.load(spec(Backend.CPU, contextSize = 2048, threads = 3))
+        val info = engine.load(spec(CoreBackend.CPU, contextSize = 2048, threads = 3))
 
         assertEquals(
             listOf(LiteRtModelConfig(MODEL.absolutePath, LiteRtBackend.Cpu(3), 2048, CACHE.absolutePath)),
             liteRt.opened,
         )
-        assertEquals(EngineKind.LITERT_LM, engine.kind)
         assertEquals(2048, info.contextSize)
         assertNull(info.trainedContext)
-        assertEquals(Backend.CPU, info.backend)
+        assertEquals(CoreBackend.CPU, info.backend)
         assertEquals(emptyList<String>(), info.notes)
     }
 
     @Test
-    fun withoutAThreadCountTheDevicesDefaultIsUsed() = runBlocking {
-        engine.load(spec(Backend.CPU))
-
-        assertEquals(LiteRtBackend.Cpu(DEVICE_THREADS), liteRt.opened.single().backend)
-    }
-
-    @Test
     fun withoutAContextSizeFourThousandNinetySixTokensAreUsed() = runBlocking {
-        val info = engine.load(spec(Backend.CPU, contextSize = null))
+        val info = engine.load(spec(CoreBackend.CPU, contextSize = null))
 
         assertEquals(4096, liteRt.opened.single().maxTokens)
         assertEquals(4096, info.contextSize)
@@ -78,10 +70,10 @@ class LiteRtLmEngineFakeRuntimeTest {
 
     @Test
     fun autoRunsOnTheGpuWhenItInitialises() = runBlocking {
-        val info = engine.load(spec(Backend.AUTO))
+        val info = engine.load(spec(CoreBackend.AUTO))
 
         assertEquals(listOf(LiteRtBackend.Gpu), liteRt.opened.map { it.backend })
-        assertEquals(Backend.GPU, info.backend)
+        assertEquals(CoreBackend.GPU, info.backend)
         assertEquals(emptyList<String>(), info.notes)
     }
 
@@ -89,10 +81,10 @@ class LiteRtLmEngineFakeRuntimeTest {
     fun autoRetriesOnTheCpuWithANoteWhenTheGpuFails() = runBlocking {
         liteRt.gpuFailure = IllegalStateException("no OpenCL")
 
-        val info = engine.load(spec(Backend.AUTO))
+        val info = engine.load(spec(CoreBackend.AUTO))
 
         assertEquals(listOf(LiteRtBackend.Gpu, LiteRtBackend.Cpu(DEVICE_THREADS)), liteRt.opened.map { it.backend })
-        assertEquals(Backend.CPU, info.backend)
+        assertEquals(CoreBackend.CPU, info.backend)
         assertEquals(listOf("GPU unavailable: no OpenCL"), info.notes)
     }
 
@@ -100,10 +92,10 @@ class LiteRtLmEngineFakeRuntimeTest {
     fun anExplicitGpuRequestThatFailsRetriesOnTheCpuWithANote() = runBlocking {
         liteRt.gpuFailure = IllegalStateException("Engine is not initialized.")
 
-        val info = engine.load(spec(Backend.GPU))
+        val info = engine.load(spec(CoreBackend.GPU))
 
         assertEquals(listOf(LiteRtBackend.Gpu, LiteRtBackend.Cpu(DEVICE_THREADS)), liteRt.opened.map { it.backend })
-        assertEquals(Backend.CPU, info.backend)
+        assertEquals(CoreBackend.CPU, info.backend)
         assertEquals(listOf("GPU unavailable: Engine is not initialized."), info.notes)
     }
 
@@ -113,7 +105,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         liteRt.cpuFailure = IllegalArgumentException("not a LiteRT-LM bundle")
 
         val failure = assertThrows(TurboLLMException.ModelLoadFailed::class.java) {
-            runBlocking { engine.load(spec(Backend.GPU)) }
+            runBlocking { engine.load(spec(CoreBackend.GPU)) }
         }
 
         assertTrue(failure.message!!.contains("not a LiteRT-LM bundle"))
@@ -124,7 +116,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         liteRt.gpuFailure = TurboLLMException.EngineUnavailable(EngineKind.LITERT_LM)
 
         assertThrows(TurboLLMException.EngineUnavailable::class.java) {
-            runBlocking { engine.load(spec(Backend.GPU)) }
+            runBlocking { engine.load(spec(CoreBackend.GPU)) }
         }
 
         assertEquals(listOf(LiteRtBackend.Gpu), liteRt.opened.map { it.backend })
@@ -135,7 +127,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         liteRt.cpuFailure = IllegalArgumentException("not a LiteRT-LM bundle")
 
         val failure = assertThrows(TurboLLMException.ModelLoadFailed::class.java) {
-            runBlocking { engine.load(spec(Backend.CPU)) }
+            runBlocking { engine.load(spec(CoreBackend.CPU)) }
         }
 
         assertTrue(failure.message!!.contains("not a LiteRT-LM bundle"))
@@ -146,7 +138,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         liteRt.gpuFailure = TurboLLMException.EngineUnavailable(EngineKind.LITERT_LM)
 
         val failure = assertThrows(TurboLLMException.EngineUnavailable::class.java) {
-            runBlocking { engine.load(spec(Backend.AUTO)) }
+            runBlocking { engine.load(spec(CoreBackend.AUTO)) }
         }
 
         assertEquals(EngineKind.LITERT_LM, failure.kind)
@@ -162,9 +154,9 @@ class LiteRtLmEngineFakeRuntimeTest {
 
         val events = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }
 
-        assertEquals(listOf(EngineEvent.Text("Hel"), EngineEvent.Text("lo")), events.pieces())
-        val done = events.last() as EngineEvent.Done
-        assertEquals(FinishReason.STOP, done.reason)
+        assertEquals(listOf(CoreEngineEvent.Text("Hel"), CoreEngineEvent.Text("lo")), events.pieces())
+        val done = events.last() as CoreEngineEvent.Done
+        assertEquals(CoreFinishReason.STOP, done.reason)
         assertEquals(10, done.promptTokens)
         assertEquals(5, done.completionTokens)
     }
@@ -175,7 +167,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         liteRt.generationMillis = 70
         engine.load(spec())
 
-        val done = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }.last() as EngineEvent.Done
+        val done = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }.last() as CoreEngineEvent.Done
 
         assertEquals(30.0, done.promptMs, 0.0)
         assertEquals(70.0, done.genMs, 0.0)
@@ -191,9 +183,9 @@ class LiteRtLmEngineFakeRuntimeTest {
         val events = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }
 
         val expected = listOf(
-            EngineEvent.Prefilled(promptTokens = 10, promptMs = 30.0),
-            EngineEvent.Reasoning("Hm."),
-            EngineEvent.Text("Hi"),
+            CoreEngineEvent.Prefilled(promptTokens = 10, promptMs = 30.0),
+            CoreEngineEvent.Reasoning("Hm."),
+            CoreEngineEvent.Text("Hi"),
         )
         assertEquals(expected, events.dropLast(1))
     }
@@ -205,7 +197,7 @@ class LiteRtLmEngineFakeRuntimeTest {
 
         val events = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }
 
-        assertEquals(listOf(EngineEvent.Text("Hi")), events.pieces())
+        assertEquals(listOf(CoreEngineEvent.Text("Hi")), events.pieces())
     }
 
     @Test
@@ -220,9 +212,9 @@ class LiteRtLmEngineFakeRuntimeTest {
         val events = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }
 
         val expected = listOf(
-            EngineEvent.Reasoning("Okay,"),
-            EngineEvent.Reasoning(" the user"),
-            EngineEvent.Text("Yes."),
+            CoreEngineEvent.Reasoning("Okay,"),
+            CoreEngineEvent.Reasoning(" the user"),
+            CoreEngineEvent.Text("Yes."),
         )
         assertEquals(expected, events.pieces())
     }
@@ -234,7 +226,7 @@ class LiteRtLmEngineFakeRuntimeTest {
 
         val events = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }
 
-        assertEquals(listOf(EngineEvent.Reasoning("Done thinking."), EngineEvent.Text("Yes.")), events.pieces())
+        assertEquals(listOf(CoreEngineEvent.Reasoning("Done thinking."), CoreEngineEvent.Text("Yes.")), events.pieces())
     }
 
     @Test
@@ -245,9 +237,9 @@ class LiteRtLmEngineFakeRuntimeTest {
 
         val done = withTimeout(WAIT_MILLIS) {
             engine.generate(QUESTION, UNSET.copy(maxTokens = 5)).toList()
-        }.last() as EngineEvent.Done
+        }.last() as CoreEngineEvent.Done
 
-        assertEquals(FinishReason.LENGTH, done.reason)
+        assertEquals(CoreFinishReason.LENGTH, done.reason)
     }
 
     @Test
@@ -258,9 +250,9 @@ class LiteRtLmEngineFakeRuntimeTest {
 
         val done = withTimeout(WAIT_MILLIS) {
             engine.generate(QUESTION, UNSET.copy(maxTokens = 6)).toList()
-        }.last() as EngineEvent.Done
+        }.last() as CoreEngineEvent.Done
 
-        assertEquals(FinishReason.STOP, done.reason)
+        assertEquals(CoreFinishReason.STOP, done.reason)
     }
 
     @Test
@@ -297,7 +289,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         liteRt.endlessReply = true
         engine.load(spec())
 
-        withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).first { it is EngineEvent.Text } }
+        withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).first { it is CoreEngineEvent.Text } }
 
         assertEquals(listOf("reply", "cancel", "close"), liteRt.conversations.single().history)
     }
@@ -384,7 +376,7 @@ class LiteRtLmEngineFakeRuntimeTest {
         engine.load(spec())
         val events = withTimeout(WAIT_MILLIS) { engine.generate(QUESTION, UNSET).toList() }
 
-        assertTrue(events.last() is EngineEvent.Done)
+        assertTrue(events.last() is CoreEngineEvent.Done)
     }
 
     @Test
@@ -400,7 +392,7 @@ class LiteRtLmEngineFakeRuntimeTest {
     }
 
     @Test
-    fun aLoadCancelledWhileTheModelOpensLeavesThatModelForCloseToFree() = runBlocking {
+    fun aLoadCancelledWhileTheModelOpensClosesThatModelAndStopsItsThread() = runBlocking {
         val openMayFinish = CountDownLatch(1)
         liteRt.openGate = openMayFinish
         val loading = launch(Dispatchers.Default) { engine.load(spec()) }
@@ -419,10 +411,10 @@ class LiteRtLmEngineFakeRuntimeTest {
     }
 
     @Test
-    fun closingAfterAFailedLoadStopsTheEngineThread() = runBlocking<Unit> {
+    fun aFailedLoadStopsTheEngineThreadAndALaterCloseChangesNothing() = runBlocking<Unit> {
         liteRt.cpuFailure = IllegalStateException("bad file")
         assertThrows(TurboLLMException.ModelLoadFailed::class.java) {
-            runBlocking { engine.load(spec(Backend.CPU)) }
+            runBlocking { engine.load(spec(CoreBackend.CPU)) }
         }
         val engineThread = liteRt.calls.first().thread
 
@@ -433,8 +425,8 @@ class LiteRtLmEngineFakeRuntimeTest {
         assertEquals(0, liteRt.modelsClosed)
     }
 
-    private fun spec(backend: Backend = Backend.CPU, contextSize: Int? = 1024, threads: Int? = null) =
-        LoadSpec(MODEL, contextSize, threads, backend, CACHE)
+    private fun spec(backend: CoreBackend = CoreBackend.CPU, contextSize: Int? = 1024, threads: Int = DEVICE_THREADS) =
+        CoreLoadSpec(MODEL.path, contextSize, threads, backend, CACHE.path)
 
     private companion object {
         const val DEVICE_THREADS = 4
@@ -442,6 +434,14 @@ class LiteRtLmEngineFakeRuntimeTest {
         val MODEL = File("models/gemma.litertlm")
         val CACHE = File("cache/turbollm")
         val QUESTION = listOf(ChatMessage(ChatRole.USER, MessageContent.Text("Say hi.")))
-        val UNSET = GenerationParams(maxTokens = null, temperature = null, topP = null, topK = null, seed = null)
+        val UNSET = CoreGenerationParams(
+            maxTokens = null,
+            temperature = null,
+            topP = null,
+            topK = null,
+            seed = null,
+            enableThinking = true,
+            templateKwargs = emptyMap(),
+        )
     }
 }

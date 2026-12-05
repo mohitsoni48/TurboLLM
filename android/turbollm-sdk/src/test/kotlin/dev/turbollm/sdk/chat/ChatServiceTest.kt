@@ -1,8 +1,12 @@
 package dev.turbollm.sdk.chat
 
+import dev.turbollm.core.CoreBackend
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFailure
+import dev.turbollm.core.CoreFailureCode
+import dev.turbollm.core.CoreFinishReason
 import dev.turbollm.sdk.Backend
 import dev.turbollm.sdk.EngineId
-import dev.turbollm.sdk.EngineKind
 import dev.turbollm.sdk.EngineState
 import dev.turbollm.sdk.FinishReason
 import dev.turbollm.sdk.LoadOptions
@@ -18,28 +22,35 @@ import dev.turbollm.sdk.api.StreamOptions
 import dev.turbollm.sdk.api.Timings
 import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.api.Usage
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.EngineHost
-import dev.turbollm.sdk.engine.LoadSpec
-import dev.turbollm.sdk.engine.LoadTarget
+import dev.turbollm.sdk.bridge.EngineBridge
+import dev.turbollm.sdk.bridge.LoadTarget
+import dev.turbollm.sdk.bridge.configFor
+import dev.turbollm.sdk.bridge.create
+import dev.turbollm.sdk.bridge.toCoreOrNull
 import dev.turbollm.sdk.internal.Clock
-import dev.turbollm.sdk.internal.LoadSentinel
 import dev.turbollm.sdk.models.LoadTargets
 import dev.turbollm.sdk.models.ModelStore
-import dev.turbollm.sdk.testing.FakeEngine
-import dev.turbollm.sdk.testing.FakeEngine.Step
-import dev.turbollm.sdk.testing.testCatalog
+import dev.turbollm.sdk.testing.FakeBackend
+import dev.turbollm.sdk.testing.FakeBackend.Step
+import dev.turbollm.sdk.testing.TestEngines
+import dev.turbollm.sdk.testing.awaitInRealTime
+import dev.turbollm.sdk.testing.within
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -49,6 +60,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,20 +73,34 @@ class ChatServiceTest {
     val temp = TemporaryFolder()
 
     private val root: File by lazy { temp.newFolder("models") }
-    private val gate = GenerationGate(maxQueuedRequests = 1)
-    private var llamaEngine = FakeEngine()
-    private var liteRtEngine = FakeEngine(kind = EngineKind.LITERT_LM)
-    private val catalog = testCatalog(llamaCpp = { llamaEngine }, liteRtLm = { liteRtEngine })
-    private val host by lazy { EngineHost(catalog, gate, LoadSentinel(root)) }
+    private val engines = TestEngines()
+    private var llamaEngine: FakeBackend by engines::llamaCpp
+    private var liteRtEngine: FakeBackend by engines::liteRtLm
+    private val setup = engines.asSetup()
+    private val core by lazy { setup.create(setup.configFor(File(root, "cache"), root, maxQueuedRequests = 1), null) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Holds a load open; opened by the test, and by the teardown so a failing test never leaves it blocked. */
+    private val loadGate = CompletableDeferred<Unit>()
+    private val host by lazy { EngineBridge(core, scope) }
+    private val gate get() = host
     private val store by lazy { ModelStore(root, Clock { 0 }, loadedModelId = { null }) }
+
+    @After
+    fun closeTheCore() {
+        loadGate.complete(Unit)
+        runBlocking { within("host shutdown") { host.shutdown() } }
+        scope.cancel()
+        core.close()
+    }
 
     @Test
     fun aStreamSendsTheRoleThenTheTextThenTheFinishWithTimingsThenTheUsage() = runTest {
         val service = loadedService(
-            Step.Emit(EngineEvent.Reasoning("think")),
-            Step.Emit(EngineEvent.Text("Hel")),
-            Step.Emit(EngineEvent.Text("lo")),
-            Step.Emit(EngineEvent.Done(FinishReason.STOP, 7, 3, 10.0, 30.0)),
+            Step.Emit(CoreEngineEvent.Reasoning("think")),
+            Step.Emit(CoreEngineEvent.Text("Hel")),
+            Step.Emit(CoreEngineEvent.Text("lo")),
+            Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 7, 3, 10.0, 30.0)),
         )
 
         val chunks = service.stream(request(includeUsage = true)).toList()
@@ -103,7 +129,7 @@ class ChatServiceTest {
 
     @Test
     fun withoutIncludeUsageTheStreamEndsAtTheFinishChunk() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("hi")), done(FinishReason.STOP))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("hi")), done(FinishReason.STOP))
 
         val chunks = service.stream(request()).toList()
 
@@ -114,10 +140,11 @@ class ChatServiceTest {
     @Test
     fun aStopSplitAcrossChunksCutsTheTextFinishesWithStopAndCancelsTheEngine() = runTest {
         val service = loadedService(
-            Step.Emit(EngineEvent.Text("hel")),
-            Step.Emit(EngineEvent.Text("lo ST")),
-            Step.Emit(EngineEvent.Text("OP wor")),
-            Step.Emit(EngineEvent.Text("ld")),
+            Step.Emit(CoreEngineEvent.Text("hel")),
+            Step.Emit(CoreEngineEvent.Text("lo ST")),
+            Step.Emit(CoreEngineEvent.Text("OP wor")),
+            Step.Pause(60_000),
+            Step.Emit(CoreEngineEvent.Text("ld")),
             done(FinishReason.LENGTH),
         )
 
@@ -125,22 +152,25 @@ class ChatServiceTest {
 
         assertEquals("hello ", chunks.mapNotNull { it.choices.singleOrNull()?.delta?.content }.joinToString(""))
         assertEquals(FinishReason.STOP, chunks.last().choices.single().finishReason)
+        awaitInRealTime { llamaEngine.cancelled }
         assertTrue(llamaEngine.cancelled)
     }
 
     @Test
     fun aReplyCutByAStopReportsThePrefilledPromptAndTimesItsPiecesFromTheFirst() = runTest(timeout = 10.seconds) {
-        llamaEngine = FakeEngine(
+        val now = AtomicLong()
+        llamaEngine = FakeBackend(
             listOf(
-                Step.Emit(EngineEvent.Prefilled(promptTokens = 12, promptMs = 30.0)),
-                Step.Emit(EngineEvent.Text("hel")),
+                Step.Emit(CoreEngineEvent.Prefilled(promptTokens = 12, promptMs = 30.0)),
+                Step.Emit(CoreEngineEvent.Text("hel")),
                 Step.Pause(100),
-                Step.Emit(EngineEvent.Text("lo STOP")),
+                Step.Emit(CoreEngineEvent.Text("lo STOP")),
                 done(FinishReason.LENGTH),
             ),
+            onPause = { millis -> now.addAndGet(millis) },
         )
         host.load(target(MODEL_ID))
-        val service = service(autoLoadOnRequest = false, clock = { testScheduler.currentTime })
+        val service = service(autoLoadOnRequest = false, clock = { now.get() })
 
         val chunks = service.stream(request(stop = listOf("STOP"), includeUsage = true)).toList()
 
@@ -154,8 +184,8 @@ class ChatServiceTest {
     @Test
     fun thePrefillReportAddsNothingToTheStream() = runTest(timeout = 10.seconds) {
         val service = loadedService(
-            Step.Emit(EngineEvent.Prefilled(promptTokens = 12, promptMs = 30.0)),
-            Step.Emit(EngineEvent.Text("hi")),
+            Step.Emit(CoreEngineEvent.Prefilled(promptTokens = 12, promptMs = 30.0)),
+            Step.Emit(CoreEngineEvent.Text("hi")),
             done(FinishReason.STOP),
         )
 
@@ -170,8 +200,8 @@ class ChatServiceTest {
     @Test
     fun stopsNeverApplyToReasoning() = runTest {
         val service = loadedService(
-            Step.Emit(EngineEvent.Reasoning("say STOP")),
-            Step.Emit(EngineEvent.Text("fine")),
+            Step.Emit(CoreEngineEvent.Reasoning("say STOP")),
+            Step.Emit(CoreEngineEvent.Text("fine")),
             done(FinishReason.LENGTH),
         )
 
@@ -184,14 +214,14 @@ class ChatServiceTest {
 
     @Test
     fun aHeldBackTailIsReleasedWhenTheEngineFinishes() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("end ST")), done(FinishReason.STOP))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("end ST")), done(FinishReason.STOP))
 
         assertEquals("end ST", service.complete(request(stop = listOf("STOP"))).choices.single().message.content)
     }
 
     @Test
     fun anEngineLengthFinishIsReportedAsLength() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("a")), done(FinishReason.LENGTH))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("a")), done(FinishReason.LENGTH))
 
         val chunks = service.stream(request()).toList()
 
@@ -201,11 +231,11 @@ class ChatServiceTest {
     @Test
     fun aCompletionJoinsTheContentAndTheReasoningAndReportsTheEngineCounts() = runTest {
         val service = loadedService(
-            Step.Emit(EngineEvent.Reasoning("Let me ")),
-            Step.Emit(EngineEvent.Reasoning("think.")),
-            Step.Emit(EngineEvent.Text("Hello")),
-            Step.Emit(EngineEvent.Text(", world")),
-            Step.Emit(EngineEvent.Done(FinishReason.STOP, 12, 4, 20.0, 40.0)),
+            Step.Emit(CoreEngineEvent.Reasoning("Let me ")),
+            Step.Emit(CoreEngineEvent.Reasoning("think.")),
+            Step.Emit(CoreEngineEvent.Text("Hello")),
+            Step.Emit(CoreEngineEvent.Text(", world")),
+            Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 12, 4, 20.0, 40.0)),
         )
 
         val reply = service.complete(request())
@@ -221,7 +251,7 @@ class ChatServiceTest {
 
     @Test
     fun aReplyWithoutReasoningHasNoReasoningContent() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("hi")), done(FinishReason.STOP))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("hi")), done(FinishReason.STOP))
 
         assertNull(service.complete(request()).choices.single().message.reasoningContent)
     }
@@ -238,15 +268,16 @@ class ChatServiceTest {
     @Test
     fun aCollectorThatStopsEarlyCancelsTheEngineAndReleasesTheGate() = runTest {
         val service = loadedService(
-            Step.Emit(EngineEvent.Text("a")),
+            Step.Emit(CoreEngineEvent.Text("a")),
             Step.Pause(1_000),
-            Step.Emit(EngineEvent.Text("b")),
+            Step.Emit(CoreEngineEvent.Text("b")),
             done(FinishReason.STOP),
         )
 
         val chunks = service.stream(request()).take(2).toList()
 
         assertEquals(2, chunks.size)
+        awaitInRealTime { llamaEngine.cancelled && !gate.busy }
         assertTrue(llamaEngine.cancelled)
         assertFalse(gate.busy)
     }
@@ -257,42 +288,45 @@ class ChatServiceTest {
         val running = async { service.complete(request()) }
         val queued = async { service.complete(request()) }
         runCurrent()
+        awaitInRealTime { gate.busy && gate.queued == 1 }
 
         val refused = runCatching { service.complete(request()) }.exceptionOrNull()
 
         assertTrue(refused is TurboLLMException.ServerBusy)
-        advanceUntilIdle()
         running.await()
         queued.await()
     }
 
     @Test
     fun anUnloadDuringAStreamEndsItWithCancellationNotAnEngineFailure() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("a")), Step.Pause(1_000), done(FinishReason.STOP))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("a")), Step.Pause(1_000), done(FinishReason.STOP))
         val streaming = async { runCatching { service.stream(request()).toList() }.exceptionOrNull() }
         runCurrent()
+        awaitInRealTime { gate.busy }
 
         host.unload()
 
         val ended = streaming.await()
         assertTrue("ended with $ended", ended is CancellationException)
         assertFalse(ended is TurboLLMException)
+        awaitInRealTime { llamaEngine.cancelled }
         assertTrue(llamaEngine.cancelled)
     }
 
     @Test
     fun anEngineErrorMidStreamIsReportedAsAnEngineFailure() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("a")), Step.Fail(IllegalStateException("native")))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("a")), Step.Fail(failure(CoreFailureCode.ENGINE_FAILURE, "native")))
 
         val error = runCatching { service.stream(request()).toList() }.exceptionOrNull()
 
         assertTrue("got $error", error is TurboLLMException.EngineFailure)
+        awaitInRealTime { !gate.busy }
         assertFalse(gate.busy)
     }
 
     @Test
     fun aCancellationRaisedByTheEngineIsNeverWrappedAsAnEngineFailure() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("a")), Step.Fail(CancellationException("engine cancelled")))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("a")), Step.Fail(failure(CoreFailureCode.CANCELLED, "engine cancelled")))
 
         val error = runCatching { service.stream(request()).toList() }.exceptionOrNull()
 
@@ -313,7 +347,7 @@ class ChatServiceTest {
 
     @Test
     fun theLoadedModelIsFoundByItsAbsolutePath() = runTest {
-        val service = loadedService(Step.Emit(EngineEvent.Text("ok")), done(FinishReason.STOP))
+        val service = loadedService(Step.Emit(CoreEngineEvent.Text("ok")), done(FinishReason.STOP))
 
         val reply = service.complete(request(model = File(root, "$MODEL_ID.gguf").absolutePath))
 
@@ -327,8 +361,8 @@ class ChatServiceTest {
         val link = File(temp.root, "link")
         assumeTrue("this platform cannot link folders", linkFolder(link, real))
         val linkedPath = File(link, "models/o/r/m.gguf").absolutePath
-        val targets = LoadTargets(store, root, allowLoadByPath = true, cacheDir = File(root, "cache"), catalog)
-        llamaEngine = FakeEngine(listOf(Step.Emit(EngineEvent.Text("ok")), done(FinishReason.STOP)))
+        val targets = LoadTargets(store, root, allowLoadByPath = true, host)
+        llamaEngine = FakeBackend(listOf(Step.Emit(CoreEngineEvent.Text("ok")), done(FinishReason.STOP)))
         host.load(targets.of(ModelRef.File(linkedPath), LoadOptions()))
 
         val reply = service(autoLoadOnRequest = false).complete(request(model = linkedPath))
@@ -369,29 +403,31 @@ class ChatServiceTest {
     @Test
     fun anInstalledModelIsNotLoadedWhileAnotherLoadRunsWithAutoloadOff() = runTest {
         gguf("$MODEL_ID.gguf")
-        llamaEngine = FakeEngine(loadPauseMillis = 1_000)
+        llamaEngine = FakeBackend(loadGate = loadGate)
         val loading = async { host.load(target(MODEL_ID)) }
         runCurrent()
+        awaitInRealTime { llamaEngine.loads.isNotEmpty() }
 
         val error = runCatching { service(autoLoadOnRequest = false).complete(request()) }.exceptionOrNull()
 
         assertTrue("got $error", error is TurboLLMException.ModelNotLoaded)
         assertEquals(1, llamaEngine.loads.size)
+        loadGate.complete(Unit)
         loading.await()
     }
 
     @Test
     fun anInstalledModelIsLoadedOnRequestWhenAutoloadIsOn() = runTest {
         val file = gguf("$MODEL_ID.gguf")
-        llamaEngine = FakeEngine(listOf(Step.Emit(EngineEvent.Text("loaded")), done(FinishReason.STOP)))
+        llamaEngine = FakeBackend(listOf(Step.Emit(CoreEngineEvent.Text("loaded")), done(FinishReason.STOP)))
 
         val reply = service(autoLoadOnRequest = true).complete(request())
 
         assertEquals("loaded", reply.choices.single().message.content)
         val spec = llamaEngine.loads.single()
-        assertEquals(file.absolutePath, spec.path.absolutePath)
-        assertEquals(Backend.AUTO, spec.backend)
-        assertEquals(File(root, "cache"), spec.cacheDir)
+        assertEquals(file.absolutePath, File(spec.path).absolutePath)
+        assertEquals(CoreBackend.AUTO, spec.backend)
+        assertEquals(File(root, "cache"), File(spec.cacheDir))
     }
 
     @Test
@@ -407,7 +443,7 @@ class ChatServiceTest {
     @Test
     fun aLiteRtEngineReceivesTheThinkingParamsAndStillAnswers() = runTest {
         litertlm("org/lite/gemma.litertlm")
-        liteRtEngine = FakeEngine(listOf(Step.Emit(EngineEvent.Text("hi")), done(FinishReason.STOP)), kind = EngineKind.LITERT_LM)
+        liteRtEngine = FakeBackend(listOf(Step.Emit(CoreEngineEvent.Text("hi")), done(FinishReason.STOP)))
         val kwargs = buildJsonObject {
             put("enable_thinking", JsonPrimitive(false))
             put("reasoning_effort", JsonPrimitive("low"))
@@ -425,7 +461,7 @@ class ChatServiceTest {
     @Test
     fun aBundleLoadedOnRequestRunsOnLiteRtLmChosenByItsFormat() = runTest {
         litertlm("org/lite/gemma.litertlm")
-        liteRtEngine = FakeEngine(listOf(Step.Emit(EngineEvent.Text("hi")), done(FinishReason.STOP)), kind = EngineKind.LITERT_LM)
+        liteRtEngine = FakeBackend(listOf(Step.Emit(CoreEngineEvent.Text("hi")), done(FinishReason.STOP)))
 
         service(autoLoadOnRequest = true).complete(request(model = "org/lite/gemma"))
 
@@ -434,21 +470,24 @@ class ChatServiceTest {
     }
 
     private suspend fun loadedService(vararg script: Step): ChatService {
-        llamaEngine = FakeEngine(script.toList())
+        llamaEngine = FakeBackend(script.toList())
         host.load(target(MODEL_ID))
         return service(autoLoadOnRequest = false)
     }
 
     private fun service(autoLoadOnRequest: Boolean, clock: Clock = Clock { 0 }): ChatService {
-        val resolver = ModelResolver(store, host, autoLoadOnRequest, cacheDir = File(root, "cache"), catalog)
-        return ChatService(resolver, gate, host, clock, epochSeconds = { CREATED })
+        val resolver = ModelResolver(store, host, autoLoadOnRequest)
+        return ChatService(resolver, host, clock, epochSeconds = { CREATED })
     }
 
     private fun target(id: String) = LoadTarget(
         ref = ModelRef.Installed(id),
         id = id,
         format = ModelFormat.GGUF,
-        spec = LoadSpec(File(root, "$id.gguf"), contextSize = null, threads = null, Backend.AUTO, File(root, "cache")),
+        path = File(root, "$id.gguf"),
+        contextSize = null,
+        threads = null,
+        backend = Backend.AUTO,
         engine = EngineId.LLAMA_CPP_CPU,
     )
 
@@ -463,7 +502,10 @@ class ChatServiceTest {
         streamOptions = if (includeUsage) StreamOptions(includeUsage = true) else null,
     )
 
-    private fun done(reason: FinishReason) = Step.Emit(EngineEvent.Done(reason, 1, 1, 1.0, 1.0))
+    private fun failure(code: CoreFailureCode, detail: String) = CoreFailure(code, detail, null, null, null, null)
+
+    private fun done(reason: FinishReason) =
+        Step.Emit(CoreEngineEvent.Done(checkNotNull(reason.toCoreOrNull()), 1, 1, 1.0, 1.0))
 
     private fun gguf(relative: String) = gguf(File(root, relative))
 

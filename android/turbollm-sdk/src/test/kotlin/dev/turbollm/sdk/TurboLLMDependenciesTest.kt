@@ -1,46 +1,60 @@
 package dev.turbollm.sdk
 
-import dev.turbollm.sdk.engine.litert.LiteRtLmEngine
-import dev.turbollm.sdk.engine.llama.LlamaCppEngine
+import dev.turbollm.core.CoreEngines
+import dev.turbollm.sdk.bridge.CoreAvailability
+import dev.turbollm.sdk.bridge.EngineSetup
+import dev.turbollm.sdk.bridge.configFor
+import dev.turbollm.sdk.bridge.create
+import dev.turbollm.sdk.bridge.toCore
 import dev.turbollm.sdk.internal.DebugFaults
-import dev.turbollm.sdk.internal.Logger
+import dev.turbollm.sdk.testing.assertIs
 import java.io.File
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class TurboLLMDependenciesTest {
 
-    private val engines = productionEnginesOn(abis = listOf("arm64-v8a", "armeabi-v7a"))
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val cores = mutableListOf<CoreEngines>()
+
+    @After
+    fun closeTheCores() = cores.forEach { it.close() }
 
     @Test
-    fun aGgufRunsOnTheLlamaCppEngineWithoutLoadingAnythingYet() {
-        engines.resolve(ModelFormat.GGUF, requested = null).factory.create().use { engine ->
-            assertTrue(engine is LlamaCppEngine)
-            assertEquals(EngineKind.LLAMA_CPP, engine.kind)
-        }
+    fun productionRunsTheCoresEnginesFromTheAppsNativeLibraryDirectory() {
+        val setup = TurboLLMDependencies.productionEngines("/data/app/lib/arm64", DebugFaults.NONE)
+
+        assertEquals(EngineSetup.Native("/data/app/lib/arm64", DebugFaults.NONE), setup)
     }
 
     @Test
     fun aLiteRtLmBundleRunsOnTheLiteRtLmEngineWithoutLoadingAnythingYet() {
-        engines.resolve(ModelFormat.LITERTLM, requested = null).factory.create().use { engine ->
-            assertTrue(engine is LiteRtLmEngine)
-            assertEquals(EngineKind.LITERT_LM, engine.kind)
-        }
+        val core = productionCore()
+
+        assertEquals(EngineId.LITERT_LM.value, core.resolve(ModelFormat.LITERTLM.toCore(), requested = null))
     }
 
     @Test
-    fun productionListsLlamaCppCpuThenLiteRtLmBothAvailableOnAShippedAbi() {
-        val listed = engines.list()
+    fun productionListsLiteRtLmLastWithTheAarEngineAvailable() {
+        val listed = productionCore().list()
 
-        assertEquals(listOf(EngineId.LLAMA_CPP_CPU, EngineId.LITERT_LM), listed.map { it.id })
-        assertTrue(listed.all { it.availability == EngineAvailability.Available })
+        assertEquals(EngineId.LITERT_LM.value, listed.last().descriptor.id)
+        assertEquals(null, listed.last().unavailableReason)
     }
 
     @Test
     fun onADeviceWhoseAbiThisBuildDoesNotShipNeitherEngineIsAvailable() {
-        val listed = productionEnginesOn(abis = listOf("armeabi-v7a")).list()
+        val availability = CoreAvailability.probing(listOf("armeabi-v7a")) { error("no core on this device") }
 
+        val listed = assertIs<CoreAvailability.Unavailable>(availability).engines()
+
+        assertEquals(listOf(EngineId.LLAMA_CPP_CPU, EngineId.LITERT_LM), listed.map { it.id })
         assertTrue(listed.all { it.availability is EngineAvailability.Unavailable })
     }
 
@@ -57,12 +71,16 @@ class TurboLLMDependenciesTest {
     fun anEngineFaultedForTestingIsUnavailableWithTheDebugReasonWhileTheOtherStaysAvailable() {
         val faults = DebugFaults(unavailable = setOf(EngineId.LITERT_LM), noServer = false)
 
-        val listed = productionEnginesOn(abis = listOf("arm64-v8a"), faults = faults).list()
+        val listed = productionCore(faults).list()
 
-        assertEquals(EngineAvailability.Available, listed[0].availability)
-        assertEquals(EngineAvailability.Unavailable("Disabled for testing (debug build)."), listed[1].availability)
+        assertTrue(listed.dropLast(1).none { it.unavailableReason?.startsWith("Disabled for testing") == true })
+        assertEquals("Disabled for testing (debug build).", listed.last().unavailableReason)
     }
 
-    private fun productionEnginesOn(abis: List<String>, faults: DebugFaults = DebugFaults.NONE) =
-        TurboLLMDependencies.productionEngines(Logger { }, deviceAbis = { abis }, cpuinfo = { "" }, faults = faults)
+    /** The host library has no llama.cpp compiled in (a device build does), so only LiteRT-LM is listed here. */
+    private fun productionCore(faults: DebugFaults = DebugFaults.NONE): CoreEngines {
+        val setup = TurboLLMDependencies.productionEngines(nativeLibraryDir = null, faults = faults)
+        val config = setup.configFor(File(folder.root, "cache"), folder.root, maxQueuedRequests = 1)
+        return setup.create(config, predecessor = null).also { cores += it }
+    }
 }

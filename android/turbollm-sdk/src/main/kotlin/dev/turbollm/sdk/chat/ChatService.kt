@@ -1,5 +1,6 @@
 package dev.turbollm.sdk.chat
 
+import dev.turbollm.core.CoreEngineEvent
 import dev.turbollm.sdk.FinishReason
 import dev.turbollm.sdk.api.ChatChoice
 import dev.turbollm.sdk.api.ChatCompletion
@@ -9,8 +10,9 @@ import dev.turbollm.sdk.api.ChatCompletionRequest
 import dev.turbollm.sdk.api.Timings
 import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.api.Usage
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.EngineHost
+import dev.turbollm.sdk.bridge.EngineGateway
+import dev.turbollm.sdk.bridge.GenerationEvent
+import dev.turbollm.sdk.bridge.toPublic
 import dev.turbollm.sdk.internal.Clock
 import dev.turbollm.sdk.internal.chatCompletionId
 import dev.turbollm.sdk.internal.monotonicClock
@@ -26,13 +28,12 @@ private const val MILLIS_PER_SECOND = 1_000.0
 
 /**
  * Runs OpenAI chat requests on the loaded engine (architecture §1.3 flow A): validate, resolve the model, wait
- * at the [GenerationGate], generate, cut the content at the first stop sequence, and report usage. Cancelling
+ * at the core's generation gate, generate, cut the content at the first stop sequence, and report usage. Cancelling
  * the collector cancels the engine's generation and releases the gate.
  */
 internal class ChatService(
     private val resolver: ModelResolver,
-    private val gate: GenerationGate,
-    private val host: EngineHost,
+    private val engines: EngineGateway,
     private val clock: Clock = monotonicClock,
     private val epochSeconds: () -> Long = { System.currentTimeMillis() / 1_000 },
 ) {
@@ -51,12 +52,7 @@ internal class ChatService(
     private fun reply(request: ChatCompletionRequest): Flow<ReplyPart> = flow {
         val valid = request.validated()
         resolver.resolve(request.model)
-        gate.withPermit {
-            host.withLoaded { loaded ->
-                emit(ReplyPart.Started)
-                emitAll(loaded.engine.generate(valid.messages, valid.params).toReplyParts(valid.stops, clock))
-            }
-        }
+        emitAll(engines.generate(valid.messages, valid.params).toReplyParts(valid.stops, clock))
     }
 }
 
@@ -74,32 +70,40 @@ internal sealed interface ReplyPart {
  * generation is never aborted. Engine errors other than the SDK's own and cancellation become
  * [TurboLLMException.EngineFailure].
  */
-private fun Flow<EngineEvent>.toReplyParts(stops: List<String>, clock: Clock): Flow<ReplyPart> {
+private fun Flow<GenerationEvent>.toReplyParts(stops: List<String>, clock: Clock): Flow<ReplyPart> {
     val reply = StoppableReply(StopMatcher(stops), clock)
     return transformWhile { event -> reply.continueAfter(event, this) }
         .catch { failure -> throw failure.asEngineFailure() }
 }
 
 private class StoppableReply(private val matcher: StopMatcher, private val clock: Clock) {
-    private var prefilled = EngineEvent.Prefilled(promptTokens = 0, promptMs = 0.0)
+    private var prefilled = CoreEngineEvent.Prefilled(promptTokens = 0, promptMs = 0.0)
     private var generatedPieces = 0
     private var firstPieceAt = 0L
 
-    suspend fun continueAfter(event: EngineEvent, out: FlowCollector<ReplyPart>): Boolean = when (event) {
-        is EngineEvent.Prefilled -> {
+    suspend fun continueAfter(event: GenerationEvent, out: FlowCollector<ReplyPart>): Boolean = when (event) {
+        GenerationEvent.Started -> {
+            out.emit(ReplyPart.Started)
+            true
+        }
+        is GenerationEvent.Engine -> continueAfter(event.event, out)
+    }
+
+    private suspend fun continueAfter(event: CoreEngineEvent, out: FlowCollector<ReplyPart>): Boolean = when (event) {
+        is CoreEngineEvent.Prefilled -> {
             prefilled = event
             true
         }
-        is EngineEvent.Reasoning -> {
+        is CoreEngineEvent.Reasoning -> {
             countPiece()
             out.emit(ReplyPart.Reasoning(event.text))
             true
         }
-        is EngineEvent.Text -> {
+        is CoreEngineEvent.Text -> {
             countPiece()
             continueAfterContent(event.text, out)
         }
-        is EngineEvent.Done -> {
+        is CoreEngineEvent.Done -> {
             out.emitContent(matcher.flush())
             out.emit(event.toEnd())
             true
@@ -119,7 +123,7 @@ private class StoppableReply(private val matcher: StopMatcher, private val clock
     }
 
     /**
-     * The engine is cancelled before it reports its own counts. The prompt comes from its [EngineEvent.Prefilled]
+     * The engine is cancelled before it reports its own counts. The prompt comes from its [CoreEngineEvent.Prefilled]
      * report; the pieces seen so far, and the time since the first, stand in for the generated tokens.
      */
     private fun endAtStop(): ReplyPart.End {
@@ -143,8 +147,8 @@ private class StoppableReply(private val matcher: StopMatcher, private val clock
     }
 }
 
-private fun EngineEvent.Done.toEnd() = ReplyPart.End(
-    reason = reason,
+private fun CoreEngineEvent.Done.toEnd() = ReplyPart.End(
+    reason = reason.toPublic(),
     usage = Usage(promptTokens, completionTokens, promptTokens + completionTokens),
     timings = Timings(promptTokens, promptMs, completionTokens, genMs, tokensPerSecond(completionTokens, genMs)),
 )

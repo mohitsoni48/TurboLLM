@@ -20,7 +20,7 @@ const SPAWNED_CPU_ENGINE = [
   'libllama_server.so', 'libllama-server-impl.so', 'libllama.so', 'libllama-common.so',
   'libggml.so', 'libggml-base.so', 'libggml-cpu.so', 'libmtmd.so', 'libomp.so',
 ]
-const SDK_ENGINES = ['libturbollm_llama_base.so', 'liblitertlm_jni.so']
+const SDK_ENGINES = ['libturbollm_core_llama_base.so', 'liblitertlm_jni.so']
 // The Rust core (T25): the nodejs-mobile addon, the UniFFI library, and JNA's loader (PG-8). Every profile needs them.
 const CORE_LIBS = ['libturbollm_core_node.so', 'libturbollm_core_ffi.so', 'libjnidispatch.so']
 const APP_LIBS = ['libnode.so', 'libnative-lib.so', 'libc++_shared.so', ...CORE_LIBS]
@@ -108,8 +108,18 @@ test('the default profile needs every CPU-engine sidecar, so the fallback can st
 })
 
 test('every shipped ABI is checked, not only arm64', () => {
-  const apk = DEFAULT_APK.filter((entry) => entry !== 'lib/x86_64/libturbollm_llama_base.so')
-  assert.deepEqual(nativeLibProblems(apk, 'default'), ['x86_64: libturbollm_llama_base.so is missing'])
+  const apk = DEFAULT_APK.filter((entry) => entry !== 'lib/x86_64/libturbollm_core_llama_base.so')
+  assert.deepEqual(nativeLibProblems(apk, 'default'), ['x86_64: libturbollm_core_llama_base.so is missing'])
+})
+
+test('an APK with the old SDK llama library and without the core one fails naming the core one, in both ABIs', () => {
+  const oldNamed = DEFAULT_LIBS.map((lib) => (lib === 'libturbollm_core_llama_base.so' ? 'libturbollm_llama_base.so' : lib))
+  assert.deepEqual(nativeLibProblems(apkListing(oldNamed), 'default'), ABIS.map((abi) =>
+    `${abi}: libturbollm_core_llama_base.so is missing`))
+})
+
+test('an APK with the core llama library in both ABIs passes', () => {
+  assert.deepEqual(nativeLibProblems(DEFAULT_APK, 'default'), [])
 })
 
 test('without spawned engines the SDK alone is packaged', () => {
@@ -126,7 +136,7 @@ test('without spawned engines no CPU-engine file and no tether may remain', () =
 })
 
 test('the exclusions never reach the SDK engine variants', () => {
-  const variants = ['libturbollm_llama_dotprod.so', 'libturbollm_llama_i8mm.so']
+  const variants = ['libturbollm_core_llama_dotprod.so', 'libturbollm_core_llama_i8mm.so']
   const apk = apkListing([...APP_LIBS, ...SDK_ENGINES, ...variants])
   assert.deepEqual(nativeLibProblems(apk, 'no-spawned-engines'), [])
 })
@@ -163,7 +173,7 @@ test('an unknown profile is refused by name, with the known ones', () => {
 test('the CLI exits 0 and prints the native libraries of an APK that matches', () => {
   const run = runCheck(DEFAULT_APK, 'default')
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /lib\/x86_64\/libturbollm_llama_base\.so/)
+  assert.match(run.stdout, /lib\/x86_64\/libturbollm_core_llama_base\.so/)
   assert.match(run.stdout, /PASS default/)
 })
 

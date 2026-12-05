@@ -1,25 +1,26 @@
 package dev.turbollm.sdk.server
 
 import dev.turbollm.sdk.Backend
+import dev.turbollm.core.CoreEngineEvent
+import dev.turbollm.core.CoreFinishReason
 import dev.turbollm.sdk.EngineId
-import dev.turbollm.sdk.FinishReason
 import dev.turbollm.sdk.ModelFormat
 import dev.turbollm.sdk.ModelRef
 import dev.turbollm.sdk.ServerOptions
 import dev.turbollm.sdk.chat.ChatService
-import dev.turbollm.sdk.chat.GenerationGate
 import dev.turbollm.sdk.chat.ModelResolver
-import dev.turbollm.sdk.engine.EngineEvent
-import dev.turbollm.sdk.engine.EngineHost
-import dev.turbollm.sdk.engine.LoadSpec
-import dev.turbollm.sdk.engine.LoadTarget
+import dev.turbollm.sdk.bridge.EngineBridge
+import dev.turbollm.sdk.bridge.LoadTarget
+import dev.turbollm.sdk.bridge.configFor
+import dev.turbollm.sdk.bridge.create
 import dev.turbollm.sdk.internal.Clock
-import dev.turbollm.sdk.internal.LoadSentinel
 import dev.turbollm.sdk.models.LoadTargets
 import dev.turbollm.sdk.models.ModelStore
-import dev.turbollm.sdk.testing.FakeEngine
-import dev.turbollm.sdk.testing.FakeEngine.Step
-import dev.turbollm.sdk.testing.testCatalog
+import dev.turbollm.sdk.testing.FakeBackend
+import dev.turbollm.sdk.testing.FakeBackend.Step
+import dev.turbollm.sdk.testing.GIVE_UP_MILLIS
+import dev.turbollm.sdk.testing.TestEngines
+import dev.turbollm.sdk.testing.within
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -40,7 +41,6 @@ private const val TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef01234
 private const val MODEL_ID = "org/repo/model-Q4_K_M"
 private const val PREFILL_BOUND_MILLIS = 500L
 private const val GENERATION_BOUND_MILLIS = 1_000L
-private const val GIVE_UP_MILLIS = 10_000L
 private const val POLL_MILLIS = 20L
 
 /**
@@ -54,17 +54,18 @@ class ClientDisconnectOverSocketTest {
     val temp = TemporaryFolder()
 
     private val root: File by lazy { temp.newFolder("models") }
-    private val gate = GenerationGate(maxQueuedRequests = 1)
     private val backgroundWork = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var engine = FakeEngine()
-    private val catalog = testCatalog(llamaCpp = { engine }, liteRtLm = { engine })
-    private val host by lazy { EngineHost(catalog, gate, LoadSentinel(root)) }
+    private val engines = TestEngines().also { it.both = FakeBackend() }
+    private var engine: FakeBackend by engines::both
+    private val setup = engines.asSetup()
+    private val core by lazy { setup.create(setup.configFor(File(root, "cache"), root, maxQueuedRequests = 1), null) }
+    private val host by lazy { EngineBridge(core, backgroundWork) }
     private val store by lazy { ModelStore(root, Clock { 0 }, loadedModelId = { null }) }
     private val server by lazy {
-        val targets = LoadTargets(store, root, allowLoadByPath = false, cacheDir = File(root, "cache"), catalog)
-        val resolver = ModelResolver(store, host, autoLoadOnRequest = false, File(root, "cache"), catalog)
-        val chat = ChatService(resolver, gate, host)
-        val control = ControlRoutes(catalog, targets, host, gate, backgroundWork)
+        val targets = LoadTargets(store, root, allowLoadByPath = false, host)
+        val resolver = ModelResolver(store, host, autoLoadOnRequest = false)
+        val chat = ChatService(resolver, host)
+        val control = ControlRoutes(host, targets, backgroundWork)
         val openAi = OpenAiRoutes(chat, ModelListing(store) { host.state.value })
         LocalServer(KtorTransport(), logger = {}) {
             control.install(this)
@@ -75,12 +76,14 @@ class ClientDisconnectOverSocketTest {
     @After
     fun stopTheServer() {
         server.stop()
+        runBlocking { within("host shutdown") { host.shutdown() } }
         backgroundWork.cancel()
+        core.close()
     }
 
     @Test
     fun aClientThatLeavesDuringAPrefillFreesTheGateWithinHalfASecond() = runBlocking {
-        load(Step.Pause(60_000), Step.Emit(EngineEvent.Text("never sent")), done())
+        load(Step.Pause(60_000), Step.Emit(CoreEngineEvent.Text("never sent")), done())
         val port = server.start(ServerOptions(token = TOKEN)).port
 
         val freedAfter = Socket(LOOPBACK_HOST, port).use { client ->
@@ -96,8 +99,8 @@ class ClientDisconnectOverSocketTest {
 
     @Test
     fun aClientThatLeavesWhileTokensAreFlowingFreesTheGateWithinASecond() = runBlocking {
-        val slowTokens = Array(200) { listOf(Step.Pause(400), Step.Emit(EngineEvent.Text("b"))) }.flatMap { it }
-        load(Step.Emit(EngineEvent.Text("a")), *slowTokens.toTypedArray(), done())
+        val slowTokens = Array(200) { listOf(Step.Pause(400), Step.Emit(CoreEngineEvent.Text("b"))) }.flatMap { it }
+        load(Step.Emit(CoreEngineEvent.Text("a")), *slowTokens.toTypedArray(), done())
         val port = server.start(ServerOptions(token = TOKEN)).port
 
         val freedAfter = Socket(LOOPBACK_HOST, port).use { client ->
@@ -112,12 +115,14 @@ class ClientDisconnectOverSocketTest {
     }
 
     private suspend fun load(vararg script: Step) {
-        engine = FakeEngine(script.toList())
-        val spec = LoadSpec(File(root, "$MODEL_ID.gguf"), contextSize = null, threads = null, Backend.AUTO, root)
-        host.load(LoadTarget(ModelRef.Installed(MODEL_ID), MODEL_ID, ModelFormat.GGUF, spec, EngineId.LLAMA_CPP_CPU))
+        engine = FakeBackend(script.toList())
+        val path = File(root, "$MODEL_ID.gguf")
+        host.load(
+            LoadTarget(ModelRef.Installed(MODEL_ID), MODEL_ID, ModelFormat.GGUF, path, null, null, Backend.AUTO, EngineId.LLAMA_CPP_CPU),
+        )
     }
 
-    private fun done() = Step.Emit(EngineEvent.Done(FinishReason.STOP, 1, 1, 1.0, 1.0))
+    private fun done() = Step.Emit(CoreEngineEvent.Done(CoreFinishReason.STOP, 1, 1, 1.0, 1.0))
 
     private fun millisUntilTheGateIsFree(port: Int): Long {
         val leftAt = System.nanoTime()

@@ -14,7 +14,7 @@ export const ABIS = ['arm64-v8a', 'x86_64']
 // The Rust core (turbollm-core): the nodejs-mobile addon the daemon loads (TURBOLLM_CORE_PATH), the UniFFI library the
 // SDK calls, and JNA's loader for it. Every profile ships them.
 const CORE_LIBS = ['libturbollm_core_node.so', 'libturbollm_core_ffi.so', 'libjnidispatch.so']
-const SDK_ENGINES = ['libturbollm_llama_base.so', 'liblitertlm_jni.so']
+const SDK_ENGINES = ['libturbollm_core_llama_base.so', 'liblitertlm_jni.so']
 const SPAWNED_CPU_ENGINE = [
   'libllama_server.so', 'libllama-server-impl.so', 'libllama.so', 'libllama-common.so',
   'libggml.so', 'libggml-base.so', 'libggml-cpu.so', 'libmtmd.so', 'libomp.so',
