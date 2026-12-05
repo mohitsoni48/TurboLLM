@@ -23,6 +23,10 @@ const DETECTION_TTL_MS = 60_000
 
 export const AUTO_OPTION: ShellOption = autoOptionFor(process.platform)
 
+export function shellNotAvailableMessage(ref: string): string {
+  return `The shell "${ref}" is not available on this computer.`
+}
+
 export function createShellCatalog(io: Partial<DetectIO> = {}): ShellCatalog {
   return new ShellCatalog({ ...defaultDetectIO(), ...io })
 }
@@ -52,7 +56,7 @@ export class ShellCatalog implements ShellCatalogPort {
     if (parsed.ref.kind === 'custom') return this.resolveCustom(parsed.ref.path)
     const shell = (await this.detectedShells(false)).find((s) => s.ref === ref)
     if (shell) return { ok: true, shell }
-    return { ok: false, code: 'shell_unavailable', message: `The shell "${ref}" is not available on this computer.` }
+    return { ok: false, code: 'shell_unavailable', message: shellNotAvailableMessage(ref) }
   }
 
   async validateCustom(shellPath: string): Promise<ValidateShellResponse> {

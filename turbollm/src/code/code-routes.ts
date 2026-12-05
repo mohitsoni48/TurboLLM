@@ -22,7 +22,7 @@ import { streamSSE } from 'hono/streaming'
 import type { CodeSessionDeletion, Deps } from '../deps'
 import { holdOpen, isLocalRequest } from '../auth'
 import type { CodeShellsResponse, ForkCodeSessionRequest } from '../contract/code-shells'
-import { AUTO_OPTION } from './shells/catalog'
+import { AUTO_OPTION, shellNotAvailableMessage } from './shells/catalog'
 import { resolveSessionShell, shellUnavailableMessage } from './shells/resolve-session'
 import { releaseSessionProcesses } from './shells/session-release'
 import { formatShellRef, isCustomShellRef, parseShellRef } from './shells/shell-ref'
@@ -226,7 +226,7 @@ async function customDefaultRefusal(shells: ShellCatalogPort | undefined): Promi
 
 async function shellAvailability(shells: ShellCatalogPort | undefined, ref: string): Promise<ShellAvailability> {
   if (ref === 'auto') return { ok: true }
-  if (!shells) return { ok: false, code: 'shell_unavailable', message: `The shell "${ref}" is not available on this computer.` }
+  if (!shells) return { ok: false, code: 'shell_unavailable', message: shellNotAvailableMessage(ref) }
   return shells.resolve(ref)
 }
 

@@ -4,7 +4,7 @@ import { access, chmod, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
 import { tmpDir } from '../../test-support/tmp'
-import { AUTO_OPTION, createShellCatalog } from './catalog'
+import { AUTO_OPTION, createShellCatalog, shellNotAvailableMessage } from './catalog'
 import type { DetectIO } from './types'
 
 const ETC_SHELLS = '/bin/sh\n/bin/bash\n/usr/bin/zsh\n'
@@ -177,6 +177,10 @@ test('a failed detection is logged and not cached', async (t) => {
   await catalog.list()
   assert.equal(reads, 2)
   assert.ok(warn.mock.calls.some((call) => String(call.arguments[0]).startsWith('[shells] detection failed')))
+})
+
+test('the message for a shell that is not here names its ref', () => {
+  assert.equal(shellNotAvailableMessage('wsl:Gone'), 'The shell "wsl:Gone" is not available on this computer.')
 })
 
 test('resolve gives a launchable shell for a detected ref', async () => {
