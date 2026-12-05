@@ -2,9 +2,9 @@
 // hand-rolled SSE line parser) against turbollm/src/code/code-routes.ts.
 import type { Conversation } from './chat-types'
 import type {
-  CodeExecResponse, CodeSendMessageBody, CodeSendMessageResponse, CodeSession, CodeSessionFilter, CodeStats,
-  CodeStatsRange, CodeStreamEvent, CommitGitResult, CreateCodeSessionParams, GitStatusResult, PushGitReason,
-  PushGitResult, QueuedTurn, SteerKind, TodoItem,
+  CodeExecResponse, CodeSendMessageBody, CodeSendMessageResponse, CodeSession, CodeSessionFilter, CodeShellsResponse,
+  CodeStats, CodeStatsRange, CodeStreamEvent, CommitGitResult, CreateCodeSessionParams, GitStatusResult,
+  PushGitReason, PushGitResult, QueuedTurn, SteerKind, TodoItem, ValidateShellResponse,
 } from './code-types'
 import { ApiError, authHeaders } from './api'
 import { markCodeAuthNeeded, clearCodeAuthNeeded } from './auth-signal'
@@ -33,6 +33,17 @@ async function req<T>(path: string, init?: RequestInit & { json?: unknown }): Pr
 
 export function createCodeSession(params: CreateCodeSessionParams): Promise<{ sessionId: string; convId: string }> {
   return req('/api/v1/code/sessions', { method: 'POST', json: params })
+}
+
+/** The shells this computer can run a Code session in. `refresh` makes the daemon detect them again
+ *  instead of answering from its cache. */
+export function getCodeShells(refresh?: boolean): Promise<CodeShellsResponse> {
+  return req(refresh ? '/api/v1/code/shells?refresh=1' : '/api/v1/code/shells')
+}
+
+/** Asks the daemon whether `path` is a shell it can run. Host-only: a remote caller gets a 403. */
+export function validateCustomShell(path: string): Promise<ValidateShellResponse> {
+  return req('/api/v1/code/shells/validate', { method: 'POST', json: { path } })
 }
 
 export function listCodeSessions(filter: CodeSessionFilter = 'active'): Promise<{ sessions: CodeSession[] }> {
