@@ -160,3 +160,19 @@ test('with the in-app LiteRT-LM row selected, a peer sees the .litertlm model an
   d.store.update((c) => { c.showAllEngineModels = true })
   assert.deepEqual(await list(), ['qwen3-35b', 'gemma-3n'])
 })
+
+test("the host's model catalog carries reasoningEfforts and reasoningEffortDefault", async () => {
+  const models = [
+    entry({ key: 'levels', reasoningEffort: true, reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' }),
+    entry({ key: 'plain' }),
+  ]
+  const d = mkDeps([key('tllm-a', ['models:use'])], models)
+  const res = await app(d).request('/api/link/v1/models', { headers: { 'X-TurboLLM-Auth': 'tllm-a' } })
+  const body = await res.json() as { models: Array<{ key: string; reasoningEfforts?: string[]; reasoningEffortDefault?: string | null }> }
+  const levels = body.models.find((m) => m.key === 'levels')!
+  assert.deepEqual(levels.reasoningEfforts, ['xhigh', 'high', 'low', 'off'])
+  assert.equal(levels.reasoningEffortDefault, 'high')
+  const plain = body.models.find((m) => m.key === 'plain')!
+  assert.equal(plain.reasoningEfforts, undefined)
+  assert.equal('reasoningEffortDefault' in plain, false)
+})

@@ -11,6 +11,7 @@ import { detectJev, type JevInfo } from './jev'
 import { isLayaModelDir, layaEntryFor, type LayaInfo } from './laya'
 import { hasLitertlmMagic, isLitertlmFileName, litertlmEntryFor, litertlmHeaderFromFile, type LitertlmSampler } from './litertlm'
 import { emitInvalidation } from '../events/bus'
+import { extractReasoningLevels, type ReasoningLevels } from './reasoning-levels'
 
 export interface ModelEntry {
   key: string
@@ -101,6 +102,11 @@ export interface ModelEntry {
    *  silent no-op, but a model whose template raises on an unrecognized effort value is
    *  a separate, real risk this flag exists to prevent triggering. */
   reasoningEffort: boolean
+  /** The levels the chat template accepts, in template order ('off' included when listed), and the one it
+   *  applies when none is sent. Present exactly when `reasoningEffort` is true. The template text itself
+   *  never rides on the entry (it is served in every model list). */
+  reasoningEfforts?: string[]
+  reasoningEffortDefault?: string | null
   /** True for embedding models (BERT-family arch or known embed filename patterns).
    *  Passed to llama-server as --embeddings to activate /v1/embeddings. */
   embedding: boolean
@@ -166,6 +172,23 @@ interface AttentionLayoutMeta {
  *  list is serialized to the API and to the on-disk cache for EVERY model, and — more
  *  importantly — it keeps "absent" unambiguous for {@link kvCacheElems}, which must not
  *  mistake a zeroed placeholder for a real declaration. */
+/** The ModelEntry fields for a model's reasoning levels: the boolean flag, and the lists only when levels exist. */
+function reasoningFieldsOf(levels: ReasoningLevels | undefined): Pick<ModelEntry, 'reasoningEffort' | 'reasoningEfforts' | 'reasoningEffortDefault'> {
+  if (!levels) return { reasoningEffort: false }
+  return { reasoningEffort: true, reasoningEfforts: levels.efforts, reasoningEffortDefault: levels.defaultEffort }
+}
+
+/** The chat template text of a tokenizer_config.json: its `chat_template` string, else the raw file
+ *  (a list of named templates, or unparseable JSON, still mentions `reasoning_effort` as text). */
+function tokenizerConfigTemplate(tcText: string): string {
+  try {
+    const template = (JSON.parse(tcText) as { chat_template?: unknown }).chat_template
+    return typeof template === 'string' ? template : tcText
+  } catch {
+    return tcText
+  }
+}
+
 function attentionLayoutOf(meta: GgufMeta | null): Partial<ModelEntry> {
   const a: AttentionLayoutMeta = meta ?? {}
   const out: Partial<ModelEntry> = {}
@@ -622,7 +645,7 @@ export class Scanner {
       mmprojSizeBytes: vision ? mmprojSizeBytes : 0,
       perLayerEmbdBytes,
       hasChatTemplate: meta?.hasChatTemplate ?? false,
-      reasoningEffort: meta?.reasoningEffort ?? false,
+      ...reasoningFieldsOf(extractReasoningLevels(meta?.chatTemplate ?? '')),
       embedding: isEmbeddingModel(arch, fileName),
       incomplete: incomplete || cutShort,
       parseError,
@@ -818,7 +841,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
   let sizeBytes = 0
   let mtimeMs = 0
   let hasChatTemplate = false
-  let reasoningEffort = false
+  let reasoningLevels: ReasoningLevels | undefined
   try {
     for (const n of readdirSync(dir)) {
       const lower = n.toLowerCase()
@@ -839,7 +862,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
     // Same per-file substring check as the GGUF path (GgufMeta.reasoningEffort) — never
     // inferred from arch/model_type, since sibling models of the same family routinely
     // don't carry this template branch.
-    reasoningEffort = tcText.includes('reasoning_effort') || jinjaText.includes('reasoning_effort')
+    reasoningLevels = extractReasoningLevels(jinjaText || tokenizerConfigTemplate(tcText))
   } catch {
     /* best effort */
   }
@@ -895,7 +918,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
     mmprojSizeBytes: 0,
     perLayerEmbdBytes: 0,
     hasChatTemplate,
-    reasoningEffort,
+    ...reasoningFieldsOf(reasoningLevels),
     embedding: !isJev && isEmbeddingModel(arch, basename(dir)),
     ...(isJev ? { jev } : {}),
     incomplete,

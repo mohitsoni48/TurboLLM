@@ -241,6 +241,7 @@ export function registerLinkApi(app: Hono, d: Deps, opts?: { authAlreadyRegister
         nativeCtx: e.nativeCtx ?? null,
         vision: Boolean(e.vision),
         loaded: e.key === loadedKey,
+        ...(e.reasoningEfforts ? { reasoningEfforts: e.reasoningEfforts, reasoningEffortDefault: e.reasoningEffortDefault ?? null } : {}),
       }))
     // Deliberately does NOT include `path`. A peer has no business knowing the host's
     // filesystem layout, and it is the kind of field that leaks by accident when a
