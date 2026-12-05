@@ -4,7 +4,7 @@
 // (ext/generation.ts's header, PERSISTENCE, is that bug).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { runGenerationCore, type ApprovalPolicy, type FinalReply, type GenerationPersistence, type GenerationTurn, type ReplySnapshot } from './generation-core.js'
+import { buildEngineRequest, runGenerationCore, type ApprovalPolicy, type FinalReply, type GenerationPersistence, type GenerationTurn, type ReplySnapshot } from './generation-core.js'
 import type { Deps } from '../deps.js'
 import type { EmitSink } from './emit-sink.js'
 
@@ -586,4 +586,30 @@ test("skill-creator: with no onSaveSkill port the core never reads d.db and offe
   }
   assert.equal(toolsOffered[0]!.includes('save_skill'), false)
   assert.equal(toolsOffered[1]!.includes('save_skill'), true)
+})
+
+test('buildEngineRequest never sends medium to a qwen4 model', () => {
+  const shaping: Parameters<typeof buildEngineRequest>[0] = {
+    upstream: { modelField: 'm', modelName: 'Model', ctxMax: 4096, target: 'http://127.0.0.1:1' },
+    samplingOverride: {}, stopStrings: undefined, maxLimit: 0, thinkingBudget: -1, reasoningEffort: 'medium',
+    reasoningLevels: { efforts: ['xhigh', 'high', 'low', 'off'], defaultEffort: 'high' },
+    preserveThinking: undefined, jsonTransport: false, samplingUnder: false, returnProgress: true,
+  }
+  const kwargsOf = (over: Partial<typeof shaping>) =>
+    buildEngineRequest({ ...shaping, ...over }, []).chat_template_kwargs as Record<string, unknown> | undefined
+  assert.equal(kwargsOf({})?.reasoning_effort, undefined, 'medium fits to the default high: omitted')
+  assert.equal(kwargsOf({ reasoningEffort: 'low' })?.reasoning_effort, 'low')
+  assert.deepEqual(kwargsOf({ reasoningEffort: 'off' }), { enable_thinking: false })
+  assert.equal(kwargsOf({ reasoningLevels: undefined, reasoningEffort: 'high' })?.reasoning_effort, 'xhigh', 'no levels: legacy mapping')
+})
+
+test("a turn on a loaded qwen4 model is fitted against that model's levels", async () => {
+  const qwen4 = { reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' }
+  const deps = fakeDeps()
+  ;(deps.d as unknown as { scanner: unknown }).scanner = { get: (key: string) => (key === 'm' ? qwen4 : undefined) }
+  const engine = fakeEngine(() => sse(content('ok'), stop))
+  try {
+    await run(deps, fakePersistence(), approval(), () => {}, turnFor({ reasoningEffort: 'medium' }))
+  } finally { engine.restore() }
+  assert.equal(engine.bodies[0]?.chat_template_kwargs, undefined, 'medium fits to qwen4 default high: nothing sent')
 })

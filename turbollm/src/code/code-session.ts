@@ -39,7 +39,7 @@ import { searchToolsFor } from './search-tools'
 import type { TextContent, ToolCall as PiToolCall, Usage } from '@earendil-works/pi-ai'
 import type { Deps } from '../deps'
 import type { Message as DbMessage } from '../chat/db'
-import type { ReasoningEffort } from '../chat/reasoning-effort'
+import { fitReasoningEffort, loadedReasoningLevels, type ReasoningEffort } from '../chat/reasoning-effort'
 import { SkillStore, type Skill } from '../agents/skills'
 import { isContainedFromRoot } from './containment'
 import { resolveCodeUpstream } from './code-upstream'
@@ -1342,11 +1342,15 @@ export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResu
         })
       }
       if (reasoningEffort) {
-        return shaped({
-          ...payload,
-          ...(thinkingBudget > 0 ? { thinking_budget_tokens: thinkingBudget } : {}),
-          chat_template_kwargs: { ...(payload.chat_template_kwargs as Record<string, unknown> ?? {}), reasoning_effort: reasoningEffort },
-        })
+        // Fitted to the model this turn runs on; a linked host fits for its own.
+        const fitted = upstream.remote ? reasoningEffort : fitReasoningEffort(reasoningEffort, loadedReasoningLevels(d))
+        if (fitted) {
+          return shaped({
+            ...payload,
+            ...(thinkingBudget > 0 ? { thinking_budget_tokens: thinkingBudget } : {}),
+            chat_template_kwargs: { ...(payload.chat_template_kwargs as Record<string, unknown> ?? {}), reasoning_effort: fitted },
+          })
+        }
       }
       if (thinkingBudget > 0) {
         return shaped({ ...payload, thinking_budget_tokens: thinkingBudget })

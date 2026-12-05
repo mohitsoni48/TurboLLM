@@ -1,3 +1,6 @@
+import type { Deps } from '../deps'
+import { reasoningLevelsOf, type ReasoningLevels } from '../models/reasoning-levels'
+
 // Qwen3.8's chat-template reasoning-depth control. 'low'/'medium'/'xhigh' are sent as
 // `chat_template_kwargs.reasoning_effort`; the template `raise_exception`s on anything
 // outside those three (verified against the real Qwen3.8-27B chat_template.jinja), so every
@@ -9,9 +12,9 @@
 // literal string "off" in `reasoning_effort` — the template's `enable_thinking` branch
 // wraps the whole `reasoning_effort` read, so once thinking is off the field is never even
 // consulted, but it must still never be sent as "off".
-export type ReasoningEffort = 'off' | 'low' | 'medium' | 'xhigh'
+export type ReasoningEffort = 'off' | 'low' | 'medium' | 'high' | 'xhigh'
 
-const VALID = new Set<string>(['off', 'low', 'medium', 'xhigh'])
+const VALID = new Set<string>(['off', 'low', 'medium', 'high', 'xhigh'])
 
 // The OpenAI-standard `reasoning_effort` enum is what generic OpenAI-compatible clients —
 // opencode, LiteLLM, plain SDK scripts — send natively, and none of its values except
@@ -20,9 +23,9 @@ const VALID = new Set<string>(['off', 'low', 'medium', 'xhigh'])
 // therefore aliased here, in the one shared parser, so each caller gets them for free rather
 // than reimplementing the mapping:
 //
-//   'high'    → 'xhigh'  GitHub #213: a client-side 'high' variant otherwise 500s the whole
-//                        turn, or silently never applies on an engine build old enough to
-//                        forward it raw.
+//   'high' is canonical, not an alias: whether it means 'high' or 'xhigh' depends on the target
+//   model's levels, so fitReasoningEffort maps it per model (GitHub #213 was the 500 from sending
+//   a raw 'high' to Qwen3.8).
 //   'none'    → 'off'    GitHub #213 follow-up, reported against v1.12.6 (which already had
 //                        the 'high' alias). OpenAI added 'none' for "don't reason at all",
 //                        and opencode sends it for its no-reasoning variant. Unmapped, it
@@ -40,16 +43,51 @@ const VALID = new Set<string>(['off', 'low', 'medium', 'xhigh'])
 // then write straight into `chat_template_kwargs.reasoning_effort`, the exact `raise_exception`
 // this function exists to prevent. A `Map` has no prototype-chain lookup, so no key can do that.
 const ALIASES = new Map<string, ReasoningEffort>([
-  ['high', 'xhigh'],
   ['none', 'off'],
   ['minimal', 'low'],
 ])
 
-/** Undefined for anything not exactly one of the four supported values or the 'high' alias
+/** Undefined for anything not exactly one of the four supported values or an alias
  *  (including absent/undefined/empty-string input) — callers omit the field entirely rather
  *  than risk sending a value the template rejects. */
 export function parseReasoningEffort(value: unknown): ReasoningEffort | undefined {
   if (typeof value !== 'string') return undefined
   if (VALID.has(value)) return value as ReasoningEffort
   return ALIASES.get(value)
+}
+
+/** The levels that rank on the low-to-xhigh scale; 'off' is a level of a template, never a depth. */
+const DEPTH_ORDER: readonly string[] = ['low', 'medium', 'high', 'xhigh']
+
+function nearestAccepted(effort: ReasoningEffort, accepted: string[]): string {
+  const rankOf = (level: string): number => DEPTH_ORDER.indexOf(level)
+  const wanted = rankOf(effort)
+  return accepted.reduce((best, level) => {
+    const gap = Math.abs(rankOf(level) - wanted)
+    const bestGap = Math.abs(rankOf(best) - wanted)
+    // Ties go to the deeper level.
+    return gap < bestGap || (gap === bestGap && rankOf(level) > rankOf(best)) ? level : best
+  })
+}
+
+/** What to put in `chat_template_kwargs.reasoning_effort` for `effort` on a model that accepts `levels`:
+ *  the nearest accepted level, or undefined when that is the model's own default (the template applies it
+ *  without being told) or the model accepts no depth at all. 'off' always means thinking off. With no levels
+ *  parsed for the model, today's behaviour: the effort as asked, except 'high', which only Qwen3.8's
+ *  'xhigh' ever answered to. A default that is not among the accepted levels is no default. */
+export function fitReasoningEffort(effort: ReasoningEffort, levels: ReasoningLevels | undefined): ReasoningEffort | undefined {
+  if (effort === 'off') return 'off'
+  if (!levels) return effort === 'high' ? 'xhigh' : effort
+  const accepted = levels.efforts.filter((level) => DEPTH_ORDER.includes(level))
+  if (accepted.length === 0) return undefined
+  const fitted = accepted.includes(effort) ? effort : nearestAccepted(effort, accepted)
+  const modelDefault = levels.defaultEffort !== null && accepted.includes(levels.defaultEffort) ? levels.defaultEffort : null
+  return fitted === modelDefault ? undefined : (fitted as ReasoningEffort)
+}
+
+/** The levels of the model a turn runs on: a pool slot's `libraryKey`, else the primary's loaded model. */
+export function loadedReasoningLevels(d: Pick<Deps, 'scanner' | 'manager'>, libraryKey?: string): ReasoningLevels | undefined {
+  const key = libraryKey ?? d.manager.status?.().model?.key
+  const entry = key ? d.scanner?.get?.(key) : undefined
+  return entry ? reasoningLevelsOf(entry) : undefined
 }

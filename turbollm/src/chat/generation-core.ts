@@ -22,7 +22,8 @@ import type { Deps } from '../deps'
 import { clampMaxTokens, getModelProfile } from '../config/config'
 import { feedChunk, flushState, initParseState, type ParseState } from './parser'
 import { needsExtraPass } from './think-utils'
-import type { ReasoningEffort } from './reasoning-effort'
+import { fitReasoningEffort, loadedReasoningLevels, type ReasoningEffort } from './reasoning-effort'
+import type { ReasoningLevels } from '../models/reasoning-levels'
 import type { EmitSink } from './emit-sink.js'
 import type { EngineMessage } from './chat-compaction.js'
 import type { ClaimVerdict, Conversation, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
@@ -294,8 +295,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   }
 
   const maxLimit = d.store.snapshot().modelDefaults.maxTokens ?? 0
+  // The model this turn runs on decides which levels it accepts. A linked host shapes the request for its own
+  // model, so nothing is fitted here for a remote turn and the level goes on as asked.
+  const reasoningLevels = upstream.remote ? undefined : loadedReasoningLevels(d, upstream.libraryKey)
   const shaping: RequestShaping = {
-    upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, preserveThinking: conv.preserveThinking, jsonTransport,
+    upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels, preserveThinking: conv.preserveThinking, jsonTransport,
     samplingUnder: turn.engineSampling !== undefined, returnProgress: loop.returnProgress !== false,
   }
   /** LoopOptions.interruptedTail 'asStreamed': the reply is what the sink was sent. */
@@ -1277,6 +1281,8 @@ interface RequestShaping {
   maxLimit: number
   thinkingBudget: number
   reasoningEffort: ReasoningEffort | undefined
+  /** What the turn's model accepts (undefined: unknown, or a remote model the host fits for). */
+  reasoningLevels: ReasoningLevels | undefined
   preserveThinking: boolean | undefined
   /** LoopOptions.transport 'json': a non-streaming request. */
   jsonTransport: boolean
@@ -1291,7 +1297,7 @@ interface RequestShaping {
  *  thinking fields. `toolChoice` goes before the thread's sampling, which can override it, as it always has; a caller's
  *  own mapped sampling (`samplingUnder`) goes under all of them instead. */
 export function buildEngineRequest(shaping: RequestShaping, messages: unknown[], toolChoice?: string): Record<string, unknown> {
-  const { upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort } = shaping
+  const { upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels } = shaping
   const streamFields = shaping.returnProgress
     ? { stream: true, stream_options: { include_usage: true }, return_progress: true }
     : { stream: true, stream_options: { include_usage: true } }
@@ -1331,7 +1337,8 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
     reqBody.thinking_budget_tokens = 0
     templateKwargs.enable_thinking = false
   } else if (reasoningEffort) {
-    templateKwargs.reasoning_effort = reasoningEffort
+    const fitted = upstream.remote ? reasoningEffort : fitReasoningEffort(reasoningEffort, reasoningLevels)
+    if (fitted) templateKwargs.reasoning_effort = fitted
   }
   if (Object.keys(templateKwargs).length) reqBody.chat_template_kwargs = templateKwargs
   return reqBody

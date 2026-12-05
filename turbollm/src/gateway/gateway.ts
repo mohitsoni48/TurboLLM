@@ -26,7 +26,8 @@ import type { ModelEntry } from '../models/scanner'
 import { isTextClassifier, textClassifierKind } from '../models/text-classifier'
 import { extractParams, summarizeRequest, drainOpenAiSseForLog, requestLogConfig, type RequestLogFinal } from '../observability/request-log'
 import { sessionAuth } from '../code/session-auth'
-import { parseReasoningEffort } from '../chat/reasoning-effort'
+import { fitReasoningEffort, parseReasoningEffort } from '../chat/reasoning-effort'
+import { reasoningLevelsOf } from '../models/reasoning-levels'
 import { classifyHarness } from '../telemetry/classify'
 import { anthropicContentError, mapToOpenAI, mapFromOpenAI, streamToAnthropic, messageStartEvent, pingWhilePending, DEFAULT_PING_INTERVAL_MS, type AnthropicRequest, type StreamToolCall } from './anthropic'
 import { analyzeTurn, applyAgentGuidance } from './agent-guidance'
@@ -447,7 +448,9 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
       oaiBody.thinking_budget_tokens = 0
       oaiBody.chat_template_kwargs = { ...(oaiBody.chat_template_kwargs as Record<string, unknown> ?? {}), enable_thinking: false }
     } else if (effortOverride !== null && !thinkingIsOff) {
-      oaiBody.chat_template_kwargs = { ...(oaiBody.chat_template_kwargs as Record<string, unknown> ?? {}), reasoning_effort: effortOverride }
+      // Fitted to the model this request reaches, per request: the stored override stays as the user set it.
+      const fitted = remote ? effortOverride : fitReasoningEffort(effortOverride, requestedEntry ? reasoningLevelsOf(requestedEntry) : undefined)
+      if (fitted) oaiBody.chat_template_kwargs = { ...(oaiBody.chat_template_kwargs as Record<string, unknown> ?? {}), reasoning_effort: fitted }
     }
     // The hard half of the loop breaker. pi refuses to EXECUTE the repeated call; the gateway is
     // not in an external CLI's execution path, so the equivalent lever is denying tool calls for
@@ -1155,8 +1158,8 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   const requestedModel = (isChat || isEmbeddings) ? ((parsedBody?.model as string | undefined) ?? '') : ''
   // A text classification model can neither chat nor embed (ADR-434 (f), ADR-444). Asked of targetEntry,
   // which loads nothing, so the refusal never swaps the model in first.
+  const requestedEntry = (isChat || isEmbeddings) ? d.modelRouter.targetEntry(requestedModel, { embeddings: isEmbeddings }) : undefined
   if (isChat || isEmbeddings) {
-    const requestedEntry = d.modelRouter.targetEntry(requestedModel, { embeddings: isEmbeddings })
     if (requestedEntry && isTextClassifier(requestedEntry)) {
       const { code, message } = wrongEndpointRefusal(requestedEntry, isChat ? 'chat' : 'embeddings')
       return c.json({ error: { type: 'invalid_request_error', code, message } }, 400)
@@ -1424,15 +1427,17 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // thinking_budget_tokens 0, which vLLM, SGLang, MLX and llama.cpp builds without that sampler field ignore, so
       // the model went on thinking.
       const thinkingIsOff = (parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined)?.enable_thinking === false
-      if (parsedBody && effort !== undefined && (effort === 'off' || !thinkingIsOff)) {
+      // Fitted to the model this request reaches (a linked host fits for its own); the raw level is never stored.
+      const fittedEffort = effort === undefined || remote ? effort : fitReasoningEffort(effort, requestedEntry ? reasoningLevelsOf(requestedEntry) : undefined)
+      if (parsedBody && fittedEffort !== undefined && (fittedEffort === 'off' || !thinkingIsOff)) {
         const kwargs = { ...(parsedBody.chat_template_kwargs as Record<string, unknown> ?? {}) }
         delete kwargs.enable_thinking
         delete kwargs.reasoning_effort
-        if (effort === 'off') {
+        if (fittedEffort === 'off') {
           parsedBody.thinking_budget_tokens = 0
           kwargs.enable_thinking = false
         } else {
-          kwargs.reasoning_effort = effort
+          kwargs.reasoning_effort = fittedEffort
         }
         parsedBody.chat_template_kwargs = kwargs
       }

@@ -15,10 +15,10 @@ import type { Deps } from '../deps'
 
 const LIBRARY = [{ key: 'qwen3-8b|Q4|123', name: 'Qwen3 8B' }]
 
-function fakeDeps(engineKind = 'llama.cpp'): Deps {
+function fakeDeps(engineKind = 'llama.cpp', targetEntry?: Record<string, unknown>): Deps {
   return {
     scanner: { list: () => ({ models: LIBRARY, scanning: false, lastScanAt: '' }) },
-    modelRouter: { targetEntry: () => undefined, route: async () => ({ target: 'http://engine.invalid.local:1' }) },
+    modelRouter: { targetEntry: () => targetEntry, route: async () => ({ target: 'http://engine.invalid.local:1' }) },
     store: { snapshot: () => ({ modelDefaults: { maxTokens: 0 }, gateway: { autoSwap: false } }), read: () => ({ modelDefaults: { maxTokens: 0 }, gateway: { autoSwap: false } }) },
     manager: {
       status: () => ({ state: 'running', model: { name: 'Qwen3 8B', key: 'qwen3-8b|Q4|123' } }),
@@ -394,4 +394,42 @@ test("GitHub #213: OpenAI's 'minimal' maps to the lowest real thinking level rat
 
   assert.equal(outbound?.reasoning_effort, undefined)
   assert.equal((outbound?.chat_template_kwargs as Record<string, unknown>)?.reasoning_effort, 'low')
+})
+
+// The target model's own levels decide what is sent: Task 6 of the per-model reasoning levels.
+const QWEN4_ENTRY = { key: 'qwen3-8b|Q4|123', name: 'Qwen4', reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' }
+const QWEN38_ENTRY = { key: 'qwen3-8b|Q4|123', name: 'Qwen3.8', reasoningEfforts: ['xhigh', 'medium', 'low'], reasoningEffortDefault: 'xhigh' }
+
+const sentEffort = (outbound: Record<string, unknown> | null | undefined): unknown =>
+  (outbound?.chat_template_kwargs as Record<string, unknown> | undefined)?.reasoning_effort
+
+test('gateway OpenAI passthrough fits reasoning_effort to the target model', async () => {
+  const qwen4 = new Hono()
+  registerGateway(qwen4, fakeDeps('llama.cpp', QWEN4_ENTRY))
+  assert.equal(sentEffort(await postChat(qwen4, { reasoning_effort: 'medium' })), undefined, 'medium fits to high, qwen4 default: omitted')
+  assert.equal(sentEffort(await postChat(qwen4, { reasoning_effort: 'low' })), 'low')
+  assert.equal(sentEffort(await postChat(qwen4, { reasoning_effort: 'xhigh' })), 'xhigh')
+
+  const qwen38 = new Hono()
+  registerGateway(qwen38, fakeDeps('llama.cpp', QWEN38_ENTRY))
+  assert.equal(sentEffort(await postChat(qwen38, { reasoning_effort: 'high' })), undefined, 'high fits to xhigh, qwen3.8 default: omitted')
+  assert.equal(sentEffort(await postChat(qwen38, { reasoning_effort: 'medium' })), 'medium')
+
+  const off = await postChat(qwen4, { reasoning_effort: 'off' })
+  assert.equal(off?.thinking_budget_tokens, 0)
+  assert.equal(sentEffort(off), undefined)
+})
+
+test('code session override set on qwen3.8 is fitted when the session model becomes qwen4, and the stored override stays medium', async () => {
+  const token = sessionAuth.mint('sess-fit-per-request')
+  sessionAuth.setReasoningEffort('sess-fit-per-request', 'medium')
+
+  const onQwen38 = new Hono()
+  registerGateway(onQwen38, fakeDeps('llama.cpp', QWEN38_ENTRY))
+  assert.equal(sentEffort(await postChatAs(onQwen38, token, {})), 'medium')
+
+  const onQwen4 = new Hono()
+  registerGateway(onQwen4, fakeDeps('llama.cpp', QWEN4_ENTRY))
+  assert.equal(sentEffort(await postChatAs(onQwen4, token, {})), undefined, 'medium fits to qwen4 default high: omitted')
+  assert.equal(sessionAuth.getReasoningEffortForToken(token), 'medium', 'the stored override is never rewritten')
 })
