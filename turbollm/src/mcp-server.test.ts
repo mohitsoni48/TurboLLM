@@ -68,6 +68,28 @@ test('delegateCodeTask: session-create rejection (e.g. missing repoRoot) surface
   assert.match(result.text, /repoRoot is required/)
 })
 
+// GitHub #52 item 4 (G-5): the bridge sends no shell, so the session gets the default shell. When that shell is not
+// installed, the create fails with the route's own message plus where to change the default, and no run is started.
+test('delegateCodeTask: an unavailable default shell fails at create with the route\'s message and where to fix it', async () => {
+  const urls: string[] = []
+  const message = 'The shell "WSL: Gone" is not available on this computer.'
+  const f = (async (url: string) => {
+    urls.push(url)
+    return json({ error: { code: 'shell_unavailable', message } }, 400)
+  }) as typeof fetch
+  const result = await delegateCodeTask(BASE, { repoRoot: '/repo', task: 'x' }, f)
+  assert.equal(result.ok, false)
+  assert.ok(result.text.includes(message))
+  assert.ok(result.text.includes('Settings → Code agent'))
+  assert.ok(!urls.some((u) => u.endsWith('/messages')), 'no run was started')
+})
+
+test('delegateCodeTask: other create rejections get no shell advice', async () => {
+  const f = fakeFetch([() => json({ error: { code: 'invalid_input', message: 'repoRoot is required.' } }, 400)])
+  const result = await delegateCodeTask(BASE, { repoRoot: '/repo', task: 'x' }, f)
+  assert.ok(!result.text.includes('Settings → Code agent'))
+})
+
 test('delegateCodeTask: 409 model_not_loaded from POST /messages surfaces cleanly, not a raw HTTP status', async () => {
   const f = fakeFetch([
     () => json({ sessionId: 'sess-3' }, 201),
