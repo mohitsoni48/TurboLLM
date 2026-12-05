@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PanelLeft, Pencil } from 'lucide-react'
 import { Button } from '../../components/ui/button'
@@ -7,16 +7,16 @@ import { toast } from '../../components/ui/sonner'
 import { getPersonalization } from '../../lib/personas'
 import { useIsDesktop } from '../../lib/useIsDesktop'
 import { cn, formatDiff } from '../../lib/utils'
-import { ApiError, track } from '../../lib/api'
+import { ApiError, getSettings, track } from '../../lib/api'
 import { useGitBranch, useModelActions, useModels, useShowAllEngineModels, useStatus } from '../../lib/queries'
 import { useLinks, useRemoteModels } from '../../lib/link-queries'
 import { findRemoteChoice, selectModel } from '../../lib/remote-models'
 import { chatModelsForPicker } from '../../lib/model-kind'
 import { useUiStore } from '../../stores/ui'
-import { createCodeSession } from '../../lib/code-api'
+import { createCodeSession, getCodeShells } from '../../lib/code-api'
 import { useCodeStats } from '../../lib/code-queries'
 import { useWorkspaceSidebarOpen } from '../../lib/workspace-sidebar'
-import type { CodeStatsRange } from '../../lib/code-types'
+import type { CodeAgent, CodeShellsResponse, CodeStatsRange, ShellOption } from '../../lib/code-types'
 import { ConversationSidebar } from '../chat/ConversationSidebar'
 import { readSavedSidebarWidth, SIDEBAR_MIN_W, sidebarMaxW, SidebarResizeHandle } from '../chat/SidebarResizeHandle'
 import { FsBrowser } from '../engines/FsBrowser'
@@ -24,6 +24,8 @@ import { ModelDetailDialog } from '../models/ModelDetailDialog'
 import { Skeleton } from '../../components/ui/skeleton'
 import { CodeActivityHeatmap } from './CodeActivityHeatmap'
 import { CodeComposer } from './CodeComposer'
+import { CustomShellDialog } from './CustomShellDialog'
+import { ShellPicker } from './ShellPicker'
 import { AGENT_MODES, STARTER_TASKS } from './code-mock'
 
 /** Recently-used repo folders (this browser only) — a plain path list so the composer's
@@ -197,6 +199,8 @@ export function CodeHomeScreen() {
   const [mode, setMode] = useState(AGENT_MODES[0])
   const [input, setInput] = useState('')
   const [sessionName, setSessionName] = useState('')
+  const shell = useLaunchpadShell()
+  const [customShellOpen, setCustomShellOpen] = useState(false)
   // Thinking budget — same control/semantics as ChatScreen's/CodeSessionScreen's own slider.
   // No session exists yet here, so this reads/writes only the shared global default
   // (`tllm.thinkingBudget.default`) — the new session's first run (auto-started by
@@ -316,6 +320,7 @@ export function CodeHomeScreen() {
         worktreeBranch: useWorktree ? (branchName.trim() || suggestBranchName(task)) : undefined,
         worktreeBase: useWorktree ? baseBranch : undefined,
         contextFiles: contextFiles.length ? contextFiles : undefined,
+        shell: shell.offered ? shell.choice : undefined,
       })
       navigate(`/workspace/code/${sessionId}`)
     } catch (e) {
@@ -484,6 +489,25 @@ export function CodeHomeScreen() {
             style={{ outline: 'none' }}
           />
         </label>
+        {shell.offered && (
+          <span className="mb-2 ml-2 inline-flex">
+            <ShellPicker
+              value={shell.choice}
+              options={shell.catalog?.shells ?? []}
+              canUseCustom={shell.catalog?.canUseCustom ?? false}
+              loading={shell.detecting}
+              onChange={shell.choose}
+              onRefresh={shell.redetect}
+              onCustom={() => setCustomShellOpen(true)}
+              extraOption={shell.customOption}
+            />
+          </span>
+        )}
+        {shell.offered && shell.missingDefault && (
+          <p className="mb-2 text-[12px] text-muted">
+            Your default shell ({shell.missingDefault}) was not found. Using Automatic.
+          </p>
+        )}
 
         <CodeComposer
           inputRef={inputRef}
@@ -561,6 +585,70 @@ export function CodeHomeScreen() {
       description="Pick a file to point the agent at — it'll read it if relevant to the task."
     />
     <ModelDetailDialog modelKey={settingsKey} onClose={() => setSettingsKey(null)} />
+    <CustomShellDialog open={customShellOpen} onClose={() => setCustomShellOpen(false)} onValidated={shell.acceptCustom} />
     </>
   )
+}
+
+/** The Shell choice for a new session (GitHub #52 item 4). Offered only when new sessions launch the
+ *  built-in agent, the only one whose commands TurboLLM runs. Detection never blocks the launchpad:
+ *  until the daemon answers, the choice is Automatic. */
+function useLaunchpadShell() {
+  const agent = useNewSessionAgent()
+  const offered = agent === 'turbollm'
+  const [catalog, setCatalog] = useState<CodeShellsResponse | null>(null)
+  const [detecting, setDetecting] = useState(false)
+  const [choice, setChoice] = useState('auto')
+  const [customOption, setCustomOption] = useState<ShellOption>()
+
+  const detect = useCallback(async (refresh: boolean) => {
+    setDetecting(true)
+    try {
+      const found = await getCodeShells(refresh)
+      setCatalog(found)
+      return found
+    } catch {
+      return null
+    } finally {
+      setDetecting(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!offered) return
+    void detect(false).then((found) => {
+      if (found?.defaultAvailable) setChoice((picked) => (picked === 'auto' ? found.default : picked))
+    })
+  }, [offered, detect])
+
+  const acceptCustom = (option: ShellOption) => {
+    setCustomOption(option)
+    setChoice(option.ref)
+  }
+
+  return {
+    offered,
+    catalog,
+    detecting,
+    choice,
+    choose: setChoice,
+    redetect: () => { void detect(true) },
+    customOption,
+    acceptCustom,
+    missingDefault: catalog && !catalog.defaultAvailable ? catalog.default : null,
+  }
+}
+
+/** Which agent a session started here launches with, read from the daemon's settings. Unknown (still
+ *  loading, or the daemon could not be read) counts as not the built-in agent, so no shell is sent. */
+function useNewSessionAgent(): CodeAgent | null {
+  const [agent, setAgent] = useState<CodeAgent | null>(null)
+  useEffect(() => {
+    let mounted = true
+    getSettings()
+      .then((settings) => { if (mounted) setAgent(settings.code?.defaultAgent ?? 'turbollm') })
+      .catch(() => {})
+    return () => { mounted = false }
+  }, [])
+  return agent
 }
