@@ -368,6 +368,27 @@ export const CMAKE_CONFIGURE_ARGS_ANDROID = ['-DCMAKE_BUILD_TYPE=Release']
 export const CUDA_RUNTIME_DLL_PREFIXES = ['cudart64_', 'cublas64_', 'cublaslt64_', 'nvrtc64_', 'nvrtc-builtins64_', 'nvjitlink_']
 export const CUDA_RUNTIME_SO_PREFIXES = ['libcudart.so', 'libcublas.so', 'libcublasLt.so', 'libnvrtc.so', 'libnvrtc-builtins.so', 'libnvJitLink.so']
 
+/** The three steps that start every manual build: name a folder for the moment, clone into it, enter it. A fixed
+ *  `turbo-build` made a second build fail with "destination path 'turbo-build' already exists", and the only way past
+ *  that a user can reach, deleting the folder, leaves the old engine registered in config.json with a binPath that no
+ *  longer exists (#365). The name is kept in a variable so the clone and the cd always agree. The Windows guide is
+ *  cmd.exe (`%CUDA_PATH%`, `for %f`), where the timestamp comes from PowerShell because `%DATE%` and `%TIME%` change
+ *  with the system locale. */
+function cloneSteps(repoUrl: string, branch: string | undefined, windows: boolean): string[] {
+  const b = (branch ?? '').trim()
+  const folder = windows ? '"%D%"' : '"$D"'
+  // Quote the branch + URL so the copy-pasted command survives a space/special char
+  // in either (display-only; values come from the catalog, but the user pastes this).
+  const clone = `git clone ${b ? `--branch "${b}" ` : ''}--depth 1 "${repoUrl}" ${folder}`
+  return [
+    windows
+      ? `for /f %i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "D=turbo-build-%i"`
+      : 'D="turbo-build-$(date +%Y%m%d-%H%M%S)"',
+    clone,
+    `cd ${folder}`,
+  ]
+}
+
 /** PURE: the exact build command list for `repoUrl` (optional `branch`) on `os`. Used by
  *  the guide's copy-able command block. The trailing comment notes where the binary lands
  *  so the user knows what to point "Add your own engine" at. Defaults to the host's own
@@ -387,16 +408,10 @@ export function buildCommands(
     ? 'android'
     : 'linux',
 ): string[] {
-  const b = (branch ?? '').trim()
-  // Quote the branch + URL so the copy-pasted command survives a space/special char
-  // in either (display-only; values come from the catalog, but the user pastes this).
-  const clone = b
-    ? `git clone --branch "${b}" --depth 1 "${repoUrl}" turbo-build`
-    : `git clone --depth 1 "${repoUrl}" turbo-build`
+  const start = cloneSteps(repoUrl, branch, os === 'windows')
   if (os === 'macos') {
     return [
-      clone,
-      'cd turbo-build',
+      ...start,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
       'cmake --build build -j --target llama-server',
       '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
@@ -408,8 +423,7 @@ export function buildCommands(
     // install step rather than pointing at an external download page.
     return [
       'pkg install -y git cmake clang',
-      clone,
-      'cd turbo-build',
+      ...start,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_ANDROID.join(' ')}`,
       'cmake --build build -j --target llama-server',
       '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
@@ -424,8 +438,7 @@ export function buildCommands(
       .flatMap((dir) => CUDA_RUNTIME_SO_PREFIXES.map((p) => `$CUDA_ROOT/${dir}/${p}*`))
       .join(' ')
     return [
-      clone,
-      'cd turbo-build',
+      ...start,
       configure,
       'cmake --build build -j --target llama-server',
       'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"',
@@ -438,8 +451,7 @@ export function buildCommands(
     .flatMap((dir) => CUDA_RUNTIME_DLL_PREFIXES.map((p) => `"%CUDA_PATH%\\${dir}\\${p}*.dll"`))
     .join(' ')
   return [
-    clone,
-    'cd turbo-build',
+    ...start,
     configure,
     'cmake --build build --config Release -j --target llama-server',
     `for %f in (${dllGlobs}) do copy /y "%f" "build\\bin\\Release\\" >nul 2>&1`,
