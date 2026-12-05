@@ -35,6 +35,26 @@ const WINDOWS_POWERSHELL: ResolvedShell = {
   powershellMajor: 5,
 }
 
+const MAC_PWSH: ResolvedShell = {
+  ref: 'posix:/usr/local/bin/pwsh',
+  label: 'pwsh (/usr/local/bin/pwsh)',
+  family: 'powershell',
+  os: 'macOS',
+  program: '/usr/local/bin/pwsh',
+}
+
+test('pwsh on macOS is described as running on macOS with Linux-style paths', () => {
+  const { describe } = createPowerShellLaunchSpec(MAC_PWSH)
+  assert.equal(describe?.os, 'macOS')
+  assert.equal(describe?.pathStyle, 'linux')
+})
+
+test('PowerShell on Windows keeps Windows paths in its description', () => {
+  const { describe } = createPowerShellLaunchSpec(PWSH)
+  assert.equal(describe?.os, 'Windows')
+  assert.equal(describe?.pathStyle, 'windows')
+})
+
 function decode(encoded: string): string {
   return Buffer.from(encoded, 'base64').toString('utf16le')
 }

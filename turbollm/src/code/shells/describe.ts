@@ -48,9 +48,9 @@ function openingFor(spec: ShellLaunchSpec, describe: Description, repoRoot: stri
       return [`Execute a command in ${describe.label} bash on Windows.`, 'Paths in commands look like /d/repo.', describe.note ?? '']
     case 'powershell':
       return [
-        `Execute a ${describe.label} command on Windows.`,
+        `Execute a ${describe.label} command on ${describe.os}.`,
         'Use PowerShell syntax, not bash, even though this tool is named bash.',
-        'Paths look like D:\\repo.',
+        describe.pathStyle === 'windows' ? 'Paths look like D:\\repo.' : 'Paths look like /home/you/repo.',
       ]
     default:
       return posixOpening(spec.ref, describe)

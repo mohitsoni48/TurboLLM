@@ -20,8 +20,8 @@ export function createPowerShellLaunchSpec(shell: ResolvedShell): ShellLaunchSpe
     build: (command, cwd, gate) => buildPowerShellCommand(shell.program, command, cwd, gate),
     describe: {
       label: shell.powershellMajor ? LABEL_BY_MAJOR[shell.powershellMajor] : shell.label,
-      os: 'Windows',
-      pathStyle: 'windows',
+      os: shell.os,
+      pathStyle: shell.os === 'Windows' ? 'windows' : 'linux',
     },
   }
 }

@@ -24,6 +24,7 @@ const MSYS = spec('msys2:clang64', 'msys', {
   note: 'The CLANG64 toolchain is on PATH.',
 })
 const PWSH = spec('pwsh', 'powershell', { label: 'PowerShell 7', os: 'Windows', pathStyle: 'windows' })
+const MAC_PWSH = spec('posix:/usr/local/bin/pwsh', 'powershell', { label: 'PowerShell 7', os: 'macOS', pathStyle: 'linux' })
 const GIT_BASH = spec('git-bash', 'posix', { label: 'Git Bash', os: 'Windows', pathStyle: 'posix-msys' })
 const LINUX_FISH = spec('posix:/usr/bin/fish', 'posix', {
   label: 'fish (/usr/bin/fish)',
@@ -78,6 +79,14 @@ test('a PowerShell session is told to use PowerShell syntax and Windows paths', 
     describeBashTool(PWSH, REPO, PI_DESCRIPTION),
     `Execute a PowerShell 7 command on Windows. Use PowerShell syntax, not bash, even though this tool is named bash. Paths look like D:\\repo. ${FILE_TOOLS_SENTENCE} ${LONG_BUILDS} ${PI_TAIL}`,
   )
+})
+
+test('pwsh on macOS is described on macOS with POSIX paths, never Windows ones', () => {
+  const description = describeBashTool(MAC_PWSH, '/Users/you/repo', PI_DESCRIPTION) ?? ''
+  assert.ok(description.startsWith('Execute a PowerShell 7 command on macOS. Use PowerShell syntax, not bash,'), description)
+  assert.ok(description.includes('Paths look like /home/you/repo.'), description)
+  assert.ok(!description.includes('Windows'), description)
+  assert.ok(!description.includes('D:\\'), description)
 })
 
 test('a POSIX shell on Windows is told POSIX syntax and MSYS-style paths', () => {
