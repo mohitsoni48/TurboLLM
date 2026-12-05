@@ -4,8 +4,9 @@
 // `raise_exception`s on anything outside 'low'/'medium'/'xhigh').
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fitReasoningEffort, parseReasoningEffort, type ReasoningEffort } from './reasoning-effort'
+import { fitReasoningEffort, parseReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './reasoning-effort'
 import type { ReasoningLevels } from '../models/reasoning-levels'
+import type { Deps } from '../deps'
 
 test('parseReasoningEffort accepts the five canonical values verbatim', () => {
   assert.equal(parseReasoningEffort('off'), 'off')
@@ -95,3 +96,22 @@ for (const c of FIT_CASES) {
     assert.equal(fitReasoningEffort(c.effort, c.levels), c.expected)
   })
 }
+
+const QWEN4_ROW = { reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' }
+
+function levelsDeps(over: { scanner?: Record<string, unknown>; advertised?: Record<string, unknown> }): Deps {
+  return {
+    manager: { status: () => ({ model: { key: 'local' } }) },
+    scanner: { get: (k: string) => over.scanner?.[k] },
+    remoteCatalog: { modelOn: (_link: string, key: string) => over.advertised?.[key] },
+  } as unknown as Deps
+}
+
+test('reasoningLevelsFor reads the loaded local model, a pool slot by its library key, and a linked host by what it advertised', () => {
+  const d = levelsDeps({ scanner: { local: QWEN4_ROW }, advertised: { 'rig-model': QWEN4_ROW } })
+  assert.deepEqual(reasoningLevelsFor(d, {}), { efforts: QWEN4_ROW.reasoningEfforts, defaultEffort: 'high' })
+  assert.equal(reasoningLevelsFor(d, { libraryKey: 'other' }), undefined)
+  const remote = { linkId: 'l1', baseUrl: 'http://h', token: 't', modelKey: 'rig-model' }
+  assert.deepEqual(reasoningLevelsFor(d, { remote }), { efforts: QWEN4_ROW.reasoningEfforts, defaultEffort: 'high' })
+  assert.equal(reasoningLevelsFor(d, { remote: { ...remote, modelKey: 'unadvertised' } }), undefined, 'no advertised levels: legacy mapping applies')
+})

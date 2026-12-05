@@ -39,7 +39,7 @@ import { searchToolsFor } from './search-tools'
 import type { TextContent, ToolCall as PiToolCall, Usage } from '@earendil-works/pi-ai'
 import type { Deps } from '../deps'
 import type { Message as DbMessage } from '../chat/db'
-import { fitReasoningEffort, loadedReasoningLevels, type ReasoningEffort } from '../chat/reasoning-effort'
+import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from '../chat/reasoning-effort'
 import { SkillStore, type Skill } from '../agents/skills'
 import { isContainedFromRoot } from './containment'
 import { resolveCodeUpstream } from './code-upstream'
@@ -1342,8 +1342,8 @@ export async function runCodeSession(params: RunCodeParams): Promise<RunCodeResu
         })
       }
       if (reasoningEffort) {
-        // Fitted to the model this turn runs on; a linked host fits for its own.
-        const fitted = upstream.remote ? reasoningEffort : fitReasoningEffort(reasoningEffort, loadedReasoningLevels(d))
+        // Fitted to the model this turn runs on; a linked host's are what it advertised.
+        const fitted = fitReasoningEffort(reasoningEffort, reasoningLevelsFor(d, { remote: upstream.remote }))
         if (fitted) {
           return shaped({
             ...payload,

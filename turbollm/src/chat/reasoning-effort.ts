@@ -1,4 +1,5 @@
 import type { Deps } from '../deps'
+import type { RemoteTarget } from '../link/link-proxy'
 import { reasoningLevelsOf, type ReasoningLevels } from '../models/reasoning-levels'
 
 // Qwen3.8's chat-template reasoning-depth control. 'low'/'medium'/'xhigh' are sent as
@@ -27,7 +28,7 @@ const VALID = new Set<string>(['off', 'low', 'medium', 'high', 'xhigh'])
 //   model's levels, so fitReasoningEffort maps it per model (GitHub #213 was the 500 from sending
 //   a raw 'high' to Qwen3.8).
 //   'none'    → 'off'    GitHub #213 follow-up, reported against v1.12.6 (which already had
-//                        the 'high' alias). OpenAI added 'none' for "don't reason at all",
+//                        the earlier alias set). OpenAI added 'none' for "don't reason at all",
 //                        and opencode sends it for its no-reasoning variant. Unmapped, it
 //                        parsed to undefined — and since gateway.ts ALWAYS deletes the raw
 //                        top-level key, the parameter vanished entirely instead of turning
@@ -47,7 +48,7 @@ const ALIASES = new Map<string, ReasoningEffort>([
   ['minimal', 'low'],
 ])
 
-/** Undefined for anything not exactly one of the four supported values or an alias
+/** Undefined for anything not exactly one of the five supported values or an alias
  *  (including absent/undefined/empty-string input) — callers omit the field entirely rather
  *  than risk sending a value the template rejects. */
 export function parseReasoningEffort(value: unknown): ReasoningEffort | undefined {
@@ -85,9 +86,15 @@ export function fitReasoningEffort(effort: ReasoningEffort, levels: ReasoningLev
   return fitted === modelDefault ? undefined : (fitted as ReasoningEffort)
 }
 
-/** The levels of the model a turn runs on: a pool slot's `libraryKey`, else the primary's loaded model. */
-export function loadedReasoningLevels(d: Pick<Deps, 'scanner' | 'manager'>, libraryKey?: string): ReasoningLevels | undefined {
-  const key = libraryKey ?? d.manager.status?.().model?.key
+/** The levels of the model a turn runs on. A linked host's model: what the host advertised (undefined when it
+ *  advertised none, or the link is down: fitReasoningEffort then keeps the legacy mapping, 'high' to 'xhigh').
+ *  A local one: its scanner entry, by a pool slot's `libraryKey`, else the primary's loaded model. */
+export function reasoningLevelsFor(d: Pick<Deps, 'scanner' | 'manager' | 'remoteCatalog'>, target: { remote?: RemoteTarget; libraryKey?: string }): ReasoningLevels | undefined {
+  if (target.remote) {
+    const advertised = d.remoteCatalog?.modelOn(target.remote.linkId, target.remote.modelKey)
+    return advertised ? reasoningLevelsOf(advertised) : undefined
+  }
+  const key = target.libraryKey ?? d.manager.status?.().model?.key
   const entry = key ? d.scanner?.get?.(key) : undefined
   return entry ? reasoningLevelsOf(entry) : undefined
 }

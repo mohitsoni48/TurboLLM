@@ -22,7 +22,7 @@ import type { Deps } from '../deps'
 import { clampMaxTokens, getModelProfile } from '../config/config'
 import { feedChunk, flushState, initParseState, type ParseState } from './parser'
 import { needsExtraPass } from './think-utils'
-import { fitReasoningEffort, loadedReasoningLevels, type ReasoningEffort } from './reasoning-effort'
+import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './reasoning-effort'
 import type { ReasoningLevels } from '../models/reasoning-levels'
 import type { EmitSink } from './emit-sink.js'
 import type { EngineMessage } from './chat-compaction.js'
@@ -295,9 +295,8 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   }
 
   const maxLimit = d.store.snapshot().modelDefaults.maxTokens ?? 0
-  // The model this turn runs on decides which levels it accepts. A linked host shapes the request for its own
-  // model, so nothing is fitted here for a remote turn and the level goes on as asked.
-  const reasoningLevels = upstream.remote ? undefined : loadedReasoningLevels(d, upstream.libraryKey)
+  // The model this turn runs on decides which levels it accepts; a linked host's are what it advertised.
+  const reasoningLevels = reasoningLevelsFor(d, { remote: upstream.remote, libraryKey: upstream.libraryKey })
   const shaping: RequestShaping = {
     upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels, preserveThinking: conv.preserveThinking, jsonTransport,
     samplingUnder: turn.engineSampling !== undefined, returnProgress: loop.returnProgress !== false,
@@ -1281,7 +1280,7 @@ interface RequestShaping {
   maxLimit: number
   thinkingBudget: number
   reasoningEffort: ReasoningEffort | undefined
-  /** What the turn's model accepts (undefined: unknown, or a remote model the host fits for). */
+  /** What the turn's model accepts (undefined: not known, which keeps today's mapping). */
   reasoningLevels: ReasoningLevels | undefined
   preserveThinking: boolean | undefined
   /** LoopOptions.transport 'json': a non-streaming request. */
@@ -1336,8 +1335,9 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
   if (reasoningEffort === 'off') {
     reqBody.thinking_budget_tokens = 0
     templateKwargs.enable_thinking = false
-  } else if (reasoningEffort) {
-    const fitted = upstream.remote ? reasoningEffort : fitReasoningEffort(reasoningEffort, reasoningLevels)
+  } else if (reasoningEffort && thinkingBudget !== 0) {
+    // Not beside enable_thinking false: a template that has an 'off' level raises on any other level with it.
+    const fitted = fitReasoningEffort(reasoningEffort, reasoningLevels)
     if (fitted) templateKwargs.reasoning_effort = fitted
   }
   if (Object.keys(templateKwargs).length) reqBody.chat_template_kwargs = templateKwargs

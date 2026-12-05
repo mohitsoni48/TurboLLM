@@ -420,8 +420,9 @@ test('gateway OpenAI passthrough fits reasoning_effort to the target model', asy
   assert.equal(sentEffort(off), undefined)
 })
 
-test('code session override set on qwen3.8 is fitted when the session model becomes qwen4, and the stored override stays medium', async () => {
+test('code session override set on qwen3.8 is fitted when the session model becomes qwen4, and the stored override stays medium', async (t) => {
   const token = sessionAuth.mint('sess-fit-per-request')
+  t.after(() => sessionAuth.revoke('sess-fit-per-request'))
   sessionAuth.setReasoningEffort('sess-fit-per-request', 'medium')
 
   const onQwen38 = new Hono()
@@ -432,4 +433,55 @@ test('code session override set on qwen3.8 is fitted when the session model beco
   registerGateway(onQwen4, fakeDeps('llama.cpp', QWEN4_ENTRY))
   assert.equal(sentEffort(await postChatAs(onQwen4, token, {})), undefined, 'medium fits to qwen4 default high: omitted')
   assert.equal(sessionAuth.getReasoningEffortForToken(token), 'medium', 'the stored override is never rewritten')
+})
+
+const kwargsOut = (outbound: Record<string, unknown> | null | undefined): Record<string, unknown> | undefined =>
+  outbound?.chat_template_kwargs as Record<string, unknown> | undefined
+
+test('the host fits a chat_template_kwargs.reasoning_effort a linked peer sent, like the top-level field', async () => {
+  const qwen38 = new Hono()
+  registerGateway(qwen38, fakeDeps('llama.cpp', QWEN38_ENTRY))
+  assert.equal(kwargsOut(await postChat(qwen38, { chat_template_kwargs: { reasoning_effort: 'high' } }))?.reasoning_effort, undefined, "'high' fits to qwen3.8's default xhigh")
+  assert.equal(kwargsOut(await postChat(qwen38, { chat_template_kwargs: { reasoning_effort: 'medium' } }))?.reasoning_effort, 'medium')
+
+  const qwen4 = new Hono()
+  registerGateway(qwen4, fakeDeps('llama.cpp', QWEN4_ENTRY))
+  assert.equal(kwargsOut(await postChat(qwen4, { chat_template_kwargs: { reasoning_effort: 'medium' } })), undefined, "'medium' fits to qwen4's default high")
+  assert.equal(kwargsOut(await postChat(qwen4, { chat_template_kwargs: { reasoning_effort: 'low', keep: 1 } }))?.reasoning_effort, 'low')
+
+  const off = await postChat(qwen4, { chat_template_kwargs: { reasoning_effort: 'off' } })
+  assert.equal(off?.thinking_budget_tokens, 0)
+  assert.deepEqual(kwargsOut(off), { enable_thinking: false })
+})
+
+test("a fitted-away level still replaces the client's raw kwargs level: a session override at the model's default clears it", async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps('llama.cpp', QWEN4_ENTRY))
+  const token = sessionAuth.mint('sess-fit-precedence')
+  sessionAuth.setReasoningEffort('sess-fit-precedence', 'high')
+  try {
+    const out = await postChatAs(app, token, { chat_template_kwargs: { reasoning_effort: 'low', keep: 1 } })
+    assert.deepEqual(kwargsOut(out), { keep: 1 }, "the client's 'low' is replaced by the session's 'high', which is omitted as qwen4's default")
+  } finally { sessionAuth.revoke('sess-fit-precedence') }
+})
+
+test('the Anthropic path fits a Code-session override to the target model and leaves the stored override alone', async () => {
+  const token = sessionAuth.mint('sess-fit-anthropic')
+  sessionAuth.setReasoningEffort('sess-fit-anthropic', 'medium')
+  try {
+    for (const [entry, expected] of [[QWEN38_ENTRY, 'medium'], [QWEN4_ENTRY, undefined]] as const) {
+      const app = new Hono()
+      registerGateway(app, fakeDeps('llama.cpp', entry))
+      const capture = captureOutboundFetch()
+      try {
+        await app.request('/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': token },
+          body: JSON.stringify({ model: 'qwen3-8b|Q4|123', max_tokens: 64, messages: [{ role: 'user', content: 'hi' }] }),
+        })
+      } finally { capture.restore() }
+      assert.equal(sentEffort(capture.calls[0]?.body), expected)
+    }
+    assert.equal(sessionAuth.getReasoningEffortForToken(token), 'medium')
+  } finally { sessionAuth.revoke('sess-fit-anthropic') }
 })

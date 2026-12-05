@@ -613,3 +613,38 @@ test("a turn on a loaded qwen4 model is fitted against that model's levels", asy
   } finally { engine.restore() }
   assert.equal(engine.bodies[0]?.chat_template_kwargs, undefined, 'medium fits to qwen4 default high: nothing sent')
 })
+
+function shapingFor(over: Partial<Parameters<typeof buildEngineRequest>[0]>): Parameters<typeof buildEngineRequest>[0] {
+  return {
+    upstream: { modelField: 'm', modelName: 'Model', ctxMax: 4096, target: 'http://127.0.0.1:1' },
+    samplingOverride: {}, stopStrings: undefined, maxLimit: 0, thinkingBudget: -1, reasoningEffort: undefined,
+    reasoningLevels: undefined, preserveThinking: undefined, jsonTransport: false, samplingUnder: false, returnProgress: true,
+    ...over,
+  }
+}
+const remoteUpstream = { modelField: 'rig-model', modelName: 'Rig', ctxMax: 4096, target: '', remote: { linkId: 'l1', baseUrl: 'http://h', token: 't', modelKey: 'rig-model' } }
+
+test('a remote turn at high reaches a host with no advertised levels as xhigh, never as a raw high (GitHub #213)', () => {
+  const body = buildEngineRequest(shapingFor({ upstream: remoteUpstream, reasoningEffort: 'high' }), [])
+  assert.equal((body.chat_template_kwargs as Record<string, unknown>).reasoning_effort, 'xhigh')
+})
+
+test('a remote turn at medium is fitted to the levels the host advertised for its qwen4 model', () => {
+  const levels = { efforts: ['xhigh', 'high', 'low', 'off'], defaultEffort: 'high' }
+  const body = buildEngineRequest(shapingFor({ upstream: remoteUpstream, reasoningEffort: 'medium', reasoningLevels: levels }), [])
+  assert.equal(body.chat_template_kwargs, undefined, 'medium fits to the default high: nothing sent')
+  const low = buildEngineRequest(shapingFor({ upstream: remoteUpstream, reasoningEffort: 'low', reasoningLevels: levels }), [])
+  assert.equal((low.chat_template_kwargs as Record<string, unknown>).reasoning_effort, 'low')
+})
+
+test("thinking turned off by the budget sends no level beside enable_thinking false (qwen4's template raises on it)", () => {
+  const body = buildEngineRequest(shapingFor({ thinkingBudget: 0, reasoningEffort: 'low', reasoningLevels: { efforts: ['xhigh', 'high', 'low', 'off'], defaultEffort: 'high' } }), [])
+  assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false })
+  assert.equal(body.thinking_budget_tokens, 0)
+})
+
+test("effort 'off' sets enable_thinking false and a zero thinking budget", () => {
+  const body = buildEngineRequest(shapingFor({ reasoningEffort: 'off' }), [])
+  assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false })
+  assert.equal(body.thinking_budget_tokens, 0)
+})
