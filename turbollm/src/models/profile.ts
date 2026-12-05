@@ -422,13 +422,19 @@ export function gpuBudgetMb(sys: SysInfo, p?: Pick<LoadProfile, 'gpu'>): number 
   return sys.gpus.reduce((sum, g) => sum + (g.vramMb || 0), 0)
 }
 
+/** Bytes of a model that can occupy GPU memory. The per-layer embedding table is a lookup the
+ *  engine reads row by row from the file, so it never counts as GPU-resident weight. */
+export function gpuCandidateBytes(m: ModelEntry): number {
+  return Math.max(0, m.sizeBytes - (m.perLayerEmbdBytes ?? 0))
+}
+
 /** Estimate GPU memory use for a profile (spec 05 §6). Deterministic math — the
  *  only "numbers" we show pre-run; always labeled an estimate (ADR-012). */
 export function estimateVram(p: LoadProfile, m: ModelEntry, sys: SysInfo): VramFit {
   const totalVramMb = gpuBudgetMb(sys, p)
   if (totalVramMb === 0) return { estMb: 0, totalVramMb: 0, pct: 0, verdict: 'cpu' }
 
-  const sizeMb = m.sizeBytes / 1e6
+  const sizeMb = gpuCandidateBytes(m) / 1e6
   const blocks = m.blockCount || 1
   const gpuFrac = m.moe
     ? 1 - 0.85 * (p.nCpuMoe / blocks)
@@ -548,7 +554,7 @@ export function estimateVramPerGpu(p: LoadProfile, m: ModelEntry, sys: SysInfo):
   if (n === 0) return { layers: [], estMb: [], pct: [], verdict: 'cpu' }
 
   const blocks = m.blockCount > 0 ? m.blockCount : 1
-  const sizeMb = m.sizeBytes / 1e6
+  const sizeMb = gpuCandidateBytes(m) / 1e6
   const perLayerMb = (sizeMb * GPU_WEIGHT_FRACTION) / blocks
   // Dense drops whole layers, so only `ngl` of them occupy VRAM.
   // MoE also honours `ngl` for the attention layers — lowering `ngl` frees GPU VRAM even
