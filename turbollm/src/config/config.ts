@@ -55,6 +55,10 @@ export interface Capabilities {
    *  registry.ts's isStaleCapabilities). Treat undefined as "nothing to show yet", never an
    *  error. */
   flagInfo?: FlagInfo[]
+  /** The probe.ts PROBE_FORMAT that produced this record. Absent on records from before the stamp
+   *  existed; an absent or older value makes registry.ts's isStaleProbeFormat re-probe the engine
+   *  once. Not set for engine kinds that skip the --help scrape. */
+  probeFormat?: number
 }
 /** Per-engine auto-update policy (ADR-085, Phase 6). Default 'notify' (badge the UI;
  *  never auto-apply). 'off' = ignore; 'auto' = apply a found update when the engine is idle. */

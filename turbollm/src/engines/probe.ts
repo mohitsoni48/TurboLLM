@@ -30,9 +30,16 @@ function probeEnv(bin: string): NodeJS.ProcessEnv | undefined {
   return env
 }
 
+/** What this build of the probe can read out of `--help`. Stamped on every probe result as
+ *  `capabilities.probeFormat`; bump it whenever the probe learns to read something it used to
+ *  miss (a new enum syntax, a new flag family), so engines probed by an older build are
+ *  re-probed once (registry.ts isStaleProbeFormat) instead of keeping the old, poorer answer.
+ *  1 = before the stamp existed (never written). 2 = reads "- value: text" bullet enum lists. */
+export const PROBE_FORMAT = 2
+
 export interface ProbeResult {
   version: string
-  capabilities: { kvTypes: string[]; flags: string[]; flagInfo: FlagInfo[] }
+  capabilities: { kvTypes: string[]; flags: string[]; flagInfo: FlagInfo[]; probeFormat?: number }
 }
 
 export class ProbeError extends Error {
@@ -160,7 +167,7 @@ export async function probe(bin: string): Promise<ProbeResult> {
 
   for (const t of extractSpecTypeValues(h.out)) flags.push(`spec-type:${t}`)
 
-  return { version, capabilities: { kvTypes, flags: [...new Set(flags)].sort(), flagInfo } }
+  return { version, capabilities: { kvTypes, flags: [...new Set(flags)].sort(), flagInfo, probeFormat: PROBE_FORMAT } }
 }
 
 type BinFormat = 'pe' | 'elf' | 'macho' | 'unknown'
@@ -386,6 +393,9 @@ function helpFromFlag(helpText: string, flagStart: number): string {
 }
 
 /** Parse llama.cpp's "- value: description" bullet list (b12986 --load-mode / --lazy-mode).
+ *  The list is only what is printed as bullets: it can omit the flag's own default (e.g.
+ *  `--reasoning-format` lists none/deepseek/deepseek-legacy but defaults to `auto`), so a
+ *  consumer must not treat it as the complete set of accepted values.
  *  A value may contain `+` (`mmap+mlock`) — it travels as one argv entry. Returns [] unless
  *  there are 2+ bullets; NEVER guesses beyond what's actually printed. */
 export function parseEnumBullets(blockText: string): string[] {

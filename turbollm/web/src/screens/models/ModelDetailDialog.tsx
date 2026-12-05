@@ -29,8 +29,9 @@ import { toast } from '../../components/ui/sonner'
 
 /** The "leave it to the engine" entry in the `--load-mode` dropdown (GitHub #222), mapping to an
  *  empty `LoadProfile.loadMode` so no flag is emitted. It sits in the same list as the engine's
- *  own probed values, so it must never collide with one: the probe only accepts values matching
- *  `/^[a-z][a-z0-9_-]*$/` (`parseEnumList`, probe.ts), and the space here can't appear in one. */
+ *  own probed values, so it must never collide with one: the probe only accepts values made of
+ *  letters, digits, `_` and `-` (plus `+` in a bullet list, e.g. `mmap+mlock`; probe.ts), and the
+ *  space here can't appear in one. */
 const ENGINE_DEFAULT_OPTION = 'engine default'
 
 /** Friendly dropdown labels for the three `--lazy-mode` values llama.cpp documents; any other value

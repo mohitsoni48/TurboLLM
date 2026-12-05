@@ -1,7 +1,7 @@
 // Capability-flag extraction from --help output (GitHub #43 regression).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractFlags, detectKvTypes, parseEnumList, classifyFlag, extractSpecTypeValues, parseDeviceNames } from './probe'
+import { extractFlags, detectKvTypes, parseEnumList, parseEnumBullets, classifyFlag, extractSpecTypeValues, parseDeviceNames } from './probe'
 
 test('parseDeviceNames: reads ggml device lines, knows its (none) answer, admits what it cannot read', () => {
   // The shapes come from common_print_available_devices() in llama.cpp's common/arg.cpp.
@@ -306,4 +306,9 @@ test('classifyFlag: a bullet list stops at the next flag, so a sibling flag\'s b
   const load = classifyFlag('--load-mode', BULLET_HELP)
   assert.equal(load.kind, 'enum')
   assert.deepEqual(load.enumValues, ['auto', 'mmap', 'mmap+mlock', 'dio'])
+})
+
+test('parseEnumBullets: reads the bullets only, so the list may omit the flag\'s own default (callers must not treat it as complete)', () => {
+  assert.deepEqual(parseEnumBullets('--reasoning-format FORMAT  how to parse thoughts (default: auto)\n  - none: leave\n  - deepseek: extract\n'), ['none', 'deepseek'])
+  assert.deepEqual(parseEnumBullets('  - only: one bullet\n'), [])
 })
