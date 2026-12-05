@@ -41,9 +41,11 @@ export function createWslLaunchSpec(
   }
 }
 
-/** `--cd` translates the Windows folder (drive or \\wsl.localhost UNC) to the Linux one; setsid gives a new group. */
+/** `--cd` translates the Windows folder (drive or \\wsl.localhost UNC) to the Linux one; setsid gives a new group.
+ *  `-w`: when setsid has to fork (it is already a group leader), it waits and passes on bash's exit code instead of
+ *  answering 0 at once. */
 export function wslLaunchArgs(distro: string, winCwd: string): string[] {
-  return ['-d', requireWslDistro(distro), '--cd', winCwd, '--exec', 'setsid', 'bash', '-s']
+  return ['-d', requireWslDistro(distro), '--cd', winCwd, '--exec', 'setsid', '-w', 'bash', '-s']
 }
 
 /** The token export tags every descendant; the pidfile names the group; `</dev/null` keeps a command that reads stdin

@@ -25,9 +25,9 @@ test('the spec names the WSL family and describes the distro as Linux with Linux
   assert.deepEqual(spec.describe, { label: 'WSL: Arch', os: 'Linux', pathStyle: 'linux' })
 })
 
-test('build hands wsl.exe a fixed argv that starts bash in its own process group, reading the script from stdin', () => {
+test('build hands wsl.exe a fixed argv that starts bash in its own process group, waiting for its exit code, reading the script from stdin', () => {
   const built = createWslLaunchSpec(wslShell('Arch'), fixedToken).build('make -j8', 'D:\\repo', true, 'code-session:test')
-  assert.deepEqual(built.args, ['-d', 'Arch', '--cd', 'D:\\repo', '--exec', 'setsid', 'bash', '-s'])
+  assert.deepEqual(built.args, ['-d', 'Arch', '--cd', 'D:\\repo', '--exec', 'setsid', '-w', 'bash', '-s'])
   assert.ok(built.program.endsWith('\\System32\\wsl.exe'))
   assert.equal(built.killToken, TOKEN)
 })

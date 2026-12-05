@@ -25,6 +25,8 @@ const DEFAULT_IMAGE = 'ubuntu:24.04'
 const DISTRO = 'qa'
 const SETTLE_MS = 2000
 const LONG_SESSION_COMMANDS = 70
+const WSL_EXEC_CLIENT = ['setsid', '-w', 'bash', '-s']
+const GROUP_LEADER_CLIENT = ['setsid', '-w', 'sh', '-c', 'exec setsid -w bash -s']
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
 
 interface Options {
@@ -54,7 +56,15 @@ function parseOptions(argv: string[]): Options {
 }
 
 function buildSteps(): Step[] {
-  return [abortStep(), archiveStep(), shutdownStep(), longSessionStep(), stdinReadingStep()]
+  return [
+    abortStep(),
+    archiveStep(),
+    shutdownStep(),
+    longSessionStep(),
+    stdinReadingStep(),
+    exitCodeStep(),
+    groupLeaderExitCodeStep(),
+  ]
 }
 
 function abortStep(): Step {
@@ -134,13 +144,38 @@ function longSessionStep(): Step {
 }
 
 function stdinReadingStep(): Step {
-  const payload = wslStdinPayload('cat; echo after', mintToken('code-session:qa-stdin'))
+  const payload = wslStdinPayload('cat; echo after; exit 4', mintToken('code-session:qa-stdin'))
   return {
-    name: 'a command that reads stdin gets /dev/null, and the rest of the script still runs',
+    name: 'a command that reads stdin gets /dev/null, the rest of the script still runs, and its exit code comes back',
     payloads: [payload],
     async run() {
       const { code, stdout } = await runToExit(payload)
-      if (code !== 0 || !stdout.includes('after')) throw new Error(`exit ${code}, output ${JSON.stringify(stdout)}`)
+      if (code !== 4 || !stdout.includes('after')) throw new Error(`exit ${code}, output ${JSON.stringify(stdout)}`)
+    },
+  }
+}
+
+function exitCodeStep(): Step {
+  const payload = wslStdinPayload('exit 3', mintToken('code-session:qa-exit'))
+  return {
+    name: "a command's exit code comes back through setsid -w",
+    payloads: [payload],
+    async run() {
+      const { code } = await runToExit(payload)
+      if (code !== 3) throw new Error(`exit ${code}, expected 3`)
+    },
+  }
+}
+
+/** The outer setsid makes sh a group leader, so the inner setsid must fork: without -w it would answer 0 at once. */
+function groupLeaderExitCodeStep(): Step {
+  const payload = wslStdinPayload('exit 3', mintToken('code-session:qa-leader'))
+  return {
+    name: "a command's exit code comes back even when setsid has to fork (already a group leader)",
+    payloads: [payload],
+    async run() {
+      const { code } = await runToExit(payload, GROUP_LEADER_CLIENT)
+      if (code !== 3) throw new Error(`exit ${code}, expected 3`)
     },
   }
 }
@@ -184,7 +219,7 @@ async function reportStep(step: Step): Promise<boolean> {
 async function printDryRun(options: Options, steps: Step[]): Promise<void> {
   console.log('Dry run: nothing is started. Commands the real run would use:\n')
   console.log(`docker ${startContainerArgs(options.image).join(' ')}`)
-  console.log(`docker ${execClientArgs().join(' ')}   (stand-in for wsl.exe -d <distro> --cd <path> --exec setsid bash -s)`)
+  console.log(`docker ${execClientArgs().join(' ')}   (stand-in for wsl.exe -d <distro> --cd <path> --exec setsid -w bash -s)`)
   console.log(`docker rm -f ${CONTAINER}\n`)
   for (const step of steps) {
     console.log(`## ${step.name}`)
@@ -211,8 +246,8 @@ function startContainerArgs(image: string): string[] {
   return ['run', '-d', '--rm', '--name', CONTAINER, '--network', 'none', '-v', `${REPO_ROOT}:/repo:ro`, image, 'sleep', '900']
 }
 
-function execClientArgs(): string[] {
-  return ['exec', '-i', CONTAINER, 'setsid', 'bash', '-s']
+function execClientArgs(client: string[] = WSL_EXEC_CLIENT): string[] {
+  return ['exec', '-i', CONTAINER, ...client]
 }
 
 function toDockerExecArgs(wslArgs: string[]): string[] {
@@ -233,8 +268,8 @@ function docker(args: string[]): Promise<string> {
   })
 }
 
-function startExecClient(payload: string): ChildProcess {
-  const client = spawn('docker', execClientArgs(), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+function startExecClient(payload: string, clientArgv: string[] = WSL_EXEC_CLIENT): ChildProcess {
+  const client = spawn('docker', execClientArgs(clientArgv), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   client.stdin?.end(payload)
   return client
 }
@@ -263,8 +298,8 @@ async function runToMarker(payload: string, marker: string): Promise<void> {
   }
 }
 
-async function runToExit(payload: string): Promise<{ code: number | null; stdout: string }> {
-  const client = startExecClient(payload)
+async function runToExit(payload: string, clientArgv?: string[]): Promise<{ code: number | null; stdout: string }> {
+  const client = startExecClient(payload, clientArgv)
   let stdout = ''
   client.stdout?.on('data', (chunk) => {
     stdout += String(chunk)

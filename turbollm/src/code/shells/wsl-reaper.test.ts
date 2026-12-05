@@ -191,7 +191,7 @@ const linuxOnly = process.platform !== 'linux' && 'needs Linux: setsid and /proc
 test('on Linux, the kill script ends a real setsid bash tree, including a child that left the group', { skip: linuxOnly }, async () => {
   _setWslRunner(runLocallyInsteadOfWsl)
   const token = newKillToken('code-session:linux')
-  const child = spawn('setsid', ['bash', '-s'], { stdio: ['pipe', 'ignore', 'ignore'] })
+  const child = spawn('setsid', ['-w', 'bash', '-s'], { stdio: ['pipe', 'ignore', 'ignore'] })
   child.stdin.end(wslStdinPayload('sleep 601 & nohup sleep 602 >/dev/null 2>&1 & setsid sleep 603 & sleep 604', token))
   try {
     await waitFor(() => existsSync(`/tmp/.turbollm-cmd-${token}`) && pidsCarrying(token).length >= 4)
