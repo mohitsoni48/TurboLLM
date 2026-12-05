@@ -2,7 +2,7 @@ import type { Conversation, Folder, Message, ChatFrame, MemoryFact } from './cha
 import { ApiError, authHeaders } from './api'
 import { markHostKeyNeeded } from './auth-signal'
 import { readSseStream } from './sse'
-import { DEFAULT_REASONING_EFFORT, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import type { ReasoningEffort } from '../components/ReasoningEffortSelect'
 
 async function req<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(), ...((init?.headers as Record<string, string>) ?? {}) }
@@ -194,7 +194,7 @@ export async function* sendMessage(
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined, model: model || undefined }),
+    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined }),
     signal,
   })
   if (!res.ok || !res.body) {
@@ -346,7 +346,7 @@ export async function* continueConversation(
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/continue`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined, model: model || undefined, regenerate: regenerateId ? true : undefined, messageId: regenerateId || undefined, edit }),
+    body: JSON.stringify({ thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined, regenerate: regenerateId ? true : undefined, messageId: regenerateId || undefined, edit }),
     signal,
   })
   if (!res.ok || !res.body) {

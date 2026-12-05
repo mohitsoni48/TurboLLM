@@ -30,9 +30,16 @@ function probeEnv(bin: string): NodeJS.ProcessEnv | undefined {
   return env
 }
 
+/** What this build of the probe can read out of `--help`. Stamped on every probe result as
+ *  `capabilities.probeFormat`; bump it whenever the probe learns to read something it used to
+ *  miss (a new enum syntax, a new flag family), so engines probed by an older build are
+ *  re-probed once (registry.ts isStaleProbeFormat) instead of keeping the old, poorer answer.
+ *  1 = before the stamp existed (never written). 2 = reads "- value: text" bullet enum lists. */
+export const PROBE_FORMAT = 2
+
 export interface ProbeResult {
   version: string
-  capabilities: { kvTypes: string[]; flags: string[]; flagInfo: FlagInfo[] }
+  capabilities: { kvTypes: string[]; flags: string[]; flagInfo: FlagInfo[]; probeFormat?: number }
 }
 
 export class ProbeError extends Error {
@@ -160,7 +167,7 @@ export async function probe(bin: string): Promise<ProbeResult> {
 
   for (const t of extractSpecTypeValues(h.out)) flags.push(`spec-type:${t}`)
 
-  return { version, capabilities: { kvTypes, flags: [...new Set(flags)].sort(), flagInfo } }
+  return { version, capabilities: { kvTypes, flags: [...new Set(flags)].sort(), flagInfo, probeFormat: PROBE_FORMAT } }
 }
 
 type BinFormat = 'pe' | 'elf' | 'macho' | 'unknown'
@@ -353,6 +360,8 @@ export function classifyFlag(flagName: string, helpText: string): FlagInfo {
   if (enumValues.length > 0) return { name: flagName, kind: 'enum', enumValues }
   const bracket = parseEnumBrackets(scanText)
   if (bracket.length > 0) return { name: flagName, kind: 'enum', enumValues: bracket }
+  const bullets = parseEnumBullets(helpFromFlag(helpText, m.index))
+  if (bullets.length > 0) return { name: flagName, kind: 'enum', enumValues: bullets }
   // gap !== 1 (either 0 — bare flag, nothing follows at all — or 2+ — straight into prose, no
   // placeholder) or no placeholder captured at all → boolean. Only a single-space gap followed by
   // a real placeholder token is a value-taking flag with no detected enum.
@@ -369,6 +378,28 @@ export function parseEnumBrackets(blockText: string): string[] {
   const raw = braceMatch?.[1] ?? parenMatch?.[1]
   if (!raw) return []
   const values = raw.split(/[|,]/).map((s) => s.trim()).filter((s) => /^[a-z][a-z0-9_-]*$/i.test(s))
+  return values.length >= 2 ? values : []
+}
+
+/** The help text from a flag's own definition line up to the next flag definition. Unlike the
+ *  block captured by classifyFlag it does NOT stop at a `(default: x)` line, because llama.cpp
+ *  (b12986 --lazy-mode) prints that line BEFORE its value list. */
+function helpFromFlag(helpText: string, flagStart: number): string {
+  const rest = helpText.slice(flagStart)
+  const firstLineEnd = rest.indexOf('\n', 1)
+  if (firstLineEnd === -1) return rest
+  const nextFlag = /\n[ \t]*-{1,2}[a-zA-Z][a-zA-Z0-9-]*/.exec(rest.slice(firstLineEnd))
+  return nextFlag ? rest.slice(0, firstLineEnd + nextFlag.index) : rest
+}
+
+/** Parse llama.cpp's "- value: description" bullet list (b12986 --load-mode / --lazy-mode).
+ *  The list is only what is printed as bullets: it can omit the flag's own default (e.g.
+ *  `--reasoning-format` lists none/deepseek/deepseek-legacy but defaults to `auto`), so a
+ *  consumer must not treat it as the complete set of accepted values.
+ *  A value may contain `+` (`mmap+mlock`) — it travels as one argv entry. Returns [] unless
+ *  there are 2+ bullets; NEVER guesses beyond what's actually printed. */
+export function parseEnumBullets(blockText: string): string[] {
+  const values = [...blockText.matchAll(/^[ \t]*-[ \t]+([a-z][a-z0-9_+-]*):/gim)].map((m) => m[1])
   return values.length >= 2 ? values : []
 }
 

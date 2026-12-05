@@ -83,6 +83,10 @@ export function validateLoadProfileFields(p: unknown, opts: { requireCtx: boolea
     }
   }
 
+  if (prof.lazyMode !== undefined && typeof prof.lazyMode !== 'string') {
+    return 'lazyMode must be a string.'
+  }
+
   if (prof.cacheRam !== undefined && !isCacheRamMib(prof.cacheRam)) {
     return `cacheRam must be a non-negative whole number of MiB, at most ${CACHE_RAM_MAX_MIB} (0 disables the prompt cache).`
   }

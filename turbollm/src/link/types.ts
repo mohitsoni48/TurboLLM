@@ -123,6 +123,9 @@ export interface RemoteModel {
   nativeCtx: number | null
   vision: boolean
   loaded: boolean
+  /** The reasoning levels the model's chat template accepts, when the host read any (the peer fits to them). */
+  reasoningEfforts?: string[]
+  reasoningEffortDefault?: string | null
 }
 
 /** One download as advertised by a linked host over `GET /api/link/v1/downloads`.

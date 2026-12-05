@@ -232,13 +232,19 @@ function ssmStateElems(m: ModelEntry): number {
   return layers * inner * (state + conv - 1)
 }
 
+/** Bytes of a model that can occupy GPU memory (mirror of the daemon's `gpuCandidateBytes`). A host
+ *  running an older TurboLLM omits the field, so absent reads as no table. */
+function gpuCandidateBytes(m: ModelEntry): number {
+  return Math.max(0, m.sizeBytes - (m.perLayerEmbdBytes ?? 0))
+}
+
 export function estimateVram(
   p: LoadProfile,
   m: ModelEntry,
   totalVramMb: number,
 ): { estMb: number; totalVramMb: number; pct: number; verdict: FitVerdict } {
   if (!totalVramMb) return { estMb: 0, totalVramMb: 0, pct: 0, verdict: 'cpu' }
-  const sizeMb = m.sizeBytes / 1e6
+  const sizeMb = gpuCandidateBytes(m) / 1e6
   const blocks = m.blockCount || 1
   const gpuFrac = m.moe ? 1 - 0.85 * (p.nCpuMoe / blocks) : Math.min(p.ngl, blocks) / blocks
   const weightsMb = sizeMb * Math.max(0, Math.min(1, gpuFrac))

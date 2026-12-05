@@ -22,7 +22,8 @@ import type { Deps } from '../deps'
 import { clampMaxTokens, getModelProfile } from '../config/config'
 import { feedChunk, flushState, initParseState, type ParseState } from './parser'
 import { needsExtraPass } from './think-utils'
-import type { ReasoningEffort } from './reasoning-effort'
+import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './reasoning-effort'
+import type { ReasoningLevels } from '../models/reasoning-levels'
 import type { EmitSink } from './emit-sink.js'
 import type { EngineMessage } from './chat-compaction.js'
 import type { ClaimVerdict, Conversation, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
@@ -294,8 +295,10 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   }
 
   const maxLimit = d.store.snapshot().modelDefaults.maxTokens ?? 0
+  // The model this turn runs on decides which levels it accepts; a linked host's are what it advertised.
+  const reasoningLevels = reasoningLevelsFor(d, { remote: upstream.remote, libraryKey: upstream.libraryKey })
   const shaping: RequestShaping = {
-    upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, preserveThinking: conv.preserveThinking, jsonTransport,
+    upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels, preserveThinking: conv.preserveThinking, jsonTransport,
     samplingUnder: turn.engineSampling !== undefined, returnProgress: loop.returnProgress !== false,
   }
   /** LoopOptions.interruptedTail 'asStreamed': the reply is what the sink was sent. */
@@ -1277,6 +1280,8 @@ interface RequestShaping {
   maxLimit: number
   thinkingBudget: number
   reasoningEffort: ReasoningEffort | undefined
+  /** What the turn's model accepts (undefined: not known, which keeps today's mapping). */
+  reasoningLevels: ReasoningLevels | undefined
   preserveThinking: boolean | undefined
   /** LoopOptions.transport 'json': a non-streaming request. */
   jsonTransport: boolean
@@ -1291,7 +1296,7 @@ interface RequestShaping {
  *  thinking fields. `toolChoice` goes before the thread's sampling, which can override it, as it always has; a caller's
  *  own mapped sampling (`samplingUnder`) goes under all of them instead. */
 export function buildEngineRequest(shaping: RequestShaping, messages: unknown[], toolChoice?: string): Record<string, unknown> {
-  const { upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort } = shaping
+  const { upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels } = shaping
   const streamFields = shaping.returnProgress
     ? { stream: true, stream_options: { include_usage: true }, return_progress: true }
     : { stream: true, stream_options: { include_usage: true } }
@@ -1320,7 +1325,7 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
     reqBody.thinking_budget_tokens = thinkingBudget
   }
   if (shaping.preserveThinking) templateKwargs.preserve_thinking = true
-  // Independent of thinkingBudget/enable_thinking above — only sent when the caller
+  // Not sent while thinkingBudget is 0 (see below), and only sent when the caller
   // passed a value that survived parseReasoningEffort (chat-routes.ts's body parsing),
   // so a client typo or an unsupported model can never make it into a request the
   // engine's chat template would raise_exception on. 'off' is this control's own way of
@@ -1330,8 +1335,10 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
   if (reasoningEffort === 'off') {
     reqBody.thinking_budget_tokens = 0
     templateKwargs.enable_thinking = false
-  } else if (reasoningEffort) {
-    templateKwargs.reasoning_effort = reasoningEffort
+  } else if (reasoningEffort && thinkingBudget !== 0) {
+    // Not beside enable_thinking false: a template that has an 'off' level raises on any other level with it.
+    const fitted = fitReasoningEffort(reasoningEffort, reasoningLevels)
+    if (fitted) templateKwargs.reasoning_effort = fitted
   }
   if (Object.keys(templateKwargs).length) reqBody.chat_template_kwargs = templateKwargs
   return reqBody

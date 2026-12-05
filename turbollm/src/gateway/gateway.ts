@@ -26,7 +26,9 @@ import type { ModelEntry } from '../models/scanner'
 import { isTextClassifier, textClassifierKind } from '../models/text-classifier'
 import { extractParams, summarizeRequest, drainOpenAiSseForLog, requestLogConfig, type RequestLogFinal } from '../observability/request-log'
 import { sessionAuth } from '../code/session-auth'
-import { parseReasoningEffort } from '../chat/reasoning-effort'
+import type { RemoteTarget } from '../link/link-proxy'
+import { reasoningLevelsOf, type ReasoningLevels } from '../models/reasoning-levels'
+import { fitReasoningEffort, parseReasoningEffort, reasoningLevelsFor } from '../chat/reasoning-effort'
 import { classifyHarness } from '../telemetry/classify'
 import { anthropicContentError, mapToOpenAI, mapFromOpenAI, streamToAnthropic, messageStartEvent, pingWhilePending, DEFAULT_PING_INTERVAL_MS, type AnthropicRequest, type StreamToolCall } from './anthropic'
 import { analyzeTurn, applyAgentGuidance } from './agent-guidance'
@@ -258,6 +260,13 @@ export function gatewayBodyLimit(d: Deps): MiddlewareHandler {
   }
 }
 
+/** The reasoning levels of the model a gateway request reaches: a linked host's advertised ones for a remote
+ *  route, else the entry the router would hit. */
+function reasoningLevelsOfTarget(d: Deps, route: { remote?: RemoteTarget }, entry: ModelEntry | undefined): ReasoningLevels | undefined {
+  if (route.remote) return reasoningLevelsFor(d, { remote: route.remote })
+  return entry ? reasoningLevelsOf(entry) : undefined
+}
+
 export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): void {
   const pingIntervalMs = opts.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS
   const gateAcquireTimeoutMs = opts.gateAcquireTimeoutMs ?? 600_000
@@ -447,7 +456,9 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
       oaiBody.thinking_budget_tokens = 0
       oaiBody.chat_template_kwargs = { ...(oaiBody.chat_template_kwargs as Record<string, unknown> ?? {}), enable_thinking: false }
     } else if (effortOverride !== null && !thinkingIsOff) {
-      oaiBody.chat_template_kwargs = { ...(oaiBody.chat_template_kwargs as Record<string, unknown> ?? {}), reasoning_effort: effortOverride }
+      // Fitted to the model this request reaches, per request: the stored override stays as the user set it.
+      const fitted = fitReasoningEffort(effortOverride, reasoningLevelsOfTarget(d, routeResult, requestedEntry))
+      if (fitted) oaiBody.chat_template_kwargs = { ...(oaiBody.chat_template_kwargs as Record<string, unknown> ?? {}), reasoning_effort: fitted }
     }
     // The hard half of the loop breaker. pi refuses to EXECUTE the repeated call; the gateway is
     // not in an external CLI's execution path, so the equivalent lever is denying tool calls for
@@ -1155,8 +1166,8 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   const requestedModel = (isChat || isEmbeddings) ? ((parsedBody?.model as string | undefined) ?? '') : ''
   // A text classification model can neither chat nor embed (ADR-434 (f), ADR-444). Asked of targetEntry,
   // which loads nothing, so the refusal never swaps the model in first.
+  const requestedEntry = (isChat || isEmbeddings) ? d.modelRouter.targetEntry(requestedModel, { embeddings: isEmbeddings }) : undefined
   if (isChat || isEmbeddings) {
-    const requestedEntry = d.modelRouter.targetEntry(requestedModel, { embeddings: isEmbeddings })
     if (requestedEntry && isTextClassifier(requestedEntry)) {
       const { code, message } = wrongEndpointRefusal(requestedEntry, isChat ? 'chat' : 'embeddings')
       return c.json({ error: { type: 'invalid_request_error', code, message } }, 400)
@@ -1316,8 +1327,8 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
         if (engineWithholdsTools(localKind)) withholdTools(parsedBody)
       }
       // LiteRT-LM reads the OpenAI-standard top-level reasoning_effort itself, every OpenAI value being one it takes
-      // (none/minimal/low/medium/high/xhigh): a client's own is kept as it is, not parsed through Qwen3.8's aliases
-      // ('high' → 'xhigh', 'none' → 'off') into chat_template_kwargs, which `serve` never reads, nor did the Android app's
+      // (none/minimal/low/medium/high/xhigh): a client's own is kept as it is, not parsed through the shared aliases
+      // ('none' → 'off', 'minimal' → 'low') and fitted to the model into chat_template_kwargs, which `serve` never reads, nor did the Android app's
       // server until it took chat_template_kwargs too. It was always deleted, so an opencode or SDK client's
       // reasoning_effort, its 'none' included, never reached a .litertlm.
       const litertLocal = !remote && localKind === 'litert-lm'
@@ -1342,7 +1353,7 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // since the template's own `reasoning_effort|default('xhigh')` wins every time with no
       // visible error. Parsed here instead, through the same validated parser the
       // session-token override below uses, so it works regardless of engine version and a
-      // bad/unsupported value (or the standard OpenAI 'high', aliased to Qwen3.8's 'xhigh')
+      // bad/unsupported value (or the standard OpenAI 'high', fitted to the target model's own levels)
       // is handled once rather than left for the engine's `raise_exception` to hit. The raw
       // key is always deleted: forwarding it too would either duplicate what's below or, if
       // invalid, still reach a modern engine unsanitized. Not applied to `chat_template_kwargs`
@@ -1357,6 +1368,16 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
         // reaches the engine exactly as raw as an unvalidated one would.
         effort = parseReasoningEffort(parsedBody.reasoning_effort)
         delete parsedBody.reasoning_effort
+      }
+      // A level in `chat_template_kwargs` (a linked peer sends it there, and so do TurboLLM-aware clients) goes
+      // through the same fit as the top-level field, which wins when both are present. Removed here, written back
+      // below from the one fitted value. LiteRT-LM keeps its own path.
+      const clientKwargs = parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined
+      if (parsedBody && isJsonObject(clientKwargs) && 'reasoning_effort' in clientKwargs && !litertLocal) {
+        effort ??= parseReasoningEffort(clientKwargs.reasoning_effort)
+        const { reasoning_effort: _level, ...rest } = clientKwargs
+        if (Object.keys(rest).length) parsedBody.chat_template_kwargs = rest
+        else delete parsedBody.chat_template_kwargs
       }
       // Terminal-agent thinking-budget override (ADR-284) — OpenAI-protocol clients (pi/
       // opencode via this passthrough) reach the same `thinking_budget_tokens` field the
@@ -1424,17 +1445,21 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // thinking_budget_tokens 0, which vLLM, SGLang, MLX and llama.cpp builds without that sampler field ignore, so
       // the model went on thinking.
       const thinkingIsOff = (parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined)?.enable_thinking === false
+      // Fitted to the model this request reaches (a linked host's levels are the ones it advertised); the raw level is never stored.
+      const fittedEffort = effort === undefined ? undefined : fitReasoningEffort(effort, reasoningLevelsOfTarget(d, routeResult, requestedEntry))
+      // The prior keys are cleared whenever a level won, even when the fitted one is "omit" (the model's default).
       if (parsedBody && effort !== undefined && (effort === 'off' || !thinkingIsOff)) {
         const kwargs = { ...(parsedBody.chat_template_kwargs as Record<string, unknown> ?? {}) }
         delete kwargs.enable_thinking
         delete kwargs.reasoning_effort
-        if (effort === 'off') {
+        if (fittedEffort === 'off') {
           parsedBody.thinking_budget_tokens = 0
           kwargs.enable_thinking = false
-        } else {
-          kwargs.reasoning_effort = effort
+        } else if (fittedEffort) {
+          kwargs.reasoning_effort = fittedEffort
         }
-        parsedBody.chat_template_kwargs = kwargs
+        if (Object.keys(kwargs).length) parsedBody.chat_template_kwargs = kwargs
+        else delete parsedBody.chat_template_kwargs
       }
       // Apply the scaffolding computed above. Standing rules go on the system message (stable
       // for the whole session → the engine's reusable prompt prefix is unaffected after turn

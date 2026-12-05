@@ -65,11 +65,17 @@ export type ModelEntry = {
   mmprojPath: string | null
   /** On-disk size of the mmproj file, bytes (0 when `mmprojPath` is null) — sizes the projector's VRAM. */
   mmprojSizeBytes?: number
+  /** Bytes of the per-layer embedding table (summed over a split's parts); 0 or absent when the model has none. */
+  perLayerEmbdBytes?: number
   hasChatTemplate: boolean
   /** True when the model's chat template supports a `reasoning_effort` control
    *  (low/medium/xhigh) — Qwen3.8's reasoning-depth control. Composers gate the
    *  ReasoningEffortSelect vs ThinkingBudgetSlider choice on this flag. */
   reasoningEffort: boolean
+  /** The levels the chat template accepts ('off' included when listed) and its default; present exactly when
+   *  `reasoningEffort` is true. */
+  reasoningEfforts?: string[]
+  reasoningEffortDefault?: string | null
   /** LiteRT-LM only: whether the bundle's chat template reads the model's past reasoning. false: the model sees none of
    *  it, so a thread's "Preserve thinking" cannot apply (the thread settings say so). Absent when the bundle does not
    *  say. */

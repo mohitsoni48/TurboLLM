@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveAgents, buildSystemPrompt } from './personas'
+import { resolveAgents, buildSystemPrompt, PERSONAS } from './personas'
 
 // GitHub #52: "the model still is being fed tool instructions even in the blank template
 // (which should not include a thing for 'raw' model response)". Blank's whole point is zero
@@ -92,3 +92,10 @@ test('the TurboLLM Expert persona covers voice conversation, run_python, forking
 // --localstorage-file) only stubs — setItem/removeItem are undefined, so any test touching them
 // throws rather than exercising real behavior. Verified by hand instead (tsc + a manual read of
 // the two call sites) — see ChatScreen.tsx/AgentsLibrary.tsx's isAndroid wiring.
+
+test('the in-app help text says reasoning levels come from the model template, not a fixed Off/Low/Medium/xhigh set', () => {
+  const text = PERSONAS.map((p) => p.systemPrompt).join('\n')
+  assert.doesNotMatch(text, /Off\/Low\/Medium\/xhigh (reasoning-effort|<)/)
+  assert.doesNotMatch(text, /Reasoning <Off\/Low\/Medium\/xhigh>/)
+  assert.match(text, /Qwen4: Off\/Low\/High\/xhigh/)
+})

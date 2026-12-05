@@ -16,7 +16,8 @@ import {
   useExportCodeSession, useResumeCodeSession, useUpdateCodeSessionMode, useUpdateCodeSessionThinkingBudget,
   useUpdateCodeSessionReasoningEffort,
 } from '../../lib/code-queries'
-import { DEFAULT_REASONING_EFFORT, type ReasoningEffort } from '../../components/ReasoningEffortSelect'
+import type { ReasoningEffort } from '../../components/ReasoningEffortSelect'
+import { parseStoredReasoningEffort, reasoningControlOf } from '../../lib/reasoning-levels'
 import { CodeSessionClient, type LiveState } from '../../lib/code-session-client'
 import { matchCodeCommand, pickerCodeCommands } from '../../lib/code-commands'
 import { toggleDisplayPref } from '../../lib/code-display-prefs'
@@ -327,24 +328,14 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
 
   // Reasoning effort (Qwen3.8) — same per-session/global persistence + terminal-session live-
   // override shape as thinkingBudget above, but independent (see ChatScreen.tsx).
-  const readReasoningEffort = (sid: string | null): ReasoningEffort => {
-    if (sid) {
-      const perSession = localStorage.getItem(`tllm.reasoningEffort.${sid}`)
-      if (perSession === 'off' || perSession === 'low' || perSession === 'medium' || perSession === 'xhigh') return perSession
-    }
-    const global = localStorage.getItem('tllm.reasoningEffort.default')
-    return global === 'off' || global === 'low' || global === 'medium' || global === 'xhigh' ? global : DEFAULT_REASONING_EFFORT
+  // Undefined while the user has chosen nothing, for this session or as the default. A terminal session's override is
+  // this, never a resting level: sent as an override for every terminal session opened, whatever the model, a level
+  // reached the gateway as one, which LiteRT-LM reads as thinking on.
+  const readReasoningEffort = (sid: string | null): ReasoningEffort | undefined => {
+    const perSession = sid ? parseStoredReasoningEffort(localStorage.getItem(`tllm.reasoningEffort.${sid}`)) : undefined
+    return perSession ?? parseStoredReasoningEffort(localStorage.getItem('tllm.reasoningEffort.default'))
   }
-  // The level the user chose (for this session, or as the default), or null when they chose none. A terminal session's
-  // override is this, not readReasoningEffort's fallback: DEFAULT_REASONING_EFFORT ('xhigh') is the select's resting
-  // position since the control was added (f472730), Qwen3.8's template default, so it changed nothing there. Sent as
-  // an override for every terminal session opened, whatever the model, it reached the gateway as a level, which
-  // LiteRT-LM reads as thinking on.
-  const chosenReasoningEffort = (sid: string | null): ReasoningEffort | null => {
-    const stored = (sid ? localStorage.getItem(`tllm.reasoningEffort.${sid}`) : null) ?? localStorage.getItem('tllm.reasoningEffort.default')
-    return stored === 'off' || stored === 'low' || stored === 'medium' || stored === 'xhigh' ? stored : null
-  }
-  const [reasoningEffort, setReasoningEffortState] = useState<ReasoningEffort>(() => readReasoningEffort(effectiveSessionId ?? null))
+  const [reasoningEffort, setReasoningEffortState] = useState<ReasoningEffort | undefined>(() => readReasoningEffort(effectiveSessionId ?? null))
   const updateReasoningEffort = useUpdateCodeSessionReasoningEffort()
   const setReasoningEffort = (val: ReasoningEffort) => {
     if (effectiveSessionId) localStorage.setItem(`tllm.reasoningEffort.${effectiveSessionId}`, val)
@@ -363,10 +354,10 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
   // Synced when a terminal session opens, and when the loaded model gains or loses the control: the user's own level
   // where the model shows the select, no override otherwise (null clears one), so the model's own default applies.
   const sessionModelKey = activeRemoteId ?? model?.key ?? null
-  const loadedSupportsReasoningEffort = (modelsQ.data?.models ?? []).find((m) => m.key === sessionModelKey)?.reasoningEffort ?? false
+  const { shown: loadedSupportsReasoningEffort } = reasoningControlOf((modelsQ.data?.models ?? []).find((m) => m.key === sessionModelKey), remoteChoice?.levels)
   useEffect(() => {
     if (!isTerminalSession || !effectiveSessionId) return
-    updateReasoningEffort.mutate({ id: effectiveSessionId, effort: loadedSupportsReasoningEffort ? chosenReasoningEffort(effectiveSessionId) : null })
+    updateReasoningEffort.mutate({ id: effectiveSessionId, effort: loadedSupportsReasoningEffort ? (readReasoningEffort(effectiveSessionId) ?? null) : null })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isTerminalSession, effectiveSessionId, loadedSupportsReasoningEffort])
 
@@ -1039,6 +1030,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
               onThinkingBudgetChange={setThinkingBudget}
               reasoningEffort={reasoningEffort}
               onReasoningEffortChange={setReasoningEffort}
+              remoteReasoningLevels={remoteChoice?.levels}
               lastPromptTokens={lastUsage?.promptTokens}
               lastGenTokens={lastUsage?.genTokens}
               lastPromptTps={lastUsage?.promptTps ?? undefined}
@@ -1154,6 +1146,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
                 onThinkingBudgetChange={setThinkingBudget}
                 reasoningEffort={reasoningEffort}
                 onReasoningEffortChange={setReasoningEffort}
+                remoteReasoningLevels={remoteChoice?.levels}
                 onModelSettings={(key) => setSettingsKey(key)}
                 ctxUsed={ctxUsed}
                 ctxMax={ctxMax}

@@ -30,4 +30,8 @@ pub struct GgufMeta {
     pub ssm_conv_kernel: u32,
     /// The length the file needs to hold every tensor's data; 0 when it cannot be worked out.
     pub data_end: u64,
+    /// The bytes of the per-layer embedding table (`per_layer_token_embd*` tensors); 0 when the model has none.
+    pub per_layer_embd_bytes: u64,
+    /// The `tokenizer.chat_template` string; empty when absent or not a string.
+    pub chat_template: String,
 }

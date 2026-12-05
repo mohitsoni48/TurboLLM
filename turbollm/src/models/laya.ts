@@ -64,6 +64,7 @@ export function layaEntryFor(dir: string): ModelEntry {
     audio: false,
     mmprojPath: null,
     mmprojSizeBytes: 0,
+    perLayerEmbdBytes: 0,
     hasChatTemplate: false,
     reasoningEffort: false,
     embedding: false,

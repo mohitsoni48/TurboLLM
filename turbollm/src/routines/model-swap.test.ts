@@ -131,7 +131,7 @@ function mlxEntry(key: string, extra: Partial<ModelEntry> = {}): ModelEntry {
     key, name: key, path: `/models/${key}`, dir: '/models',
     format: 'mlx', sizeBytes: 1, sizeLabel: '1 GB', arch: 'qwen3', quant: 'mlx', nativeCtx: 262144,
     blockCount: 1, headCountKv: 1, headDim: 1, moe: false, expertCount: 0, nextnLayers: 0,
-    vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, hasChatTemplate: true,
+    vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0, hasChatTemplate: true,
     reasoningEffort: false, embedding: false, incomplete: false, parseError: null,
     ...extra,
   } as unknown as ModelEntry

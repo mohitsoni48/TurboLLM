@@ -11,6 +11,7 @@ import { detectJev, type JevInfo } from './jev'
 import { isLayaModelDir, layaEntryFor, type LayaInfo } from './laya'
 import { hasLitertlmMagic, isLitertlmFileName, litertlmEntryFor, litertlmHeaderFromFile, type LitertlmSampler } from './litertlm'
 import { emitInvalidation } from '../events/bus'
+import { extractReasoningLevels, type ReasoningLevels } from './reasoning-levels'
 
 export interface ModelEntry {
   key: string
@@ -89,6 +90,9 @@ export interface ModelEntry {
   /** On-disk size of the mmproj file, bytes (0 when `mmprojPath` is null). Used to size
    *  the vision projector's VRAM contribution instead of a flat guess. */
   mmprojSizeBytes: number
+  /** Bytes of the per-layer embedding table (`per_layer_token_embd*` tensors), summed over a split's
+   *  parts; 0 when the model has none. */
+  perLayerEmbdBytes: number
   hasChatTemplate: boolean
   /** True when the model's chat template itself supports a `reasoning_effort` control
    *  (low/medium/xhigh) — see GgufMeta.reasoningEffort. Detected per-file (never from
@@ -98,6 +102,11 @@ export interface ModelEntry {
    *  silent no-op, but a model whose template raises on an unrecognized effort value is
    *  a separate, real risk this flag exists to prevent triggering. */
   reasoningEffort: boolean
+  /** The levels the chat template accepts, in template order ('off' included when listed), and the one it
+   *  applies when none is sent. Present exactly when `reasoningEffort` is true. The template text itself
+   *  never rides on the entry (it is served in every model list). */
+  reasoningEfforts?: string[]
+  reasoningEffortDefault?: string | null
   /** True for embedding models (BERT-family arch or known embed filename patterns).
    *  Passed to llama-server as --embeddings to activate /v1/embeddings. */
   embedding: boolean
@@ -135,7 +144,9 @@ interface CacheRow {
 // forever for a model that genuinely supports it.
 // 7: dataEnd (the length a GGUF needs to hold its tensors) — a row cached by an older build
 // predates it, so a file already cut short when it was scanned would keep reading complete.
-const CACHE_VERSION = 7
+// 8: perLayerEmbdBytes and chatTemplate — a row cached by an older build predates them, so a model
+// with a per-layer embedding table would keep reporting none.
+const CACHE_VERSION = 8
 
 /** Optional attention-layout metadata the GGUF parser surfaces (ADR-223).
  *
@@ -154,6 +165,23 @@ interface AttentionLayoutMeta {
   ssmInnerSize?: number
   ssmStateSize?: number
   ssmConvKernel?: number
+}
+
+/** The ModelEntry fields for a model's reasoning levels: the boolean flag, and the lists only when levels exist. */
+function reasoningFieldsOf(levels: ReasoningLevels | undefined): Pick<ModelEntry, 'reasoningEffort' | 'reasoningEfforts' | 'reasoningEffortDefault'> {
+  if (!levels) return { reasoningEffort: false }
+  return { reasoningEffort: true, reasoningEfforts: levels.efforts, reasoningEffortDefault: levels.defaultEffort }
+}
+
+/** The chat template text of a tokenizer_config.json: its `chat_template` string, else the raw file
+ *  (a list of named templates, or unparseable JSON, still mentions `reasoning_effort` as text). */
+function tokenizerConfigTemplate(tcText: string): string {
+  try {
+    const template = (JSON.parse(tcText) as { chat_template?: unknown }).chat_template
+    return typeof template === 'string' ? template : tcText
+  } catch {
+    return tcText
+  }
 }
 
 /** Copy the declared attention-layout fields onto a ModelEntry, omitting anything the
@@ -411,7 +439,7 @@ export class Scanner {
       litertlmEntryFor(f.path, dirname(f.path), f.size, f.mtime, await litertlmHeaderFromFile(f.path))))
     this.entries = [...gguf, ...mlx, ...laya, ...litertlm].sort((a, b) => a.name.localeCompare(b.name))
     this.lastScanAt = new Date().toISOString()
-    this.pruneCache(gguf, walkedRoots)
+    this.pruneCache(scan.ggufs, walkedRoots)
     this.saveCache()
     // One config write for the whole scan (see `entryFor`), not one per affected model.
     if (this.pendingKeyMigrations.length > 0) {
@@ -421,10 +449,11 @@ export class Scanner {
     emitInvalidation('models')
   }
 
-  /** Drop cache rows of files this scan did not see. A row under a root that was not walked (missing or
-   *  unmounted for now) stays: the folder may come back, and its headers need not be re-parsed. */
-  private pruneCache(seen: ModelEntry[], walkedRoots: string[]): void {
-    const seenPaths = new Set(seen.map((e) => e.path))
+  /** Drop cache rows of files this scan did not see: every file, not just a split's first part, since later
+   *  parts have rows too. A row under a root that was not walked (missing or unmounted for now) stays: the
+   *  folder may come back, and its headers need not be re-parsed. */
+  private pruneCache(seen: FileInfo[], walkedRoots: string[]): void {
+    const seenPaths = new Set(seen.map((f) => f.path))
     for (const key of this.cache.keys()) {
       if (!seenPaths.has(key) && walkedRoots.some((root) => isWithin(root, key))) this.cache.delete(key)
     }
@@ -494,12 +523,34 @@ export class Scanner {
             }
         }
         const mmproj = resolveMmproj(first, mmprojFiles)
-        entries.push(await this.entryFor(first.path, totalSize, first.size, first.mtime, dir, mmproj?.path ?? null, mmproj?.size ?? 0, incomplete))
+        entries.push(await this.entryFor(first.path, totalSize, first.size, first.mtime, dir, mmproj?.path ?? null, mmproj?.size ?? 0, incomplete, present.slice(1)))
         await tick()
       }
     }
     entries.sort((a, b) => a.name.localeCompare(b.name))
     return entries
+  }
+
+  /** `path`'s parsed header, from the cache when its size and mtime still match. Throws when it cannot be parsed. */
+  private async metaFor(path: string, sizeBytes: number, mtimeMs: number): Promise<GgufMeta> {
+    const cached = this.cache.get(path)
+    if (cached && cached.size === sizeBytes && cached.mtime === mtimeMs) return cached.meta
+    const meta = await parseGgufAsync(path)
+    this.cache.set(path, { size: sizeBytes, mtime: mtimeMs, meta })
+    return meta
+  }
+
+  /** The per-layer embedding table bytes held by a split's later parts; a part that fails to parse holds none. */
+  private async perLayerEmbdBytesOf(parts: FileInfo[]): Promise<number> {
+    let total = 0
+    for (const part of parts) {
+      try {
+        total += (await this.metaFor(part.path, part.size, part.mtime)).perLayerEmbdBytes
+      } catch {
+        // an unreadable part contributes nothing; it must not break the entry
+      }
+    }
+    return total
   }
 
   private async entryFor(
@@ -512,21 +563,18 @@ export class Scanner {
     mmprojPath: string | null,
     mmprojSizeBytes: number,
     incomplete: boolean,
+    /** A split's parts after the first (empty for a single file). */
+    shardParts: FileInfo[] = [],
   ): Promise<ModelEntry> {
     let meta: GgufMeta | null = null
     let parseError: string | null = null
 
-    const cached = this.cache.get(path)
-    if (cached && cached.size === sizeBytes && cached.mtime === mtimeMs) {
-      meta = cached.meta
-    } else {
-      try {
-        meta = await parseGgufAsync(path)
-        this.cache.set(path, { size: sizeBytes, mtime: mtimeMs, meta })
-      } catch (e) {
-        parseError = e instanceof GgufError ? e.message : (e as Error).message
-      }
+    try {
+      meta = await this.metaFor(path, sizeBytes, mtimeMs)
+    } catch (e) {
+      parseError = e instanceof GgufError ? e.message : (e as Error).message
     }
+    const perLayerEmbdBytes = (meta?.perLayerEmbdBytes ?? 0) + (await this.perLayerEmbdBytesOf(shardParts))
 
     // A GGUF whose tensors' data runs past its end is cut short (a download that stopped early
     // with no length to check it against, a copy that did not finish): flagged like a split with
@@ -596,8 +644,9 @@ export class Scanner {
       audio: false,
       mmprojPath: vision ? mmprojPath : null,
       mmprojSizeBytes: vision ? mmprojSizeBytes : 0,
+      perLayerEmbdBytes,
       hasChatTemplate: meta?.hasChatTemplate ?? false,
-      reasoningEffort: meta?.reasoningEffort ?? false,
+      ...reasoningFieldsOf(extractReasoningLevels(meta?.chatTemplate ?? '')),
       embedding: isEmbeddingModel(arch, fileName),
       incomplete: incomplete || cutShort,
       parseError,
@@ -793,7 +842,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
   let sizeBytes = 0
   let mtimeMs = 0
   let hasChatTemplate = false
-  let reasoningEffort = false
+  let reasoningLevels: ReasoningLevels | undefined
   try {
     for (const n of readdirSync(dir)) {
       const lower = n.toLowerCase()
@@ -814,7 +863,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
     // Same per-file substring check as the GGUF path (GgufMeta.reasoningEffort) — never
     // inferred from arch/model_type, since sibling models of the same family routinely
     // don't carry this template branch.
-    reasoningEffort = tcText.includes('reasoning_effort') || jinjaText.includes('reasoning_effort')
+    reasoningLevels = extractReasoningLevels(jinjaText || tokenizerConfigTemplate(tcText))
   } catch {
     /* best effort */
   }
@@ -868,8 +917,9 @@ export function mlxEntryFor(dir: string): ModelEntry {
     audio: cfg.audio_config != null,
     mmprojPath: null,
     mmprojSizeBytes: 0,
+    perLayerEmbdBytes: 0,
     hasChatTemplate,
-    reasoningEffort,
+    ...reasoningFieldsOf(reasoningLevels),
     embedding: !isJev && isEmbeddingModel(arch, basename(dir)),
     ...(isJev ? { jev } : {}),
     incomplete,

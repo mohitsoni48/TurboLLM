@@ -32,7 +32,8 @@ import { completeMention, dismissMention, findMentionedSkillIds, trailingMention
 import { cn, readLastChatConvId, writeLastChatConvId } from '../lib/utils'
 import { useChatInAddress } from '../lib/chat-address'
 import { ThinkingBudgetSlider } from '../components/ThinkingBudgetSlider'
-import { DEFAULT_REASONING_EFFORT, ReasoningEffortSelect, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import { ReasoningEffortSelect, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import { parseStoredReasoningEffort, reasoningControlOf } from '../lib/reasoning-levels'
 import { MessageBubble, StreamingBubble } from './chat/MessageBubble'
 import { ToolApprovalBar } from './chat/ToolApprovalBar'
 import { VoiceBar } from './chat/VoiceBar'
@@ -235,15 +236,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // above, but a DIFFERENT and independent control (see ReasoningEffortSelect.tsx): only
   // shown, and only ever sent, when the loaded model's chat template actually supports it
   // (ModelEntry.reasoningEffort, computed below from loadedEntry).
-  const readReasoningEffort = (convId: string | null): ReasoningEffort => {
-    if (convId) {
-      const perConv = localStorage.getItem(`tllm.reasoningEffort.${convId}`)
-      if (perConv === 'off' || perConv === 'low' || perConv === 'medium' || perConv === 'xhigh') return perConv
-    }
-    const global = localStorage.getItem('tllm.reasoningEffort.default')
-    return global === 'off' || global === 'low' || global === 'medium' || global === 'xhigh' ? global : DEFAULT_REASONING_EFFORT
+  // Undefined while the user has chosen nothing: the control then rests on the model's own default.
+  const readReasoningEffort = (convId: string | null): ReasoningEffort | undefined => {
+    const perConv = convId ? parseStoredReasoningEffort(localStorage.getItem(`tllm.reasoningEffort.${convId}`)) : undefined
+    return perConv ?? parseStoredReasoningEffort(localStorage.getItem('tllm.reasoningEffort.default'))
   }
-  const [reasoningEffort, setReasoningEffortState] = useState<ReasoningEffort>(() => readReasoningEffort(null))
+  const [reasoningEffort, setReasoningEffortState] = useState<ReasoningEffort | undefined>(() => readReasoningEffort(null))
   const setReasoningEffort = (val: ReasoningEffort) => {
     if (activeId) localStorage.setItem(`tllm.reasoningEffort.${activeId}`, val)
     setReasoningEffortState(val)
@@ -488,7 +486,11 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Gates ReasoningEffortSelect vs ThinkingBudgetSlider below — `status.model` (LoadedModel)
   // is a slim subset without capability flags, so look the full ModelEntry up by key.
   const loadedEntry = (modelsQ.data?.models ?? []).find((m) => m.key === loadedChatModel?.key)
-  const loadedModelSupportsReasoningEffort = loadedEntry?.reasoningEffort ?? false
+  // The target model's reasoning control: a linked host's model by what the host advertised (nothing from a host too
+  // old to), else the loaded local model's own entry.
+  const { shown: loadedModelSupportsReasoningEffort, levels: reasoningLevels } = activeRemoteId
+    ? reasoningControlOf(undefined, remoteChoice?.levels)
+    : reasoningControlOf(loadedEntry)
   // A .litertlm on this machine: the untouched thinking budget is shown as the model's own default (Auto), which is
   // what it sends (nothing), since such a model may not think by default (ThinkingBudgetSlider); the thread settings
   // leave out what LiteRT-LM cannot do (Min P).
@@ -1062,7 +1064,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
         // exist yet, so they'd snap back to the global default after this first turn. Only
         // written when it differs from that default, so an untouched chat still follows it.
         if (thinkingBudget !== readThinkingBudget(null)) localStorage.setItem(`tllm.thinkingBudget.${convId}`, String(thinkingBudget))
-        if (reasoningEffort !== readReasoningEffort(null)) localStorage.setItem(`tllm.reasoningEffort.${convId}`, reasoningEffort)
+        if (reasoningEffort !== undefined && reasoningEffort !== readReasoningEffort(null)) localStorage.setItem(`tllm.reasoningEffort.${convId}`, reasoningEffort)
         setActiveId(convId)
         setPendingSkillSelection(null)
         setPendingSystemPrompt('')
@@ -1536,7 +1538,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             noPastReasoning={loadedOnLitertLm && loadedEntry?.reasoningHistory === false}
           />
           {loadedModelSupportsReasoningEffort ? (
-            <ReasoningEffortSelect value={reasoningEffort} onChange={setReasoningEffort} />
+            <ReasoningEffortSelect value={reasoningEffort} onChange={setReasoningEffort} levels={reasoningLevels} />
           ) : (
             <ThinkingBudgetSlider value={thinkingBudget} onChange={setThinkingBudget} automatic={loadedOnLitertLm} />
           )}

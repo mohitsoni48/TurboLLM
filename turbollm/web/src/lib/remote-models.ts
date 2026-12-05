@@ -9,6 +9,7 @@
 import type { LinkRecord } from './link-api'
 import type { LinkStatus } from './link-api'
 import { statusNote } from './fleet'
+import { reasoningLevelsOf, type ReasoningLevels } from './reasoning-levels'
 import type { ModelEntry } from './types'
 
 /** One model as a linked host advertises it. Mirrors `RemoteModel` in
@@ -21,6 +22,9 @@ export interface RemoteModelInfo {
   nativeCtx: number | null
   vision: boolean
   loaded: boolean
+  /** The reasoning levels the host's chat template accepts; absent from a host too old to advertise them. */
+  reasoningEfforts?: string[]
+  reasoningEffortDefault?: string | null
 }
 
 /** A row from the peer's remote catalog, keyed by link **id** — never by machine name,
@@ -196,7 +200,7 @@ export function findRemoteChoice(
   id: string,
   links: LinkRecord[],
   remote: RemoteModelRow[],
-): { id: string; linkId: string; name: string; machine: string } | undefined {
+): { id: string; linkId: string; name: string; machine: string; levels?: ReasoningLevels } | undefined {
   for (const link of links) {
     if (link.status !== 'online') continue
     for (const row of remote) {
@@ -204,7 +208,8 @@ export function findRemoteChoice(
       if (formatRemoteId(link.name, row.model.key) !== id) continue
       // `linkId`, not just the name: it is what addresses the host's live-status route,
       // and it survives a rename where the name does not.
-      return { id, linkId: link.id, name: row.model.name, machine: link.name }
+      const levels = reasoningLevelsOf(row.model)
+      return { id, linkId: link.id, name: row.model.name, machine: link.name, ...(levels && { levels }) }
     }
   }
   return undefined
@@ -213,7 +218,7 @@ export function findRemoteChoice(
 /** What picking `id` in the model menu MEANS. */
 export type ModelSelection =
   /** Another machine already has this model up. Route to it — no engine action at all. */
-  | { kind: 'remote'; id: string; linkId: string; name: string; machine: string }
+  | { kind: 'remote'; id: string; linkId: string; name: string; machine: string; levels?: ReasoningLevels }
   /** This machine's own library. Load it, and stop routing to any machine. */
   | { kind: 'local'; key: string }
 

@@ -79,11 +79,43 @@ test('a GgufError is named GgufError and keeps its code', async () => {
 
 async function parseText(path: string, maxRead: number | undefined): Promise<string> {
   try {
-    return JSON.stringify(await parseGgufAsync(path, maxRead))
+    return JSON.stringify(oracleFieldsOf(await parseGgufAsync(path, maxRead)))
   } catch (error) {
     if (!(error instanceof GgufError)) throw error
     return JSON.stringify({ error: { code: error.code, message: error.message } })
   }
+}
+
+// The fields the goldens hold, in golden order (same list as core/crates/turbollm-gguf/tests/support/mod.rs).
+// Newer fields are covered by their own tests (Rust tensors.rs/parse.rs tests and src/models/scanner.per-layer-embd.test.ts).
+const ORACLE_FIELDS = [
+  'arch',
+  'name',
+  'quant',
+  'sizeLabel',
+  'nativeCtx',
+  'blockCount',
+  'embedLen',
+  'headCountKv',
+  'headDim',
+  'expertCount',
+  'nextnLayers',
+  'hasChatTemplate',
+  'reasoningEffort',
+  'slidingWindow',
+  'slidingWindowPattern',
+  'headDimSwa',
+  'headCountKvPerLayer',
+  'fullAttentionInterval',
+  'ssmInnerSize',
+  'ssmStateSize',
+  'ssmConvKernel',
+  'dataEnd',
+] as const
+
+function oracleFieldsOf(meta: object): Record<string, unknown> {
+  const fields = meta as Record<string, unknown>
+  return Object.fromEntries(ORACLE_FIELDS.map((name) => [name, fields[name]]))
 }
 
 /** D-2 goldens hold `dataEnd` as an exact integer; a JS number is the nearest double to it. */

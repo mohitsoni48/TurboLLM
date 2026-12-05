@@ -8,6 +8,7 @@ import { userSetPayload, userSetView, withUserGroupValue, withUserSet, withUserV
 import { Input } from '../../components/ui/input'
 import { defaultGpu, defaultLitertLm, defaultVllm } from '../../lib/types'
 import { loadModeFor } from '../../lib/load-mode'
+import { LAZY_AUTO_THRESHOLD_BYTES, loadsTableIntoRam, locksTableIntoRam, MMAP_LOCKING_LOAD_MODES, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
 import { isChatModel } from '../../lib/model-kind'
 import { estimateVram, gpuBudgetMb } from '../../lib/vram'
 import { tokenizeExtraArgs } from '../../lib/argv'
@@ -29,9 +30,18 @@ import { toast } from '../../components/ui/sonner'
 
 /** The "leave it to the engine" entry in the `--load-mode` dropdown (GitHub #222), mapping to an
  *  empty `LoadProfile.loadMode` so no flag is emitted. It sits in the same list as the engine's
- *  own probed values, so it must never collide with one: the probe only accepts values matching
- *  `/^[a-z][a-z0-9_-]*$/` (`parseEnumList`, probe.ts), and the space here can't appear in one. */
+ *  own probed values, so it must never collide with one: the probe only accepts values made of
+ *  letters, digits, `_` and `-` (plus `+` in a bullet list, e.g. `mmap+mlock`; probe.ts), and the
+ *  space here can't appear in one. */
 const ENGINE_DEFAULT_OPTION = 'engine default'
+
+/** Friendly dropdown labels for the three `--lazy-mode` values llama.cpp documents; any other value
+ *  (a fork's extra mode) is shown raw. The values themselves still come from the engine's `--help`. */
+const LAZY_MODE_LABELS: Record<string, string> = {
+  on: 'Disk (read on demand)',
+  off: 'RAM (keep loaded)',
+  auto: 'Auto (disk if over 4 GiB)',
+}
 
 // ── Presets panel (ADR-353) ───────────────────────────────────────────────────
 // Named load configs per model. Selecting a preset pins it (POST /apply) and merges it
@@ -363,6 +373,24 @@ export function ModelDetailDialog({
   const loadModeValues = hasFlag('--load-mode')
     ? activeEngine?.capabilities.flagInfo?.find((f) => f.name === '--load-mode')?.enumValues ?? []
     : []
+  // Per-layer embeddings (`--lazy-mode`): same per-flag reader as `--load-mode` above; the control
+  // additionally needs a model that actually has a per-layer embedding table.
+  const lazyModeValues = hasFlag('--lazy-mode')
+    ? activeEngine?.capabilities.flagInfo?.find((f) => f.name === '--lazy-mode')?.enumValues ?? []
+    : []
+  const perLayerEmbdBytes = detail?.perLayerEmbdBytes ?? 0
+  // With mmap off, an engine that can't read the table lazily loads all of it into RAM. Another registered engine
+  // whose probed flags include --lazy-mode (an explicit match: no flags means unprobed) is the way out.
+  const engineLacksLazyMode = !hasFlag('--lazy-mode')
+  // A carried-over value for a flag this engine doesn't expose must not raise a warning.
+  const effectiveMemory = {
+    noMmap: hasFlag('--no-mmap') ? draft?.noMmap : undefined,
+    loadMode: hasFlag('--load-mode') ? draft?.loadMode : undefined,
+    lazyMode: draft?.lazyMode,
+  }
+  const engineWithLazyMode = engineLacksLazyMode
+    ? enginesQ.data?.engines.find((e) => e.id !== activeEngine?.id && e.capabilities.flags.includes('--lazy-mode'))
+    : undefined
   const arch = (detail?.arch ?? '').toLowerCase()
   const modelName = (detail?.name ?? '').toLowerCase()
   // MTP uses a SEPARATE Gemma-4 assistant head GGUF the user supplies, so it's gated
@@ -973,6 +1001,33 @@ export function ModelDetailDialog({
                     />
                   </Row>
                 )}
+                {lazyModeValues.length > 0 && perLayerEmbdBytes > 0 && (
+                  <Row label="Per-layer embeddings" hint={`This model has a ${fmtSize(perLayerEmbdBytes)} per-layer embedding table. Matters only when memory-mapping is off: Disk reads it on demand instead of loading it all into RAM; RAM is faster. Leave on engine default unless memory is tight.`}>
+                    <Select
+                      value={draft.lazyMode || ENGINE_DEFAULT_OPTION}
+                      options={[ENGINE_DEFAULT_OPTION, ...lazyModeValues]}
+                      labels={LAZY_MODE_LABELS}
+                      onChange={(v) => { track('models', 'set_model_lazy_mode'); set('lazyMode', v === ENGINE_DEFAULT_OPTION ? '' : v) }}
+                    />
+                  </Row>
+                )}
+                {lazyModeValues.length > 0 && perLayerEmbdBytes > 0
+                  && loadsTableIntoRam(perLayerEmbdBytes, effectiveMemory, MMAP_OFF_LOAD_MODES) && (
+                  <p className="text-[11px] text-warning">
+                    Loads this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table into RAM. Memory-mapping is off and it isn't read from disk on demand.
+                  </p>
+                )}
+                {engineLacksLazyMode && perLayerEmbdBytes > 0 && turnsMmapOff(effectiveMemory, MMAP_OFF_LOAD_MODES) && (
+                  <p className="text-[11px] text-warning">
+                    {activeEngine?.name ?? 'This engine'} can't read this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table from disk, so it stays in RAM as it's used.
+                    {engineWithLazyMode && perLayerEmbdBytes > LAZY_AUTO_THRESHOLD_BYTES ? ` ${engineWithLazyMode.name} can.` : ''}
+                  </p>
+                )}
+                {perLayerEmbdBytes > 0 && locksTableIntoRam(effectiveMemory, MMAP_LOCKING_LOAD_MODES) && (
+                  <p className="text-[11px] text-warning">
+                    Locks this model's {fmtSize(perLayerEmbdBytes)} per-layer embedding table into RAM.
+                  </p>
+                )}
                 {hasFlag('--no-mmap') && (
                   <Toggle
                     label="Disable memory-mapping"
@@ -1440,11 +1495,11 @@ function DefaultableNumberInput({ value, placeholder, min, max, step = 1, onChan
   )
 }
 
-function Select({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+function Select({ value, options, labels, onChange }: { value: string; options: string[]; labels?: Record<string, string>; onChange: (v: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-ink outline-none">
       {options.map((o) => (
-        <option key={o} value={o}>{o}</option>
+        <option key={o} value={o}>{labels?.[o] ?? o}</option>
       ))}
     </select>
   )

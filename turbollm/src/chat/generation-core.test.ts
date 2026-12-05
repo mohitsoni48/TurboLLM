@@ -4,7 +4,7 @@
 // (ext/generation.ts's header, PERSISTENCE, is that bug).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { runGenerationCore, type ApprovalPolicy, type FinalReply, type GenerationPersistence, type GenerationTurn, type ReplySnapshot } from './generation-core.js'
+import { buildEngineRequest, runGenerationCore, type ApprovalPolicy, type FinalReply, type GenerationPersistence, type GenerationTurn, type ReplySnapshot } from './generation-core.js'
 import type { Deps } from '../deps.js'
 import type { EmitSink } from './emit-sink.js'
 
@@ -586,4 +586,65 @@ test("skill-creator: with no onSaveSkill port the core never reads d.db and offe
   }
   assert.equal(toolsOffered[0]!.includes('save_skill'), false)
   assert.equal(toolsOffered[1]!.includes('save_skill'), true)
+})
+
+test('buildEngineRequest never sends medium to a qwen4 model', () => {
+  const shaping: Parameters<typeof buildEngineRequest>[0] = {
+    upstream: { modelField: 'm', modelName: 'Model', ctxMax: 4096, target: 'http://127.0.0.1:1' },
+    samplingOverride: {}, stopStrings: undefined, maxLimit: 0, thinkingBudget: -1, reasoningEffort: 'medium',
+    reasoningLevels: { efforts: ['xhigh', 'high', 'low', 'off'], defaultEffort: 'high' },
+    preserveThinking: undefined, jsonTransport: false, samplingUnder: false, returnProgress: true,
+  }
+  const kwargsOf = (over: Partial<typeof shaping>) =>
+    buildEngineRequest({ ...shaping, ...over }, []).chat_template_kwargs as Record<string, unknown> | undefined
+  assert.equal(kwargsOf({})?.reasoning_effort, undefined, 'medium fits to the default high: omitted')
+  assert.equal(kwargsOf({ reasoningEffort: 'low' })?.reasoning_effort, 'low')
+  assert.deepEqual(kwargsOf({ reasoningEffort: 'off' }), { enable_thinking: false })
+  assert.equal(kwargsOf({ reasoningLevels: undefined, reasoningEffort: 'high' })?.reasoning_effort, 'xhigh', 'no levels: legacy mapping')
+})
+
+test("a turn on a loaded qwen4 model is fitted against that model's levels", async () => {
+  const qwen4 = { reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' }
+  const deps = fakeDeps()
+  ;(deps.d as unknown as { scanner: unknown }).scanner = { get: (key: string) => (key === 'm' ? qwen4 : undefined) }
+  const engine = fakeEngine(() => sse(content('ok'), stop))
+  try {
+    await run(deps, fakePersistence(), approval(), () => {}, turnFor({ reasoningEffort: 'medium' }))
+  } finally { engine.restore() }
+  assert.equal(engine.bodies[0]?.chat_template_kwargs, undefined, 'medium fits to qwen4 default high: nothing sent')
+})
+
+function shapingFor(over: Partial<Parameters<typeof buildEngineRequest>[0]>): Parameters<typeof buildEngineRequest>[0] {
+  return {
+    upstream: { modelField: 'm', modelName: 'Model', ctxMax: 4096, target: 'http://127.0.0.1:1' },
+    samplingOverride: {}, stopStrings: undefined, maxLimit: 0, thinkingBudget: -1, reasoningEffort: undefined,
+    reasoningLevels: undefined, preserveThinking: undefined, jsonTransport: false, samplingUnder: false, returnProgress: true,
+    ...over,
+  }
+}
+const remoteUpstream = { modelField: 'rig-model', modelName: 'Rig', ctxMax: 4096, target: '', remote: { linkId: 'l1', baseUrl: 'http://h', token: 't', modelKey: 'rig-model' } }
+
+test('a remote turn at high reaches a host with no advertised levels as xhigh, never as a raw high (GitHub #213)', () => {
+  const body = buildEngineRequest(shapingFor({ upstream: remoteUpstream, reasoningEffort: 'high' }), [])
+  assert.equal((body.chat_template_kwargs as Record<string, unknown>).reasoning_effort, 'xhigh')
+})
+
+test('a remote turn at medium is fitted to the levels the host advertised for its qwen4 model', () => {
+  const levels = { efforts: ['xhigh', 'high', 'low', 'off'], defaultEffort: 'high' }
+  const body = buildEngineRequest(shapingFor({ upstream: remoteUpstream, reasoningEffort: 'medium', reasoningLevels: levels }), [])
+  assert.equal(body.chat_template_kwargs, undefined, 'medium fits to the default high: nothing sent')
+  const low = buildEngineRequest(shapingFor({ upstream: remoteUpstream, reasoningEffort: 'low', reasoningLevels: levels }), [])
+  assert.equal((low.chat_template_kwargs as Record<string, unknown>).reasoning_effort, 'low')
+})
+
+test("thinking turned off by the budget sends no level beside enable_thinking false (qwen4's template raises on it)", () => {
+  const body = buildEngineRequest(shapingFor({ thinkingBudget: 0, reasoningEffort: 'low', reasoningLevels: { efforts: ['xhigh', 'high', 'low', 'off'], defaultEffort: 'high' } }), [])
+  assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false })
+  assert.equal(body.thinking_budget_tokens, 0)
+})
+
+test("effort 'off' sets enable_thinking false and a zero thinking budget", () => {
+  const body = buildEngineRequest(shapingFor({ reasoningEffort: 'off' }), [])
+  assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false })
+  assert.equal(body.thinking_budget_tokens, 0)
 })

@@ -6,7 +6,7 @@ use crate::meta::GgufMeta;
 use crate::quant::{ftype_quant_label, is_bogus_general_name};
 use crate::reader::Reader;
 use crate::source::ReadAt;
-use crate::tensors::{DEFAULT_ALIGNMENT, read_data_end};
+use crate::tensors::{DEFAULT_ALIGNMENT, TensorLayout, read_tensor_layout};
 use crate::value::{
     T_STRING, for_each_number, js_max, read_bool_array, read_number_or_max, read_scalar,
     read_string, skip_value,
@@ -30,8 +30,8 @@ pub(crate) fn parse_header<R: ReadAt>(reader: &mut Reader<R>) -> Result<GgufMeta
         let value_type = reader.u32()?;
         fields.read_value(reader, &key, value_type)?;
     }
-    let data_end = read_data_end(reader, tensor_count, fields.alignment)?;
-    Ok(fields.into_meta(data_end))
+    let layout = read_tensor_layout(reader, tensor_count, fields.alignment)?;
+    Ok(fields.into_meta(layout))
 }
 
 /// What the KV pairs said so far: the TypeScript `m` object and the locals beside it, as JavaScript numbers
@@ -61,6 +61,7 @@ struct HeaderFields {
     nextn_layers: f64,
     has_chat_template: bool,
     reasoning_effort: bool,
+    chat_template: String,
 }
 
 impl Default for HeaderFields {
@@ -90,6 +91,7 @@ impl Default for HeaderFields {
             nextn_layers: 0.0,
             has_chat_template: false,
             reasoning_effort: false,
+            chat_template: String::new(),
         }
     }
 }
@@ -201,11 +203,12 @@ impl HeaderFields {
         if template.contains("reasoning_effort") {
             self.reasoning_effort = true;
         }
+        self.chat_template = template;
         Ok(())
     }
 
     /// The return literal of `gguf.ts:485-508`.
-    fn into_meta(self, data_end: u64) -> GgufMeta {
+    fn into_meta(self, layout: TensorLayout) -> GgufMeta {
         GgufMeta {
             arch: self.arch.unwrap_or_else(|| "unknown".to_string()),
             name: self.name.unwrap_or_default(),
@@ -228,7 +231,9 @@ impl HeaderFields {
             ssm_inner_size: field_u32(self.ssm_inner_size),
             ssm_state_size: field_u32(self.ssm_state_size),
             ssm_conv_kernel: field_u32(self.ssm_conv_kernel),
-            data_end,
+            data_end: layout.data_end,
+            per_layer_embd_bytes: layout.per_layer_embd_bytes,
+            chat_template: self.chat_template,
         }
     }
 }
@@ -237,4 +242,100 @@ impl HeaderFields {
 /// which is exactly Rust's float-to-integer `as` cast.
 fn field_u32(number: f64) -> u32 {
     number as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const F32: u32 = 0;
+    const UNKNOWN_TYPE: u32 = 9_999;
+    const STRING_VALUE: u32 = 8;
+    const UINT32_VALUE: u32 = 4;
+
+    fn text(value: &str) -> Vec<u8> {
+        let mut bytes = (value.len() as u64).to_le_bytes().to_vec();
+        bytes.extend(value.as_bytes());
+        bytes
+    }
+
+    fn string_pair(key: &str, value: &str) -> Vec<u8> {
+        let mut bytes = text(key);
+        bytes.extend(STRING_VALUE.to_le_bytes());
+        bytes.extend(text(value));
+        bytes
+    }
+
+    fn uint32_pair(key: &str, value: u32) -> Vec<u8> {
+        let mut bytes = text(key);
+        bytes.extend(UINT32_VALUE.to_le_bytes());
+        bytes.extend(value.to_le_bytes());
+        bytes
+    }
+
+    fn tensor_info(name: &str, dims: &[u64], tensor_type: u32) -> Vec<u8> {
+        let mut bytes = text(name);
+        bytes.extend((dims.len() as u32).to_le_bytes());
+        bytes.extend(dims.iter().flat_map(|dim| dim.to_le_bytes()));
+        bytes.extend(tensor_type.to_le_bytes());
+        bytes.extend(0u64.to_le_bytes());
+        bytes
+    }
+
+    fn header(pairs: &[Vec<u8>], tensors: &[Vec<u8>]) -> GgufMeta {
+        let mut bytes = MAGIC.to_le_bytes().to_vec();
+        bytes.extend(3u32.to_le_bytes());
+        bytes.extend((tensors.len() as u64).to_le_bytes());
+        bytes.extend((pairs.len() as u64).to_le_bytes());
+        bytes.extend(pairs.concat());
+        bytes.extend(tensors.concat());
+        parse_header(&mut Reader::new(bytes.as_slice(), u64::MAX)).unwrap()
+    }
+
+    #[test]
+    fn per_layer_embd_bytes_sums_matching_tensors() {
+        let meta = header(
+            &[],
+            &[
+                tensor_info("per_layer_token_embd.weight", &[4, 8], F32),
+                tensor_info("token_embd.weight", &[4, 8], F32),
+            ],
+        );
+        assert_eq!(meta.per_layer_embd_bytes, 128);
+    }
+
+    #[test]
+    fn per_layer_embd_bytes_zero_without_table() {
+        let meta = header(&[], &[tensor_info("token_embd.weight", &[4, 8], F32)]);
+        assert_eq!(meta.per_layer_embd_bytes, 0);
+    }
+
+    #[test]
+    fn per_layer_embd_bytes_ignores_a_table_of_unknown_type() {
+        let meta = header(
+            &[],
+            &[
+                tensor_info("per_layer_token_embd.weight", &[4, 8], UNKNOWN_TYPE),
+                tensor_info("token_embd.weight", &[4, 8], F32),
+            ],
+        );
+        assert_eq!(meta.per_layer_embd_bytes, 0);
+        assert_eq!(meta.data_end, 0);
+    }
+
+    #[test]
+    fn chat_template_is_returned() {
+        let template = "{{ messages }} reasoning_effort";
+        let meta = header(&[string_pair("tokenizer.chat_template", template)], &[]);
+        assert_eq!(meta.chat_template, template);
+        assert!(meta.has_chat_template && meta.reasoning_effort);
+    }
+
+    #[test]
+    fn chat_template_is_empty_when_absent_or_not_a_string() {
+        assert_eq!(header(&[], &[]).chat_template, "");
+        let meta = header(&[uint32_pair("tokenizer.chat_template", 7)], &[]);
+        assert_eq!(meta.chat_template, "");
+        assert!(meta.has_chat_template);
+    }
 }
