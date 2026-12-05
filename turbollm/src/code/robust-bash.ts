@@ -352,7 +352,7 @@ async function killThenNotifySpec(child: ChildProcess, launch: ShellLaunchSpec, 
   try {
     await launch.onKill?.(killToken, scope)
   } catch (e) {
-    console.warn(`[code-session:${sessionLabel}] the ${launch.ref} shell's own kill failed: ${(e as Error).message}`)
+    console.warn(`[code-session:${sessionLabel}] the ${launch.ref} shell's own kill failed: ${e instanceof Error ? e.message : String(e)}`)
   }
 }
 
@@ -360,6 +360,6 @@ function notifySpecOfExit(launch: ShellLaunchSpec, killToken: string | undefined
   try {
     launch.afterExit?.(killToken, scope)
   } catch (e) {
-    console.warn(`[code-session:${sessionLabel}] the ${launch.ref} shell's after-exit step failed: ${(e as Error).message}`)
+    console.warn(`[code-session:${sessionLabel}] the ${launch.ref} shell's after-exit step failed: ${e instanceof Error ? e.message : String(e)}`)
   }
 }
