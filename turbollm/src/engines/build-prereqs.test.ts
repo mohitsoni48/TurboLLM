@@ -1,8 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import {
   buildCommands,
@@ -16,6 +15,7 @@ import {
   type PackageManager,
 } from './build-prereqs'
 import { noInstallCommandError } from './build-runner'
+import { tmpDir } from '../test-support/tmp'
 
 const PATH_KEY = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'PATH'
 
@@ -215,7 +215,7 @@ test('buildCommands: produces the macOS + Metal cmake steps (no CUDA flags, no r
     'cd "$D"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
     'cmake --build build -j --target llama-server',
-    '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+    '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ])
 })
 
@@ -236,7 +236,7 @@ test('buildCommands: produces the Android/Termux cmake steps, led by the pkg ins
     'cd "$D"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS_ANDROID.join(' ')}`,
     'cmake --build build -j --target llama-server',
-    '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+    '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ])
 })
 
@@ -272,38 +272,30 @@ function sleepMs(ms: number): void {
 function makeSourceRepo(dir: string): string {
   const src = join(dir, 'src')
   execFileSync('git', ['init', '-q', src])
-  execFileSync('git', ['-C', src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '-q', '-m', 'x'])
+  execFileSync('git', ['-C', src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-q', '-m', 'x'])
   return src
 }
 
 test('buildCommands: a second build in the same folder clones again instead of failing (POSIX shell)', { skip: process.platform === 'win32' }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'build-guide-'))
-  try {
-    const steps = buildCommands(makeSourceRepo(dir), undefined, 'linux').slice(0, 3).join('\n')
-    for (let run = 0; run < 2; run++) {
-      execFileSync('sh', ['-c', steps], { cwd: dir, stdio: 'pipe' })
-      sleepMs(1100)
-    }
-    assert.equal(readdirSync(dir).filter((n) => n.startsWith('turbo-build-')).length, 2)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
+  const dir = tmpDir('build-guide-')
+  const steps = buildCommands(makeSourceRepo(dir), undefined, 'linux').slice(0, 3).join('\n')
+  for (let run = 0; run < 2; run++) {
+    execFileSync('sh', ['-c', steps], { cwd: dir, stdio: 'pipe' })
+    sleepMs(1100)
   }
+  assert.equal(readdirSync(dir).filter((n) => n.startsWith('turbo-build-')).length, 2)
 })
 
 test('buildCommands: a second build in the same folder clones again instead of failing (cmd.exe)', { skip: process.platform !== 'win32' }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'build-guide-'))
-  try {
-    // The guide is pasted at an interactive prompt, where the loop variable is %i; a batch file needs %%i.
-    const steps = buildCommands(makeSourceRepo(dir), undefined, 'windows').slice(0, 3).join('\r\n').replace('for /f %i', 'for /f %%i').replace('%i"', '%%i"')
-    writeFileSync(join(dir, 'guide.cmd'), `@echo off\r\n${steps}\r\n`)
-    for (let run = 0; run < 2; run++) {
-      execFileSync('cmd.exe', ['/d', '/c', '.\\guide.cmd'], { cwd: dir, stdio: 'pipe' })
-      sleepMs(1100)
-    }
-    assert.equal(readdirSync(dir).filter((n) => n.startsWith('turbo-build-')).length, 2)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
+  const dir = tmpDir('build-guide-')
+  // The guide is pasted at an interactive prompt, where the loop variable is %i; a batch file needs %%i.
+  const steps = buildCommands(makeSourceRepo(dir), undefined, 'windows').slice(0, 3).join('\r\n').replace('for /f %i', 'for /f %%i').replace('%i"', '%%i"')
+  writeFileSync(join(dir, 'guide.cmd'), `@echo off\r\n${steps}\r\n`)
+  for (let run = 0; run < 2; run++) {
+    execFileSync('cmd.exe', ['/d', '/c', '.\\guide.cmd'], { cwd: dir, stdio: 'pipe' })
+    sleepMs(1100)
   }
+  assert.equal(readdirSync(dir).filter((n) => n.startsWith('turbo-build-')).length, 2)
 })
 
 // ── Package-manager install commands ────────────────────────────────────────

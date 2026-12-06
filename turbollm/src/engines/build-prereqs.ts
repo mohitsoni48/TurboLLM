@@ -414,7 +414,7 @@ export function buildCommands(
       ...start,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
       'cmake --build build -j --target llama-server',
-      '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   if (os === 'android') {
@@ -426,7 +426,7 @@ export function buildCommands(
       ...start,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_ANDROID.join(' ')}`,
       'cmake --build build -j --target llama-server',
-      '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   const configure = `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`
@@ -443,7 +443,7 @@ export function buildCommands(
       'cmake --build build -j --target llama-server',
       'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"',
       `cp ${libGlobs} build/bin/ 2>/dev/null`,
-      '# Built binary + its CUDA runtime libs: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary + its CUDA runtime libs: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   // CUDA 13 ships the runtime DLLs under bin\x64; CUDA 12 puts them in bin itself — check both.
@@ -455,6 +455,6 @@ export function buildCommands(
     configure,
     'cmake --build build --config Release -j --target llama-server',
     `for %f in (${dllGlobs}) do copy /y "%f" "build\\bin\\Release\\" >nul 2>&1`,
-    '# Built binary + its CUDA runtime DLLs: build\\bin\\Release\\llama-server.exe — add it via "Add your own engine".',
+    '# Built binary + its CUDA runtime DLLs: build\\bin\\Release\\llama-server.exe, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ]
 }

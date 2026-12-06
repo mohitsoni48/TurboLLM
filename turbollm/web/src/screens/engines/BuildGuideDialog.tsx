@@ -66,7 +66,7 @@ function buildCommands(repoUrl: string, branch: string | undefined, os: 'windows
       ...start,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
       'cmake --build build -j --target llama-server',
-      '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   const configure = `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`
@@ -80,7 +80,7 @@ function buildCommands(repoUrl: string, branch: string | undefined, os: 'windows
       'cmake --build build -j --target llama-server',
       'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"',
       `cp ${libGlobs} build/bin/ 2>/dev/null`,
-      '# Built binary + its CUDA runtime libs: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary + its CUDA runtime libs: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   const dllGlobs = ['bin', 'bin\\x64']
@@ -91,7 +91,7 @@ function buildCommands(repoUrl: string, branch: string | undefined, os: 'windows
     configure,
     'cmake --build build --config Release -j --target llama-server',
     `for %f in (${dllGlobs}) do copy /y "%f" "build\\bin\\Release\\" >nul 2>&1`,
-    '# Built binary + its CUDA runtime DLLs: build\\bin\\Release\\llama-server.exe — add it via "Add your own engine".',
+    '# Built binary + its CUDA runtime DLLs: build\\bin\\Release\\llama-server.exe, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ]
 }
 
@@ -426,7 +426,7 @@ export function BuildGuideDialog({
               <div className="mt-1.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] text-faint">
-                    {os === 'linux' ? 'Linux + CUDA' : os === 'macos' ? 'macOS + Metal' : 'Windows + CUDA'}
+                    {os === 'linux' ? 'Linux + CUDA' : os === 'macos' ? 'macOS + Metal' : 'Windows + CUDA (Command Prompt)'}
                   </p>
                   <CopyButton
                     text={commandText}
