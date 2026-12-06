@@ -84,7 +84,7 @@ shows measured tokens/sec instead of promises.
 | `turbo4` vs `q8_0` | **24.6 t/s** | 11.4 t/s | **2.2×** |
 
 <sub>One model and one fork on one GPU, so read the 2.2× as a best case and the 1.1–1.2× as the
-typical one. Full method and caveats in the [reference](REFERENCE.md#speed-turbollm-vs-lm-studio).</sub>
+typical one. Full method and caveats in the [reference](https://github.com/mohitsoni48/TurboLLM/blob/main/REFERENCE.md#speed-turbollm-vs-lm-studio).</sub>
 
 **More than llama.cpp:** llama.cpp, ik_llama.cpp, TurboQuant, KoboldCpp, llamafile, MLX, vLLM,
 SGLang — or any community fork you compiled yourself. Models you already downloaded for
@@ -129,7 +129,7 @@ current docs for the moving rows.
 | Lightweight (no Electron / Python) | ✅ | ❌ | ✅ | ❌ |
 | Offline-first | ✅ | ◐ | ✅ | ✅ |
 
-Detail: [vs LM Studio](https://turbollm.dev/compare/lm-studio) · [vs Ollama](https://turbollm.dev/compare/ollama) · [full reference](REFERENCE.md#how-turbollm-compares).
+Detail: [vs LM Studio](https://turbollm.dev/compare/lm-studio) · [vs Ollama](https://turbollm.dev/compare/ollama) · [full reference](https://github.com/mohitsoni48/TurboLLM/blob/main/REFERENCE.md#how-turbollm-compares).
 
 ---
 
@@ -151,14 +151,14 @@ Offline-first: no account, no backend, no internet needed. **Your prompts, chats
 never leave your machine**, and the client is source-available so you can check. Anonymous usage,
 benchmark and crash telemetry is **on by default**; turn it off any time in
 *Settings → Privacy & telemetry*, or start with `--no-telemetry`. Details in the
-[reference](REFERENCE.md#privacy).
+[reference](https://github.com/mohitsoni48/TurboLLM/blob/main/REFERENCE.md#privacy).
 
 ---
 
 ## Docs & reference
 
 The full feature lists, CLI flags, configuration, Docker (NVIDIA / AMD), LAN sharing,
-troubleshooting and build-from-source live in **[REFERENCE.md](REFERENCE.md)** and on
+troubleshooting and build-from-source live in **[REFERENCE.md](https://github.com/mohitsoni48/TurboLLM/blob/main/REFERENCE.md)** and on
 **[turbollm.dev/docs](https://turbollm.dev/docs)**.
 
 ## Community
@@ -174,6 +174,6 @@ Source-available under the **Functional Source License 1.1 (Apache-2.0 future gr
 `FSL-1.1-ALv2`. Free for personal and internal business use, self-hosting and forking; the one
 restriction is shipping it as a competing commercial product. **Each release converts to Apache-2.0
 two years after it ships.** Full text: [LICENSE.md](https://github.com/mohitsoni48/TurboLLM/blob/main/turbollm/LICENSE.md);
-plain-language FAQ in the [reference](REFERENCE.md#license).
+plain-language FAQ in the [reference](https://github.com/mohitsoni48/TurboLLM/blob/main/REFERENCE.md#license).
 
 <p align="center"><sub>Built for people who refuse to wait for the mainstream to bless the fast path. ⚡</sub></p>
