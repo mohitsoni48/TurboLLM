@@ -410,7 +410,9 @@ export function ModelDetailDialog({
     (specAccepts('nextn') || specAccepts('draft-mtp') || specAccepts('mtp'))
   )
     specOptions.push('nextn')
-  if (hasFlag('--model-draft')) specOptions.push('draft')
+  // Draft is dropped at launch (profile.ts) by an engine that has --spec-type but no draft value captured.
+  if (hasFlag('--model-draft') && (!hasFlag('--spec-type') || specAccepts('draft-simple') || specAccepts('draft')))
+    specOptions.push('draft')
   // DFlash = adaptive speculative decoding with a separate draft GGUF, same as `draft`
   // but with its own --spec-type value. Not fork-specific — mainline llama.cpp and every
   // fork we've probed exposes it, so (like `draft`) it's gated on engine capability only,
@@ -1499,7 +1501,7 @@ function Select({ value, options, labels, onChange }: { value: string; options: 
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-ink outline-none">
       {options.map((o) => (
-        <option key={o} value={o}>{labels?.[o] ?? o}</option>
+        <option key={o} value={o}>{labels && Object.hasOwn(labels, o) ? labels[o] : o}</option>
       ))}
     </select>
   )

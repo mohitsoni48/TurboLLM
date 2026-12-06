@@ -147,6 +147,13 @@ describe('ModelDetailDialog: Per-layer embeddings (--lazy-mode)', () => {
     expect(Array.from(perLayerSelect().options).map((o) => o.textContent)).toContain('Auto (disk if over 4 GiB)')
   })
 
+  it('shows a probed value named like an Object.prototype member as itself, not as a function', async () => {
+    enginesState = engine(['-c', '--lazy-mode'], ['on', 'constructor', 'toString'])
+    await openAdvancedSettings()
+    await screen.findByText('Per-layer embeddings')
+    expect(Array.from(perLayerSelect().options).map((o) => o.textContent)).toEqual(['engine default', 'Disk (read on demand)', 'constructor', 'toString'])
+  })
+
   it('saves the chosen value and tracks it', async () => {
     await openAdvancedSettings()
     await screen.findByText('Per-layer embeddings')
