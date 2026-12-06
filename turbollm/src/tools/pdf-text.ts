@@ -10,7 +10,7 @@
 // difference spelled out below.
 
 import { Worker } from 'node:worker_threads'
-import { loadOcrLangData } from './pdf-ocr-lang.js'
+import { loadOcrLangData, ocrCacheDir } from './pdf-ocr-lang.js'
 
 /** Pages read before stopping. The worker side (pdf-text-extract.ts) holds its own copy of
  *  this value — the worker thread does not import this module — so keep the two in sync. */
@@ -103,7 +103,7 @@ interface WorkerMessage {
   data?: Uint8Array
 }
 
-type WorkerRun = { outcome: PdfParseOutcome; scanned?: { data: Uint8Array } }
+type WorkerRun = { outcome: PdfParseOutcome; scanned?: { data: Uint8Array; text: string; blankPages: number[] } }
 
 /** One worker run. A text-layer pass over a document with scanned pages and no `langData`
  *  resolves with `scanned` (the bytes handed back by the worker) so the caller can retry with OCR. */
@@ -146,7 +146,7 @@ async function runPdfWorker(
       const blank = Array.isArray(m?.blankPages) ? m.blankPages : []
       if (!langData && blank.length > 0 && m.data instanceof Uint8Array) {
         // Scanned pages and no OCR model yet. Pages WITH text are not lost: the retry re-reads them.
-        return finish({ outcome: { kind: 'unreadable' }, scanned: { data: m.data } })
+        return finish({ outcome: { kind: 'unreadable' }, scanned: { data: m.data, text, blankPages: blank } })
       }
       if (!text) return finish({ outcome: { kind: 'unreadable' } })
       const outcome: PdfParseOutcome = { kind: 'text', text }
@@ -186,6 +186,8 @@ export async function extractPdfText(
     workerPath?: URL
     ocr?: boolean
     loadLangData?: () => Promise<Uint8Array | null>
+    /** The daemon's data dir; the OCR model is cached under `<dataDir>/ocr`. */
+    dataDir?: string
   },
 ): Promise<PdfParseOutcome> {
   const timeoutMs = opts?.timeoutMs ?? PDF_PARSE_TIMEOUT_MS
@@ -199,13 +201,18 @@ export async function extractPdfText(
     // (a pooled Buffer slice) is copied first so the transfer cannot detach someone else's memory.
     const owned = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data : data.slice()
     const first = await runPdfWorker(owned, undefined, timeoutMs, workerPath)
-    if (!first.scanned || opts?.ocr === false) return first.outcome
-    // Scanned pages: the second pass needs the OCR model. Fetch it WITHOUT holding the worker
+    if (!first.scanned) return first.outcome
+    // Some pages have no text layer. The pages that DO have text are already read: whenever OCR
+    // cannot finish, return them with the unread pages listed, rather than dropping the whole document.
+    const keepText = (fallback: PdfParseOutcome): PdfParseOutcome =>
+      first.scanned!.text ? { kind: 'text', text: first.scanned!.text, skippedPages: first.scanned!.blankPages } : fallback
+    if (opts?.ocr === false) return keepText(first.outcome)
+    // The second pass needs the OCR model. Fetch it WITHOUT holding the worker
     // slot's CPU budget (it is network, bounded by its own timeout in the loader).
-    const langData = await (opts?.loadLangData ?? loadOcrLangData)()
-    if (!langData) return { kind: 'scanned_offline' }
+    const langData = await (opts?.loadLangData ?? (() => loadOcrLangData({ cacheDir: ocrCacheDir(opts?.dataDir) })))()
+    if (!langData) return keepText({ kind: 'scanned_offline' })
     const second = await runPdfWorker(first.scanned.data, langData, timeoutMs, workerPath)
-    return second.outcome
+    return second.outcome.kind === 'text' ? second.outcome : keepText(second.outcome)
   } finally {
     releasePdfSlot()
   }

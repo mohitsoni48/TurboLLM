@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { test } from 'node:test'
 import { dummyPdf } from '../test-support/dummy-pdf'
+import { tmpDir } from '../test-support/tmp'
 import { scannedPdf } from '../test-support/scanned-pdf'
 import { imageToGrayPng } from './pdf-ocr'
-import { loadOcrLangData, OCR_LANG_SHA256, OCR_LANG_URL } from './pdf-ocr-lang'
+import { loadOcrLangData, ocrCacheDir, OCR_LANG_SHA256, OCR_LANG_URL } from './pdf-ocr-lang'
 import { extractPdfText } from './pdf-text'
 
 // GitHub #312: scanned PDFs have no text layer, so fetch_url used to return nothing for exactly
@@ -58,33 +58,33 @@ function modelStub(body: Uint8Array | null, status = 200) {
 }
 
 test('loadOcrLangData: a download that fails the hash is rejected and never cached', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ocr-lang-'))
+  const dir = tmpDir('ocr-lang-')
   try {
     const stub = modelStub(new Uint8Array([1, 2, 3, 4]))
     assert.equal(await loadOcrLangData({ cacheDir: dir, fetchImpl: stub.fetchImpl }), null)
     assert.equal(stub.calls[0], OCR_LANG_URL)
     await assert.rejects(readFile(join(dir, 'eng.traineddata')))
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { /* tmpDir() removes the folder itself */ }
 })
 
 test('loadOcrLangData: offline or an HTTP error means no model, not a throw', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ocr-lang-'))
+  const dir = tmpDir('ocr-lang-')
   try {
     const offline = (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch
     assert.equal(await loadOcrLangData({ cacheDir: dir, fetchImpl: offline }), null)
     assert.equal(await loadOcrLangData({ cacheDir: dir, fetchImpl: modelStub(null, 404).fetchImpl }), null)
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { /* tmpDir() removes the folder itself */ }
 })
 
 test('loadOcrLangData: a corrupt cached file is dropped, not trusted', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ocr-lang-'))
+  const dir = tmpDir('ocr-lang-')
   try {
     await writeFile(join(dir, 'eng.traineddata'), 'corrupt')
     const stub = modelStub(null, 503)
     assert.equal(await loadOcrLangData({ cacheDir: dir, fetchImpl: stub.fetchImpl }), null)
     assert.equal(stub.calls.length, 1, 'a bad cache falls through to one fresh download attempt')
     await assert.rejects(readFile(join(dir, 'eng.traineddata')), 'the corrupt file was removed')
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { /* tmpDir() removes the folder itself */ }
 })
 
 test('extractPdfText: a scanned PDF with no model available reports scanned_offline, not unreadable', async () => {
@@ -107,7 +107,7 @@ test('extractPdfText: a text-layer PDF never asks for the OCR model', async () =
 // The real engine needs the 4 MB English model. CI and dev machines with network get it (hash
 // pinned, cached in a temp dir); an offline machine skips instead of failing.
 test('extractPdfText: a scanned PDF is read by OCR (real engine, real model)', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'ocr-e2e-'))
+  const dir = tmpDir('ocr-e2e-')
   try {
     const model = await loadOcrLangData({ cacheDir: dir })
     if (!model) return t.skip('OCR language data could not be downloaded (offline)')
@@ -119,5 +119,45 @@ test('extractPdfText: a scanned PDF is read by OCR (real engine, real model)', a
       assert.match(outcome.text, /1234\.56/)
       assert.deepEqual(outcome.ocrPages, [1])
     }
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { /* tmpDir() removes the folder itself */ }
+})
+
+/** A two-page PDF: page 1 has a text layer, page 2 is blank (no text, no image), as in a text document with a figure-only page. */
+function mixedPdf(): Uint8Array {
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>',
+    '<< /Length 44 >>\nstream\nBT /F1 18 Tf 20 100 Td (Mixed page one) Tj ET\nendstream',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 6 0 R >>',
+    '<< /Length 0 >>\nstream\n\nendstream',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+  let out = '%PDF-1.4\n'
+  const offs: number[] = []
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n` })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return new Uint8Array(Buffer.from(out, 'latin1'))
+}
+
+test('extractPdfText: a text PDF with one blank page keeps its text when OCR is off, offline, or the model is unusable', async () => {
+  const unreadable = new Uint8Array([1, 2, 3])
+  for (const [label, opts] of [
+    ['ocr:false', { ocr: false }],
+    ['offline', { loadLangData: async () => null }],
+    ['unusable model', { loadLangData: async () => unreadable }],
+  ] as const) {
+    const out = await extractPdfText(mixedPdf(), opts)
+    assert.equal(out.kind, 'text', label)
+    if (out.kind === 'text') {
+      assert.match(out.text, /Mixed page one/, label)
+      assert.deepEqual(out.skippedPages, [2], label)
+    }
+  }
+})
+
+test('ocrCacheDir: follows the data dir it is given', () => {
+  assert.equal(ocrCacheDir('/data/tl'), join('/data/tl', 'ocr'))
 })

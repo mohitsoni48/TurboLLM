@@ -78,7 +78,7 @@ export const FETCH_URL_TOOL = {
   type: 'function' as const,
   function: {
     name: 'fetch_url',
-    description: 'Fetch the text content of a URL. Returns the main text of the page, stripped of HTML. PDF documents are read too when PDF reading is enabled in Settings: their text layer is extracted like page text.',
+    description: 'Fetch the text content of a URL. Returns the main text of the page, stripped of HTML. PDF documents are read too when PDF reading is enabled in Settings: their text layer is extracted like page text, and scanned pages are read by text recognition (OCR, English only, first 10 scanned pages).',
     parameters: {
       type: 'object',
       properties: {
@@ -547,7 +547,7 @@ export const FETCH_URL_PDF_BODY_TIMEOUT_MS = 60_000
 
 export async function execFetchUrl(
   args: Record<string, unknown>,
-  opts: { pdfReading?: boolean; headersTimeoutMs?: number; pdfBodyTimeoutMs?: number } = {},
+  opts: { pdfReading?: boolean; headersTimeoutMs?: number; pdfBodyTimeoutMs?: number; dataDir?: string } = {},
 ): Promise<string> {
   const url = String(args.url ?? '').trim()
   if (!url) return 'Error: url is required.'
@@ -700,7 +700,7 @@ export async function execFetchUrl(
     } else if (pdfReadFailed || pdfBytes === null) {
       content = '(this PDF could not be downloaded completely and was not read. Try again, or fetch a specific page instead.)'
     } else {
-      const outcome = await extractPdfText(pdfBytes)
+      const outcome = await extractPdfText(pdfBytes, { dataDir: opts.dataDir })
       // Both failure notes are static text, like the truncation marker's: no document bytes
       // reach them, so a hostile file cannot spoof the message. Scans are the common
       // text-less case; a model told plainly will not invent the document's contents.
@@ -710,7 +710,7 @@ export async function execFetchUrl(
         ? `(Pages ${outcome.ocrPages.join(', ')} are scans and were read by text recognition (OCR). Check amounts and names against the original before relying on them.)\n`
         : ''
       const skippedNote = outcome.kind === 'text' && outcome.skippedPages?.length
-        ? `\n(Pages ${outcome.skippedPages.join(', ')} are scans that could not be read.)`
+        ? `\n(Pages ${outcome.skippedPages.join(', ')} have no text and could not be read (scans or blank pages).)`
         : ''
       content = outcome.kind === 'text'
         ? ocrNote + outcome.text + skippedNote

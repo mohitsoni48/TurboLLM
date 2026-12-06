@@ -76,6 +76,9 @@ export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array): Pr
       disableFontFace: true,
       // No console output from pdfjs: warnings about fonts/canvas would land in the daemon log.
       verbosity: 0,
+      // pdfjs skips an image above this many pixels BEFORE decoding it; the cap checked later in the OCR step
+      // would only apply after the memory was already spent (decoded images sit outside the worker's heap limit).
+      maxImageSize: OCR_MAX_PIXELS,
     } as Parameters<typeof getDocument>[0])
     const doc = await loadingTask.promise
     try {

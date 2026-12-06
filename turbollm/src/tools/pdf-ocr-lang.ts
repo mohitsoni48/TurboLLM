@@ -12,7 +12,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { defaultDataDir } from '../config/config.js'
 
-export const OCR_LANG_URL = 'https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata'
+export const OCR_LANG_URL = 'https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata'
 export const OCR_LANG_SHA256 = '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2'
 const OCR_LANG_MAX_BYTES = 8 * 1024 * 1024
 const OCR_LANG_DOWNLOAD_TIMEOUT_MS = 60_000
@@ -21,9 +21,9 @@ function sha256(b: Uint8Array): string {
   return createHash('sha256').update(b).digest('hex')
 }
 
-/** Cache folder: `<data dir>/ocr`. */
-export function ocrCacheDir(): string {
-  return join(defaultDataDir(), 'ocr')
+/** Cache folder: `<data dir>/ocr`. The daemon passes its own data dir (so a `--config` override is honoured); without one it is the default `~/.turbollm`. */
+export function ocrCacheDir(dataDir?: string): string {
+  return join(dataDir ?? defaultDataDir(), 'ocr')
 }
 
 let inflight: Promise<Uint8Array | null> | null = null
@@ -48,6 +48,9 @@ export function loadOcrLangData(opts?: { cacheDir?: string; fetchImpl?: typeof f
         signal: AbortSignal.timeout(OCR_LANG_DOWNLOAD_TIMEOUT_MS),
       })
       if (!res.ok) return null
+      // Refuse an oversized body before reading it all.
+      const declared = Number(res.headers.get('content-length'))
+      if (Number.isFinite(declared) && declared > OCR_LANG_MAX_BYTES) return null
       const bytes = new Uint8Array(await res.arrayBuffer())
       if (bytes.length === 0 || bytes.length > OCR_LANG_MAX_BYTES || sha256(bytes) !== OCR_LANG_SHA256) return null
       try {
