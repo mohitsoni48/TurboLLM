@@ -11,7 +11,7 @@ import { detectJev, type JevInfo } from './jev'
 import { isLayaModelDir, layaEntryFor, type LayaInfo } from './laya'
 import { hasLitertlmMagic, isLitertlmFileName, litertlmEntryFor, litertlmHeaderFromFile, type LitertlmSampler } from './litertlm'
 import { emitInvalidation } from '../events/bus'
-import { extractReasoningLevels, type ReasoningLevels } from './reasoning-levels'
+import { extractReasoningLevels, mentionsReasoningEffort, type ReasoningLevels } from './reasoning-levels'
 
 export interface ModelEntry {
   key: string
@@ -123,10 +123,25 @@ export interface ModelEntry {
   mtime: string
 }
 
+/** What a model's chat template says about reasoning effort: whether it has the control, and the levels when readable. */
+interface TemplateReasoning {
+  mentionsEffort: boolean
+  levels?: ReasoningLevels
+}
+
 interface CacheRow {
   size: number
   mtime: number
+  /** The parsed header with its chat template blanked: the template is large and only `reasoning` is read from it. */
   meta: GgufMeta
+  /** Absent in a row written before it was cached: such a row is parsed again. */
+  reasoning?: TemplateReasoning
+}
+
+/** A parsed GGUF header and what was read from its chat template. */
+interface ParsedGguf {
+  meta: GgufMeta
+  reasoning: TemplateReasoning
 }
 
 // Bump when GgufMeta gains a field, OR when parseGguf's interpretation of an existing
@@ -144,8 +159,9 @@ interface CacheRow {
 // forever for a model that genuinely supports it.
 // 7: dataEnd (the length a GGUF needs to hold its tensors) — a row cached by an older build
 // predates it, so a file already cut short when it was scanned would keep reading complete.
-// 8: perLayerEmbdBytes and chatTemplate — a row cached by an older build predates them, so a model
-// with a per-layer embedding table would keep reporting none.
+// 8: perLayerEmbdBytes and the chat template's reasoning read (the template text itself is not cached; a row
+// without that read is parsed again, so no bump past 8 was needed) — a row cached by an older build predates
+// them, so a model with a per-layer embedding table would keep reporting none.
 const CACHE_VERSION = 8
 
 /** Optional attention-layout metadata the GGUF parser surfaces (ADR-223).
@@ -167,11 +183,18 @@ interface AttentionLayoutMeta {
   ssmConvKernel?: number
 }
 
-/** The ModelEntry fields for a model's reasoning levels: the boolean flag, and the lists only when levels exist. */
-function reasoningFieldsOf(levels: ReasoningLevels | undefined): Pick<ModelEntry, 'reasoningEffort' | 'reasoningEfforts' | 'reasoningEffortDefault'> {
-  if (!levels) return { reasoningEffort: false }
+/** What the chat template says about reasoning effort. */
+function readTemplateReasoning(template: string): TemplateReasoning {
+  return { mentionsEffort: mentionsReasoningEffort(template), levels: extractReasoningLevels(template) }
+}
+
+/** The ModelEntry fields for a model's reasoning control: the flag when the template has one, the lists only when levels were read. */
+function reasoningFieldsOf({ mentionsEffort, levels }: TemplateReasoning): Pick<ModelEntry, 'reasoningEffort' | 'reasoningEfforts' | 'reasoningEffortDefault'> {
+  if (!levels) return { reasoningEffort: mentionsEffort }
   return { reasoningEffort: true, reasoningEfforts: levels.efforts, reasoningEffortDefault: levels.defaultEffort }
 }
+
+const NO_REASONING: TemplateReasoning = { mentionsEffort: false }
 
 /** The chat template text of a tokenizer_config.json: its `chat_template` string, else the raw file
  *  (a list of named templates, or unparseable JSON, still mentions `reasoning_effort` as text). */
@@ -532,12 +555,14 @@ export class Scanner {
   }
 
   /** `path`'s parsed header, from the cache when its size and mtime still match. Throws when it cannot be parsed. */
-  private async metaFor(path: string, sizeBytes: number, mtimeMs: number): Promise<GgufMeta> {
+  private async metaFor(path: string, sizeBytes: number, mtimeMs: number): Promise<ParsedGguf> {
     const cached = this.cache.get(path)
-    if (cached && cached.size === sizeBytes && cached.mtime === mtimeMs) return cached.meta
-    const meta = await parseGgufAsync(path)
-    this.cache.set(path, { size: sizeBytes, mtime: mtimeMs, meta })
-    return meta
+    if (cached?.reasoning && cached.size === sizeBytes && cached.mtime === mtimeMs) return { meta: cached.meta, reasoning: cached.reasoning }
+    const parsed = await parseGgufAsync(path)
+    const reasoning = readTemplateReasoning(parsed.chatTemplate)
+    const meta = { ...parsed, chatTemplate: '' }
+    this.cache.set(path, { size: sizeBytes, mtime: mtimeMs, meta, reasoning })
+    return { meta, reasoning }
   }
 
   /** The per-layer embedding table bytes held by a split's later parts; a part that fails to parse holds none. */
@@ -545,7 +570,7 @@ export class Scanner {
     let total = 0
     for (const part of parts) {
       try {
-        total += (await this.metaFor(part.path, part.size, part.mtime)).perLayerEmbdBytes
+        total += (await this.metaFor(part.path, part.size, part.mtime)).meta.perLayerEmbdBytes ?? 0
       } catch {
         // an unreadable part contributes nothing; it must not break the entry
       }
@@ -567,14 +592,16 @@ export class Scanner {
     shardParts: FileInfo[] = [],
   ): Promise<ModelEntry> {
     let meta: GgufMeta | null = null
+    let reasoning = NO_REASONING
     let parseError: string | null = null
 
     try {
-      meta = await this.metaFor(path, sizeBytes, mtimeMs)
+      ;({ meta, reasoning } = await this.metaFor(path, sizeBytes, mtimeMs))
     } catch (e) {
       parseError = e instanceof GgufError ? e.message : (e as Error).message
     }
-    const perLayerEmbdBytes = (meta?.perLayerEmbdBytes ?? 0) + (await this.perLayerEmbdBytesOf(shardParts))
+    // Clamped: a crafted part can claim a table larger than the model itself.
+    const perLayerEmbdBytes = Math.min(sizeBytes, (meta?.perLayerEmbdBytes ?? 0) + (await this.perLayerEmbdBytesOf(shardParts)))
 
     // A GGUF whose tensors' data runs past its end is cut short (a download that stopped early
     // with no length to check it against, a copy that did not finish): flagged like a split with
@@ -646,7 +673,7 @@ export class Scanner {
       mmprojSizeBytes: vision ? mmprojSizeBytes : 0,
       perLayerEmbdBytes,
       hasChatTemplate: meta?.hasChatTemplate ?? false,
-      ...reasoningFieldsOf(extractReasoningLevels(meta?.chatTemplate ?? '')),
+      ...reasoningFieldsOf(reasoning),
       embedding: isEmbeddingModel(arch, fileName),
       incomplete: incomplete || cutShort,
       parseError,
@@ -842,7 +869,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
   let sizeBytes = 0
   let mtimeMs = 0
   let hasChatTemplate = false
-  let reasoningLevels: ReasoningLevels | undefined
+  let reasoning = NO_REASONING
   try {
     for (const n of readdirSync(dir)) {
       const lower = n.toLowerCase()
@@ -863,7 +890,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
     // Same per-file substring check as the GGUF path (GgufMeta.reasoningEffort) — never
     // inferred from arch/model_type, since sibling models of the same family routinely
     // don't carry this template branch.
-    reasoningLevels = extractReasoningLevels(jinjaText || tokenizerConfigTemplate(tcText))
+    reasoning = readTemplateReasoning(jinjaText || tokenizerConfigTemplate(tcText))
   } catch {
     /* best effort */
   }
@@ -919,7 +946,7 @@ export function mlxEntryFor(dir: string): ModelEntry {
     mmprojSizeBytes: 0,
     perLayerEmbdBytes: 0,
     hasChatTemplate,
-    ...reasoningFieldsOf(reasoningLevels),
+    ...reasoningFieldsOf(reasoning),
     embedding: !isJev && isEmbeddingModel(arch, basename(dir)),
     ...(isJev ? { jev } : {}),
     incomplete,

@@ -504,3 +504,23 @@ test('a chat_template_kwargs that is not an object is forwarded unchanged, not a
     assert.equal(status, 500, 'the fake engine answers 500; a gateway crash would have sent no request at all')
   }
 })
+
+// A model with no parsed levels (a gpt-oss-style template that sets its own default) got a client's
+// chat_template_kwargs.reasoning_effort untouched in 1.16.0: only a model with levels has it fitted.
+const NO_LEVELS_ENTRY = { key: 'qwen3-8b|Q4|123', name: 'gpt-oss', reasoningEffort: true }
+
+test('a chat_template_kwargs.reasoning_effort reaches a model without parsed levels unchanged', async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps('llama.cpp', NO_LEVELS_ENTRY))
+  for (const level of ['high', 'medium', 'low']) {
+    const outbound = await postChat(app, { chat_template_kwargs: { reasoning_effort: level, keep: 1 } })
+    assert.deepEqual(kwargsOut(outbound), { reasoning_effort: level, keep: 1 }, level)
+  }
+})
+
+test('the same chat_template_kwargs level is fitted when the target model has levels', async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps('llama.cpp', QWEN4_ENTRY))
+  assert.deepEqual(kwargsOut(await postChat(app, { chat_template_kwargs: { reasoning_effort: 'low' } })), { reasoning_effort: 'low' })
+  assert.equal(kwargsOut(await postChat(app, { chat_template_kwargs: { reasoning_effort: 'medium' } })), undefined, "medium fits to qwen4's default high: omitted")
+})
