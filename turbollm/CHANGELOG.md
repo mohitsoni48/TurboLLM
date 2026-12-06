@@ -36,13 +36,14 @@ on current llama.cpp builds.
   accepts and starts on that model's default: Qwen4 offers Off / Low / High / xhigh and starts on High, while
   Qwen3.8 keeps Off / Low / Medium / xhigh. Your saved choice is never changed: Medium picked on Qwen3.8 is sent as
   High on Qwen4 and is still Medium when you switch back. The same fitting applies to the API (`reasoning_effort`,
-  top-level or in `chat_template_kwargs`), Code sessions and Turbo Link.
+  top-level or in `chat_template_kwargs`), Code sessions and Turbo Link. A model whose template lists no levels
+  (gpt-oss, for one) keeps the thinking control and sending as before.
 - **Per-layer embeddings** setting (*Model → Advanced*, on llama.cpp builds with `--lazy-mode`, for models that carry
   a per-layer embedding table such as Qwen4 and Gemma 4 E-series): **Disk** reads the table on demand, **RAM** keeps it
   loaded, **Auto** lets the engine decide (disk for tables over 4 GiB). It matters only when memory-mapping is off.
 - **RAM warnings for per-layer embedding tables.** The model dialog says when a Load mode setting puts the table in
   RAM: memory-mapping turned off while the table isn't read from disk, or `mmap+mlock`, which locks it. On an engine
-  without `--lazy-mode` it names an installed engine that has it.
+  without `--lazy-mode` it names an installed engine that has it for tables over 4 GiB.
 
 ### Changed
 
