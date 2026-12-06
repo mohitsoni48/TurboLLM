@@ -124,10 +124,16 @@ test('isPrivateIp: an IPv4-mapped or NAT64 address gets its embedded IPv4 addres
   const addresses: Array<[number, number, number, number]> = [[127, 0, 0, 1], [10, 0, 0, 1], [172, 16, 0, 1], [172, 31, 255, 254], [172, 32, 0, 1],
     [192, 168, 1, 1], [169, 254, 169, 254], [100, 64, 0, 1], [100, 128, 0, 1], [0, 0, 0, 0], [0, 1, 2, 3], [8, 8, 8, 8], [93, 184, 216, 34]]
   for (let i = 0; i < 20_000; i++) addresses.push([(next() >> 8) & 255, (next() >> 8) & 255, (next() >> 8) & 255, (next() >> 8) & 255])
+  // Collect the mismatches and assert once: an assert.equal per check built its message 280,000 times and took ~20 s,
+  // long enough to starve the other test files running beside it.
+  const wrong: string[] = []
   for (const [a, b, c, d] of addresses) {
     const expected = isPrivateIp(`${a}.${b}.${c}.${d}`)
-    for (const form of textualForms(a, b, c, d)) assert.equal(isPrivateIp(form), expected, `${form} (${a}.${b}.${c}.${d})`)
+    for (const form of textualForms(a, b, c, d)) {
+      if (isPrivateIp(form) !== expected) wrong.push(`${form} should be ${expected} (${a}.${b}.${c}.${d})`)
+    }
   }
+  assert.deepEqual(wrong, [])
 })
 
 test('isPrivateIp: loopback, unspecified, unique-local and link-local IPv6 are private in every textual form', () => {
@@ -138,6 +144,12 @@ test('isPrivateIp: loopback, unspecified, unique-local and link-local IPv6 are p
   for (const ip of ['2606:4700::1', '2606:4700:0:0:0:0:0:1', 'fec0::1', '::2', '0:0:0:0:0:0:0:2', '64:ff9a::7f00:1', '2001:db8::1']) {
     assert.equal(isPrivateIp(ip), false, ip)
   }
+})
+
+// The embedded-IPv4 rule reads exactly groups 0 to 5. One stray non-zero group makes the address an ordinary global
+// one again, so these two stay public: a loose bound would read 7f00:1 out of them as 127.0.0.1.
+test('isPrivateIp: a stray non-zero group before the embedded IPv4 is not decoded as IPv4-mapped or NAT64', () => {
+  for (const ip of ['0:0:0:0:1:ffff:7f00:1', '64:ff9b:0:0:0:1:7f00:1']) assert.equal(isPrivateIp(ip), false, ip)
 })
 
 test('checkSsrf blocks 0.0.0.0', async () => {
