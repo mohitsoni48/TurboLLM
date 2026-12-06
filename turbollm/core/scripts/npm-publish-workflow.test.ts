@@ -137,6 +137,24 @@ test('verify-published installs the release on Windows, macOS, Linux and Alpine'
   assert.deepEqual(systems.sort(), ['macos-latest', 'node:22-alpine', 'ubuntu-latest', 'windows-latest'])
 })
 
+// v1.16.1: npm served the release ~10 minutes after the publish succeeded, but the install gave up after 10 tries 30 s
+// apart (~5 minutes), so every verify job failed on a healthy release.
+const LONGEST_REGISTRY_DELAY_SECONDS = 15 * 60
+
+test('every verify job keeps retrying the install past the longest registry delay seen, within its job timeout', () => {
+  assert.ok(verifyJobs().length > 0, 'no verify-published job')
+  for (const job of verifyJobs()) {
+    const script = (job.steps ?? []).map((s) => s.run ?? '').join('\n')
+    const attempts = Number(/for attempt in \$\(seq 1 (\d+)\)/.exec(script)?.[1])
+    const pauseSeconds = Number(/sleep (\d+)/.exec(script)?.[1])
+    const retrySeconds = (attempts - 1) * pauseSeconds
+
+    assert.match(script, new RegExp(`if \\[ "\\$attempt" = ${attempts} \\]`), 'gives up on a different attempt than the last')
+    assert.ok(retrySeconds >= LONGEST_REGISTRY_DELAY_SECONDS, `retries for ${retrySeconds}s`)
+    assert.ok((job['timeout-minutes'] ?? 0) * 60 >= retrySeconds + 10 * 60, 'the job times out before the retries end')
+  }
+})
+
 test('every verify job installs with retries, runs the installed bin and loads its platform package', () => {
   assert.ok(verifyJobs().length > 0, 'no verify-published job')
   for (const job of verifyJobs()) {

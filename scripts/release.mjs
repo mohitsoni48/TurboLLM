@@ -943,7 +943,13 @@ function npmPublishWithToken(token, { dryRun, repo = REPO, npmRun = runNpm }) {
   }
 }
 
-async function pollNpmVersion(version, timeoutMs = 5 * 60_000) {
+// npm-publish.yml builds the native core before it publishes (~27 minutes for v1.16.1). GitHub ends the run at its own
+// job timeouts (core-build.yml's longest job, then the publish job), so waiting that long cannot hang.
+export const NPM_PUBLISH_RUN_WAIT_MS = (90 + 45) * 60_000;
+// npm served v1.16.1 ~10 minutes after npm-publish.yml succeeded.
+export const NPM_VISIBLE_WAIT_MS = 20 * 60_000;
+
+async function pollNpmVersion(version, timeoutMs = NPM_VISIBLE_WAIT_MS) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const r = runNpm(['view', PKG, 'version']);
@@ -1043,7 +1049,7 @@ async function phasePublish(state, flags) {
       const res = await publishWithLocalToken(tag, legacy);
       note(`npm publish (legacy token path) as ${res.whoami}`);
     } else {
-      const conclusion = await waitForRun(runId, 10 * 60_000);
+      const conclusion = await waitForRun(runId, NPM_PUBLISH_RUN_WAIT_MS);
       if (conclusion !== 'success') {
         // The workflow fires on `release: published` whatever npm's settings are, so a missing
         // Trusted Publisher shows up here, as a failed run, not as a run that never started.

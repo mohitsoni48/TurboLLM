@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpDir } from '../../src/test-support/tmp'
 import { awaitPlatformPackages } from './await-platform-packages.mjs'
 import { binaryFileName, hostTarget, NPM_TARGETS, platformPackageName } from './targets.mjs'
-import { verifyInstalledCore } from './verify-installed-core.mjs'
+import { matchesGolden, verifyInstalledCore } from './verify-installed-core.mjs'
 
 const CORE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const RELEASE = '1.15.1'
@@ -83,6 +83,14 @@ test('a package that answers another version does not count as published', async
 })
 
 const NO_HOST_BINARY = !existsSync(HOST_BINARY) && 'no host binary: run `npm run build:core` first'
+// The local build's own version: a hardcoded release went stale with the first version bump after it.
+const HOST_VERSION = NO_HOST_BINARY ? RELEASE : hostBinaryVersion()
+
+function hostBinaryVersion(): string {
+  const nativeModule = { exports: {} as { coreInfo(): { version: string } } }
+  process.dlopen(nativeModule, HOST_BINARY)
+  return nativeModule.exports.coreInfo().version
+}
 
 /** A global npm root as `npm install -g turbollm` leaves it, with the host's platform package nested inside. */
 function installRoot(binary: string | null): string {
@@ -105,13 +113,13 @@ function expectedParse(): string {
 
 test('the installed platform package loads and parses the crafted fixture', { skip: NO_HOST_BINARY }, async () => {
   const verified = await verifyInstalledCore({
-    version: RELEASE,
+    version: HOST_VERSION,
     installRoot: installRoot(HOST_BINARY),
     fixture: FIXTURE,
     expectedParse: expectedParse(),
   })
 
-  assert.deepEqual(verified, { packageName: platformPackageName(hostTarget()?.suffix ?? 'none'), version: RELEASE })
+  assert.deepEqual(verified, { packageName: platformPackageName(hostTarget()?.suffix ?? 'none'), version: HOST_VERSION })
 })
 
 test('an install without the platform package fails, naming the package', async () => {
@@ -133,12 +141,36 @@ test('a platform package of another version fails', { skip: NO_HOST_BINARY }, as
     expectedParse: expectedParse(),
   })
 
-  await assert.rejects(check, /reports version 1\.15\.1, expected 9\.9\.9/)
+  await assert.rejects(check, new RegExp(`reports version ${HOST_VERSION.replaceAll('.', '\\.')}, expected 9\\.9\\.9`))
+})
+
+// v1.16.1 added perLayerEmbdBytes and chatTemplate to the parse; an exact comparison with the older golden failed every
+// after-publish check although the published binaries parsed every golden field correctly.
+const GOLDEN_PARSE = '{"arch":"qwen3","blockCount":65,"slidingWindowPattern":[]}'
+
+test('a parse with fields the golden predates still matches it', () => {
+  const parse = '{"arch":"qwen3","blockCount":65,"slidingWindowPattern":[],"perLayerEmbdBytes":0,"chatTemplate":""}'
+
+  assert.equal(matchesGolden(parse, GOLDEN_PARSE), true)
+})
+
+test('a parse that changes a field the golden records does not match it', () => {
+  assert.equal(matchesGolden('{"arch":"qwen3","blockCount":64,"slidingWindowPattern":[]}', GOLDEN_PARSE), false)
+  assert.equal(matchesGolden('{"arch":"qwen3","blockCount":65,"slidingWindowPattern":[1]}', GOLDEN_PARSE), false)
+})
+
+test('a parse missing a field the golden records does not match it', () => {
+  assert.equal(matchesGolden('{"arch":"qwen3","slidingWindowPattern":[]}', GOLDEN_PARSE), false)
+})
+
+test('a golden that records no field is refused instead of matching every parse', () => {
+  assert.throws(() => matchesGolden('{"arch":"qwen3"}', '{}'), /records no field/)
+  assert.throws(() => matchesGolden('{"arch":"qwen3"}', '["qwen3"]'), /records no field/)
 })
 
 test('a parse that differs from the golden fails', { skip: NO_HOST_BINARY }, async () => {
   const check = verifyInstalledCore({
-    version: RELEASE,
+    version: HOST_VERSION,
     installRoot: installRoot(HOST_BINARY),
     fixture: FIXTURE,
     expectedParse: '{"arch":"llama"}',

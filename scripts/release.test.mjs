@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import {
   CORE_VERSION_PATHS,
   INDEPENDENT_PATHS,
+  NPM_PUBLISH_RUN_WAIT_MS,
+  NPM_VISIBLE_WAIT_MS,
   PREPARE_PATHS,
   alreadyRecordedOk,
   androidEngineProblem,
@@ -1080,4 +1082,22 @@ test('the token fallback still refuses a checkout that is not the tag, before as
   } finally {
     cleanup(root);
   }
+});
+
+const workflowText = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+
+// v1.16.1: publish stopped waiting on npm-publish.yml after 10 minutes and reported `timed_out`, but the run builds the
+// native core before it publishes and took ~27 minutes. GitHub ends the run at its own job timeouts, so waiting that
+// long never hangs: it only stops a healthy run from being reported as a failure.
+test('publish waits for npm-publish.yml as long as its core build and publish job may run', () => {
+  const coreBuildMinutes = Math.max(...[...workflowText('core-build.yml').matchAll(/timeout-minutes:\s*(\d+)/g)].map((m) => Number(m[1])));
+  const publishJob = /^ {2}publish:\r?\n(?: {4}.*\r?\n)*? {4}timeout-minutes:\s*(\d+)/m.exec(workflowText('npm-publish.yml'));
+  assert.ok(publishJob, 'no timeout on npm-publish.yml\'s publish job');
+
+  assert.ok(NPM_PUBLISH_RUN_WAIT_MS >= (coreBuildMinutes + Number(publishJob[1])) * 60_000);
+});
+
+// v1.16.1: npm served the new version ~10 minutes after npm-publish.yml succeeded.
+test('publish keeps polling npm past the ~10 minutes v1.16.1 took to appear', () => {
+  assert.ok(NPM_VISIBLE_WAIT_MS >= 15 * 60_000);
 });
