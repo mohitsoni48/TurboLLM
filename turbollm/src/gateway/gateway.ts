@@ -1371,9 +1371,11 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       }
       // A level in `chat_template_kwargs` (a linked peer sends it there, and so do TurboLLM-aware clients) goes
       // through the same fit as the top-level field, which wins when both are present. Removed here, written back
-      // below from the one fitted value. LiteRT-LM keeps its own path.
+      // below from the one fitted value. LiteRT-LM keeps its own path. A model with no parsed levels (its template
+      // sets its own default) has nothing to fit to: the client's kwargs level reaches it as sent, as before levels.
+      const targetLevels = reasoningLevelsOfTarget(d, routeResult, requestedEntry)
       const clientKwargs = parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined
-      if (parsedBody && isJsonObject(clientKwargs) && 'reasoning_effort' in clientKwargs && !litertLocal) {
+      if (parsedBody && isJsonObject(clientKwargs) && 'reasoning_effort' in clientKwargs && !litertLocal && targetLevels) {
         effort ??= parseReasoningEffort(clientKwargs.reasoning_effort)
         const { reasoning_effort: _level, ...rest } = clientKwargs
         if (Object.keys(rest).length) parsedBody.chat_template_kwargs = rest
@@ -1446,7 +1448,7 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // the model went on thinking.
       const thinkingIsOff = (parsedBody?.chat_template_kwargs as Record<string, unknown> | undefined)?.enable_thinking === false
       // Fitted to the model this request reaches (a linked host's levels are the ones it advertised); the raw level is never stored.
-      const fittedEffort = effort === undefined ? undefined : fitReasoningEffort(effort, reasoningLevelsOfTarget(d, routeResult, requestedEntry))
+      const fittedEffort = effort === undefined ? undefined : fitReasoningEffort(effort, targetLevels)
       // The prior keys are cleared whenever a level won, even when the fitted one is "omit" (the model's default).
       if (parsedBody && effort !== undefined && (effort === 'off' || !thinkingIsOff)) {
         const kwargs = { ...(parsedBody.chat_template_kwargs as Record<string, unknown> ?? {}) }

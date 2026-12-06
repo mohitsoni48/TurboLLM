@@ -116,3 +116,39 @@ test('an incomplete split still reports the table held by a present later part',
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+/** Rewrites one cached part's metadata, as a cache written by another build would have left it. */
+function editCachedMeta(root: string, partName: string, edit: (meta: Record<string, unknown>) => void): void {
+  const cachePath = join(root, 'models-cache.json')
+  const raw = JSON.parse(readFileSync(cachePath, 'utf8')) as { entries: Record<string, { meta: Record<string, unknown> }> }
+  const [, row] = Object.entries(raw.entries).find(([p]) => basename(p) === partName)!
+  edit(row.meta)
+  writeFileSync(cachePath, JSON.stringify(raw))
+}
+
+test('a cached split part with no per-layer size (a stale native core) adds 0, never NaN', async () => {
+  const root = tmpDir('turbollm-per-layer-')
+  try {
+    writeFileSync(join(root, 'm-00001-of-00002.gguf'), ggufFile([WEIGHTS], KVS))
+    writeFileSync(join(root, 'm-00002-of-00002.gguf'), ggufFile([TABLE], KVS))
+    await scanOnly(root)
+    editCachedMeta(root, 'm-00002-of-00002.gguf', (meta) => { delete meta.perLayerEmbdBytes })
+    assert.equal((await scanOnly(root)).perLayerEmbdBytes, 0)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a part claiming more table than the model holds is clamped to the model size', async () => {
+  const root = tmpDir('turbollm-per-layer-')
+  try {
+    writeFileSync(join(root, 'm-00001-of-00002.gguf'), ggufFile([WEIGHTS], KVS))
+    writeFileSync(join(root, 'm-00002-of-00002.gguf'), ggufFile([TABLE], KVS))
+    await scanOnly(root)
+    editCachedMeta(root, 'm-00002-of-00002.gguf', (meta) => { meta.perLayerEmbdBytes = 1e15 })
+    const model = await scanOnly(root)
+    assert.equal(model.perLayerEmbdBytes, model.sizeBytes)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

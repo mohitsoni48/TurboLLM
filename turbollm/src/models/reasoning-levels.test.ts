@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractReasoningLevels, reasoningLevelsOf } from './reasoning-levels'
+import { extractReasoningLevels, mentionsReasoningEffort, reasoningLevelsOf } from './reasoning-levels'
 
 // The reasoning blocks of the two real chat templates, copied verbatim from the GGUFs.
 const QWEN4_BLOCK = `{%- set reasoning_effort = reasoning_effort | default(none) -%}
@@ -27,8 +27,43 @@ test('qwen3.8 template yields xhigh/medium/low with default xhigh', () => {
   assert.deepEqual(extractReasoningLevels(QWEN38_BLOCK), { efforts: ['xhigh', 'medium', 'low'], defaultEffort: 'xhigh' })
 })
 
-test('template mentioning reasoning_effort without a list falls back to the Qwen3.8 set', () => {
-  assert.deepEqual(extractReasoningLevels('{{ reasoning_effort }}'), { efforts: ['xhigh', 'medium', 'low'], defaultEffort: 'xhigh' })
+test('a template mentioning reasoning_effort without a level list yields no levels (gpt-oss style)', () => {
+  assert.equal(extractReasoningLevels('{{ reasoning_effort }}'), undefined)
+  assert.equal(extractReasoningLevels('{% set reasoning_effort = "medium" %}'), undefined)
+  assert.equal(extractReasoningLevels("{% if reasoning_effort in ('low', 'high') %}x{% endif %}"), undefined)
+  assert.equal(mentionsReasoningEffort('{% set reasoning_effort = "medium" %}'), true)
+  assert.equal(mentionsReasoningEffort('{{ messages }}'), false)
+})
+
+test('a template over 256 KB yields no levels but still mentions reasoning_effort', () => {
+  const huge = QWEN4_BLOCK + ' '.repeat(256 * 1024 + 1)
+  assert.equal(extractReasoningLevels(huge), undefined)
+  assert.equal(mentionsReasoningEffort(huge), true)
+})
+
+// 250 KB is the largest size still searched (the size cap alone settles 1 MB), so it is what proves the
+// bounded patterns: unbounded, each of these took 400-500 ms there.
+test('an adversarial template extracts in well under 200 ms, below and above the size cap', () => {
+  const repeated = (unit: string, chars: number) => unit.repeat(Math.ceil(chars / unit.length))
+  const withLevels = (body: string) => `reasoning_effort not in ('a') ${body}`
+  for (const chars of [250_000, 1_000_000]) {
+    const templates = [
+      repeated('reasoning_effort not in (', chars),
+      withLevels(repeated('reasoning_effort if ', chars)),
+      withLevels(repeated('reasoning_effort if x else ', chars)),
+    ]
+    for (const template of templates) {
+      const started = performance.now()
+      extractReasoningLevels(template)
+      const elapsed = performance.now() - started
+      assert.ok(elapsed < 200, `took ${elapsed} ms on ${chars} chars`)
+    }
+  }
+})
+
+test('the bounded patterns still read a long-but-legitimate list and conditional', () => {
+  const list = `reasoning_effort not in (${Array.from({ length: 20 }, (_, i) => `'level${i}'`).join(', ')})`
+  assert.equal(extractReasoningLevels(list)?.efforts.length, 20)
 })
 
 test('a list without a default keeps the list and a null default', () => {
