@@ -6,7 +6,7 @@ import { gateNodeSource } from '../comfyui/gate-template'
 import type { Deps } from '../deps'
 import { isLocalOrAuthenticated } from '../auth'
 import { restartEngine, startEngine, stopEngine, type EngineStartBody, type EngineStopBody } from '../services/engine-lifecycle'
-import { err, body } from './http'
+import { err, body, stringFieldRefusal } from './http'
 
 /** Engine start/stop/restart, the ComfyUI GPU gate, and the daemon restart and flush. */
 export function registerLifecycleRoutes(app: Hono, d: Deps): void {
@@ -57,6 +57,8 @@ export function registerLifecycleRoutes(app: Hono, d: Deps): void {
     if (!isLocalOrAuthenticated(c, d))
       return err(c, 403, 'api_key_required', 'Installing the ComfyUI gate node requires a valid API key.')
     const b = await body<{ path?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'path')
+    if (badField) return badField
     const raw = (b.path ?? '').trim()
     if (!raw) return err(c, 400, 'invalid_config_value', 'Enter the path to your ComfyUI folder.')
 

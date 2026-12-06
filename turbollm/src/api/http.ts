@@ -39,6 +39,16 @@ export function stringFieldRefusal(c: Context, b: object, ...fields: string[]) {
   return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
 }
 
+/** Like stringFieldRefusal, for a route that reads a field with `!== undefined` and then calls a string method on it:
+ *  there a null crashes too, so null is refused as well. */
+export function stringFieldRefusalNoNull(c: Context, b: object, ...fields: string[]) {
+  const bad = fields.find((f) => {
+    const v = (b as Record<string, unknown>)[f]
+    return v !== undefined && typeof v !== 'string'
+  })
+  return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
+}
+
 export function regErr(c: Context, e: unknown) {
   if (e instanceof NotFoundError) return err(c, 404, 'engine_not_found', 'No engine with that id.')
   if (e instanceof ValueError) return err(c, 400, 'invalid_config_value', e.message)

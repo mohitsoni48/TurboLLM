@@ -1196,3 +1196,20 @@ test("a host's free-text failure message never reaches the browser verbatim", as
   assert.ok(text.includes('model_not_loadable'))
   assert.ok(!text.includes('D:'), text)
 })
+
+test('a non-string name or linkString is a 400 bad_request, not a bare 500', async () => {
+  const { app } = mkApp()
+  const send = (method: string, path: string, body: unknown) =>
+    app.request(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const cases: Array<[string, string, Record<string, unknown>]> = [
+    ['POST', '/api/v1/links/mint', { name: 123, capabilities: ['chat'] }],
+    ['POST', '/api/v1/links', { linkString: 123 }],
+    ['PATCH', '/api/v1/links/x', { name: 123 }],
+    ['PATCH', '/api/v1/links/x', { name: null }],
+  ]
+  for (const [method, path, body] of cases) {
+    const res = await send(method, path, body)
+    assert.equal(res.status, 400, `${method} ${path} ${JSON.stringify(body)} gave ${res.status}`)
+    assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'bad_request')
+  }
+})

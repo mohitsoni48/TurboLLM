@@ -313,6 +313,8 @@ export function registerBuildRoutes(app: Hono, d: Deps, jobs: EngineJobs): void 
     if (process.platform !== 'linux' && process.platform !== 'darwin')
       return err(c, 409, 'unsupported_platform', 'Installing build prerequisites is currently Linux and macOS only — on Windows these tools need their own installers.')
     const b = await body<{ tool?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'tool')
+    if (badField) return badField
     const tool = (b.tool ?? '').trim()
     if (tool !== 'git' && tool !== 'cmake' && tool !== 'cuda' && tool !== 'gcc')
       return err(c, 400, 'invalid_config_value', 'tool must be one of: git, cmake, cuda, gcc.')

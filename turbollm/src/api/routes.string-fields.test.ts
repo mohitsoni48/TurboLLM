@@ -37,6 +37,19 @@ const CASES: Array<[method: string, path: string, field: string]> = [
   ['POST', '/api/v1/modeldirs', 'dir'],
   ['POST', '/api/v1/modeldirs/primary', 'dir'],
   ['PUT', '/api/v1/engines/x', 'name'],
+  ['PUT', '/api/v1/mcp/servers/x', 'name'],
+  ['PUT', '/api/v1/engines/x', 'sourceRepo'],
+  ['PUT', '/api/v1/engines/x', 'sourceBranch'],
+  ['POST', '/api/v1/comfyui/install', 'path'],
+  // install-prereq answers 409 before it reads the body on a platform it does not support.
+  ...(process.platform === 'linux' || process.platform === 'darwin' ? [['POST', '/api/v1/build/install-prereq', 'tool'] as [string, string, string]] : []),
+]
+
+/** Routes that read the field with `!== undefined` and then call .trim() on it, so null crashed too. */
+const NULL_CASES: Array<[method: string, path: string, field: string]> = [
+  ['PUT', '/api/v1/mcp/servers/x', 'name'],
+  ['PUT', '/api/v1/engines/x', 'sourceRepo'],
+  ['PUT', '/api/v1/engines/x', 'sourceBranch'],
 ]
 
 test('a non-string value in a string field gets a JSON 400, not a bare 500', async () => {
@@ -44,9 +57,23 @@ test('a non-string value in a string field gets a JSON 400, not a bare 500', asy
   for (const [method, path, field] of CASES) {
     for (const bad of [123, { a: 1 }, true]) {
       const res = await app.request(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [field]: bad }) })
-      assert.equal(res.status < 500, true, `${method} ${path} ${field}=${JSON.stringify(bad)} gave ${res.status}`)
-      assert.match(res.headers.get('content-type') ?? '', /json/, `${method} ${path} ${field}`)
+      const label = `${method} ${path} ${field}=${JSON.stringify(bad)}`
+      assert.equal(res.status, 400, `${label} gave ${res.status}`)
+      assert.match(res.headers.get('content-type') ?? '', /json/, label)
+      const json = (await res.json()) as { error?: { code?: string; message?: string } }
+      assert.equal(json.error?.code, 'invalid_config_value', label)
+      assert.equal(json.error?.message, `${field} must be a string.`, label)
     }
+  }
+})
+
+test('a null in a field the route trims is a 400, not a bare 500', async () => {
+  const app = mkApp()
+  for (const [method, path, field] of NULL_CASES) {
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [field]: null }) })
+    assert.equal(res.status, 400, `${method} ${path} ${field}=null gave ${res.status}`)
+    const json = (await res.json()) as { error?: { code?: string } }
+    assert.equal(json.error?.code, 'invalid_config_value', `${method} ${path} ${field}`)
   }
 })
 

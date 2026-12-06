@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import type { McpServer } from '../config/config'
 import type { Deps } from '../deps'
 import { isLocalOrAuthenticated } from '../auth'
-import { err, body, stringFieldRefusal } from './http'
+import { err, body, stringFieldRefusal, stringFieldRefusalNoNull } from './http'
 
 /** MCP server management (v0.7.0). */
 export function registerMcpRoutes(app: Hono, d: Deps): void {
@@ -59,7 +59,7 @@ export function registerMcpRoutes(app: Hono, d: Deps): void {
       return err(c, 403, 'forbidden', 'Editing an MCP server requires a valid API key from a non-host device.')
     const id = c.req.param('id')
     const b = await body<Partial<McpServer>>(c)
-    const badField = stringFieldRefusal(c, b, 'name', 'command', 'url')
+    const badField = stringFieldRefusal(c, b, 'name', 'command', 'url') ?? stringFieldRefusalNoNull(c, b, 'name')
     if (badField) return badField
     const cfg = d.store.snapshot()
     if (!cfg.mcp.servers.some((s) => s.id === id)) return err(c, 404, 'not_found', 'MCP server not found.')
