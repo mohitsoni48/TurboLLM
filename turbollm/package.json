@@ -59,6 +59,7 @@
     "pdfjs-dist": "6.5.438",
     "puppeteer-core": "^25.13.0",
     "sql.js": "^1.14.1",
+    "tesseract.js-core": "6.1.2",
     "typebox": "1.1.38",
     "undici": "^7.30.0",
     "vscode-jsonrpc": "^9.0.1",

@@ -72,6 +72,8 @@ function mcpFingerprint(srv: McpServer): string {
 
 export class ToolRegistry {
   private toolsCfg: ToolsConfig
+  /** The daemon's data dir (the fetch_url OCR model is cached under it). */
+  private dataDir?: string
   private mcpClients = new Map<string, IMcpClient>()
   /** serverId -> the config its live client was built from (see mcpFingerprint). */
   private mcpFingerprints = new Map<string, string>()
@@ -104,7 +106,9 @@ export class ToolRegistry {
   constructor(
     toolsCfg: ToolsConfig, routines?: RoutineToolsStore, runRoutineNow?: RunRoutineNowFn,
     agents?: AgentToolsStore, models?: ModelToolsStore, routinesEnabled?: () => boolean,
+    dataDir?: string,
   ) {
+    this.dataDir = dataDir
     this.toolsCfg = toolsCfg
     this.routines = routines
     this.runRoutineNowFn = runRoutineNow
@@ -290,7 +294,7 @@ export class ToolRegistry {
     }
 
     // Built-in: fetch_url
-    if (name === 'fetch_url') return execFetchUrl(args, { pdfReading: this.toolsCfg.pdfReading === true })
+    if (name === 'fetch_url') return execFetchUrl(args, { pdfReading: this.toolsCfg.pdfReading === true, dataDir: this.dataDir })
 
     // Built-in: run_code — approval gating happens upstream in execute-with-approval.ts
     // before executeTool is ever called, so run_code always executes here.
