@@ -329,6 +329,8 @@ function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
   }
   // pip: vllm venv
   if (eng.kind === 'vllm') {
+    const forkDir = join(enginesRoot, '1cat-vllm', 'venv')
+    if (inside(forkDir)) return forkDir
     const d = join(enginesRoot, 'vllm', 'venv')
     return inside(d) ? d : null
   }
