@@ -1,17 +1,17 @@
-import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 import type { GpuVendor } from '../sysinfo/sysinfo'
 import { downloadFile, extractArchive, type ProvisionProgress } from './download'
 import { driverMaxCuda, nvidiaComputeCaps } from './nvidia-smi'
+import { tetheredExecFile } from '../util/tether'
 
 // v0.2.13 is the last upstream release with the DeepSeek V4.1 engine.
 export const STRATA_VERSION = 'v0.2.13'
 const BASE = 'https://github.com/Niko1221/Strata/releases/download/' + STRATA_VERSION
-const run = promisify(execFile)
+const extract = tetheredExecFile({ kind: 'extract' })
+const probe = tetheredExecFile({ kind: 'probe' })
 const adapter = fileURLToPath(new URL('./strata-run.py', import.meta.url))
 
 const packages = {
@@ -65,7 +65,7 @@ export async function installStrata(root: string, vendor: GpuVendor, progress: (
       const windowsTar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
       if (asset.name.endsWith('.zip') && process.platform === 'win32' && existsSync(windowsTar)) {
         // The control zip contains a complete Python distribution. System bsdtar handles its long paths.
-        await run(windowsTar, ['-xf', asset.name, '-C', asset.dir], { cwd: temp, windowsHide: true, signal })
+        await extract(windowsTar, ['-xf', asset.name, '-C', asset.dir], { cwd: temp, windowsHide: true, signal })
       } else {
         await extractArchive(archive, dest)
       }
@@ -90,7 +90,7 @@ export function strataCommand(bin: string, model: string, mode: 'check' | 'serve
 export async function checkStrataModel(bin: string, model: string) {
   const { cmd, args } = strataCommand(bin, model, 'check')
   try {
-    await run(cmd, args, { timeout: 60_000, windowsHide: true })
+    await probe(cmd, args, { timeout: 60_000, windowsHide: true })
   } catch (error) {
     const detail = (error as { stderr?: string }).stderr?.trim()
     throw new Error(detail || 'Strata could not inspect the selected GGUF.')
