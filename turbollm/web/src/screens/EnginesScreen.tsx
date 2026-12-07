@@ -111,6 +111,7 @@ import {
   customSourceKey,
   groupEngines,
   engineGroupKey,
+  isOneCatVllm,
   isSdkLitertRow,
   isSdkRow,
   memberToActivate,
@@ -161,7 +162,7 @@ function buildContextFor(e: Engine, backends: EngineBackends | undefined): strin
   if (e.kind === 'mlx') return 'MLX · Apple Metal'
   if (e.kind === 'rapid-mlx') return 'Rapid-MLX · Apple Metal'
   if (e.kind === 'mlx-vlm') return 'MLX-VLM · Apple Metal'
-  if (e.kind === 'vllm') return engineGroupKey(e) === '1cat-vllm' ? '1Cat-vLLM' : 'vLLM'
+  if (e.kind === 'vllm') return isOneCatVllm(e) ? '1Cat-vLLM' : 'vLLM'
   if (e.kind === 'koboldcpp') return 'KoboldCpp'
   if (e.kind === 'llamafile') return 'llamafile'
   if (e.kind === 'laya') return 'Laya'

@@ -283,7 +283,7 @@ const ALL: CatalogEngine[] = [
       stability: 'experimental',
       hasPrebuilt: true,
     }],
-    note: 'Installs the pinned Linux x86-64 release wheel for Python 3.12 and CUDA 12.8 in a separate environment.',
+    note: 'Installs the pinned Linux x86-64 release wheel for Python 3.12 and CUDA 12.8 in a separate environment. Needs glibc 2.38+ / GLIBCXX 3.4.30+ (e.g. Ubuntu 24.04); on older systems it installs but fails to load. Not updated automatically: delete and reinstall to pick up a newer pinned release.',
   },
   {
     id: 'vllm',
