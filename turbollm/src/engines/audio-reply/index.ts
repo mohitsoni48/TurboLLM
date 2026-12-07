@@ -18,7 +18,7 @@ const llamaCppRealtime: AudioReplyRuntime = {
  *  set from that answer. llamafile and KoboldCpp are other kinds and have no entry. */
 const RUNTIMES: Record<string, AudioReplyRuntime> = {
   'llama-server': llamaCppRealtime,
-  moshi: moshiRuntime,
+  'moshi-cpp': moshiRuntime,
 }
 
 /** The runtime that can get a spoken reply from an engine of this kind, or null when none can. */

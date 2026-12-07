@@ -1,4 +1,4 @@
-﻿# PersonaPlex recorded-turn spike (TurboLLM #369)
+# PersonaPlex recorded-turn spike (TurboLLM #369)
 
 This standalone experiment asks whether the pinned moshi.cpp library can process recorded speech twice while keeping the 7B weights resident. It uses the NATF0 preset voice, accepts mono 24 kHz PCM16, and writes decoded PCM16 plus the model's own transcript for each turn. No microphone or sound device is opened.
 
@@ -62,7 +62,9 @@ The experimental moshi.cpp card compiles the pinned worker from source. On Windo
 
 Add the model directory from the manifest to the Library. Keep its LM GGUF, personaplex-config.json, NATF0 voice embedding, and the sibling moshi-common directory at their original relative paths. Select PersonaPlex in the Library, load it with moshi.cpp, then record and send a voice message in Chat. The reply is stored as a normal chat audio attachment alongside its transcript.
 
-Each turn uses a separate native process. The first worker preloads with the model, and a later turn starts a new worker to release upstream generator allocations between requests. Stop terminates the worker, and ejecting the model terminates its supervisor. The implementation uses a four-second silence tail and the built-in NATF0 preset.
+Each turn uses a separate native process. The supervisor (dist/moshi/server.mjs, run from the app package rather than a copy in the engine folder) preloads a worker with the model and starts the next one as soon as a turn ends, so the model is resident before the next turn while upstream generator allocations are still released between requests. The recording, persona and reply travel over the worker's stdin and stdout, so no turn data is written to disk. Stop terminates the worker, and ejecting the model terminates its supervisor; a worker whose supervisor dies exits on stdin EOF.
+
+The worker gets a short fixed persona (at most 200 bytes), never the chat transcript, and recordings are limited to 30 seconds. The context ring is sized for a 400-step voice-prompt budget plus the persona, recording and a reply of at most 20 seconds counted from the end of the recording. The 400-step voice-prompt budget is an estimate that still has to be checked against the NATF0 embedding. The reply ends after 2 seconds without a text token once the model has spoken, and output produced while the recording is still playing in is dropped.
 
 Windows integration verification used a CPU build after the local CUDA toolkit failed configuration. The Engines card completed installation, a Library model produced a spoken reply in Chrome, and the saved clip played after a reload. Stop cancelled an in-flight reply, eject and switch left zero Moshi processes, and stock llama.cpp generated a text-only reply.
 

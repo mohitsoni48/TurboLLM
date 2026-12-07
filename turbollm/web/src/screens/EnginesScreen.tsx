@@ -139,7 +139,7 @@ export function catalogIdFor(e: Engine, catalog?: Pick<CatalogEngine, 'id' | 're
   if (e.kind === 'mlx') return 'mlx'
   if (e.kind === 'mlx-vlm') return 'mlx-vlm'
   if (e.kind === 'vllm') return 'vllm'
-  if (e.kind === 'moshi') return 'moshi'
+  if (e.kind === 'moshi-cpp') return 'moshi-cpp'
   if (e.kind === 'koboldcpp') return 'koboldcpp'
   if (e.kind === 'llamafile') return 'llamafile'
   if (e.kind === 'litert-lm') return 'litert-lm'
@@ -286,7 +286,7 @@ const ENGINE_META: Record<string, EngineMeta> = {
     ],
     cons: ['No prebuilts — build from source', 'Backend support depends on your build', 'Fork-only weight formats'],
   },
-  moshi: {
+  'moshi-cpp': {
     icon: Server, tagline: 'Recorded speech with PersonaPlex', format: 'GGUF',
     pros: ['Spoken answers with transcripts', 'Local CPU or CUDA inference'],
     cons: ['Requires the PersonaPlex companion files', 'First audio can take several seconds'],
@@ -935,7 +935,7 @@ function EngineGallery({
     install.rapidMlx.isPending ||
     install.mlxVlm.isPending ||
     install.turboquant.isPending ||
-    install.moshi?.isPending ||
+    install['moshi-cpp']?.isPending ||
     install.koboldcpp.isPending ||
     install.llamafile.isPending ||
     install.laya.isPending ||
@@ -969,7 +969,7 @@ function EngineGallery({
     if (e.installEndpoint === '/api/v1/engines/rapid-mlx') return install.rapidMlx
     if (e.installEndpoint === '/api/v1/engines/mlx-vlm') return install.mlxVlm
     if (e.installEndpoint === '/api/v1/engines/turboquant') return install.turboquant
-    if (e.id === 'moshi') return install.moshi
+    if (e.id === 'moshi-cpp') return install['moshi-cpp']
     if (e.installEndpoint === '/api/v1/engines/koboldcpp') return install.koboldcpp
     if (e.installEndpoint === '/api/v1/engines/llamafile') return install.llamafile
     if (e.installEndpoint === '/api/v1/engines/laya') return install.laya
@@ -994,7 +994,7 @@ function EngineGallery({
     if (e.releaseEngineId) return e.releaseEngineId
     if (e.provision === 'pip') return eng.find((x) => x.kind === e.kind)?.id
     if (e.id === 'turboquant') return eng.find((x) => /[\\/]engines[\\/]turboquant[\\/]/.test(x.binPath))?.id
-    if (e.id === 'moshi' || e.id === 'koboldcpp' || e.id === 'llamafile') return eng.find((x) => x.kind === e.kind)?.id
+    if (e.id === 'moshi-cpp' || e.id === 'koboldcpp' || e.id === 'llamafile') return eng.find((x) => x.kind === e.kind)?.id
     return undefined
   }
   const doInstall = (e: CatalogEngine) => {

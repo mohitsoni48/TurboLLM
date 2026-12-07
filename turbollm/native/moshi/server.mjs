@@ -1,48 +1,90 @@
+// Supervisor for one-shot moshi.cpp workers. Usage:
+//   node server.mjs <port> <model> <worker> [workerArgs...]
+// The worker runs as `<worker> [workerArgs...] <model>`; production passes the moshi-worker binary and its device,
+// tests pass `node fake-worker.mjs`. The recording, persona and reply travel over the worker's stdin and stdout
+// (protocol in worker.cpp), so a turn never writes the user's voice or text to disk, and a killed supervisor or
+// worker leaves nothing behind.
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 
-const [worker, model, port] = process.argv.slice(2)
-const device = (await readFile(join(dirname(worker), 'device'), 'utf8')).trim()
+// Keep in step with worker.cpp, which sizes the model's context from the same numbers.
+const LIMITS = { recordingSeconds: 30, personaBytes: 200, replyFrames: 250 }
+const RECORDING_BYTES = LIMITS.recordingSeconds * 24000 * 2
+const BODY_BYTES = Math.ceil(RECORDING_BYTES / 3) * 4 + 64 * 1024
+
+const [port, model, worker, ...workerArgs] = process.argv.slice(2)
 let active, busy = false, shuttingDown = false
-async function preload() {
-  const dir = await mkdtemp(join(tmpdir(), 'turbollm-moshi-'))
-  const child = spawn(worker, [device, model, dir], { cwd: dirname(worker), windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
-  const lines = createInterface({ input: child.stdout })
+
+/** Splits the worker's stdout into the MOSHI_READY line and one MOSHI_REPLY frame. Other lines before the reply are
+ *  logged to stderr so they reach the engine log. */
+function readWorker(stdout, onReady) {
+  let buf = Buffer.alloc(0), ready = false, header = null
+  return new Promise((resolve, reject) => {
+    stdout.on('data', chunk => {
+      buf = Buffer.concat([buf, chunk])
+      for (;;) {
+        if (header) {
+          if (buf.length < header.pcm + header.text) return
+          resolve({ pcm: buf.subarray(0, header.pcm), text: buf.subarray(header.pcm, header.pcm + header.text).toString('utf8') })
+          return
+        }
+        const nl = buf.indexOf(10)
+        if (nl < 0) return
+        const line = buf.subarray(0, nl).toString('utf8').replace(/\r$/, '')
+        buf = buf.subarray(nl + 1)
+        const m = /^MOSHI_REPLY (\d+) (\d+)$/.exec(line)
+        if (line === 'MOSHI_READY' && !ready) { ready = true; onReady() }
+        else if (m && ready) header = { pcm: Number(m[1]), text: Number(m[2]) }
+        else console.error(line)
+      }
+    })
+    stdout.on('error', reject)
+  })
+}
+
+function preload() {
+  const child = spawn(worker, [...workerArgs, model], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
   child.stdin.on('error', () => {})
+  let markReady
+  const ready = new Promise(resolve => { markReady = resolve })
+  const reply = readWorker(child.stdout, () => markReady())
   const finished = new Promise((resolve, reject) => {
     child.once('error', reject)
     child.once('close', code => code === 0 ? resolve() : reject(new Error('Moshi worker exited with code ' + code)))
   })
-  const loaded = new Promise((resolve, reject) => {
-    lines.on('line', line => {
-      if (line === 'MOSHI_READY') { resolve() }
-      else console.error(line)
-    })
-    finished.then(() => reject(new Error('Moshi stopped before loading')), reject)
-  })
+  const loaded = Promise.race([ready, finished.then(() => { throw new Error('Moshi stopped before loading') })])
+  const result = Promise.race([reply, finished.then(() => { throw new Error('Moshi exited without a reply') })])
   loaded.catch(() => {})
-  const slot = { dir, child, loaded, finished }
+  result.catch(() => {})
+  const slot = { child, loaded, finished, result }
   active = slot
   if (shuttingDown) child.kill()
   return slot
 }
+
+/** Starts the next worker so the model is in memory before the next turn. A failure is logged, and the next request
+ *  starts a fresh worker and reports that worker's own error. */
+function preloadNext() {
+  if (shuttingDown) return
+  const slot = preload()
+  slot.loaded.catch(error => {
+    console.error(String(error))
+    if (active === slot) active = undefined
+  })
+}
+
 function json(res, code, value) {
-  if (!res.destroyed) res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+  if (!res.destroyed && !res.headersSent) res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(value))
 }
-const initial = await preload()
-try { await initial.loaded } catch (error) {
-  await rm(initial.dir, { recursive: true, force: true })
-  throw error
-}
+
+const initial = preload()
+await initial.loaded
+
 const server = http.createServer(async (req, res) => {
   if (req.headers.host !== '127.0.0.1:' + port || req.headers.origin) return json(res, 403, { error: 'Local daemon only' })
   if (req.method === 'GET' && req.url === '/health') return json(res, 200, { status: 'ok' })
   if (req.method === 'GET' && req.url === '/props') return json(res, 200, { modalities: { audio: true } })
-  if (req.method === 'GET' && req.url === '/v1/models') return json(res, 200, { data: [{ id: 'default_model', architecture: { output_modalities: ['text','audio'] } }] })
+  if (req.method === 'GET' && req.url === '/v1/models') return json(res, 200, { data: [{ id: 'default_model', architecture: { output_modalities: ['text', 'audio'] } }] })
   if (req.method !== 'POST' || req.url !== '/audio-reply' || req.headers['content-type'] !== 'application/json')
     return json(res, 404, { error: 'This engine accepts recorded audio.' })
   if (busy) return json(res, 409, { error: 'A recorded turn is already running.' })
@@ -53,41 +95,47 @@ const server = http.createServer(async (req, res) => {
   try {
     let size = 0
     const chunks = []
+    // An oversize body is read to the end and dropped, not cut off: cutting it resets the socket, and the client then
+    // sees a connection error instead of the message.
     for await (const chunk of req) {
       size += chunk.length
-      if (size > 24 * 1024 * 1024) return json(res, 413, { error: 'Recording too long' })
-      chunks.push(chunk)
+      if (size <= BODY_BYTES) chunks.push(chunk)
     }
+    if (size > BODY_BYTES) return json(res, 413, { error: tooLong })
     let data
     try { data = JSON.parse(Buffer.concat(chunks).toString()) } catch {
       return json(res, 400, { error: 'Invalid JSON' })
     }
-    if (!data || typeof data.pcm !== 'string' || typeof data.instructions !== 'string')
+    if (!data || typeof data.pcm !== 'string' || typeof data.persona !== 'string')
       return json(res, 400, { error: 'Invalid audio request' })
+    const persona = Buffer.from(data.persona, 'utf8')
+    if (persona.length > LIMITS.personaBytes) return json(res, 400, { error: `The persona is limited to ${LIMITS.personaBytes} bytes.` })
     const pcm = Buffer.from(data.pcm, 'base64')
     if (!pcm.length || pcm.length % 2) return json(res, 400, { error: 'Invalid PCM16 recording' })
-    slot = active ?? await preload()
-    if (res.destroyed) { stop(); return }
+    if (pcm.length > RECORDING_BYTES) return json(res, 413, { error: tooLong })
+    const maxFrames = Number.isInteger(data.maxFrames) ? Math.max(1, Math.min(LIMITS.replyFrames, data.maxFrames)) : LIMITS.replyFrames
+    slot = active ?? preload()
     await slot.loaded
-    const maxFrames = Number.isInteger(data.maxFrames) ? Math.max(1, Math.min(4096, data.maxFrames)) : 1024
-    await Promise.all([writeFile(join(slot.dir,'input.pcm'), pcm), writeFile(join(slot.dir,'prompt.txt'), data.instructions), writeFile(join(slot.dir,'limit.txt'), String(maxFrames))])
-    if (res.destroyed) { stop(); return }
-    slot.child.stdin.write('reply\n')
-    await slot.finished
-    const [audio, text] = await Promise.all([readFile(join(slot.dir,'reply.pcm')), readFile(join(slot.dir,'reply.txt'),'utf8')])
-    json(res, 200, { pcm: audio.toString('base64'), text })
+    if (res.destroyed) return
+    slot.child.stdin.write(`reply ${persona.length} ${pcm.length} ${maxFrames}\n`)
+    slot.child.stdin.write(persona)
+    slot.child.stdin.write(pcm)
+    const reply = await slot.result
+    json(res, 200, { pcm: reply.pcm.toString('base64'), text: reply.text })
   } catch (error) { json(res, 500, { error: String(error) }) }
   finally {
     res.off('close', stop)
     if (slot) {
       slot.child.kill()
       await slot.finished.catch(() => {})
-      await rm(slot.dir, { recursive: true, force: true })
-      active = undefined
+      if (active === slot) active = undefined
+      preloadNext()
     }
     busy = false
   }
 })
+const tooLong = `Recording too long: PersonaPlex turns are limited to ${LIMITS.recordingSeconds} seconds. Record a shorter message.`
+
 async function shutdown() {
   shuttingDown = true
   server.close()
@@ -95,10 +143,9 @@ async function shutdown() {
   if (slot) {
     slot.child.kill()
     await slot.finished.catch(() => {})
-    await rm(slot.dir, { recursive: true, force: true })
   }
   process.exit(0)
 }
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
-server.listen(Number(port), '127.0.0.1')
+server.listen(Number(port), '127.0.0.1', () => console.error('MOSHI_SERVER_LISTENING ' + port))

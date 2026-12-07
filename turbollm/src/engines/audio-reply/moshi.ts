@@ -1,6 +1,13 @@
 import { AudioReplyError, type AudioReplyRuntime } from './types'
 import { pcm16ToWav } from './wav'
 
+/** PersonaPlex runs one full model step per persona token before every turn, inside a context ring sized for a short
+ *  persona (native/moshi/worker.cpp), so it gets this fixed persona and never the chat transcript in
+ *  `req.instructions`. Each recorded turn is answered on its own. */
+export const PERSONAPLEX_PERSONA = 'You are a helpful, friendly assistant. Listen to the question and answer it briefly and clearly.'
+/** Matches server.mjs and worker.cpp. */
+export const PERSONAPLEX_MAX_RECORDING_SECONDS = 30
+
 export const moshiRuntime: AudioReplyRuntime = {
   async reply(baseUrl, req, signal) {
     if (req.input.kind !== 'audio') throw new AudioReplyError('invalid_request', 'PersonaPlex needs a recorded message.')
@@ -15,9 +22,11 @@ export const moshiRuntime: AudioReplyRuntime = {
         pcm.writeInt16LE(Math.round(a + (b - a) * (pos - left)), i * 2)
       }
     }
+    if (pcm.length > PERSONAPLEX_MAX_RECORDING_SECONDS * 24000 * 2)
+      throw new AudioReplyError('invalid_request', `Recording too long: PersonaPlex turns are limited to ${PERSONAPLEX_MAX_RECORDING_SECONDS} seconds. Record a shorter message.`)
     try {
       const resp = await fetch(baseUrl + '/audio-reply', { method: 'POST', signal, headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pcm: pcm.toString('base64'), instructions: req.instructions, maxFrames: req.maxOutputTokens }) })
+        body: JSON.stringify({ pcm: pcm.toString('base64'), persona: PERSONAPLEX_PERSONA, maxFrames: req.maxOutputTokens }) })
       if (!resp.ok) throw new AudioReplyError('engine_error', 'PersonaPlex: ' + await resp.text())
       const reply = await resp.json() as { text: string; pcm: string }
       const samples = Buffer.from(reply.pcm, 'base64')

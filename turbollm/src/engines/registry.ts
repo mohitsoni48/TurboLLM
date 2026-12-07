@@ -323,7 +323,7 @@ export class Registry {
   }
 
   addMoshi(binPath: string, commit: string): Engine {
-    return this.addSingleBinary('moshi', 'moshi.cpp', binPath, commit)
+    return this.addSingleBinary('moshi-cpp', 'moshi.cpp', binPath, commit)
   }
 
   /** Register a llamafile engine (kind='llamafile'). binPath is the single llamafile

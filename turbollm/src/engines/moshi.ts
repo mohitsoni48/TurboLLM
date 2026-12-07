@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tetheredExecFile } from '../util/tether'
@@ -10,6 +10,15 @@ const run = tetheredExecFile({ kind: 'provision' })
 const native = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../../native/moshi/' : './moshi/', import.meta.url))
 const filename = process.platform === 'win32' ? 'moshi-worker.exe' : 'moshi-worker'
 export const moshiBin = (root: string) => join(root, 'moshi', MOSHI_COMMIT, filename)
+/** The supervisor runs from the app's own copy, so an app update that changes it takes effect without a rebuild. */
+export const moshiServerScript = join(native, 'server.mjs')
+
+/** The supervisor's command: `node server.mjs <port> <model> <worker> <device>` (see native/moshi/server.mjs). */
+export function moshiServerCommand(workerBin: string, modelPath: string, port: number): { cmd: string; args: string[] } {
+  let device = 'CPU'
+  try { device = readFileSync(join(dirname(workerBin), 'device'), 'utf8').trim() || 'CPU' } catch { /* built before the device file: CPU */ }
+  return { cmd: process.execPath, args: [moshiServerScript, String(port), modelPath, workerBin, device] }
+}
 
 async function cmakePath(): Promise<string> {
   if (process.platform === 'win32') {
@@ -49,7 +58,6 @@ export async function installMoshi(root: string, nvidia: boolean, signal: AbortS
     }
     const out = [join(build, 'bin', 'Release'), join(build, 'bin')].find(p => existsSync(join(p, filename)))
     if (!out) throw new Error('CMake did not produce moshi-worker')
-    await cp(join(native, 'server.mjs'), join(out, 'server.mjs'))
     await writeFile(join(out, 'device'), cuda ? 'CUDA0' : 'CPU')
     signal.throwIfAborted()
     await rename(out, dirname(bin))

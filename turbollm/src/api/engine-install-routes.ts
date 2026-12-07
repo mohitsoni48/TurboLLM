@@ -227,7 +227,7 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
     if (busy) return err(c, 409, 'engine_already_running', busy)
     const ac = new AbortController()
     jobs.provisionAbort = ac
-    d.provision.start('moshi', 'user_install')
+    d.provision.start('moshi-cpp', 'user_install')
     d.provision.progress('extracting', -1)
     void (async () => {
       try {
@@ -240,7 +240,7 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
         else d.provision.fail('Could not build moshi.cpp: ' + String(e))
       } finally { if (jobs.provisionAbort === ac) jobs.provisionAbort = null }
     })()
-    return c.json({ accepted: true, engine: 'moshi' }, 202)
+    return c.json({ accepted: true, engine: 'moshi-cpp' }, 202)
   })
 
   // Provision KoboldCpp (engine overhaul, Phase 4): download the single platform/GPU-

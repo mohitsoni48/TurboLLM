@@ -582,7 +582,7 @@ const ALL: CatalogEngine[] = [
     ],
   },
   {
-    id: 'moshi', name: 'moshi.cpp', kind: 'moshi',
+    id: 'moshi-cpp', name: 'moshi.cpp', kind: 'moshi-cpp',
     description: 'Recorded speech in, a spoken answer and transcript out with PersonaPlex.',
     provision: 'source', platforms: ['linux', 'win32'], support: 'experimental',
     homepage: 'https://github.com/Codes4Fun/moshi.cpp',

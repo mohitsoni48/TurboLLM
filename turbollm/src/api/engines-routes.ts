@@ -463,9 +463,9 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
         const tqDir = join(enginesRoot, 'turboquant')
         installed = existsSync(tqDir)
         enabled = regEngines.some((x) => /[\\/]engines[\\/]turboquant[\\/]/.test(x.binPath))
-      } else if (e.id === 'moshi') {
+      } else if (e.id === 'moshi-cpp') {
         installed = existsSync(moshiBin(enginesRoot))
-        enabled = regEngines.some(x => x.kind === 'moshi')
+        enabled = regEngines.some(x => x.kind === 'moshi-cpp')
       } else if (e.id === 'koboldcpp') {
         // KoboldCpp: single binary under engines/koboldcpp/; enabled = a registered
         // engine of kind 'koboldcpp' exists.

@@ -32,6 +32,7 @@ import {
 import { START_TIME_TOLERANCE_MS, processStartTimes } from '../util/process-start-time'
 import { hostUname, vllmModelRunnerEnv, vllmServerCommand, vllmServeBlocker } from './vllm'
 import { sglangServerCommand, sgLangServeBlocker } from './sglang'
+import { moshiServerCommand } from './moshi'
 import {
   isNativeLitertLm,
   litertLmConfigPath,
@@ -1221,9 +1222,8 @@ export function engineCommand(opts: StartOpts, port: number, slotSavePath?: stri
     // HF repo id or a local safetensors dir; llama.cpp LoadProfile flags don't apply.
     return sglangServerCommand(opts.engine.binPath, opts.modelPath, port, '127.0.0.1', opts.extraArgs)
   }
-  if (opts.engine.kind === 'moshi') {
-    const worker = opts.engine.binPath
-    return { cmd: process.execPath, args: [join(dirname(worker), 'server.mjs'), worker, opts.modelPath, String(port)] }
+  if (opts.engine.kind === 'moshi-cpp') {
+    return moshiServerCommand(opts.engine.binPath, opts.modelPath, port)
   }
   if (opts.engine.kind === 'koboldcpp') {
     // KoboldCpp: a single binary with its OWN flag names. opts.extraArgs carries the

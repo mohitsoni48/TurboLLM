@@ -338,7 +338,7 @@ function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
     return inside(d) ? d : null
   }
   // KoboldCpp single binary (engines/koboldcpp/)
-  if (eng.kind === 'moshi') {
+  if (eng.kind === 'moshi-cpp') {
     const dir = join(enginesRoot, 'moshi')
     return inside(dir) ? dir : null
   }
