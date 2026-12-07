@@ -399,7 +399,7 @@ export type BuildPrereqTool = {
  *  tells the UI which toolchain shape `tools` reflects (and which manual command block to show). */
 export type BuildPrereqs = {
   supported: boolean
-  os: 'windows' | 'linux' | 'macos' | 'other'
+  os: 'windows' | 'linux' | 'macos' | 'android' | 'other'
   tools: BuildPrereqTool[]
   /** The host package manager the `installCommands` were generated for, or null when none was
    *  detected (always null on Windows). Lets the UI name it instead of showing a bare button. */

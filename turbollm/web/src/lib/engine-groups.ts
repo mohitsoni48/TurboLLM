@@ -84,6 +84,7 @@ export function engineGroupKey(e: Engine): string {
     const backend = parseLlamaBuild(e.binPath)?.backend
     return backend ? `official-llama-${backend}` : 'official-llama'
   }
+  if (e.kind === 'vllm' && e.version?.startsWith('1cat-vllm ')) return '1cat-vllm'
   if (e.kind === 'koboldcpp' || e.kind === 'mlx' || e.kind === 'rapid-mlx' || e.kind === 'mlx-vlm' || e.kind === 'vllm' || e.kind === 'laya') return e.kind
   // A TurboQuant build built via "Add via git repo" (ADR-186) lands at
   // engines/build/atomic-llama-cpp-turboquant/…, not the auto-download layout the binPath

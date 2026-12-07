@@ -24,6 +24,9 @@ const execFileP = tetheredExecFile({ kind: 'provision' })
 // user needs no system Python. Bump deliberately as vLLM's support window moves.
 const VLLM_PYTHON = '3.12'
 
+const ONECAT_WHEEL = 'https://github.com/1CatAI/1Cat-vLLM/releases/download/v1.5.4/1cat_vllm-1.5.4%2Bcu128-cp312-cp312-linux_x86_64.whl'
+  + '#sha256=8f1e4d543764bc749eb95906651efffe0595e20a2ab57624b541542d452ddef1'
+
 export interface VllmRuntime {
   /** venv python interpreter path */
   python: string
@@ -43,9 +46,9 @@ function venvPython(envDir: string): string {
  * caller should surface indeterminate progress. Returns the venv python + version.
  * When `upgrade` is true, passes `-U` to force an upgrade to the latest release.
  */
-export async function ensureVllmEnv(root: string, onProgress?: (p: ProvisionProgress) => void, upgrade = false): Promise<VllmRuntime> {
+export async function ensureVllmEnv(root: string, onProgress?: (p: ProvisionProgress) => void, upgrade = false, distribution: 'vllm' | '1cat-vllm' = 'vllm'): Promise<VllmRuntime> {
   const uv = await ensureUv(root, onProgress)
-  const envDir = join(root, 'vllm', 'venv')
+  const envDir = join(root, distribution, 'venv')
   const py = venvPython(envDir)
   // An earlier install that did not finish left no marker: this one redoes the environment (py-env-marker.ts).
   const { reinstall } = beginPyEnvInstall(envDir, py)
@@ -60,13 +63,13 @@ export async function ensureVllmEnv(root: string, onProgress?: (p: ProvisionProg
   // generous buffer + no timeout (pip resolves + compiles for minutes).
   // `-U` forces an upgrade to the latest release when requested.
   onProgress?.({ phase: 'extracting', pct: -1 })
-  const installArgs = ['pip', 'install', '--python', py, ...pyInstallFlags({ upgrade, upgradeFlag: '-U', reinstall }), 'vllm']
+  const installArgs = ['pip', 'install', '--python', py, ...pyInstallFlags({ upgrade, upgradeFlag: '-U', reinstall }), distribution === '1cat-vllm' ? ONECAT_WHEEL : 'vllm']
   await execFileP(uv, installArgs, {
     cwd: root,
     maxBuffer: 64 * 1024 * 1024,
   })
 
-  const version = await probeVllm(py)
+  const version = await probeVllm(py, distribution)
   finishPyEnvInstall(envDir)
   return { python: py, version }
 }
@@ -93,13 +96,13 @@ export function vllmServeBlocker(python: string): Promise<string | null> {
 }
 
 /** Read the installed vllm version (also a smoke test that it imports). */
-export async function probeVllm(python: string): Promise<string> {
+export async function probeVllm(python: string, distribution: 'vllm' | '1cat-vllm' = 'vllm'): Promise<string> {
   const { stdout } = await execFileP(
     python,
-    ['-c', 'import importlib.metadata as m; print(m.version("vllm"))'],
+    ['-c', 'import importlib.metadata as m, sys; print(m.version(sys.argv[1]))', distribution],
     { timeout: 30_000 },
   )
-  return `vllm ${stdout.trim()}`
+  return `${distribution} ${stdout.trim()}`
 }
 
 /**

@@ -234,6 +234,8 @@ export function resolveUpdateSource(engine: Engine): ResolvedSource | null {
   if (engine.kind === 'mlx') return { source: 'pip', ref: 'mlx-lm', installed: versionFromPipString(engine.version) }
   if (engine.kind === 'rapid-mlx') return { source: 'pip', ref: 'rapid-mlx', installed: versionFromPipString(engine.version) }
   if (engine.kind === 'mlx-vlm') return { source: 'pip', ref: 'mlx-vlm', installed: versionFromPipString(engine.version) }
+  // The fork uses a pinned GitHub wheel and updates with the catalog.
+  if (engine.kind === 'vllm' && engine.version?.startsWith('1cat-vllm ')) return null
   if (engine.kind === 'vllm') return { source: 'pip', ref: 'vllm', installed: versionFromPipString(engine.version) }
   if (engine.kind === 'sglang') return { source: 'pip', ref: 'sglang', installed: versionFromPipString(engine.version) }
   // The Android app's bundled LiteRT-LM is part of the APK: it updates with the app, never from PyPI.

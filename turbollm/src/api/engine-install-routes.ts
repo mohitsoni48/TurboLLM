@@ -27,20 +27,26 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
   // ?update=1 upgrades vllm to the latest release (passes -U to uv pip install).
   app.post('/api/v1/engines/vllm', (c) => {
     { const busy = engineWorkBusy(d); if (busy) return err(c, 409, 'engine_already_running', busy) }
+    const oneCat = c.req.query('variant') === '1cat'
+    const distribution = oneCat ? '1cat-vllm' : 'vllm'
+    const label = oneCat ? '1Cat-vLLM' : 'vLLM'
+    if (oneCat && (process.platform !== 'linux' || process.arch !== 'x64')) {
+      return err(c, 400, 'unsupported_platform', '1Cat-vLLM requires Linux x86-64 and an NVIDIA CUDA GPU.')
+    }
     const root = join(d.store.dir(), 'engines')
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start('vllm', 'runtime_env')
-        const rt = await ensureVllmEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
-        const eng = d.registry.addVllm(`vLLM (${rt.version})`, rt.python, rt.version)
-        if (!upgrade || d.registry.active()?.kind === 'vllm') d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
+        d.provision.start(distribution, 'runtime_env')
+        const rt = await ensureVllmEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade, distribution)
+        const eng = d.registry.addVllm(`${label} (${rt.version})`, rt.python, rt.version)
+        if (!upgrade || d.registry.active()?.id === eng.id) d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
         d.provision.done()
       } catch (e) {
-        d.provision.fail(`Could not install vLLM: ${e instanceof Error ? e.message : e}`)
+        d.provision.fail(`Could not install ${label}: ${e instanceof Error ? e.message : e}`)
       }
     })()
-    return c.json({ accepted: true, engine: 'vllm' }, 202)
+    return c.json({ accepted: true, engine: distribution }, 202)
   })
 
   // Provision the SGLang engine (ADR-120): uv → venv → `uv pip install sglang[all]`,

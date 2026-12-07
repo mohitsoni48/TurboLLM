@@ -455,7 +455,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
         const pyPath = join(enginesRoot, e.id, 'venv',
           process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
         installed = existsSync(pyPath)
-        enabled = regEngines.some((x) => x.kind === e.kind)
+        enabled = regEngines.some((x) => x.kind === e.kind && (e.kind !== 'vllm' || (e.id === '1cat-vllm') === x.version.startsWith('1cat-vllm ')))
       } else if (e.id === 'turboquant') {
         // TurboQuant is a llama-server fork: installed = its dir exists on disk;
         // enabled = a registry engine has a binPath inside engines/turboquant/.

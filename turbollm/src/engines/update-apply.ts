@@ -83,7 +83,7 @@ export async function applyEngineUpdate(d: UpdateApplyDeps, engine: Engine, sign
   if (engine.kind === 'mlx') return applyPipUpdate(d, 'mlx', engine, root)
   if (engine.kind === 'rapid-mlx') return applyPipUpdate(d, 'rapid-mlx', engine, root)
   if (engine.kind === 'mlx-vlm') return applyPipUpdate(d, 'mlx-vlm', engine, root)
-  if (engine.kind === 'vllm') return applyPipUpdate(d, 'vllm', engine, root)
+  if (engine.kind === 'vllm' && !engine.version?.startsWith('1cat-vllm ')) return applyPipUpdate(d, 'vllm', engine, root)
   if (engine.kind === 'litert-lm') return applyPipUpdate(d, 'litert-lm', engine, root)
   if (engine.kind === 'koboldcpp') return applyKoboldcppUpdate(d, engine, root, signal)
   if (engine.kind === 'llamafile') return applyLlamafileUpdate(d, engine, root, signal)
