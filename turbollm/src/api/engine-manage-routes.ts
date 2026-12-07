@@ -1,4 +1,5 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
+import { isOneCatVllm } from '../engines/onecat-vllm'
 import type { Hono } from 'hono'
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -290,13 +291,14 @@ function reportPreStartUpdateFailure(d: Deps, engine: Engine, e: unknown): void 
  *   - pip kind='rapid-mlx'  → engines/rapid-mlx/venv
  *   - pip kind='mlx-vlm'    → engines/mlx-vlm/venv
  *   - pip kind='vllm'       → engines/vllm/venv
+ *   - 1Cat-vLLM (vllm kind, version '1cat-vllm …') → engines/1cat-vllm/venv
  *   - pip kind='laya'       → engines/laya/venv
  *   - TurboQuant fork       → engines/turboquant (detected by its binPath pattern)
  *   - llama.cpp backends    → engines/llama.cpp-{tag}-{id} (via DELETE /backends/:id)
  *
  * For safety: the returned path MUST start with `{enginesRoot}{sep}`.
  */
-function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
+export function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
   const norm = enginesRoot.replace(/[\\/]+$/, '')
   const inside = (p: string) => {
     const n = p.replace(/[\\/]+$/, '')
@@ -329,9 +331,8 @@ function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
   }
   // pip: vllm venv
   if (eng.kind === 'vllm') {
-    const forkDir = join(enginesRoot, '1cat-vllm', 'venv')
-    if (inside(forkDir)) return forkDir
-    const d = join(enginesRoot, 'vllm', 'venv')
+    // The 1Cat fork lives in its own venv; pick by the engine itself, never by what's on disk.
+    const d = join(enginesRoot, isOneCatVllm(eng) ? '1cat-vllm' : 'vllm', 'venv')
     return inside(d) ? d : null
   }
   // TurboQuant fork (llama-server kind, binPath under engines/turboquant/)

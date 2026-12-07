@@ -71,6 +71,11 @@ export function customSourceIsLive(source: CustomEngineSource, liveEngines: Engi
   return liveEngines.some((e) => customSourceKey(e) === key)
 }
 
+/** True for the 1Cat-vLLM fork (kind 'vllm', version `1cat-vllm …`); mirrors src/engines/onecat-vllm.ts. */
+export function isOneCatVllm(e: Pick<Engine, 'kind' | 'version'>): boolean {
+  return e.kind === 'vllm' && (e.version ?? '').startsWith('1cat-vllm ')
+}
+
 /** A logical-engine grouping key. Engines that share a key collapse into one row.
  *  Each official llama.cpp BACKEND is its own engine (`'official-llama-<backend>'`, e.g.
  *  cuda/rocm) so the "Running now" dropdown lists them individually — the user switches
@@ -84,7 +89,7 @@ export function engineGroupKey(e: Engine): string {
     const backend = parseLlamaBuild(e.binPath)?.backend
     return backend ? `official-llama-${backend}` : 'official-llama'
   }
-  if (e.kind === 'vllm' && e.version?.startsWith('1cat-vllm ')) return '1cat-vllm'
+  if (isOneCatVllm(e)) return '1cat-vllm'
   if (e.kind === 'koboldcpp' || e.kind === 'mlx' || e.kind === 'rapid-mlx' || e.kind === 'mlx-vlm' || e.kind === 'vllm' || e.kind === 'laya') return e.kind
   // A TurboQuant build built via "Add via git repo" (ADR-186) lands at
   // engines/build/atomic-llama-cpp-turboquant/…, not the auto-download layout the binPath

@@ -1,4 +1,5 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
+import { isOneCatVllm } from '../engines/onecat-vllm'
 import type { Hono } from 'hono'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -455,7 +456,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
         const pyPath = join(enginesRoot, e.id, 'venv',
           process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
         installed = existsSync(pyPath)
-        enabled = regEngines.some((x) => x.kind === e.kind && (e.kind !== 'vllm' || (e.id === '1cat-vllm') === x.version.startsWith('1cat-vllm ')))
+        enabled = regEngines.some((x) => x.kind === e.kind && (e.kind !== 'vllm' || (e.id === '1cat-vllm') === isOneCatVllm(x)))
       } else if (e.id === 'turboquant') {
         // TurboQuant is a llama-server fork: installed = its dir exists on disk;
         // enabled = a registry engine has a binPath inside engines/turboquant/.
