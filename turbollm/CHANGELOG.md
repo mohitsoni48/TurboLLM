@@ -36,10 +36,12 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 - **Hidden characters in a tool call to approve are shown and warned about.** A right-to-left override, a zero-width
   space or another invisible or control character in `run_python`'s code, another tool's details or a routine's
   blocked call is marked where it sits (`⟨U+202E⟩`), with a warning above it: such characters can make code look
-  different from what runs, and the code is drawn in the order it runs, not the order an override fakes. Copying the
-  code still copies it exactly. Long lines of code wrap instead of running off the side, `run_code`'s JavaScript is
-  shown whole as `run_python`'s is rather than its first 80 characters, and a routine's blocked call shows its whole
-  arguments rather than the first 240 characters.
+  different from what runs, and the code is drawn in the order it runs, not the order an override fakes. Emoji like
+  👩‍💻, words in Hindi, Persian and other scripts that write with joiners, and the England, Scotland and Wales flags
+  are not warned about: their invisible characters are part of what shows. Copying the code still copies it exactly.
+  Long lines of code wrap instead of running off the side, `run_code`'s JavaScript is shown whole as `run_python`'s
+  is rather than its first 80 characters, and a routine's blocked call shows its whole arguments rather than the
+  first 240 characters.
 - **This computer's folders are no longer shown in what `run_python` prints.** The sandbox runs from under your home
   folder, so a Python traceback or stray print could show your account name; those folders now appear as `<sandbox>`,
   `<turbollm>` and `~`, in its output, its errors and the text files quoted back to the model. Files a run saves are
