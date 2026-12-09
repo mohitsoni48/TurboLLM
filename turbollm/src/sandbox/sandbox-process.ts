@@ -99,6 +99,9 @@ export interface SandboxProcessOptions {
   /** Deno's own cache folder (DENO_DIR), private to the sandbox. */
   denoDir: string
   hostPath?: string
+  /** The user's home folder, taken out of what a run prints as `~`; the daemon's own (os.homedir()) unless a test
+   *  gives one, since a home one level from the top (`/root`) is never hidden (host-paths.ts). */
+  home?: string
   startTimeoutMs?: number
   runTimeoutMs?: number
   /** Tests start a stand-in host; production always goes through the tether. */
@@ -143,7 +146,7 @@ export class SandboxProcess {
     this.scrub = hostPathScrubber([
       { path: opts.cwd, as: '<sandbox>' },
       { path: dirname(opts.hostPath ?? sandboxHostPath()), as: '<turbollm>' },
-      { path: homedir(), as: '~' },
+      { path: opts.home ?? homedir(), as: '~' },
     ])
   }
 

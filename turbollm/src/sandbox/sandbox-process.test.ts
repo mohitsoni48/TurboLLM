@@ -4,7 +4,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import { tmpDir } from '../test-support/tmp'
 import { encodeFrame } from './sandbox-frames'
@@ -52,7 +51,7 @@ const dir = tmpDir('tllm-sandbox-proc-')
 const hostFile = join(dir, 'fake-host.cjs')
 writeFileSync(hostFile, FAKE_HOST)
 
-const proc = (mode: string, extra: { startTimeoutMs?: number; runTimeoutMs?: number } = {}) => new SandboxProcess({
+const proc = (mode: string, extra: { startTimeoutMs?: number; runTimeoutMs?: number; home?: string } = {}) => new SandboxProcess({
   denoPath: 'deno', pyodideDir: dir, cwd: dir, denoDir: dir, ...extra,
   spawn: (_file, _args, options) => spawn(process.execPath, [hostFile, mode], { ...options, env: process.env }),
 })
@@ -137,9 +136,12 @@ test('process: one run at a time', async () => {
 })
 
 test('process: the folder it runs from and the home folder are taken out of what a run prints, never out of its files (GitHub #52)', async () => {
-  const p = proc('ok')
+  // A home folder of its own: the runner's may be one level from the top (/root in a container), which is never
+  // hidden by design (host-paths.test.ts).
+  const home = join(tmpDir('tllm-home-'), 'tester')
+  const p = proc('ok', { home })
   await p.start()
-  const where = `${dir}${sep}pyodide-0.29.5 and ${homedir()}${sep}notes`
+  const where = `${dir}${sep}pyodide-0.29.5 and ${home}${sep}notes`
   const r = await p.run(`print(${JSON.stringify(where)})`, [{ name: 'in.txt', bytes: Buffer.from(where) }])
   assert.equal(r.stdout, `ran: print(${JSON.stringify(`<sandbox>${sep}pyodide-0.29.5 and ~${sep}notes`)})`)
   assert.equal(r.files[0].bytes.toString(), where, 'a file the run wrote is the user\'s data, as it is')
