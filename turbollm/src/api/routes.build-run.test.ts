@@ -39,9 +39,9 @@ type Toolchain = 'no-cmake' | 'compile-error' | 'builds' | 'builds-broken' | 'bu
 
 /** `cmake --build`'s stand-in for a llama-server that cannot start here. */
 const BROKEN_SERVER = String.raw`mkdir -p "$2/bin" && printf '#!/bin/sh\necho "libcuda.so.1: cannot open shared object file" >&2\nexit 127\n' > "$2/bin/llama-server" && chmod 755 "$2/bin/llama-server"`
-/** The probe's words for BROKEN_SERVER: on Linux it names the missing library (engines/host-deps.ts); elsewhere a
- *  loader line is not read that way, and the generic message stays. */
-const CANNOT_RUN = String.raw`(?:This engine can't start: this system is missing libcuda\.so\.1|Could not run the binary)`
+/** The probe's words for BROKEN_SERVER: on Linux it names the missing NVIDIA driver library (engines/host-deps.ts);
+ *  elsewhere a loader line is not read that way, and the generic message stays. */
+const CANNOT_RUN = String.raw`(?:This is an NVIDIA \(CUDA\) build, and libcuda\.so\.1 comes with the NVIDIA driver|Could not run the binary)`
 
 function script(dir: string, name: string, lines: string[]): void {
   writeFileSync(join(dir, name), ['#!/bin/sh', ...lines, ''].join('\n'))
