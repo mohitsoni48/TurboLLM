@@ -27,6 +27,26 @@ test('a new run is queued, a Code run seeds its diff counters at 0, and updates 
   })
 })
 
+test('a run keeps the shell it was created with, absent means Automatic, and the list rows carry it', () => {
+  withRepo((repo, store) => {
+    const wsl = newRun(repo, store, { repoRoot: 'C:/repo', shell: 'wsl:Arch' })
+    const automatic = newRun(repo, store, { repoRoot: 'C:/repo' })
+    assert.equal(repo.getAgentRun(wsl.id)?.shell, 'wsl:Arch')
+    assert.equal(repo.getAgentRun(automatic.id)?.shell, undefined)
+    const listed = new Map(repo.listAgentRuns().map((r) => [r.id, r.shell]))
+    assert.equal(listed.get(wsl.id), 'wsl:Arch')
+    assert.equal(listed.get(automatic.id), undefined)
+  })
+})
+
+test('the store facade passes the shell through to the run it creates', () => {
+  withRepo((_repo, store) => {
+    const conv = store.createConversation({ kind: 'agent' })
+    const run = store.createAgentRun({ convId: conv.id, title: 't', allowedTools: [], shell: 'msys2:clang64' })
+    assert.equal(store.getAgentRun(run.id)?.shell, 'msys2:clang64')
+  })
+})
+
 test('archiving is reversible, and the active and archived lists split on it', () => {
   withRepo((repo, store) => {
     const run = newRun(repo, store)

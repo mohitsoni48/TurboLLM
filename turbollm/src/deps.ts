@@ -23,6 +23,7 @@ import type { RemoteControl } from './remote/ingress-types'
 import type { AgentTaskState } from './agents/task-state'
 import type { Emitter } from './telemetry/emit'
 import type { CodeRunManager } from './code/code-run-manager'
+import type { ShellCatalogPort } from './code/shells/types'
 import type { LinkManager } from './link/link-manager'
 import type { RemoteCatalog } from './link/remote-catalog'
 import type { VoiceService } from './voice/voice-service'
@@ -133,6 +134,10 @@ export interface Deps {
    *  the SAME kind of observable session a live one is. Optional: only wired in the real
    *  serve() entrypoint (cli.ts); absent under tests that don't exercise Code/Routines. */
   codeRuns?: CodeRunManager
+  /** The Code agent's shells (GitHub #52 item 4): detected lazily, cached 60 s, resolved per session turn. Optional,
+   *  like codeRuns, so partial test Deps compile; a missing catalog makes every chosen shell unavailable (never
+   *  Automatic in its place). */
+  shells?: ShellCatalogPort
   /** Deletes a Code session the way its DELETE route does: LSP clients, background jobs and worktree, then its rows
    *  (code-routes.ts deleteCodeSessionWithCleanup). Set by registerCodeRoutes, so absent where Code is (Android,
    *  tests without Code routes); the retention sweep then leaves Code routine runs alone. */

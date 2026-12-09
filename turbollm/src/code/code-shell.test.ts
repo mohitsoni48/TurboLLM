@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runShellCommand, shellContextText } from './code-shell'
+import type { ShellLaunchSpec } from './shells/types'
 import { tmpDir } from '../test-support/tmp'
 
 // None of these commands write to their cwd, so one directory serves the whole file.
@@ -39,6 +40,23 @@ test('runShellCommand times out a hung command and reports timedOut (no throw)',
   const r = await runShellCommand('sleep 5', SHELL_CWD, 'test', { timeoutSec: 1 })
   assert.equal(r.timedOut, true)
   assert.equal(r.exitCode, null)
+})
+
+test('runShellCommand runs the command in the session\'s launch spec, not the Automatic shell', async () => {
+  const commands: string[] = []
+  const launch: ShellLaunchSpec = {
+    ref: 'custom:test-node',
+    family: 'posix',
+    build: (command, cwd) => {
+      commands.push(command)
+      return { program: process.execPath, args: ['-e', 'process.stdout.write("ran-in-spec")'], spawnCwd: cwd }
+    },
+    describe: null,
+  }
+  const r = await runShellCommand('echo not-this', SHELL_CWD, 'test', { launch })
+  assert.equal(r.output, 'ran-in-spec')
+  assert.equal(r.exitCode, 0)
+  assert.deepEqual(commands, ['echo not-this'])
 })
 
 test('shellContextText frames the command + output for the model to read', () => {

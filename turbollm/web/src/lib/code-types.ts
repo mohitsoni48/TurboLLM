@@ -1,5 +1,7 @@
 // Types for the Code launchpad's real backend surface (turbollm/src/code/code-routes.ts).
 
+export type { ShellOption, ShellFamily, CodeShellsResponse, ValidateShellResponse } from '@contract/code-shells'
+
 export type CodeMode = 'auto' | 'plan' | 'ask'
 
 /** Which coding agent a session launches with (config.ts's code.defaultAgent, snapshotted
@@ -80,6 +82,10 @@ export interface CodeSession {
    *  populated by GET /api/v1/code/sessions/:id (session detail); GET /api/v1/code/sessions (the
    *  sidebar list) does not send it yet — undefined until that's added. */
   running?: boolean
+  /** The ShellRef this session's commands run in, fixed at creation (GitHub #52 item 4). */
+  shell?: string
+  /** Human-readable name of `shell`, e.g. 'WSL: Arch'. */
+  shellLabel?: string
 }
 
 /** One step in the model's own plan for the CURRENT turn (ADR-255) — driven by pi's
@@ -109,6 +115,8 @@ export interface CreateCodeSessionParams {
    *  seeded task message's textAttachments, folded into the actual first-turn prompt as a
    *  read-this-file nudge (code-routes.ts's contextFilesBlock) when that turn runs. */
   contextFiles?: string[]
+  /** The ShellRef the session's commands run in. Omitted, the daemon uses code.defaultShell. */
+  shell?: string
 }
 
 /** How a submitted message is delivered when a run is already active (Phase 1, ADR-246):

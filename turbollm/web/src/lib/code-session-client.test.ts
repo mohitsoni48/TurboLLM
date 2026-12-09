@@ -106,14 +106,14 @@ describe('CodeSessionClient', () => {
     expect(handlers.onLive).toHaveBeenLastCalledWith(null)
   })
 
-  it('surfaces an error frame via onTurnError', async () => {
+  it('surfaces an error frame via onTurnError, with its code so the host can tell causes apart', async () => {
     const { handlers } = makeHandlers()
     const stream = streamOf([
-      { event: 'error', data: { code: 'boom', message: 'it broke' }, seq: 0 },
+      { event: 'error', data: { code: 'shell_unavailable', message: 'it broke' }, seq: 0 },
     ] as CodeStreamEvent[])
     new CodeSessionClient('s1', handlers, stream).connect()
     await flush()
-    expect(handlers.onTurnError).toHaveBeenCalledWith('it broke')
+    expect(handlers.onTurnError).toHaveBeenCalledWith('it broke', 'shell_unavailable')
   })
 
   it('is idle after the stream completes and connect() is a no-op while active', async () => {

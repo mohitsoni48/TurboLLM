@@ -149,8 +149,9 @@ export type DaemonSettings = {
   build: { toolchainDirs: string[] }
   /** Code's AGENTS.md-style standing-context candidate lists (config.ts's CodeConfig) — tried
    *  in order per side, first EXISTING file wins. Not secret — echoed back.
-   *  defaultAgent: which coding agent new Code sessions launch with (CodeAgentSection.tsx). */
-  code: { agentsMdProjectCandidates: string[]; agentsMdGlobalCandidates: string[]; defaultAgent: 'turbollm' | 'pi' | 'claude' | 'opencode' }
+   *  defaultAgent: which coding agent new Code sessions launch with (CodeAgentSection.tsx).
+   *  defaultShell: the ShellRef new Code sessions run in when none is picked (ADR-491); host-only. */
+  code: { agentsMdProjectCandidates: string[]; agentsMdGlobalCandidates: string[]; defaultAgent: 'turbollm' | 'pi' | 'claude' | 'opencode'; defaultShell: string }
   /** Cloud Launch deploy-link settings (ADR-153). The RunPod Template ID the user
    *  published themselves — not a secret, just an id, echoed back as-is. */
   cloudDeploy: { runpodTemplateId: string }

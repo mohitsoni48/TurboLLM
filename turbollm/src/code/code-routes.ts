@@ -20,7 +20,13 @@
 import type { Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { CodeSessionDeletion, Deps } from '../deps'
-import { holdOpen } from '../auth'
+import { holdOpen, isLocalRequest } from '../auth'
+import type { CodeShellsResponse, ForkCodeSessionRequest } from '../contract/code-shells'
+import { AUTO_OPTION, shellNotAvailableMessage } from './shells/catalog'
+import { resolveSessionShell, shellUnavailableMessage } from './shells/resolve-session'
+import { releaseSessionProcesses } from './shells/session-release'
+import { formatShellRef, isCustomShellRef, parseShellRef } from './shells/shell-ref'
+import type { ResolveRefusalCode, ShellCatalogPort } from './shells/types'
 import { forkTitle, type AgentRun, type ConversationStore, type Message } from '../chat/db'
 import { CodeRunManager, type SteerKind } from './code-run-manager'
 import { parseReasoningEffort } from '../chat/reasoning-effort'
@@ -35,13 +41,12 @@ import { agentsMdPresence } from './persona'
 import type { CodeMode } from './persona'
 import { sessionAuth } from './session-auth'
 import { nonStringField } from '../util/string-fields'
-import { releaseTetherScope } from '../util/tether'
 import { body } from '../api/http'
 
 // 503 is Turbo Link's (ADR-376): a linked machine that went offline between the picker
 // listing it and this turn being submitted. Deliberately not 409 — nothing about THIS
 // machine's state is wrong, and the fix is on the other box.
-type S = 200 | 201 | 202 | 400 | 404 | 409 | 500 | 503
+type S = 200 | 201 | 202 | 400 | 403 | 404 | 409 | 500 | 503
 function err(c: Context, s: S, code: string, msg: string) { return c.json({ error: { code, message: msg } }, s) }
 /** `contextFiles` is stored as the user row's textAttachments, which the chat and Code views
  *  render as an array of strings (a string or object there crashed them): anything else is
@@ -132,8 +137,12 @@ function relativeTime(iso: string): string {
 
 /** Serialize a run to the sidebar row shape (MockCodeSession), plus a few extra fields the
  *  workspace view needs. Extra fields are harmless to the sidebar renderer. */
-function toSidebarRow(run: AgentRun) {
+function toSidebarRow(run: AgentRun, cachedShellLabel: (ref: string) => string | undefined) {
+  const shell = run.shell ?? 'auto'
   return {
+    shell,
+    // From the last finished detection only: listing sessions never starts one.
+    shellLabel: cachedShellLabel(shell) ?? run.shell ?? 'Automatic',
     id: run.id,
     convId: run.convId,
     title: run.title,
@@ -162,9 +171,74 @@ function toSidebarRow(run: AgentRun) {
 }
 
 /** What a Code session's agent left running in the background (its bash commands' jobs, util/tether.ts holds them in
- *  the session's scope) ends when the session is archived or deleted. */
+ *  the session's scope, and what its WSL commands left inside the distro) ends when the session is archived or
+ *  deleted. The same release a routine's session gets at the end of its run (session-release.ts). */
 export function releaseCodeSessionProcesses(sessionId: string): Promise<void> {
-  return releaseTetherScope(`code-session:${sessionId}`)
+  return releaseSessionProcesses(sessionId)
+}
+
+const CUSTOM_SHELL_HOST_ONLY = 'Custom shell paths can only be chosen on the computer running TurboLLM.'
+
+type ShellAvailability = { ok: true } | { ok: false; code: ResolveRefusalCode; message: string }
+
+type ShellChoice =
+  | { ok: true; ref: string }
+  | { ok: false; status: 400 | 403 | 503; code: string; message: string }
+
+/** A timed-out shell detection is answered as retryable (503), whatever status a gone shell gets on that route. */
+function shellRefusalStatus<Gone extends 400 | 409>(code: string, goneStatus: Gone): Gone | 503 {
+  return code === 'shell_detection_incomplete' ? 503 : goneStatus
+}
+
+/** The shell a new built-in-agent session starts in: the one asked for, or the configured default, checked now so a
+ *  refusal leaves nothing behind (ADR-283 snapshot). A custom path is the host's alone (§3.4), whether asked for or
+ *  inherited from the default (G-2); there is never a silent fallback to Automatic. */
+async function chooseNewSessionShell(c: Context, d: Deps, requested: string | undefined): Promise<ShellChoice> {
+  const explicit = requested?.trim()
+  if (explicit) return checkShellChoice(c, d, explicit, async () => CUSTOM_SHELL_HOST_ONLY)
+  // The config loader already turns a missing or unreadable default into 'auto'.
+  return checkShellChoice(c, d, d.store.snapshot().code.defaultShell || 'auto', () => customDefaultRefusal(d.shells))
+}
+
+/** The shell a fork runs in, checked before its worktree exists: the one asked for, checked like a new session's, or
+ *  else the original's. An inherited shell must still be available, so a doomed fork is refused rather than made;
+ *  inheriting is not choosing, so a remote caller may inherit a custom path. */
+async function chooseForkShell(c: Context, d: Deps, requested: string | undefined, inherited: string | undefined): Promise<ShellChoice> {
+  const explicit = requested?.trim()
+  if (explicit) return checkShellChoice(c, d, explicit, async () => CUSTOM_SHELL_HOST_ONLY)
+  const ref = inherited ?? 'auto'
+  const availability = await shellAvailability(d.shells, ref)
+  if (availability.ok) return { ok: true, ref }
+  if (availability.code === 'shell_detection_incomplete') return { ok: false, status: 503, code: availability.code, message: availability.message }
+  return { ok: false, status: 400, code: 'shell_unavailable', message: shellUnavailableMessage(d.shells?.cachedLabel(ref) ?? ref) }
+}
+
+/** A shell ref parses, a custom path comes only from the host (refused with `hostOnlyMessage` otherwise), and the
+ *  shell is available now. Answers the ref in its stored form. */
+async function checkShellChoice(c: Context, d: Deps, ref: string, hostOnlyMessage: () => Promise<string>): Promise<ShellChoice> {
+  const parsed = parseShellRef(ref)
+  if (!parsed.ok) return { ok: false, status: 400, code: 'invalid_input', message: parsed.message }
+  if (parsed.ref.kind === 'custom' && !isLocalRequest(c, d)) {
+    return { ok: false, status: 403, code: 'host_only', message: await hostOnlyMessage() }
+  }
+  const availability = await shellAvailability(d.shells, ref)
+  if (!availability.ok) return { ok: false, status: shellRefusalStatus(availability.code, 400), code: availability.code, message: availability.message }
+  return { ok: true, ref: formatShellRef(parsed.ref) }
+}
+
+async function customDefaultRefusal(shells: ShellCatalogPort | undefined): Promise<string> {
+  const usable = (await listShellOptions(shells)).map((s) => s.ref).join(', ')
+  return `The default shell is a custom path, which can only be used from the computer running TurboLLM. Start the session with "shell" set to one of: ${usable}.`
+}
+
+async function shellAvailability(shells: ShellCatalogPort | undefined, ref: string): Promise<ShellAvailability> {
+  if (ref === 'auto') return { ok: true }
+  if (!shells) return { ok: false, code: 'shell_unavailable', message: shellNotAvailableMessage(ref) }
+  return shells.resolve(ref)
+}
+
+async function listShellOptions(shells: ShellCatalogPort | undefined, opts: { refresh?: boolean } = {}) {
+  return shells ? (await shells.list(opts)).shells : [AUTO_OPTION]
 }
 
 /** Permanently deletes a Code session with everything it holds outside the database: its LSP clients, its agent's
@@ -207,6 +281,7 @@ export async function deleteCodeSessionWithCleanup(
 export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager, seams: { removeSessionWorktree?: typeof removeSessionWorktree } = {}): void {
   const { db } = d
   const removeWorktree = seams.removeSessionWorktree ?? removeSessionWorktree
+  const cachedShellLabel = (ref: string) => d.shells?.cachedLabel(ref)
 
   // The daemon-owned run registry for this app instance — either the shared instance a caller
   // already constructed (cli.ts, so Routine execution and this UI observe the same sessions), or
@@ -232,13 +307,13 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
   app.post('/api/v1/code/sessions', async (c) => {
     const b = await body<{
       repoRoot?: string; repoBranch?: string; modelKey?: string; mode?: string; task?: string; title?: unknown
-      useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; contextFiles?: string[]
+      useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; contextFiles?: string[]; shell?: string
     }>(c)
     // The base is a name for git to resolve (createSessionWorktree trims it): anything but a string
     // is refused here, never taken for "no base", which would branch off the current checkout. The
     // same for the other text fields (nonStringField). `title` is not among them: one that is not
     // text is ignored (cleanSessionTitle).
-    const notString = nonStringField(b, ['repoRoot', 'task', 'repoBranch', 'modelKey', 'worktreeBranch', 'worktreeBase'])
+    const notString = nonStringField(b, ['repoRoot', 'task', 'repoBranch', 'modelKey', 'worktreeBranch', 'worktreeBase', 'shell'])
     if (notString) return err(c, 400, 'invalid_input', `${notString} must be a string.`)
     const repoRoot = (b.repoRoot ?? '').trim()
     const task = (b.task ?? '').trim()
@@ -248,6 +323,18 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     if (!task) return err(c, 400, 'invalid_input', 'A task description is required.')
     if (!VALID_MODES.has(mode)) return err(c, 400, 'invalid_input', 'mode must be one of: auto, plan, ask.')
     if (badContextFiles(b.contextFiles)) return err(c, 400, 'invalid_input', 'contextFiles must be an array of strings.')
+
+    // Snapshot the global "Code agent" default (config.ts's code.defaultAgent) onto this run —
+    // the ONE moment it's read; the session never re-reads it, same immutability as repoRoot.
+    const codeAgent = d.store.snapshot().code.defaultAgent
+    // The built-in agent's shell (ADR-491), chosen and checked before the worktree and the conversation exist, so a
+    // refused shell leaves nothing behind. Other agents run in their own terminal: the field is ignored for them.
+    let shell: string | undefined
+    if (codeAgent === 'turbollm') {
+      const choice = await chooseNewSessionShell(c, d, b.shell)
+      if (!choice.ok) return err(c, choice.status, choice.code, choice.message)
+      shell = choice.ref
+    }
 
     // ── "Use worktree": actually create one (ADR-316) ─────────────────────────────────────
     // Until now these three fields were stored and never read, so the toggle changed nothing and
@@ -273,9 +360,6 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     const conv = db.createConversation({ kind: 'code', modelKey: b.modelKey })
     // Record the per-session mode on the conversation (reuses the agent_mode column).
     db.setConversationMode(conv.id, mode)
-    // Snapshot the global "Code agent" default (config.ts's code.defaultAgent) onto this run —
-    // the ONE moment it's read; the session never re-reads it, same immutability as repoRoot.
-    const codeAgent = d.store.snapshot().code.defaultAgent
     const run = db.createAgentRun({
       convId: conv.id,
       title: chosenTitle || task.slice(0, 60),
@@ -290,6 +374,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
       // still show as its project. `agentCwd()` is the single place that picks between them.
       worktreePath,
       codeAgent,
+      shell,
     })
     // A name the user chose is theirs: switch off the one-time auto-generated title, or the first
     // successful turn would replace it (code-run-manager.ts, gated on titleAutoSynced).
@@ -299,6 +384,33 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     // them into the actual prompt when this seeded task's turn runs (see contextFilesBlock).
     db.addMessage(conv.id, 'user', task, { textAttachments: b.contextFiles })
     return c.json({ sessionId: run.id, convId: conv.id }, 201)
+  })
+
+  // ── the shells a new session can use (ADR-491) ────────────────────────────────
+  // Detection is the catalog's (cached 60 s; ?refresh=1 bypasses it). Only ShellOption fields go out, never a program
+  // path. A custom default is reported unavailable to a remote caller, who may not use it (G-2), so its launchpad
+  // preselects Automatic with a warning instead of sending a default the create route would refuse.
+  app.get('/api/v1/code/shells', async (c) => {
+    const defaultShell = d.store.snapshot().code.defaultShell
+    const canUseCustom = isLocalRequest(c, d)
+    const unusableCustomDefault = isCustomShellRef(defaultShell) && !canUseCustom
+    const response: CodeShellsResponse = {
+      shells: await listShellOptions(d.shells, { refresh: c.req.query('refresh') === '1' }),
+      default: defaultShell,
+      defaultAvailable: unusableCustomDefault ? false : (await shellAvailability(d.shells, defaultShell)).ok,
+      canUseCustom,
+    }
+    return c.json(response)
+  })
+
+  // Checks a custom shell path on disk for the Custom shell dialog. The host's alone (§3.4): a remote caller must not
+  // probe this computer's filesystem or point sessions at a program of their choosing.
+  app.post('/api/v1/code/shells/validate', async (c) => {
+    if (!isLocalRequest(c, d)) return err(c, 403, 'host_only', CUSTOM_SHELL_HOST_ONLY)
+    const b = await body<{ path?: unknown }>(c)
+    if (typeof b.path !== 'string') return err(c, 400, 'invalid_input', 'path must be a string.')
+    if (!d.shells) return err(c, 400, 'shell_unavailable', 'Shell detection is not available on this computer.')
+    return c.json(await d.shells.validateCustom(b.path.trim()))
   })
 
   // ── launchpad "Coding activity" stats ─────────────────────────────────────────
@@ -353,7 +465,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
       return true
     })
     const rows = agentRuns.map((r) => {
-      const row = toSidebarRow(r)
+      const row = toSidebarRow(r, cachedShellLabel)
       row.mode = db.getConversation(r.convId)?.agentMode
       // Sidebar's own liveness signal (ADR-256) — same authoritative check the detail route
       // uses below, so a background session (tab not open) still shows as running.
@@ -370,7 +482,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     const conv = db.getConversation(run.convId, true)
     if (!conv) return err(c, 404, 'not_found', 'Session conversation not found.')
     return c.json({
-      session: { ...toSidebarRow(run), mode: conv.agentMode },
+      session: { ...toSidebarRow(run, cachedShellLabel), mode: conv.agentMode },
       conversation: conv,
       doc: db.getRunDoc(run.id),
       // Whether a run is live in THIS daemon right now (not merely the persisted status, which
@@ -714,10 +826,12 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
   // never changed. A worktree session forks onto a NEW worktree branched from the original's branch, so the two
   // never edit one working tree: it starts from that branch's last commit, so changes the original has not
   // committed are not in the fork. Not while a run or a compaction is going: the transcript is still being written.
+  // The fork may run in another shell (`shell`): that is how a session whose shell has gone carries on (BQ-2).
   app.post('/api/v1/code/sessions/:id/fork', async (c) => {
     const id = c.req.param('id')
-    const b = await body<{ messageId?: string }>(c)
-    if (nonStringField(b, ['messageId'])) return err(c, 400, 'invalid_input', 'messageId must be a string.')
+    const b = await body<Partial<ForkCodeSessionRequest>>(c)
+    const notString = nonStringField(b, ['messageId', 'shell'])
+    if (notString) return err(c, 400, 'invalid_input', `${notString} must be a string.`)
     const messageId = (b.messageId ?? '').trim()
     if (!messageId) return err(c, 400, 'invalid_input', 'messageId is required.')
 
@@ -731,6 +845,9 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     // Before any worktree is made: a bad id must not create (and remove) a real worktree and branch.
     const from = db.getMessage(messageId)
     if (!from || from.convId !== run.convId || !from.isActive) return err(c, 404, 'not_found', 'That message is not in this session.')
+    // Before any worktree too: a refused shell leaves no worktree or branch behind.
+    const shell = await chooseForkShell(c, d, b.shell, run.shell)
+    if (!shell.ok) return err(c, shell.status, shell.code, shell.message)
 
     let worktreePath: string | undefined
     let worktreeBranch: string | undefined
@@ -760,6 +877,7 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
         worktreeBase: worktreePath ? run.worktreeBranch : run.worktreeBase,
         worktreePath,
         codeAgent: run.codeAgent,
+        shell: shell.ref,
       })
       // A Code session's compaction lives on its run (resolveEffectiveHistory reads it there), not the conversation:
       // carry it over when its cut is among the copied messages, pointed at the copy. Not past a /clear, which
@@ -943,9 +1061,13 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     if (!command) return err(c, 400, 'invalid_input', 'A command is required.')
     const feedToModel = b.feedToModel !== false // default true (the `!` variant); `!!` sends false
 
+    // The session's own shell, as its agent's bash tool uses (ADR-491); a shell that has gone is refused, not swapped.
+    const shell = await resolveSessionShell(d, run)
+    if (!shell.ok) return err(c, shellRefusalStatus(shell.code, 409), shell.code, shell.message)
+
     let result: Awaited<ReturnType<typeof runShellCommand>>
     try {
-      result = await runShellCommand(command, agentCwd(run), id)
+      result = await runShellCommand(command, agentCwd(run), id, { launch: shell.spec })
     } catch (e) {
       return err(c, 500, 'exec_failed', e instanceof Error ? e.message : 'Command failed to run.')
     }
@@ -1017,6 +1139,15 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     if (badContextFiles(b.contextFiles)) return err(c, 400, 'invalid_input', 'contextFiles must be an array of strings.')
     const notString = nonStringField(b, ['content', 'promptOverride', 'model'])
     if (notString) return err(c, 400, 'invalid_input', `${notString} must be a string.`)
+    // Refused here, as `!command` is, rather than as the turn's stream error: the web opens its stream only after this
+    // answers, and a turn that fails at once has ended by then, so the frame would reach nobody (QA F-1). A shell that
+    // goes while a turn waits in the queue still fails that turn with the stream error, to a stream already open.
+    // A steer into a live turn starts nothing: that turn keeps the launch spec it was built with (review 2 m3).
+    const steersLiveTurn = kind === 'steer' && runs.isActive(id)
+    if (!steersLiveTurn) {
+      const shell = await resolveSessionShell(d, run)
+      if (!shell.ok) return err(c, shellRefusalStatus(shell.code, 409), shell.code, shell.message)
+    }
 
     // Fail fast with a clear message if there is nothing to run against right now. (A turn
     // that queues while a model is loaded but is then unloaded before it runs fails cleanly

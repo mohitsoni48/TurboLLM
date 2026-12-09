@@ -95,12 +95,24 @@ export interface DelegateResult {
  *  text (truncated) when the body isn't that shape, so a non-JSON error (proxy, crash page)
  *  still surfaces something readable instead of throwing during error formatting itself. */
 async function describeHttpError(res: Response): Promise<string> {
+  return (await readHttpError(res)).message
+}
+
+async function readHttpError(res: Response): Promise<{ code?: string; message: string }> {
   const raw = await res.text().catch(() => '')
   try {
-    const parsed = JSON.parse(raw) as { error?: { message?: string } }
-    if (parsed.error?.message) return parsed.error.message
+    const parsed = JSON.parse(raw) as { error?: { code?: string; message?: string } }
+    if (parsed.error?.message) return { code: parsed.error.code, message: parsed.error.message }
   } catch { /* not JSON — fall through to raw */ }
-  return raw.slice(0, 500) || `HTTP ${res.status}`
+  return { message: raw.slice(0, 500) || `HTTP ${res.status}` }
+}
+
+/** The bridge sends no shell, so a Code session gets the default shell (ADR-283); when that is not installed the
+ *  daemon refuses the create, and the caller is told where the default is changed (ADR-491, G-5). */
+async function describeCreateRejection(res: Response): Promise<string> {
+  const error = await readHttpError(res)
+  if (error.code !== 'shell_unavailable') return error.message
+  return `${error.message} Change the default shell in Settings → Code agent, or pick an installed shell there.`
 }
 
 /** Runs one Code task to completion against a running daemon and returns its final message.
@@ -132,7 +144,7 @@ export async function delegateCodeTask(
       text: `Could not reach the TurboLLM daemon at ${baseUrl}. Is it running? Start one with \`npx turbollm\`. (${e instanceof Error ? e.message : e})`,
     }
   }
-  if (!createRes.ok) return { ok: false, text: `TurboLLM rejected the task: ${await describeHttpError(createRes)}` }
+  if (!createRes.ok) return { ok: false, text: `TurboLLM rejected the task: ${await describeCreateRejection(createRes)}` }
   const { sessionId } = await createRes.json() as { sessionId: string }
 
   const startRes = await fetchImpl(`${baseUrl}/api/v1/code/sessions/${sessionId}/messages`, {

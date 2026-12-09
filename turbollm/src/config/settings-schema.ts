@@ -34,6 +34,7 @@ import {
   RETENTION_BOUNDS, coerceBounded, isConfigTheme, isKvTypeName, isWholeInBounds, type BoundedConfigPath, type LoadedBound,
 } from './config-bounds'
 import type { DaemonSettings } from '../contract/settings'
+import { checkCustomShellPathShape, formatShellRef, parseShellRef } from '../code/shells/shell-ref'
 import { isWhisperLanguage, WHISPER_MODEL_FILE, whisperCatalogModel } from '../voice/whisper-catalog'
 
 /** Why a PATCH is refused: the route answers `status` with `{ error: { code, message } }`. */
@@ -207,6 +208,19 @@ function agentsMdCandidates(key: 'agentsMdProjectCandidates' | 'agentsMdGlobalCa
     },
     set: (c, v) => { c.code[key] = v },
   })
+}
+
+/** A default shell must be a shell name (ShellRef). A custom: path is checked for its shape only (absolute, an allowed
+ *  shell's name, .exe on Windows): the table is synchronous, and whether the file exists is decided at each session
+ *  start, so a missing default shows as unavailable rather than being refused here. */
+function parseDefaultShell(raw: unknown): string | Refusal {
+  const parsed = parseShellRef(raw)
+  if (!parsed.ok) return invalid(`code.defaultShell: ${parsed.message}`)
+  if (parsed.ref.kind === 'custom') {
+    const shape = checkCustomShellPathShape(parsed.ref.path, process.platform)
+    if (!shape.ok) return invalid(`code.defaultShell: ${shape.message}`)
+  }
+  return formatShellRef(parsed.ref)
 }
 
 /** Search provider config (F-020). `search` is the canonical block; every key/URL is write-only and '' clears it. */
@@ -412,6 +426,14 @@ export const SETTINGS = [
       parse: (raw) => (raw === 'turbollm' || raw === 'pi' || raw === 'claude' || raw === 'opencode'
         ? raw : invalid('code.defaultAgent must be one of: turbollm, pi, claude, opencode.')),
       set: (c, v) => { c.code.defaultAgent = v },
+    }),
+    // ADR-491: the shell new Code sessions run in when none is picked. Host-only; a custom: default is further limited
+    // to local callers by the route (settings-routes.ts).
+    field<string>('code.defaultShell', {
+      type: 'string',
+      parse: parseDefaultShell,
+      set: (c, v) => { c.code.defaultShell = v },
+      hostOnly: { label: 'the default Code shell', get: (c) => c.code.defaultShell },
     }),
   ]),
   // Cloud Launch deploy-link settings (ADR-153): the RunPod Template ID the user published themselves — not a secret.
