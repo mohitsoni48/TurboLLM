@@ -28,6 +28,27 @@ export async function body<T>(c: Context): Promise<T> {
   return (typeof b === 'object' && b !== null && !Array.isArray(b) ? b : {}) as T
 }
 
+/** The route's own 400 when a body field that must be a string holds something else (a number, boolean, object or
+ *  array), else undefined. An absent or null field is left to the route, which reads it as empty. A non-string reached
+ *  the handlers' `.trim()` and the caller got a bare 500 (`b.dir.trim is not a function`) where `{}` got a 400. */
+export function stringFieldRefusal(c: Context, b: object, ...fields: string[]) {
+  const bad = fields.find((f) => {
+    const v = (b as Record<string, unknown>)[f]
+    return v != null && typeof v !== 'string'
+  })
+  return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
+}
+
+/** Like stringFieldRefusal, for a route that reads a field with `!== undefined` and then calls a string method on it:
+ *  there a null crashes too, so null is refused as well. */
+export function stringFieldRefusalNoNull(c: Context, b: object, ...fields: string[]) {
+  const bad = fields.find((f) => {
+    const v = (b as Record<string, unknown>)[f]
+    return v !== undefined && typeof v !== 'string'
+  })
+  return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
+}
+
 export function regErr(c: Context, e: unknown) {
   if (e instanceof NotFoundError) return err(c, 404, 'engine_not_found', 'No engine with that id.')
   if (e instanceof ValueError) return err(c, 400, 'invalid_config_value', e.message)
