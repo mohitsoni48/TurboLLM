@@ -13,6 +13,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tetheredExecFile } from '../util/tether'
+import { nativeEngineEnv } from './native-env'
+// Root needs no `sudo`, and a plain `ubuntu` container, which runs as root, has none.
+import { runningAsRoot } from './build-prereqs'
 
 export interface HostDiagnosis {
   /** Shared libraries the loader cannot find (e.g. `libgomp.so.1`), first-seen order, no repeats. */
@@ -54,6 +57,8 @@ export function mergeDiagnoses(a: HostDiagnosis, b: HostDiagnosis | null): HostD
 
 // Tied to the daemon like the probe itself (util/tether.ts).
 const lddExecFile = tetheredExecFile({ kind: 'probe' })
+/** The most all of a folder's ldd calls may take together. ldd answers in milliseconds; this only bounds a hung one. */
+const LDD_BUDGET_MS = 20_000
 const SHARED_LIB = /\.so(?:\.[0-9]+)*$/
 
 /** Ask `ldd` about `bin` and every shared library in its folder; null where ldd is absent (some Alpine images) or
@@ -68,9 +73,16 @@ export async function diagnoseEngineDir(bin: string): Promise<HostDiagnosis | nu
   } catch {
     return null
   }
+  // The library path the engine is launched and probed with (native-env.ts): without it, ldd reports the libraries a
+  // zip install or a source build keeps beside the binary as "not found", and the user is told to install them.
+  const env = nativeEngineEnv(bin)
+  // One budget for the whole folder, not only per file: the probe can run inside an HTTP request.
+  const deadline = Date.now() + LDD_BUDGET_MS
   let all: HostDiagnosis | null = null
   for (const f of files) {
-    const out = await lddExecFile('ldd', [f], { cwd: dir, timeout: 10_000, windowsHide: true, maxBuffer: 1024 * 1024 }).then(
+    const left = deadline - Date.now()
+    if (left <= 0) break
+    const out = await lddExecFile('ldd', [f], { cwd: dir, env, timeout: Math.min(10_000, left), windowsHide: true, maxBuffer: 1024 * 1024 }).then(
       ({ stdout, stderr }) => (stdout || '') + (stderr || ''),
       (e: Error & { code?: string; stdout?: string; stderr?: string }) => (e.code === 'ENOENT' ? null : (e.stdout || '') + (e.stderr || '')),
     )
@@ -130,35 +142,50 @@ const PACKAGES: Record<string, Record<DistroFamily, string>> = {
   'libstdc++.so.6': { debian: 'libstdc++6', fedora: 'libstdc++', arch: 'gcc-libs', alpine: 'libstdc++', suse: 'libstdc++6' },
 }
 const INSTALL: Record<DistroFamily, string> = {
-  debian: 'sudo apt-get install',
-  fedora: 'sudo dnf install',
-  arch: 'sudo pacman -S',
-  alpine: 'sudo apk add',
-  suse: 'sudo zypper install',
+  debian: 'apt-get install',
+  fedora: 'dnf install',
+  arch: 'pacman -S',
+  alpine: 'apk add',
+  suse: 'zypper install',
 }
 
-/** PURE: the one command that installs the libraries this table knows, for this family; null when it knows none. */
-export function installCommand(libs: string[], family: DistroFamily | null): string | null {
+/** Libraries the GPU driver installs, not a package a build needs: the NVIDIA driver's CUDA and NVML libraries. On a
+ *  machine with the driver they are there; when one is missing, either the driver is, or a container was started
+ *  without the GPU passed in. */
+const DRIVER_LIBRARY = /^lib(?:cuda|nvidia-[a-z-]+)\.so/
+
+/** PURE: the one command that installs the libraries this table knows, for this family; null when it knows none.
+ *  Starts with `sudo` unless running as root. */
+export function installCommand(libs: string[], family: DistroFamily | null, asRoot = runningAsRoot()): string | null {
   if (!family) return null
   const pkgs = [...new Set(libs.map((l) => PACKAGES[l]?.[family]).filter((p): p is string => !!p))]
-  return pkgs.length ? `${INSTALL[family]} ${pkgs.join(' ')}` : null
+  return pkgs.length ? `${asRoot ? '' : 'sudo '}${INSTALL[family]} ${pkgs.join(' ')}` : null
 }
 
 /** PURE: what to tell the user. Names every missing library and the command for this distribution, says what to do
  *  after installing it, and for a host that is too old says so plainly: no package fixes that, a newer release or a
  *  source build does. */
-export function describeHostProblem(d: HostDiagnosis, family: DistroFamily | null): string {
+export function describeHostProblem(d: HostDiagnosis, family: DistroFamily | null, asRoot = runningAsRoot()): string {
   const parts: string[] = []
-  if (d.missingLibraries.length) {
-    const libs = d.missingLibraries.join(', ')
-    const cmd = installCommand(d.missingLibraries, family)
-    const unknown = cmd ? d.missingLibraries.filter((l) => !PACKAGES[l]) : []
+  const driver = d.missingLibraries.filter((l) => DRIVER_LIBRARY.test(l))
+  const packaged = d.missingLibraries.filter((l) => !DRIVER_LIBRARY.test(l))
+  if (packaged.length) {
+    const libs = packaged.join(', ')
+    const cmd = installCommand(packaged, family, asRoot)
+    const unknown = cmd ? packaged.filter((l) => !PACKAGES[l]) : []
     parts.push(
       `This engine can't start: this system is missing ${libs}.` +
         (cmd
           ? ` Install it with: ${cmd}${unknown.length ? ` (and the package that provides ${unknown.join(', ')})` : ''}.`
           : ' Install the package that provides it with your distribution\'s package manager.') +
         ' Then restart TurboLLM, or install the engine again from Settings → Engines.',
+    )
+  }
+  if (driver.length) {
+    parts.push(
+      `This is an NVIDIA (CUDA) build, and ${driver.join(', ')} comes with the NVIDIA driver, which this system does not` +
+        ' have. Install the NVIDIA driver; in a container, start it with the GPU passed in (Docker: --gpus all, with the' +
+        ' NVIDIA Container Toolkit). Or install the Vulkan or CPU build from Settings → Engines.',
     )
   }
   if (d.tooOld.length) {

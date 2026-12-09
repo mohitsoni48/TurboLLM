@@ -30,11 +30,14 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   it because `libgomp.so.1` was missing, downloaded the Vulkan build, which failed the same way, and ended with
   "Could not download a default engine", although both downloads had worked. TurboLLM now names every library the
   build lacks (asking `ldd` about the engine and the libraries it loads later, not only the first one the system
-  refused) and gives the command that installs them on this distribution. A missing library every build needs, or a
-  system too old for the build, stops the first start at once instead of downloading builds that fail the same way;
-  a missing GPU runtime still falls back to the next build, as before. A system whose glibc is older than the build
-  needs is told so before any download. An engine that ran before and stops starting (a system upgrade removed a
-  library it needs) gets the same message.
+  refused) and gives the command that installs them on this distribution (without `sudo` when TurboLLM runs as root,
+  as in a container). Libraries a zip install or a source build keeps beside the engine are found, as the launch
+  finds them. A missing NVIDIA driver library points at the driver, or at a container started without the GPU, not
+  at a package. A missing library every build needs, or a system too old for the build, stops the first start at
+  once instead of downloading builds that fail the same way; a missing GPU runtime still falls back to the next
+  build, as before. A system whose glibc is older than the build needs is told so before any download. A native
+  engine that ran before and stops starting (a system upgrade removed a library it needs) gets the same message;
+  Python engines (vLLM, SGLang, MLX) keep their own, since their libraries come from their environment.
 
 ## [1.16.1] - 2026-12-05
 
