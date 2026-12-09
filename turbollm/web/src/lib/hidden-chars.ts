@@ -57,18 +57,42 @@ const EMOJI_TAIL = /[\p{Emoji_Modifier}️]/u
  *  reads as one word and runs as another hides. */
 const JOINING_SCRIPTS = ['Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Arabic']
   .map((s) => new RegExp(`^(?=[\\p{L}\\p{M}])\\p{Script=${s}}$`, 'u'))
-/** A flag made of tag characters (🏴 + gbeng + cancel tag: England, Scotland, Wales): the black flag, two to seven tag
- *  letters or digits, the cancel tag. Tag characters anywhere else stay flagged, as they also smuggle text past a
- *  reader (the "ASCII smuggling" trick against chat models), and a length cap keeps a long message from hiding inside
- *  a flag. */
-const TAG_FLAG = /\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{2,7}\u{E007F}/gu
+/** A virama (halant) in one of those scripts: a joiner right after it picks the half form, a conjunct or a chillu even
+ *  at the end of a word (Malayalam അവന്‍, Bengali ৎ written as ত্‍), so whatever follows it. */
+const VIRAMA = /[्্੍્୍்్್്්]/u
+/** Vowel signs shared by several scripts (Arabic fatha, kasra, …) belong to the "Inherited" script: they take the
+ *  script of the letter they sit on. Combining marks only (the joiners are Inherited too, but format characters), and
+ *  at most MAX_MARKS of them looked past, so a long run of marks costs no more than a short one. */
+const INHERITED = /^(?=\p{Mn})\p{Script=Inherited}$/u
+const MAX_MARKS = 3
+/** The only tag-character flags there are, as their tag letters: England, Scotland, Wales (🏴 + tags + cancel tag).
+ *  Tag characters anywhere else stay flagged, as they also smuggle text past a reader (the "ASCII smuggling" trick
+ *  against chat models). Listing the three, rather than any short run of tags, keeps a row of flags from spelling a
+ *  message. */
+const BLACK_FLAG = '\u{1F3F4}'
+const CANCEL_TAG = '\u{E007F}'
+const TAG_FLAGS = new Set(['gbeng', 'gbsct', 'gbwls'])
+const tagLetter = (ch: string | undefined): string | null => {
+  const cp = ch?.codePointAt(0) ?? 0
+  return (cp >= 0xe0030 && cp <= 0xe0039) || (cp >= 0xe0061 && cp <= 0xe007a) ? String.fromCodePoint(cp - 0xe0000) : null
+}
 
 /** The code-point offsets of every hidden character that is part of something shown as one visible thing: an emoji
- *  joined to an emoji, a joiner inside a word of a script that writes with them, a tag flag. */
+ *  joined to an emoji, a joiner inside a word of a script that writes with them, a tag flag. One pass. */
 function ordinaryInContext(chars: string[]): Set<number> {
   const ok = new Set<number>()
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i]
+    if (ch === BLACK_FLAG) {
+      let letters = ''
+      let j = i + 1
+      for (let t = tagLetter(chars[j]); t && letters.length < 5; t = tagLetter(chars[++j])) letters += t
+      if (chars[j] === CANCEL_TAG && TAG_FLAGS.has(letters)) {
+        for (let k = i + 1; k <= j; k++) ok.add(k)
+        i = j
+      }
+      continue
+    }
     if (ch !== ZWJ && ch !== ZWNJ) continue
     const next = chars[i + 1] ?? ''
     if (ch === ZWJ) {
@@ -79,15 +103,15 @@ function ordinaryInContext(chars: string[]): Set<number> {
         continue
       }
     }
-    const prev = chars[i - 1] ?? ''
+    const prevRaw = chars[i - 1] ?? ''
+    if (VIRAMA.test(prevRaw)) {
+      ok.add(i)
+      continue
+    }
+    let p = i - 1
+    while (p > 0 && i - 1 - p < MAX_MARKS && INHERITED.test(chars[p])) p--
+    const prev = chars[p] ?? ''
     if (JOINING_SCRIPTS.some((re) => re.test(prev) && re.test(next))) ok.add(i)
-  }
-  // Tag flags, found on the string and mapped back to code-point offsets.
-  const text = chars.join('')
-  for (const m of text.matchAll(TAG_FLAG)) {
-    const start = [...text.slice(0, m.index)].length
-    const len = [...m[0]].length
-    for (let k = start + 1; k < start + len; k++) ok.add(k)
   }
   return ok
 }
