@@ -70,6 +70,10 @@ export function hostPathScrubber(roots: HostRoot[], platform: NodeJS.Platform = 
   // alone; a slash may come before it (\\?\C:\Users\dev). Followed by anything but a letter, digit or underscore: a
   // path at the end of a sentence ("in C:\Users\dev.") is still a path, and a rarer `/home/dev-old` becoming `~-old`
   // shows nothing it should not.
+  // `\p{...}` is fine here although daemon code avoids it (0ea15c72: Android's embedded Node has no full ICU and cannot
+  // parse it): this pattern is built only when a sandbox starts, and the sandbox never starts on Android
+  // (gate.ts sandboxSupported). An ASCII-only class would be wrong where it does run: a path in curly quotes,
+  // “/home/dev”, would no longer be hidden.
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${forms.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}_])`, win ? 'giu' : 'gu')
   return (text) => text.replace(pattern, (found) => by.get(key(found)) ?? found)
 }
