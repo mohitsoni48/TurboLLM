@@ -141,12 +141,16 @@ const PACKAGES: Record<string, Record<DistroFamily, string>> = {
   'libvulkan.so.1': { debian: 'libvulkan1', fedora: 'vulkan-loader', arch: 'vulkan-icd-loader', alpine: 'vulkan-loader', suse: 'libvulkan1' },
   'libstdc++.so.6': { debian: 'libstdc++6', fedora: 'libstdc++', arch: 'gcc-libs', alpine: 'libstdc++', suse: 'libstdc++6' },
 }
-const INSTALL: Record<DistroFamily, string> = {
-  debian: 'apt-get install',
-  fedora: 'dnf install',
-  arch: 'pacman -S',
-  alpine: 'apk add',
-  suse: 'zypper install',
+/** The install step per family, and the package-list refresh it needs first where the manager won't do it itself. A
+ *  fresh Debian/Ubuntu container has no apt lists, so `apt-get install` alone fails there with "Unable to locate
+ *  package"; a container's pacman database is usually stale, hence -Sy (both as prereqInstallCommands in
+ *  build-prereqs.ts). dnf, zypper and apk fetch their indexes on their own. */
+const INSTALL: Record<DistroFamily, { refresh?: string; install: string }> = {
+  debian: { refresh: 'apt-get update', install: 'apt-get install' },
+  fedora: { install: 'dnf install' },
+  arch: { install: 'pacman -Sy' },
+  alpine: { install: 'apk add' },
+  suse: { install: 'zypper install' },
 }
 
 /** Libraries the GPU driver installs, not a package a build needs: the NVIDIA driver's CUDA and NVML libraries. On a
@@ -154,12 +158,15 @@ const INSTALL: Record<DistroFamily, string> = {
  *  without the GPU passed in. */
 const DRIVER_LIBRARY = /^lib(?:cuda|nvidia-[a-z-]+)\.so/
 
-/** PURE: the one command that installs the libraries this table knows, for this family; null when it knows none.
- *  Starts with `sudo` unless running as root. */
+/** PURE: the one command line that installs the libraries this table knows, for this family (refreshing the package
+ *  lists first where that's needed); null when it knows none. Each step starts with `sudo` unless running as root. */
 export function installCommand(libs: string[], family: DistroFamily | null, asRoot = runningAsRoot()): string | null {
   if (!family) return null
   const pkgs = [...new Set(libs.map((l) => PACKAGES[l]?.[family]).filter((p): p is string => !!p))]
-  return pkgs.length ? `${asRoot ? '' : 'sudo '}${INSTALL[family]} ${pkgs.join(' ')}` : null
+  if (!pkgs.length) return null
+  const sudo = asRoot ? '' : 'sudo '
+  const { refresh, install } = INSTALL[family]
+  return `${refresh ? `${sudo}${refresh} && ` : ''}${sudo}${install} ${pkgs.join(' ')}`
 }
 
 /** PURE: what to tell the user. Names every missing library and the command for this distribution, says what to do
@@ -206,12 +213,26 @@ export function hostFailureMessage(text: string, osRelease = readOsRelease(), pl
   return d ? describeHostProblem(d, distroFamily(osRelease)) : null
 }
 
+let glibcVersion: string | null | undefined
+
 /** The host's glibc version (e.g. "2.39"), or null on musl or off Linux. The same source native/load.ts reads to pick
- *  the native core: Node's process report, which costs no child process. */
+ *  the native core: Node's process report, which costs no child process. That runs at startup; this runs when a
+ *  backend is installed, with clients connected, and a full report looks up every socket's endpoints by reverse DNS on
+ *  the event loop (see isMusl in util/tether.ts). So the report leaves the network out, and the answer is kept: the
+ *  glibc a process runs on can't change under it. */
 export function glibcVersionRuntime(): string | null {
   if (process.platform !== 'linux') return null
-  const report = process.report.getReport() as unknown as { header: { glibcVersionRuntime?: string } }
-  return report.header.glibcVersionRuntime ?? null
+  if (glibcVersion !== undefined) return glibcVersion
+  const reporter = process.report as NodeJS.ProcessReport & { excludeNetwork: boolean } // Node 20.13+; older @types/node lacks it
+  const excluded = reporter.excludeNetwork
+  reporter.excludeNetwork = true
+  try {
+    const report = reporter.getReport() as unknown as { header: { glibcVersionRuntime?: string } }
+    glibcVersion = report.header.glibcVersionRuntime ?? null
+  } finally {
+    reporter.excludeNetwork = excluded
+  }
+  return glibcVersion
 }
 
 /** PURE: dotted-number comparison (2.4 < 2.34). */

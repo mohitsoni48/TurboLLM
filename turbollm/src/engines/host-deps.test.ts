@@ -82,9 +82,9 @@ test('distroFamily: from ID, then ID_LIKE; quoted or not; unknown is null', () =
 })
 
 test('installCommand: one command for the libraries it knows, none when it knows none', () => {
-  assert.equal(installCommand(['libgomp.so.1', 'libvulkan.so.1'], 'debian', false), 'sudo apt-get install libgomp1 libvulkan1')
+  assert.equal(installCommand(['libgomp.so.1', 'libvulkan.so.1'], 'debian', false), 'sudo apt-get update && sudo apt-get install libgomp1 libvulkan1')
   assert.equal(installCommand(['libgomp.so.1'], 'fedora', false), 'sudo dnf install libgomp')
-  assert.equal(installCommand(['libgomp.so.1', 'libstdc++.so.6'], 'arch', false), 'sudo pacman -S gcc-libs')
+  assert.equal(installCommand(['libgomp.so.1', 'libstdc++.so.6'], 'arch', false), 'sudo pacman -Sy gcc-libs')
   assert.equal(installCommand(['libgomp.so.1'], 'alpine', false), 'sudo apk add libgomp')
   assert.equal(installCommand(['libgomp.so.1'], 'suse', false), 'sudo zypper install libgomp1')
   // OpenSSL's package name differs between releases of one distribution: named, never guessed.
@@ -93,19 +93,19 @@ test('installCommand: one command for the libraries it knows, none when it knows
 })
 
 test('installCommand: as root, no sudo, which a plain ubuntu container (root, no sudo installed) cannot run', () => {
-  assert.equal(installCommand(['libgomp.so.1'], 'debian', true), 'apt-get install libgomp1')
+  assert.equal(installCommand(['libgomp.so.1'], 'debian', true), 'apt-get update && apt-get install libgomp1')
   assert.equal(installCommand(['libgomp.so.1'], 'alpine', true), 'apk add libgomp')
-  assert.match(describeHostProblem({ missingLibraries: ['libgomp.so.1'], tooOld: [] }, 'debian', true), /Install it with: apt-get install libgomp1\./)
+  assert.match(describeHostProblem({ missingLibraries: ['libgomp.so.1'], tooOld: [] }, 'debian', true), /Install it with: apt-get update && apt-get install libgomp1\./)
 })
 
 test('describeHostProblem: names every library, the command, and what to do next; says plainly when the host is too old', () => {
   const m = describeHostProblem({ missingLibraries: ['libgomp.so.1', 'libvulkan.so.1'], tooOld: [] }, 'debian', false)
   assert.match(m, /missing libgomp\.so\.1, libvulkan\.so\.1/)
-  assert.match(m, /sudo apt-get install libgomp1 libvulkan1/)
+  assert.match(m, /sudo apt-get update && sudo apt-get install libgomp1 libvulkan1/)
   assert.match(m, /restart TurboLLM, or install the engine again/)
 
   const mixed = describeHostProblem({ missingLibraries: ['libgomp.so.1', 'libssl.so.3'], tooOld: [] }, 'debian', false)
-  assert.match(mixed, /sudo apt-get install libgomp1 \(and the package that provides libssl\.so\.3\)/)
+  assert.match(mixed, /sudo apt-get update && sudo apt-get install libgomp1 \(and the package that provides libssl\.so\.3\)/)
 
   const unknownDistro = describeHostProblem({ missingLibraries: ['libgomp.so.1'], tooOld: [] }, null, false)
   assert.match(unknownDistro, /package that provides it/)
@@ -125,7 +125,7 @@ test('describeHostProblem: a missing NVIDIA driver library points at the driver 
   assert.doesNotMatch(cuda, /apt-get|package that provides/)
   // With a packaged library missing too, each gets its own advice.
   const both = describeHostProblem({ missingLibraries: ['libgomp.so.1', 'libcuda.so.1'], tooOld: [] }, 'debian', false)
-  assert.match(both, /missing libgomp\.so\.1\. Install it with: sudo apt-get install libgomp1\./)
+  assert.match(both, /missing libgomp\.so\.1\. Install it with: sudo apt-get update && sudo apt-get install libgomp1\./)
   assert.match(both, /libcuda\.so\.1 comes with the NVIDIA driver/)
 })
 
