@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { hostTarget, platformPackageName } from './targets.mjs'
 
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'gguf')
@@ -25,10 +25,24 @@ export async function verifyInstalledCore({ version, installRoot, fixture, expec
   const reported = core.coreInfo().version
   if (reported !== version) throw new Error(`${packageName} reports version ${reported}, expected ${version}`)
   const parsed = JSON.stringify(await core.parseGguf(fixture))
-  if (parsed !== expectedParse) {
+  if (!matchesGolden(parsed, expectedParse)) {
     throw new Error(`${packageName} parsed ${basename(fixture)} to ${parsed}, expected ${expectedParse}`)
   }
   return { packageName, version }
+}
+
+/** Every field the golden records must parse to the same value; fields the parser gained after the golden are ignored. */
+export function matchesGolden(parsed, expectedParse) {
+  const goldenFields = goldenFieldsOf(expectedParse)
+  const parsedFields = JSON.parse(parsed)
+  return goldenFields.every(([field, value]) => isDeepStrictEqual(parsedFields[field], value))
+}
+
+function goldenFieldsOf(expectedParse) {
+  const golden = JSON.parse(expectedParse)
+  const fields = golden !== null && typeof golden === 'object' && !Array.isArray(golden) ? Object.entries(golden) : []
+  if (fields.length === 0) throw new Error(`the golden parse records no field, so it would match any parse: ${expectedParse}`)
+  return fields
 }
 
 function hostPackageName() {

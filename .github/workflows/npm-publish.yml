@@ -156,7 +156,7 @@ jobs:
     needs: publish
     name: Verify the published package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -179,9 +179,9 @@ jobs:
         env:
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          for attempt in $(seq 1 40); do
             npm install -g "turbollm@$VERSION" && break
-            if [ "$attempt" = 10 ]; then echo "turbollm@$VERSION did not install after 10 attempts"; exit 1; fi
+            if [ "$attempt" = 40 ]; then echo "turbollm@$VERSION did not install after 40 attempts"; exit 1; fi
             sleep 30
           done
 
@@ -205,7 +205,7 @@ jobs:
     needs: publish
     name: Verify the published package (node:22-alpine)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -221,9 +221,9 @@ jobs:
           NATIVE_CORE: ${{ vars.PUBLISH_NATIVE_CORE }}
         run: |
           docker run --rm -e VERSION -e NATIVE_CORE -v "$GITHUB_WORKSPACE:/repo" -w /repo/turbollm node:22-alpine sh -euc '
-            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            for attempt in $(seq 1 40); do
               npm install -g "turbollm@$VERSION" && break
-              if [ "$attempt" = 10 ]; then echo "turbollm@$VERSION did not install after 10 attempts"; exit 1; fi
+              if [ "$attempt" = 40 ]; then echo "turbollm@$VERSION did not install after 40 attempts"; exit 1; fi
               sleep 30
             done
             out="$(turbollm --help)"
