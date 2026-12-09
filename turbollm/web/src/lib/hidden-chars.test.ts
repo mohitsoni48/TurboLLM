@@ -35,6 +35,42 @@ test('revealHidden leaves plain text, emoji pairs and line breaks whole', () => 
   assert.deepEqual(revealHidden(''), { pieces: [], hidden: 0 })
 })
 
+const ZWJ = '‍'
+const ZWNJ = '‌'
+const tags = (s: string) => [...s].map((c) => String.fromCodePoint(0xe0000 + c.codePointAt(0)!)).join('')
+const ENGLAND = `\u{1F3F4}${tags('gbeng')}\u{E007F}`
+
+test('a joiner inside an emoji, inside an Indian or Persian word, and a tag flag are ordinary text', () => {
+  for (const text of [
+    `\u{1F469}${ZWJ}\u{1F4BB}`, // 👩‍💻
+    `\u{1F9D1}\u{1F3FD}${ZWJ}\u{1F4BB}`, // 🧑🏽‍💻, a skin tone before the joiner
+    `❤️${ZWJ}\u{1F525}`, // ❤️‍🔥, the style selector before it
+    `\u{1F468}${ZWJ}\u{1F469}${ZWJ}\u{1F467}`, // a family of three
+    `क्${ZWJ}ष`, // Hindi क्‍ष, the half form
+    `ന്${ZWJ}മ`, // Malayalam, a chillu form
+    `می${ZWNJ}خواهم`, // Persian می‌خواهم
+    ENGLAND,
+    `write("${ENGLAND} and \u{1F469}${ZWJ}\u{1F4BB}")`,
+  ]) assert.deepEqual(revealHidden(text), { pieces: [{ text }], hidden: 0 }, JSON.stringify(text))
+})
+
+test('a joiner anywhere else, and tag characters outside a flag, are still marked', () => {
+  // Between Latin letters or digits: a word that reads as one thing and is another.
+  assert.equal(revealHidden(`pass${ZWJ}word`).hidden, 1)
+  assert.equal(revealHidden(`admin${ZWNJ}1`).hidden, 1)
+  // Half an emoji sequence, or an emoji on one side only.
+  assert.equal(revealHidden(`\u{1F469}${ZWJ}x`).hidden, 1)
+  assert.equal(revealHidden(`x${ZWJ}\u{1F4BB}`).hidden, 1)
+  assert.equal(revealHidden(`${ZWJ}\u{1F4BB}`).hidden, 1)
+  // Two scripts that each use joiners, but not the same one.
+  assert.equal(revealHidden(`क${ZWNJ}خ`).hidden, 1)
+  // Text smuggled in tag characters: on its own, with no cancel tag, or too long to be a flag.
+  assert.equal(revealHidden(`ok${tags('ignore')}`).hidden, 6)
+  assert.equal(revealHidden(`\u{1F3F4}${tags('gbeng')}`).hidden, 5)
+  assert.equal(revealHidden(`\u{1F3F4}${tags('ignoreall')}\u{E007F}`).hidden, 10)
+  assert.equal(revealHidden(`\u{1F3F4}${tags('GBENG')}\u{E007F}`).hidden, 6, 'capital tag letters are no flag')
+})
+
 test('a code point past U+FFFF is named by its full code', () => {
   assert.deepEqual(revealHidden('\u{E0041}').pieces, [{ hidden: '\u{E0041}', code: 'U+E0041', name: 'hidden character' }])
 })
