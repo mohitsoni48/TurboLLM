@@ -54,6 +54,7 @@ import { agentSwitchPatch, buildAgentConfig, conversationAfterSwitch, hardwareSe
 import { CompactionDivider } from './chat/CompactionDivider'
 import { ChatFindBar } from './chat/ChatFindBar'
 import { ConversationSidebar } from './chat/ConversationSidebar'
+import { ChatFolderFilesPanel, FolderFilesChip } from './chat/folder-files/ChatFolderFiles'
 import { readSavedSidebarWidth, SIDEBAR_MIN_W, sidebarMaxW, SidebarResizeHandle } from './chat/SidebarResizeHandle'
 import { ModelLoadMenu } from '../components/ModelLoadMenu'
 import { useLinks, useLinkStatus, useRemoteModels } from '../lib/link-queries'
@@ -1550,6 +1551,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               disabledReason={switchAgentBlocked}
             />
           )}
+          {conv?.folderId && <FolderFilesChip folderId={conv.folderId} />}
           {engineState === 'starting' && (
             <span className="text-[12px] text-muted">
               Loading model…{model?.loadElapsedMs != null && ` (${Math.round(model.loadElapsedMs / 1000)}s)`}
@@ -1750,6 +1752,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                       daemonGenerating={daemonGenerating}
                       compacting={compactingHere}
                       hideAudioPlayers={hideAudioPlayers}
+                      chatFolderId={conv ? conv.folderId ?? null : undefined}
                       onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
                       onDelete={readonly ? undefined : handleDelete}
                       onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
@@ -2038,6 +2041,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
           </div>
         </div>}
       </div>
+
+      <ChatFolderFilesPanel
+        activeFolderId={conv ? conv.folderId ?? null : undefined}
+        allowedTools={conv?.allowedTools}
+        isDesktop={isDesktop}
+        readOnly={readonly}
+      />
 
       <ModelDetailDialog modelKey={settingsKey} onClose={() => setSettingsKey(null)} />
     </div>

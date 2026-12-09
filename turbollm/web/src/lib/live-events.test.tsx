@@ -75,6 +75,12 @@ describe('invalidationTargets', () => {
     expect(invalidationTargets('something-new')).toEqual([])
   })
 
+  it('maps a folder-files key onto that folder\'s file list and delete preview, not another folder\'s', () => {
+    expect(invalidationTargets('folder-files:abc')).toEqual([{ queryKey: ['folder-files', 'abc'] }])
+    const cached = [chatKeys.folderFiles('abc'), chatKeys.folderDeletePreview('abc'), chatKeys.folderFiles('other')]
+    expect(invalidatedBy('folder-files:abc', cached)).toEqual([chatKeys.folderFiles('abc'), chatKeys.folderDeletePreview('abc')])
+  })
+
   it('keeps the prefixes matching the query families they invalidate', () => {
     expect(chatKeys.list('x').slice(0, 1)).toEqual(['conversations'])
     expect(chatKeys.listHead('x')[2]).toBe('head')

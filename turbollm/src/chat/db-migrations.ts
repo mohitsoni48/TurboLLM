@@ -692,6 +692,23 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   (ctx) => {
     if (!ctx.hasColumn('messages', 'transcript')) ctx.db.exec(`ALTER TABLE messages ADD COLUMN transcript TEXT;`)
   },
+  // GitHub #341: files kept in a chat folder. The bytes live in <dataDir>/folder-files/<id>.<ext>; a row per file.
+  // Names are unique per folder ignoring case, so the model can ask for one by name.
+  (ctx) => {
+    ctx.db.exec(`
+      CREATE TABLE IF NOT EXISTS folder_files (
+        id          TEXT PRIMARY KEY,
+        folder_id   TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+        name        TEXT NOT NULL,
+        ext         TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        size_bytes  INTEGER NOT NULL,
+        sha256      TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_files_name ON folder_files(folder_id, name COLLATE NOCASE);
+    `)
+  },
 ]
 
 function contextFor(db: SqlDb): MigrationContext {

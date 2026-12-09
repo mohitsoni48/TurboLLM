@@ -13,6 +13,7 @@
 import { daemonTick } from '../util/daemon-ticks'
 import { attachmentRefId } from './attachments'
 import type { ConversationStore } from './db'
+import type { FolderFileService } from './folder-files/folder-file-service'
 import { LOCAL_SCOPE } from './store/chat-store'
 
 const FIRST_RUN_DELAY_MS = 2 * 60_000
@@ -29,6 +30,8 @@ export interface AttachmentJanitorDeps {
   graceMs?: number
   /** Message rowids per scan window. */
   scanWindow?: number
+  /** Chat folder files (GitHub #341): their orphaned blobs are swept after the attachment collection. */
+  folderFiles?: Pick<FolderFileService, 'sweepOrphans'>
 }
 
 export interface AttachmentJanitorSummary {
@@ -87,6 +90,19 @@ export class AttachmentJanitor {
     } catch (e) {
       this.d.log(`[attachments] attachment cleanup failed: ${e instanceof Error ? e.message : String(e)}`)
       return null
+    } finally {
+      await this.sweepFolderFiles()
+    }
+  }
+
+  /** Its own failure is logged and never fails the attachment run. */
+  private async sweepFolderFiles(): Promise<void> {
+    if (!this.d.folderFiles) return
+    try {
+      const deleted = await this.d.folderFiles.sweepOrphans(this.d.graceMs ?? DEFAULT_GRACE_MS)
+      if (deleted) this.d.log(`[folder-files] deleted ${deleted} files no folder names`)
+    } catch (e) {
+      this.d.log(`[folder-files] orphan sweep failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 

@@ -46,6 +46,7 @@ import { noteLocalActivity } from '../link/host-idle'
 import { callChatUpstream, type ChatUpstream } from './chat-upstream'
 import { servingEngine, servingEngineKind } from '../engines/serving'
 import type { SandboxTurn } from '../sandbox/run-python'
+import type { TurnTool } from '../tools/turn-tool'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -110,6 +111,9 @@ export interface ApprovalPolicy {
   /** The live chat's Python sandbox for this turn (GitHub #52), set only when its caller may run it: run_python is
    *  offered to the model only with it, and runs only through it. */
   sandbox?: SandboxTurn
+  /** Tools that exist for this turn only (GitHub #341): offered and allow-listed exactly as the base tools are, and
+   *  run through the approval executor. */
+  turnTools?: TurnTool[]
 }
 
 /** The conversation fields the loop reads. */
@@ -484,7 +488,8 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
     // MCP server tools are left out (and refused below) for a caller that may not act on the host (the approval
     // policy's refuseMcp; for a chat turn, !isCodeAuthorized, the same isLocalRequest || real-key decision as adding
     // an MCP server).
-    const baseToolDefs = d.tools ? await d.tools.buildToolDefinitions({ forGeneration: true, refuseMcp: approval.refuseMcp ?? false, sandbox: !!approval.sandbox }) : []
+    const registryDefs = d.tools ? await d.tools.buildToolDefinitions({ forGeneration: true, refuseMcp: approval.refuseMcp ?? false, sandbox: !!approval.sandbox }) : []
+    const baseToolDefs = [...registryDefs, ...(approval.turnTools ?? []).map((t) => t.definition())]
     // 'skill-creator' grants save_skill — the one tool a skill can add beyond the base
     // registry (every other skill is instructions text only). No-op unless enabled.
     // save_skill writes to the shared skill library, as POST /api/v1/skills and the Save as skill
@@ -895,6 +900,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               refuseMcp: approval.refuseMcp,
               refuseMcpAgentsAndRoutines: approval.refuseMcpAgentsAndRoutines,
               sandbox: approval.sandbox,
+              turnTools: approval.turnTools,
             })
             result = approved.result
             callError = approved.error
