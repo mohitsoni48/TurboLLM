@@ -11,6 +11,7 @@ import dev.turbollm.sdk.api.ChatRole
 import dev.turbollm.sdk.api.MessageContent
 import dev.turbollm.sdk.api.TurboLLMException
 import dev.turbollm.sdk.testing.FakeLiteRt
+import dev.turbollm.sdk.testing.ownName
 import dev.turbollm.sdk.testing.pieces
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -342,8 +343,25 @@ class LiteRtLmEngineFakeRuntimeTest {
 
         val threads = liteRt.calls.map { it.thread }.toSet()
         assertEquals("calls: ${liteRt.calls.map { it.name }}", 1, threads.size)
-        assertEquals("turbollm-litert", threads.single().name)
+        assertEquals("turbollm-litert", threads.single().ownName)
         assertTrue(liteRt.calls.map { it.name }.containsAll(listOf("open", "cancel", "closeModel")))
+    }
+
+    @Test
+    fun theEngineThreadKeepsItsOwnNameWhileACoroutineRunsOnItDespiteTheDebugRename() = runBlocking<Unit> {
+        engine.load(spec())
+        val closeGate = CountDownLatch(1)
+        liteRt.closeGate = closeGate
+        val unloading = launch(Dispatchers.Default) { engine.unload() }
+
+        // The close is blocked inside a coroutine on the engine thread, which debug mode has renamed.
+        assertTrue(liteRt.closeStarted.await(WAIT_MILLIS, TimeUnit.MILLISECONDS))
+        val thread = liteRt.calls.first().thread
+        assertTrue("expected the debug rename, got '${thread.name}'", thread.name.contains("@coroutine"))
+        assertEquals("turbollm-litert", thread.ownName)
+
+        closeGate.countDown()
+        withTimeout(WAIT_MILLIS) { unloading.join() }
     }
 
     @Test
