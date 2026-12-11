@@ -126,6 +126,12 @@ val shipWhisperServer: Boolean =
 val shipWhisperVulkan: Boolean =
     shipWhisperServer && (providers.gradleProperty("turbollmWhisperVulkan").orNull?.toBoolean() ?: true)
 
+// -Pturbollm.prebuiltWhisperVulkan=<file>: package this already-built GPU server as arm64-v8a/libwhisper_server_vk.so
+// instead of building it (the build needs a host C++ compiler, which a Windows dev box lacks; CI builds the file once).
+// It is held to an ELF (arm64) and libvulkan.so check, as a built one is. Only meaningful while the GPU server is shipped.
+val prebuiltWhisperVulkan: File? =
+    providers.gradleProperty("turbollm.prebuiltWhisperVulkan").orNull?.let { file(it) }
+
 // The ABIs the APK carries. Shared by abiFilters and the LiteRT-LM staging task so the two can
 // never disagree about which engine builds exist.
 val shippedAbis = listOf("arm64-v8a", "x86_64")
@@ -172,33 +178,16 @@ val playServiceAccountFile: File? = localProp("TURBOLLM_PLAY_SERVICE_ACCOUNT")
     ?.let { rootProject.projectDir.resolve(it).normalize() }
 val playTrack: String = providers.gradleProperty("turbollmPlayTrack").getOrElse("internal")
 
-// versionName mirrors the npm package exactly (founder direction, 2026-09-06). versionCode has to
-// be a single ascending integer for Play, so it is derived from the same semver rather than being
-// tracked by hand: 1.12.4 -> base 11204. Two digits each for minor and patch caps them at 99,
-// which is far past anything this project has used.
+// versionName mirrors the npm package exactly (founder direction, 2026-09-06). versionCode has to be a single ascending
+// integer for Play, and Play never lets a code be reused, so it is not derived from anything the build can see: the
+// caller passes it as `-PturbollmVersionCode=<int>` and android/scripts/version-code.mjs is the one place that picks it
+// (codes are unique across every track, ADR-412).
 //
-// The semver alone is not enough, though: Play rejected a re-upload with "Version code 11204 has
-// already been used" even though 1.12.4 never actually got a successful release — an earlier
-// upload attempt (rejected for an unrelated reason, the applicationId mismatch) had already
-// registered that code with Play, and Play never lets a code be reused, successful release or
-// not. Two upload attempts of the exact same semver in one day, both failing before the first
-// real release, is exactly the case a pure semver->code mapping can't survive. So the base is
-// multiplied by 100 and a small release-attempt counter is added on top — bump
-// `-PturbollmReleaseAttempt=<n>` (or just the default below) each time Play claims the current
-// code is taken, without needing to fake-bump the actual app version to get a new number. Ordering
-// is still preserved across real version bumps: each semver owns a whole 10000-wide block, so
-// 1.12.4's range sits below 1.12.5's.
-//
-// The block is 10000 wide (it was 100) because CI uploads a build to the alpha track on every PR
-// push, using the GitHub run number as the attempt — 100 slots per semver ran out after a few
-// dozen pushes. 1.13.6 attempt 3 -> 113060003, a one-time jump above every code shipped under
-// the old *100 scheme (1130603), and the top of the scheme (9.99.99 -> ~1B) stays under
-// Play's 2,100,000,000 versionCode ceiling.
-val turbollmReleaseAttempt: Int = providers.gradleProperty("turbollmReleaseAttempt").orNull?.toIntOrNull() ?: 3
-check(turbollmReleaseAttempt in 0..9999) {
-    "turbollmReleaseAttempt=$turbollmReleaseAttempt is outside 0..9999 — it would spill into the " +
-        "next patch version's versionCode block. Widen the scheme in composeApp/build.gradle.kts."
-}
+// Each semver owns a 10000-wide block of codes, so 1.12.4's range sits below 1.12.5's: block = major*10000 + minor*100 +
+// patch, and a code is `block * 10000 + n`. A code is accepted when its block is this version's or the next one's
+// (the next one is where a rehearsal of the coming release lives). Without the property the build uses
+// `block * 10000 + 3`, which is only good for local builds that are never uploaded. The top of the scheme
+// (9.99.99 -> ~1B) stays under Play's 2,100,000,000 versionCode ceiling.
 val turbollmVersion: String = turbollmDir.resolve("package.json")
     .takeIf { it.exists() }
     ?.let { Regex("""["]version["]\s*:\s*["]([^"]+)["]""").find(it.readText())?.groupValues?.get(1) }
@@ -208,11 +197,25 @@ val turbollmVersion: String = turbollmDir.resolve("package.json")
             "-Pturbollm.dir=<path>.",
     )
 
-val turbollmVersionCode: Int = turbollmVersion
+val turbollmVersionBlock: Int = turbollmVersion
     .removeSuffix("-SNAPSHOT")
     .split(".", limit = 3)
     .map { it.takeWhile(Char::isDigit).ifEmpty { "0" }.toInt() }
-    .let { (major, minor, patch) -> (major * 10000 + minor * 100 + patch) * 10000 + turbollmReleaseAttempt }
+    .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+
+val turbollmVersionCode: Int = providers.gradleProperty("turbollmVersionCode").orNull
+    ?.let { raw ->
+        val code = raw.toIntOrNull()
+            ?: throw GradleException("-PturbollmVersionCode=$raw is not an integer.")
+        val allowed = listOf(turbollmVersionBlock, turbollmVersionBlock + 1)
+        check(code / 10000 in allowed) {
+            "-PturbollmVersionCode=$code is outside the allowed blocks for $turbollmVersion: its code must start " +
+                "with ${allowed.joinToString(" or ") { it.toString() }} (block*10000 + n). " +
+                "Pick it with android/scripts/version-code.mjs."
+        }
+        code
+    }
+    ?: (turbollmVersionBlock * 10000 + 3)
 
 android {
     namespace = "com.turbollm.app"
@@ -308,7 +311,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Unsigned rather than debug-signed when unconfigured: a debug-signed release
             // artifact is silently rejected by Play, which is a far more confusing failure than
-            // the explicit one the bundle/assemble check below raises.
+            // an unsigned one. Without the upload keystore, bundleRelease simply produces an
+            // unsigned AAB (there is no separate check); debug builds never need the keystore.
             signingConfig = signingConfigs.findByName("upload")
         }
         debug {
@@ -424,9 +428,13 @@ play {
 // as the vulkan engine .so: staged fresh locally, never committed.
 val stagePlayListing by tasks.registering(Exec::class) {
     group = "build"
-    description = "Generates src/main/play/ from play-store-assets/ for Gradle Play Publisher."
+    description = "Generates src/main/play/ from -Pturbollm.playListingDir for Gradle Play Publisher."
     workingDir = rootProject.projectDir
-    commandLine("node", "scripts/stage-play-listing.mjs")
+    // The listing source lives outside this repo (the private docs repo); a build that does not
+    // name it (-Pturbollm.playListingDir=<dir>) skips this task, so debug and CI builds never need it.
+    val listingDir = providers.gradleProperty("turbollm.playListingDir").orNull
+    commandLine("node", "scripts/stage-play-listing.mjs", listingDir ?: "")
+    onlyIf { listingDir != null && file(listingDir).isDirectory }
     outputs.upToDateWhen { false }
 }
 
@@ -669,6 +677,23 @@ if (shipEngineTether) {
 // The NDK and CMake are the ones the LiteRT-LM server is built with. The first run clones whisper.cpp (git, and the
 // network) and compiles it, about a minute per ABI; after that the script finds its stamp and returns at once, so it
 // runs every time, like the two tasks above.
+// The checks scripts/stage-whisper-server.mjs runs on a GPU server it built: a 64-bit little-endian arm64 ELF that links the
+// system's Vulkan loader (the name sits in .dynstr as a DT_NEEDED entry).
+fun checkPrebuiltWhisperVulkan(file: File) {
+    if (!file.isFile) throw GradleException("-Pturbollm.prebuiltWhisperVulkan: ${file.absolutePath} does not exist")
+    val bytes = file.readBytes()
+    val elf = bytes.size > 64 && bytes[0] == 0x7f.toByte() && bytes[1] == 'E'.code.toByte() &&
+        bytes[2] == 'L'.code.toByte() && bytes[3] == 'F'.code.toByte() && bytes[4] == 2.toByte() && bytes[5] == 1.toByte()
+    if (!elf) throw GradleException("${file.absolutePath} is not a 64-bit little-endian ELF file")
+    val machine = (bytes[18].toInt() and 0xff) or ((bytes[19].toInt() and 0xff) shl 8)
+    if (machine != 0xb7) {
+        throw GradleException("${file.absolutePath}: ELF machine 0x${machine.toString(16)}, expected 0xb7 (arm64)")
+    }
+    if (!String(bytes, Charsets.ISO_8859_1).contains("libvulkan.so")) {
+        throw GradleException("${file.absolutePath} does not link libvulkan.so, so it is not the GPU server")
+    }
+}
+
 val stageWhisperServer by tasks.registering(Exec::class) {
     group = "build"
     description = "Builds libwhisper_server.so, the speech-to-text server, from whisper.cpp into the APK's jniLibs."
@@ -689,8 +714,18 @@ val stageWhisperServer by tasks.registering(Exec::class) {
                 "--ninja", cmakeBin.resolve("ninja$exe").absolutePath,
                 // Without it the script removes a GPU server staged by an earlier build, so the flag alone decides
                 // what the APK carries.
-            ) + (if (shipWhisperVulkan) listOf("--vulkan") else emptyList()),
+            ) + (if (shipWhisperVulkan && prebuiltWhisperVulkan == null) listOf("--vulkan") else emptyList()),
         )
+    }
+    // The script has just removed any GPU server an earlier build staged, so a prebuilt file is copied in afterwards.
+    doLast {
+        val prebuilt = prebuiltWhisperVulkan
+        if (shipWhisperVulkan && prebuilt != null && "arm64-v8a" in shippedAbis) {
+            checkPrebuiltWhisperVulkan(prebuilt)
+            val target = outDir.get().file("arm64-v8a/libwhisper_server_vk.so").asFile
+            target.parentFile.mkdirs()
+            prebuilt.copyTo(target, overwrite = true)
+        }
     }
 }
 
