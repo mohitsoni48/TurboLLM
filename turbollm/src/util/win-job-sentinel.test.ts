@@ -594,7 +594,10 @@ test('Windows: a daemon killed outright (TerminateProcess) takes its children\'s
     record(child, grandchild)
     assert.deepEqual(logs, [], 'the sentinel started')
     spawnSync('taskkill', ['/F', '/PID', String(d.pid)]) // no /T: the daemon alone
-    assert.deepEqual(await waitGone([child, grandchild], 2000), [], 'the engine and its escaped grandchild are gone')
+    // The sentinel reacts to the daemon's pipe closing, but process teardown on a loaded hosted Windows runner can take
+    // seconds (2 s flaked on 2026-12-11). The control test below shows the grandchild otherwise survives, so a longer
+    // window still proves the sentinel did it.
+    assert.deepEqual(await waitGone([child, grandchild], 10_000), [], 'the engine and its escaped grandchild are gone')
   } finally {
     killRecorded(d.pid)
   }
