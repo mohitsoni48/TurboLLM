@@ -50,14 +50,12 @@ full — see the main repo for the underlying evidence):
 
 ## Where the actual daemon/engine code lives
 
-This repo does **not** vendor `turbollm`'s source. It's a separate product repo, consumed
-as an external dependency (build output bundled into the APK's assets, per BLUEPRINT.md
-§7) — a fresh chat working only inside this repo needs to be pointed at it explicitly:
+This app lives in [`mohitsoni48/TurboLLM`](https://github.com/mohitsoni48/TurboLLM) under
+`android/`, next to the `turbollm/` product code it bundles (build output staged into the APK's
+assets, per BLUEPRINT.md §7). The daemon source is the repo's own `turbollm/` folder, so there is
+nothing to clone or point at separately:
 
-- **Read/edit it directly on disk at `D:\llama-turbo`** (branch `main`) — that's the real,
-  already-checked-out working copy on this machine. Don't clone a fresh copy of
-  [`mohitsoni48/TurboLLM`](https://github.com/mohitsoni48/TurboLLM) (private) into this
-  folder or anywhere else; there is exactly one checkout to work from.
+- **Edit it in the same checkout** — `../turbollm` (relative to `android/`) is the daemon.
 - **Node version**: `turbollm/package.json`'s `engines` field pins `>=22.13.0` — this is
   the floor Spike B (BLUEPRINT.md §4) checks the embedded `nodejs-mobile` runtime against.
 - **Status as of 2026-09-03**: the Android platform support this blueprint builds on
