@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- EngineService: keeps the daemon and engines alive while the app is in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The chat's voice input: the web UI records a voice message with the WebView's getUserMedia, which needs
+         this. Asked for the first time the user taps the microphone (DaemonWebView.kt onPermissionRequest), never at
+         startup, and used only while the app is on screen: nothing records in the background, so the foreground
+         service declares no microphone type. Not required: a device without a microphone still gets the app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A normal permission (no prompt): the WebView's audio stack will not open a recording device without it. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Model folders in shared storage (/sdcard/AI…), Android 10 and older only: the ordinary storage permissions,
+         read to scan and load, write because the daemon downloads into the primary model folder. On Android 11+ the
+         app holds none, so in shared storage it reads only the files it created itself (downloads into a primary
+         model folder under Download/ or Documents/); models the user or another app put there are imported with the
+         system file picker instead, which needs no permission (ModelImport.kt, StorageAccess.kt). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+
+    <!-- "Read aloud" speaks with the device's text-to-speech engine (TtsBridge.kt). An app targeting Android 11+
+         cannot see that engine's service, and so cannot start TextToSpeech, without naming it here. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:requestLegacyExternalStorage="true"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TurboLLM"
+        android:usesCleartextTraffic="true">
+        <!-- adjustResize, not the default: the whole UI is a WebView whose composer is pinned to
+             the bottom of the viewport, so the area the WebView gets has to shrink when the soft
+             keyboard opens or the keyboard simply covers the text field. The window itself is
+             edge-to-edge (MainActivity) and is not resized: adjustResize has Android report the
+             keyboard as an inset, DaemonWebView.kt pads the WebView by WindowInsets.safeDrawing,
+             keyboard included, and as the WebView lays its page out at its own height
+             (MATCH_PARENT), the web layout follows the new height.
+             configChanges: rotating, folding, or switching dark mode must not recreate the activity. A recreation
+             reloads the WebView, dropping a half-typed message and the open chat's stream. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".EngineService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device LLM inference server: keeps a loaded model and in-progress generations alive while the user is in another app, along with the model imports and downloads the user started for it" />
+        </service>
+    </application>
+</manifest>
