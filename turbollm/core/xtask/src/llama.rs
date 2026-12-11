@@ -16,12 +16,14 @@ const BUILD_USAGE: &str = "usage: cargo xtask build-llama --host [--variant base
 const DEFAULT_VARIANT: &str = "base";
 const RELEASE: &str = "Release";
 
-/// The llama.cpp fork commit the engine builds from, as pinned in `llama-source.json`.
+/// The upstream llama.cpp commit the engine builds from, as pinned in `llama-source.json`, and the patch
+/// files (names inside `SourcePlaces::patches_dir`) applied to the extracted tree in list order.
 #[derive(Debug)]
 pub struct LlamaSource {
     pub repo: String,
     pub commit: String,
     pub sha256: String,
+    pub patches: Vec<String>,
 }
 
 impl LlamaSource {
@@ -40,6 +42,53 @@ pub trait ArchiveFetcher {
 pub struct SourcePlaces {
     pub cache_dir: PathBuf,
     pub out_dir: PathBuf,
+    pub patches_dir: PathBuf,
+}
+
+/// Applies one patch file to a source tree.
+pub trait PatchApplier {
+    fn apply(&self, tree: &Path, patch: &Path) -> Result<(), String>;
+}
+
+/// Runs `git apply --check`, then `git apply`, inside the tree. Git is on every CI runner and developer
+/// machine this repo builds on, and unlike `patch` it behaves the same on Windows, macOS and Linux.
+pub struct GitApplier;
+
+impl PatchApplier for GitApplier {
+    fn apply(&self, tree: &Path, patch: &Path) -> Result<(), String> {
+        for check_only in [true, false] {
+            run_git_apply(tree, patch, check_only)?;
+        }
+        Ok(())
+    }
+}
+
+fn run_git_apply(tree: &Path, patch: &Path, check_only: bool) -> Result<(), String> {
+    let mut command = std::process::Command::new("git");
+    command.arg("apply");
+    if check_only {
+        command.arg("--check");
+    }
+    // Below another repository's root (the core's own `target/`), git reads `diff --git` paths as root-relative,
+    // finds none of them in the tree, and "applies" nothing while exiting 0. Hiding the repositories above the
+    // tree makes it a plain folder to git.
+    let above_tree = std::path::absolute(tree)
+        .map_err(io_error(tree))?
+        .parent()
+        .map(Path::to_path_buf);
+    if let Some(above_tree) = above_tree {
+        command.env("GIT_CEILING_DIRECTORIES", above_tree);
+    }
+    let patch = std::path::absolute(patch).map_err(io_error(patch))?;
+    let output = command
+        .arg(patch)
+        .current_dir(tree)
+        .output()
+        .map_err(|e| format!("could not run git: {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
 #[derive(Debug, PartialEq)]
@@ -75,6 +124,7 @@ pub fn parse_source(json: &str) -> Result<LlamaSource, String> {
         repo: pinned_field(&pin, "repo")?,
         commit: pinned_field(&pin, "commit")?,
         sha256: pinned_field(&pin, "sha256")?,
+        patches: pinned_patches(&pin)?,
     })
 }
 
@@ -91,12 +141,23 @@ pub fn fetch_llama(
     places: &SourcePlaces,
     fetcher: &dyn ArchiveFetcher,
 ) -> Result<FetchOutcome, String> {
+    fetch_llama_with(source, places, fetcher, &GitApplier)
+}
+
+pub fn fetch_llama_with(
+    source: &LlamaSource,
+    places: &SourcePlaces,
+    fetcher: &dyn ArchiveFetcher,
+    applier: &dyn PatchApplier,
+) -> Result<FetchOutcome, String> {
     let tree = places.out_dir.join(TREE_DIR);
-    if extracted_commit(&tree).as_deref() == Some(source.commit.as_str()) {
+    let patches = read_patches(source, &places.patches_dir)?;
+    let marker = tree_marker(&source.commit, &patches);
+    if extracted_marker(&tree).as_deref() == Some(marker.as_str()) {
         return Ok(FetchOutcome::AlreadyExtracted { tree });
     }
     let (archive, origin) = verified_archive(source, &places.cache_dir, fetcher)?;
-    replace_tree(&tree, &archive, &source.commit)?;
+    replace_tree(&tree, &archive, &marker, &patches, applier)?;
     Ok(FetchOutcome::Extracted {
         tree,
         origin,
@@ -131,7 +192,64 @@ fn pinned_field(pin: &Value, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("llama-source.json: missing string field {name:?}"))
 }
 
-fn extracted_commit(tree: &Path) -> Option<String> {
+/// The patches field is optional (no patches); when present it is a list of plain file names.
+fn pinned_patches(pin: &Value) -> Result<Vec<String>, String> {
+    let Some(listed) = pin.get("patches") else {
+        return Ok(Vec::new());
+    };
+    let not_names =
+        || "llama-source.json: \"patches\" must be a list of patch file names".to_string();
+    listed
+        .as_array()
+        .ok_or_else(not_names)?
+        .iter()
+        .map(|entry| {
+            let name = entry.as_str().ok_or_else(not_names)?;
+            if Path::new(name).file_name() == Some(OsStr::new(name)) {
+                Ok(name.to_string())
+            } else {
+                Err(format!(
+                    "llama-source.json: \"patches\" entry {name:?} is not a plain file name"
+                ))
+            }
+        })
+        .collect()
+}
+
+struct LoadedPatch {
+    name: String,
+    path: PathBuf,
+    sha256: String,
+}
+
+fn read_patches(source: &LlamaSource, patches_dir: &Path) -> Result<Vec<LoadedPatch>, String> {
+    source
+        .patches
+        .iter()
+        .map(|name| {
+            let path = patches_dir.join(name);
+            let contents =
+                fs::read(&path).map_err(|e| format!("patch {name}: {}: {e}", path.display()))?;
+            Ok(LoadedPatch {
+                name: name.clone(),
+                sha256: sha256_hex(&contents),
+                path,
+            })
+        })
+        .collect()
+}
+
+/// What the extracted tree is stamped with: the commit, plus each patch's name and hash, so editing a patch
+/// of an unchanged commit re-extracts instead of keeping a stale tree. No patches means the bare commit.
+fn tree_marker(commit: &str, patches: &[LoadedPatch]) -> String {
+    let mut marker = commit.to_string();
+    for patch in patches {
+        marker.push_str(&format!("\npatch {} {}", patch.name, patch.sha256));
+    }
+    marker
+}
+
+fn extracted_marker(tree: &Path) -> Option<String> {
     fs::read_to_string(tree.join(COMMIT_MARKER))
         .ok()
         .map(|commit| commit.trim().to_string())
@@ -197,17 +315,38 @@ fn verify_sha256(source: &LlamaSource, archive: &[u8]) -> Result<(), String> {
 }
 
 /// Unpacks next to the tree and swaps it in last, so a failed run never leaves a marked, half-written tree.
-fn replace_tree(tree: &Path, archive: &[u8], commit: &str) -> Result<(), String> {
+fn replace_tree(
+    tree: &Path,
+    archive: &[u8],
+    stamp: &str,
+    patches: &[LoadedPatch],
+    applier: &dyn PatchApplier,
+) -> Result<(), String> {
     let staging = tree.with_file_name(format!("{TREE_DIR}.partial"));
     remove_if_present(&staging)?;
-    if let Err(problem) = unpack_below_top_folder(archive, &staging) {
+    let prepared = unpack_below_top_folder(archive, &staging)
+        .and_then(|()| apply_patches(&staging, patches, applier));
+    if let Err(problem) = prepared {
         remove_if_present(&staging)?;
         return Err(problem);
     }
     let marker = staging.join(COMMIT_MARKER);
-    fs::write(&marker, commit).map_err(io_error(&marker))?;
+    fs::write(&marker, stamp).map_err(io_error(&marker))?;
     remove_if_present(tree)?;
     fs::rename(&staging, tree).map_err(io_error(tree))
+}
+
+fn apply_patches(
+    tree: &Path,
+    patches: &[LoadedPatch],
+    applier: &dyn PatchApplier,
+) -> Result<(), String> {
+    for patch in patches {
+        applier.apply(tree, &patch.path).map_err(|problem| {
+            format!("llama.cpp patch {} does not apply: {problem}", patch.name)
+        })?;
+    }
+    Ok(())
 }
 
 fn unpack_below_top_folder(archive: &[u8], destination: &Path) -> Result<(), String> {
@@ -398,8 +537,8 @@ mod tests {
     use flate2::write::GzEncoder;
     use sha2::{Digest, Sha256};
 
-    const COMMIT: &str = "72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1";
-    const TOP: &str = "TurboLLM-Android-Llama-72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1";
+    const COMMIT: &str = "9dcf84e5ae2718947188b539aab8b9c2b15d3ba1";
+    const TOP: &str = "llama.cpp-9dcf84e5ae2718947188b539aab8b9c2b15d3ba1";
 
     struct RecordingFetcher {
         archive: Vec<u8>,
@@ -456,9 +595,10 @@ mod tests {
 
     fn pinned_to(archive: &[u8]) -> LlamaSource {
         LlamaSource {
-            repo: "mohitsoni48/TurboLLM-Android-Llama".to_string(),
+            repo: "ggml-org/llama.cpp".to_string(),
             commit: COMMIT.to_string(),
             sha256: sha256_hex(archive),
+            patches: Vec::new(),
         }
     }
 
@@ -466,6 +606,7 @@ mod tests {
         SourcePlaces {
             cache_dir: root.join("cache"),
             out_dir: root.join("out"),
+            patches_dir: root.join("patches"),
         }
     }
 
@@ -497,9 +638,7 @@ mod tests {
     fn archive_url_is_the_github_tarball_of_the_commit() {
         assert_eq!(
             pinned_to(b"").archive_url(),
-            format!(
-                "https://github.com/mohitsoni48/TurboLLM-Android-Llama/archive/{COMMIT}.tar.gz"
-            )
+            format!("https://github.com/ggml-org/llama.cpp/archive/{COMMIT}.tar.gz")
         );
     }
 
@@ -752,6 +891,275 @@ mod tests {
 
         assert!(error.contains(&format!("{TOP}/link is a link")), "{error}");
         assert!(!tree(&places).exists());
+    }
+
+    struct RecordingApplier {
+        applied: RefCell<Vec<(PathBuf, String)>>,
+        refuse: Option<&'static str>,
+    }
+
+    impl RecordingApplier {
+        fn accepting() -> Self {
+            Self {
+                applied: RefCell::new(Vec::new()),
+                refuse: None,
+            }
+        }
+
+        fn refusing(patch_name: &'static str) -> Self {
+            Self {
+                applied: RefCell::new(Vec::new()),
+                refuse: Some(patch_name),
+            }
+        }
+
+        fn applied_names(&self) -> Vec<String> {
+            self.applied
+                .borrow()
+                .iter()
+                .map(|(_, name)| name.clone())
+                .collect()
+        }
+    }
+
+    impl PatchApplier for RecordingApplier {
+        fn apply(&self, tree: &Path, patch: &Path) -> Result<(), String> {
+            assert!(
+                tree.join("CMakeLists.txt").is_file(),
+                "patched before extracting"
+            );
+            let name = patch.file_name().unwrap().to_string_lossy().into_owned();
+            if self.refuse == Some(name.as_str()) {
+                return Err("hunk #1 FAILED".to_string());
+            }
+            self.applied.borrow_mut().push((tree.to_path_buf(), name));
+            Ok(())
+        }
+    }
+
+    fn with_patches(root: &Path, names: &[&str]) -> (SourcePlaces, Vec<String>) {
+        let places = places_in(root);
+        fs::create_dir_all(&places.patches_dir).unwrap();
+        for name in names {
+            fs::write(places.patches_dir.join(name), format!("patch {name}")).unwrap();
+        }
+        (places, names.iter().map(|n| n.to_string()).collect())
+    }
+
+    #[test]
+    fn parse_source_reads_the_patches_in_list_order() {
+        let source = parse_source(
+            r#"{"repo": "o/n", "commit": "abc", "sha256": "00", "patches": ["0002-b.patch", "0001-a.patch"]}"#,
+        )
+        .unwrap();
+        assert_eq!(source.patches, vec!["0002-b.patch", "0001-a.patch"]);
+    }
+
+    #[test]
+    fn parse_source_without_a_patches_field_means_no_patches() {
+        let source = parse_source(r#"{"repo": "o/n", "commit": "abc", "sha256": "00"}"#).unwrap();
+        assert!(source.patches.is_empty());
+    }
+
+    #[test]
+    fn parse_source_refuses_a_patches_field_that_is_not_a_list_of_file_names() {
+        for bad in [
+            r#""patches": "0001.patch""#,
+            r#""patches": [1]"#,
+            r#""patches": ["../0001.patch"]"#,
+            r#""patches": ["sub/0001.patch"]"#,
+        ] {
+            let json = format!(r#"{{"repo": "o/n", "commit": "abc", "sha256": "00", {bad}}}"#);
+            let error = parse_source(&json).unwrap_err();
+            assert!(error.contains("patches"), "{bad}: {error}");
+        }
+    }
+
+    #[test]
+    fn patches_are_applied_in_list_order_to_the_extracted_tree() {
+        let root = tempfile::tempdir().unwrap();
+        let (places, patches) = with_patches(root.path(), &["0001-a.patch", "0002-b.patch"]);
+        let archive = llama_archive();
+        let mut source = pinned_to(&archive);
+        source.patches = vec![patches[1].clone(), patches[0].clone()];
+        let applier = RecordingApplier::accepting();
+
+        fetch_llama_with(
+            &source,
+            &places,
+            &RecordingFetcher::serving(&archive),
+            &applier,
+        )
+        .unwrap();
+
+        assert_eq!(
+            applier.applied_names(),
+            vec!["0002-b.patch", "0001-a.patch"]
+        );
+    }
+
+    #[test]
+    fn a_patch_that_does_not_apply_fails_naming_its_file_and_leaves_no_tree() {
+        let root = tempfile::tempdir().unwrap();
+        let (places, patches) = with_patches(root.path(), &["0001-a.patch", "0002-b.patch"]);
+        let archive = llama_archive();
+        let mut source = pinned_to(&archive);
+        source.patches = patches;
+        let applier = RecordingApplier::refusing("0002-b.patch");
+
+        let error = fetch_llama_with(
+            &source,
+            &places,
+            &RecordingFetcher::serving(&archive),
+            &applier,
+        )
+        .unwrap_err();
+
+        assert!(error.contains("0002-b.patch"), "{error}");
+        assert!(error.contains("hunk #1 FAILED"), "{error}");
+        assert!(!tree(&places).exists());
+        assert!(!places.out_dir.join("llama.cpp.partial").exists());
+    }
+
+    #[test]
+    fn a_listed_patch_that_is_missing_fails_naming_its_file() {
+        let root = tempfile::tempdir().unwrap();
+        let places = places_in(root.path());
+        let archive = llama_archive();
+        let mut source = pinned_to(&archive);
+        source.patches = vec!["0009-gone.patch".to_string()];
+
+        let error = fetch_llama_with(
+            &source,
+            &places,
+            &RecordingFetcher::serving(&archive),
+            &RecordingApplier::accepting(),
+        )
+        .unwrap_err();
+
+        assert!(error.contains("0009-gone.patch"), "{error}");
+        assert!(!tree(&places).exists());
+    }
+
+    #[test]
+    fn without_patches_the_applier_is_never_called() {
+        let root = tempfile::tempdir().unwrap();
+        let places = places_in(root.path());
+        let archive = llama_archive();
+        let applier = RecordingApplier::accepting();
+
+        fetch_llama_with(
+            &pinned_to(&archive),
+            &places,
+            &RecordingFetcher::serving(&archive),
+            &applier,
+        )
+        .unwrap();
+
+        assert!(applier.applied_names().is_empty());
+    }
+
+    #[test]
+    fn changing_a_patch_re_extracts_the_tree_of_the_same_commit() {
+        let root = tempfile::tempdir().unwrap();
+        let (places, patches) = with_patches(root.path(), &["0001-a.patch"]);
+        let archive = llama_archive();
+        let mut source = pinned_to(&archive);
+        source.patches = patches;
+        let fetcher = RecordingFetcher::serving(&archive);
+        let accepting = RecordingApplier::accepting();
+        fetch_llama_with(&source, &places, &fetcher, &accepting).unwrap();
+        let unchanged = fetch_llama_with(&source, &places, &fetcher, &accepting).unwrap();
+        assert!(matches!(unchanged, FetchOutcome::AlreadyExtracted { .. }));
+
+        fs::write(places.patches_dir.join("0001-a.patch"), "an edited patch").unwrap();
+        let applier = RecordingApplier::accepting();
+        let outcome = fetch_llama_with(&source, &places, &fetcher, &applier).unwrap();
+
+        assert!(matches!(outcome, FetchOutcome::Extracted { .. }));
+        assert_eq!(applier.applied_names(), vec!["0001-a.patch"]);
+    }
+
+    #[test]
+    fn git_applies_a_real_patch_and_rejects_one_that_does_not_fit() {
+        let root = tempfile::tempdir().unwrap();
+        let places = places_in(root.path());
+        fs::create_dir_all(&places.patches_dir).unwrap();
+        let hunk = |from: &str| {
+            format!(
+                "--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -1 +1 @@\n-{from}\n+project(patched)\n"
+            )
+        };
+        fs::write(
+            places.patches_dir.join("0001-ok.patch"),
+            hunk("project(llama)"),
+        )
+        .unwrap();
+        fs::write(
+            places.patches_dir.join("0002-bad.patch"),
+            hunk("project(other)"),
+        )
+        .unwrap();
+        let archive = archive_of(&[(&format!("{TOP}/CMakeLists.txt"), "project(llama)\n")]);
+        let mut source = pinned_to(&archive);
+        source.patches = vec!["0001-ok.patch".to_string()];
+
+        fetch_llama(&source, &places, &RecordingFetcher::serving(&archive)).unwrap();
+        assert_eq!(
+            fs::read_to_string(tree(&places).join("CMakeLists.txt")).unwrap(),
+            "project(patched)\n"
+        );
+
+        let elsewhere = tempfile::tempdir().unwrap();
+        let places = SourcePlaces {
+            out_dir: elsewhere.path().join("out"),
+            ..places
+        };
+        source.patches.push("0002-bad.patch".to_string());
+        let error =
+            fetch_llama(&source, &places, &RecordingFetcher::serving(&archive)).unwrap_err();
+        assert!(error.contains("0002-bad.patch"), "{error}");
+        assert!(!tree(&places).exists());
+    }
+
+    #[test]
+    fn git_applies_a_patch_to_a_tree_that_sits_inside_another_git_repository() {
+        let root = tempfile::tempdir().unwrap();
+        let outer_repo = root.path().join("repo");
+        fs::create_dir_all(&outer_repo).unwrap();
+        let init = std::process::Command::new("git")
+            .arg("init")
+            .arg("-q")
+            .current_dir(&outer_repo)
+            .status()
+            .unwrap();
+        assert!(init.success());
+        fs::write(outer_repo.join(".gitignore"), "/target/\n").unwrap();
+        let tracked = outer_repo.join("tracked.txt");
+        fs::write(&tracked, "a file the outer repository tracks\n").unwrap();
+        let add = std::process::Command::new("git")
+            .args(["add", "tracked.txt"])
+            .current_dir(&outer_repo)
+            .status()
+            .unwrap();
+        assert!(add.success());
+        let mut places = places_in(root.path());
+        places.out_dir = outer_repo.join("target").join("src");
+        fs::create_dir_all(&places.patches_dir).unwrap();
+        // `diff --git` patches name paths from the repository root, so git skips them when the tree it runs in
+        // lies below another repository's root.
+        let patch = "diff --git a/CMakeLists.txt b/CMakeLists.txt\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -1 +1 @@\n-project(llama)\n+project(patched)\n";
+        fs::write(places.patches_dir.join("0001-ok.patch"), patch).unwrap();
+        let archive = archive_of(&[(&format!("{TOP}/CMakeLists.txt"), "project(llama)\n")]);
+        let mut source = pinned_to(&archive);
+        source.patches = vec!["0001-ok.patch".to_string()];
+
+        fetch_llama(&source, &places, &RecordingFetcher::serving(&archive)).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(tree(&places).join("CMakeLists.txt")).unwrap(),
+            "project(patched)\n"
+        );
     }
 
     fn strings(args: &[&str]) -> Vec<String> {

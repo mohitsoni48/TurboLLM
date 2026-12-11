@@ -147,7 +147,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: turbollm/core/target/cache/llama
-          key: llama-source-${{ hashFiles('turbollm/core/crates/turbollm-engine-llama/llama-source.json') }}
+          key: llama-source-${{ hashFiles('turbollm/core/crates/turbollm-engine-llama/llama-source.json', 'turbollm/core/patches/llama.cpp/**') }}
 
       - name: Fetch the pinned llama.cpp source
         run: cargo xtask fetch-llama --out target/llama/src

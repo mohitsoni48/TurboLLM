@@ -212,7 +212,8 @@ test('android-emulator runs both instrumented suites on an x86_64 API 34 emulato
 // on the emulator. The test model comes from the pinned Hugging Face commit of core/fixtures/engines/README.md.
 const ENGINE_MODELS_README = join(CORE_DIR, 'fixtures', 'engines', 'README.md')
 const ENGINE_MODELS_HASH = "hashFiles('turbollm/core/fixtures/engines/README.md')"
-const LLAMA_SOURCE_HASH = "hashFiles('turbollm/core/crates/turbollm-engine-llama/llama-source.json')"
+const LLAMA_SOURCE_HASH =
+  "hashFiles('turbollm/core/crates/turbollm-engine-llama/llama-source.json', 'turbollm/core/patches/llama.cpp/**')"
 const LLAMA_ARCHIVE_CACHE = 'turbollm/core/target/cache/llama'
 const TEST_GGUF = 'Qwen3-0.6B-Q4_K_M.gguf'
 const DEVICE_GGUF = `/data/local/tmp/turbollm/${TEST_GGUF}`
@@ -241,7 +242,7 @@ for (const name of MODEL_JOBS) {
   })
 }
 
-test('rust-checks fetches the pinned llama.cpp source from a cache keyed on llama-source.json, then builds the host library', () => {
+test('rust-checks fetches the pinned llama.cpp source from a cache keyed on llama-source.json and the llama.cpp patches, then builds the host library', () => {
   const job = jobs['rust-checks']
   const cache = cacheKeyedOn(job, LLAMA_SOURCE_HASH)
   const fetch = stepRunning(job, 'cargo xtask fetch-llama')
