@@ -334,13 +334,13 @@ test('an asset is only replaced after the plan and verify-upload steps; a differ
   }
 })
 
-test('upstream source is fetched at the pin commit and patched by fetch-engine-source.sh in both jobs', () => {
+test('the fork source is fetched at the pin commit (patches, if any, applied) by fetch-engine-source.sh in both jobs', () => {
   for (const id of ['vulkan', 'cpu']) {
     const runs = stepsOf(engineJobs[id]).map(runOf).join('\n')
     assert.match(runs, /bash android\/scripts\/fetch-engine-source\.sh /, id)
   }
   for (const name of ['llama-vulkan', 'llama-cpu']) {
-    assert.equal(readPin(name).repo, 'ggml-org/llama.cpp')
+    assert.equal(readPin(name).repo, 'mohitsoni48/TurboLLM-Android-Llama')
   }
 })
 

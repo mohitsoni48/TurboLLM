@@ -2,7 +2,7 @@
 // Downloads and verifies a pinned Android engine asset, then places it in a jniLibs directory.
 //   node android/scripts/fetch-engine-assets.mjs --pin <pin.json> --jni-libs <dir> [--abi <abi>]... [--allow-unready]
 //
-// A pin (android/engines/<engine>/pin.json) names the upstream llama.cpp commit, the patch files applied
+// A pin (android/engines/<engine>/pin.json) names the llama.cpp source repo and commit, the patch files applied
 // to it, and the release asset CI built from them. GPU pins describe one `.so` (`asset.file`, arm64-v8a);
 // CPU pins describe one tarball per ABI (`asset.files`).
 //

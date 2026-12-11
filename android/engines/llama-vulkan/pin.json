@@ -1,14 +1,14 @@
 {
-  "repo": "ggml-org/llama.cpp",
-  "commit": "9dcf84e5ae2718947188b539aab8b9c2b15d3ba1",
-  "patches": ["0001-vulkan-pre12-null-fix.patch"],
+  "repo": "mohitsoni48/TurboLLM-Android-Llama",
+  "commit": "72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1",
+  "patches": [],
   "ndk": "29.x (exact Pkg.Revision recorded by the first CI build)",
   "khronos": {
     "Vulkan-Headers": "88487f687f3100ebe1d3559a8a34d971ee85b977",
     "SPIRV-Headers": "6efe5ae6b7c6ad29da3f2cc3f164b9c3d72b78b1"
   },
   "asset": {
-    "release": "android-engine-9dcf84e5ae27",
+    "release": "android-engine-72d4bcd102d3-pe3b0c442",
     "file": "libllama_server_vk.so",
     "sha256": null
   },
