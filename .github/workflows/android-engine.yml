@@ -1,8 +1,8 @@
 name: Android engines
 
-# Builds each Android llama.cpp engine ONCE per pin and publishes it as a pin-addressed prerelease (ADR-496):
-# upstream ggml-org/llama.cpp at the pin's commit, then the pin's patch files from turbollm/core/patches/llama.cpp/
-# applied in order. The release name carries the commit and a hash of the patch set, so editing a patch gives a new
+# Builds each Android llama.cpp engine ONCE per pin and publishes it as a pin-addressed prerelease (ADR-498):
+# the llama.cpp fork named by the pin's repo field, at the pin's commit, then any emergency patch files the pin lists from
+# turbollm/core/patches/llama.cpp/ (normally none), applied in order. The release name carries the commit and a hash of the patch set, so editing a patch gives a new
 # release and never overwrites the asset an older pin points at. Nothing here opens a PR: the job summary prints the
 # exact pin.json change, and a person (or an agent the founder tells to) opens that PR. The shape of this file is pinned
 # by turbollm/ci-tests/android-workflows.test.ts.
@@ -90,7 +90,7 @@ jobs:
           echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ENGINE_NDK_VERSION" > /dev/null
           sudo apt-get install -y ninja-build
 
-      - name: Fetch upstream llama.cpp and apply the patches
+      - name: Fetch the pinned llama.cpp source and apply any patches
         if: ${{ steps.plan.outputs.action == 'build' }}
         run: bash android/scripts/fetch-engine-source.sh "$PIN" "$RUNNER_TEMP/llama.cpp" "$PATCHES"
 
@@ -161,7 +161,7 @@ jobs:
           RELEASE: ${{ steps.plan.outputs.release }}
           FILE: ${{ steps.plan.outputs.file }}
         run: |
-          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --latest=false --title "Android Vulkan engine $RELEASE" --notes "Built by android-engine.yml from upstream llama.cpp plus the patches named in engine-provenance-vulkan.json. Not a product release." || gh release view "$RELEASE" >/dev/null
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --latest=false --title "Android Vulkan engine $RELEASE" --notes "Built by android-engine.yml from the llama.cpp fork named in engine-provenance-vulkan.json plus any patches it lists. Not a product release." || gh release view "$RELEASE" >/dev/null
           gh release upload "$RELEASE" "$RUNNER_TEMP/engine-out/$FILE" "$RUNNER_TEMP/engine-provenance-vulkan.json" --clobber
 
       - name: Print the pin.json change
@@ -244,7 +244,7 @@ jobs:
           echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ENGINE_NDK_VERSION" > /dev/null
           sudo apt-get install -y ninja-build
 
-      - name: Fetch upstream llama.cpp and apply the patches
+      - name: Fetch the pinned llama.cpp source and apply any patches
         if: ${{ steps.plan.outputs.action == 'build' }}
         run: bash android/scripts/fetch-engine-source.sh "$PIN" "$RUNNER_TEMP/llama.cpp" "$PATCHES"
 
@@ -335,7 +335,7 @@ jobs:
           FILE: ${{ steps.plan.outputs.file }}
         run: |
           # Both ABI legs may reach this at once: whoever loses the create race just finds the release there.
-          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --latest=false --title "Android CPU engine $RELEASE" --notes "Built by android-engine.yml from upstream llama.cpp plus the patches named in the provenance files. Not a product release." || gh release view "$RELEASE" >/dev/null
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --latest=false --title "Android CPU engine $RELEASE" --notes "Built by android-engine.yml from the llama.cpp fork named in the provenance files plus any patches they list. Not a product release." || gh release view "$RELEASE" >/dev/null
           gh release upload "$RELEASE" "$RUNNER_TEMP/cpu-out/$FILE" "$RUNNER_TEMP/engine-provenance-cpu-$ABI.json" --clobber
 
       - name: Print the pin.json change

@@ -24,6 +24,25 @@ test('an edited patch changes the release name', () => {
   assert.notEqual(before, after)
 })
 
+test('a pin with an empty or missing patch list names the release with the empty-set hash', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { main } = await import('./engine-release-name.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'release-name-'))
+  try {
+    const expected = `android-engine-${COMMIT.slice(0, 12)}-p${sha('').slice(0, 8)}`
+    for (const [file, pin] of [['empty.json', { commit: COMMIT, patches: [] }], ['missing.json', { commit: COMMIT }]]) {
+      writeFileSync(join(dir, file), JSON.stringify(pin))
+      const lines = []
+      main(['name', '--pin', join(dir, file), '--patches-dir', join(dir, 'no-such-dir'), '--kind', 'vulkan'], (line) => lines.push(line))
+      assert.deepEqual(lines, [expected], file)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('the Vulkan engine release name is android-engine-<sha12>-p<hash8>', () => {
   const patches = [Buffer.from('x')]
   assert.equal(releaseName({ kind: 'vulkan', commit: COMMIT, patches }), `android-engine-9dcf84e5ae27-p${sha('x').slice(0, 8)}`)

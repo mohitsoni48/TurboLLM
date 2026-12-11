@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Names the GitHub release that holds a CI-built Android engine, and decides whether to build and upload (ADR-496).
+// Names the GitHub release that holds a CI-built Android engine, and decides whether to build and upload (ADR-496, source moved to the fork by ADR-498).
 //   node android/scripts/engine-release-name.mjs name --pin <pin.json> --patches-dir <dir> --kind vulkan|cpu
 //   node android/scripts/engine-release-name.mjs plan --pin-sha256 <hex|null> --existing-sha256 <hex|''>
 //   node android/scripts/engine-release-name.mjs verify-upload --pin-sha256 <hex|null> --built-sha256 <hex>
 //
-// The release name carries the upstream commit AND a hash of the patch set, so changing a patch gives a new release
+// The release name carries the source commit AND a hash of the patch set, so changing a patch gives a new release
 // instead of overwriting the asset an earlier pin points at:
 //   android-engine-<sha12>-p<8 hex>      (Vulkan)      android-cpu-engine-<sha12>-p<8 hex>      (CPU)
-// The 8 hex are the start of sha256 over the patch files' bytes, concatenated in the pin's list order.
+// The 8 hex are the start of sha256 over the patch files' bytes, concatenated in the pin's list order (no patches, the
+// normal case: e3b0c442, the hash of nothing).
 // `plan` and `verify-upload` print `action=<skip|build|upload|refuse>` and `message=...` lines and exit 1 on refuse.
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
@@ -66,7 +67,7 @@ export function main(argv, print = console.log) {
   const options = readOptions(rest)
   if (command === 'name') {
     const pin = JSON.parse(readFileSync(options.pin, 'utf8'))
-    const patches = pin.patches.map((file) => readFileSync(join(options['patches-dir'], file)))
+    const patches = (pin.patches ?? []).map((file) => readFileSync(join(options['patches-dir'], file)))
     print(releaseName({ kind: options.kind, commit: pin.commit, patches }))
     return 0
   }

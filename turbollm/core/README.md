@@ -140,8 +140,8 @@ cargo xtask build-llama --host                     # CMake-build turbollm_core_l
 cargo xtask fetch-litert --host --out target/litert   # pinned LiteRT-LM library for this OS
 ```
 
-- `fetch-llama` reads the pin in `crates/turbollm-engine-llama/llama-source.json` (upstream ggml-org/llama.cpp at a commit,
-  plus the patch files it lists from `patches/llama.cpp/`, applied in order with `git apply`; a patch that does not
+- `fetch-llama` reads the pin in `crates/turbollm-engine-llama/llama-source.json` (the fork mohitsoni48/TurboLLM-Android-Llama at a commit, ADR-498;
+  the patch list is normally empty, and any file it lists comes from `patches/llama.cpp/` and is applied in order with `git apply`; a patch that does not
   apply fails the build naming the file) and does nothing when the tree is already there. `build-llama --host` uses `target/llama/src` as the source folder, so fetch there first. `--variant
   <name>` picks another variant (default `base`).
 - `fetch-litert --host` supports Linux x86_64, macOS aarch64 and Windows x86_64; the pins are in

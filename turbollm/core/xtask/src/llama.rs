@@ -16,7 +16,7 @@ const BUILD_USAGE: &str = "usage: cargo xtask build-llama --host [--variant base
 const DEFAULT_VARIANT: &str = "base";
 const RELEASE: &str = "Release";
 
-/// The upstream llama.cpp commit the engine builds from, as pinned in `llama-source.json`, and the patch
+/// The llama.cpp fork commit the engine builds from (ADR-498), as pinned in `llama-source.json`, and the patch
 /// files (names inside `SourcePlaces::patches_dir`) applied to the extracted tree in list order.
 #[derive(Debug)]
 pub struct LlamaSource {
@@ -551,8 +551,8 @@ mod tests {
     use flate2::write::GzEncoder;
     use sha2::{Digest, Sha256};
 
-    const COMMIT: &str = "9dcf84e5ae2718947188b539aab8b9c2b15d3ba1";
-    const TOP: &str = "llama.cpp-9dcf84e5ae2718947188b539aab8b9c2b15d3ba1";
+    const COMMIT: &str = "72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1";
+    const TOP: &str = "TurboLLM-Android-Llama-72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1";
 
     struct RecordingFetcher {
         archive: Vec<u8>,
@@ -609,7 +609,7 @@ mod tests {
 
     fn pinned_to(archive: &[u8]) -> LlamaSource {
         LlamaSource {
-            repo: "ggml-org/llama.cpp".to_string(),
+            repo: "mohitsoni48/TurboLLM-Android-Llama".to_string(),
             commit: COMMIT.to_string(),
             sha256: sha256_hex(archive),
             patches: Vec::new(),
@@ -652,7 +652,9 @@ mod tests {
     fn archive_url_is_the_github_tarball_of_the_commit() {
         assert_eq!(
             pinned_to(b"").archive_url(),
-            format!("https://github.com/ggml-org/llama.cpp/archive/{COMMIT}.tar.gz")
+            format!(
+                "https://github.com/mohitsoni48/TurboLLM-Android-Llama/archive/{COMMIT}.tar.gz"
+            )
         );
     }
 
@@ -1375,7 +1377,7 @@ mod tests {
     }
 
     #[test]
-    fn every_pinned_patch_exists_in_the_patches_directory() {
+    fn committed_pin_uses_the_fork_and_every_listed_patch_exists() {
         let core = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let pin = fs::read_to_string(
             core.join("crates")
@@ -1383,9 +1385,14 @@ mod tests {
                 .join("llama-source.json"),
         )
         .unwrap();
-        let patches = pinned_patches(&serde_json::from_str(&pin).unwrap()).unwrap();
-        assert!(!patches.is_empty());
-        for name in patches {
+        let source = parse_source(&pin).unwrap();
+        assert_eq!(source.repo, "mohitsoni48/TurboLLM-Android-Llama");
+        assert_eq!(source.commit.len(), 40);
+        assert!(
+            core.join("patches").join("llama.cpp").is_dir(),
+            "the patches folder stays, even when the list is empty"
+        );
+        for name in source.patches {
             let file = core.join("patches").join("llama.cpp").join(&name);
             assert!(
                 file.is_file(),
