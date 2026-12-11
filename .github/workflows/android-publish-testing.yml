@@ -1,0 +1,209 @@
+# Uploads one Android build to a Play testing track (alpha for labelled PRs, beta for main). Called from ci.yml.
+# Three jobs keep the build away from every secret: version-code (env) -> build (android-build.yml, no secrets) -> upload (env).
+# Nothing here uploads until the repository variable ANDROID_PLAY_UPLOADS is 'on' and the Play secrets exist; until then each
+# job writes a notice and the run ends green (ADR-497).
+name: Android publish testing
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: play-alpha or play-beta
+        required: true
+        type: string
+      track:
+        description: alpha or beta
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-testing
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Uploads switched on?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - id: switch
+        env:
+          SWITCH: ${{ vars.ANDROID_PLAY_UPLOADS }}
+        run: |
+          if [ "$SWITCH" = "on" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            msg="Repository variable ANDROID_PLAY_UPLOADS is not 'on' — skipping the Play testing upload"
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  version-code:
+    name: Next testing version code
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+      code: ${{ steps.code.outputs.code }}
+    steps:
+      - id: secrets
+        name: Check the Play secret
+        env:
+          REQUIRED: TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON
+          SKIPPED: the version-code lookup and the upload
+          TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          ready=true
+          for name in $REQUIRED; do
+            if [ -z "${!name:-}" ]; then
+              msg="Play secret $name not set — skipping $SKIPPED"
+              echo "::notice::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+              break
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Check out
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - name: Set up Node
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Write the service-account file
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+      - id: code
+        name: Ask Play for the next testing code
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
+        run: |
+          version=$(node -p "require('./turbollm/package.json').version")
+          code=$(node android/scripts/play-release.mjs next-code --channel testing --version "$version" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).versionCode")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Testing version code $code for $version" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the service-account file
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$RUNNER_TEMP/play-sa.json"
+
+  build:
+    name: Build the bundle
+    needs: version-code
+    if: needs.version-code.outputs.ready == 'true'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      ref: ''
+      release: false
+      version_code: ${{ needs.version-code.outputs.code }}
+      vulkan_engine: true
+      smoke: false
+
+  upload:
+    name: Sign and upload
+    needs: [version-code, build]
+    if: needs.version-code.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+    steps:
+      - id: secrets
+        name: Check the Play and keystore secrets
+        env:
+          REQUIRED: TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON TURBOLLM_UPLOAD_KEYSTORE_BASE64 TURBOLLM_UPLOAD_STORE_PASSWORD TURBOLLM_UPLOAD_KEY_ALIAS TURBOLLM_UPLOAD_KEY_PASSWORD
+          SKIPPED: signing and the upload
+          TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+          TURBOLLM_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TURBOLLM_UPLOAD_KEYSTORE_BASE64 }}
+          TURBOLLM_UPLOAD_STORE_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_STORE_PASSWORD }}
+          TURBOLLM_UPLOAD_KEY_ALIAS: ${{ secrets.TURBOLLM_UPLOAD_KEY_ALIAS }}
+          TURBOLLM_UPLOAD_KEY_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_KEY_PASSWORD }}
+        run: |
+          ready=true
+          for name in $REQUIRED; do
+            if [ -z "${!name:-}" ]; then
+              msg="Play secret $name not set — skipping $SKIPPED"
+              echo "::notice::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+              break
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Check out
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - name: Set up Node
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Download the unsigned bundle
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: android-aab-unsigned
+          path: aab
+      - name: Write the keystore and the service-account file
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TURBOLLM_UPLOAD_KEYSTORE_BASE64 }}
+          SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+      - name: Sign the bundle
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TURBOLLM_UPLOAD_KEY_ALIAS }}
+        run: |
+          aab=$(find aab -name '*.aab' | head -n 1)
+          [ -n "$aab" ] || { echo "no .aab in the android-aab-unsigned artifact"; exit 1; }
+          echo "AAB=$aab" >> "$GITHUB_ENV"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD "$aab" "$KEY_ALIAS"
+      - name: Verify the signature
+        if: steps.secrets.outputs.ready == 'true'
+        run: jarsigner -verify "$AAB"
+      - name: Print the signing certificate fingerprint
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # A certificate fingerprint is public. Compare it with Play Console > App integrity > Upload key certificate.
+          {
+            echo "### Upload certificate"
+            keytool -printcert -jarfile "$AAB" | grep -i 'SHA256:'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to Play
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
+          TRACK: ${{ inputs.track }}
+        run: |
+          set +e
+          node android/scripts/play-release.mjs upload --track "$TRACK" --aab "$AAB"
+          status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "::error::Play says this version code was already used; re-run the workflow to pick a fresh one"
+          fi
+          exit "$status"
+      - name: Remove the keystore and the service-account file
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/play-sa.json"

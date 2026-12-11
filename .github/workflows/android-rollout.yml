@@ -1,0 +1,83 @@
+# Raise, complete or halt the production rollout of a version code (plan T50). Manual only; the play-production
+# environment asks the owner to approve. A missing production secret skips with a notice and ends green (ADR-497).
+name: Android rollout
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: The version code on the production track
+        required: true
+      action:
+        description: What to do with the rollout
+        type: choice
+        options: [raise, complete, halt]
+        default: raise
+      fraction:
+        description: User fraction in (0, 1], used by raise
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-rollout
+  cancel-in-progress: false
+
+jobs:
+  rollout:
+    name: Change the production rollout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: play-production
+    steps:
+      - id: secrets
+        name: Check the Play secret
+        env:
+          REQUIRED: TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON
+          SKIPPED: the rollout change
+          TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON }}
+        run: |
+          ready=true
+          for name in $REQUIRED; do
+            if [ -z "${!name:-}" ]; then
+              msg="Play secret $name not set — skipping $SKIPPED"
+              echo "::notice::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+              break
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Check out
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - name: Set up Node
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Write the production service-account file
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-production-sa.json"
+      - name: Change the rollout
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-production-sa.json
+          CODE: ${{ inputs.version_code }}
+          ACTION: ${{ inputs.action }}
+          FRACTION: ${{ inputs.fraction }}
+        run: |
+          case "$ACTION" in
+            raise) node android/scripts/play-release.mjs rollout --version-code "$CODE" --fraction "$FRACTION" ;;
+            complete) node android/scripts/play-release.mjs rollout --version-code "$CODE" --complete ;;
+            halt) node android/scripts/play-release.mjs rollout --version-code "$CODE" --halt ;;
+            *) echo "::error::unknown action $ACTION"; exit 1 ;;
+          esac
+      - name: Remove the service-account file
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$RUNNER_TEMP/play-production-sa.json"
