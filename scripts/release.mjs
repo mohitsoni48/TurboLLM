@@ -650,6 +650,17 @@ async function phaseVerify(state, flags) {
     }
   }
   if (checks.code !== 0) {
+    // Android's emulator smoke is slow and can be flaky; it must not hold back npm and desktop.
+    const json = gh('pr', 'checks', String(pr), '--json', 'name,bucket');
+    let parsed = null;
+    try { parsed = JSON.parse(json.stdout); } catch { /* fall through to the failure below */ }
+    if (Array.isArray(parsed) && parsed.length > 0 && prChecksBlockers(parsed).length === 0) {
+      warnLine('only the Android app/publish checks are not green; they do not gate the npm/desktop release');
+      out.push('WARN Android checks not green (ignored for the release gate)');
+      checks = { code: 0, out: checks.out };
+    }
+  }
+  if (checks.code !== 0) {
     fail(
       `CI is not green on PR #${pr}. This is release-blocking — fix and push, then re-run \`verify\`.\n${tailOf(checks.out, 40)}`,
     );
@@ -690,6 +701,43 @@ export async function waitForCommitRun(workflowFile, sha, timeoutMs, ghRun = gh,
     }
     if (Date.now() > deadline) return null;
     step(`waiting for the ${workflowFile} run on ${sha.slice(0, 7)} to start…`);
+    await sleep(pollMs);
+  }
+}
+
+// The Android app and publish jobs (about 30 minutes: Kotlin tests, bundle, emulator smoke, Play
+// upload) run in the same ci.yml run but are not inputs to the npm or desktop release. The release
+// bumps turbollm/package.json, which always counts as an Android change, so waiting on the whole
+// run made every release hit the 30 minute deadline and report a green main as red. The gate waits
+// on every other job; an Android failure is reported separately by CI, never as "main is broken".
+export const ANDROID_JOB = /^Android (app|publish)\b/i;
+
+export function gateChecksState(jobs, ignore = ANDROID_JOB) {
+  const relevant = jobs.filter((j) => !ignore.test(j.name));
+  if (relevant.length === 0) return { done: false, conclusion: null };
+  const bad = relevant.find((j) => j.status === 'completed' && !['success', 'skipped', 'neutral'].includes(j.conclusion));
+  if (bad) return { done: true, conclusion: bad.conclusion || 'unknown' };
+  if (relevant.some((j) => j.status !== 'completed')) return { done: false, conclusion: null };
+  return { done: true, conclusion: 'success' };
+}
+
+// `gh pr checks --json name,bucket` entries that block a release: everything not passing, except
+// the Android app and publish checks (see ANDROID_JOB).
+export function prChecksBlockers(checks, ignore = ANDROID_JOB) {
+  return checks
+    .filter((c) => !ignore.test(c.name) && !['pass', 'skipping'].includes(c.bucket))
+    .map((c) => c.name);
+}
+
+export async function waitForGateJobs(runId, timeoutMs, ghRun = gh, pollMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const r = ghRun('run', 'view', String(runId), '--json', 'jobs');
+    let jobs = [];
+    try { jobs = JSON.parse(r.stdout).jobs ?? []; } catch { /* no jobs yet / gh error: keep polling */ }
+    const state = gateChecksState(jobs);
+    if (state.done) return state.conclusion;
+    if (Date.now() > deadline) return 'timed_out';
     await sleep(pollMs);
   }
 }
@@ -785,13 +833,13 @@ async function phaseMerge(state, flags) {
     out.push('WARN post-merge main run not found');
     return out.join('\n');
   }
-  let conclusion = await waitForRun(runId, 30 * 60_000);
+  let conclusion = await waitForGateJobs(runId, 30 * 60_000);
   if (conclusion !== 'success') {
     const view = gh('run', 'view', String(runId), '--log-failed');
     if (RUNNER_INFRA.test(view.out)) {
       warnLine('post-merge run failed on runner acquisition — one re-run, as documented');
       gh('run', 'rerun', String(runId), '--failed');
-      conclusion = await waitForRun(runId, 30 * 60_000);
+      conclusion = await waitForGateJobs(runId, 30 * 60_000);
     }
   }
   if (conclusion !== 'success') {

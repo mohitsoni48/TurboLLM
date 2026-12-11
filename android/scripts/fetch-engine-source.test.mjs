@@ -42,7 +42,7 @@ after(() => rmSync(root, { recursive: true, force: true }))
 
 function pinWith(name, patches, commitValue = commit) {
   const path = join(root, name)
-  writeFileSync(path, JSON.stringify({ repo: 'ggml-org/llama.cpp', commit: commitValue, patches }))
+  writeFileSync(path, JSON.stringify({ repo: 'mohitsoni48/TurboLLM-Android-Llama', commit: commitValue, patches }))
   return path
 }
 
@@ -68,6 +68,30 @@ test('a missing patch file fails and names it', () => {
   const result = run(pinWith('missing.json', ['9999-nope.patch']), join(root, 'missing'))
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /9999-nope\.patch/)
+})
+
+test('an empty patch list and a missing patch list both fetch the bare commit', () => {
+  for (const [name, patches] of [['empty', []], ['absent', undefined]]) {
+    const dest = join(root, `none-${name}`)
+    const result = run(pinWith(`none-${name}.json`, patches), dest)
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(join(dest, 'file.txt'), 'utf8'), 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n')
+  }
+})
+
+test('without a url argument the clone source is https://github.com/<pin repo>.git', () => {
+  const dest = join(root, 'by-repo')
+  const pin = join(root, 'by-repo.json')
+  writeFileSync(pin, JSON.stringify({ repo: 'mohitsoni48/TurboLLM-Android-Llama', commit, patches: [] }))
+  const env = {
+    ...process.env,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `url.${pathToFileURL(upstream).href}.insteadOf`,
+    GIT_CONFIG_VALUE_0: 'https://github.com/mohitsoni48/TurboLLM-Android-Llama.git',
+  }
+  const result = spawnSync('bash', [SCRIPT, pin, dest, patchesDir], { encoding: 'utf8', env })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(git(dest, 'rev-parse', 'HEAD'), commit)
 })
 
 test('a pin without a commit is refused', () => {

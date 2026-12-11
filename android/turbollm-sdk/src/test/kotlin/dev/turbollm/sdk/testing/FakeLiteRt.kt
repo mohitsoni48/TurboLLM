@@ -134,6 +134,15 @@ internal class FakeLiteRt(val clock: SteppingClock = SteppingClock()) : LiteRtRu
 }
 
 private const val GATE_SECONDS = 10L
+private const val COROUTINE_SUFFIX = " @coroutine"
+
+/**
+ * A thread's own name. While a coroutine runs on a thread, kotlinx.coroutines' debug mode (on whenever assertions
+ * are, as in tests) renames it to `<name> @coroutine#<id>` and restores it afterwards, so a thread read from another
+ * thread can carry the suffix at that moment. Tests that name a thread compare this, never [Thread.getName].
+ */
+internal val Thread.ownName: String
+    get() = name.substringBefore(COROUTINE_SUFFIX)
 
 internal class SteppingClock(start: Long = 1_000L) : Clock {
     private val now = AtomicLong(start)

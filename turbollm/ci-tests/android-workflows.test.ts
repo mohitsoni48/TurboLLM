@@ -79,12 +79,12 @@ const build = load('android-build.yml')
 const buildJob = build.workflow.jobs.build
 const core = load('core-build.yml')
 
-test('android-build is only a reusable workflow with exactly the five inputs', () => {
+test('android-build is only a reusable workflow with exactly the six inputs', () => {
   assert.deepEqual(Object.keys(build.workflow.on), ['workflow_call'])
   const inputs = (build.workflow.on.workflow_call as { inputs: Record<string, { type: string }> }).inputs
   assert.deepEqual(
     Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.type])),
-    { ref: 'string', release: 'boolean', version_code: 'string', vulkan_engine: 'boolean', smoke: 'boolean' },
+    { ref: 'string', release: 'boolean', version_code: 'string', vulkan_engine: 'boolean', smoke: 'boolean', rehearsal_version: 'string' },
   )
 })
 
@@ -319,9 +319,19 @@ test('release names come from engine-release-name.mjs, patch hash included', () 
   assert.doesNotMatch(engine.text, /android-engine-\$\{?[a-z_]*sha/i)
 })
 
-test('nothing in the engine workflow names the fork or a secret', () => {
+test('the engine workflow takes the source repo from the pin (no hard-coded llama.cpp repo of either kind) and uses no secret but GITHUB_TOKEN (ADR-498)', () => {
   assert.doesNotMatch(engine.text, /TurboLLM-Android-Llama/)
+  assert.doesNotMatch(engine.text, /ggml-org\/llama\.cpp/)
   assert.doesNotMatch(engine.text, /secrets\.(?!GITHUB_TOKEN)/)
+})
+
+test('both Android pins and llama-source.json name the same llama.cpp repo and commit (one source, ADR-498)', () => {
+  const core = JSON.parse(readFileSync(join(REPO, 'turbollm', 'core', 'crates', 'turbollm-engine-llama', 'llama-source.json'), 'utf8'))
+  for (const name of ['llama-vulkan', 'llama-cpu']) {
+    const pin = readPin(name)
+    assert.equal(pin.repo, core.repo, `${name} repo`)
+    assert.equal(pin.commit, core.commit, `${name} commit`)
+  }
 })
 
 test('an asset is only replaced after the plan and verify-upload steps; a differing pinned asset fails the job', () => {
@@ -334,13 +344,13 @@ test('an asset is only replaced after the plan and verify-upload steps; a differ
   }
 })
 
-test('upstream source is fetched at the pin commit and patched by fetch-engine-source.sh in both jobs', () => {
+test('the pinned source is fetched at the pin commit (patches, if any, applied) by fetch-engine-source.sh in both jobs', () => {
   for (const id of ['vulkan', 'cpu']) {
     const runs = stepsOf(engineJobs[id]).map(runOf).join('\n')
     assert.match(runs, /bash android\/scripts\/fetch-engine-source\.sh /, id)
   }
   for (const name of ['llama-vulkan', 'llama-cpu']) {
-    assert.equal(readPin(name).repo, 'ggml-org/llama.cpp')
+    assert.equal(readPin(name).repo, 'mohitsoni48/TurboLLM-Android-Llama')
   }
 })
 

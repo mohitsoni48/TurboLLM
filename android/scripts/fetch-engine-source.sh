@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fetches upstream llama.cpp at an engine pin's commit and applies the pin's patches, in list order (ADR-496).
+# Fetches llama.cpp from the pin's repo (the TurboLLM fork, ADR-498) at the pin's commit and applies the pin's patches,
+# in list order; the list is normally empty or absent (ADR-496 mechanism kept for emergencies).
 #   fetch-engine-source.sh <pin.json> <dest> <patches-dir> [url]
 # `url` defaults to https://github.com/<pin repo>.git; tests pass a local repository. Every patch is checked with
 # `git apply --check` first, so a patch that no longer applies fails the build naming that patch file.

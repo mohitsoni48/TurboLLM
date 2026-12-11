@@ -10,20 +10,21 @@ import { fileURLToPath } from 'node:url'
 import { assertPinReady, destinationFor, parsePin, run, sha256Matches } from './fetch-engine-assets.mjs'
 
 const COMMIT = '9dcf84e5ae2718947188b539aab8b9c2b15d3ba1'
+const FORK_COMMIT = '72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1'
 const sha = (buffer) => createHash('sha256').update(buffer).digest('hex')
 const BYTES = Buffer.from('engine bytes')
 
 const gpuPin = (overrides = {}) => ({
-  repo: 'ggml-org/llama.cpp',
+  repo: 'mohitsoni48/TurboLLM-Android-Llama',
   commit: COMMIT,
-  patches: ['0001-vulkan-pre12-null-fix.patch'],
+  patches: [],
   asset: { release: 'android-engine-9dcf84e5ae27', file: 'libllama_server_vk.so', sha256: sha(BYTES) },
   ...overrides,
 })
 const cpuPin = (overrides = {}) => ({
-  repo: 'ggml-org/llama.cpp',
+  repo: 'mohitsoni48/TurboLLM-Android-Llama',
   commit: COMMIT,
-  patches: ['0001-vulkan-pre12-null-fix.patch'],
+  patches: [],
   asset: {
     release: 'android-cpu-engine-9dcf84e5ae27',
     files: {
@@ -50,12 +51,12 @@ function harness({ downloadBytes = BYTES } = {}) {
 
 const read = (file) => JSON.parse(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'))
 
-test('committed pins parse and use upstream plus the patch list', () => {
+test('committed pins parse and take the source from the TurboLLM fork with no patch files (ADR-498)', () => {
   for (const file of ['../engines/llama-vulkan/pin.json', '../engines/llama-cpu/pin.json']) {
     const pin = parsePin(read(file))
-    assert.equal(pin.repo, 'ggml-org/llama.cpp')
-    assert.equal(pin.commit, COMMIT)
-    assert.deepEqual(pin.patches, ['0001-vulkan-pre12-null-fix.patch'])
+    assert.equal(pin.repo, 'mohitsoni48/TurboLLM-Android-Llama')
+    assert.equal(pin.commit, FORK_COMMIT)
+    assert.deepEqual(pin.patches, [])
   }
 })
 
