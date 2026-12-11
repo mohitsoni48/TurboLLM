@@ -78,8 +78,25 @@ jobs:
           workspaces: turbollm/core
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-deny
+        continue-on-error: true
         with:
           tool: cargo-deny@${{ env.CARGO_DENY_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-deny install
+        if: steps.install-cargo-deny.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-deny@$CARGO_DENY_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-deny --version "$CARGO_DENY_VERSION"
 
       - uses: actions/setup-node@v7
         with:
@@ -322,9 +339,26 @@ jobs:
           version: ${{ env.ZIG_VERSION }}
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-zigbuild
+        continue-on-error: true
         if: ${{ matrix.zig }}
         with:
           tool: cargo-zigbuild@${{ env.CARGO_ZIGBUILD_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-zigbuild install
+        if: steps.install-cargo-zigbuild.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-zigbuild@$CARGO_ZIGBUILD_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-zigbuild --version "$CARGO_ZIGBUILD_VERSION"
 
       # napi-rs's Android build reads the NDK from ANDROID_NDK_LATEST_HOME; point it at the pinned NDK, not the image's.
       - name: Install the Android NDK
@@ -426,8 +460,25 @@ jobs:
         run: pkg-config --exists openssl || { sudo apt-get update -q && sudo apt-get install -y -q libssl-dev pkg-config; }
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-ndk
+        continue-on-error: true
         with:
           tool: cargo-ndk@${{ env.CARGO_NDK_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-ndk install
+        if: steps.install-cargo-ndk.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-ndk@$CARGO_NDK_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
 
       - name: Install the Android NDK
         run: |
@@ -493,8 +544,25 @@ jobs:
         run: pkg-config --exists openssl || { sudo apt-get update -q && sudo apt-get install -y -q libssl-dev pkg-config; }
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-ndk
+        continue-on-error: true
         with:
           tool: cargo-ndk@${{ env.CARGO_NDK_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-ndk install
+        if: steps.install-cargo-ndk.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-ndk@$CARGO_NDK_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
 
       - name: Install the Android NDK
         run: echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
@@ -589,8 +657,25 @@ jobs:
         run: pkg-config --exists openssl || { sudo apt-get update -q && sudo apt-get install -y -q libssl-dev pkg-config; }
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-ndk
+        continue-on-error: true
         with:
           tool: cargo-ndk@${{ env.CARGO_NDK_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-ndk install
+        if: steps.install-cargo-ndk.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-ndk@$CARGO_NDK_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
 
       - name: Install the Android NDK
         run: echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null

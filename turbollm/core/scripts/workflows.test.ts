@@ -16,6 +16,8 @@ const CORPUS_FETCH = 'node core/scripts/fetch-gguf-corpus.mjs'
 const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/
 
 interface Step {
+  id?: string
+  'continue-on-error'?: boolean
   name?: string
   uses?: string
   run?: string
@@ -826,3 +828,38 @@ test('every core-build job that runs gradlew has a pinned setup-gradle step befo
     assert.match(job.steps[setup].uses ?? '', /@[0-9a-f]{40}$/, `${name} setup-gradle is not pinned to a full commit sha`)
   }
 })
+
+// A GitHub API 5xx while cargo-binstall looks a release up (exit 94, "HTTP status server error (502)") failed CI.
+// Every install-action step is allowed to fail, and the step after it retries the same pinned install with backoff
+// and ends on a from-source `cargo install --locked`.
+for (const [file, flow] of [
+  ['core-build.yml', workflow],
+  ['desktop-release.yml', desktopRelease],
+] as const) {
+  test(`${file}: every taiki-e/install-action step has a retrying fallback for a transient install failure`, () => {
+    assertInstallActionsHaveFallbacks(file, flow)
+  })
+}
+
+function assertInstallActionsHaveFallbacks(file: string, flow: Workflow): void {
+  let seen = 0
+  for (const [jobName, job] of Object.entries(flow.jobs)) {
+    job.steps.forEach((step, index) => {
+      if (!step.uses?.startsWith('taiki-e/install-action@')) return
+      seen += 1
+      const where = `${file} ${jobName}`
+      const tool = String(step.with?.tool)
+      const [, name, versionVar] = /^([\w-]+)@\$\{\{ env\.(\w+) \}\}$/.exec(tool) ?? []
+      assert.ok(name && versionVar, `${where}: tool ${tool} is not <name>@\${{ env.VERSION }}`)
+      assert.ok(step.id, `${where}: ${tool} has no step id`)
+      assert.equal(step['continue-on-error'], true, `${where}: ${step.id}`)
+      const fallback = job.steps.slice(index + 1).find((later) => later.if?.includes(`steps.${step.id}.outcome == 'failure'`))
+      assert.ok(fallback, `${where}: no step retries after ${step.id} fails`)
+      const run = fallback.run ?? ''
+      assert.match(run, new RegExp(`cargo binstall --no-confirm "${name}@\\$${versionVar}"`), `${where}: retries the binstall`)
+      assert.match(run, /sleep /, `${where}: backs off between tries`)
+      assert.match(run, new RegExp(`cargo install --locked ${name} --version "\\$${versionVar}"`), `${where}: from-source last resort`)
+    })
+  }
+  assert.ok(seen > 0, `${file} has no install-action step`)
+}

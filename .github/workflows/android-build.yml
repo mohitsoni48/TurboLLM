@@ -80,8 +80,25 @@ jobs:
           key: android-build
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-ndk
+        continue-on-error: true
         with:
           tool: cargo-ndk@${{ env.CARGO_NDK_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-ndk install
+        if: steps.install-cargo-ndk.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-ndk@$CARGO_NDK_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-ndk --version "$CARGO_NDK_VERSION"
 
       - name: Install the Android SDK pieces
         shell: bash

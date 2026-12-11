@@ -68,9 +68,26 @@ jobs:
           version: ${{ env.ZIG_VERSION }}
 
       - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        id: install-cargo-zigbuild
+        continue-on-error: true
         if: ${{ runner.os == 'Linux' }}
         with:
           tool: cargo-zigbuild@${{ env.CARGO_ZIGBUILD_VERSION }}
+
+      # The install above can fail on a GitHub API 5xx (cargo-binstall lookup, exit 94): same pinned version,
+      # retried with backoff, then built from source.
+      - name: Retry the cargo-zigbuild install
+        if: steps.install-cargo-zigbuild.outcome == 'failure'
+        shell: bash
+        run: |
+          if command -v cargo-binstall > /dev/null; then
+            for delay in 15 45 90; do
+              cargo binstall --no-confirm "cargo-zigbuild@$CARGO_ZIGBUILD_VERSION" && exit 0
+              echo "cargo binstall failed; retrying in ${delay}s"
+              sleep "$delay"
+            done
+          fi
+          cargo install --locked cargo-zigbuild --version "$CARGO_ZIGBUILD_VERSION"
 
       - name: Build the native core
         run: npm run build:core ${{ runner.os == 'Linux' && '-- --target linux-x64-gnu --cross-compile' || '' }}
