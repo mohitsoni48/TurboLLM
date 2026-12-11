@@ -10,6 +10,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  ANDROID_PHASE_MOVED,
   CORE_VERSION_PATHS,
   INDEPENDENT_PATHS,
   NPM_PUBLISH_RUN_WAIT_MS,
@@ -17,8 +18,10 @@ import {
   PREPARE_PATHS,
   alreadyRecordedOk,
   androidEngineProblem,
+  androidPhaseRefusal,
   androidSubmoduleProblem,
   assertOrder,
+  describeArgs,
   isCliEntry,
   magicCloseCommits,
   localPublishProblem,
@@ -1100,4 +1103,37 @@ test('publish waits for npm-publish.yml as long as its core build and publish jo
 // v1.16.1: npm served the new version ~10 minutes after npm-publish.yml succeeded.
 test('publish keeps polling npm past the ~10 minutes v1.16.1 took to appear', () => {
   assert.ok(NPM_VISIBLE_WAIT_MS >= 15 * 60_000);
+});
+
+// PG-03: Android releases run in CI; the local phase only refuses.
+test('the android phase refuses with a pointer to the CI workflow', () => {
+  const r = androidPhaseRefusal();
+  assert.equal(r.ok, false);
+  assert.equal(
+    r.message,
+    'Android releases run in CI (.github/workflows/android-release.yml); see docs/RELEASE.md.',
+  );
+  assert.equal(ANDROID_PHASE_MOVED, r.message);
+});
+
+// PG-04: android-engine-* prerelease tags must never be the "last release tag".
+test('describeArgs only matches release tags (v<digit>...)', () => {
+  const args = describeArgs();
+  assert.ok(args.includes('--match'));
+  assert.equal(args[args.indexOf('--match') + 1], 'v[0-9]*');
+});
+
+test('git describe with describeArgs skips a later android-engine tag', () => {
+  const s = sandbox();
+  try {
+    must(s.g, 'tag', 'v1.16.0');
+    put(s.work, 'engine.txt', 'x\n');
+    must(s.g, 'add', '-A');
+    must(s.g, 'commit', '-m', 'engine');
+    must(s.g, 'tag', 'android-engine-72d4bcd102d3');
+    assert.equal(must(s.g, 'describe', '--tags', '--abbrev=0').stdout, 'android-engine-72d4bcd102d3');
+    assert.equal(must(s.g, ...describeArgs()).stdout, 'v1.16.0');
+  } finally {
+    cleanup(s.root);
+  }
 });

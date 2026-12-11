@@ -405,6 +405,59 @@ jobs:
       - run: npm test
         working-directory: wrapper
 
+  # Does the diff touch anything the Android app is built from? (scripts/ci/changed-areas.mjs)
+  android-changes:
+    name: Android changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - id: diff
+        run: node scripts/ci/changed-areas.mjs --base "${{ github.event.pull_request.base.sha || github.event.before }}" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  # Kotlin unit tests, the secret-free bundle build and a launch smoke on an emulator (android-build.yml). It does not
+  # need core: the Android build compiles its own copy of the Rust core.
+  android-app:
+    name: Android app (build + launch smoke)
+    needs: android-changes
+    if: needs.android-changes.outputs.android == 'true'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      ref: ''
+      release: false
+      version_code: ''
+      vulkan_engine: false
+      smoke: true
+
+  # Every Android script test and the workflow-shape tests, on every PR and push. The shape tests run here and not in
+  # Core on purpose: a failure there must not skip the daemon test jobs.
+  android-scripts:
+    name: Android script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+      - name: Script tests
+        run: node --test android/scripts/*.test.mjs scripts/ci/*.test.mjs android/engines/litert-lm-server/*.test.mjs
+      - name: Install dependencies
+        run: npm ci
+        working-directory: turbollm
+      - name: Workflow-shape tests
+        run: npx tsx --test ci-tests/android-*.test.ts
+        working-directory: turbollm
+
   # NOTE: the standalone "telemetry-schema-hash" PR/push gate that used to live
   # here (ADR-331/333) was retired once `scripts/release.mjs`'s `preflight`
   # phase started enforcing the same check itself, with `--approved` able to
@@ -412,3 +465,19 @@ jobs:
   # gate on every ordinary PR to main added noise without adding safety: the
   # moment that actually matters is publish, and `preflight`/`publish` now
   # refuse to proceed on a schema/Worker mismatch. See docs/RELEASE.md.
+
+  # Alpha (labelled same-repo PRs) and beta (pushes to main) uploads of the Android bundle (plan T40, ADR-497). The
+  # reusable workflow holds the secrets and the ANDROID_PLAY_UPLOADS switch; with either missing it skips with a notice.
+  android-publish-testing:
+    name: Android publish (alpha/beta)
+    needs: android-app
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'android-alpha'))
+    uses: ./.github/workflows/android-publish-testing.yml
+    with:
+      environment: ${{ github.event_name == 'pull_request' && 'play-alpha' || 'play-beta' }}
+      track: ${{ github.event_name == 'pull_request' && 'alpha' || 'beta' }}
+    secrets: inherit

@@ -1,0 +1,232 @@
+name: Android build
+
+# One secret-free Android build, used by CI (ci.yml), testing uploads and releases. It signs nothing and publishes
+# nothing: the AAB comes out unsigned, and the jobs that hold Play credentials take it from here. The shape of this file
+# is pinned by turbollm/ci-tests/android-workflows.test.ts.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The git ref to build; empty builds the caller's commit.
+        type: string
+        default: ''
+      release:
+        description: 'A release build (tag ref): no PR-writable caches, release-band checks, 90-day artifacts.'
+        type: boolean
+        default: false
+      version_code:
+        description: The Play version code; empty lets Gradle pick its default.
+        type: string
+        default: ''
+      vulkan_engine:
+        description: Package the pinned Vulkan engine.
+        type: boolean
+        default: false
+      smoke:
+        description: Install the universal APK on an emulator and check the embedded daemon answers.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  # The same cargo-ndk and NDK the Rust core builds use (core-build.yml).
+  CARGO_NDK_VERSION: 4.1.2
+  NDK_VERSION: 27.0.12077973
+  BUNDLETOOL_VERSION: 1.18.3
+  # Digest of bundletool-all-1.18.3.jar as GitHub reports it for the release asset.
+  BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+
+jobs:
+  build:
+    name: Android build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # GITHUB_SHA is the caller's commit, not inputs.ref; the core's build.rs prefers this one.
+      - name: Record the commit being built
+        shell: bash
+        run: echo "TURBOLLM_GIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: turbollm/core
+
+      # A release never restores a cache a pull request could have written (ADR-466).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release }}
+        with:
+          workspaces: turbollm/core
+          key: android-build
+
+      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+        with:
+          tool: cargo-ndk@${{ env.CARGO_NDK_VERSION }}
+
+      - name: Install the Android SDK pieces
+        shell: bash
+        run: echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "cmake;3.22.1" "ndk;$NDK_VERSION" > /dev/null
+
+      - name: Fetch the embedded Node runtime
+        run: node android/scripts/fetch-libnode.mjs
+
+      - name: Install the daemon dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Install the web dependencies
+        run: npm ci
+        working-directory: turbollm/web
+
+      # The CPU engine ships in every build. A plain CI build (no release, no version code) may go on without an engine
+      # whose pin is not filled yet; a testing upload or a release refuses a null pin.
+      - name: Fetch the CPU engine
+        id: cpu
+        shell: bash
+        env:
+          ALLOW_UNREADY: ${{ !inputs.release && inputs.version_code == '' && '--allow-unready' || '' }}
+        run: |
+          out=$(node android/scripts/fetch-engine-assets.mjs --pin android/engines/llama-cpu/pin.json --jni-libs android/composeApp/src/androidMain/jniLibs $ALLOW_UNREADY)
+          echo "$out"
+          grep '^ready=' <<<"$out" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the Vulkan engine
+        id: vulkan
+        if: ${{ inputs.vulkan_engine }}
+        shell: bash
+        env:
+          ALLOW_UNREADY: ${{ !inputs.release && inputs.version_code == '' && '--allow-unready' || '' }}
+        run: |
+          out=$(node android/scripts/fetch-engine-assets.mjs --pin android/engines/llama-vulkan/pin.json --jni-libs android/composeApp/src/androidMain/jniLibs $ALLOW_UNREADY)
+          echo "$out"
+          grep '^ready=' <<<"$out" >> "$GITHUB_OUTPUT"
+
+      - name: Kotlin unit tests
+        run: ./gradlew :turbollm-sdk:testDebugUnitTest :composeApp:testDebugUnitTest --stacktrace
+        working-directory: android
+
+      - name: Build the bundle
+        shell: bash
+        env:
+          CPU_READY: ${{ steps.cpu.outputs.ready }}
+          VULKAN_WANTED: ${{ inputs.vulkan_engine }}
+          VULKAN_READY: ${{ steps.vulkan.outputs.ready }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          args=()
+          if [ "$CPU_READY" != true ]; then args+=(-PturbollmSpawnedEngines=false); fi
+          if [ "$VULKAN_WANTED" = true ] && [ "$VULKAN_READY" = true ]; then args+=(-PturbollmVulkanEngine=true); fi
+          if [ -n "$VERSION_CODE" ]; then args+=("-PturbollmVersionCode=$VERSION_CODE"); fi
+          ./gradlew :composeApp:bundleRelease -x stagePlayListing "${args[@]}" --stacktrace
+        working-directory: android
+
+      - name: Say which engines this build left out
+        if: ${{ always() }}
+        shell: bash
+        env:
+          CPU_READY: ${{ steps.cpu.outputs.ready }}
+          VULKAN_WANTED: ${{ inputs.vulkan_engine }}
+          VULKAN_READY: ${{ steps.vulkan.outputs.ready }}
+        run: |
+          {
+            echo "### Android engines"
+            if [ "$CPU_READY" = true ]; then echo "- CPU engine: packaged from its pin"; else echo "- CPU engine: left out, its pin is not filled yet"; fi
+            if [ "$VULKAN_WANTED" != true ]; then echo "- Vulkan engine: not requested"
+            elif [ "$VULKAN_READY" = true ]; then echo "- Vulkan engine: packaged from its pin"
+            else echo "- Vulkan engine: left out, its pin is not filled yet"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch bundletool
+        if: ${{ inputs.smoke || inputs.release }}
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+
+      # The upload job, which can read Play, runs this gate again with --used; here no Play access exists.
+      - name: Verify the release bundle
+        if: ${{ inputs.release }}
+        shell: bash
+        env:
+          TAG: ${{ inputs.ref }}
+        run: |
+          jni=android/composeApp/src/androidMain/jniLibs
+          node android/scripts/verify-release-bundle.mjs \
+            --aab android/composeApp/build/outputs/bundle/release/composeApp-release.aab \
+            --tag "$TAG" \
+            --pin android/engines/llama-vulkan/pin.json \
+            --cpu-pin android/engines/llama-cpu/pin.json \
+            --bundletool "$RUNNER_TEMP/bundletool.jar" \
+            --skip-used-check \
+            --expect-sha256 "base/lib/arm64-v8a/libllama_server.so=$(sha256sum "$jni/arm64-v8a/libllama_server.so" | cut -d' ' -f1)" \
+            --expect-sha256 "base/lib/x86_64/libllama_server.so=$(sha256sum "$jni/x86_64/libllama_server.so" | cut -d' ' -f1)"
+
+      - name: Build a universal APK with a throwaway key
+        if: ${{ inputs.smoke }}
+        shell: bash
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.keystore" -storepass smoke-throwaway -keypass smoke-throwaway \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=smoke"
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks \
+            --bundle=android/composeApp/build/outputs/bundle/release/composeApp-release.aab \
+            --output="$RUNNER_TEMP/smoke.apks" --mode=universal \
+            --ks="$RUNNER_TEMP/smoke.keystore" --ks-pass=pass:smoke-throwaway --ks-key-alias=smoke --key-pass=pass:smoke-throwaway
+          mkdir -p "$RUNNER_TEMP/universal"
+          unzip -o "$RUNNER_TEMP/smoke.apks" universal.apk -d "$RUNNER_TEMP/universal"
+
+      - name: Enable KVM
+        if: ${{ inputs.smoke }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Launch smoke on an emulator
+        if: ${{ inputs.smoke }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          SMOKE_LOG_DIR: ${{ runner.temp }}/smoke-logs
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android/scripts/emulator-smoke.sh ${{ runner.temp }}/universal/universal.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-aab-unsigned
+          path: android/composeApp/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: ${{ inputs.release && 90 || 30 }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.smoke }}
+        with:
+          name: android-apk-universal
+          path: ${{ runner.temp }}/universal/universal.apk
+          retention-days: ${{ inputs.release && 90 || 30 }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && inputs.smoke }}
+        with:
+          name: android-smoke-logs
+          path: ${{ runner.temp }}/smoke-logs
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.release && 90 || 30 }}
