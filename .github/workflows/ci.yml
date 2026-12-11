@@ -155,6 +155,12 @@ jobs:
         run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts
         working-directory: turbollm
 
+      # git-actions.test.ts as a whole has known Windows failures (above), but its scaled-down commit-everything case
+      # is meant to run here: the full 14,000-file case skips on a hosted Windows runner, as it takes minutes there.
+      - name: Git commit-everything, scaled down
+        run: npx tsx --test --test-timeout=300000 --test-name-pattern="scaled down" src/code/git-actions.test.ts
+        working-directory: turbollm
+
   web:
     name: Web build & unit tests
     runs-on: ubuntu-latest
@@ -198,6 +204,85 @@ jobs:
       - name: The built CLI starts
         run: node bin/turbollm.mjs --help
         working-directory: turbollm
+
+  # The web Playwright specs (web/e2e, `npm run test:e2e`): real-browser layout checks jsdom cannot make. The config
+  # starts the web frontend itself (reuseExistingServer is off under CI) and that frontend proxies /api to the daemon
+  # on 6996: the specs mock the endpoints they test, but the app's other calls must reach a real daemon, or the pages
+  # never render. So the daemon runs from source for the job, with no models and the runner's default data dir. No spec
+  # needs a model or a GPU: they all mock /api/v1/models. Only chromium is installed. The HTML report is added on the
+  # command line, so the local `list` reporter in playwright.config.ts stays as it is.
+  web-e2e:
+    name: Web e2e (Playwright)
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            turbollm/package-lock.json
+            turbollm/web/package-lock.json
+
+      # web/'s tsconfig resolves @types/node from turbollm/node_modules, as in the web job.
+      - name: Install daemon dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: turbollm/web
+
+      - name: Download the core binary
+        uses: actions/download-artifact@v8
+        with:
+          name: core-node-linux-x64-gnu
+          path: turbollm/core/bindings/node
+
+      - name: Install Playwright's chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: turbollm/web
+
+      - name: Start the daemon
+        run: |
+          nohup node --import tsx src/cli.ts --no-open --no-telemetry > "$RUNNER_TEMP/daemon.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/daemon.pid"
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:6996/healthz && exit 0
+            sleep 1
+          done
+          echo "::error::the daemon did not answer /healthz in 60 s"
+          cat "$RUNNER_TEMP/daemon.log"
+          exit 1
+        working-directory: turbollm
+
+      # A fresh data dir is a first run: the app redirects every page to the onboarding wizard until its state is
+      # `skipped`, which is how a developer's machine already is. The runner's own daemon is set that way, as a user does.
+      - name: Skip onboarding on the runner's daemon
+        run: |
+          curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"status":"skipped"}' http://127.0.0.1:6996/api/v1/onboarding
+
+      - name: Playwright e2e
+        run: npx playwright test --reporter=list,html
+        working-directory: turbollm/web
+
+      - name: Stop the daemon
+        if: always()
+        run: |
+          [ ! -f "$RUNNER_TEMP/daemon.pid" ] || kill "$(cat "$RUNNER_TEMP/daemon.pid")" || true
+          cat "$RUNNER_TEMP/daemon.log" || true
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            turbollm/web/playwright-report
+            turbollm/web/test-results
+          retention-days: 7
 
   # tsup.android.config.ts is a separate build pass whose only consumer is the APK, and
   # nothing in CI built it: the regression it fixes (bundling `puppeteer-core` dragged
