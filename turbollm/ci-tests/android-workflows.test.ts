@@ -319,7 +319,7 @@ test('release names come from engine-release-name.mjs, patch hash included', () 
   assert.doesNotMatch(engine.text, /android-engine-\$\{?[a-z_]*sha/i)
 })
 
-test('nothing in the engine workflow hard-codes the fork (the pin's repo field names it) or a secret', () => {
+test('nothing in the engine workflow hard-codes the fork (the pin repo field names it) or a secret', () => {
   assert.doesNotMatch(engine.text, /TurboLLM-Android-Llama/)
   assert.doesNotMatch(engine.text, /secrets\.(?!GITHUB_TOKEN)/)
 })
