@@ -386,7 +386,7 @@ function allRuns(job: Job): string {
 // T19: ci.yml calls core-build.yml on every PR, and the jobs that run daemon code from source load the binary it built.
 const CI = join(CORE_DIR, '..', '..', '.github', 'workflows', 'ci.yml')
 const BINDINGS_DIR = 'turbollm/core/bindings/node'
-const JOBS_THAT_LOAD_THE_CORE = ['android-bundle', 'tether', 'unit', 'unit-windows']
+const JOBS_THAT_LOAD_THE_CORE = ['android-bundle', 'tether', 'unit', 'unit-windows', 'web-e2e']
 const HOST_TARGET_OF_RUNNER: Record<string, string> = {
   'ubuntu-latest': 'linux-x64-gnu',
   'windows-latest': 'win32-x64-msvc',
@@ -504,6 +504,23 @@ test('ci.yml runs the web Playwright specs in their own job, installing only chr
   assert.equal(job.steps?.[specs]['working-directory'], 'turbollm/web')
 })
 
+// The frontend the Playwright config starts proxies /api to the daemon on 6996, and the specs only mock some of its
+// calls: with no daemon every page fails to render (the first run of this job: 22 specs failed on ECONNREFUSED).
+test('the web-e2e job starts the daemon on 6996, waits for /healthz, runs the specs, then stops it', () => {
+  const steps = ciJobs['web-e2e'].steps ?? []
+  const index = (re: RegExp) => steps.findIndex((step) => re.test(step.run ?? ''))
+  const start = index(/node --import tsx src\/cli\.ts/)
+  const specs = index(/^npx playwright test\b/)
+  const stop = index(/kill /)
+
+  assert.ok(start >= 0, 'no step starts the daemon')
+  assert.ok(start < specs && specs < stop, 'start, then the specs, then stop')
+  assert.match(steps[start].run ?? '', /http:\/\/127\.0\.0\.1:6996\/healthz/)
+  assert.doesNotMatch(steps[start].run ?? '', /--config|--addr|--port/, 'the default data dir and port')
+  assert.equal(steps[stop].if, 'always()')
+  assert.ok(needsOf(ciJobs['web-e2e']).includes('core'))
+})
+
 test('the web-e2e job uploads the Playwright report only when the run fails', () => {
   const upload = (ciJobs['web-e2e'].steps ?? []).find((step) => step.uses?.startsWith('actions/upload-artifact@'))
   assert.ok(upload, 'no upload-artifact step')
@@ -528,7 +545,7 @@ function coreDownloadStep(id: string): Step {
 }
 
 function firstTestStepIndex(id: string): number {
-  return (ciJobs[id].steps ?? []).findIndex((step) => /npx tsx --test|npx tsup/.test(step.run ?? ''))
+  return (ciJobs[id].steps ?? []).findIndex((step) => /npx tsx --test|npx tsup|node --import tsx/.test(step.run ?? ''))
 }
 
 /** Every combination a job's matrix runs: one list-valued key, each value merged with the `include` entries for it. */

@@ -206,11 +206,14 @@ jobs:
         working-directory: turbollm
 
   # The web Playwright specs (web/e2e, `npm run test:e2e`): real-browser layout checks jsdom cannot make. The config
-  # starts the web frontend itself (reuseExistingServer is off under CI); the specs assert on static chrome, so
-  # no daemon runs. Only chromium is installed, the one browser the config's single project uses. The HTML report is
-  # added on the command line, so the local `list` reporter in playwright.config.ts stays as it is.
+  # starts the web frontend itself (reuseExistingServer is off under CI) and that frontend proxies /api to the daemon
+  # on 6996: the specs mock the endpoints they test, but the app's other calls must reach a real daemon, or the pages
+  # never render. So the daemon runs from source for the job, with no models and the runner's default data dir. No spec
+  # needs a model or a GPU: they all mock /api/v1/models. Only chromium is installed. The HTML report is added on the
+  # command line, so the local `list` reporter in playwright.config.ts stays as it is.
   web-e2e:
     name: Web e2e (Playwright)
+    needs: core
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -232,13 +235,38 @@ jobs:
         run: npm ci
         working-directory: turbollm/web
 
+      - name: Download the core binary
+        uses: actions/download-artifact@v8
+        with:
+          name: core-node-linux-x64-gnu
+          path: turbollm/core/bindings/node
+
       - name: Install Playwright's chromium
         run: npx playwright install --with-deps chromium
         working-directory: turbollm/web
 
+      - name: Start the daemon
+        run: |
+          nohup node --import tsx src/cli.ts --no-open --no-telemetry > "$RUNNER_TEMP/daemon.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/daemon.pid"
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:6996/healthz && exit 0
+            sleep 1
+          done
+          echo "::error::the daemon did not answer /healthz in 60 s"
+          cat "$RUNNER_TEMP/daemon.log"
+          exit 1
+        working-directory: turbollm
+
       - name: Playwright e2e
         run: npx playwright test --reporter=list,html
         working-directory: turbollm/web
+
+      - name: Stop the daemon
+        if: always()
+        run: |
+          [ ! -f "$RUNNER_TEMP/daemon.pid" ] || kill "$(cat "$RUNNER_TEMP/daemon.pid")" || true
+          cat "$RUNNER_TEMP/daemon.log" || true
 
       - name: Upload the Playwright report
         if: failure()
