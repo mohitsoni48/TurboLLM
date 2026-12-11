@@ -1,0 +1,355 @@
+name: Android engines
+
+# Builds each Android llama.cpp engine ONCE per pin and publishes it as a pin-addressed prerelease (ADR-496):
+# upstream ggml-org/llama.cpp at the pin's commit, then the pin's patch files from turbollm/core/patches/llama.cpp/
+# applied in order. The release name carries the commit and a hash of the patch set, so editing a patch gives a new
+# release and never overwrites the asset an older pin points at. Nothing here opens a PR: the job summary prints the
+# exact pin.json change, and a person (or an agent the founder tells to) opens that PR. The shape of this file is pinned
+# by turbollm/ci-tests/android-workflows.test.ts.
+on:
+  push:
+    branches: [main]
+    paths:
+      - android/engines/llama-vulkan/pin.json
+      - android/engines/llama-cpu/pin.json
+      - android/scripts/build-static-engine.sh
+      - turbollm/core/patches/llama.cpp/**
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Which engine to build.
+        type: choice
+        options: [vulkan, cpu, both]
+        default: both
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-engine
+  cancel-in-progress: false
+
+env:
+  # NDK r29, the one the Vulkan engine was verified with (BUILDING-ENGINES.md).
+  ENGINE_NDK_VERSION: 29.0.14206865
+  PATCHES: turbollm/core/patches/llama.cpp
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  vulkan:
+    name: Vulkan engine
+    if: ${{ github.event_name == 'push' || inputs.engine == 'vulkan' || inputs.engine == 'both' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PIN: android/engines/llama-vulkan/pin.json
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Name the release and decide whether to build
+        id: plan
+        shell: bash
+        run: |
+          field() { node -p "JSON.parse(require('fs').readFileSync('$PIN','utf8')).$1"; }
+          release=$(node android/scripts/engine-release-name.mjs name --pin "$PIN" --patches-dir "$PATCHES" --kind vulkan)
+          file=$(field asset.file)
+          pin_sha=$(field asset.sha256)
+          if [ "$pin_sha" != null ] && [ "$(field asset.release)" != "$release" ]; then
+            echo "::error::$PIN names release $(field asset.release) but its patches give $release; update asset.release" >&2
+            exit 1
+          fi
+          existing=""
+          if gh release view "$release" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/existing"
+            if gh release download "$release" -p "$file" -D "$RUNNER_TEMP/existing" 2>/dev/null; then
+              existing=$(sha256sum "$RUNNER_TEMP/existing/$file" | cut -d' ' -f1)
+            fi
+          fi
+          {
+            echo "release=$release"
+            echo "file=$file"
+            echo "pin_sha=$pin_sha"
+          } >> "$GITHUB_OUTPUT"
+          set +e
+          out=$(node android/scripts/engine-release-name.mjs plan --pin-sha256 "$pin_sha" --existing-sha256 "$existing")
+          code=$?
+          set -e
+          echo "$out"
+          grep '^action=' <<<"$out" >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: Install the NDK and ninja
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        run: |
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ENGINE_NDK_VERSION" > /dev/null
+          sudo apt-get install -y ninja-build
+
+      - name: Fetch upstream llama.cpp and apply the patches
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        run: bash android/scripts/fetch-engine-source.sh "$PIN" "$RUNNER_TEMP/llama.cpp" "$PATCHES"
+
+      # The Khronos headers are fetched at the commits the pin records, never at a branch or tag.
+      - name: Install the Khronos headers
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        run: |
+          for name in Vulkan-Headers SPIRV-Headers; do
+            sha=$(node -p "JSON.parse(require('fs').readFileSync('$PIN','utf8')).khronos['$name']")
+            dir="$RUNNER_TEMP/khronos-src/$name"
+            mkdir -p "$dir"
+            git -C "$dir" init -q
+            git -C "$dir" remote add origin "https://github.com/KhronosGroup/$name.git"
+            git -C "$dir" fetch -q --depth 1 origin "$sha"
+            git -C "$dir" checkout -q --detach FETCH_HEAD
+            [ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || { echo "::error::$name is not at $sha" >&2; exit 1; }
+            cmake -S "$dir" -B "$dir/build" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/khronos"
+            cmake --install "$dir/build"
+          done
+
+      - name: Build the static Vulkan engine
+        id: build
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        run: |
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          NDK="$ANDROID_HOME/ndk/$ENGINE_NDK_VERSION" SRC="$RUNNER_TEMP/llama.cpp" KHRONOS="$RUNNER_TEMP/khronos" BUILD="$RUNNER_TEMP/build-vk" OUT="$RUNNER_TEMP/engine-out" BACKUP_DIR=$RUNNER_TEMP/engine-backup bash android/scripts/build-static-engine.sh
+
+      - name: Check the result against the pin and write its provenance
+        id: built
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        env:
+          FILE: ${{ steps.plan.outputs.file }}
+          PIN_SHA: ${{ steps.plan.outputs.pin_sha }}
+          STARTED: ${{ steps.build.outputs.started }}
+        run: |
+          bin="$RUNNER_TEMP/engine-out/$FILE"
+          sha=$(sha256sum "$bin" | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          ndk=$(sed -n 's/^Pkg.Revision *= *//p' "$ANDROID_HOME/ndk/$ENGINE_NDK_VERSION/source.properties")
+          echo "ndk=$ndk" >> "$GITHUB_OUTPUT"
+          set +e
+          out=$(node android/scripts/engine-release-name.mjs verify-upload --pin-sha256 "$PIN_SHA" --built-sha256 "$sha")
+          code=$?
+          set -e
+          echo "$out"
+          [ "$code" = 0 ] || exit "$code"
+          PATCH_SHAS=$(for name in $(node -p "JSON.parse(require('fs').readFileSync('$PIN','utf8')).patches.join(' ')"); do echo "$name=$(sha256sum "$PATCHES/$name" | cut -d' ' -f1)"; done | paste -sd' ' -)
+          export PATCH_SHAS SHA="$sha" NDK_REVISION="$ndk" BUILD_SECONDS=$(( $(date +%s) - STARTED )) SIZE=$(stat -c %s "$bin")
+          export SCRIPT_SHA=$(sha256sum android/scripts/build-static-engine.sh | cut -d' ' -f1) RUNNER_IMAGE="${ImageOS:-unknown}/${ImageVersion:-unknown}"
+          node -e '
+            const pin = JSON.parse(require("fs").readFileSync(process.env.PIN, "utf8"))
+            const e = process.env
+            console.log(JSON.stringify({
+              upstream: { repo: pin.repo, commit: pin.commit },
+              patches: Object.fromEntries(e.PATCH_SHAS.split(" ").filter(Boolean).map((p) => p.split("="))),
+              ndk: e.NDK_REVISION, khronos: pin.khronos, buildScriptSha256: e.SCRIPT_SHA, runnerImage: e.RUNNER_IMAGE,
+              sha256: e.SHA, size: Number(e.SIZE), buildSeconds: Number(e.BUILD_SECONDS),
+            }, null, 2))
+          ' > "$RUNNER_TEMP/engine-provenance-vulkan.json"
+
+      - name: Publish the release asset
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          FILE: ${{ steps.plan.outputs.file }}
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --latest=false --title "Android Vulkan engine $RELEASE" --notes "Built by android-engine.yml from upstream llama.cpp plus the patches named in engine-provenance-vulkan.json. Not a product release." || gh release view "$RELEASE" >/dev/null
+          gh release upload "$RELEASE" "$RUNNER_TEMP/engine-out/$FILE" "$RUNNER_TEMP/engine-provenance-vulkan.json" --clobber
+
+      - name: Print the pin.json change
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          SHA: ${{ steps.built.outputs.sha256 }}
+          NDK_REVISION: ${{ steps.built.outputs.ndk }}
+        run: |
+          {
+            echo "### Vulkan engine built"
+            echo
+            echo "Set these in android/engines/llama-vulkan/pin.json and open a PR:"
+            echo '```json'
+            printf '{\n  "ndk": "%s",\n  "asset": { "release": "%s", "sha256": "%s" }\n}\n' "$NDK_REVISION" "$RELEASE" "$SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cpu:
+    name: CPU engine (${{ matrix.abi }})
+    if: ${{ github.event_name == 'push' || inputs.engine == 'cpu' || inputs.engine == 'both' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      PIN: android/engines/llama-cpu/pin.json
+      ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Name the release and decide whether to build
+        id: plan
+        shell: bash
+        run: |
+          field() { node -p "JSON.parse(require('fs').readFileSync('$PIN','utf8')).$1"; }
+          if [ "$(field commit)" = null ]; then
+            echo "::notice::CPU engine pin has no commit yet (gate G3); nothing to build"
+            echo "action=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          release=$(node android/scripts/engine-release-name.mjs name --pin "$PIN" --patches-dir "$PATCHES" --kind cpu)
+          file=$(field "asset.files['$ABI'].file")
+          pin_sha=$(field "asset.files['$ABI'].sha256")
+          if [ "$pin_sha" != null ] && [ "$(field asset.release)" != "$release" ]; then
+            echo "::error::$PIN names release $(field asset.release) but its patches give $release; update asset.release" >&2
+            exit 1
+          fi
+          existing=""
+          if gh release view "$release" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/existing"
+            if gh release download "$release" -p "$file" -D "$RUNNER_TEMP/existing" 2>/dev/null; then
+              existing=$(sha256sum "$RUNNER_TEMP/existing/$file" | cut -d' ' -f1)
+            fi
+          fi
+          {
+            echo "release=$release"
+            echo "file=$file"
+            echo "pin_sha=$pin_sha"
+          } >> "$GITHUB_OUTPUT"
+          set +e
+          out=$(node android/scripts/engine-release-name.mjs plan --pin-sha256 "$pin_sha" --existing-sha256 "$existing")
+          code=$?
+          set -e
+          echo "$out"
+          grep '^action=' <<<"$out" >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: Install the NDK and ninja
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        run: |
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ENGINE_NDK_VERSION" > /dev/null
+          sudo apt-get install -y ninja-build
+
+      - name: Fetch upstream llama.cpp and apply the patches
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        run: bash android/scripts/fetch-engine-source.sh "$PIN" "$RUNNER_TEMP/llama.cpp" "$PATCHES"
+
+      # -DSUBPROCESS_SPAWN_VIA_FORK=1 selects upstream's fork()+exec() fallback in subprocess.h for Android API < 28,
+      # where posix_spawn is missing. A bare cmake -D would only set a cache variable, so it goes in the compiler flags;
+      # the next step then fails the build if it does not reach the compile of every file that includes subprocess.h.
+      - name: Configure
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        run: |
+          ndk="$ANDROID_HOME/ndk/$ENGINE_NDK_VERSION"
+          mapfile -t pin_args < <(node -p "JSON.parse(require('fs').readFileSync('$PIN','utf8')).cmakeArgs.join('\n')")
+          cmake -S "$RUNNER_TEMP/llama.cpp" -B "$RUNNER_TEMP/build-cpu" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ABI" \
+            "${pin_args[@]}" \
+            -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=ON \
+            -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_C_FLAGS=-DSUBPROCESS_SPAWN_VIA_FORK=1 \
+            -DCMAKE_CXX_FLAGS=-DSUBPROCESS_SPAWN_VIA_FORK=1
+
+      - name: Check the fork-spawn define reaches the compile
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        run: node android/scripts/check-compile-define.mjs --compile-commands "$RUNNER_TEMP/build-cpu/compile_commands.json" --source-root "$RUNNER_TEMP/llama.cpp" --header subprocess.h --define SUBPROCESS_SPAWN_VIA_FORK=1
+
+      - name: Build llama-server
+        id: build
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        run: |
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          cmake --build "$RUNNER_TEMP/build-cpu" --target llama-server -j"$(nproc)"
+
+      # Files at the tarball root: llama-server renamed to libllama_server.so (Android only runs lib*.so from the APK),
+      # every shared library the build produced, and the NDK's libomp.so for the ABI.
+      - name: Package the engine
+        id: package
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        env:
+          FILE: ${{ steps.plan.outputs.file }}
+          PIN_SHA: ${{ steps.plan.outputs.pin_sha }}
+          STARTED: ${{ steps.build.outputs.started }}
+        run: |
+          ndk="$ANDROID_HOME/ndk/$ENGINE_NDK_VERSION"
+          llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
+          case "$ABI" in arm64-v8a) omp_arch=aarch64 ;; x86_64) omp_arch=x86_64 ;; *) echo "::error::unknown ABI $ABI" >&2; exit 1 ;; esac
+          omp=$(find "$llvm/lib/clang" -path "*/lib/linux/$omp_arch/libomp.so" | head -n1)
+          [ -n "$omp" ] || { echo "::error::no libomp.so for $omp_arch in the NDK" >&2; exit 1; }
+          pkg="$RUNNER_TEMP/cpu-pkg"
+          rm -rf "$pkg"; mkdir -p "$pkg" "$RUNNER_TEMP/cpu-out"
+          cp "$RUNNER_TEMP/build-cpu/bin/llama-server" "$pkg/libllama_server.so"
+          cp -a "$RUNNER_TEMP"/build-cpu/bin/*.so* "$pkg/"
+          cp "$omp" "$pkg/libomp.so"
+          "$llvm/bin/llvm-strip" --strip-unneeded "$pkg"/*.so*
+          out="$RUNNER_TEMP/cpu-out/$FILE"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -cf - -C "$pkg" . | gzip -n -9 > "$out"
+          sha=$(sha256sum "$out" | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          ndk_revision=$(sed -n 's/^Pkg.Revision *= *//p' "$ndk/source.properties")
+          echo "ndk=$ndk_revision" >> "$GITHUB_OUTPUT"
+          set +e
+          verdict=$(node android/scripts/engine-release-name.mjs verify-upload --pin-sha256 "$PIN_SHA" --built-sha256 "$sha")
+          code=$?
+          set -e
+          echo "$verdict"
+          [ "$code" = 0 ] || exit "$code"
+          PATCH_SHAS=$(for name in $(node -p "JSON.parse(require('fs').readFileSync('$PIN','utf8')).patches.join(' ')"); do echo "$name=$(sha256sum "$PATCHES/$name" | cut -d' ' -f1)"; done | paste -sd' ' -)
+          export PATCH_SHAS SHA="$sha" NDK_REVISION="$ndk_revision" BUILD_SECONDS=$(( $(date +%s) - STARTED )) SIZE=$(stat -c %s "$out") RUNNER_IMAGE="${ImageOS:-unknown}/${ImageVersion:-unknown}"
+          node -e '
+            const pin = JSON.parse(require("fs").readFileSync(process.env.PIN, "utf8"))
+            const e = process.env
+            console.log(JSON.stringify({
+              upstream: { repo: pin.repo, commit: pin.commit },
+              patches: Object.fromEntries(e.PATCH_SHAS.split(" ").filter(Boolean).map((p) => p.split("="))),
+              abi: e.ABI, cmakeArgs: pin.cmakeArgs, ndk: e.NDK_REVISION, runnerImage: e.RUNNER_IMAGE,
+              sha256: e.SHA, size: Number(e.SIZE), buildSeconds: Number(e.BUILD_SECONDS),
+            }, null, 2))
+          ' > "$RUNNER_TEMP/engine-provenance-cpu-$ABI.json"
+
+      - name: Publish the release asset
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          FILE: ${{ steps.plan.outputs.file }}
+        run: |
+          # Both ABI legs may reach this at once: whoever loses the create race just finds the release there.
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease --latest=false --title "Android CPU engine $RELEASE" --notes "Built by android-engine.yml from upstream llama.cpp plus the patches named in the provenance files. Not a product release." || gh release view "$RELEASE" >/dev/null
+          gh release upload "$RELEASE" "$RUNNER_TEMP/cpu-out/$FILE" "$RUNNER_TEMP/engine-provenance-cpu-$ABI.json" --clobber
+
+      - name: Print the pin.json change
+        if: ${{ steps.plan.outputs.action == 'build' }}
+        shell: bash
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          SHA: ${{ steps.package.outputs.sha256 }}
+          NDK_REVISION: ${{ steps.package.outputs.ndk }}
+        run: |
+          {
+            echo "### CPU engine built ($ABI)"
+            echo
+            echo "Set these in android/engines/llama-cpu/pin.json and open a PR:"
+            echo '```json'
+            printf '{\n  "ndk": "%s",\n  "asset": { "release": "%s", "files": { "%s": { "sha256": "%s" } } }\n}\n' "$NDK_REVISION" "$RELEASE" "$ABI" "$SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
