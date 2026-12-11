@@ -244,8 +244,11 @@ function npmLatest() {
   return v;
 }
 
+// PG-04: android-engine-* prerelease tags live in this repo too; only vX.Y.Z counts as a release.
+export const describeArgs = () => ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'];
+
 function lastTag() {
-  const r = git('describe', '--tags', '--abbrev=0');
+  const r = git(...describeArgs());
   return r.code === 0 ? r.stdout : null;
 }
 
@@ -1150,8 +1153,6 @@ async function waitForDesktopAssets(tag, timeoutMs) {
 // placement — it does not wait on the npm publish, since the two ship
 // independently. Gated behind --approved: publishReleaseBundle/promote hit
 // the real Play Console the moment they run — same bar as npm publish.
-const ANDROID_DIR = () => join(REPO, 'TurboLLM Android');
-const GRADLEW = WIN ? 'gradlew.bat' : './gradlew';
 const VULKAN_ENGINE_REL = join('composeApp', 'src', 'androidMain', 'jniLibs', 'arm64-v8a', 'libllama_server_vk.so');
 const LLAMA_SUBMODULE = 'third_party/llama.cpp';
 
@@ -1159,6 +1160,7 @@ const LLAMA_SUBMODULE = 'third_party/llama.cpp';
 // dynamic-backend engine, which killed the CPU engine on a real device and
 // copies nothing into the app — so nothing here builds the engine, and a
 // missing .so is a hard stop rather than a warning that ships CPU-only.
+// unused since the android phase moved to CI; removed in T70
 export function androidEngineProblem({ vulkanRequested, enginePresent, enginePath }) {
   if (!vulkanRequested || enginePresent) return null;
   return (
@@ -1176,6 +1178,7 @@ export function androidEngineProblem({ vulkanRequested, enginePresent, enginePat
 // fails deep in the build) or at an old commit (a stale engine ships). Reads
 // one line of `git submodule status third_party/llama.cpp`; null means git
 // does not know the path as a submodule.
+// unused since the android phase moved to CI; removed in T70
 export function androidSubmoduleProblem(statusLine) {
   const fix = `run \`git submodule update --init ${LLAMA_SUBMODULE}\` in TurboLLM Android, then re-run this phase.`;
   if (statusLine === null) return `${LLAMA_SUBMODULE} is not a submodule here — ${fix}`;
@@ -1188,87 +1191,13 @@ export function androidSubmoduleProblem(statusLine) {
 
 const checkedOutSha = (statusLine) => statusLine.slice(1).split(' ')[0];
 
-function androidSubmoduleStatusLine(dir) {
-  // spawnSync, not run(): run() trims, and the leading space is the in-sync marker.
-  const r = spawnSync('git', ['submodule', 'status', LLAMA_SUBMODULE], { cwd: dir, encoding: 'utf8' });
-  const line = r.status === 0 ? (r.stdout || '').split(/\r?\n/)[0] : '';
-  return line || null;
-}
+// PG-03: Android is built, signed and uploaded by CI now; this phase only points there.
+export const ANDROID_PHASE_MOVED =
+  'Android releases run in CI (.github/workflows/android-release.yml); see docs/RELEASE.md.';
+export const androidPhaseRefusal = () => ({ ok: false, message: ANDROID_PHASE_MOVED });
 
-async function phaseAndroid(state, flags) {
-  const dir = ANDROID_DIR();
-  const out = [];
-  const note = (s) => { out.push(s); step(s); };
-
-  if (!existsSync(dir)) {
-    warnLine(`"${dir}" not found — skipping (this checkout doesn't have the private Android repo)`);
-    return 'skipped: TurboLLM Android/ not present in this checkout';
-  }
-  if (!existsSync(join(dir, GRADLEW))) {
-    warnLine(`${GRADLEW} not found in "${dir}" — skipping`);
-    return `skipped: ${GRADLEW} not present`;
-  }
-
-  const vulkan = !flags['skip-vulkan-engine'];
-  const vulkanFlag = vulkan ? ['-PturbollmVulkanEngine=true'] : [];
-
-  // 1. Vulkan engine — checked, never built. Before anything reaches gradle.
-  const enginePath = join(dir, VULKAN_ENGINE_REL);
-  const problem = androidEngineProblem({
-    vulkanRequested: vulkan,
-    enginePresent: existsSync(enginePath),
-    enginePath,
-  });
-  if (problem) fail(problem);
-  note(vulkan
-    ? `Vulkan engine staged: ${enginePath.replace(REPO, '.')}`
-    : '--skip-vulkan-engine passed — building CPU-only on purpose');
-
-  // 2. llama.cpp submodule at its pinned gitlink, unless this checkout predates the SDK.
-  if (existsSync(join(dir, '.gitmodules'))) {
-    const submoduleProblem = androidSubmoduleProblem(androidSubmoduleStatusLine(dir));
-    if (submoduleProblem) fail(submoduleProblem);
-    note(`llama.cpp submodule at the pinned gitlink: ${LLAMA_SUBMODULE}`);
-  } else {
-    note('llama.cpp submodule check skipped: no .gitmodules (this checkout predates the SDK)');
-  }
-
-  if (!flags['dry-run']) {
-    requireApproval(flags, 'publishing the Android app to Play Console (internal + alpha + beta, real users)');
-  }
-
-  if (flags['dry-run']) {
-    return `${out.join('\n')}\n[dry-run] would: bundleRelease, publishReleaseBundle → internal, promote → alpha + beta, publishReleaseListing`;
-  }
-
-  // 3. Signed release bundle (signing + service-account creds already wired
-  //    through the gitignored local.properties — no extra setup here).
-  step('building the signed release bundle…');
-  mustRun(GRADLEW, ['bundleRelease', ...vulkanFlag], { cwd: dir });
-  note('release bundle built (composeApp-release.aab)');
-
-  // 4. Upload once to internal (cheapest, always accepts a fresh version
-  //    code), then PROMOTE that same version code — never re-run
-  //    publishReleaseBundle per track (Play's version code is strictly
-  //    increasing across every track combined, not per-track; ADR-412).
-  step('uploading to Play Console (track: internal)…');
-  mustRun(GRADLEW, ['publishReleaseBundle', ...vulkanFlag, '-PturbollmPlayTrack=internal'], { cwd: dir });
-  note('uploaded to internal');
-
-  for (const track of ['alpha', 'beta']) {
-    step(`promoting internal → ${track}…`);
-    mustRun(GRADLEW, ['promoteReleaseArtifact', '--from-track', 'internal', '--promote-track', track], { cwd: dir });
-    note(`promoted to ${track}`);
-  }
-
-  // 5. Store listing — fully automated (ADR-413), reads play-store-assets/
-  //    every run, so it always matches whatever that currently says.
-  step('syncing the store listing (publishReleaseListing)…');
-  mustRun(GRADLEW, ['publishReleaseListing'], { cwd: dir });
-  note('store listing synced');
-
-  okLine('Android release published (internal + alpha + beta), listing synced');
-  return out.join('\n');
+async function phaseAndroid() {
+  fail(androidPhaseRefusal().message);
 }
 
 // ── phase: announce ──────────────────────────────────────────────────────────
@@ -1399,7 +1328,7 @@ Options:
   --dry-run         do everything read-only that can be; print what would happen for the rest
   --pr <N>          the release PR number (otherwise resolved from the current branch)
   --verdict "…"     review only: the recorded review outcome
-  --skip-vulkan-engine   android only: ship CPU-only on purpose instead of requiring the staged WSL2 Vulkan engine
+  --skip-vulkan-engine   (unused since the android phase moved to CI; removed in T70) android only: ship CPU-only on purpose instead of requiring the staged WSL2 Vulkan engine
   --summary "…"     prepare only: the one-line summary in the release commit message
   --skip-desktop    publish only: warn instead of failing when CI installers are missing
   --resume          re-run a phase already recorded ok (otherwise it is reported and skipped)
