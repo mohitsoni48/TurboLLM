@@ -1378,7 +1378,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "turbollm-core"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "tempfile",
  "tokio",
@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-engine"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "futures-core",
  "serde",
@@ -1406,7 +1406,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-engine-litert"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "libloading 0.8.9",
  "serde_json",
@@ -1418,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-engine-llama"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "libloading 0.8.9",
  "serde",
@@ -1432,7 +1432,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-ffi"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "tempfile",
  "thiserror",
@@ -1445,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-gguf"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "fancy-regex",
  "proptest",
@@ -1457,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-node"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "napi",
  "napi-build",
@@ -1467,7 +1467,7 @@ dependencies = [
 
 [[package]]
 name = "turbollm-platform"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "libloading 0.8.9",
  "tempfile",
@@ -1756,7 +1756,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.16.1"
+version = "1.16.2"
 dependencies = [
  "flate2",
  "object",

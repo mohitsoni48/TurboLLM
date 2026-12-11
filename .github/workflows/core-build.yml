@@ -553,6 +553,9 @@ jobs:
 
   android-emulator:
     name: Core (Android emulator)
+    # The release build publishes nothing from this job, and the same commit already passed it on the PR and on main;
+    # an emulator flake at the tag would only hold npm-publish, which needs this workflow to succeed.
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
