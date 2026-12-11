@@ -1,0 +1,2 @@
+# Patches are applied to upstream sources byte for byte and hashed into the source stamp: never convert line endings.
+*.patch -text

@@ -1,5 +1,6 @@
 {
-  "repo": "mohitsoni48/TurboLLM-Android-Llama",
-  "commit": "72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1",
-  "sha256": "8230b843c0fdebdec55ba3445fc284f6cedb4ae476300e71dd26cef6d5903882"
+  "repo": "ggml-org/llama.cpp",
+  "commit": "9dcf84e5ae2718947188b539aab8b9c2b15d3ba1",
+  "sha256": "4f70e91f33bd18dcb86cd2f75d849d8aa6af113f987f92033412b6ac1cac5407",
+  "patches": ["0001-vulkan-pre12-null-fix.patch"]
 }
