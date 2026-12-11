@@ -360,3 +360,218 @@ test('upload rejects a bad track or a missing --aab before any request', async (
   assert.equal(play.calls.length, 0);
 });
 
+
+// ------------------------------------------------- T24: promote, rollout, status
+
+const PROMOTE = ['promote', '--from', 'internal', '--to', 'production', '--version-code', '116019000'];
+
+/** One edit, a production track holding `releases`, and every call a promotion may make. */
+function productionRoutes(releases, overrides = {}) {
+  let edits = 0;
+  return {
+    'POST /edits': () => ({ body: { id: `E${(edits += 1)}` } }),
+    'GET /edits/E1/tracks/production': { body: { track: 'production', releases } },
+    'GET /edits/E2/tracks/production': { body: { track: 'production', releases } },
+    'PUT /edits/E1/tracks/production': { body: {} },
+    'PUT /edits/E2/tracks/production': { body: {} },
+    'POST /edits/E1:commit': { body: {} },
+    'POST /edits/E2:commit': { body: {} },
+    'DELETE /edits/E1': { status: 204 },
+    'DELETE /edits/E2': { status: 204 },
+    ...overrides,
+  };
+}
+
+const written = (play) => play.playCalls().find((c) => c.method === 'PUT').json.releases;
+
+test('promote writes a staged production release at the requested fraction', async () => {
+  const play = fakePlay(productionRoutes([]));
+  const { code, json } = await exec([...PROMOTE, '--fraction', '0.1'], { play });
+  assert.equal(code, 0);
+  assert.deepEqual(json, { ok: true, versionCode: 116019000, state: 'promoted', review: 'auto' });
+  assert.deepEqual(written(play), [{ versionCodes: ['116019000'], status: 'inProgress', userFraction: 0.1 }]);
+  assert.deepEqual(play.order().slice(-2), ['PUT /edits/E1/tracks/production', 'POST /edits/E1:commit']);
+});
+
+test('a staged promotion keeps the currently completed release as the fallback', async () => {
+  const live = { versionCodes: ['116000501'], status: 'completed' };
+  const play = fakePlay(productionRoutes([live]));
+  await exec([...PROMOTE, '--fraction', '0.1'], { play });
+  assert.deepEqual(written(play), [
+    { versionCodes: ['116019000'], status: 'inProgress', userFraction: 0.1 },
+    live,
+  ]);
+});
+
+test('fraction 1 promotes straight to completed without a userFraction', async () => {
+  const play = fakePlay(productionRoutes([{ versionCodes: ['116000501'], status: 'completed' }]));
+  const { json } = await exec([...PROMOTE, '--fraction', '1'], { play });
+  assert.equal(json.ok, true);
+  assert.deepEqual(written(play), [{ versionCodes: ['116019000'], status: 'completed' }]);
+});
+
+test('re-running a finished promotion is a no-op that reports already-promoted', async () => {
+  const play = fakePlay(
+    productionRoutes([{ versionCodes: ['116019000'], status: 'inProgress', userFraction: 0.1 }]),
+  );
+  const { code, json } = await exec([...PROMOTE, '--fraction', '0.1'], { play });
+  assert.equal(code, 0);
+  assert.deepEqual(json, { ok: true, versionCode: 116019000, state: 'already-promoted' });
+  assert.equal(play.order().some((key) => key.startsWith('PUT') || key.endsWith(':commit')), false);
+  assert.equal(play.seen('DELETE /edits/E1').length, 1);
+});
+
+test('already-promoted also holds for a completed release at fraction 1', async () => {
+  const play = fakePlay(productionRoutes([{ versionCodes: ['116019000'], status: 'completed' }]));
+  const { json } = await exec([...PROMOTE, '--fraction', '1'], { play });
+  assert.equal(json.state, 'already-promoted');
+});
+
+test('the same code at a different fraction is rewritten, not skipped', async () => {
+  const play = fakePlay(
+    productionRoutes([{ versionCodes: ['116019000'], status: 'inProgress', userFraction: 0.1 }]),
+  );
+  const { json } = await exec([...PROMOTE, '--fraction', '0.5'], { play });
+  assert.equal(json.state, 'promoted');
+  assert.equal(written(play)[0].userFraction, 0.5);
+});
+
+test('promote reuses the review fallback when Play refuses automatic review', async () => {
+  const play = fakePlay(productionRoutes([], { 'POST /edits/E1:commit': REVIEW_REFUSAL }));
+  const { code, json, err } = await exec([...PROMOTE, '--fraction', '0.1'], { play });
+  assert.equal(code, 0);
+  assert.equal(json.review, 'manual');
+  assert.equal(play.playCalls().at(-1).query.get('changesNotSentForReview'), 'true');
+  assert.ok(err.some((line) => line.startsWith('::warning::')));
+});
+
+test('PG-05: promote refuses to put an older code over a higher in-progress one', async () => {
+  const play = fakePlay(
+    productionRoutes([{ versionCodes: ['116029000'], status: 'inProgress', userFraction: 0.1 }]),
+  );
+  const { code, json } = await exec([...PROMOTE, '--fraction', '0.1'], { play });
+  assert.equal(code, 1);
+  assert.equal(json.ok, false);
+  assert.match(json.error, /116029000/);
+  assert.equal(play.order().some((key) => key.startsWith('PUT')), false);
+  assert.equal(play.seen('DELETE /edits/E1').length, 1);
+});
+
+test('PG-05: a higher completed code also blocks the promotion', async () => {
+  const play = fakePlay(productionRoutes([{ versionCodes: ['116029000'], status: 'completed' }]));
+  const { code, json } = await exec([...PROMOTE, '--fraction', '1'], { play });
+  assert.equal(code, 1);
+  assert.match(json.error, /116029000/);
+});
+
+test('PG-05: a higher halted code does not block the promotion', async () => {
+  const play = fakePlay(
+    productionRoutes([{ versionCodes: ['116029000'], status: 'halted', userFraction: 0.1 }]),
+  );
+  const { code, json } = await exec([...PROMOTE, '--fraction', '0.1'], { play });
+  assert.equal(code, 0);
+  assert.equal(json.state, 'promoted');
+});
+
+test('PG-12: an invalid fraction is refused before any network call, naming the variable', async () => {
+  for (const fraction of ['', '0', '-0.1', '1.5', 'abc', 'NaN', 'Infinity']) {
+    const play = fakePlay(productionRoutes([]));
+    const { code, json } = await exec([...PROMOTE, '--fraction', fraction], { play });
+    assert.equal(code, 1, `fraction "${fraction}"`);
+    assert.match(json.error, /ANDROID_PRODUCTION_USER_FRACTION/);
+    assert.equal(play.calls.length, 0, `fraction "${fraction}" made a request`);
+  }
+});
+
+test('PG-12: a missing --fraction is refused before any network call', async () => {
+  const play = fakePlay(productionRoutes([]));
+  const { code, json } = await exec(PROMOTE, { play });
+  assert.equal(code, 1);
+  assert.match(json.error, /ANDROID_PRODUCTION_USER_FRACTION/);
+  assert.equal(play.calls.length, 0);
+});
+
+test('promote only supports internal to production', async () => {
+  const play = fakePlay();
+  const { code, json } = await exec(
+    ['promote', '--from', 'beta', '--to', 'production', '--version-code', '1', '--fraction', '0.1'],
+    { play },
+  );
+  assert.equal(code, 1);
+  assert.match(json.error, /internal/);
+  assert.equal(play.calls.length, 0);
+});
+
+const ROLLOUT = ['rollout', '--version-code', '116019000'];
+const STAGED = { versionCodes: ['116019000'], status: 'inProgress', userFraction: 0.1 };
+const LIVE = { versionCodes: ['116000501'], status: 'completed' };
+
+test('rollout --fraction widens the staged release and keeps the others untouched', async () => {
+  const play = fakePlay(productionRoutes([STAGED, LIVE]));
+  const { code, json } = await exec([...ROLLOUT, '--fraction', '0.5'], { play });
+  assert.equal(code, 0);
+  assert.deepEqual(json, { ok: true, versionCode: 116019000, state: 'inProgress', review: 'auto' });
+  assert.deepEqual(written(play), [{ ...STAGED, userFraction: 0.5 }, LIVE]);
+});
+
+test('rollout --complete completes the release', async () => {
+  const play = fakePlay(productionRoutes([STAGED, LIVE]));
+  const { json } = await exec([...ROLLOUT, '--complete'], { play });
+  assert.equal(json.state, 'completed');
+  assert.deepEqual(written(play), [{ versionCodes: ['116019000'], status: 'completed' }]);
+});
+
+test('rollout --halt halts the release', async () => {
+  const play = fakePlay(productionRoutes([STAGED, LIVE]));
+  const { json } = await exec([...ROLLOUT, '--halt'], { play });
+  assert.equal(json.state, 'halted');
+  assert.deepEqual(written(play), [{ ...STAGED, status: 'halted' }, LIVE]);
+});
+
+test('rollout --fraction validates the fraction before any network call', async () => {
+  for (const fraction of ['', '0', '2', 'abc']) {
+    const play = fakePlay(productionRoutes([STAGED]));
+    const { code, json } = await exec([...ROLLOUT, '--fraction', fraction], { play });
+    assert.equal(code, 1);
+    assert.match(json.error, /ANDROID_PRODUCTION_USER_FRACTION/);
+    assert.equal(play.calls.length, 0);
+  }
+});
+
+test('rollout needs exactly one of --fraction, --complete, --halt', async () => {
+  const none = await exec(ROLLOUT, { play: fakePlay() });
+  const two = await exec([...ROLLOUT, '--complete', '--halt'], { play: fakePlay() });
+  assert.equal(none.code, 1);
+  assert.equal(two.code, 1);
+  assert.match(two.json.error, /exactly one/);
+});
+
+test('rollout of a code that is not on production fails and discards the edit', async () => {
+  const play = fakePlay(productionRoutes([LIVE]));
+  const { code, json } = await exec([...ROLLOUT, '--halt'], { play });
+  assert.equal(code, 1);
+  assert.match(json.error, /116019000/);
+  assert.equal(play.seen('DELETE /edits/E1').length, 1);
+});
+
+test('status prints the releases of a track and discards the edit', async () => {
+  const play = fakePlay({
+    'POST /edits': { body: { id: 'E1' } },
+    'GET /edits/E1/tracks/beta': { body: { track: 'beta', releases: [LIVE] } },
+    'DELETE /edits/E1': { status: 204 },
+  });
+  const { code, json } = await exec(['status', '--track', 'beta'], { play });
+  assert.equal(code, 0);
+  assert.deepEqual(json, { ok: true, track: 'beta', releases: [LIVE] });
+  assert.equal(play.seen('DELETE /edits/E1').length, 1);
+});
+
+test('status defaults to production and tolerates an empty track', async () => {
+  const play = fakePlay({
+    'POST /edits': { body: { id: 'E1' } },
+    'GET /edits/E1/tracks/production': { body: { track: 'production' } },
+    'DELETE /edits/E1': { status: 204 },
+  });
+  const { json } = await exec(['status'], { play });
+  assert.deepEqual(json, { ok: true, track: 'production', releases: [] });
+});

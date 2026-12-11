@@ -23,7 +23,9 @@ const PLAY_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 const API_ROOT = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE_NAME}`;
 const UPLOAD_ROOT = `https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/${PACKAGE_NAME}`;
-const USAGE = 'Usage: play-release.mjs <used-codes|next-code|upload> [options]';
+const USAGE = 'Usage: play-release.mjs <used-codes|next-code|upload|promote|rollout|status> [options]';
+const FRACTION_VARIABLE = 'ANDROID_PRODUCTION_USER_FRACTION';
+const LIVE_STATUSES = ['inProgress', 'completed'];
 
 /** A failure with a stable exit code and, for callers that branch on it, a machine-readable reason. */
 class CliError extends Error {
@@ -44,6 +46,7 @@ class PlayApiError extends Error {
 const EXIT_VERSION_CODE_USED = 3;
 const MAX_EDIT_ATTEMPTS = 3;
 const UPLOAD_TRACKS = ['internal', 'alpha', 'beta'];
+const ALL_TRACKS = [...UPLOAD_TRACKS, 'production'];
 
 const isReviewRefusal = (error) => error.status === 400 && /changesNotSentForReview/i.test(error.message);
 const isEditConflict = (error) => error.status === 409;
@@ -145,6 +148,11 @@ class PlayClient {
     return this.request('PUT', `/edits/${editId}/tracks/${track}`, { body: { track, releases } });
   }
 
+  async getTrackReleases(editId, track) {
+    const response = await this.request('GET', `/edits/${editId}/tracks/${track}`);
+    return response.releases ?? [];
+  }
+
   validateEdit(editId) {
     return this.request('POST', `/edits/${editId}:validate`);
   }
@@ -176,11 +184,18 @@ async function inReadOnlyEdit(client, work) {
 
 const fetchUsedCodes = (client) => inReadOnlyEdit(client, (editId) => client.listVersionCodes(editId));
 
-/** One edit: `work` writes, `finish` ends it. Any failure deletes the still-open edit before rethrowing. */
+/**
+ * One edit: `work` writes, `finish` ends it. Any failure deletes the still-open edit before rethrowing.
+ * If `work` returns a value there is nothing to commit: the edit is discarded and that value is the outcome.
+ */
 async function attemptEdit(client, work, finish) {
   const editId = await client.insertEdit();
   try {
-    await work(editId);
+    const nothingToCommit = await work(editId);
+    if (nothingToCommit) {
+      await client.deleteEdit(editId).catch(() => {});
+      return nothingToCommit;
+    }
     return await finish(editId);
   } catch (error) {
     await client.deleteEdit(editId).catch(() => {});
@@ -220,6 +235,27 @@ async function applyEdit(client, work, { validateOnly = false, warn }) {
     }
   }
 }
+
+/** The fraction must be a finite number with 0 < F <= 1; an unset repo variable arrives as ''. */
+function parseFraction(raw) {
+  const fraction = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : Number.NaN;
+  if (!Number.isFinite(fraction) || fraction <= 0 || fraction > 1) {
+    const shown = typeof raw === 'string' ? `"${raw}"` : 'not provided';
+    throw new CliError(
+      `Rollout fraction must be a number above 0 and at most 1 (repo variable ${FRACTION_VARIABLE}), got ${shown}`,
+    );
+  }
+  return fraction;
+}
+
+function parseVersionCode(raw) {
+  const code = Number(raw);
+  if (!Number.isInteger(code) || code <= 0) throw new CliError(`--version-code must be a positive integer, got "${raw}"`);
+  return code;
+}
+
+const releaseHasCode = (release, code) => (release.versionCodes ?? []).map(Number).includes(code);
+const highestCode = (release) => Math.max(...(release.versionCodes ?? []).map(Number));
 
 function parseOptions(args) {
   const options = {};
@@ -291,6 +327,67 @@ const COMMANDS = {
       warn: io.err,
     });
     return { ok: true, versionCode, ...state };
+  },
+
+  async promote({ client, options, io }) {
+    const from = requireOption(options, 'from');
+    const to = requireOption(options, 'to');
+    if (from !== 'internal' || to !== 'production') {
+      throw new CliError(`promote only supports --from internal --to production, got ${from} to ${to}`);
+    }
+    const versionCode = parseVersionCode(requireOption(options, 'version-code'));
+    const fraction = parseFraction(options.fraction);
+    const target = fraction === 1 ? { status: 'completed' } : { status: 'inProgress', userFraction: fraction };
+    const work = async (editId) => {
+      const current = await client.getTrackReleases(editId, 'production');
+      const newer = current.find((r) => LIVE_STATUSES.includes(r.status) && highestCode(r) > versionCode);
+      if (newer) {
+        throw new CliError(
+          `Production already holds version code ${highestCode(newer)} (${newer.status}), which is higher than ${versionCode}; refusing to promote an older build`,
+        );
+      }
+      const existing = current.find((r) => releaseHasCode(r, versionCode));
+      const same = existing?.status === target.status && existing.userFraction === target.userFraction;
+      if (same) return { state: 'already-promoted' };
+      const fallback = target.status === 'inProgress'
+        ? current.filter((r) => r.status === 'completed' && !releaseHasCode(r, versionCode))
+        : [];
+      await client.updateTrack(editId, 'production', [{ versionCodes: [String(versionCode)], ...target }, ...fallback]);
+    };
+    const outcome = await applyEdit(client, work, { warn: io.err });
+    return { ok: true, versionCode, state: 'promoted', ...outcome };
+  },
+
+  async rollout({ client, options, io }) {
+    const versionCode = parseVersionCode(requireOption(options, 'version-code'));
+    const modes = ['fraction', 'complete', 'halt'].filter((mode) => options[mode] !== undefined);
+    if (modes.length !== 1) throw new CliError('rollout needs exactly one of --fraction, --complete, --halt');
+    const [mode] = modes;
+    const fraction = mode === 'fraction' ? parseFraction(options.fraction) : undefined;
+    const change = {
+      fraction: (release) => ({ ...release, status: 'inProgress', userFraction: fraction }),
+      complete: (release) => ({ versionCodes: release.versionCodes, status: 'completed' }),
+      halt: (release) => ({ ...release, status: 'halted' }),
+    }[mode];
+    let state;
+    const work = async (editId) => {
+      const current = await client.getTrackReleases(editId, 'production');
+      if (!current.some((r) => releaseHasCode(r, versionCode))) {
+        throw new CliError(`Version code ${versionCode} is not on the production track`);
+      }
+      const updated = current.map((r) => (releaseHasCode(r, versionCode) ? change(r) : r));
+      state = updated.find((r) => releaseHasCode(r, versionCode)).status;
+      await client.updateTrack(editId, 'production', mode === 'complete' ? updated.filter((r) => releaseHasCode(r, versionCode)) : updated);
+    };
+    const outcome = await applyEdit(client, work, { warn: io.err });
+    return { ok: true, versionCode, state, ...outcome };
+  },
+
+  async status({ client, options }) {
+    const track = options.track === undefined ? 'production' : requireOption(options, 'track');
+    if (!ALL_TRACKS.includes(track)) throw new CliError(`--track must be one of ${ALL_TRACKS.join(', ')}, got "${track}"`);
+    const releases = await inReadOnlyEdit(client, (editId) => client.getTrackReleases(editId, track));
+    return { ok: true, track, releases };
   },
 };
 
