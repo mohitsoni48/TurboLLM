@@ -41,8 +41,6 @@ with -ngl 99 and serves real /v1/chat/completions through this backend on
 the Galaxy S21 FE, where it previously crashed unconditionally at model
 load (and, per prior investigation, even at -ngl 0 -- ggml-vulkan's mere
 presence took the working CPU-only path down with it).
-
-Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 ---
  ggml/src/ggml-vulkan/ggml-vulkan.cpp | 22 +++++++++++++++++++++-
  1 file changed, 21 insertions(+), 1 deletion(-)

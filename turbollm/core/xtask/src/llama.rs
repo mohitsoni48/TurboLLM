@@ -64,10 +64,31 @@ impl PatchApplier for GitApplier {
 }
 
 fn run_git_apply(tree: &Path, patch: &Path, check_only: bool) -> Result<(), String> {
+    let output = git_apply_command(tree, patch, check_only)?
+        .output()
+        .map_err(|e| format!("could not run git: {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+}
+
+/// Variables git reads to find a repository other than the one around its working directory. A git hook or a
+/// worktree sets them, and they would send `git apply` to that repository instead of the extracted archive.
+const GIT_REDIRECT_VARS: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
+
+fn git_apply_command(
+    tree: &Path,
+    patch: &Path,
+    check_only: bool,
+) -> Result<std::process::Command, String> {
     let mut command = std::process::Command::new("git");
     command.arg("apply");
     if check_only {
         command.arg("--check");
+    }
+    for var in GIT_REDIRECT_VARS {
+        command.env_remove(var);
     }
     // Below another repository's root (the core's own `target/`), git reads `diff --git` paths as root-relative,
     // finds none of them in the tree, and "applies" nothing while exiting 0. Hiding the repositories above the
@@ -80,15 +101,8 @@ fn run_git_apply(tree: &Path, patch: &Path, check_only: bool) -> Result<(), Stri
         command.env("GIT_CEILING_DIRECTORIES", above_tree);
     }
     let patch = std::path::absolute(patch).map_err(io_error(patch))?;
-    let output = command
-        .arg(patch)
-        .current_dir(tree)
-        .output()
-        .map_err(|e| format!("could not run git: {e}"))?;
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    command.arg(patch).current_dir(tree);
+    Ok(command)
 }
 
 #[derive(Debug, PartialEq)]
@@ -1344,6 +1358,41 @@ mod tests {
         let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
         builder.append(&header, &b"x"[..]).unwrap();
         builder.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn git_apply_ignores_a_redirected_repository() {
+        let root = tempfile::tempdir().unwrap();
+        let command = git_apply_command(root.path(), Path::new("a.patch"), false).unwrap();
+
+        let envs: Vec<_> = command.get_envs().collect();
+        for var in GIT_REDIRECT_VARS {
+            assert!(
+                envs.contains(&(OsStr::new(var), None)),
+                "{var} must be removed from the git apply environment"
+            );
+        }
+    }
+
+    #[test]
+    fn every_pinned_patch_exists_in_the_patches_directory() {
+        let core = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let pin = fs::read_to_string(
+            core.join("crates")
+                .join("turbollm-engine-llama")
+                .join("llama-source.json"),
+        )
+        .unwrap();
+        let patches = pinned_patches(&serde_json::from_str(&pin).unwrap()).unwrap();
+        assert!(!patches.is_empty());
+        for name in patches {
+            let file = core.join("patches").join("llama.cpp").join(&name);
+            assert!(
+                file.is_file(),
+                "pinned patch {name} is missing: {}",
+                file.display()
+            );
+        }
     }
 
     fn archive_with_link(kind: tar::EntryType, target: &str) -> Vec<u8> {
