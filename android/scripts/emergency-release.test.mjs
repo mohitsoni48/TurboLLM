@@ -8,14 +8,16 @@ const WHISPER_SHA = createHash('sha256').update(WHISPER_BYTES).digest('hex');
 const PROVENANCE = JSON.stringify({ whisperSha256: WHISPER_SHA, versionCode: 116010000 });
 
 test('parseArgs reads the tag, the optional native tag and both flags', () => {
-  assert.deepEqual(parseArgs(['--tag', 'v1.16.1']), {
+  assert.deepEqual(parseArgs(['--tag', 'v1.16.1', '--bundletool', '/b.jar']), {
     tag: 'v1.16.1',
+    bundletool: '/b.jar',
     nativeFrom: 'v1.16.1',
     allowCpuWhisper: false,
     dryRun: false,
   });
-  assert.deepEqual(parseArgs(['--tag', 'v1.16.2', '--native-from', 'v1.16.1', '--allow-cpu-whisper', '--dry-run']), {
+  assert.deepEqual(parseArgs(['--tag', 'v1.16.2', '--bundletool', '/b.jar', '--native-from', 'v1.16.1', '--allow-cpu-whisper', '--dry-run']), {
     tag: 'v1.16.2',
+    bundletool: '/b.jar',
     nativeFrom: 'v1.16.1',
     allowCpuWhisper: true,
     dryRun: true,
@@ -25,8 +27,9 @@ test('parseArgs reads the tag, the optional native tag and both flags', () => {
 test('parseArgs rejects a missing or malformed tag and unknown options', () => {
   assert.throws(() => parseArgs([]), /--tag vX\.Y\.Z is required/);
   assert.throws(() => parseArgs(['--tag', 'main']), /vX\.Y\.Z/);
-  assert.throws(() => parseArgs(['--tag', 'v1.16.1', '--native-from', 'dev']), /--native-from/);
+  assert.throws(() => parseArgs(['--tag', 'v1.16.1', '--bundletool', '/b.jar', '--native-from', 'dev']), /--native-from/);
   assert.throws(() => parseArgs(['--tag', 'v1.16.1', '--promote']), /Unknown option "--promote"/);
+  assert.throws(() => parseArgs(['--tag', 'v1.16.1']), /--bundletool <jar> is required/);
 });
 
 test('gradleArgv is a plain argument list: wrapper jar, bundleRelease, the code, the whisper file', () => {
@@ -106,7 +109,7 @@ const NEXT_CODE = { 'next-code': { code: 0, stdout: `${JSON.stringify({ ok: true
 
 test('--dry-run prints the plan, spawns nothing and never mentions a promotion', async () => {
   const io = fakeIo();
-  const code = await run(['--tag', 'v1.16.1', '--dry-run'], io);
+  const code = await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar', '--dry-run'], io);
   assert.equal(code, 0);
   assert.equal(io.spawned.length, 0);
   const plan = io.lines.join('\n');
@@ -118,7 +121,7 @@ test('--dry-run prints the plan, spawns nothing and never mentions a promotion',
 
 test('a real run goes: npm ci x2, engine pins, whisper, next-code, Gradle, verify, sign, upload to internal', async () => {
   const io = fakeIo({ replies: NEXT_CODE });
-  const code = await run(['--tag', 'v1.16.1'], io);
+  const code = await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], io);
   assert.equal(code, 0, io.lines.join('\n'));
 
   const describe = io.spawned.map(({ command, args }) => [command, ...args].join(' '));
@@ -149,7 +152,7 @@ test('a real run goes: npm ci x2, engine pins, whisper, next-code, Gradle, verif
 
 test('a real run never uses a shell, never promotes and never hands the production service account to anything', async () => {
   const io = fakeIo({ replies: NEXT_CODE });
-  await run(['--tag', 'v1.16.1'], io);
+  await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], io);
   for (const { command, args, options } of io.spawned) {
     assert.ok(!options.shell, `${command} ran with a shell`);
     assert.ok(!args.includes('promote'), 'no promotion path');
@@ -162,7 +165,7 @@ test('a real run never uses a shell, never promotes and never hands the producti
 test('a whisper file whose sha256 differs from the provenance is refused before Gradle runs', async () => {
   const io = fakeIo({ replies: NEXT_CODE });
   io.readFile = (path) => (path.endsWith('android-provenance.json') ? PROVENANCE : Buffer.from('tampered'));
-  const code = await run(['--tag', 'v1.16.1'], io);
+  const code = await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], io);
   assert.notEqual(code, 0);
   assert.match(io.lines.join('\n'), /sha256/);
   assert.ok(!io.spawned.some(({ args }) => args.includes('org.gradle.wrapper.GradleWrapperMain')));
@@ -171,35 +174,57 @@ test('a whisper file whose sha256 differs from the provenance is refused before 
 test('without a release whisper file the run stops, unless --allow-cpu-whisper is given', async () => {
   const failDownload = { gh: { code: 1, stdout: '' }, ...NEXT_CODE };
   const refused = fakeIo({ replies: failDownload });
-  assert.notEqual(await run(['--tag', 'v1.16.1'], refused), 0);
+  assert.notEqual(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], refused), 0);
   assert.match(refused.lines.join('\n'), /--allow-cpu-whisper/);
   assert.ok(!refused.spawned.some(({ args }) => args.includes('org.gradle.wrapper.GradleWrapperMain')));
 
   const allowed = fakeIo({ replies: failDownload });
-  assert.equal(await run(['--tag', 'v1.16.1', '--allow-cpu-whisper'], allowed), 0, allowed.lines.join('\n'));
+  assert.equal(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar', '--allow-cpu-whisper'], allowed), 0, allowed.lines.join('\n'));
   const gradle = allowed.spawned.find(({ args }) => args.includes('org.gradle.wrapper.GradleWrapperMain'));
   assert.ok(gradle.args.includes('-PturbollmWhisperVulkan=false'));
 });
 
 test('a dirty worktree or the wrong tag stops the run before anything is spawned', async () => {
   const dirty = fakeIo({ state: { clean: false } });
-  assert.notEqual(await run(['--tag', 'v1.16.1'], dirty), 0);
+  assert.notEqual(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], dirty), 0);
   assert.equal(dirty.spawned.length, 0);
 
   const wrong = fakeIo({ state: { tagsAtHead: ['v1.16.0'] } });
-  assert.notEqual(await run(['--tag', 'v1.16.1', '--dry-run'], wrong), 0);
+  assert.notEqual(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar', '--dry-run'], wrong), 0);
   assert.equal(wrong.spawned.length, 0);
 });
 
 test('a missing testing service-account path in local.properties is refused with a pointer', async () => {
   const io = fakeIo({ localProperties: {} });
-  assert.notEqual(await run(['--tag', 'v1.16.1'], io), 0);
+  assert.notEqual(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], io), 0);
   assert.match(io.lines.join('\n'), /TURBOLLM_PLAY_SERVICE_ACCOUNT/);
 });
 
 test('a failing step stops the run and is named', async () => {
   const io = fakeIo({ replies: { ...NEXT_CODE, java: { code: 1, stdout: '' } } });
-  assert.notEqual(await run(['--tag', 'v1.16.1'], io), 0);
+  assert.notEqual(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], io), 0);
   assert.match(io.lines.join('\n'), /Gradle bundleRelease/);
   assert.ok(!io.spawned.some(({ args }) => args.includes('upload')));
+});
+
+test('verify-release-bundle gets the flags it parses: --aab, --tag, both pins, --bundletool, --skip-used-check', async () => {
+  const io = fakeIo({ replies: NEXT_CODE });
+  assert.equal(await run(['--tag', 'v1.16.1', '--bundletool', '/tools/bundletool.jar'], io), 0, io.lines.join('\n'));
+  const verify = io.spawned.find(({ args }) => args.some((a) => /verify-release-bundle\.mjs$/.test(a)));
+  assert.ok(verify, 'verify step ran');
+  const argv = verify.args.join(' ');
+  for (const part of [
+    '--aab android/composeApp/build/outputs/bundle/release/composeApp-release.aab',
+    '--tag v1.16.1',
+    '--pin android/engines/llama-vulkan/pin.json',
+    '--cpu-pin android/engines/llama-cpu/pin.json',
+    '--bundletool /tools/bundletool.jar',
+    '--skip-used-check',
+  ]) assert.ok(argv.includes(part), `missing "${part}" in: ${argv}`);
+});
+
+test('--bundletool is required', async () => {
+  const io = fakeIo();
+  assert.notEqual(await run(['--tag', 'v1.16.1', '--dry-run'], io), 0);
+  assert.match(io.lines.join('\n'), /--bundletool/);
 });

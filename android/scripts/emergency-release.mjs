@@ -22,22 +22,24 @@ const PROVENANCE_FILE = 'android-provenance.json';
 const AAB_PATH = 'android/composeApp/build/outputs/bundle/release/composeApp-release.aab';
 const JNI_LIBS = 'android/composeApp/src/androidMain/jniLibs';
 const PRODUCTION_SERVICE_ACCOUNT_ENV = 'TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON';
-const USAGE = 'Usage: emergency-release.mjs --tag vX.Y.Z [--native-from vX.Y.W] [--allow-cpu-whisper] [--dry-run]';
+const USAGE = 'Usage: emergency-release.mjs --tag vX.Y.Z --bundletool <jar> [--native-from vX.Y.W] [--allow-cpu-whisper] [--dry-run]';
 
 class RefusalError extends Error {}
 
 export function parseArgs(argv) {
-  const options = { tag: undefined, nativeFrom: undefined, allowCpuWhisper: false, dryRun: false };
+  const options = { tag: undefined, bundletool: undefined, nativeFrom: undefined, allowCpuWhisper: false, dryRun: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--allow-cpu-whisper') options.allowCpuWhisper = true;
     else if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--tag') options.tag = argv[++i];
     else if (arg === '--native-from') options.nativeFrom = argv[++i];
+    else if (arg === '--bundletool') options.bundletool = argv[++i];
     else throw new RefusalError(`Unknown option "${arg}". ${USAGE}`);
   }
   if (!options.tag) throw new RefusalError(`--tag vX.Y.Z is required. ${USAGE}`);
   if (!TAG_PATTERN.test(options.tag)) throw new RefusalError(`--tag must look like vX.Y.Z, got "${options.tag}"`);
+  if (!options.bundletool) throw new RefusalError(`--bundletool <jar> is required (the bundle check reads the manifest with it). ${USAGE}`);
   options.nativeFrom ??= options.tag;
   if (!TAG_PATTERN.test(options.nativeFrom)) {
     throw new RefusalError(`--native-from must look like vX.Y.Z, got "${options.nativeFrom}"`);
@@ -46,6 +48,19 @@ export function parseArgs(argv) {
 }
 
 /** The Gradle wrapper is started through its jar so no gradlew script (and so no shell) is involved. */
+/** Arguments for verify-release-bundle.mjs. The code came from Play's next-code a moment ago, so the used-code check is skipped. */
+export function verifyArgv({ tag, bundletool }) {
+  return [
+    'android/scripts/verify-release-bundle.mjs',
+    '--aab', AAB_PATH,
+    '--tag', tag,
+    '--pin', 'android/engines/llama-vulkan/pin.json',
+    '--cpu-pin', 'android/engines/llama-cpu/pin.json',
+    '--bundletool', bundletool,
+    '--skip-used-check',
+  ];
+}
+
 export function gradleArgv({ versionCode, prebuiltWhisper }) {
   return [
     '-cp',
@@ -173,7 +188,7 @@ export async function run(argv, io) {
     print(`${options.dryRun ? '[dry-run] ' : ''}Delete android/.kotlin`);
     if (!options.dryRun) io.removeDir(join(root, 'android', '.kotlin'));
     await step('Gradle bundleRelease', 'java', gradleArgv({ versionCode, prebuiltWhisper }), { cwd: join(root, 'android') });
-    await step('Verify the bundle', node, ['android/scripts/verify-release-bundle.mjs', AAB_PATH]);
+    await step('Verify the bundle', node, verifyArgv(options));
     await step(
       'Sign the bundle',
       'jarsigner',
