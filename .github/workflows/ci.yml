@@ -155,6 +155,12 @@ jobs:
         run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts
         working-directory: turbollm
 
+      # git-actions.test.ts as a whole has known Windows failures (above), but its scaled-down commit-everything case
+      # is meant to run here: the full 14,000-file case skips on a hosted Windows runner, as it takes minutes there.
+      - name: Git commit-everything, scaled down
+        run: npx tsx --test --test-timeout=300000 --test-name-pattern="scaled down" src/code/git-actions.test.ts
+        working-directory: turbollm
+
   web:
     name: Web build & unit tests
     runs-on: ubuntu-latest
@@ -198,6 +204,51 @@ jobs:
       - name: The built CLI starts
         run: node bin/turbollm.mjs --help
         working-directory: turbollm
+
+  # The web Playwright specs (web/e2e, `npm run test:e2e`): real-browser layout checks jsdom cannot make. The config
+  # starts the web frontend itself (reuseExistingServer is off under CI); the specs assert on static chrome, so
+  # no daemon runs. Only chromium is installed, the one browser the config's single project uses. The HTML report is
+  # added on the command line, so the local `list` reporter in playwright.config.ts stays as it is.
+  web-e2e:
+    name: Web e2e (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            turbollm/package-lock.json
+            turbollm/web/package-lock.json
+
+      # web/'s tsconfig resolves @types/node from turbollm/node_modules, as in the web job.
+      - name: Install daemon dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: turbollm/web
+
+      - name: Install Playwright's chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: turbollm/web
+
+      - name: Playwright e2e
+        run: npx playwright test --reporter=list,html
+        working-directory: turbollm/web
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            turbollm/web/playwright-report
+            turbollm/web/test-results
+          retention-days: 7
 
   # tsup.android.config.ts is a separate build pass whose only consumer is the APK, and
   # nothing in CI built it: the regression it fixes (bundling `puppeteer-core` dragged

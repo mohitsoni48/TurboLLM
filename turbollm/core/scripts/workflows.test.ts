@@ -487,6 +487,36 @@ test('ci.yml pins first-party actions to a major tag', () => {
   }
 })
 
+// The web Playwright specs have their own job: chromium only, an HTML report kept when a spec fails, and no change to
+// the local config (the report reporter is a command-line flag).
+test('ci.yml runs the web Playwright specs in their own job, installing only chromium', () => {
+  const job = ciJobs['web-e2e']
+  assert.ok(job, 'ci.yml has no web-e2e job')
+  assert.equal(job.name, 'Web e2e (Playwright)')
+
+  const runs = (job.steps ?? []).map((step) => step.run ?? '')
+  const install = runs.findIndex((run) => run === 'npx playwright install --with-deps chromium')
+  const specs = runs.findIndex((run) => /^npx playwright test\b/.test(run))
+  assert.ok(install >= 0, 'no step installs chromium with its system dependencies')
+  assert.ok(specs > install, 'the specs run after the browser is installed')
+  assert.ok(runs.every((run) => !/playwright install(?!.*chromium)/.test(run)), 'only chromium is installed')
+  assert.match(runs[specs], /--reporter=list,html/)
+  assert.equal(job.steps?.[specs]['working-directory'], 'turbollm/web')
+})
+
+test('the web-e2e job uploads the Playwright report only when the run fails', () => {
+  const upload = (ciJobs['web-e2e'].steps ?? []).find((step) => step.uses?.startsWith('actions/upload-artifact@'))
+  assert.ok(upload, 'no upload-artifact step')
+  assert.equal(upload.if, 'failure()')
+  assert.match(String(upload.with?.path), /turbollm\/web\/playwright-report/)
+})
+
+test('unit-windows runs the scaled-down git commit-everything case that the full-size case skips on Windows CI', () => {
+  const step = (ciJobs['unit-windows'].steps ?? []).find((s) => /git-actions\.test\.ts/.test(s.run ?? ''))
+  assert.ok(step, 'no unit-windows step runs git-actions.test.ts')
+  assert.match(step.run ?? '', /--test-name-pattern="scaled down"/)
+})
+
 function needsOf(job: CiJob): string[] {
   return [job.needs ?? []].flat()
 }
