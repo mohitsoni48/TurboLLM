@@ -1,5 +1,7 @@
 # Uploads one Android build to a Play testing track (alpha for labelled PRs, beta for main). Called from ci.yml.
-# Three jobs keep the build away from every secret: version-code (env) -> build (android-build.yml, no secrets) -> upload (env).
+# Jobs that hold the Play key never run scripts from the PR: version-code and upload check out android/scripts of the default
+# branch into ./trusted and run play-release.mjs from there (the workflow file itself still comes from the PR, so the
+# environment reviewer must read changes under .github/ before approving play-alpha). Three jobs keep the build away from every secret: version-code (env) -> build (android-build.yml, no secrets) -> upload (env).
 # Nothing here uploads until the repository variable ANDROID_PLAY_UPLOADS is 'on' and the Play secrets exist; until then each
 # job writes a notice and the run ends green (ADR-497).
 name: Android publish testing
@@ -73,9 +75,17 @@ jobs:
             fi
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      # The PR checkout is data only here (the package version); no script of it runs.
       - name: Check out
         if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@v7
+      - name: Check out the scripts from the default branch
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          sparse-checkout: android/scripts
       - name: Set up Node
         if: steps.secrets.outputs.ready == 'true'
         uses: actions/setup-node@v7
@@ -95,7 +105,7 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
         run: |
           version=$(node -p "require('./turbollm/package.json').version")
-          code=$(node android/scripts/play-release.mjs next-code --channel testing --version "$version" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).versionCode")
+          code=$(node trusted/android/scripts/play-release.mjs next-code --channel testing --version "$version" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).versionCode")
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Testing version code $code for $version" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the service-account file
@@ -146,9 +156,14 @@ jobs:
             fi
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
-      - name: Check out
+      # Nothing of the PR is needed here: the bundle comes from the artifact, the script from the default branch.
+      - name: Check out the scripts from the default branch
         if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          sparse-checkout: android/scripts
       - name: Set up Node
         if: steps.secrets.outputs.ready == 'true'
         uses: actions/setup-node@v7
@@ -198,7 +213,7 @@ jobs:
           TRACK: ${{ inputs.track }}
         run: |
           set +e
-          node android/scripts/play-release.mjs upload --track "$TRACK" --aab "$AAB"
+          node trusted/android/scripts/play-release.mjs upload --track "$TRACK" --aab "$AAB"
           status=$?
           if [ "$status" -eq 3 ]; then
             echo "::error::Play says this version code was already used; re-run the workflow to pick a fresh one"

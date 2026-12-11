@@ -19,8 +19,9 @@ on:
         options: [production, internal, validate]
         default: production
 
+# Read by default: only upload-internal (gh release upload) is granted write, below.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-release-${{ github.event.release.tag_name || inputs.tag }}
@@ -36,6 +37,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       stop_at: ${{ steps.check.outputs.stop_at }}
       promote: ${{ steps.check.outputs.promote }}
+      rehearsal_version: ${{ steps.check.outputs.rehearsal_version }}
     steps:
       - id: switch
         env:
@@ -76,6 +78,8 @@ jobs:
               echo "Rehearsal of $TAG as version $version" >> "$GITHUB_STEP_SUMMARY"
               ;;
           esac
+          rehearsal_version=""
+          case "$TAG" in v*) ;; *) rehearsal_version="$version" ;; esac
           promote=false
           if [ "$STOP_AT" = "production" ]; then
             promote=true
@@ -85,6 +89,7 @@ jobs:
             echo "version=$version"
             echo "stop_at=$STOP_AT"
             echo "promote=$promote"
+            echo "rehearsal_version=$rehearsal_version"
           } >> "$GITHUB_OUTPUT"
 
   version-code:
@@ -133,20 +138,6 @@ jobs:
         run: |
           umask 077
           printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
-      - name: List the version codes Play has seen
-        if: steps.secrets.outputs.ready == 'true'
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
-        run: |
-          mkdir used-codes
-          node android/scripts/play-release.mjs used-codes > used-codes/used-codes.json
-      - name: Keep the list for the build's verification
-        if: steps.secrets.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: used-codes
-          path: used-codes/used-codes.json
-          retention-days: 30
       - id: code
         name: Pick the next release code
         if: steps.secrets.outputs.ready == 'true'
@@ -172,6 +163,7 @@ jobs:
       version_code: ${{ needs.version-code.outputs.code }}
       vulkan_engine: true
       smoke: true
+      rehearsal_version: ${{ needs.gate.outputs.rehearsal_version }}
 
   upload-internal:
     name: Sign and upload to internal
@@ -180,6 +172,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: play-release
+    permissions:
+      contents: write
     outputs:
       ready: ${{ steps.secrets.outputs.ready }}
     steps:
@@ -230,6 +224,15 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+      # The code was picked before a 40+ minute build; a beta upload may have taken a higher one since.
+      - name: Check the version code against Play's list as it is now
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
+          CODE: ${{ needs.version-code.outputs.code }}
+        run: |
+          node android/scripts/play-release.mjs used-codes > "$RUNNER_TEMP/used-codes.json"
+          node android/scripts/check-version-code.mjs --code "$CODE" --used "$RUNNER_TEMP/used-codes.json"
       - name: Sign the bundle
         if: steps.secrets.outputs.ready == 'true'
         env:
@@ -286,6 +289,11 @@ jobs:
     if: needs.gate.outputs.enabled == 'true' && needs.gate.outputs.promote == 'true' && needs.upload-internal.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # SECURITY (S3): the only barrier to a production promote is the required reviewer on the play-production
+    # environment, which is repository configuration this workflow cannot verify (the environments API needs an
+    # administration-scoped token; the job's GITHUB_TOKEN cannot read protection rules). A missing or unprotected
+    # environment is created empty by GitHub and would promote WITHOUT approval. Do not add
+    # TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON until play-production has a required reviewer (G11 checklist).
     environment: play-production
     steps:
       - id: secrets
