@@ -372,6 +372,17 @@ test('the CPU job passes the fork-spawn define so it reaches the compile, and fa
   assert.match(checkRun, /--define SUBPROCESS_SPAWN_VIA_FORK=1/)
 })
 
+// Upstream llama.cpp downloads its web UI from a Hugging Face bucket at build time unless told not to; that download
+// broke every engine build on 2026-12-11 (the pinned bucket version is gone). The Android engines never serve that UI.
+test('both engine builds turn off the prebuilt web UI download', () => {
+  const cpuRuns = stepsOf(engineJobs.cpu).map(runOf).join('\n')
+  assert.match(cpuRuns, /-DLLAMA_USE_PREBUILT_UI=OFF/)
+  assert.match(cpuRuns, /-DLLAMA_BUILD_UI=OFF/)
+  const staticScript = readFileSync(join(REPO, 'android', 'scripts', 'build-static-engine.sh'), 'utf8')
+  assert.match(staticScript, /-DLLAMA_USE_PREBUILT_UI=OFF/)
+  assert.match(staticScript, /-DLLAMA_BUILD_UI=OFF/)
+})
+
 test('the CPU tarball has the files at its root and the CPU job skips cleanly while the pin has no commit', () => {
   const runs = stepsOf(engineJobs.cpu).map(runOf).join('\n')
   assert.match(runs, /libllama_server\.so/)
