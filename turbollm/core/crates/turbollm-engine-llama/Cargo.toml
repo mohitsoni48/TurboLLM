@@ -12,7 +12,7 @@ turbollm-platform = { path = "../turbollm-platform" }
 turbollm-gguf = { path = "../turbollm-gguf" }
 libloading = "=0.8.9"
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [dev-dependencies]
 tempfile = "=3.27.0"
