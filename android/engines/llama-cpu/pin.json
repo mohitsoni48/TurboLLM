@@ -2,13 +2,13 @@
   "repo": "mohitsoni48/TurboLLM-Android-Llama",
   "commit": "72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1",
   "patches": [],
-  "ndk": "29.x (exact Pkg.Revision recorded by the first CI build)",
+  "ndk": "29.0.14206865",
   "cmakeArgs": ["-DANDROID_PLATFORM=android-24", "-DCMAKE_BUILD_TYPE=Release"],
   "asset": {
     "release": "android-cpu-engine-72d4bcd102d3-pe3b0c442",
     "files": {
-      "arm64-v8a": { "file": "llama-cpu-arm64-v8a.tar.gz", "sha256": null },
-      "x86_64": { "file": "llama-cpu-x86_64.tar.gz", "sha256": null }
+      "arm64-v8a": { "file": "llama-cpu-arm64-v8a.tar.gz", "sha256": "f256e3e70d158e3868202526763598d73cbdca29b9ab2a783bc10ce242f20ddc" },
+      "x86_64": { "file": "llama-cpu-x86_64.tar.gz", "sha256": "4150704bb8c0fb2523181de7e85dbe74c28967f1dfe318d45f6337fd7b895af7" }
     }
   },
   "deviceVerified": null
