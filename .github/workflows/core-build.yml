@@ -503,10 +503,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            turbollm/core/bindings/android/**/*.gradle.kts
-            turbollm/core/bindings/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - uses: actions/setup-node@v7
         with:
@@ -598,10 +596,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
-          cache-dependency-path: |
-            turbollm/core/bindings/android/**/*.gradle.kts
-            turbollm/core/bindings/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - uses: actions/setup-node@v7
         with:
