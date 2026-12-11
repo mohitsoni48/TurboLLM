@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const URL_ = 'https://github.com/digidem/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip'
 const SHA256 = '16f70c90946f24c45858fdc0943b8b8d1c0a70c153d7fd19f9a55442d1f38e26'
@@ -47,35 +47,49 @@ function loadAlignOk(path) {
   return true
 }
 
-if (!process.argv.includes('--force') && existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === SHA256) {
-  console.log('libnode already present (digidem nodejs-mobile v18.20.4)')
-  process.exit(0)
+/**
+ * The tar that can read the zip archive. On Windows it is the system's bsdtar by absolute path: Git for Windows puts a
+ * GNU tar first on PATH, and that one cannot read zip.
+ */
+export function tarCommand(platform, env) {
+  if (platform !== 'win32') return 'tar'
+  if (!env.SystemRoot) throw new Error('SystemRoot is not set, so the Windows system tar (System32\\tar.exe) cannot be located')
+  return join(env.SystemRoot, 'System32', 'tar.exe')
 }
 
-console.log(`downloading ${URL_}…`)
-const res = await fetch(URL_)
-if (!res.ok) fail(`download failed: HTTP ${res.status}`)
-const zip = Buffer.from(await res.arrayBuffer())
-const got = createHash('sha256').update(zip).digest('hex')
-if (got !== SHA256) fail(`sha256 ${got} does not match the pinned ${SHA256}`)
+async function main() {
+  if (!process.argv.includes('--force') && existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === SHA256) {
+    console.log('libnode already present (digidem nodejs-mobile v18.20.4)')
+    process.exit(0)
+  }
 
-rmSync(dest, { recursive: true, force: true })
-mkdirSync(dest, { recursive: true })
-const tmp = join(dest, '..', 'libnode.zip')
-writeFileSync(tmp, zip)
-try {
-  // tar reads zip archives on Windows 10+ (bsdtar) and macOS; Linux tar does not, so use unzip there.
-  if (process.platform === 'linux') execFileSync('unzip', ['-q', tmp, '-d', dest], { stdio: 'inherit' })
-  else execFileSync('tar', ['-xf', tmp, '-C', dest], { stdio: 'inherit' })
-} finally {
-  rmSync(tmp, { force: true })
+  console.log(`downloading ${URL_}…`)
+  const res = await fetch(URL_)
+  if (!res.ok) fail(`download failed: HTTP ${res.status}`)
+  const zip = Buffer.from(await res.arrayBuffer())
+  const got = createHash('sha256').update(zip).digest('hex')
+  if (got !== SHA256) fail(`sha256 ${got} does not match the pinned ${SHA256}`)
+
+  rmSync(dest, { recursive: true, force: true })
+  mkdirSync(dest, { recursive: true })
+  const tmp = join(dest, '..', 'libnode.zip')
+  writeFileSync(tmp, zip)
+  try {
+    // tar reads zip archives on Windows 10+ (bsdtar) and macOS; Linux tar does not, so use unzip there.
+    if (process.platform === 'linux') execFileSync('unzip', ['-q', tmp, '-d', dest], { stdio: 'inherit' })
+    else execFileSync(tarCommand(process.platform, process.env), ['-xf', tmp, '-C', dest], { stdio: 'inherit' })
+  } finally {
+    rmSync(tmp, { force: true })
+  }
+  for (const [abi, want] of Object.entries(LIBNODE_SHA256)) {
+    const so = join(dest, 'bin', abi, 'libnode.so')
+    if (!existsSync(so)) fail(`archive has no bin/${abi}/libnode.so`)
+    const got = createHash('sha256').update(readFileSync(so)).digest('hex')
+    if (got !== want) fail(`bin/${abi}/libnode.so: sha256 ${got} does not match the pinned ${want}`)
+    if (abi !== 'armeabi-v7a' && !loadAlignOk(so)) fail(`${so} is not 16 KB-aligned`)
+  }
+  writeFileSync(stamp, `${SHA256}\n`)
+  console.log(`libnode installed into ${dest}`)
 }
-for (const [abi, want] of Object.entries(LIBNODE_SHA256)) {
-  const so = join(dest, 'bin', abi, 'libnode.so')
-  if (!existsSync(so)) fail(`archive has no bin/${abi}/libnode.so`)
-  const got = createHash('sha256').update(readFileSync(so)).digest('hex')
-  if (got !== want) fail(`bin/${abi}/libnode.so: sha256 ${got} does not match the pinned ${want}`)
-  if (abi !== 'armeabi-v7a' && !loadAlignOk(so)) fail(`${so} is not 16 KB-aligned`)
-}
-writeFileSync(stamp, `${SHA256}\n`)
-console.log(`libnode installed into ${dest}`)
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main().catch((e) => fail(e.message))
