@@ -465,3 +465,19 @@ jobs:
   # gate on every ordinary PR to main added noise without adding safety: the
   # moment that actually matters is publish, and `preflight`/`publish` now
   # refuse to proceed on a schema/Worker mismatch. See docs/RELEASE.md.
+
+  # Alpha (labelled same-repo PRs) and beta (pushes to main) uploads of the Android bundle (plan T40, ADR-497). The
+  # reusable workflow holds the secrets and the ANDROID_PLAY_UPLOADS switch; with either missing it skips with a notice.
+  android-publish-testing:
+    name: Android publish (alpha/beta)
+    needs: android-app
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'android-alpha'))
+    uses: ./.github/workflows/android-publish-testing.yml
+    with:
+      environment: ${{ github.event_name == 'pull_request' && 'play-alpha' || 'play-beta' }}
+      track: ${{ github.event_name == 'pull_request' && 'alpha' || 'beta' }}
+    secrets: inherit

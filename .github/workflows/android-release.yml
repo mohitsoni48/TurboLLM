@@ -1,0 +1,354 @@
+# The Android tag pipeline (plan T50): every published vX.Y.Z release builds the tagged commit, uploads it to the
+# internal track and, after the owner approves the play-production environment, promotes it to production.
+# Off until the repository variable ANDROID_RELEASE_PIPELINE is 'on' (a manual dispatch always runs). Missing Play
+# secrets skip the upload with a notice and the run ends green (ADR-497).
+# Dry run: dispatch with tag=main and stop_at=validate; it builds and validates the upload but commits nothing.
+name: Android release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: vX.Y.Z, or a branch name when stop_at is validate
+        required: true
+      stop_at:
+        description: How far to go
+        type: choice
+        options: [production, internal, validate]
+        default: production
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+      version: ${{ steps.check.outputs.version }}
+      stop_at: ${{ steps.check.outputs.stop_at }}
+      promote: ${{ steps.check.outputs.promote }}
+    steps:
+      - id: switch
+        env:
+          ENABLED: ${{ github.event_name == 'workflow_dispatch' || (vars.ANDROID_RELEASE_PIPELINE == 'on' && startsWith(github.event.release.tag_name, 'v')) }}
+        run: |
+          echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+          if [ "$ENABLED" != "true" ]; then
+            msg="Repository variable ANDROID_RELEASE_PIPELINE is not 'on' — skipping the Android release"
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Check out the tag
+        if: steps.switch.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - id: check
+        name: Check the tag, the stop point and the production fraction
+        if: steps.switch.outputs.enabled == 'true'
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          STOP_AT: ${{ inputs.stop_at || 'production' }}
+          FRACTION: ${{ vars.ANDROID_PRODUCTION_USER_FRACTION }}
+        run: |
+          version=$(node -p "require('./turbollm/package.json').version")
+          case "$TAG" in
+            v*)
+              if [ "v$version" != "$TAG" ]; then
+                echo "::error::turbollm/package.json says $version but the tag is $TAG"
+                exit 1
+              fi
+              ;;
+            *)
+              if [ "$STOP_AT" != "validate" ]; then
+                echo "::error::$TAG is not a vX.Y.Z tag; a branch is accepted only with stop_at=validate (a rehearsal)"
+                exit 1
+              fi
+              echo "Rehearsal of $TAG as version $version" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
+          promote=false
+          if [ "$STOP_AT" = "production" ]; then
+            promote=true
+            node -e 'const f = Number(process.argv[1]); if (!(f > 0 && f <= 1)) { console.error("::error::repository variable ANDROID_PRODUCTION_USER_FRACTION must be a number in (0, 1], got \"" + process.argv[1] + "\""); process.exit(1) }' "$FRACTION"
+          fi
+          {
+            echo "version=$version"
+            echo "stop_at=$STOP_AT"
+            echo "promote=$promote"
+          } >> "$GITHUB_OUTPUT"
+
+  version-code:
+    name: Release version code
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: play-release
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+      code: ${{ steps.code.outputs.code }}
+    steps:
+      - id: secrets
+        name: Check the Play secret
+        env:
+          REQUIRED: TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON
+          SKIPPED: the version-code lookup, the build and the upload
+          TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          ready=true
+          for name in $REQUIRED; do
+            if [ -z "${!name:-}" ]; then
+              msg="Play secret $name not set — skipping $SKIPPED"
+              echo "::notice::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+              break
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Check out the tag
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Set up Node
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Write the service-account file
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+      - name: List the version codes Play has seen
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
+        run: |
+          mkdir used-codes
+          node android/scripts/play-release.mjs used-codes > used-codes/used-codes.json
+      - name: Keep the list for the build's verification
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: used-codes
+          path: used-codes/used-codes.json
+          retention-days: 30
+      - id: code
+        name: Pick the next release code
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          code=$(node android/scripts/play-release.mjs next-code --channel release --version "$VERSION" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).versionCode")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Release version code $code for $VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the service-account file
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$RUNNER_TEMP/play-sa.json"
+
+  build:
+    name: Build the release bundle
+    needs: [gate, version-code]
+    if: needs.gate.outputs.enabled == 'true' && needs.version-code.outputs.ready == 'true'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.tag }}
+      release: true
+      version_code: ${{ needs.version-code.outputs.code }}
+      vulkan_engine: true
+      smoke: true
+
+  upload-internal:
+    name: Sign and upload to internal
+    needs: [gate, version-code, build]
+    if: needs.gate.outputs.enabled == 'true' && needs.version-code.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: play-release
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+    steps:
+      - id: secrets
+        name: Check the Play secrets
+        env:
+          REQUIRED: TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON TURBOLLM_UPLOAD_KEYSTORE_BASE64 TURBOLLM_UPLOAD_STORE_PASSWORD TURBOLLM_UPLOAD_KEY_ALIAS TURBOLLM_UPLOAD_KEY_PASSWORD
+          SKIPPED: signing and the upload
+          TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+          TURBOLLM_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TURBOLLM_UPLOAD_KEYSTORE_BASE64 }}
+          TURBOLLM_UPLOAD_STORE_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_STORE_PASSWORD }}
+          TURBOLLM_UPLOAD_KEY_ALIAS: ${{ secrets.TURBOLLM_UPLOAD_KEY_ALIAS }}
+          TURBOLLM_UPLOAD_KEY_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_KEY_PASSWORD }}
+        run: |
+          ready=true
+          for name in $REQUIRED; do
+            if [ -z "${!name:-}" ]; then
+              msg="Play secret $name not set — skipping $SKIPPED"
+              echo "::notice::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+              break
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Check out the tag
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Set up Node
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Download the unsigned bundle
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: android-aab-unsigned
+          path: aab
+      - name: Write the keystore and the service-account file
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TURBOLLM_UPLOAD_KEYSTORE_BASE64 }}
+          SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+      - name: Sign the bundle
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.TURBOLLM_UPLOAD_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TURBOLLM_UPLOAD_KEY_ALIAS }}
+        run: |
+          aab=$(find aab -name '*.aab' | head -n 1)
+          [ -n "$aab" ] || { echo "no .aab in the android-aab-unsigned artifact"; exit 1; }
+          echo "AAB=$aab" >> "$GITHUB_ENV"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD "$aab" "$KEY_ALIAS"
+      - name: Verify the signature
+        if: steps.secrets.outputs.ready == 'true'
+        run: jarsigner -verify "$AAB"
+      - name: Print the signing certificate fingerprint
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          {
+            echo "### Upload certificate"
+            keytool -printcert -jarfile "$AAB" | grep -i 'SHA256:'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to the internal track
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
+          STOP_AT: ${{ needs.gate.outputs.stop_at }}
+        run: |
+          flags=""
+          if [ "$STOP_AT" = "validate" ]; then flags="--validate-only"; fi
+          node android/scripts/play-release.mjs upload --track internal --aab "$AAB" $flags
+      - name: Attach the GPU speech library and the provenance to the release
+        if: steps.secrets.outputs.ready == 'true' && needs.gate.outputs.stop_at != 'validate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          CODE: ${{ needs.version-code.outputs.code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          unzip -p "$AAB" base/lib/arm64-v8a/libwhisper_server_vk.so > libwhisper_server_vk.so
+          jq -n --arg code "$CODE" --arg runUrl "$RUN_URL" \
+            --arg aabSha256 "$(sha256sum "$AAB" | cut -d' ' -f1)" \
+            --arg whisperSha256 "$(sha256sum libwhisper_server_vk.so | cut -d' ' -f1)" \
+            --slurpfile cpu android/engines/llama-cpu/pin.json \
+            --slurpfile vulkan android/engines/llama-vulkan/pin.json \
+            '{versionCode: ($code | tonumber), runUrl: $runUrl, aabSha256: $aabSha256, whisperSha256: $whisperSha256, pins: {cpu: $cpu[0], vulkan: $vulkan[0]}}' > android-provenance.json
+          gh release upload "$TAG" libwhisper_server_vk.so android-provenance.json --clobber
+      - name: Remove the keystore and the service-account file
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/play-sa.json"
+
+  promote-production:
+    name: Promote to production (owner approval)
+    needs: [gate, version-code, upload-internal]
+    if: needs.gate.outputs.enabled == 'true' && needs.gate.outputs.promote == 'true' && needs.upload-internal.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: play-production
+    steps:
+      - id: secrets
+        name: Check the Play secret
+        env:
+          REQUIRED: TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON
+          SKIPPED: the production promotion
+          TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON }}
+        run: |
+          ready=true
+          for name in $REQUIRED; do
+            if [ -z "${!name:-}" ]; then
+              msg="Play secret $name not set — skipping $SKIPPED"
+              echo "::notice::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              ready=false
+              break
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Check out the tag
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Set up Node
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Summarise what is about to go live
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          CODE: ${{ needs.version-code.outputs.code }}
+          FRACTION: ${{ vars.ANDROID_PRODUCTION_USER_FRACTION }}
+        run: |
+          verified() {
+            jq -r --arg what "$2" 'if .deviceVerified then "\($what) device-verified on \(.deviceVerified.device), \(.deviceVerified.date)" else "\($what) NOT device-verified" end' "$1"
+          }
+          {
+            verified android/engines/llama-vulkan/pin.json "GPU engine"
+            verified android/engines/llama-cpu/pin.json "CPU engine"
+            echo
+            echo "Internal build $CODE goes to production at user fraction $FRACTION."
+            echo
+            echo "Phone check (Galaxy S21 FE) before approving: launch and UI; chat on the in-process engine; chat on llama.cpp server;"
+            echo "chat on the GPU engine; voice input with Use the GPU on; a LiteRT-LM model loads; survives 2 minutes in the background;"
+            echo "upgrade in place over the live production build with real conversations and a downloaded model."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Write the production service-account file
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-production-sa.json"
+      - name: Promote internal to production
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-production-sa.json
+          CODE: ${{ needs.version-code.outputs.code }}
+          FRACTION: ${{ vars.ANDROID_PRODUCTION_USER_FRACTION }}
+        run: node android/scripts/play-release.mjs promote --from internal --to production --version-code "$CODE" --fraction "$FRACTION"
+      - name: Remove the service-account file
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$RUNNER_TEMP/play-production-sa.json"
