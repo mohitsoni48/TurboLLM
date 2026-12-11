@@ -10,7 +10,9 @@
 // Zero npm dependencies: RS256 JWT via node:crypto, Play Developer API v3 via fetch.
 
 import { createSign } from 'node:crypto';
-import { readFile as readFileFromDisk } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readFile as readFileFromDisk, stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { versionCodeFor } from './version-code.mjs';
@@ -20,9 +22,17 @@ const SERVICE_ACCOUNT_ENV = 'PLAY_SERVICE_ACCOUNT_JSON';
 const PLAY_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 const API_ROOT = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE_NAME}`;
-const USAGE = 'Usage: play-release.mjs <used-codes|next-code> [options]';
+const UPLOAD_ROOT = `https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/${PACKAGE_NAME}`;
+const USAGE = 'Usage: play-release.mjs <used-codes|next-code|upload> [options]';
 
-class CliError extends Error {}
+/** A failure with a stable exit code and, for callers that branch on it, a machine-readable reason. */
+class CliError extends Error {
+  constructor(message, { exitCode = 1, reason } = {}) {
+    super(message);
+    this.exitCode = exitCode;
+    this.reason = reason;
+  }
+}
 
 class PlayApiError extends Error {
   constructor(status, message) {
@@ -31,7 +41,25 @@ class PlayApiError extends Error {
   }
 }
 
-const base64Url = (value) => Buffer.from(value).toString('base64url');
+const EXIT_VERSION_CODE_USED = 3;
+const MAX_EDIT_ATTEMPTS = 3;
+const UPLOAD_TRACKS = ['internal', 'alpha', 'beta'];
+
+const isReviewRefusal = (error) => error.status === 400 && /changesNotSentForReview/i.test(error.message);
+const isEditConflict = (error) => error.status === 409;
+const isVersionCodeUsed = (error) => /version ?code.*already.*used/i.test(error.message);
+
+const REVIEW_WARNING =
+  '::warning::Play did not send this release for review (an earlier rejection is open). ' +
+  'Open Publishing overview in the Play Console and press Send changes for review.';
+
+/** Streams the bundle from disk; never holds the whole AAB in memory. */
+async function openAabFromDisk(path) {
+  const { size } = await stat(path);
+  return { body: Readable.toWeb(createReadStream(path)), size };
+}
+
+const base64Url =(value) => Buffer.from(value).toString('base64url');
 
 export function signJwt(serviceAccount, issuedAtSeconds) {
   const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
@@ -72,16 +100,22 @@ class PlayClient {
     return this.token;
   }
 
-  async request(method, path, { query, body } = {}) {
-    const url = new URL(`${API_ROOT}${path}`);
+  async request(method, path, { query, body, root = API_ROOT, upload } = {}) {
+    const url = new URL(`${root}${path}`);
     for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
     const headers = { authorization: `Bearer ${await this.accessToken()}` };
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    const response = await this.fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const init = { method, headers };
+    if (body !== undefined) {
+      headers['content-type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+    if (upload) {
+      headers['content-type'] = 'application/octet-stream';
+      headers['content-length'] = String(upload.size);
+      init.body = upload.body;
+      init.duplex = 'half';
+    }
+    const response = await this.fetch(url, init);
     const text = await response.text();
     const payload = text ? JSON.parse(text) : {};
     if (!response.ok) {
@@ -96,6 +130,28 @@ class PlayClient {
 
   deleteEdit(editId) {
     return this.request('DELETE', `/edits/${editId}`);
+  }
+
+  async uploadBundle(editId, upload) {
+    const bundle = await this.request('POST', `/edits/${editId}/bundles`, {
+      root: UPLOAD_ROOT,
+      query: { uploadType: 'media' },
+      upload,
+    });
+    return bundle.versionCode;
+  }
+
+  updateTrack(editId, track, releases) {
+    return this.request('PUT', `/edits/${editId}/tracks/${track}`, { body: { track, releases } });
+  }
+
+  validateEdit(editId) {
+    return this.request('POST', `/edits/${editId}:validate`);
+  }
+
+  commitEdit(editId, { sendForReview = true } = {}) {
+    const query = sendForReview ? undefined : { changesNotSentForReview: 'true' };
+    return this.request('POST', `/edits/${editId}:commit`, { query });
   }
 
   async listVersionCodes(editId) {
@@ -119,6 +175,51 @@ async function inReadOnlyEdit(client, work) {
 }
 
 const fetchUsedCodes = (client) => inReadOnlyEdit(client, (editId) => client.listVersionCodes(editId));
+
+/** One edit: `work` writes, `finish` ends it. Any failure deletes the still-open edit before rethrowing. */
+async function attemptEdit(client, work, finish) {
+  const editId = await client.insertEdit();
+  try {
+    await work(editId);
+    return await finish(editId);
+  } catch (error) {
+    await client.deleteEdit(editId).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * Applies `work` to an edit and commits it (architecture 2.5): up to MAX_EDIT_ATTEMPTS on edit
+ * conflicts, and when Play refuses to send the change for review, redo it on a fresh edit committed
+ * with changesNotSentForReview=true. With `validateOnly` the edit is validated, then discarded.
+ */
+async function applyEdit(client, work, { validateOnly = false, warn }) {
+  const validateAndDiscard = async (editId) => {
+    await client.validateEdit(editId);
+    await client.deleteEdit(editId);
+    return { state: 'validated' };
+  };
+  const commit = async (editId) => {
+    await client.commitEdit(editId);
+    return { review: 'auto' };
+  };
+  const commitWithoutReview = async (editId) => {
+    await client.commitEdit(editId, { sendForReview: false });
+    return { review: 'manual' };
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await attemptEdit(client, work, validateOnly ? validateAndDiscard : commit);
+    } catch (error) {
+      if (isReviewRefusal(error)) {
+        const outcome = await attemptEdit(client, work, commitWithoutReview);
+        warn(REVIEW_WARNING);
+        return outcome;
+      }
+      if (!isEditConflict(error) || attempt >= MAX_EDIT_ATTEMPTS) throw error;
+    }
+  }
+}
 
 function parseOptions(args) {
   const options = {};
@@ -168,6 +269,29 @@ const COMMANDS = {
     const usedCodes = await fetchUsedCodes(client);
     return { ok: true, versionCode: versionCodeFor({ version, channel, usedCodes }) };
   },
+
+  async upload({ client, options, io }) {
+    const track = requireOption(options, 'track');
+    if (!UPLOAD_TRACKS.includes(track)) {
+      throw new CliError(`--track must be one of ${UPLOAD_TRACKS.join(', ')}, got "${track}"`);
+    }
+    const aabPath = requireOption(options, 'aab');
+    let versionCode;
+    const work = async (editId) => {
+      try {
+        versionCode = await client.uploadBundle(editId, await io.openAab(aabPath));
+      } catch (error) {
+        if (!isVersionCodeUsed(error)) throw error;
+        throw new CliError(error.message, { exitCode: EXIT_VERSION_CODE_USED, reason: 'version-code-already-used' });
+      }
+      await client.updateTrack(editId, track, [{ versionCodes: [String(versionCode)], status: 'completed' }]);
+    };
+    const state = await applyEdit(client, work, {
+      validateOnly: options['validate-only'] === true,
+      warn: io.err,
+    });
+    return { ok: true, versionCode, ...state };
+  },
 };
 
 /** Entry point with every side effect injectable. Returns the process exit code. */
@@ -177,14 +301,15 @@ export async function run(argv, io) {
     fetch,
     now = Date.now,
     readFile = readFileFromDisk,
+    openAab = openAabFromDisk,
     out = console.log,
     err = console.error,
   } = io;
   const [commandName, ...rest] = argv;
-  const fail = (message) => {
-    err(message);
-    out(JSON.stringify({ ok: false, error: message }));
-    return 1;
+  const fail = (error) => {
+    err(error.message);
+    out(JSON.stringify({ ok: false, error: error.message, ...(error.reason && { reason: error.reason }) }));
+    return error.exitCode ?? 1;
   };
   try {
     const command = COMMANDS[commandName];
@@ -192,11 +317,11 @@ export async function run(argv, io) {
     const options = parseOptions(rest);
     const serviceAccount = await loadServiceAccount(env, readFile);
     const client = new PlayClient({ serviceAccount, fetch, now });
-    const result = await command({ client, options, io });
+    const result = await command({ client, options, io: { err, openAab } });
     out(JSON.stringify(result));
     return 0;
   } catch (error) {
-    return fail(error.message);
+    return fail(error);
   }
 }
 
