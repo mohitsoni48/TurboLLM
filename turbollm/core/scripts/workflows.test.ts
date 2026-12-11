@@ -756,3 +756,18 @@ test('rust-checks clippies turbollm-core with litert alone, llama alone, both an
     assert.equal(step['working-directory'], 'turbollm/core')
   }
 })
+
+// Maven Central answers 429 to a cold Gradle run, so every job that runs gradlew restores the Gradle caches first,
+// with the same commit-pinned action android-build.yml uses.
+test('every core-build job that runs gradlew has a pinned setup-gradle step before it', () => {
+  const gradleJobs = Object.entries(jobs).filter(([, job]) => job.steps.some((step) => step.run?.includes('gradlew')))
+  assert.deepEqual(gradleJobs.map(([name]) => name).sort(), ['android-emulator', 'android-library'])
+
+  for (const [name, job] of gradleJobs) {
+    const setup = job.steps.findIndex((step) => step.uses?.startsWith('gradle/actions/setup-gradle@'))
+    const firstGradlew = job.steps.findIndex((step) => step.run?.includes('gradlew'))
+    assert.ok(setup >= 0, `${name} has no setup-gradle step`)
+    assert.ok(setup < firstGradlew, `${name} runs gradlew before setup-gradle`)
+    assert.match(job.steps[setup].uses ?? '', /@[0-9a-f]{40}$/, `${name} setup-gradle is not pinned to a full commit sha`)
+  }
+})
