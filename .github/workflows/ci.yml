@@ -261,7 +261,8 @@ jobs:
       # A fresh data dir is a first run: the app redirects every page to the onboarding wizard until its state is
       # `skipped`, which is how a developer's machine already is. The runner's own daemon is set that way, as a user does.
       - name: Skip onboarding on the runner's daemon
-        run: curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"status":"skipped"}' http://127.0.0.1:6996/api/v1/onboarding
+        run: |
+          curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"status":"skipped"}' http://127.0.0.1:6996/api/v1/onboarding
 
       - name: Playwright e2e
         run: npx playwright test --reporter=list,html
