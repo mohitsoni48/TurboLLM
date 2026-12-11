@@ -319,9 +319,19 @@ test('release names come from engine-release-name.mjs, patch hash included', () 
   assert.doesNotMatch(engine.text, /android-engine-\$\{?[a-z_]*sha/i)
 })
 
-test('nothing in the engine workflow hard-codes the fork (the pin repo field names it) or a secret', () => {
+test('the engine workflow takes the source repo from the pin (no hard-coded llama.cpp repo of either kind) and uses no secret but GITHUB_TOKEN (ADR-498)', () => {
   assert.doesNotMatch(engine.text, /TurboLLM-Android-Llama/)
+  assert.doesNotMatch(engine.text, /ggml-org\/llama\.cpp/)
   assert.doesNotMatch(engine.text, /secrets\.(?!GITHUB_TOKEN)/)
+})
+
+test('both Android pins and llama-source.json name the same llama.cpp repo and commit (one source, ADR-498)', () => {
+  const core = JSON.parse(readFileSync(join(REPO, 'turbollm', 'core', 'crates', 'turbollm-engine-llama', 'llama-source.json'), 'utf8'))
+  for (const name of ['llama-vulkan', 'llama-cpu']) {
+    const pin = readPin(name)
+    assert.equal(pin.repo, core.repo, `${name} repo`)
+    assert.equal(pin.commit, core.commit, `${name} commit`)
+  }
 })
 
 test('an asset is only replaced after the plan and verify-upload steps; a differing pinned asset fails the job', () => {
@@ -334,7 +344,7 @@ test('an asset is only replaced after the plan and verify-upload steps; a differ
   }
 })
 
-test('the fork source is fetched at the pin commit (patches, if any, applied) by fetch-engine-source.sh in both jobs', () => {
+test('the pinned source is fetched at the pin commit (patches, if any, applied) by fetch-engine-source.sh in both jobs', () => {
   for (const id of ['vulkan', 'cpu']) {
     const runs = stepsOf(engineJobs[id]).map(runOf).join('\n')
     assert.match(runs, /bash android\/scripts\/fetch-engine-source\.sh /, id)
