@@ -34,7 +34,7 @@ package. Nothing changes in how TurboLLM works on your computer.
 
 - **One repository for every platform.** The Android app and its Kotlin SDK moved into this repository under
   `android/`, with their history. The old TurboLLM-Android repository is archived and points here.
-- **Android builds and checks run on every change.** Each pull request that touches the daemon, the core or the app now
+- **Android builds and checks run in CI.** Each pull request that touches the daemon, the core or the app now
   builds the Android app, runs its unit tests and starts it on an emulator to check the built-in server answers, the
   check that would have caught the 2026-12-04 Android launch crash before it reached Play review.
 - **The Android llama.cpp engines are built in CI** from the TurboLLM-Android-Llama fork at a pinned commit and shipped
@@ -43,7 +43,7 @@ package. Nothing changes in how TurboLLM works on your computer.
 ### Discord
 
 - TurboLLM's Android app now lives in the main TurboLLM repository, so every platform is built and tested together.
-- Every change is now checked on an Android emulator before it can ship, so launch crashes get caught early.
+- Changes that affect the Android app are now checked on an Android emulator before they can ship, so launch crashes get caught early.
 - Nothing changes for you on desktop or npm with this update.
 
 ## [1.16.1] - 2026-12-05
