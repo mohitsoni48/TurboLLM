@@ -3,7 +3,7 @@
 How the `llama-server` binaries that ship inside the APK are produced. Two builds are
 described: **Build A**, the CPU engine that is in every build, and **Build B**, the
 Vulkan (GPU) engine, which ships **only behind `-PturbollmVulkanEngine=true`** and went out
-that way in Play build 1130603 — one static binary built from fork pin `72d4bcd`, which
+that way in Play build 1130603 — one static binary built from the pin in `engines/llama-vulkan/pin.json`, which
 carries the fix for the crashes described below. It is **not device-verified** as of
 2026-09-19: see [where that leaves it](#where-that-leaves-the-vulkan-engine).
 
@@ -18,7 +18,7 @@ paste into a search box in three months.
 - **Just building the app?** Nothing special — `./gradlew assembleDebug` stages the Node
   daemon into the APK for you (`stageDaemonAssets`), and builds the web UI again first
   whenever `turbollm/web` has changed since its last build. It only needs the `turbollm`
-  checkout beside this repo, or `-Pturbollm.dir=<path>`, with `npm ci` run in it and in its
+  checkout in this repo (`../turbollm`), with `npm ci` run in it and in its
   `web/`. See [the daemon payload](#the-daemon-payload--what-makes-the-apk-self-sufficient)
   — read that before touching anything about how the daemon is packaged, because the failure
   mode is an APK that builds and installs cleanly and then dies at first launch.
@@ -66,7 +66,7 @@ and no `npm install`.
 which Gradle can skip past — and `assemble*`/`bundle*` additionally fail if the payload is
 missing, so a broken APK cannot get as far as a device.
 
-The script expects the `turbollm` checkout as a sibling of this repo. If it lives elsewhere:
+The script resolves the daemon at `../turbollm`, inside this repo. The `turbollm.dir` property still exists to point it elsewhere:
 
 ```bash
 ./gradlew assembleDebug -Pturbollm.dir=/path/to/turbollm
@@ -857,7 +857,7 @@ artifact is instead unpacked into `jniLibs/` and shipped in the APK, for the rea
 ## Build B — the Vulkan (GPU) engine
 
 **Status (2026-09-19): shipped in Play build 1130603 behind `-PturbollmVulkanEngine=true`, as a
-single STATIC binary built from fork pin `72d4bcd` — the commit that fixed the crashes described
+single STATIC binary built from the pin in `engines/llama-vulkan/pin.json` — which carries the fix for the crashes described
 further down. Nobody has confirmed the fixed engine running on a device, and no speedup has been
 measured anywhere, so "it ships" and "it works" remain two separate claims.**
 
@@ -929,7 +929,7 @@ done
 This is the one whose output ships. Run it inside WSL; it takes no arguments:
 
 ```bash
-wsl -d Ubuntu-24.04 -u root -- bash "/mnt/d/llama-turbo/TurboLLM Android/scripts/build-static-engine.sh"
+wsl -d Ubuntu-24.04 -u root --cd <repo root> -- bash android/scripts/build-static-engine.sh
 
 DRY_RUN=1 bash scripts/build-static-engine.sh   # resolved paths + the commands, builds nothing
 ```
@@ -968,7 +968,7 @@ exists because of something that went wrong:
   `composeApp/build.gradle.kts` now fails that build up front instead.
 
 The repo is located from the script's own path, so it works from the WSL checkout or from this
-one mounted at `/mnt/d/...`. `NDK`, `SRC`, `KHRONOS`, `BUILD`, `OUT` and `BACKUP_DIR` are env
+one mounted under `/mnt/`. `NDK`, `SRC`, `KHRONOS`, `BUILD`, `OUT` and `BACKUP_DIR` are env
 overrides on the `/root/vk` defaults.
 
 ### The dynamic variant — built, never shipped
@@ -1155,7 +1155,7 @@ hardware with a Vulkan 1.2+ driver, which is neither of the devices here. `matri
 
 **What changed after the above was written.** The three null-pointer dereferences behind the
 Mali-G78 failure were fixed in this project's llama.cpp fork —
-`mohitsoni48/TurboLLM-Android-Llama`, pin **`72d4bcd`**, *"vulkan: fix three null-pointer crashes
+`mohitsoni48/TurboLLM-Android-Llama`, pin **`72d4bcd`** (history; the current pin is `engines/llama-vulkan/pin.json`), *"vulkan: fix three null-pointer crashes
 on pre-1.2 devices reporting VK 1.2 features"* — and the engine was rebuilt as a single static
 binary, which also removes the second failure mode above: there is no `libggml-vulkan.so` in
 `nativeLibraryDir` any more to take the CPU engine down with it. That binary is what Play build

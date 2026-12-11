@@ -61,7 +61,7 @@ The script refuses to overwrite an existing keystore for the same reason.
 That single command also stages the Node daemon into the APK (`stageDaemonAssets`), which
 rebuilds the daemon bundle from the `turbollm` checkout first, and its web UI too whenever
 `turbollm/web` has changed since the web UI was last built there (BUILDING-ENGINES.md, "The
-daemon payload"). If turbollm is not a sibling directory, pass `-Pturbollm.dir=<path>`.
+daemon payload"). The daemon resolves to `../turbollm` inside this repo; the `-Pturbollm.dir=<path>` property still exists to override it.
 
 Use `:composeApp:assembleRelease` instead if you want an installable `.apk` (for sideloading a
 beta build); Play takes the `.aab`.
@@ -113,14 +113,14 @@ excluded from packaging unless you ask for it:
 
 `engines/seed.ts` registers the second engine only when the binary is in the APK, so that
 exclude is the entire switch. Play build 1130603 went out with the flag on, from fork pin
-`72d4bcd` — the commit that fixed the Mali-G78 crashes. It is **not device-verified** as of
+the pin in `engines/llama-vulkan/pin.json` — which carries the fix for the Mali-G78 crashes. It is **not device-verified** as of
 2026-09-19, which is why it is opt-in rather than the default; it also costs +38 MB. It does
 not change `minSdk`, which stays at 24 — only the Vulkan binary itself needs API 28.
 
 **Build the engine first — it is gitignored, so it is not in a fresh clone.** Inside WSL:
 
 ```bash
-wsl -d Ubuntu-24.04 -u root -- bash "/mnt/d/llama-turbo/TurboLLM Android/scripts/build-static-engine.sh"
+wsl -d Ubuntu-24.04 -u root --cd <repo root> -- bash android/scripts/build-static-engine.sh
 ```
 
 On a Windows checkout that had the scripts before `.gitattributes` pinned them to LF, this stops
@@ -150,8 +150,7 @@ fail on fatal lint issues — run `lintDebug` yourself until the tooling is back
 
 Modeled on a second local project (`AndroidStudioProjects/Scout`) that already publishes to Play
 this way, with one deliberate difference: Scout commits its own `play-account.json` straight into
-git. A live Play publishing credential in git history is a real secret leak regardless of whether
-the repo is private, so this project does not repeat that — the credential path lives in
+git. A live Play publishing credential in git history is a real secret leak, and this repo is public, so this project does not repeat that — the credential path lives in
 `local.properties` (gitignored) exactly like the signing keystore above, never in the build script
 or the repo.
 
@@ -197,7 +196,7 @@ still on Gradle 8.x. Revisit the version once the toolchain itself moves to Grad
 
 ## CI: Play publishing (PR → alpha, main → open testing)
 
-`.github/workflows/pr-alpha.yml` builds a signed release bundle and runs `publishReleaseBundle`
+The old `pr-alpha.yml` (removed when this app moved into the TurboLLM repo; the CI replacing it is `.github/workflows/android-release.yml`) built a signed release bundle and runs `publishReleaseBundle`
 against the **alpha** track on every PR open / push / reopen (markdown-only changes and fork PRs
 are skipped; a newer push cancels an in-flight build for the same PR). It fetches the TurboLLM
 daemon from `mohitsoni48/TurboLLM@main` and installs its packages (staging builds its web UI),
