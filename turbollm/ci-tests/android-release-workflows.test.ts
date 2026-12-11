@@ -36,6 +36,7 @@ interface Step {
 
 interface Job {
   name?: string
+  permissions?: Record<string, string>
   needs?: string | string[]
   if?: string
   environment?: string
@@ -300,7 +301,7 @@ test('release triggers: a published release and a manual dispatch, nothing chain
   assert.equal(inputs.tag.required, true)
   assert.deepEqual(inputs.stop_at.options, ['production', 'internal', 'validate'])
   assert.equal(inputs.stop_at.default, 'production')
-  assert.deepEqual(release.permissions, { contents: 'write' })
+  assert.deepEqual(release.permissions, { contents: 'read' }) // S5: upload-internal alone asks for write
 })
 
 test('release concurrency is per tag and never the testing group', () => {
@@ -345,13 +346,10 @@ test('release build: a release build of the tag with the Vulkan engine and smoke
   assert.ok(!/secrets\./.test(jobText('android-release.yml', 'build')))
 })
 
-test('release version-code lists the used codes as an artifact, then picks the next release code', () => {
+test('release version-code picks the next release code from Play, in the release environment', () => {
   const job = release.jobs['version-code']
   assert.equal(job.environment, 'play-release')
-  const used = indexOfStep(job, /play-release\.mjs used-codes/)
-  const next = indexOfStep(job, /next-code --channel release/)
-  assert.ok(used >= 0 && used < next)
-  assert.ok(stepsOf(job).some((step) => step.uses?.startsWith('actions/upload-artifact') && JSON.stringify(step.with).includes('used-codes')))
+  assert.ok(indexOfStep(job, /next-code --channel release/) >= 0)
 })
 
 test('release upload-internal signs, uploads to internal (validate-only on a rehearsal) and attaches the whisper library', () => {
@@ -424,4 +422,69 @@ test('android-rollout: manual dispatch with a code, an action and a fraction; on
   assert.match(run, /--fraction/)
   assert.match(run, /--complete/)
   assert.match(run, /--halt/)
+})
+
+// ---------- review fixes (B1, B2, S1, S2, S4, S5) ----------
+
+const androidBuild = load('android-build.yml')
+
+test('B1: both engine fetch steps get a GH_TOKEN, because fetch-engine-assets runs `gh release download`', () => {
+  const fetches = stepsOf(androidBuild.jobs.build).filter((step) => /fetch-engine-assets\.mjs/.test(step.run ?? ''))
+  assert.equal(fetches.length, 2)
+  for (const step of fetches) assert.equal(step.env?.GH_TOKEN, '${{ github.token }}', step.name)
+})
+
+test('B2: a rehearsal reaches the bundle gate as --rehearsal-version, from the release gate job', () => {
+  const inputs = androidBuild.on.workflow_call.inputs ?? {}
+  assert.equal(inputs.rehearsal_version?.type, 'string')
+  const verify = stepsOf(androidBuild.jobs.build).find((step) => /verify-release-bundle\.mjs/.test(step.run ?? ''))
+  assert.ok(verify)
+  assert.equal(verify.env?.REHEARSAL_VERSION, '${{ inputs.rehearsal_version }}')
+  assert.match(verify.run ?? '', /--rehearsal-version "\$REHEARSAL_VERSION"/)
+  assert.equal(release.jobs.build.with?.rehearsal_version, '${{ needs.gate.outputs.rehearsal_version }}')
+  assert.equal(release.jobs.gate.outputs?.rehearsal_version, '${{ steps.check.outputs.rehearsal_version }}')
+  const check = stepsOf(release.jobs.gate).find((step) => step.id === 'check')
+  assert.match(check?.run ?? '', /rehearsal_version=/)
+})
+
+test('S1: upload-internal checks the code against a fresh list of Play codes before signing', () => {
+  const job = release.jobs['upload-internal']
+  const list = indexOfStep(job, /play-release\.mjs used-codes/)
+  const check = indexOfStep(job, /check-version-code\.mjs/)
+  const sign = indexOfStep(job, /jarsigner(?! -verify)/)
+  assert.ok(list >= 0 && list <= check && check < sign, [list, check, sign].join())
+  assert.match(stepsOf(job)[check].run ?? '', /--code "\$CODE"/)
+  assert.ok(stepsOf(job)[check].if?.includes(SECRET_READY))
+  assert.ok(!stepsOf(release.jobs['version-code']).some((step) => step.uses?.startsWith('actions/upload-artifact')), 'the dead used-codes artifact is gone')
+})
+
+test('S2: every artifact upload in android-build overwrites, so a re-run of a failed job stays safe', () => {
+  const uploads = stepsOf(androidBuild.jobs.build).filter((step) => step.uses?.startsWith('actions/upload-artifact@'))
+  assert.equal(uploads.length, 3)
+  for (const step of uploads) assert.equal(step.with?.overwrite, true, String(step.with?.name))
+})
+
+test('S4: the Play-key jobs of the testing workflow run play-release.mjs from the default branch, not the PR', () => {
+  for (const name of ['version-code', 'upload']) {
+    const job = testing.jobs[name]
+    const trusted = stepsOf(job).filter((step) => step.uses?.startsWith('actions/checkout@') && step.with?.path === 'trusted')
+    assert.equal(trusted.length, 1, name)
+    assert.equal(trusted[0].with?.ref, '${{ github.event.repository.default_branch }}', name)
+    for (const step of stepsOf(job)) {
+      if (!/play-release\.mjs/.test(step.run ?? '')) continue
+      assert.match(step.run ?? '', /trusted\/android\/scripts\/play-release\.mjs/, `${name}: ${step.name}`)
+      assert.doesNotMatch((step.run ?? '').replaceAll('trusted/android/scripts/', ''), /android\/scripts\/play-release\.mjs/)
+    }
+  }
+  // The upload job needs nothing of the PR: the bundle comes from the artifact.
+  assert.equal(stepsOf(testing.jobs.upload).filter((step) => step.uses?.startsWith('actions/checkout@')).length, 1)
+})
+
+test('S5: only the job that runs `gh release upload` has contents: write', () => {
+  assert.deepEqual(release.permissions, { contents: 'read' })
+  for (const [name, job] of Object.entries(release.jobs)) {
+    const jobPermissions = job.permissions
+    if (name === 'upload-internal') assert.deepEqual(jobPermissions, { contents: 'write' })
+    else assert.ok(!jobPermissions || jobPermissions.contents !== 'write', name)
+  }
 })

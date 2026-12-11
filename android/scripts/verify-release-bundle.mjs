@@ -13,7 +13,7 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertPinReady } from './fetch-engine-assets.mjs'
-import { bandOf } from './version-code.mjs'
+import { bandOf, usedCodeConflict } from './version-code.mjs'
 
 const ABIS = ['arm64-v8a', 'x86_64']
 const ARM64 = 'arm64-v8a'
@@ -61,9 +61,8 @@ function versionFailures({ versionName, tag, rehearsalVersion, packageVersion, d
 function codeFailures({ versionCode, versionName, usedCodes }) {
   const failures = []
   if (bandOf(versionCode, versionName) !== 'release') failures.push(`versionCode ${versionCode} is not in the release band of ${versionName}`)
-  if (usedCodes && usedCodes.length > 0 && versionCode <= Math.max(...usedCodes)) {
-    failures.push(`versionCode ${versionCode} is not above the already used code ${Math.max(...usedCodes)}`)
-  }
+  const conflict = usedCodeConflict(versionCode, usedCodes)
+  if (conflict !== null) failures.push(`versionCode ${versionCode} is not above the already used code ${conflict}`)
   return failures
 }
 

@@ -79,12 +79,12 @@ const build = load('android-build.yml')
 const buildJob = build.workflow.jobs.build
 const core = load('core-build.yml')
 
-test('android-build is only a reusable workflow with exactly the five inputs', () => {
+test('android-build is only a reusable workflow with exactly the six inputs', () => {
   assert.deepEqual(Object.keys(build.workflow.on), ['workflow_call'])
   const inputs = (build.workflow.on.workflow_call as { inputs: Record<string, { type: string }> }).inputs
   assert.deepEqual(
     Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.type])),
-    { ref: 'string', release: 'boolean', version_code: 'string', vulkan_engine: 'boolean', smoke: 'boolean' },
+    { ref: 'string', release: 'boolean', version_code: 'string', vulkan_engine: 'boolean', smoke: 'boolean', rehearsal_version: 'string' },
   )
 })
 

@@ -32,7 +32,10 @@ import {
   syncCoreVersion,
   syncMainFastForward,
   waitForCommitRun,
+  waitForGateJobs,
   waitForWorkflowRun,
+  gateChecksState,
+  prChecksBlockers,
 } from './release.mjs';
 
 const RELEASE_URL = new URL('./release.mjs', import.meta.url).href;
@@ -1136,4 +1139,45 @@ test('git describe with describeArgs skips a later android-engine tag', () => {
   } finally {
     cleanup(s.root);
   }
+});
+
+// B3: the Android jobs (about 30 minutes) must not decide whether main is green for the npm and
+// desktop release. The post-merge wait looks only at the jobs the release needs.
+const job = (name, status, conclusion = null) => ({ name, status, conclusion });
+const jobsGh = (jobs) => () => ({ code: 0, stdout: JSON.stringify({ jobs }), stderr: '', out: '' });
+
+test('gate jobs ignore the Android app and publish jobs, so a running emulator smoke does not hold the wait', async () => {
+  const jobs = [
+    job('Unit', 'completed', 'success'),
+    job('Android changes', 'completed', 'success'),
+    job('Android app (build + launch smoke) / build', 'in_progress'),
+    job('Android publish (alpha/beta) / upload', 'queued'),
+  ];
+  assert.equal(await waitForGateJobs(1, 60_000, jobsGh(jobs), 1), 'success');
+});
+
+test('gate jobs ignore a failed Android job but not a failed core job', async () => {
+  assert.equal(await waitForGateJobs(1, 60_000, jobsGh([
+    job('Unit', 'completed', 'success'),
+    job('Android app (build + launch smoke) / build', 'completed', 'failure'),
+  ]), 1), 'success');
+  assert.equal(await waitForGateJobs(1, 60_000, jobsGh([
+    job('Unit', 'completed', 'failure'),
+    job('Android app (build + launch smoke) / build', 'in_progress'),
+  ]), 1), 'failure');
+});
+
+test('gate jobs keep waiting while a non-Android job runs and time out at the deadline', async () => {
+  assert.equal(await waitForGateJobs(1, 0, jobsGh([job('Unit', 'in_progress')]), 1), 'timed_out');
+});
+
+test('gate jobs treat skipped as green and an empty job list as not started', () => {
+  assert.deepEqual(gateChecksState([job('Unit', 'completed', 'success'), job('Docs', 'completed', 'skipped')]), { done: true, conclusion: 'success' });
+  assert.equal(gateChecksState([]).done, false);
+});
+
+test('PR checks verdict ignores Android app and publish checks but not the rest', () => {
+  const c = (name, bucket) => ({ name, bucket });
+  assert.deepEqual(prChecksBlockers([c('Unit', 'pass'), c('Android app (build + launch smoke) / build', 'pending'), c('Android publish (alpha/beta) / x', 'fail')]), []);
+  assert.deepEqual(prChecksBlockers([c('Unit', 'fail'), c('Docs', 'pending'), c('Lint', 'skipping')]), ['Unit', 'Docs']);
 });

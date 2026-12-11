@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { versionCodeFor, bandOf } from './version-code.mjs';
+import { versionCodeFor, bandOf, usedCodeConflict } from './version-code.mjs';
 
 const USED = [116000049, 116000500, 116000501];
 
@@ -85,4 +85,23 @@ test('bandOf classifies release, testing and foreign codes', () => {
   assert.equal(bandOf(116018999, '1.16.0'), 'testing');
   assert.equal(bandOf(116000501, '1.16.1'), 'foreign');
   assert.equal(bandOf(999990001, '1.16.1'), 'foreign');
+});
+
+// B4: the main push of the version bump takes the next block's testing code before the release
+// runs. That must not make the release (or its re-run) fail, nor an emergency release.
+test('a release code ignores the testing codes of the next block', () => {
+  assert.equal(versionCodeFor({ version: '1.2.3', channel: 'release', usedCodes: [102040001] }), 102039000);
+});
+
+test('re-running a release picks the next slot even after the beta upload', () => {
+  assert.equal(versionCodeFor({ version: '1.2.3', channel: 'release', usedCodes: [102039000, 102040001] }), 102039001);
+});
+
+test('usedCodeConflict flags only codes that are not above a used code of the same or an earlier block', () => {
+  assert.equal(usedCodeConflict(102039000, [102040001]), null);
+  assert.equal(usedCodeConflict(102039000, [102039000]), 102039000);
+  assert.equal(usedCodeConflict(102039000, [102030500, 102039001]), 102039001);
+  assert.equal(usedCodeConflict(102040001, [102039000]), null);
+  assert.equal(usedCodeConflict(102039000, [102049000]), 102049000, 'a later release is still a conflict');
+  assert.equal(usedCodeConflict(102039000, []), null);
 });

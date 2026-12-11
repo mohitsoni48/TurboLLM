@@ -37,11 +37,26 @@ export function versionCodeFor({ version, channel, usedCodes = [] }) {
     throw new Error(`Channel must be "release" or "testing", got "${channel}"`);
   }
   const code = nextSlot(usedCodes, block, RELEASE_SLOTS);
-  const highest = Math.max(0, ...usedCodes);
-  if (code < highest) {
-    throw new Error(`Release code ${code} would sit below the already used code ${highest}`);
+  const conflict = usedCodeConflict(code, usedCodes);
+  if (conflict !== null) {
+    throw new Error(`Release code ${code} would sit below the already used code ${conflict}`);
   }
   return code;
+}
+
+/**
+ * The highest used code that makes `code` unacceptable (code is not above it), or null.
+ * The testing band of the next block is exempt: the beta upload of the version-bump commit takes
+ * such a code before the release runs, and it is above every release code of this block by design.
+ */
+export function usedCodeConflict(code, usedCodes) {
+  const codeBlock = Math.floor(code / SLOT_SPAN);
+  const countable = (usedCodes ?? []).filter((used) => {
+    const nextBlockTesting = Math.floor(used / SLOT_SPAN) === codeBlock + 1 && used % SLOT_SPAN <= TESTING_SLOTS.max;
+    return !nextBlockTesting;
+  });
+  const highest = Math.max(0, ...countable);
+  return code <= highest ? highest : null;
 }
 
 export function bandOf(code, version) {

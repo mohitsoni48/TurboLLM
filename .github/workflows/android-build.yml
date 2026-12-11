@@ -26,6 +26,10 @@ on:
         description: Install the universal APK on an emulator and check the embedded daemon answers.
         type: boolean
         default: false
+      rehearsal_version:
+        description: 'A rehearsal of a branch (not a vX.Y.Z tag): the version the build is expected to carry.'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -100,6 +104,8 @@ jobs:
         id: cpu
         shell: bash
         env:
+          # fetch-engine-assets.mjs downloads the pinned asset with `gh release download`, which needs a token.
+          GH_TOKEN: ${{ github.token }}
           ALLOW_UNREADY: ${{ !inputs.release && inputs.version_code == '' && '--allow-unready' || '' }}
         run: |
           out=$(node android/scripts/fetch-engine-assets.mjs --pin android/engines/llama-cpu/pin.json --jni-libs android/composeApp/src/androidMain/jniLibs $ALLOW_UNREADY)
@@ -111,6 +117,8 @@ jobs:
         if: ${{ inputs.vulkan_engine }}
         shell: bash
         env:
+          # fetch-engine-assets.mjs downloads the pinned asset with `gh release download`, which needs a token.
+          GH_TOKEN: ${{ github.token }}
           ALLOW_UNREADY: ${{ !inputs.release && inputs.version_code == '' && '--allow-unready' || '' }}
         run: |
           out=$(node android/scripts/fetch-engine-assets.mjs --pin android/engines/llama-vulkan/pin.json --jni-libs android/composeApp/src/androidMain/jniLibs $ALLOW_UNREADY)
@@ -159,13 +167,16 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
           echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
 
-      # The upload job, which can read Play, runs this gate again with --used; here no Play access exists.
+      # The upload job, which can read Play, re-checks the version code against Play's current list (check-version-code.mjs); here no Play access exists.
       - name: Verify the release bundle
         if: ${{ inputs.release }}
         shell: bash
         env:
           TAG: ${{ inputs.ref }}
+          REHEARSAL_VERSION: ${{ inputs.rehearsal_version }}
         run: |
+          rehearsal=()
+          if [ -n "$REHEARSAL_VERSION" ]; then rehearsal=(--rehearsal-version "$REHEARSAL_VERSION"); fi
           jni=android/composeApp/src/androidMain/jniLibs
           node android/scripts/verify-release-bundle.mjs \
             --aab android/composeApp/build/outputs/bundle/release/composeApp-release.aab \
@@ -174,6 +185,7 @@ jobs:
             --cpu-pin android/engines/llama-cpu/pin.json \
             --bundletool "$RUNNER_TEMP/bundletool.jar" \
             --skip-used-check \
+            "${rehearsal[@]}" \
             --expect-sha256 "base/lib/arm64-v8a/libllama_server.so=$(sha256sum "$jni/arm64-v8a/libllama_server.so" | cut -d' ' -f1)" \
             --expect-sha256 "base/lib/x86_64/libllama_server.so=$(sha256sum "$jni/x86_64/libllama_server.so" | cut -d' ' -f1)"
 
@@ -209,8 +221,10 @@ jobs:
           disable-animations: true
           script: bash android/scripts/emulator-smoke.sh ${{ runner.temp }}/universal/universal.apk
 
+      # overwrite: a re-run of a failed job must not die on the artifact its first attempt already uploaded.
       - uses: actions/upload-artifact@v7
         with:
+          overwrite: true
           name: android-aab-unsigned
           path: android/composeApp/build/outputs/bundle/release/*.aab
           if-no-files-found: error
@@ -219,6 +233,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.smoke }}
         with:
+          overwrite: true
           name: android-apk-universal
           path: ${{ runner.temp }}/universal/universal.apk
           retention-days: ${{ inputs.release && 90 || 30 }}
@@ -226,6 +241,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ always() && inputs.smoke }}
         with:
+          overwrite: true
           name: android-smoke-logs
           path: ${{ runner.temp }}/smoke-logs
           if-no-files-found: ignore

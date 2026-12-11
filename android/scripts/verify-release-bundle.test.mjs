@@ -154,3 +154,9 @@ test('parseArgs needs --used unless --skip-used-check is given', () => {
   assert.throws(() => parseArgs(base), /--used/)
   assert.equal(parseArgs([...base, '--skip-used-check']).skipUsedCheck, true)
 })
+
+test('the next block testing code that a beta upload already took does not fail the release gate', () => {
+  const input = good()
+  input.usedCodes = [116000501, 116020001]
+  assert.deepEqual(checkBundle(input), [])
+})
