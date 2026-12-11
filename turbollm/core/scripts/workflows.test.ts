@@ -514,6 +514,8 @@ test('the web-e2e job starts the daemon on 6996, waits for /healthz, runs the sp
   const stop = index(/kill /)
 
   assert.ok(start >= 0, 'no step starts the daemon')
+  const skipOnboarding = index(/-X PUT .*\/api\/v1\/onboarding/)
+  assert.ok(start < skipOnboarding && skipOnboarding < specs, 'a fresh data dir redirects to onboarding until skipped')
   assert.ok(start < specs && specs < stop, 'start, then the specs, then stop')
   assert.match(steps[start].run ?? '', /http:\/\/127\.0\.0\.1:6996\/healthz/)
   assert.doesNotMatch(steps[start].run ?? '', /--config|--addr|--port/, 'the default data dir and port')
