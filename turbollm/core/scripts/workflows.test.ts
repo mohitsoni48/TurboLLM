@@ -208,6 +208,12 @@ test('android-emulator runs both instrumented suites on an x86_64 API 34 emulato
   assert.match(String(emulator.with?.script), /:r8-consumer:connectedReleaseAndroidTest/)
 })
 
+// The release build at the tag publishes nothing from the emulator job, and the same commit already passed it on the PR
+// and on main. An emulator flake there would only hold npm-publish (which needs core to succeed), so it is skipped.
+test('android-emulator does not run in the release build', () => {
+  assert.equal(jobs['android-emulator'].if, '${{ !inputs.release }}')
+})
+
 // T20 (rust-core Phase 2a): the real-native llama tests run on Linux in rust-checks, and the llama instrumented tests
 // on the emulator. The test model comes from the pinned Hugging Face commit of core/fixtures/engines/README.md.
 const ENGINE_MODELS_README = join(CORE_DIR, 'fixtures', 'engines', 'README.md')
