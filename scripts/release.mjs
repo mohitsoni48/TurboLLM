@@ -712,13 +712,32 @@ export async function waitForCommitRun(workflowFile, sha, timeoutMs, ghRun = gh,
 // on every other job; an Android failure is reported separately by CI, never as "main is broken".
 export const ANDROID_JOB = /^Android (app|publish)\b/i;
 
-export function gateChecksState(jobs, ignore = ANDROID_JOB) {
+// Jobs that `needs: core` (or are only created late) are not listed by `gh run view --json jobs` until
+// their turn. A list of green jobs with these missing proves nothing (review finding S1), so success
+// before the run itself is `completed` needs every one of these present and finished.
+export const REQUIRED_GATE_JOBS = [
+  /^Core\b/i,
+  /^Unit tests \(/i,
+  /^Web e2e\b/i,
+  /^Process tether\b/i,
+  /^Android bundle build\b/i,
+];
+
+// The post-merge main run took 30.5 minutes (core build ~27 min plus the jobs that need it) and a
+// 30 minute wait reported the green run as red on 2026-12-11. 75 minutes is 2.5x the real run.
+export const POST_MERGE_GATE_TIMEOUT_MS = 75 * 60_000;
+
+// Green only when the run is `completed`, or when every unfinished job is an ignored Android one and
+// every REQUIRED_GATE_JOBS entry is listed and finished (so no job that needs core is still unlisted).
+export function gateChecksState(jobs, ignore = ANDROID_JOB, runStatus = undefined) {
   const relevant = jobs.filter((j) => !ignore.test(j.name));
   if (relevant.length === 0) return { done: false, conclusion: null };
   const bad = relevant.find((j) => j.status === 'completed' && !['success', 'skipped', 'neutral'].includes(j.conclusion));
   if (bad) return { done: true, conclusion: bad.conclusion || 'unknown' };
   if (relevant.some((j) => j.status !== 'completed')) return { done: false, conclusion: null };
-  return { done: true, conclusion: 'success' };
+  if (runStatus === 'completed') return { done: true, conclusion: 'success' };
+  const everyRequiredFinished = REQUIRED_GATE_JOBS.every((required) => relevant.some((j) => required.test(j.name)));
+  return everyRequiredFinished ? { done: true, conclusion: 'success' } : { done: false, conclusion: null };
 }
 
 // `gh pr checks --json name,bucket` entries that block a release: everything not passing, except
@@ -732,10 +751,15 @@ export function prChecksBlockers(checks, ignore = ANDROID_JOB) {
 export async function waitForGateJobs(runId, timeoutMs, ghRun = gh, pollMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const r = ghRun('run', 'view', String(runId), '--json', 'jobs');
+    const r = ghRun('run', 'view', String(runId), '--json', 'jobs,status');
     let jobs = [];
-    try { jobs = JSON.parse(r.stdout).jobs ?? []; } catch { /* no jobs yet / gh error: keep polling */ }
-    const state = gateChecksState(jobs);
+    let runStatus;
+    try {
+      const view = JSON.parse(r.stdout);
+      jobs = view.jobs ?? [];
+      runStatus = view.status;
+    } catch { /* no jobs yet / gh error: keep polling */ }
+    const state = gateChecksState(jobs, ANDROID_JOB, runStatus);
     if (state.done) return state.conclusion;
     if (Date.now() > deadline) return 'timed_out';
     await sleep(pollMs);
@@ -833,13 +857,13 @@ async function phaseMerge(state, flags) {
     out.push('WARN post-merge main run not found');
     return out.join('\n');
   }
-  let conclusion = await waitForGateJobs(runId, 30 * 60_000);
+  let conclusion = await waitForGateJobs(runId, POST_MERGE_GATE_TIMEOUT_MS);
   if (conclusion !== 'success') {
     const view = gh('run', 'view', String(runId), '--log-failed');
     if (RUNNER_INFRA.test(view.out)) {
       warnLine('post-merge run failed on runner acquisition — one re-run, as documented');
       gh('run', 'rerun', String(runId), '--failed');
-      conclusion = await waitForGateJobs(runId, 30 * 60_000);
+      conclusion = await waitForGateJobs(runId, POST_MERGE_GATE_TIMEOUT_MS);
     }
   }
   if (conclusion !== 'success') {

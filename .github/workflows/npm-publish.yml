@@ -145,9 +145,11 @@ jobs:
 
       # prepublishOnly (build:web + build + strip-native) runs automatically as
       # part of `npm publish` — see turbollm/package.json.
+      # npm-publish-retry.mjs retries transient registry / Sigstore failures (TLOG_CREATE_ENTRY_ERROR, 5xx,
+      # 429, network resets) with backoff, re-checking the registry in between; real refusals fail at once.
       - name: Publish
         if: steps.published.outputs.published != 'true'
-        run: npm publish --provenance
+        run: node core/scripts/npm-publish-retry.mjs --provenance
         working-directory: turbollm
 
   # `turbollm --help` prints the version and exits; the daemon has no --version flag, and a bare

@@ -35,6 +35,7 @@ import {
   waitForGateJobs,
   waitForWorkflowRun,
   gateChecksState,
+  POST_MERGE_GATE_TIMEOUT_MS,
   prChecksBlockers,
 } from './release.mjs';
 
@@ -1144,11 +1145,21 @@ test('git describe with describeArgs skips a later android-engine tag', () => {
 // B3: the Android jobs (about 30 minutes) must not decide whether main is green for the npm and
 // desktop release. The post-merge wait looks only at the jobs the release needs.
 const job = (name, status, conclusion = null) => ({ name, status, conclusion });
-const jobsGh = (jobs) => () => ({ code: 0, stdout: JSON.stringify({ jobs }), stderr: '', out: '' });
+const jobsGh = (jobs, status = 'in_progress') => () => ({ code: 0, stdout: JSON.stringify({ jobs, status }), stderr: '', out: '' });
+// The jobs that need `core`: they are not listed until core is done (review finding S1), so a green list
+// without them proves nothing.
+const dependents = () => [
+  job('Core / Node addon', 'completed', 'success'),
+  job('Unit tests (1/2)', 'completed', 'success'),
+  job('Unit tests (Windows smoke)', 'completed', 'success'),
+  job('Web e2e (Playwright)', 'completed', 'success'),
+  job('Process tether (ubuntu-latest)', 'completed', 'success'),
+  job('Android bundle build', 'completed', 'success'),
+];
 
 test('gate jobs ignore the Android app and publish jobs, so a running emulator smoke does not hold the wait', async () => {
   const jobs = [
-    job('Unit', 'completed', 'success'),
+    ...dependents(),
     job('Android changes', 'completed', 'success'),
     job('Android app (build + launch smoke) / build', 'in_progress'),
     job('Android publish (alpha/beta) / upload', 'queued'),
@@ -1156,24 +1167,46 @@ test('gate jobs ignore the Android app and publish jobs, so a running emulator s
   assert.equal(await waitForGateJobs(1, 60_000, jobsGh(jobs), 1), 'success');
 });
 
+test('S1: green listed jobs are not success while the jobs that need core are not even listed', async () => {
+  const jobs = [
+    job('Core / Node addon', 'completed', 'success'),
+    job('Typecheck & Lint', 'completed', 'success'),
+    job('Android app (build + launch smoke) / build', 'in_progress'),
+  ];
+  assert.equal(await waitForGateJobs(1, 0, jobsGh(jobs), 1), 'timed_out');
+  assert.equal(await waitForGateJobs(1, 0, jobsGh([job('Unit tests (1/2)', 'completed', 'success')]), 1), 'timed_out');
+});
+
+test('a completed run is success whatever the job list looks like, as long as no gate job failed', async () => {
+  const jobs = [job('Typecheck & Lint', 'completed', 'success'), job('Android app (build + launch smoke) / build', 'completed', 'failure')];
+  assert.equal(await waitForGateJobs(1, 60_000, jobsGh(jobs, 'completed'), 1), 'success');
+});
+
 test('gate jobs ignore a failed Android job but not a failed core job', async () => {
   assert.equal(await waitForGateJobs(1, 60_000, jobsGh([
-    job('Unit', 'completed', 'success'),
+    ...dependents(),
     job('Android app (build + launch smoke) / build', 'completed', 'failure'),
   ]), 1), 'success');
   assert.equal(await waitForGateJobs(1, 60_000, jobsGh([
-    job('Unit', 'completed', 'failure'),
+    job('Unit tests (1/2)', 'completed', 'failure'),
     job('Android app (build + launch smoke) / build', 'in_progress'),
   ]), 1), 'failure');
 });
 
 test('gate jobs keep waiting while a non-Android job runs and time out at the deadline', async () => {
   assert.equal(await waitForGateJobs(1, 0, jobsGh([job('Unit', 'in_progress')]), 1), 'timed_out');
+  assert.equal(await waitForGateJobs(1, 0, jobsGh([...dependents(), job('Web build & unit tests', 'in_progress')]), 1), 'timed_out');
 });
 
 test('gate jobs treat skipped as green and an empty job list as not started', () => {
-  assert.deepEqual(gateChecksState([job('Unit', 'completed', 'success'), job('Docs', 'completed', 'skipped')]), { done: true, conclusion: 'success' });
+  assert.deepEqual(gateChecksState([job('Unit', 'completed', 'success'), job('Docs', 'completed', 'skipped')], undefined, 'completed'), { done: true, conclusion: 'success' });
   assert.equal(gateChecksState([]).done, false);
+  assert.equal(gateChecksState([], undefined, 'completed').done, false);
+});
+
+// 2026-12-11: the main run took 30.5 minutes and a 30 minute wait reported a green main as red.
+test('the post-merge wait is comfortably longer than the real main run (about 31 minutes)', () => {
+  assert.ok(POST_MERGE_GATE_TIMEOUT_MS >= 60 * 60_000);
 });
 
 test('PR checks verdict ignores Android app and publish checks but not the rest', () => {

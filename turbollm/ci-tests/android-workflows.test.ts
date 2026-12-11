@@ -15,6 +15,7 @@ const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/
 
 interface Step {
   id?: string
+  'continue-on-error'?: boolean
   name?: string
   uses?: string
   run?: string
@@ -407,4 +408,20 @@ test('the summaries print the pin patch', () => {
     assert.ok(runs.includes('GITHUB_STEP_SUMMARY'), id)
     assert.ok(runs.includes('"sha256"'), id)
   }
+})
+
+// A GitHub API 5xx while cargo-binstall looks cargo-ndk up (exit 94, "HTTP status server error (502)") failed CI.
+test('android-build retries the cargo-ndk install when taiki-e/install-action fails transiently', () => {
+  const steps = stepsOf(buildJob)
+  const index = steps.findIndex((step) => step.uses?.startsWith('taiki-e/install-action@'))
+  const install = steps[index]
+  assert.ok(install, 'no install-action step')
+  assert.equal(install.with?.tool, 'cargo-ndk@${{ env.CARGO_NDK_VERSION }}', 'the version stays pinned')
+  assert.ok(install.id, 'the install step needs an id')
+  assert.equal(install['continue-on-error'], true)
+  const fallback = steps.slice(index + 1).find((step) => step.if?.includes(`steps.${install.id}.outcome == 'failure'`))
+  assert.ok(fallback, 'no step retries after the install fails')
+  assert.match(runOf(fallback), /cargo binstall --no-confirm "cargo-ndk@\$CARGO_NDK_VERSION"/)
+  assert.match(runOf(fallback), /sleep /)
+  assert.match(runOf(fallback), /cargo install --locked cargo-ndk --version "\$CARGO_NDK_VERSION"/)
 })

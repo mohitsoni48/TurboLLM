@@ -22,6 +22,7 @@ interface Step {
   run?: string
   with?: Record<string, unknown>
   env?: Record<string, string>
+  'working-directory'?: string
 }
 
 interface Job {
@@ -97,7 +98,7 @@ test('publish orders platform packages, the registry gate and the inject before 
   const platform = stepIndex(publish, runs('node core/scripts/publish-platform-packages.mjs'), 'publishes platform packages')
   const gate = stepIndex(publish, runs('node core/scripts/await-platform-packages.mjs'), 'waits for the registry')
   const inject = stepIndex(publish, runs('node core/scripts/inject-optional-deps.mjs'), 'injects the optional deps')
-  const turbollm = stepIndex(publish, (s) => s.run?.trim() === 'npm publish --provenance', 'publishes turbollm')
+  const turbollm = stepIndex(publish, runs('node core/scripts/npm-publish-retry.mjs'), 'publishes turbollm')
   assert.ok(download < platform && platform < gate && gate < inject && inject < turbollm, 'steps out of order')
   const steps = publish.steps ?? []
   assert.match(steps[platform]?.run ?? '', /--version "?\$\{\{ steps\.version\.outputs\.version \}\}"? --artifacts "?\$\{\{ runner\.temp \}\}\/core-node"?/)
@@ -111,7 +112,7 @@ test('publish orders platform packages, the registry gate and the inject before 
 test('a re-run skips the inject and the turbollm publish when the registry already has that version', () => {
   const check = stepIndex(publish, (s) => s.id === 'published', 'checks whether turbollm is already published')
   const inject = stepIndex(publish, runs('node core/scripts/inject-optional-deps.mjs'), 'injects the optional deps')
-  const turbollm = stepIndex(publish, (s) => s.run?.trim() === 'npm publish --provenance', 'publishes turbollm')
+  const turbollm = stepIndex(publish, runs('node core/scripts/npm-publish-retry.mjs'), 'publishes turbollm')
   const steps = publish.steps ?? []
   assert.ok(check < inject, 'the registry check must come before the inject')
   assert.match(steps[check]?.run ?? '', /npm view "turbollm@\$VERSION" version/)
@@ -192,7 +193,7 @@ test('with PUBLISH_NATIVE_CORE unset the core steps are skipped but turbollm sti
     const step = publish.steps?.[stepIndex(publish, matches, 'is a core step')]
     assert.ok(step?.if?.includes(CORE_ON), `${step?.name} is not gated on PUBLISH_NATIVE_CORE`)
   }
-  const turbollm = publish.steps?.[stepIndex(publish, (s) => s.run?.trim() === 'npm publish --provenance', 'publishes turbollm')]
+  const turbollm = publish.steps?.[stepIndex(publish, runs('node core/scripts/npm-publish-retry.mjs'), 'publishes turbollm')]
   assert.ok(!turbollm?.if?.includes('PUBLISH_NATIVE_CORE'), 'the turbollm publish must not depend on the core')
 })
 
@@ -203,4 +204,15 @@ test('the verify jobs load the platform package only when the core is on', () =>
   const alpine = alpineJob?.steps?.find(runs('node:22-alpine'))
   assert.equal(alpine?.env?.NATIVE_CORE, '${{ vars.PUBLISH_NATIVE_CORE }}')
   assert.match(alpine?.run ?? '', /if \[ "\$NATIVE_CORE" = true \]; then node core\/scripts\/verify-installed-core\.mjs/)
+})
+
+// Run 48790316110: a Sigstore transparency-log 500 failed the job. The turbollm publish goes through the retry helper,
+// never a bare `npm publish`, and still passes --provenance.
+test('turbollm is published through the retry helper, not a bare npm publish', () => {
+  const turbollm = publish.steps?.[stepIndex(publish, runs('node core/scripts/npm-publish-retry.mjs'), 'publishes turbollm')]
+  assert.match(turbollm?.run ?? '', /npm-publish-retry\.mjs --provenance\s*$/)
+  assert.equal(turbollm?.['working-directory'], 'turbollm')
+  for (const step of publish.steps ?? []) {
+    assert.doesNotMatch(step.run ?? '', /^\s*npm publish\b/m, `${step.name} runs a bare npm publish`)
+  }
 })
