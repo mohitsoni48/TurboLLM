@@ -143,6 +143,10 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const cut = useRef<ReadingCut | null>(null)
   /** What the next turn must wait for: the heard report (at most 1 s) and the stopped reply letting go (arch 4.5). */
   const beforeNextTurn = useRef<Promise<void>[]>([])
+  /** Counts the user's turns as they are abandoned: a turn waiting to be sent is sent only if this has not moved. */
+  const turnEpoch = useRef(0)
+  /** The turn epoch of a turn waiting for the interrupted reply to settle, or null. */
+  const waitingTurn = useRef<number | null>(null)
   /** The transition being performed began while the reply was still being written. */
   const replyWasBeingWritten = useRef(false)
   /** The last text seen of a reply while it streamed: the chat's cached copy can be missing or shorter (an error frame
@@ -215,14 +219,23 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     const waits = beforeNextTurn.current
     beforeNextTurn.current = []
     if (waits.length === 0) { send(); return }
+    const epoch = turnEpoch.current
+    waitingTurn.current = epoch
     void Promise.all(waits).then(() => {
-      const { on, phase } = stateRef.current
-      // The user moved on while it waited (ended the mode, started another turn): this turn is no longer theirs to send.
-      if (on && (phase === 'capturing' || phase === 'transcribing')) send()
+      if (waitingTurn.current === epoch) waitingTurn.current = null
+      // The user moved on while it waited (ended the mode, spoke again): this turn is no longer theirs to send.
+      if (stateRef.current.on && turnEpoch.current === epoch) send()
     })
   }, [])
 
   dispatchRef.current = (event: ConversationEvent) => {
+    // Verify R-1: a turn waiting to be sent is still the user's turn. The dictation recorder going idle after handing
+    // it over is not an empty utterance, and must not send the loop back to listening (which dropped the turn).
+    if (event.type === 'clip-empty' && waitingTurn.current === turnEpoch.current) return
+    if (abandonsTheTurn(event)) {
+      turnEpoch.current++
+      waitingTurn.current = null
+    }
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
     const before = stateRef.current
     replyWasBeingWritten.current = before.phase === 'generating'
@@ -318,6 +331,12 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   }, [microphone, overlay, replyVoice])
 
   return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree, level, sendWhenSettled }
+}
+
+/** PURE: an event after which a turn still waiting to be sent is no longer the user's: the mode ended or restarted, the
+ *  user started speaking again (that utterance is the turn now), or the loop failed. */
+function abandonsTheTurn(event: ConversationEvent): boolean {
+  return event.type === 'start' || event.type === 'stop' || event.type === 'speech-start' || event.type === 'failure'
 }
 
 type StateRef = { readonly current: ConversationState }

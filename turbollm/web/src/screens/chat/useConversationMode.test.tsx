@@ -1598,3 +1598,63 @@ describe('a filler is never heard as the user', () => {
     expect(h.session().gates[h.session().gates.length - 1]).toBe('open')
   })
 })
+
+// Verify R-1 (C-7 regression): on the dictation recorder, the recorder goes idle right after handing its turn over.
+// That clip-empty must not throw away a turn waiting for the interrupted reply to settle; it is sent once, after.
+describe('a turn waiting for the interrupted reply is not lost', () => {
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+  /** The recorder path up to a reply being written, then a tap over it with its stop still pending. */
+  async function recorderTurnAfterBargeIn() {
+    let settle: () => void = () => {}
+    const h = setup({ workerMissing: true })
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording', 'transcribing')
+    act(() => h.result.current.emit({ type: 'message-sent', cascade: true }))
+    h.voice('idle')
+    h.update({ replyStreaming: true })
+    expect(h.phase()).toBe('generating')
+    act(() => h.result.current.interrupt())
+    h.voice('starting', 'recording', 'transcribing')
+    expect(h.phase()).toBe('transcribing')
+    // What the screen does with the recorder's text: sendSpokenText -> sendWhenSettled -> send -> message-sent.
+    const send = vi.fn(() => h.result.current.emit({ type: 'message-sent', cascade: true }))
+    act(() => h.result.current.sendWhenSettled(send))
+    h.voice('idle') // the recorder lets go of the clip it handed over
+    return { h, send, settle: () => settle() }
+  }
+
+  it('the recorder going idle while the turn waits does not drop it: it is sent once the stop settles', async () => {
+    const { h, send, settle } = await recorderTurnAfterBargeIn()
+    expect(h.phase()).toBe('transcribing')
+    expect(send).not.toHaveBeenCalled()
+    await act(async () => { settle() })
+    await flush()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('generating')
+  })
+
+  it('a turn the user really abandoned (the mode ended) is still dropped', async () => {
+    const { h, send, settle } = await recorderTurnAfterBargeIn()
+    act(() => h.result.current.disable())
+    await act(async () => { settle() })
+    await flush()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a turn the user spoke on from (a new utterance began) is dropped: the growing utterance is the turn', async () => {
+    let settle: () => void = () => {}
+    const h = setup()
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    await h.toGenerating()
+    act(() => h.result.current.interrupt())
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    await h.transcribed('first words')
+    expect(h.sendText).toHaveBeenCalledTimes(1) // only the turn before the barge-in
+    act(() => h.session().events.speechStart(10))
+    await act(async () => { settle() })
+    await flush()
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+  })
+})
