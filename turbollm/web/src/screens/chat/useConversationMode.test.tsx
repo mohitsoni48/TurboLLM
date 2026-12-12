@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/api'
 import { useVoiceStore } from '../../stores/voice'
 import type { ClipRoute } from '../../lib/voice/clip-route'
-import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
+import type { HandsFreeEvents, HandsFreeHealth } from '../../lib/voice/hands-free-session'
+import { PAUSE_RELIABLE, currentEngineFamily, type EchoProfile } from '../../lib/voice/echo-policy'
 import { MicError, type VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import type { HeardReading, SpeechProgress } from '../../lib/voice/tts'
@@ -30,6 +31,8 @@ const fakeSpeaker = vi.hoisted(() => {
     readingLanguage: () => state.language,
     interject: vi.fn(),
     dropFillers: vi.fn(),
+    duck: vi.fn(),
+    unduck: vi.fn(),
     interrupt: vi.fn((): HeardReading | null => state.heard),
     /** What activeId() answers: each call takes the next value, the last one repeats. */
     queue: [null] as Array<string | null>,
@@ -46,7 +49,8 @@ const fakeSpeaker = vi.hoisted(() => {
   }
   return state
 })
-vi.mock('../../lib/voice/tts', () => ({ speaker: fakeSpeaker }))
+const setTtsPauseReliable = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/voice/tts', () => ({ speaker: fakeSpeaker, setTtsPauseReliable }))
 const reportHeardChars = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ ok: true as const, applied: 'pending' as const })))
 vi.mock('../../lib/chat-api', async (importOriginal) => ({ ...(await importOriginal<object>()), reportHeardChars }))
 const warmVoice = vi.hoisted(() => vi.fn())
@@ -57,7 +61,11 @@ class FakeSession implements ConversationSession {
   gates: string[] = []
   start = vi.fn(async () => { if (this.workerMissing) this.events.degraded('worker') })
   stop = vi.fn()
-  setGate = vi.fn((gate: string) => { this.gates.push(gate) })
+  setGate = vi.fn((gate: string, _profile?: EchoProfile) => { this.gates.push(gate) })
+  reading = vi.fn()
+  /** What the worker's speech detection runs on (Silero unless a test says otherwise). */
+  detection: HandsFreeHealth = { vad: 'silero', turn: 'smart-turn', bargeIn: true }
+  health = vi.fn(() => this.detection)
   commit = vi.fn()
   discard = vi.fn()
   resumeCapture = vi.fn()
@@ -187,9 +195,13 @@ beforeEach(() => {
   fakeSpeaker.interject.mockClear()
   fakeSpeaker.dropFillers.mockClear()
   fakeSpeaker.interrupt.mockClear()
+  fakeSpeaker.duck.mockClear()
+  fakeSpeaker.unduck.mockClear()
+  setTtsPauseReliable.mockClear()
   reportHeardChars.mockReset()
   reportHeardChars.mockImplementation(async () => ({ ok: true as const, applied: 'pending' as const }))
-  useVoiceStore.setState({ audioMode: 'ask', readAloud: 'off', autoStop: false })
+  // Interrupting by speaking is off unless a test is about it: the rest of this file is the loop without it.
+  useVoiceStore.setState({ audioMode: 'ask', readAloud: 'off', autoStop: false, bargeIn: false, echoProfile: 'speakers' })
 })
 
 afterEach(() => {
@@ -366,7 +378,7 @@ describe('Settings → Voice → Advanced: Wait after I stop mid-sentence', () =
 
     act(() => h.result.current.enable())
 
-    expect(h.sessionOptions).toEqual([{ patienceMs: 4500 }])
+    expect(h.sessionOptions).toEqual([expect.objectContaining({ patienceMs: 4500 })])
   })
 })
 
@@ -1775,5 +1787,191 @@ describe('no filler into another reading', () => {
     fakeSpeaker.queue = ['reply-1']
     h.toolCall('pending')
     expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Plan P3b-8 (arch §1.2 steps 6-8): speaking over a reply holds it at once, the candidate is transcribed and judged,
+// and only words stop the reply and become the next turn (sent as transcribed, never transcribed twice).
+describe('interrupting the reply by speaking (P3b-8)', () => {
+  const spoken = (w: string): SpeechProgress =>
+    ({ readingId: 'reply-1', kind: 'reply', word: w, at: 0, piece: w, rate: 1, estimated: false })
+
+  beforeEach(() => {
+    useVoiceStore.setState({ bargeIn: true, echoProfile: 'headphones' })
+  })
+
+  afterEach(() => {
+    delete (globalThis as { TurboLLMNative?: unknown }).TurboLLMNative
+  })
+
+  /** The reply streams and the speaker reads it. */
+  async function overTheReply(opts: SetupOptions = {}) {
+    const h = setup(opts)
+    await h.toGenerating()
+    fakeSpeaker.queue = ['reply-1']
+    act(() => fakeSpeaker.notify())
+    return h
+  }
+
+  /** The user speaks over the reply, and the worker ends that candidate turn. */
+  function speakOver(h: ReturnType<typeof setup>, speechMs = 900) {
+    act(() => h.session().events.speechStart(5000))
+    act(() => h.session().events.turnEnd(CLIP, speechMs))
+  }
+
+  it('a text turn with the setting on listens past its reply, with the profile the user chose', async () => {
+    const h = await overTheReply()
+    expect(h.session().gates.at(-1)).toBe('barge-in')
+    expect(h.session().setGate).toHaveBeenLastCalledWith('barge-in', 'headphones')
+  })
+
+  it('with the setting off the reply is not listened past', async () => {
+    useVoiceStore.setState({ bargeIn: false })
+    const h = await overTheReply()
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('E-46: on the loudness detector the reply is not listened past', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.session().detection = { vad: 'energy', turn: 'silence', bargeIn: false }
+    h.speakTurn()
+    await h.transcribed('hello')
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('a turn sent as audio (a pure-voice turn) keeps the gate closed during its reply', async () => {
+    const h = setup({ route: 'audio' })
+    act(() => h.result.current.enable())
+    h.speakTurn()
+    expect(h.sendClip).toHaveBeenCalledTimes(1)
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('a reply voice that cannot hold its reading (the stream player) keeps the gate closed', async () => {
+    const voice = fakeVoice()
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating()
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('tells the worker while the reply is heard, so it learns its echo', async () => {
+    const h = await overTheReply()
+    expect(h.session().reading).toHaveBeenLastCalledWith(true)
+  })
+
+  it('speech over the reply holds the reading at once and opens the gate to hear the user out', async () => {
+    const h = await overTheReply()
+    act(() => h.session().events.speechStart(5000))
+    expect(fakeSpeaker.duck).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('ducked')
+    expect(h.session().gates.at(-1)).toBe('open')
+    expect(h.session().reading).toHaveBeenLastCalledWith(false)
+  })
+
+  it('an echo of what the reading just said resumes it and sends nothing', async () => {
+    const h = await overTheReply()
+    for (const w of ['the', 'forecast', 'for', 'tuesday']) act(() => fakeSpeaker.progress(spoken(w)))
+    speakOver(h)
+    expect(h.phase()).toBe('confirming')
+    await h.transcribed('forecast for Tuesday')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('generating')
+    expect(h.session().discard).toHaveBeenCalled()
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    expect(h.session().gates.at(-1)).toBe('barge-in')
+  })
+
+  it('a filler the reading said counts as its own speech too', async () => {
+    const h = await overTheReply()
+    act(() => fakeSpeaker.progress({ ...spoken('let'), kind: 'filler' }))
+    act(() => fakeSpeaker.progress({ ...spoken('me'), kind: 'filler' }))
+    act(() => fakeSpeaker.progress({ ...spoken('check'), kind: 'filler' }))
+    speakOver(h)
+    await h.transcribed('let me check')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+  })
+
+  it('a backchannel resumes the reading and sends nothing', async () => {
+    const h = await overTheReply()
+    speakOver(h)
+    await h.transcribed('Mm-hmm.')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('generating')
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('words stop the reading and the reply, are reported, and go on as the next turn once, as transcribed', async () => {
+    const h = await overTheReply()
+    fakeSpeaker.heard = { id: 'reply-1', heardSpoken: 'The forecast' }
+    h.reply.live = 'The forecast for Tuesday is rain.'
+    speakOver(h)
+    await h.transcribed('wait, what about Wednesday?')
+    await act(async () => {})
+    expect(fakeSpeaker.interrupt).toHaveBeenCalledTimes(1)
+    expect(fakeSpeaker.unduck).not.toHaveBeenCalled()
+    expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+    expect(reportHeardChars).toHaveBeenCalledTimes(1)
+    expect(h.sendText).toHaveBeenCalledTimes(2)
+    expect(h.sendText).toHaveBeenLastCalledWith('wait, what about Wednesday?')
+    expect(h.transcribe).toHaveBeenCalledTimes(2) // the turn, then the candidate: never the candidate again
+    expect(h.phase()).toBe('generating')
+  })
+
+  it('E-49: Stop while confirming cuts the reply, never sends the candidate, and listens', async () => {
+    const h = await overTheReply()
+    speakOver(h)
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
+    await h.transcribed('late words')
+    await act(async () => {})
+    expect(h.phase()).toBe('listening')
+    expect(fakeSpeaker.interrupt).toHaveBeenCalledTimes(1)
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('E-48: a reply that finishes streaming while held is still claimed, and resumes as read only', async () => {
+    const h = await overTheReply()
+    speakOver(h)
+    h.update({ replyStreaming: false })
+    await h.transcribed('okay')
+    expect(h.phase()).toBe('speaking')
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+    expect(h.phase()).toBe('listening')
+  })
+
+  it('a reply that fails while held (the model went away) pauses the loop and lets the reading go on', async () => {
+    const h = await overTheReply()
+    act(() => h.session().events.speechStart(5000))
+    h.update({ canListen: false })
+    expect(h.phase()).toBe('idle')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads whether the engine can pause speech from the echo policy when the mode starts', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    expect(setTtsPauseReliable).toHaveBeenCalledWith(PAUSE_RELIABLE[currentEngineFamily()])
+  })
+
+  it('E-45: on speakers where speaking cannot interrupt, the overlay says to use headphones', () => {
+    ;(globalThis as { TurboLLMNative?: unknown }).TurboLLMNative = { postMessage: () => {} }
+    useVoiceStore.setState({ echoProfile: 'speakers' })
+    const h = setup()
+    act(() => h.result.current.enable())
+    expect(voiceView.get().notice).toBe('Use headphones to interrupt by speaking')
+  })
+
+  it('with headphones chosen there is no such notice', () => {
+    ;(globalThis as { TurboLLMNative?: unknown }).TurboLLMNative = { postMessage: () => {} }
+    const h = setup()
+    act(() => h.result.current.enable())
+    expect(voiceView.get().notice).toBeNull()
+  })
+
+  it('E-53: the setting and profile are read when the message is sent, so a change applies to the next reply', async () => {
+    const h = await overTheReply()
+    act(() => useVoiceStore.setState({ bargeIn: false }))
+    expect(h.session().gates.at(-1)).toBe('barge-in')
   })
 })

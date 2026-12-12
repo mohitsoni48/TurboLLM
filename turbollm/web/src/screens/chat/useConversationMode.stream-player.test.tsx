@@ -79,7 +79,8 @@ function setup() {
   let events!: HandsFreeEvents
   const session: ConversationSession = {
     start: vi.fn(async () => {}), stop: vi.fn(), setGate: vi.fn((gate: string) => { gates.push(gate) }), commit: vi.fn(),
-    discard: vi.fn(), resumeCapture: vi.fn(), forceTurnEnd: vi.fn(),
+    discard: vi.fn(), resumeCapture: vi.fn(), forceTurnEnd: vi.fn(), reading: vi.fn(),
+    health: () => ({ vad: 'silero', turn: 'smart-turn', bargeIn: true }),
   }
   const phases: string[] = []
   const hook = renderHook((p: Props) => {

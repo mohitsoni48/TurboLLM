@@ -123,6 +123,8 @@ vi.mock('../lib/voice/hands-free-session', () => ({
     start = async () => {}
     stop = () => {}
     setGate = () => {}
+    reading = () => {}
+    health = () => ({ vad: 'silero', turn: 'smart-turn', bargeIn: true })
     commit = () => {}
     discard = () => {}
     resumeCapture = () => {}

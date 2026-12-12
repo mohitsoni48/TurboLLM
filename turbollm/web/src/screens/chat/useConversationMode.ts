@@ -15,6 +15,9 @@
 //    view store on every transition, word and tool change, never through React state (arch A9).
 //  - the heard report when a tap or Stop cuts the loop's own reply (only what was heard is kept, ADR-464), and the wait
 //    before the next turn: the report (at most 1 s) and the stopped reply letting go, on every way a turn is sent.
+//  - interrupting by speaking (plan P3b-8): whether the reply may be, read when its message is sent; holding the
+//    reading when the user is heard over it; and the words the reading said lately, which a candidate that only
+//    repeats them (the reply's own echo) is judged against.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportHeardChars } from '../../lib/chat-api'
 import type { ToolCallListener } from '../../lib/chat-session'
@@ -22,19 +25,24 @@ import type { ClipRoute } from '../../lib/voice/clip-route'
 import {
   CONVERSATION_OFF,
   reduceConversation,
+  replyBeingWritten,
   replyIsRunning,
   type ConversationEffect,
   type ConversationEvent,
   type ConversationPhase,
   type ConversationState,
 } from '../../lib/voice/conversation-mode'
-import { ConversationMicrophone, type ConversationSession } from '../../lib/voice/conversation-microphone'
+import { ConversationMicrophone, type ConversationSession, type SessionOptions } from '../../lib/voice/conversation-microphone'
+import {
+  PAUSE_RELIABLE, bargeInAllowed, currentEngineFamily, headphonesNeededToInterrupt, type EchoProfile,
+} from '../../lib/voice/echo-policy'
 import { ENGLISH_FILLERS, FillerGate, RotatingFillers, toolCallAsksForFiller } from '../../lib/voice/fillers'
-import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
+import type { HandsFreeEvents, HandsFreeHealth } from '../../lib/voice/hands-free-session'
+import { RecentBotSpeech } from '../../lib/voice/recent-bot-speech'
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import { heardMarkdownChars } from '../../lib/voice/heard-text'
-import { speaker, type HeardReading } from '../../lib/voice/tts'
+import { setTtsPauseReliable, speaker, type HeardReading } from '../../lib/voice/tts'
 import { OverlayPublisher } from '../../lib/voice/overlay-publisher'
 import { useVoiceStore } from '../../stores/voice'
 import type { VoicePhase } from './useVoiceInput'
@@ -92,7 +100,7 @@ export interface ConversationModeOptions {
   /** Something to tell the user (a microphone or transcription failure). */
   notify?: (message: string) => void
   /** How the open microphone is made; tests pass a fake. */
-  createSession?: (events: HandsFreeEvents, opts: { patienceMs: number }) => ConversationSession
+  createSession?: (events: HandsFreeEvents, opts: SessionOptions) => ConversationSession
 }
 
 export interface ConversationMode {
@@ -153,6 +161,13 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const lastLive = useRef<{ id: string; content: string } | null>(null)
   const streamingReplyId = options.liveReplyId()
   if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent() ?? '' }
+  /** The words the reading said lately (fillers too), and when it was last held over the user's speech. */
+  const [recentSpeech] = useState(() => new RecentBotSpeech())
+  const duckAt = useRef(0)
+  /** How the turn being sent went out: as text (a cascade turn, which speaking may interrupt) or as audio. */
+  const turnSentAs = useRef<'text' | 'audio' | null>(null)
+  /** The user's echo profile as read when the reply's message was sent (E-53: a change applies to the next reply). */
+  const replyEchoProfile = useRef<EchoProfile>('speakers')
   const [microphone] = useState(() => new ConversationMicrophone({
     degraded: (what) => overlay.detectionFellBack(stateRef.current, toolPending(), what),
     dispatch: (event) => dispatchRef.current(event),
@@ -161,11 +176,20 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       ...latest.current,
       recorder: latest.current.voice,
       patienceMs: useVoiceStore.getState().turnPatienceMs,
-      sendText: (text) => sendWhenSettled(() => latest.current.sendText(text)),
-      sendClip: (clip) => sendWhenSettled(() => latest.current.sendClip(clip)),
+      echoProfile: replyEchoProfile.current,
+      sendText: (text) => sendWhenSettled(() => {
+        turnSentAs.current = 'text'
+        latest.current.sendText(text)
+      }),
+      sendClip: (clip) => sendWhenSettled(() => {
+        turnSentAs.current = 'audio'
+        latest.current.sendClip(clip)
+      }),
     }),
     reading: () => speaker.activeId(),
     claim: claimedReading,
+    canHoldReading: () => replyVoice().duck !== undefined,
+    saidBeforeTheDuck: () => recentSpeech.before(duckAt.current),
   }))
 
   /** The heard length of the reply that was cut, sent to the daemon; a failure is logged, never shown (ADR-486).
@@ -208,6 +232,13 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       case 'stop-reply':
         beforeNextTurn.current.push(latest.current.stopGeneration().catch((e: unknown) => console.warn('Stopping the reply failed.', e)))
         return
+      case 'duck':
+        replyVoice().duck?.()
+        duckAt.current = performance.now()
+        return
+      case 'unduck':
+        replyVoice().unduck?.()
+        return
       default:
         microphone.run(effect)
     }
@@ -228,7 +259,28 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     })
   }, [])
 
-  dispatchRef.current = (event: ConversationEvent) => {
+  /** Whether the reply about to stream may be interrupted by speaking, and with which profile: read as its message is
+   *  sent (plan P3b-9). Only a turn sent as text, with the setting on, a browser and profile that allow it, and the
+   *  worker on Silero (the loudness fallback cannot tell the user from the reply, arch §1.4). */
+  const decideBargeIn = (sent: Extract<ConversationEvent, { type: 'message-sent' }>): ConversationEvent => {
+    if (sent.bargeInAllowed !== undefined) return sent
+    const { bargeIn, echoProfile } = useVoiceStore.getState()
+    replyEchoProfile.current = echoProfile
+    const detection = microphone.speechDetection()
+    const allowed = turnSentAs.current === 'text' && bargeIn && mayDuck(echoProfile, detection)
+    return { ...sent, bargeInAllowed: allowed }
+  }
+
+  /** What the mode learns of this browser when it starts, and what the overlay says of it while it runs. */
+  const followTheEchoPolicy = (event: ConversationEvent): void => {
+    if (event.type === 'start') setTtsPauseReliable(PAUSE_RELIABLE[currentEngineFamily()])
+    if (event.type !== 'start' && event.type !== 'message-sent') return
+    const { bargeIn, echoProfile } = useVoiceStore.getState()
+    overlay.headphonesNeededIs(bargeIn && headphonesNeededToInterrupt(currentEngineFamily(), echoProfile), stateRef.current)
+  }
+
+  dispatchRef.current = (incoming: ConversationEvent) => {
+    const event = incoming.type === 'message-sent' ? decideBargeIn(incoming) : incoming
     // Verify R-1: a turn waiting to be sent is still the user's turn. The dictation recorder going idle after handing
     // it over is not an empty utterance, and must not send the loop back to listening (which dropped the turn).
     if (event.type === 'clip-empty' && waitingTurn.current?.epoch === turnEpoch.current) return
@@ -241,7 +293,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     }
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
     const before = stateRef.current
-    replyWasBeingWritten.current = before.phase === 'generating'
+    replyWasBeingWritten.current = replyBeingWritten(before)
     // A new run of the mode, or its end: what an earlier interrupted reply left to wait for is not this run's (F-4).
     if (event.type === 'start' || event.type === 'stop') {
       cut.current = null
@@ -251,6 +303,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     stateRef.current = t.state
     setState(t.state)
     overlay.transition(event, before, t.state, toolPending())
+    followTheEchoPolicy(event)
     for (const effect of t.effects) runEffect(effect)
     microphone.reconsider()
   }
@@ -273,11 +326,12 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 
   useRecorderPhases(microphone, options.voice.phase)
   useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
+  useRecentBotSpeech(recentSpeech, state.on)
   useFillerOnToolStart(state.on, latest, stateRef, dispatch, replyVoice)
   useOverlayFollowsReplyVoice(overlay, state, replyVoice, stateRef, toolPending)
   const answerNeeded = options.answerNeeded ?? false
   useEffect(() => { overlay.answerNeededIs(answerNeeded, stateRef.current) }, [overlay, answerNeeded])
-  useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
+  useReplyWatch(state, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
 
   // QG-4: a message's Speak button (or anything else reading aloud) while the loop listens is the same half-duplex
   // case as the loop's own reply: the microphone stops hearing until the reading ends, and an utterance being captured
@@ -308,7 +362,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   // Eject/model loading can abort a send before any stream metadata exists.
   // End the turn immediately rather than waiting for the reply-start watchdog.
   useEffect(() => {
-    if (!options.canListen && stateRef.current.on && stateRef.current.phase === 'generating') {
+    if (!options.canListen && stateRef.current.on && replyBeingWritten(stateRef.current)) {
       dispatch({ type: 'reply-failed' })
     }
   }, [options.canListen, dispatch])
@@ -334,6 +388,11 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   }, [microphone, overlay, replyVoice])
 
   return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree, level, sendWhenSettled }
+}
+
+/** The browser and profile allow a voice duck, and the worker runs on Silero (null: no worker, the dictation recorder). */
+function mayDuck(profile: EchoProfile, detection: HandsFreeHealth | null): boolean {
+  return detection?.bargeIn === true && bargeInAllowed(currentEngineFamily(), profile, detection)
 }
 
 /** PURE: an event after which a turn still waiting to be sent is no longer the user's: the mode ended or restarted, the
@@ -458,15 +517,27 @@ function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, stateRef
   useEffect(() => { overlay.relabel(stateRef.current, toolPendingNow) }, [overlay, toolPendingNow, stateRef])
 }
 
+/** Every word the speaker says while the mode is on, fillers included (the mic hears those too), so a candidate that only
+ *  repeats them is known for the reply's own echo. */
+function useRecentBotSpeech(recent: RecentBotSpeech, on: boolean): void {
+  useEffect(() => {
+    if (!on) return
+    return speaker.onProgress((progress) => {
+      if ('word' in progress) recent.noteWord(progress.word, performance.now())
+    })
+  }, [recent, on])
+}
+
 /** The dictation recorder's phase, followed for the microphone (it matters only once no speech worker can run). */
 function useRecorderPhases(microphone: ConversationMicrophone, phase: VoicePhase): void {
   useEffect(() => microphone.recorderPhaseChanged(phase), [microphone, phase])
 }
 
 /** The reply: once the message is handed over, wait for it to start streaming (or give up), then for it to end and be
- *  read to the end. */
+ *  read to the end. A reply held over the user's speech while it is written is still watched: it may finish meanwhile,
+ *  and is then claimed so it resumes as read only. */
 function useReplyWatch(
-  phase: ConversationPhase,
+  state: ConversationState,
   replyStreaming: boolean,
   replyVoice: () => ReplyVoice,
   stateRef: StateRef,
@@ -484,8 +555,10 @@ function useReplyWatch(
     return outcome?.completed ? outcome.id : null
   }, [replyVoice])
 
+  const { phase } = state
+  const writing = replyBeingWritten(state)
   useEffect(() => {
-    if (phase !== 'generating') { sawReply.current = false; return }
+    if (!writing) { sawReply.current = false; return }
     if (replyStreaming) { sawReply.current = true; return }
     if (!sawReply.current) {
       const giveUp = setTimeout(() => dispatch({ type: 'reply-failed' }), REPLY_START_MS)
@@ -496,19 +569,21 @@ function useReplyWatch(
     const claimedAt = Date.now()
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = (): void => {
-      if (stateRef.current.phase !== 'generating') return
+      if (!replyBeingWritten(stateRef.current)) return
       const reading = replyVoice().activeId() ?? readingFinishedThisTurn()
       if (reading !== null) {
         claimedReading.current = reading
         dispatch({ type: 'reply-done' })
         return
       }
+      // While held, the reading may not have begun: it is waited for once the reply resumes (this effect runs again).
+      if (stateRef.current.phase !== 'generating') return
       if (Date.now() - claimedAt >= SPEAK_CLAIM_MS) dispatch({ type: 'speak-failed' })
       else timer = setTimeout(check, 150)
     }
     check()
     return () => clearTimeout(timer)
-  }, [phase, replyStreaming, replyVoice, readingFinishedThisTurn, stateRef, dispatch])
+  }, [writing, phase, replyStreaming, replyVoice, readingFinishedThisTurn, stateRef, dispatch])
 
   // The reply read to its end: the speaker goes silent. Then the gate reopens (the machine's speak-done effect), and only
   // then - an open gate would hear the reply itself. Checked once on subscribing too: a short reply can finish before

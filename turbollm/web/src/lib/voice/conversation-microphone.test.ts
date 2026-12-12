@@ -9,8 +9,10 @@ import {
   type ConversationSession,
   type RecorderPhase,
 } from './conversation-microphone'
-import type { ConversationEvent, ConversationPhase } from './conversation-mode'
-import type { HandsFreeEvents } from './hands-free-session'
+import type { ConversationEvent, ConversationPhase, ConversationState } from './conversation-mode'
+import { bargeInRule, currentEngineFamily, type EchoProfile } from './echo-policy'
+import type { HandsFreeEvents, HandsFreeHealth } from './hands-free-session'
+import type { BargeInProfile } from './vad/protocol'
 import { MicError, type VoiceClip } from './recorder'
 
 vi.mock('./voice-api', () => ({ warmVoice: vi.fn() }))
@@ -19,7 +21,9 @@ class FakeSession implements ConversationSession {
   gates: string[] = []
   start = vi.fn(async () => { if (this.workerMissing) this.events.degraded('worker') })
   stop = vi.fn()
-  setGate = vi.fn((gate: string) => { this.gates.push(gate) })
+  setGate = vi.fn((gate: string, _profile?: EchoProfile) => { this.gates.push(gate) })
+  reading = vi.fn()
+  health = vi.fn((): HandsFreeHealth => ({ vad: 'silero', turn: 'smart-turn', bargeIn: true }))
   commit = vi.fn()
   discard = vi.fn()
   resumeCapture = vi.fn()
@@ -32,10 +36,10 @@ const LEVEL = { fftSize: 2048 } as AnalyserNode
 
 const CLIP: VoiceClip = { blob: new Blob(['RIFF']), durationMs: 1200 }
 
-function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?: boolean } = {}) {
+function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?: boolean; canHold?: boolean } = {}) {
   const events: ConversationEvent[] = []
   const sessions: FakeSession[] = []
-  const sessionOptions: Array<{ patienceMs: number }> = []
+  const sessionOptions: Array<{ patienceMs: number; bargeInProfile?: (profile: EchoProfile) => BargeInProfile }> = []
   const recorder = { phase: 'idle' as RecorderPhase, start: vi.fn(), cancel: vi.fn() }
   let resolveText: (text: string) => void = () => {}
   let rejectText: (e: Error) => void = () => {}
@@ -44,6 +48,7 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
     canListen: opts.canListen ?? true,
     recorder,
     patienceMs: 3500,
+    echoProfile: 'headphones',
     transcribe: vi.fn((_clip: VoiceClip, signal: AbortSignal) => {
       signals.push(signal)
       return new Promise<string>((resolve, reject) => { resolveText = resolve; rejectText = reject })
@@ -59,15 +64,20 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
       return session
     },
   }
-  const state = { on: true, phase: 'listening' as ConversationPhase, cascade: true, resumeTo: null, bargeIn: false }
+  const state: { -readonly [K in keyof ConversationState]: ConversationState[K] } =
+    { on: true, phase: 'listening', cascade: true, resumeTo: null, bargeIn: false }
+  /** What the speaker reads now, and what the reading said before the last duck. */
+  const host = { reading: null as string | null, said: [] as string[] }
   const degraded = vi.fn()
   const microphone = new ConversationMicrophone({
     degraded,
     dispatch: (event) => events.push(event),
     state: () => state,
     options: () => options,
-    reading: () => null,
+    reading: () => host.reading,
     claim: { current: null },
+    canHoldReading: () => opts.canHold ?? true,
+    saidBeforeTheDuck: () => host.said,
   })
   const types = () => events.map((e) => e.type)
   const session = () => sessions[sessions.length - 1]
@@ -78,7 +88,7 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
     }
   }
   return {
-    microphone, degraded, events, types, sessions, session, sessionOptions, recorder, options, state, signals, recorderMoves,
+    microphone, degraded, events, types, host, sessions, session, sessionOptions, recorder, options, state, signals, recorderMoves,
     answer: async (text: string) => { resolveText(text); await Promise.resolve(); await Promise.resolve() },
     fail: async (e: Error) => { rejectText(e); await Promise.resolve(); await Promise.resolve() },
   }
@@ -97,7 +107,7 @@ describe('ConversationMicrophone: the open microphone', () => {
 
     expect(h.sessions).toHaveLength(1)
     expect(h.session().start).toHaveBeenCalledTimes(1)
-    expect(h.sessionOptions).toEqual([{ patienceMs: 3500 }])
+    expect(h.sessionOptions).toEqual([expect.objectContaining({ patienceMs: 3500 })])
   })
 
   it('fails the turn instead of opening the mic with no model ready', () => {
@@ -233,6 +243,163 @@ describe('ConversationMicrophone: the utterance', () => {
     h.microphone.run({ type: 'send-turn', text: 'hello' })
 
     expect(h.options.sendText).toHaveBeenCalledWith('hello')
+  })
+})
+
+describe('ConversationMicrophone: speech over a reply (barge-in)', () => {
+  /** A reply the machine allowed to be interrupted, at `phase`. */
+  function overAReply(h: ReturnType<typeof harness>, phase: ConversationPhase, resumeTo: ConversationState['resumeTo'] = null) {
+    h.microphone.run({ type: 'open-mic' })
+    Object.assign(h.state, { phase, bargeIn: true, resumeTo })
+  }
+
+  it('makes the session with the echo policy\'s rule for this browser', () => {
+    const h = harness()
+    h.microphone.run({ type: 'open-mic' })
+    const rule = h.sessionOptions[0].bargeInProfile
+    expect(rule?.('speakers')).toEqual(bargeInRule(currentEngineFamily(), 'speakers'))
+    expect(rule?.('headphones')).toEqual(bargeInRule(currentEngineFamily(), 'headphones'))
+  })
+
+  it.each(['generating', 'speaking'] as const)('listens past the reply (%s) with the profile the user chose', (phase) => {
+    const h = harness()
+    overAReply(h, phase)
+    h.host.reading = 'reply-1'
+    h.microphone.reconsider()
+    expect(h.session().setGate).toHaveBeenLastCalledWith('barge-in', 'headphones')
+  })
+
+  it('keeps the gate closed over a reply the voice cannot hold (the stream player)', () => {
+    const h = harness({ canHold: false })
+    overAReply(h, 'generating')
+    h.microphone.reconsider()
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('keeps the gate closed over a reply that may not be interrupted', () => {
+    const h = harness()
+    h.microphone.run({ type: 'open-mic' })
+    h.state.phase = 'speaking'
+    h.microphone.reconsider()
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it.each(['ducked', 'confirming'] as const)('opens the gate while the reply is held (%s), to hear the user out', (phase) => {
+    const h = harness()
+    overAReply(h, phase, 'generating')
+    h.host.reading = 'reply-1'
+    h.microphone.reconsider()
+    expect(h.session().gates.at(-1)).toBe('open')
+  })
+
+  it('hears the user over the loop\'s own reply read while it is written (before it is claimed)', () => {
+    const h = harness()
+    overAReply(h, 'generating')
+    h.host.reading = 'reply-1'
+    h.microphone.reconsider()
+    h.session().events.speechStart(640)
+    Object.assign(h.state, { phase: 'ducked', resumeTo: 'generating' })
+    h.microphone.reconsider()
+    h.session().events.turnEnd(CLIP, 700)
+    expect(h.types()).toEqual(['speech-start', 'turn-end'])
+  })
+
+  it('tells the worker a reply is being read only while it is heard, not while it is held', () => {
+    const h = harness()
+    overAReply(h, 'generating')
+    h.host.reading = 'reply-1'
+    h.microphone.reconsider()
+    h.microphone.reconsider()
+    Object.assign(h.state, { phase: 'ducked', resumeTo: 'generating' })
+    h.microphone.reconsider()
+    Object.assign(h.state, { phase: 'speaking', resumeTo: null })
+    h.microphone.reconsider()
+    h.host.reading = null
+    h.microphone.reconsider()
+    expect(h.session().reading.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
+  it('gives the session\'s speech detection, and none on the dictation recorder', () => {
+    const h = harness()
+    h.microphone.run({ type: 'open-mic' })
+    expect(h.microphone.speechDetection()).toEqual({ vad: 'silero', turn: 'smart-turn', bargeIn: true })
+    const r = harness({ workerMissing: true })
+    r.microphone.run({ type: 'open-mic' })
+    expect(r.microphone.speechDetection()).toBeNull()
+  })
+})
+
+describe('ConversationMicrophone: the candidate heard over a held reply', () => {
+  function toConfirming(h: ReturnType<typeof harness>, speechMs = 900) {
+    h.microphone.run({ type: 'open-mic' })
+    Object.assign(h.state, { phase: 'ducked', bargeIn: true, resumeTo: 'generating' })
+    h.session().events.turnEnd(CLIP, speechMs)
+    h.state.phase = 'confirming'
+    h.events.length = 0
+    h.microphone.run({ type: 'transcribe-candidate' })
+  }
+
+  it('words become a words verdict with exactly the transcribed text', async () => {
+    const h = harness()
+    toConfirming(h)
+    await h.answer('wait, what about Tuesday?')
+    expect(h.options.transcribe).toHaveBeenCalledWith(CLIP, expect.any(AbortSignal))
+    expect(h.events).toEqual([{ type: 'cut-in', verdict: 'words', text: 'wait, what about Tuesday?' }])
+  })
+
+  it('judges against what the reading said before the duck', async () => {
+    const h = harness()
+    h.host.said = ['rain', 'in', 'the', 'morning']
+    toConfirming(h)
+    await h.answer('in the morning')
+    expect(h.events).toEqual([{ type: 'cut-in', verdict: 'echo', text: 'in the morning' }])
+  })
+
+  it('judges with how long the user spoke: a short "thank you" is whisper hearing noise', async () => {
+    const h = harness()
+    toConfirming(h, 400)
+    await h.answer('Thank you.')
+    expect(h.events).toEqual([{ type: 'cut-in', verdict: 'non-speech', text: 'Thank you.' }])
+  })
+
+  it('a backchannel is a backchannel verdict', async () => {
+    const h = harness()
+    toConfirming(h)
+    await h.answer('Mm-hmm.')
+    expect(h.events).toEqual([{ type: 'cut-in', verdict: 'backchannel', text: 'Mm-hmm.' }])
+  })
+
+  it('an empty transcript is an empty clip', async () => {
+    const h = harness()
+    toConfirming(h)
+    await h.answer('')
+    expect(h.types()).toEqual(['clip-empty'])
+  })
+
+  it('a speech-to-text failure is told and fails the turn', async () => {
+    const h = harness()
+    toConfirming(h)
+    await h.fail(new Error('down'))
+    expect(h.options.notify).toHaveBeenCalled()
+    expect(h.events).toEqual([{ type: 'failure', reason: 'stt' }])
+  })
+
+  it('a tap while confirming keeps the candidate growing as the user\'s turn and drops its verdict', async () => {
+    const h = harness()
+    toConfirming(h)
+    h.microphone.beforeInterrupt()
+    await h.answer('late words')
+    expect(h.signals[0].aborted).toBe(true)
+    expect(h.session().resumeCapture).toHaveBeenCalledTimes(1)
+    expect(h.events).toEqual([])
+  })
+
+  it('a discard (Stop, a resumed reading) drops the candidate and its late verdict', async () => {
+    const h = harness()
+    toConfirming(h)
+    h.microphone.run({ type: 'discard-utterance' })
+    await h.answer('late words')
+    expect(h.events).toEqual([])
   })
 })
 

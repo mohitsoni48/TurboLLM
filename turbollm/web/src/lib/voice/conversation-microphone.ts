@@ -15,9 +15,11 @@
 // It also owns the utterance between `turn-end` and `transcribe`: where routeClip sends it (text through speech-to-text,
 // or audio as it is), the transcription and its abort, and the send of the transcribed text.
 import type { ClipRoute } from './clip-route'
-import type { ConversationEffect, ConversationEvent, ConversationState } from './conversation-mode'
-import { HandsFreeSession, type HandsFreeEvents } from './hands-free-session'
-import type { MicGate } from './vad/protocol'
+import type { ConversationEffect, ConversationEvent, ConversationPhase, ConversationState } from './conversation-mode'
+import { classifyCutIn } from './cut-in'
+import { bargeInRule, currentEngineFamily, type EchoProfile } from './echo-policy'
+import { HandsFreeSession, type HandsFreeEvents, type HandsFreeHealth } from './hands-free-session'
+import type { BargeInProfile, MicGate } from './vad/protocol'
 import { ApiError } from '../api'
 import type { VoiceClip } from './recorder'
 import { warmVoice } from './voice-api'
@@ -25,8 +27,14 @@ import { warmVoice } from './voice-api'
 /** The open microphone as the conversation drives it; HandsFreeSession in the app. */
 export type ConversationSession = Pick<
   HandsFreeSession,
-  'start' | 'stop' | 'setGate' | 'commit' | 'discard' | 'resumeCapture' | 'forceTurnEnd'
+  'start' | 'stop' | 'setGate' | 'reading' | 'health' | 'commit' | 'discard' | 'resumeCapture' | 'forceTurnEnd'
 > & Partial<Pick<HandsFreeSession, 'level'>>
+
+/** How a session is made: the patience, and how speech over a reply is told from its echo on this browser. */
+export interface SessionOptions {
+  patienceMs: number
+  bargeInProfile: (profile: EchoProfile) => BargeInProfile
+}
 
 /** The dictation recorder's phases (useVoiceInput's VoicePhase). */
 export type RecorderPhase = 'idle' | 'starting' | 'recording' | 'choosing' | 'transcribing'
@@ -46,12 +54,14 @@ export interface ConversationMicrophoneOptions {
   recorder: DictationRecorder
   /** How long Smart Turn waits through a pause that sounds unfinished. */
   patienceMs: number
+  /** What the reply is heard through (the user's choice): how readily speech over it interrupts. */
+  echoProfile: EchoProfile
   transcribe: (clip: VoiceClip, signal: AbortSignal) => Promise<string>
   clipRoute: () => ClipRoute
   sendText: (text: string) => void
   sendClip: (clip: VoiceClip) => void
   notify?: (message: string) => void
-  createSession?: (events: HandsFreeEvents, opts: { patienceMs: number }) => ConversationSession
+  createSession?: (events: HandsFreeEvents, opts: SessionOptions) => ConversationSession
 }
 
 export interface ConversationMicrophoneHost {
@@ -65,13 +75,17 @@ export interface ConversationMicrophoneHost {
   claim: { current: string | null }
   /** Speech detection fell back to something simpler (the overlay says so). */
   degraded?: (what: 'vad' | 'turn-model') => void
+  /** The reply's voice can hold its reading while speech over it is confirmed (the speaker; not the stream player). */
+  canHoldReading: () => boolean
+  /** The words the reading said just before it was held, normalised: what an echo of it would repeat. */
+  saidBeforeTheDuck: () => readonly string[]
 }
 
 /** The effects this module performs; the hook performs the rest (the reply's). */
 export type MicrophoneEffect = Exclude<
   ConversationEffect,
   | { type: 'stop-speaking' } | { type: 'stop-reply' } | { type: 'interrupt-speech' } | { type: 'report-heard' }
-  | { type: 'say-filler' }
+  | { type: 'say-filler' } | { type: 'duck' } | { type: 'unduck' }
 >
 
 const TRANSCRIBE_FAILED = 'The recording could not be converted to text.'
@@ -81,7 +95,7 @@ const NO_SPEECH_TO_TEXT = 'Voice input needs speech-to-text. Set it up in Settin
 interface TurnListener {
   open(): void
   close(): void
-  setGate(gate: MicGate): void
+  setGate(gate: MicGate, profile: EchoProfile): void
   beginCapture(): void
   discard(): void
   commit(): void
@@ -92,7 +106,7 @@ export class ConversationMicrophone {
   private readonly worker: WorkerTurns
   private readonly recorder: RecorderTurns
   private listener: TurnListener
-  private utterance: VoiceClip | null = null
+  private utterance: HeardUtterance | null = null
   private transcription: AbortController | null = null
   /** Something the loop did not start is being read aloud: the microphone must not hear it (QG-4). */
   private held = false
@@ -134,6 +148,9 @@ export class ConversationMicrophone {
       case 'transcribe':
         if (!this.usesRecorder()) void this.transcribe()
         return
+      case 'transcribe-candidate':
+        if (!this.usesRecorder()) void this.judgeTheCandidate()
+        return
       case 'send-turn':
         this.host.options().sendText(effect.text)
         return
@@ -149,19 +166,31 @@ export class ConversationMicrophone {
     const reading = this.host.reading()
     this.releaseClaimOnceTheTurnMovedOn(phase, reading)
     const wasHeld = this.held
-    this.held = on && this.outsideReadingPlays()
+    this.held = on && hearsTheUsersTurn(phase) && this.outsideReadingPlays()
     if (this.held && !wasHeld && phase === 'listening') this.listener.discard() // what it caught of the reading
     if (this.held && phase === 'capturing') {
       this.listener.discard()
       this.host.dispatch({ type: 'clip-empty' })
     }
     this.applyGate()
+    this.worker.reading(on && (phase === 'generating' || phase === 'speaking') && reading !== null)
   }
 
-  /** A tap on the mic, before the machine hears of it: while capturing it ends the turn now. (While transcribing it
-   *  changes nothing, arch §1.3: the turn at speech-to-text is the user's and is sent.) */
+  /** A tap on the mic, before the machine hears of it: while capturing it ends the turn now; while a candidate heard
+   *  over a held reply is being judged, the judging stops and the candidate grows on as the user's turn. (While
+   *  transcribing it changes nothing, arch §1.3: the turn at speech-to-text is the user's and is sent.) */
   beforeInterrupt(): void {
-    if (this.host.state().phase === 'capturing') this.listener.forceTurnEnd()
+    const { phase } = this.host.state()
+    if (phase === 'capturing') this.listener.forceTurnEnd()
+    if (phase === 'confirming') {
+      this.abortTranscription()
+      this.worker.resumeCapture()
+    }
+  }
+
+  /** What the open microphone's speech detection runs on, or null on the dictation recorder. */
+  speechDetection(): HandsFreeHealth | null {
+    return this.usesRecorder() ? null : this.worker.health()
   }
 
 
@@ -181,11 +210,30 @@ export class ConversationMicrophone {
     this.worker.close()
   }
 
-  /** The phase's gate, closed while a reading the loop did not start is playing. */
   private applyGate(): void {
-    const { on, phase } = this.host.state()
-    const phaseHears = on && (phase === 'listening' || phase === 'capturing' || phase === 'transcribing')
-    this.listener.setGate(phaseHears && !this.outsideReadingPlays() ? 'open' : 'closed')
+    this.listener.setGate(this.gateNow(), this.host.options().echoProfile)
+  }
+
+  /** The phase's gate (arch §1.3): open for the user's turn unless a reading the loop did not start plays; open while a
+   *  reply is held to hear the user out; past the reply's own voice while it may be interrupted and its voice can be
+   *  held; closed otherwise. */
+  private gateNow(): MicGate {
+    const state = this.host.state()
+    if (!state.on) return 'closed'
+    switch (state.phase) {
+      case 'listening':
+      case 'capturing':
+      case 'transcribing':
+        return this.outsideReadingPlays() ? 'closed' : 'open'
+      case 'ducked':
+      case 'confirming':
+        return 'open'
+      case 'generating':
+      case 'speaking':
+        return state.bargeIn && this.host.canHoldReading() ? 'barge-in' : 'closed'
+      case 'idle':
+        return 'closed'
+    }
   }
 
   private outsideReadingPlays(): boolean {
@@ -207,7 +255,7 @@ export class ConversationMicrophone {
 
   private makeSession(events: HandsFreeEvents): ConversationSession {
     const { createSession, patienceMs } = this.host.options()
-    const opts = { patienceMs }
+    const opts: SessionOptions = { patienceMs, bargeInProfile: (profile) => bargeInRule(currentEngineFamily(), profile) }
     return createSession?.(events, opts) ?? new HandsFreeSession(events, opts)
   }
 
@@ -221,9 +269,9 @@ export class ConversationMicrophone {
         }
         this.host.dispatch({ type: 'speech-start' })
       },
-      turnEnd: (clip) => {
+      turnEnd: (clip, speechMs) => {
         if (!isCurrent() || this.held) return
-        this.utterance = clip
+        this.utterance = { clip, speechMs }
         this.host.dispatch({ type: 'turn-end' })
       },
       clipEmpty: () => { if (isCurrent()) this.host.dispatch({ type: 'clip-empty' }) },
@@ -251,32 +299,57 @@ export class ConversationMicrophone {
   }
 
   private async transcribe(): Promise<void> {
-    const clip = this.utterance
-    this.utterance = null
+    const utterance = this.takeUtterance()
     const { dispatch, options } = this.host
-    if (!clip) { dispatch({ type: 'clip-empty' }); return }
+    if (!utterance) { dispatch({ type: 'clip-empty' }); return }
     const route = options().clipRoute()
-    if (route === 'audio') { options().sendClip(clip); return }
+    if (route === 'audio') { options().sendClip(utterance.clip); return }
     if (route !== 'text') {
       options().notify?.(NO_SPEECH_TO_TEXT)
       dispatch({ type: 'failure', reason: 'stt' })
       return
     }
+    const text = await this.speechToText(utterance.clip)
+    if (text === null) return
+    dispatch(text.trim() ? { type: 'transcribed', text } : { type: 'clip-empty' })
+  }
+
+  /** What the user said over the held reply, transcribed and judged against what the reading said before the duck
+   *  (arch §1.2 step 8). The transcript is kept with the verdict: words go on as the next turn as they are. */
+  private async judgeTheCandidate(): Promise<void> {
+    const utterance = this.takeUtterance()
+    const { dispatch, saidBeforeTheDuck } = this.host
+    if (!utterance) { dispatch({ type: 'clip-empty' }); return }
+    const text = await this.speechToText(utterance.clip)
+    if (text === null) return
+    if (!text.trim()) { dispatch({ type: 'clip-empty' }); return }
+    dispatch({ type: 'cut-in', verdict: classifyCutIn(text, saidBeforeTheDuck(), utterance.speechMs), text })
+  }
+
+  /** The clip's text, or null when the transcription was abandoned or failed (the failure is told and fails the turn). */
+  private async speechToText(clip: VoiceClip): Promise<string | null> {
+    const { dispatch, options } = this.host
     const abort = new AbortController()
     this.transcription = abort
     let text: string
     try {
       text = await options().transcribe(clip, abort.signal)
     } catch (e) {
-      if (abort.signal.aborted) return
+      if (abort.signal.aborted) return null
       // Speech-to-text that fails once fails the next turn too: pause with the daemon's reason instead of looping.
       options().notify?.(e instanceof ApiError ? e.message : TRANSCRIBE_FAILED)
       dispatch({ type: 'failure', reason: 'stt' })
-      return
+      return null
     }
-    if (abort.signal.aborted) return
+    if (abort.signal.aborted) return null
     this.transcription = null
-    dispatch(text.trim() ? { type: 'transcribed', text } : { type: 'clip-empty' })
+    return text
+  }
+
+  private takeUtterance(): HeardUtterance | null {
+    const utterance = this.utterance
+    this.utterance = null
+    return utterance
   }
 
   private dropUtterance(): void {
@@ -290,6 +363,17 @@ export class ConversationMicrophone {
   }
 }
 
+/** An utterance the worker ended, and how long the user spoke in it. */
+interface HeardUtterance {
+  clip: VoiceClip
+  speechMs: number
+}
+
+/** The phases in which the user's own turn is heard (not a reply, held or not). */
+function hearsTheUsersTurn(phase: ConversationPhase): boolean {
+  return phase === 'listening' || phase === 'capturing' || phase === 'transcribing'
+}
+
 /** A mic that opens in a hidden tab, or with no model to take what is said, is a turn that failed. */
 function mayListen(canListen: boolean): boolean {
   return canListen && !(typeof document !== 'undefined' && document.visibilityState === 'hidden')
@@ -300,6 +384,8 @@ class WorkerTurns implements TurnListener {
   private session: ConversationSession | null = null
   /** The gate last sent to this session: the rule re-applies it after every transition, the worker hears each change once. */
   private gate: MicGate | null = null
+  /** Whether the worker was last told a reply is being read (it learns the reply's echo meanwhile). */
+  private readingOn = false
 
   constructor(
     private readonly make: (events: HandsFreeEvents) => ConversationSession,
@@ -313,6 +399,7 @@ class WorkerTurns implements TurnListener {
     made = this.make(events)
     this.session = made
     this.gate = null
+    this.readingOn = false
     void made.start()
   }
 
@@ -326,10 +413,20 @@ class WorkerTurns implements TurnListener {
     this.session = null
   }
 
-  setGate(gate: MicGate): void {
+  setGate(gate: MicGate, profile: EchoProfile): void {
     if (!this.session || gate === this.gate) return
     this.gate = gate
-    this.session.setGate(gate)
+    this.session.setGate(gate, profile)
+  }
+
+  reading(on: boolean): void {
+    if (!this.session || on === this.readingOn) return
+    this.readingOn = on
+    this.session.reading(on)
+  }
+
+  health(): HandsFreeHealth | null {
+    return this.session?.health() ?? null
   }
 
   beginCapture(): void {

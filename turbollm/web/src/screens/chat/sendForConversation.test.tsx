@@ -6,6 +6,7 @@ import { useConversationMode, type ConversationSession } from './useConversation
 
 vi.mock('../../lib/voice/tts', () => ({
   speaker: { stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, onProgress: () => () => {} },
+  setTtsPauseReliable: vi.fn(),
 }))
 
 function deferred() {
@@ -21,7 +22,8 @@ function setup() {
   let events!: HandsFreeEvents
   const session: ConversationSession = {
     start: vi.fn(async () => {}), stop: vi.fn(), setGate: vi.fn(), commit: vi.fn(), discard: vi.fn(),
-    resumeCapture: vi.fn(), forceTurnEnd: vi.fn(),
+    resumeCapture: vi.fn(), forceTurnEnd: vi.fn(), reading: vi.fn(),
+    health: () => ({ vad: 'silero', turn: 'smart-turn', bargeIn: true }),
   }
   const hook = renderHook(() => useConversationMode({
     voice: { phase: 'idle', start, cancel: vi.fn() },
