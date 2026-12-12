@@ -534,3 +534,40 @@ describe('ChatSession.onAudio', () => {
     expect(heard).toEqual([])
   })
 })
+
+// Plan P5-2 (arch 2.7): a followed reply's tool calls are told to listeners as they arrive, for the voice loop's filler.
+describe('ChatSession.onToolCall', () => {
+  const toolCall = (status: 'pending' | 'done' | 'awaiting_approval'): ChatFrame =>
+    ({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: { query: 'x' }, status } }) as ChatFrame
+
+  it('hands each tool call frame to its listeners with the reply it belongs to, next to the timeline update', async () => {
+    const { session } = makeSession()
+    const heard: Array<{ convId: string; replyId: string; status: string; inTimeline: boolean }> = []
+    session.onToolCall((convId, replyId, call) => {
+      const timeline = session.getSnapshot().liveByConv[convId]?.timeline ?? []
+      heard.push({ convId, replyId, status: call.status, inTimeline: timeline.some((b) => b.kind === 'tool' && b.call.id === call.id) })
+    })
+    await session.follow('c1', new AbortController(), frames(META, toolCall('pending'), toolCall('done'), { event: 'done', data: {} }))
+    expect(heard).toEqual([
+      { convId: 'c1', replyId: 'a1', status: 'pending', inTimeline: true },
+      { convId: 'c1', replyId: 'a1', status: 'done', inTimeline: true },
+    ])
+  })
+
+  it('stops telling a listener once it unsubscribes', async () => {
+    const { session } = makeSession()
+    const heard: string[] = []
+    session.onToolCall((_c, _r, call) => heard.push(call.status))()
+    await session.follow('c1', new AbortController(), frames(META, toolCall('pending'), { event: 'done', data: {} }))
+    expect(heard).toEqual([])
+  })
+
+  it('tells the frames of a replay again (a reattach): listeners decide what they already handled', async () => {
+    const { session } = makeSession()
+    const heard: string[] = []
+    session.onToolCall((_c, replyId, call) => heard.push(`${replyId}:${call.status}`))
+    await session.follow('c1', new AbortController(), frames(META, toolCall('pending')))
+    await session.follow('c1', new AbortController(), frames(META, toolCall('pending'), { event: 'done', data: {} }))
+    expect(heard).toEqual(['a1:pending', 'a1:pending'])
+  })
+})

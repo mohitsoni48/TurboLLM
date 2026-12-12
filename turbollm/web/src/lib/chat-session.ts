@@ -75,6 +75,9 @@ export interface SentMessage {
 /** Hears a followed reply's audio frames, and its end (see ChatSession.onAudio). */
 export type AudioListener = (convId: string, replyId: string, frame: ChatFrame) => void
 
+/** Hears a followed reply's tool calls as they arrive and change (see ChatSession.onToolCall). */
+export type ToolCallListener = (convId: string, replyId: string, call: LiveToolCall) => void
+
 type FollowHooks = { start?: () => void; refused?: (e: unknown) => void; quiet?: boolean; gaveUp?: () => void }
 
 const EMPTY_IDS = new Set<string>()
@@ -85,6 +88,7 @@ export class ChatSession {
   // A spoken reply's streamed speech goes only to these, never into the snapshot: a render per chunk, and the
   // chunks kept in the live view, are what they are kept out of.
   private audioListeners = new Set<AudioListener>()
+  private toolCallListeners = new Set<ToolCallListener>()
   // A burst of changes is held and notified once more at its end (notify()).
   private notifyHeld = false
   private notifyOwed = false
@@ -127,6 +131,18 @@ export class ChatSession {
   onAudio = (listener: AudioListener): (() => void) => {
     this.audioListeners.add(listener)
     return () => { this.audioListeners.delete(listener) }
+  }
+
+  /** A followed reply's tool calls, each time one arrives or changes (pending, awaiting approval, done), after the live
+   *  timeline has it: the voice conversation speaks a short filler when a tool starts. A reattach replays them. */
+  onToolCall = (listener: ToolCallListener): (() => void) => {
+    this.toolCallListeners.add(listener)
+    return () => { this.toolCallListeners.delete(listener) }
+  }
+
+  private handToolCall(convId: string, replyId: string | undefined, call: LiveToolCall) {
+    if (replyId === undefined) return
+    for (const listener of this.toolCallListeners) listener(convId, replyId, call)
   }
 
   private handToAudio(convId: string, replyId: string | undefined, frame: ChatFrame) {
@@ -334,6 +350,7 @@ export class ChatSession {
           const tc = evt.data
           const call: LiveToolCall = { id: tc.id, name: tc.name, args: tc.args, status: tc.status, result: tc.result, files: tc.files, outputs: tc.outputs, notKept: tc.notKept }
           this.updateLive(convId, (l) => ({ ...l, timeline: upsertToolCall(l.timeline, call) }))
+          this.handToolCall(convId, own, call)
         } else if (evt.event === 'done') {
           if (own) this.finishedReplies.add(own)
           // Patch the reply into the cache BEFORE clearing live state (pre-release review,
