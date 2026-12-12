@@ -1694,3 +1694,17 @@ describe('no filler over an approval prompt', () => {
     expect(fakeSpeaker.dropFillers).not.toHaveBeenCalled()
   })
 })
+
+// Review P5 B-2: production never marks a turn non-cascade (sendForConversation sends no cascade). What says a reply is
+// a spoken one is its voice: the stream player, not the browser speaker. Such a reply gets no browser-voice filler.
+describe('no filler over a spoken reply', () => {
+  it('a reply heard through its own voice (the stream player) gets no filler, even on a turn counted as cascade', async () => {
+    const voice = fakeVoice()
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating() // message-sent as the screen sends it: counted as cascade
+    h.reply.live = ''
+    h.update({})
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+})

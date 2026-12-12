@@ -202,7 +202,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
         reportWhatWasHeard()
         return
       case 'say-filler':
-        // At most once per reply: a second tool, or a replayed frame after a reattach, says nothing more.
+        // At most once per reply: a second tool, or a replayed frame after a reattach, says nothing more. The browser
+        // speaker says it: tool-start is only dispatched for a reply that speaker reads (browserSpeaksReply).
         if (fillers.gate.shouldSpeak(effect.replyId)) speaker.interject(fillers.phrases.next())
         return
       case 'stop-reply':
@@ -270,7 +271,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 
   useRecorderPhases(microphone, options.voice.phase)
   useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
-  useFillerOnToolStart(state.on, latest, stateRef, dispatch)
+  useFillerOnToolStart(state.on, latest, stateRef, dispatch, replyVoice)
   useOverlayFollowsReplyVoice(overlay, state, replyVoice, stateRef, toolPending)
   const answerNeeded = options.answerNeeded ?? false
   useEffect(() => { overlay.answerNeededIs(answerNeeded, stateRef.current) }, [overlay, answerNeeded])
@@ -403,6 +404,7 @@ function useFillerOnToolStart(
   latest: { readonly current: ConversationModeOptions },
   stateRef: StateRef,
   dispatch: Dispatch,
+  replyVoice: () => ReplyVoice,
 ): void {
   useEffect(() => {
     if (!on) return
@@ -412,13 +414,26 @@ function useFillerOnToolStart(
         chatKey,
         followedReply: liveReplyId(),
         cascade: stateRef.current.cascade,
+        browserSpeaksReply: replyVoice() === speaker,
         language: speaker.readingLanguage(),
       }
       if (toolCallAsksForFiller(call, { convId, replyId }, loop)) dispatch({ type: 'tool-start', replyId })
       // Never a filler over an approval prompt: one still queued or being said for this reply goes (P5 B-1).
       else if (call.status === 'awaiting_approval' && convId === chatKey && replyId === loop.followedReply) speaker.dropFillers()
     })
-  }, [on, latest, stateRef, dispatch])
+  }, [on, latest, stateRef, dispatch, replyVoice])
+}
+
+/** Where the conversation is when a tool call arrives, for whether it gets a filler. */
+export interface FillerLoop {
+  chatKey: string | null
+  /** The reply the loop follows (streaming in its chat). */
+  followedReply: string | null
+  cascade: boolean
+  /** The browser speaker reads the reply (not a spoken reply's own voice). */
+  browserSpeaksReply: boolean
+  /** The language the conversation is read in, null while not known. */
+  language: string | null
 }
 
 /** PURE: whether a tool call asks for a filler. It must be running without anyone being asked: the daemon's run-time
@@ -430,9 +445,11 @@ function useFillerOnToolStart(
 export function toolCallAsksForFiller(
   call: Pick<LiveToolCall, 'status' | 'running'>,
   where: { convId: string; replyId: string },
-  loop: { chatKey: string | null; followedReply: string | null; cascade: boolean; language: string | null },
+  loop: FillerLoop,
 ): boolean {
-  if (call.status !== 'pending' || call.running !== true || !loop.cascade) return false
+  // The filler is said by the browser speaker (speaker.interject): only a reply that speaker reads may get one. The
+  // cascade flag alone does not say so (nothing marks a turn non-cascade yet, review P5 B-2).
+  if (call.status !== 'pending' || call.running !== true || !loop.cascade || !loop.browserSpeaksReply) return false
   if (where.convId !== loop.chatKey || where.replyId !== loop.followedReply) return false
   return loop.language === null || loop.language === 'en'
 }
