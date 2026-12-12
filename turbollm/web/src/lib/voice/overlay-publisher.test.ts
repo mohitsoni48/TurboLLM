@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConversationEvent, ConversationPhase, ConversationState } from './conversation-mode'
-import { OverlayPublisher } from './overlay-publisher'
+import { noticeOf, OverlayPublisher } from './overlay-publisher'
 import { createVoiceView, VOICE_VIEW_OFF, voiceView } from './voice-view'
 
 const on = (phase: ConversationPhase): ConversationState => ({ on: true, phase, cascade: true })
@@ -71,5 +71,47 @@ describe('OverlayPublisher', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     overlay.transition({ type: 'stop' }, on('listening'), OFF, false)
     expect(view()).toEqual(VOICE_VIEW_OFF)
+  })
+})
+
+// Review P4 B-4: one writer of the notice, in a stated order.
+describe('noticeOf', () => {
+  it.each([
+    [{ answerNeeded: true, paused: 'The microphone stopped.', detection: 'Using basic end-of-turn detection' }, 'Your answer is needed below.'],
+    [{ answerNeeded: false, paused: 'The microphone stopped.', detection: 'Using basic end-of-turn detection' }, 'The microphone stopped.'],
+    [{ answerNeeded: false, paused: null, detection: 'Using basic end-of-turn detection' }, 'Using basic end-of-turn detection'],
+    [{ answerNeeded: false, paused: null, detection: null }, null],
+  ])('%o gives %s', (parts, notice) => { expect(noticeOf(parts)).toBe(notice) })
+})
+
+describe('OverlayPublisher: the answer-needed notice', () => {
+  it('shows it while a reply waits on the user, and the fallback notice again once it clears', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    overlay.detectionFellBack(on('listening'), false)
+    overlay.answerNeededIs(true, on('listening'))
+    expect(view().notice).toBe('Your answer is needed below.')
+    overlay.answerNeededIs(false, on('listening'))
+    expect(view().notice).toBe('Using basic end-of-turn detection')
+  })
+
+  it('keeps it through a pause and after, while the reply still waits', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    overlay.answerNeededIs(true, on('listening'))
+    overlay.transition({ type: 'failure', reason: 'mic' }, on('listening'), on('idle'), false)
+    expect(view().notice).toBe('Your answer is needed below.')
+    overlay.transition({ type: 'start' }, on('idle'), on('listening'), false)
+    expect(view().notice).toBe('Your answer is needed below.')
+    overlay.answerNeededIs(false, on('listening'))
+    expect(view().notice).toBeNull()
+  })
+
+  it('says nothing while the conversation is off, and shows it once it starts', () => {
+    const { overlay, view } = publisher()
+    overlay.answerNeededIs(true, OFF)
+    expect(view().notice).toBeNull()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    expect(view().notice).toBe('Your answer is needed below.')
   })
 })

@@ -2,6 +2,7 @@
 // written to the voice view store on every transition, word and tool change. Kept out of React (arch A9) and out of the
 // hook that drives the conversation (review P4 Q-6), so it is tested on its own store.
 import type { ConversationEvent, ConversationState } from './conversation-mode'
+import { ANSWER_NEEDED_NOTICE } from './reply-needs-answer'
 import type { SpeechProgress } from './tts'
 import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceLabel, type VoiceView, type VoiceViewStore } from './voice-view'
 
@@ -28,12 +29,19 @@ function captionsAfter(event: ConversationEvent, state: ConversationState): Part
   return newTurn ? { userCaption: '', assistantCaption: null } : {}
 }
 
-/** What the voice overlay shows, written to the voice view store. It writes the notice only when its own notice
- *  changes, so a notice the screen wrote ("Your answer is needed below.") is not wiped by the next transition. */
+/** PURE: the one notice the overlay shows, of those that apply: a reply waiting on the user first (the user has to act),
+ *  then why the loop paused, then that detection fell back (review P4 B-4). */
+export function noticeOf(parts: { answerNeeded: boolean; paused: string | null; detection: string | null }): string | null {
+  if (parts.answerNeeded) return ANSWER_NEEDED_NOTICE
+  return parts.paused ?? parts.detection
+}
+
+/** What the voice overlay shows, written to the voice view store. It is the notice's only writer. */
 export class OverlayPublisher {
   private pausedNotice: string | null = null
   private detectionNotice: string | null = null
-  private ownNotice: string | null = null
+  /** The screen says the latest reply waits on the user (a card below the overlay). */
+  private answerNeeded = false
   /** The reply of this turn has begun to be read. */
   private spoke = false
   /** "Interrupted" shows for a moment after a tap or Stop cut the reply (PG-10). */
@@ -71,6 +79,11 @@ export class OverlayPublisher {
     this.store.patch({ label: 'interrupted' })
   }
 
+  answerNeededIs(needed: boolean, state: ConversationState): void {
+    this.answerNeeded = needed
+    if (state.on) this.publishNotice()
+  }
+
   relabel(state: ConversationState, toolPending: boolean): void {
     if (state.on) this.store.patch({ label: this.label(state, toolPending) })
   }
@@ -85,7 +98,6 @@ export class OverlayPublisher {
   off(): void {
     this.pausedNotice = null
     this.detectionNotice = null
-    this.ownNotice = null
     this.spoke = false
     if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
     this.interruptedFor = null
@@ -104,9 +116,6 @@ export class OverlayPublisher {
   }
 
   private publishNotice(): void {
-    const notice = this.pausedNotice ?? this.detectionNotice
-    if (notice === this.ownNotice) return
-    this.ownNotice = notice
-    this.store.patch({ notice })
+    this.store.patch({ notice: noticeOf({ answerNeeded: this.answerNeeded, paused: this.pausedNotice, detection: this.detectionNotice }) })
   }
 }

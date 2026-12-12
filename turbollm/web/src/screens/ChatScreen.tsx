@@ -40,7 +40,7 @@ import { VoiceBar } from './chat/VoiceBar'
 import { PureVoiceNote } from './chat/PureVoiceNote'
 import { VoiceOverlay } from './chat/voice/VoiceOverlay'
 import { VoicePill } from './chat/voice/VoicePill'
-import { useVoiceSurface } from './chat/voice/useVoiceSurface'
+import { useAnswerStepAside, useVoiceSurface } from './chat/voice/useVoiceSurface'
 import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
@@ -1357,10 +1357,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     },
     notify: (message, kind) => { if (kind === 'error') toast.error(message); else toast(message) },
   })
+  // QG-5: whether the overlay steps aside for the latest reply (a card waits on the user); the conversation says why.
+  const answerStepAside = useAnswerStepAside({ live: live ?? null, lastSaved: renderedMessages[renderedMessages.length - 1] })
   const conversation = useConversationMode({
     voice,
     replyStreaming: !!live || daemonGenerating,
     toolPending: !!live?.timeline.some((b) => b.kind === 'tool' && b.call.status === 'pending'),
+    answerNeeded: answerStepAside.answerNeeded,
     canListen: ready && (activeRemoteId ? true : !modelBusy),
     chatKey: activeId,
     stopGeneration: async () => {
@@ -1403,7 +1406,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   })
   conversationRef.current = conversation
   // The voice overlay (plan P4-10, P4-11): the overlay over the messages or the pill above the composer.
-  const voiceSurface = useVoiceSurface({ active: conversation.active, live: live ?? null, lastSaved: renderedMessages[renderedMessages.length - 1] })
+  const voiceSurface = useVoiceSurface({ active: conversation.active, answerNeeded: answerStepAside.answerNeeded })
   /** The overlay's Stop: the same as the composer's. */
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')
@@ -1970,7 +1973,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               )}
 
               {conversation.active
-                ? voiceSurface.shown === 'pill' && <VoicePill onExpand={voiceSurface.expandedByHand} onEnd={conversation.disable} level={conversation.level} envelope={voiceSurface.envelope} />
+                ? voiceSurface.shown === 'pill' && <VoicePill onExpand={answerStepAside.expandedByHand} onEnd={conversation.disable} level={conversation.level} envelope={voiceSurface.envelope} />
                 : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 

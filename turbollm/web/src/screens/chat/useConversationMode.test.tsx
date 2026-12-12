@@ -60,7 +60,7 @@ class FakeSession implements ConversationSession {
 
 const MIC_LEVEL = { fftSize: 2048 } as AnalyserNode
 
-interface Props { voicePhase: VoicePhase; replyStreaming: boolean; canListen: boolean; chatKey: string | null; enabled: boolean; toolPending?: boolean }
+interface Props { voicePhase: VoicePhase; replyStreaming: boolean; canListen: boolean; chatKey: string | null; enabled: boolean; toolPending?: boolean; answerNeeded?: boolean }
 
 interface SetupOptions {
   props?: Partial<Props>
@@ -93,6 +93,7 @@ function setup(opts: SetupOptions = {}) {
     voice: { phase: p.voicePhase, start, cancel },
     replyStreaming: p.replyStreaming,
     toolPending: p.toolPending ?? false,
+    answerNeeded: p.answerNeeded ?? false,
     canListen: p.canListen,
     chatKey: p.chatKey,
     stopGeneration,
@@ -1109,13 +1110,6 @@ describe('what the overlay is told', () => {
     expect(view().notice).toBeNull()
   })
 
-  it('leaves alone a notice it did not write (the answer-needed one of the screen)', async () => {
-    const h = setup()
-    act(() => h.result.current.enable())
-    voiceView.patch({ notice: 'Your answer is needed below.' })
-    act(() => h.session().events.speechStart(640))
-    expect(view().notice).toBe('Your answer is needed below.')
-  })
 
   it('turning the mode off puts the view back to off', async () => {
     const h = setup()
@@ -1441,5 +1435,27 @@ describe('a new run of the mode starts with nothing to wait for', () => {
     h.speakTurn()
     await h.transcribed('a fresh start')
     expect(h.sendText).toHaveBeenLastCalledWith('a fresh start')
+  })
+})
+
+// Review P4 B-4: the screen says a reply waits on the user; the conversation writes the one notice.
+describe('the notice has one writer', () => {
+  it('the fallback-detection notice comes back after the answer-needed notice clears', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.degraded('turn-model'))
+    h.update({ answerNeeded: true })
+    expect(voiceView.get().notice).toBe('Your answer is needed below.')
+    h.update({ answerNeeded: false })
+    expect(voiceView.get().notice).toBe('Using basic end-of-turn detection')
+  })
+
+  it('the answer-needed notice is back after a pause ends while the reply still waits', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.update({ answerNeeded: true })
+    act(() => h.session().events.failure(new MicError('busy', 'busy')))
+    act(() => h.result.current.interrupt())
+    expect(voiceView.get().notice).toBe('Your answer is needed below.')
   })
 })

@@ -14,6 +14,8 @@ import { quietOrb } from './chat/voice/voice-test-support'
 vi.setConfig({ testTimeout: 30_000 })
 
 let conversationActive = false
+/** What the screen last told the conversation (it writes the notice, B-4). */
+let conversationOptions: { answerNeeded?: boolean } = {}
 const disableConversation = vi.fn()
 const enableConversation = vi.fn()
 const conversationLevel = vi.fn((): AnalyserNode | null => null)
@@ -21,7 +23,7 @@ vi.mock('./chat/useConversationMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./chat/useConversationMode')>()
   return {
     ...actual,
-    useConversationMode: () => ({
+    useConversationMode: (options: { answerNeeded?: boolean }) => (conversationOptions = options, {
       active: conversationActive,
       phase: conversationActive ? 'listening' : 'idle',
       enable: enableConversation,
@@ -301,7 +303,7 @@ describe('ChatScreen: the overlay never hides a card waiting for the user (QG-5)
     await renderScreen()
     await composerReady()
     expect(overlay()).toBeNull()
-    expect(pill()).toHaveTextContent('Your answer is needed below.')
+    expect(conversationOptions.answerNeeded).toBe(true)
     expect(useVoiceStore.getState().overlayCollapsed).toBe(false)
     expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBeNull()
     expect(screen.getByRole('button', { name: 'Confirm routine' })).toBeInTheDocument()
@@ -336,7 +338,7 @@ describe('ChatScreen: the overlay never hides a card waiting for the user (QG-5)
     await sendText('thanks')
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(overlay()).toBeNull()
-    expect(pill()).not.toHaveTextContent('Your answer is needed below.')
+    expect(conversationOptions.answerNeeded).toBe(false)
   })
 })
 

@@ -53,6 +53,8 @@ export interface ConversationModeOptions {
   replyStreaming: boolean
   /** A tool of the reply being written is running (the overlay says "Using a tool"). */
   toolPending?: boolean
+  /** The latest reply waits on the user below the overlay (an approval, a routine card): the overlay says so. */
+  answerNeeded?: boolean
   /** A model is ready to take a message: without one the mic is not opened for a turn. */
   canListen: boolean
   /** The open chat. Moving to another chat, or to a new one, ends the loop; the chat being created by this loop's first
@@ -240,6 +242,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 
   useRecorderPhases(microphone, options.voice.phase)
   useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
+  const answerNeeded = options.answerNeeded ?? false
+  useEffect(() => { overlay.answerNeededIs(answerNeeded, stateRef.current) }, [overlay, answerNeeded])
   useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
 
   // QG-4: a message's Speak button (or anything else reading aloud) while the loop listens is the same half-duplex
