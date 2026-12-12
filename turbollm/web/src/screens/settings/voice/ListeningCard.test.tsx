@@ -122,7 +122,7 @@ describe('ListeningCard speech-to-text', () => {
     expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { model: 'base' } })
   })
 
-  it('downloads, cancels and deletes models', async () => {
+  it('while one model downloads, blocks other downloads, cancels it, and deletes an installed one', async () => {
     voice.data = status({ models: [model('tiny', { installed: true }), model('base'), model('small')], downloading: { model: 'small', phase: 'downloading', pct: 0.5 } })
     renderCard()
     await userEvent.click(screen.getByRole('button', { name: 'Download BASE' }))
