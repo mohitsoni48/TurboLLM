@@ -1374,6 +1374,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     liveReplyId: () => live?.assistantId ?? null,
     liveContent: () => live?.content ?? null,
     replyMarkdown: (replyId) => messages.find((m) => m.id === replyId)?.content ?? null,
+    onToolCall: session.onToolCall,
     enabled: conversationEnabled,
     onStop: () => {
       speakNextReplyIn.current = null

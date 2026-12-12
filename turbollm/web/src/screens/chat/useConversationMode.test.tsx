@@ -11,6 +11,9 @@ import { MicError, type VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import type { HeardReading, SpeechProgress } from '../../lib/voice/tts'
 import { heardMarkdownChars } from '../../lib/voice/heard-text'
+import type { ToolCallListener } from '../../lib/chat-session'
+import type { LiveToolCall } from '../../lib/chat-types'
+import { ENGLISH_FILLERS } from '../../lib/voice/fillers'
 import { VOICE_VIEW_OFF, voiceView } from '../../lib/voice/voice-view'
 import { heardReport, REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession, type ReplyTexts } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
@@ -22,6 +25,10 @@ const fakeSpeaker = vi.hoisted(() => {
   const state = {
     /** What interrupt() answers: what of the reading was heard. */
     heard: null as HeardReading | null,
+    /** The language the speaker says the conversation is read in. */
+    language: null as string | null,
+    readingLanguage: () => state.language,
+    interject: vi.fn(),
     interrupt: vi.fn((): HeardReading | null => state.heard),
     /** What activeId() answers: each call takes the next value, the last one repeats. */
     queue: [null] as Array<string | null>,
@@ -80,6 +87,11 @@ function setup(opts: SetupOptions = {}) {
   const cancel = vi.fn()
   const stopGeneration = vi.fn(async () => {})
   /** The reply the loop is on: its id, its text while it streams, and its saved text. */
+  /** The chat session's tool-call frames, as the screen subscribes the loop to them. */
+  const toolCallListeners = new Set<ToolCallListener>()
+  const toolCall = (status: LiveToolCall['status'], replyId = 'reply-1', convId = 'chat-1') => act(() => {
+    for (const l of [...toolCallListeners]) l(convId, replyId, { id: 't1', name: 'web_search', args: {}, status })
+  })
   const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null, savedById: {} as Record<string, string> }
   const onStop = vi.fn()
   const notify = vi.fn()
@@ -99,6 +111,7 @@ function setup(opts: SetupOptions = {}) {
     stopGeneration,
     liveReplyId: () => (reply.live !== null ? reply.id : null),
     liveContent: () => reply.live,
+    onToolCall: (l: ToolCallListener) => { toolCallListeners.add(l); return () => { toolCallListeners.delete(l) } },
     replyMarkdown: (id: string) => reply.savedById[id] ?? (id === reply.id ? reply.saved : null),
     onStop,
     enabled: p.enabled,
@@ -148,7 +161,7 @@ function setup(opts: SetupOptions = {}) {
     update({ replyStreaming: false })
   }
   return {
-    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopGeneration, reply, onStop, notify, transcribe, transcriptions,
+    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopGeneration, reply, toolCall, toolCallListeners, onStop, notify, transcribe, transcriptions,
     sendText, sendClip, update, voice, speakTurn, transcribed, toGenerating, toSpeaking,
   }
 }
@@ -162,6 +175,8 @@ beforeEach(() => {
   fakeSpeaker.listeners.clear()
   fakeSpeaker.progressListeners.clear()
   fakeSpeaker.heard = null
+  fakeSpeaker.language = null
+  fakeSpeaker.interject.mockClear()
   fakeSpeaker.interrupt.mockClear()
   reportHeardChars.mockReset()
   reportHeardChars.mockImplementation(async () => ({ ok: true as const, applied: 'pending' as const }))
@@ -1489,5 +1504,76 @@ describe('paused with no model ready', () => {
     act(() => h.result.current.enable())
     act(() => h.session().events.failure(new MicError('denied', 'Microphone access was denied.')))
     expect(voiceView.get().notice).toBe('The microphone stopped.')
+  })
+})
+
+// Plan P5-5 (founder decision 4): one short filler when a tool of the reply starts, at most once per reply, never for
+// thinking, never into a conversation that is not in English, never for a spoken (pure-voice) reply.
+describe('a filler while a tool runs', () => {
+  async function replyBeingWritten(h: ReturnType<typeof setup>) {
+    await h.toGenerating()
+    h.reply.live = ''
+    h.update({})
+  }
+
+  it('a tool starting says one filler from the rotation', async () => {
+    const h = setup()
+    await replyBeingWritten(h)
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
+    expect(ENGLISH_FILLERS).toContain(fakeSpeaker.interject.mock.calls[0][0])
+  })
+
+  it('a second tool of the same reply, or a replayed frame, says nothing more', async () => {
+    const h = setup()
+    await replyBeingWritten(h)
+    h.toolCall('pending')
+    h.toolCall('done')
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tool waiting for approval says nothing (a "let me check" while waiting for a click would mislead)', async () => {
+    const h = setup()
+    await replyBeingWritten(h)
+    h.toolCall('awaiting_approval')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+
+  it('a conversation read in another language gets no English filler', async () => {
+    const h = setup()
+    await replyBeingWritten(h)
+    fakeSpeaker.language = 'es'
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+
+  it('a reply the loop does not follow (another chat, another reply) says nothing', async () => {
+    const h = setup()
+    await replyBeingWritten(h)
+    h.toolCall('pending', 'other-reply')
+    h.toolCall('pending', 'reply-1', 'other-chat')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+
+  it('a spoken (pure-voice) reply gets no filler', async () => {
+    const h = setup({ route: 'audio' })
+    act(() => h.result.current.enable())
+    h.speakTurn()
+    h.update({ replyStreaming: true })
+    h.reply.live = ''
+    h.update({})
+    expect(h.phase()).toBe('generating')
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+
+  it('nothing is said with the mode off', () => {
+    const h = setup()
+    h.reply.live = ''
+    h.update({})
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+    expect(h.toolCallListeners.size).toBe(0)
   })
 })

@@ -1373,3 +1373,18 @@ describe('interject: a filler while a tool runs', () => {
     expect(kinds).toEqual(['filler'])
   })
 })
+
+// Plan P5-5: the voice loop speaks an English filler only into an English (or not yet known) conversation.
+describe('readingLanguage', () => {
+  it('is unknown before anything was read', () => {
+    installSpeechSynthesis([voice('en', 'en-US')])
+    expect(speaker.readingLanguage()).toBeNull()
+  })
+
+  it('is the language of what was last read, kept after the reading ends', () => {
+    const { utterances } = installSpeechSynthesis([voice('es', 'es-ES'), voice('en', 'en-US')])
+    speaker.speak('m1', SPANISH, OPTS)
+    drain(utterances)
+    expect(speaker.readingLanguage()).toBe('es')
+  })
+})

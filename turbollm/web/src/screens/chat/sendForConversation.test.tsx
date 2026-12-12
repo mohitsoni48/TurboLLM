@@ -32,6 +32,7 @@ function setup() {
     liveReplyId: () => null,
     liveContent: () => null,
     replyMarkdown: () => null,
+    onToolCall: () => () => {},
     enabled: true,
     transcribe: vi.fn(async () => ''),
     clipRoute: () => 'text',

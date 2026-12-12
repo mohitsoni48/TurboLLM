@@ -495,6 +495,9 @@ class Speaker {
   /** The id of what is being read, for the button that shows "stop". */
   activeId = (): string | null => this.current
 
+  /** The language being read in, else the one last told from a reading; null while none could be told. */
+  readingLanguage = (): string | null => (this.current !== null ? this.language ?? this.recent : this.recent)
+
   /** Why the most recently ended reading stopped, scoped to that reading. */
   lastOutcome = (): { id: string; completed: boolean } | null => this.ended
 
