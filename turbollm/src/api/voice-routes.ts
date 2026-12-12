@@ -16,8 +16,10 @@
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { isLocalOrAuthenticated } from '../auth'
-import type { VoiceStatus, TranscribeResult } from '../contract/voice'
+import type { Context } from 'hono'
+import type { SttPurpose, VoiceStatus, TranscribeResult } from '../contract/voice'
 import type { Deps } from '../deps'
+import type { WhisperBuildKind } from '../voice/whisper-binary'
 import { VoiceError, type VoiceService } from '../voice/voice-service'
 import { err } from './http'
 
@@ -37,9 +39,11 @@ export function registerVoiceRoutes(app: Hono, d: Deps): void {
     return c.json(v.status() satisfies VoiceStatus)
   })
 
-  // Called as a recording starts, so whisper-server is loading its model while the user is still speaking.
-  app.post('/api/v1/voice/warm', (c) => {
-    voice()?.warm()
+  // Called as a recording starts, so whisper-server is loading its model while the user is still speaking. Never
+  // fails: a body it cannot read warms dictation.
+  app.post('/api/v1/voice/warm', async (c) => {
+    const body = await jsonBody(c)
+    voice()?.warm(body && isPurpose(body.purpose) ? body.purpose : 'dictation')
     return c.json({ ok: true }, 202)
   })
 
@@ -61,21 +65,27 @@ export function registerVoiceRoutes(app: Hono, d: Deps): void {
       const file = form.file
       // Blob, not File: the Android app's Node 18 has no global File, and a multipart part is a Blob either way.
       if (!(file instanceof Blob) || file.size === 0) return err(c, 400, 'invalid_input', 'A multipart form with one "file" field is required.')
+      const purpose = form.purpose ?? 'dictation'
+      if (!isPurpose(purpose)) return err(c, 400, 'invalid_input', 'purpose must be "dictation" or "conversation".')
       const language = typeof form.language === 'string' && form.language.trim() ? form.language : undefined
       try {
-        return c.json((await v.transcribeText(file, { language }, c.req.raw.signal)) satisfies TranscribeResult)
+        return c.json((await v.transcribeText(file, { language, purpose }, c.req.raw.signal)) satisfies TranscribeResult)
       } catch (e) {
         return voiceErr(c, e)
       }
     },
   )
 
-  app.post('/api/v1/voice/server/install', (c) => {
+  // `build: 'gpu'` is the GPU build for this machine: which backend is the build table's choice, never the caller's.
+  app.post('/api/v1/voice/server/install', async (c) => {
     const v = voice()
     if (!v) return err(c, 503, 'stt_unavailable', NOT_RUNNING)
     if (!isLocalOrAuthenticated(c, d)) return err(c, 403, 'api_key_required', 'Installing whisper-server requires a valid API key from a non-host device.')
+    const body = await jsonBody(c)
+    const build = body ? body.build ?? 'cpu' : null
+    if (!isBuild(build)) return err(c, 400, 'invalid_input', BUILD_MESSAGE)
     try {
-      v.startServerInstall()
+      v.startServerInstall(build)
     } catch (e) {
       return voiceErr(c, e)
     }
@@ -94,8 +104,10 @@ export function registerVoiceRoutes(app: Hono, d: Deps): void {
     const v = voice()
     if (!v) return err(c, 503, 'stt_unavailable', NOT_RUNNING)
     if (!isLocalOrAuthenticated(c, d)) return err(c, 403, 'api_key_required', 'Removing whisper-server requires a valid API key from a non-host device.')
+    const build = c.req.query('build') ?? 'cpu'
+    if (!isBuild(build)) return err(c, 400, 'invalid_input', BUILD_MESSAGE)
     try {
-      await v.removeServer()
+      await v.removeServer(build)
     } catch (e) {
       return voiceErr(c, e)
     }
@@ -131,6 +143,28 @@ export function registerVoiceRoutes(app: Hono, d: Deps): void {
     }
     return c.json(v.status() satisfies VoiceStatus)
   })
+}
+
+const BUILD_MESSAGE = 'build must be "cpu" or "gpu".'
+
+function isPurpose(v: unknown): v is SttPurpose {
+  return v === 'dictation' || v === 'conversation'
+}
+
+function isBuild(v: unknown): v is WhisperBuildKind {
+  return v === 'cpu' || v === 'gpu'
+}
+
+/** A JSON object body, {} for none at all, or null for one that is not a JSON object. */
+async function jsonBody(c: Context): Promise<Record<string, unknown> | null> {
+  const text = (await c.req.text().catch(() => '')).trim()
+  if (text === '') return {}
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null
+  } catch {
+    return null
+  }
 }
 
 function voiceErr(c: Parameters<typeof err>[0], e: unknown) {
