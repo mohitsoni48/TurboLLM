@@ -2,7 +2,7 @@
 // (ADR-500 decision 5, arch 2.4). Fed every spoken word, fillers included: the mic hears those too.
 //
 // PURE apart from the injected clock.
-import { normalised } from './cut-in'
+import { normalisedWords } from './cut-in'
 
 interface SpokenWord {
   readonly word: string
@@ -19,7 +19,7 @@ export class RecentBotSpeech {
 
   noteWord(word: string, at: number): void {
     this.forgetOlderThanTwoWindows()
-    for (const part of wordsIn(word)) this.spoken.push({ word: part, at })
+    for (const part of normalisedWords(word)) this.spoken.push({ word: part, at })
   }
 
   /** Words spoken in [anchor - windowMs, anchor], normalised. The anchor is the duck time: the reading is silent
@@ -37,9 +37,4 @@ export class RecentBotSpeech {
     const oldestKept = this.clock() - 2 * this.windowMs
     this.spoken = this.spoken.filter(({ at }) => at >= oldestKept)
   }
-}
-
-function wordsIn(reported: string): string[] {
-  const text = normalised(reported)
-  return text === '' ? [] : text.split(' ')
 }
