@@ -1449,3 +1449,17 @@ describe('piece progress says what the piece is', () => {
     expect(states).toEqual([['start', 'filler'], ['end', 'filler']])
   })
 })
+
+// Review P5 B-5: a filler being said when the reading is cut is not heard reply, whatever it says.
+describe('interrupt during a filler', () => {
+  it('counts none of a filler being said, even past its first sentence', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const stream = speaker.stream('m1', EN)
+    stream.update('First sentence here. Then')
+    speaker.interject('One moment. Let me look that up.')
+    utterances[0].onend?.()
+    ;(utterances[1] as unknown as { onstart?: () => void }).onstart?.()
+    ;(utterances[1] as unknown as { onboundary?: (e: unknown) => void }).onboundary?.({ name: 'word', charIndex: 16 })
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'First sentence here.' })
+  })
+})

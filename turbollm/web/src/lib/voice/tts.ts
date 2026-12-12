@@ -715,7 +715,9 @@ class Speaker {
   }
 
   private heardSoFar(): string {
-    const current = this.said ? heardOfPiece(this.said.record.text, this.said.lastBoundary) : ''
+    // A filler being said is never heard reply (arch §2.5), only a reply piece counts.
+    const said = this.said?.record.kind === 'reply' ? this.said : null
+    const current = said ? heardOfPiece(said.record.text, said.lastBoundary) : ''
     return [...this.heardPieces, current].filter(Boolean).join(' ')
   }
 
