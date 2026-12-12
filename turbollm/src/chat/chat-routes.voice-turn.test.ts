@@ -2,11 +2,12 @@
 // The engine is a stubbed fetch: no port is opened (plan §16.1 rule 2).
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
 import { registerChatRoutes } from './chat-routes.js'
 import { ConversationStore } from './db.js'
 import { VOICE_REPLY_RULES } from './voice-turn.js'
+import { VOICE_QUIET_MS } from './side-work.js'
 import type { Deps } from '../deps.js'
 import { chatRegistries } from '../test-support/chat-registries'
 import { tmpDir } from '../test-support/tmp'
@@ -20,21 +21,28 @@ const STORED_PROMPT = [
 ].join('\n\n')
 
 interface EngineRequest {
+  model?: string
+  stream?: boolean
   messages: Array<{ role: string; content: unknown }>
   tools?: Array<{ function: { name: string } }>
   thinking_budget_tokens?: number
   chat_template_kwargs?: Record<string, unknown>
 }
 
-function harness(t: { after: (fn: () => unknown) => void }) {
+/** The local engine as the manager reports it; a test may stop it or swap its model while side work is held. */
+interface LocalEngine { state: 'running' | 'stopped'; model: { key: string; name: string; ctx: number } }
+
+function harness(t: { after: (fn: () => unknown) => void }, opts: { sideWork?: boolean } = {}) {
   const dir = tmpDir('tllm-chat-voice-turn-')
   const store = new ConversationStore(dir)
+  const sideWork = opts.sideWork === true
   const cfg = {
     modelDefaults: { maxTokens: 0 },
     gateway: { autoSwap: true },
-    daemon: { autoGenerateTitles: false, experimental: { memory: false }, autoMemoryEnabled: false },
+    daemon: { autoGenerateTitles: sideWork, experimental: { memory: sideWork }, autoMemoryEnabled: sideWork },
     tools: { toolPolicies: {}, autoAllowAll: false },
   }
+  const local: LocalEngine = { state: 'running', model: { key: 'qwen-35b', name: 'Qwen 35B', ctx: 32768 } }
   const toolDef = (name: string) => ({ type: 'function', function: { name, description: name, parameters: { type: 'object', properties: {} } } })
   const d = {
     ...chatRegistries(),
@@ -48,8 +56,8 @@ function harness(t: { after: (fn: () => unknown) => void }) {
       executeTool: async () => 'done',
     },
     manager: {
-      status: () => ({ state: 'running', model: { key: 'qwen-35b', name: 'Qwen 35B', ctx: 32768 } }),
-      target: () => 'http://engine.invalid',
+      status: () => (local.state === 'running' ? { state: 'running', model: local.model } : { state: 'stopped' }),
+      target: () => (local.state === 'running' ? 'http://engine.invalid' : ''),
       currentOpts: () => null,
       generationStart: () => {},
       generationEnd: () => {},
@@ -65,7 +73,7 @@ function harness(t: { after: (fn: () => unknown) => void }) {
     store.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  return { app, store, d, engine }
+  return { app, store, d, engine, local }
 }
 
 /** Answers every chat request with one short reply, recording each request body. */
@@ -194,4 +202,116 @@ test('the stored conversation is unchanged by a voice turn: prompt, allow-list, 
   await continueTurn(h, created.id, { regenerate: true, voice: true })
   assert.deepEqual(pick(created.id), before)
   assert.deepEqual(toolsOf(h.engine.requests[0]!), ['web_search'])
+})
+
+// P7-C6 (ADR-501 d6, OR-11, OR-12): during a voice run the title and memory calls wait until the chat has been quiet
+// for 90 s, never hold the engine meanwhile, and run against the engine loaded when their time comes.
+/** The title and memory calls the engine received (the chat turns stream; these do not). */
+const sideCalls = (h: H) => h.engine.requests.filter((req) => req.stream === false)
+const isTitleCall = (req: EngineRequest) => String(req.messages.at(-1)?.content).startsWith('Generate a concise')
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => setImmediate(resolve)) }
+
+function sideWorkHarness(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  return harness(t, { sideWork: true })
+}
+
+test('after a voice reply no title or memory call is made within 2 s; both come 90 s after the last voice turn', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'I live in Lisbon. What is the weather like?', voice: true })
+  t.mock.timers.tick(2_000)
+  await settle()
+  assert.deepEqual(sideCalls(h), [])
+  assert.equal(h.d.chatTurns.holdsEngine(), false, 'held work does not hold the engine (OR-12)')
+  assert.deepEqual(h.d.chatTurns.afterReplyChatIds(), [])
+  t.mock.timers.tick(VOICE_QUIET_MS - 2_000)
+  await settle()
+  assert.deepEqual(sideCalls(h).map(isTitleCall), [true, false])
+  assert.equal(h.d.chatTurns.holdsEngine(), false)
+})
+
+test('a second voice turn within the window pushes the held calls to 90 s after it', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'first question', voice: true })
+  t.mock.timers.tick(60_000)
+  await sendTurn(h, conv.id, { content: 'second question', voice: true })
+  t.mock.timers.tick(VOICE_QUIET_MS - 1_000)
+  await settle()
+  assert.deepEqual(sideCalls(h), [])
+  t.mock.timers.tick(1_000)
+  await settle()
+  assert.ok(sideCalls(h).length > 0)
+})
+
+test('a run that ends with a voice regenerate still gets its title 90 s later (OR-11)', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'a question', voice: true })
+  t.mock.timers.tick(30_000)
+  await continueTurn(h, conv.id, { regenerate: true, voice: true })
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  assert.ok(sideCalls(h).some(isTitleCall))
+  assert.equal(h.d.chatTurns.holdsEngine(), false)
+})
+
+test('a held title whose engine was stopped meanwhile is skipped without a call or an error', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'a question', voice: true })
+  h.local.state = 'stopped'
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  assert.deepEqual(sideCalls(h), [])
+  assert.equal(h.d.chatTurns.holdsEngine(), false)
+  assert.equal(h.store.getConversation(conv.id)!.title, 'New chat')
+})
+
+test('a held title whose engine was swapped for another model runs against the model loaded then', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'a question', voice: true })
+  h.local.model = { key: 'gemma-27b', name: 'Gemma 27B', ctx: 8192 }
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  const title = sideCalls(h).find(isTitleCall)
+  assert.equal(title?.model, 'gemma-27b')
+})
+
+test("a typed reply's title and memory calls run at 1.0 s and 1.5 s, as today", async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'I live in Lisbon.' })
+  assert.equal(h.d.chatTurns.holdsEngine(), true)
+  t.mock.timers.tick(999)
+  await settle()
+  assert.deepEqual(sideCalls(h), [])
+  t.mock.timers.tick(1)
+  await settle()
+  assert.deepEqual(sideCalls(h).map(isTitleCall), [true])
+  t.mock.timers.tick(500)
+  await settle()
+  assert.deepEqual(sideCalls(h).map(isTitleCall), [true, false])
+})
+
+test('a voice reply is saved with stats.voice true; a typed reply carries no voice mark', async (t) => {
+  const h = harness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'spoken', voice: true })
+  await sendTurn(h, conv.id, { content: 'typed' })
+  const [voiceReply, typedReply] = h.store.getMessages(conv.id).filter((m) => m.role === 'assistant')
+  assert.equal(voiceReply!.stats.voice, true)
+  assert.equal(typedReply!.stats.voice, undefined)
+})
+
+test('a voice send refused for its model leaves nothing held (P7-E-32)', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  h.local.state = 'stopped'
+  const res = await sendTurn(h, conv.id, { content: 'a question', voice: true })
+  assert.equal(res.status, 409)
+  assert.deepEqual(h.store.getMessages(conv.id), [])
+  assert.equal(h.d.chatTurns.holdsEngine(), false)
 })

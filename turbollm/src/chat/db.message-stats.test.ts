@@ -33,3 +33,16 @@ test('a reply saved before the fields existed reads them as undefined', () => {
     db.close()
   }
 })
+
+test('a voice reply reads back its voice mark (ADR-501 d5); a typed one has none', () => {
+  const { db, convId } = storeWithConversation()
+  try {
+    const voiceStats: Partial<MessageStats> = { aborted: false, ctxUsed: 1400, voice: true }
+    const voiceReply = db.addMessage(convId, 'assistant', 'Paris.', { stats: voiceStats })
+    const typedReply = db.addMessage(convId, 'assistant', 'Paris.', { stats: { aborted: false } })
+    assert.equal(db.getMessage(voiceReply.id)!.stats.voice, true)
+    assert.equal(db.getMessage(typedReply.id)!.stats.voice, undefined)
+  } finally {
+    db.close()
+  }
+})

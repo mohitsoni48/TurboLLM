@@ -732,6 +732,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const ac = new AbortController()
     d.chatTurns.claim(convId, ac, assistantMsg.id)
+    if (voiceTurn) d.chatTurns.noteVoiceTurn(convId)
     d.chatTurns.beginReply(assistantMsg.id, replyAudio ? 'spoken' : 'text')
 
     // Phase 4 / C1: the code-flavor routine gate, decided HERE because this is the last point
@@ -776,7 +777,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // references it was shown (`attachment:<id>`) rather than the image itself. No engine understands a reference.
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: turnThinkingBudget(voiceTurn, b.thinkingBudget), reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: turnThinkingBudget(voiceTurn, b.thinkingBudget), reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     })
     return respondWithChatRun(c, d, run, 0, { synthMeta: false, audio: streamAudio })
   })
@@ -886,6 +887,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const ac = new AbortController()
     d.chatTurns.claim(convId, ac, assistantMsg.id)
+    if (voiceTurn) d.chatTurns.noteVoiceTurn(convId)
     d.chatTurns.beginReply(assistantMsg.id, 'text')
 
     // Same per-request code-routine gate as the /messages route above — a regenerated turn can
@@ -912,7 +914,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // Its stored images and clips as the bytes the first send carried (a local engine and a Turbo Link host alike).
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: turnThinkingBudget(voiceTurn, b.thinkingBudget), reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized, voiceTurn })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: turnThinkingBudget(voiceTurn, b.thinkingBudget), reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     })
     return respondWithChatRun(c, d, run, 0, { synthMeta: false })
   })
@@ -1425,6 +1427,9 @@ interface GenerationCtx {
   /** A hands-free cascade turn (ADR-501 d5): its engine messages already carry the voice prompt; the core offers only
    *  the voice tools and sends no chat bench_result. */
   voiceTurn?: boolean
+  /** The `model` the request named (a Turbo Link `<machine>/<model>` id, or a local one): a voice turn's held side
+   *  work resolves where to run from it again when its time comes (OR-12). */
+  requestedModel?: string
 }
 
 const VOICE_NOT_BOOLEAN = 'voice must be a boolean.'
@@ -1560,6 +1565,8 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
         // Nothing awaits between the two, so none is lost (ADR-486 PG-4).
         const { chars: heardChars } = d.chatTurns.finishReply(assistantMsg.id)
         if (heardChars !== undefined) reply = cutReplyToHeard(reply, heardChars)
+        // Marked for latency analysis (ADR-501 d5).
+        if (ctx.voiceTurn) reply = { ...reply, stats: { ...reply.stats, voice: true } }
         db.updateMessage(assistantMsg.id, withFiles(reply))
         db.touchConversation(convId)
         return db.getMessage(assistantMsg.id)!
@@ -1598,7 +1605,7 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   const { aborted, content: fullContent } = outcome
 
   if (!aborted && conv.title === 'New chat' && d.store.snapshot().daemon.autoGenerateTitles) {
-    d.chatTurns.afterReplyCall(convId, 1000, () => autoTitle(d, convId, ctx.engineMessages, fullContent, upstream))
+    d.chatTurns.afterReplyCall(convId, 1000, sideWorkCall(d, ctx, (now) => autoTitle(d, convId, ctx.engineMessages, fullContent, now)), { voice: ctx.voiceTurn })
   }
 
   // Release 3, auto-memory: extract durable facts from the just-typed user text (never
@@ -1612,8 +1619,19 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   // hide its settings UI while extraction keeps running underneath.
   const daemonCfg = d.store.snapshot().daemon
   if (!aborted && ctx.userText && daemonCfg.experimental.memory && daemonCfg.autoMemoryEnabled) {
-    d.chatTurns.afterReplyCall(convId, 1500, () => extractMemoryFacts(d, convId, ctx.userText!, upstream))
+    d.chatTurns.afterReplyCall(convId, 1500, sideWorkCall(d, ctx, (now) => extractMemoryFacts(d, convId, ctx.userText!, now)), { voice: ctx.voiceTurn })
   }}
+
+/** A reply's title or memory call. A typed turn's runs on the turn's own upstream, as always. A voice turn's is held
+ *  until the run goes quiet, and the engine may have been stopped or swapped meanwhile, since held work never holds
+ *  it (OR-12): it runs against the upstream the turn's model resolves to then, or is skipped when that fails. */
+function sideWorkCall(d: Deps, ctx: GenerationCtx, call: (upstream: ChatUpstream) => Promise<void>): () => Promise<void> {
+  if (!ctx.voiceTurn) return () => call(ctx.upstream)
+  return async () => {
+    const now = resolveChatUpstream(d, ctx.requestedModel)
+    if (now.ok) await call(now.upstream)
+  }
+}
 
 // ── auto title generation ──────────────────────────────────────────────────
 
