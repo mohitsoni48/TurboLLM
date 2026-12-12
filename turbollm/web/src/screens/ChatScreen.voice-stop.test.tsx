@@ -14,7 +14,7 @@ import { quietOrb } from './chat/voice/voice-test-support'
 vi.setConfig({ testTimeout: 30_000 })
 
 let conversationActive = false
-let conversationPhase: 'idle' | 'listening' | 'generating' | 'speaking' = 'listening'
+let conversationPhase: 'idle' | 'listening' | 'generating' | 'speaking' | 'ducked' | 'confirming' = 'listening'
 const emitConversation = vi.fn()
 const interruptConversation = vi.fn()
 const disableConversation = vi.fn()
@@ -249,6 +249,17 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
   it('while the reply is only being read (no stream), Stop is there and both it and Esc stop it (QG-1)', async () => {
     conversationActive = true
     conversationPhase = 'speaking'
+    await renderScreen()
+    await composerReady()
+    expect(stopButton()).not.toBeNull()
+    fireEvent.click(stopButton()!)
+    await pressEscape()
+    expect(emitConversation.mock.calls).toEqual([[{ type: 'stop-pressed' }], [{ type: 'stop-pressed' }]])
+  })
+
+  it.each(['ducked', 'confirming'] as const)('while the reply is held over the user\'s speech (%s), Stop is there and both it and Esc go to the controller', async (phase) => {
+    conversationActive = true
+    conversationPhase = phase
     await renderScreen()
     await composerReady()
     expect(stopButton()).not.toBeNull()
