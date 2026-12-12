@@ -46,6 +46,7 @@ class PlayApiError extends Error {
 const EXIT_VERSION_CODE_USED = 3;
 const MAX_EDIT_ATTEMPTS = 3;
 const UPLOAD_TRACKS = ['internal', 'alpha', 'beta'];
+const PROMOTE_SOURCES = ['internal', 'alpha'];
 const ALL_TRACKS = [...UPLOAD_TRACKS, 'production'];
 
 const isReviewRefusal = (error) => error.status === 400 && /changesNotSentForReview/i.test(error.message);
@@ -332,8 +333,8 @@ const COMMANDS = {
   async promote({ client, options, io }) {
     const from = requireOption(options, 'from');
     const to = requireOption(options, 'to');
-    if (from !== 'internal' || to !== 'production') {
-      throw new CliError(`promote only supports --from internal --to production, got ${from} to ${to}`);
+    if (!PROMOTE_SOURCES.includes(from) || to !== 'production') {
+      throw new CliError(`promote only supports --from ${PROMOTE_SOURCES.join(' or --from ')} with --to production, got ${from} to ${to}`);
     }
     const versionCode = parseVersionCode(requireOption(options, 'version-code'));
     const fraction = parseFraction(options.fraction);
