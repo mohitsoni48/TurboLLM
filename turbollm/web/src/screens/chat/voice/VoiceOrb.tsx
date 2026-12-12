@@ -261,6 +261,8 @@ function coreColour(label: VoiceLabel, palette: Palette): Rgb {
       return mix(palette.assistant, palette.rest, 0.35)
     case 'paused':
       return palette.rest
+    case 'interrupted':
+      return mix(palette.assistant, palette.rest, 0.6)
   }
 }
 

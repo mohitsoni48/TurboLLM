@@ -24,8 +24,8 @@ describe('voiceLabel', () => {
 
 describe('voiceLabelText', () => {
   it('says each state in words', () => {
-    const labels: VoiceLabel[] = ['listening', 'hearing', 'thinking', 'tool', 'speaking', 'paused']
-    expect(labels.map(voiceLabelText)).toEqual(['Listening', 'Hearing you', 'Thinking', 'Using a tool', 'Speaking', 'Paused'])
+    const labels: VoiceLabel[] = ['listening', 'hearing', 'thinking', 'tool', 'speaking', 'paused', 'interrupted']
+    expect(labels.map(voiceLabelText)).toEqual(['Listening', 'Hearing you', 'Thinking', 'Using a tool', 'Speaking', 'Paused', 'Interrupted'])
   })
 })
 

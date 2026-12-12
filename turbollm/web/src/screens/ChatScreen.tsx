@@ -1354,10 +1354,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     toolPending: !!live?.timeline.some((b) => b.kind === 'tool' && b.call.status === 'pending'),
     canListen: ready && (activeRemoteId ? true : !modelBusy),
     chatKey: activeId,
-    stopReply: () => {
+    stopGeneration: async () => {
       playerRef.current?.stop('barge-in', armedFor.current ? runningReplyOf(armedFor.current) : undefined)
-      void handleStop()
+      await handleStop()
     },
+    liveReplyId: () => live?.assistantId ?? null,
+    liveContent: () => live?.content ?? null,
+    replyMarkdown: (replyId) => messages.find((m) => m.id === replyId)?.content ?? null,
     enabled: conversationEnabled,
     onStop: () => {
       speakNextReplyIn.current = null

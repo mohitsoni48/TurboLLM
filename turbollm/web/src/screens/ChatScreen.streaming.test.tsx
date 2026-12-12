@@ -133,7 +133,7 @@ vi.mock('./chat/useConversationMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./chat/useConversationMode')>()
   return { ...actual, useConversationMode: (options: Parameters<typeof actual.useConversationMode>[0]) => {
     observedCanListen = options.canListen
-    stopConversationReply = options.stopReply
+    stopConversationReply = () => { void options.stopGeneration() }
     stopConversationOutput = options.onStop
     const mode = actual.useConversationMode(options)
     observedMode = { active: mode.active, phase: mode.phase }

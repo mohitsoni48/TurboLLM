@@ -17,7 +17,7 @@ function deferred() {
 /** The loop on a fake open microphone, already capturing the user's turn. */
 function setup() {
   const start = vi.fn()
-  const stopReply = vi.fn()
+  const stopGeneration = vi.fn(async () => {})
   let events!: HandsFreeEvents
   const session: ConversationSession = {
     start: vi.fn(async () => {}), stop: vi.fn(), setGate: vi.fn(), commit: vi.fn(), discard: vi.fn(),
@@ -28,7 +28,7 @@ function setup() {
     replyStreaming: false,
     canListen: true,
     chatKey: 'chat-1',
-    stopReply,
+    stopGeneration,
     enabled: true,
     transcribe: vi.fn(async () => ''),
     clipRoute: () => 'text',
@@ -38,7 +38,7 @@ function setup() {
   }))
   act(() => hook.result.current.enable())
   act(() => events.speechStart(0))
-  return { ...hook, start, stopReply }
+  return { ...hook, start, stopGeneration }
 }
 
 describe('hands-free send completion', () => {
@@ -49,7 +49,7 @@ describe('hands-free send completion', () => {
     act(() => { pending = sendForConversation(h.result.current, () => old.promise) })
     expect(h.result.current.phase).toBe('generating')
     act(() => h.result.current.interrupt())
-    expect(h.stopReply).toHaveBeenCalledOnce()
+    expect(h.stopGeneration).toHaveBeenCalledOnce()
     expect(h.result.current.phase).toBe('capturing')
     await act(async () => {
       old.resolve({ started: false, aborted: true })

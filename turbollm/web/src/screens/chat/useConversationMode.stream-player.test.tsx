@@ -87,7 +87,7 @@ function setup() {
       replyStreaming: p.replyStreaming,
       canListen: true,
       chatKey: 'c1',
-      stopReply: vi.fn(),
+      stopGeneration: vi.fn(async () => {}),
       enabled: true,
       replyVoice: () => player,
       transcribe: async () => 'what I said',

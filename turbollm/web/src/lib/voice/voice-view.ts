@@ -4,7 +4,7 @@
 import type { ConversationPhase } from './conversation-mode'
 
 /** The state word the overlay shows. */
-export type VoiceLabel = 'listening' | 'hearing' | 'thinking' | 'tool' | 'speaking' | 'paused'
+export type VoiceLabel = 'listening' | 'hearing' | 'thinking' | 'tool' | 'speaking' | 'paused' | 'interrupted'
 
 export interface AssistantCaption {
   /** The piece being read. */
@@ -69,6 +69,7 @@ const LABEL_TEXT: Record<VoiceLabel, string> = {
   tool: 'Using a tool',
   speaking: 'Speaking',
   paused: 'Paused',
+  interrupted: 'Interrupted',
 }
 
 export function voiceLabelText(label: VoiceLabel): string {

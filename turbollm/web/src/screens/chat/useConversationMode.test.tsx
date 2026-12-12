@@ -9,7 +9,8 @@ import type { ClipRoute } from '../../lib/voice/clip-route'
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import { MicError, type VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
-import type { SpeechProgress } from '../../lib/voice/tts'
+import type { HeardReading, SpeechProgress } from '../../lib/voice/tts'
+import { heardMarkdownChars } from '../../lib/voice/heard-text'
 import { VOICE_VIEW_OFF, voiceView } from '../../lib/voice/voice-view'
 import { REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
@@ -19,6 +20,9 @@ const fakeSpeaker = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   const progressListeners = new Set<(p: SpeechProgress) => void>()
   const state = {
+    /** What interrupt() answers: what of the reading was heard. */
+    heard: null as HeardReading | null,
+    interrupt: vi.fn((): HeardReading | null => state.heard),
     /** What activeId() answers: each call takes the next value, the last one repeats. */
     queue: [null] as Array<string | null>,
     stop: vi.fn(),
@@ -35,6 +39,8 @@ const fakeSpeaker = vi.hoisted(() => {
   return state
 })
 vi.mock('../../lib/voice/tts', () => ({ speaker: fakeSpeaker }))
+const reportHeardChars = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ ok: true as const, applied: 'pending' as const })))
+vi.mock('../../lib/chat-api', async (importOriginal) => ({ ...(await importOriginal<object>()), reportHeardChars }))
 const warmVoice = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/voice/voice-api', () => ({ warmVoice }))
 
@@ -72,7 +78,9 @@ function setup(opts: SetupOptions = {}) {
   const sessionOptions: Array<{ patienceMs: number }> = []
   const start = vi.fn(async () => {})
   const cancel = vi.fn()
-  const stopReply = vi.fn()
+  const stopGeneration = vi.fn(async () => {})
+  /** The reply the loop is on: its id, its text while it streams, and its saved text. */
+  const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null }
   const onStop = vi.fn()
   const notify = vi.fn()
   const transcriptions: Array<{ resolve: (text: string) => void; reject: (e: Error) => void; signal: AbortSignal }> = []
@@ -87,7 +95,10 @@ function setup(opts: SetupOptions = {}) {
     toolPending: p.toolPending ?? false,
     canListen: p.canListen,
     chatKey: p.chatKey,
-    stopReply,
+    stopGeneration,
+    liveReplyId: () => (reply.live !== null ? reply.id : null),
+    liveContent: () => reply.live,
+    replyMarkdown: (id: string) => (id === reply.id ? reply.saved : null),
     onStop,
     enabled: p.enabled,
     transcribe,
@@ -136,7 +147,7 @@ function setup(opts: SetupOptions = {}) {
     update({ replyStreaming: false })
   }
   return {
-    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopReply, onStop, notify, transcribe, transcriptions,
+    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopGeneration, reply, onStop, notify, transcribe, transcriptions,
     sendText, sendClip, update, voice, speakTurn, transcribed, toGenerating, toSpeaking,
   }
 }
@@ -149,6 +160,10 @@ beforeEach(() => {
   fakeSpeaker.stop.mockClear()
   fakeSpeaker.listeners.clear()
   fakeSpeaker.progressListeners.clear()
+  fakeSpeaker.heard = null
+  fakeSpeaker.interrupt.mockClear()
+  reportHeardChars.mockReset()
+  reportHeardChars.mockImplementation(async () => ({ ok: true as const, applied: 'pending' as const }))
   useVoiceStore.setState({ audioMode: 'ask', readAloud: 'off', autoStop: false })
 })
 
@@ -455,7 +470,7 @@ describe('barge-in while the reply is being written', () => {
 
     act(() => h.result.current.interrupt())
 
-    expect(h.stopReply).toHaveBeenCalledTimes(1)
+    expect(h.stopGeneration).toHaveBeenCalledTimes(1)
     expect(h.result.current.active).toBe(true)
     expect(h.phase()).toBe('capturing')
     expect(h.session().gates).toEqual(['open', 'closed', 'open'])
@@ -745,7 +760,7 @@ describe('pending read-aloud when the mode stops', () => {
     expect(h.phase()).toBe('generating')
     h.update({ enabled: false })
     expect(h.onStop).toHaveBeenCalledOnce()
-    expect(h.stopReply).not.toHaveBeenCalled()
+    expect(h.stopGeneration).not.toHaveBeenCalled()
     expect(h.result.current.active).toBe(false)
   })
 
@@ -1114,5 +1129,133 @@ describe('what the overlay is told', () => {
     expect(h.result.current.level()).toBeNull()
     act(() => h.result.current.enable())
     expect(h.result.current.level()).toBe(MIC_LEVEL)
+  })
+})
+
+// Plan P3a-12 (arch 2.6, 4.5): a tap or Stop over a reply keeps only what was heard.
+describe('interrupting a reply keeps what was heard', () => {
+  const REPLY = 'First sentence here. Second one follows. Third is long.'
+  const HEARD: HeardReading = { id: 'reply-1', heardSpoken: 'First sentence here.' }
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+  it('a tap over a streaming reply takes the heard text, reports it in Markdown characters, stops the reply, captures', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = REPLY
+    fakeSpeaker.heard = HEARD
+    act(() => h.result.current.interrupt())
+    expect(fakeSpeaker.interrupt).toHaveBeenCalledTimes(1)
+    expect(reportHeardChars).toHaveBeenCalledWith('chat-1', 'reply-1', heardMarkdownChars(REPLY, HEARD.heardSpoken))
+    expect(fakeSpeaker.interrupt.mock.invocationCallOrder[0]).toBeLessThan(reportHeardChars.mock.invocationCallOrder[0])
+    expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('capturing')
+  })
+
+  it('Stop over a reply only being read reports against its saved text and listens; nothing is left to stop', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    h.reply.saved = REPLY
+    fakeSpeaker.heard = HEARD
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
+    expect(reportHeardChars).toHaveBeenCalledWith('chat-1', 'reply-1', heardMarkdownChars(REPLY, HEARD.heardSpoken))
+    expect(h.stopGeneration).not.toHaveBeenCalled()
+    expect(h.phase()).toBe('listening')
+  })
+
+  it('Stop before any of the reply was read reports that none of it was heard', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = 'Partial answer'
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
+    expect(reportHeardChars).toHaveBeenCalledWith('chat-1', 'reply-1', 0)
+    expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+  })
+
+  it('a reading that already ended, with no reply streaming, is never reported', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
+    expect(reportHeardChars).not.toHaveBeenCalled()
+  })
+
+  it('a voice that cannot tell what was heard (the stream player) is stopped as today, and nothing is reported', async () => {
+    const voice = fakeVoice()
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating()
+    h.reply.live = REPLY
+    act(() => h.result.current.interrupt())
+    expect(voice.stop).toHaveBeenCalled()
+    expect(reportHeardChars).not.toHaveBeenCalled()
+  })
+
+  it('a report that fails is logged, never shown', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    reportHeardChars.mockRejectedValueOnce(new Error('offline'))
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = REPLY
+    fakeSpeaker.heard = HEARD
+    act(() => h.result.current.interrupt())
+    await flush()
+    expect(warn).toHaveBeenCalled()
+    expect(h.notify).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('the next turn waits for the report, but never more than 1 s', async () => {
+    vi.useFakeTimers()
+    reportHeardChars.mockImplementation(() => new Promise(() => {}))
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = REPLY
+    fakeSpeaker.heard = HEARD
+    act(() => h.result.current.interrupt())
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    await h.transcribed('and another thing')
+    await flush()
+    expect(h.sendText).toHaveBeenCalledTimes(1) // the first turn only
+    await act(async () => { vi.advanceTimersByTime(999) })
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    await act(async () => { vi.advanceTimersByTime(1) })
+    await flush()
+    expect(h.sendText).toHaveBeenLastCalledWith('and another thing')
+  })
+
+  it('the next turn waits for the stopped reply to settle', async () => {
+    let settle: () => void = () => {}
+    const h = setup()
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    await h.toGenerating()
+    h.reply.live = REPLY
+    act(() => h.result.current.interrupt())
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    await h.transcribed('and another thing')
+    await flush()
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    await act(async () => { settle() })
+    await flush()
+    expect(h.sendText).toHaveBeenLastCalledWith('and another thing')
+  })
+
+  it('a turn with nothing to wait for is still sent at once', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+    await h.transcribed('hello')
+    expect(h.sendText).toHaveBeenCalledWith('hello')
+  })
+
+  it('the overlay says Interrupted for 500 ms (PG-10)', async () => {
+    vi.useFakeTimers()
+    const h = setup()
+    await h.toGenerating()
+    fakeSpeaker.heard = HEARD
+    h.reply.live = REPLY
+    act(() => h.result.current.interrupt())
+    expect(voiceView.get().label).toBe('interrupted')
+    act(() => { vi.advanceTimersByTime(499) })
+    expect(voiceView.get().label).toBe('interrupted')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(voiceView.get().label).toBe('hearing')
   })
 })

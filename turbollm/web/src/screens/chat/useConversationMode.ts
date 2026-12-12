@@ -27,7 +27,9 @@ import { ConversationMicrophone, type ConversationSession } from '../../lib/voic
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
-import { speaker, type SpeechProgress } from '../../lib/voice/tts'
+import { reportHeardChars } from '../../lib/chat-api'
+import { heardMarkdownChars } from '../../lib/voice/heard-text'
+import { speaker, type HeardReading, type SpeechProgress } from '../../lib/voice/tts'
 import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceView } from '../../lib/voice/voice-view'
 import { useVoiceStore } from '../../stores/voice'
 import type { VoicePhase } from './useVoiceInput'
@@ -54,8 +56,14 @@ export interface ConversationModeOptions {
   /** The open chat. Moving to another chat, or to a new one, ends the loop; the chat being created by this loop's first
    *  message (null to its new id) does not. */
   chatKey: string | null
-  /** Stop the reply that is still being written (barge-in). */
-  stopReply: () => void
+  /** Stop the reply that is still being written (a tap or Stop over it); settles once the chat let it go. */
+  stopGeneration: () => Promise<void>
+  /** The reply streaming in the open chat, if one is (none known when absent). */
+  liveReplyId?: () => string | null
+  /** Its Markdown so far. */
+  liveContent?: () => string | null
+  /** A saved reply's Markdown, if the chat has it. */
+  replyMarkdown?: (replyId: string) => string | null
   /** The Settings → Voice opt-in for the beta. The master switch: the mode cannot be turned on without it, and turning it off
    *  while the mode is on ends the mode (so a composer that no longer offers it cannot keep a live loop running). */
   enabled: boolean
@@ -116,6 +124,10 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   /** The reply reading this loop claimed for its turn (useReplyWatch); any other reading is someone else's. */
   const claimedReading = useRef<string | null>(null)
   const [overlay] = useState(() => new OverlayPublisher())
+  /** What the last tap or Stop cut of the reply, until its report is sent. */
+  const cut = useRef<ReadingCut | null>(null)
+  /** What the next turn must wait for: the heard report (at most 1 s) and the stopped reply letting go (arch 4.5). */
+  const beforeNextTurn = useRef<Promise<void>[]>([])
   const [microphone] = useState(() => new ConversationMicrophone({
     degraded: () => overlay.detectionFellBack(stateRef.current, latest.current.toolPending ?? false),
     dispatch: (event) => dispatchRef.current(event),
@@ -132,18 +144,49 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const runEffect = useCallback((effect: ConversationEffect) => {
     switch (effect.type) {
       case 'stop-speaking':
-      case 'interrupt-speech':
         replyVoice().stop()
         return
+      case 'interrupt-speech':
+        cut.current = cutReading(replyVoice())
+        overlay.interrupted(() => overlay.relabel(stateRef.current, latest.current.toolPending ?? false))
+        return
       case 'report-heard':
+        reportWhatWasHeard()
         return
       case 'stop-reply':
-        latest.current.stopReply()
+        beforeNextTurn.current.push(latest.current.stopGeneration().catch((e: unknown) => console.warn('Stopping the reply failed.', e)))
+        return
+      case 'send-turn':
+        sendWhenSettled(effect)
         return
       default:
         microphone.run(effect)
     }
-  }, [microphone, replyVoice])
+  }, [microphone, overlay, replyVoice])
+
+  /** The heard length of the reply that was cut, sent to the daemon; a failure is logged, never shown (ADR-486). */
+  const reportWhatWasHeard = (): void => {
+    const reading = cut.current
+    cut.current = null
+    const { chatKey, liveReplyId, liveContent, replyMarkdown } = latest.current
+    const reply = { liveId: liveReplyId?.() ?? null, liveContent: liveContent?.() ?? null, saved: (id: string) => replyMarkdown?.(id) ?? null }
+    const report = reading && stateRef.current.cascade ? heardReport(reading, reply) : null
+    if (!report || !chatKey) return
+    const sent = reportHeardChars(chatKey, report.replyId, report.heardChars)
+      .then(() => {}, (e: unknown) => console.warn('The heard part of an interrupted reply could not be saved.', e))
+    beforeNextTurn.current.push(Promise.race([sent, delay(HEARD_REPORT_WAIT_MS)]))
+  }
+
+  /** The next turn goes once the interrupted reply is settled: cut where it was heard, and let go by the chat. */
+  const sendWhenSettled = (effect: Extract<ConversationEffect, { type: 'send-turn' }>): void => {
+    const waits = beforeNextTurn.current
+    beforeNextTurn.current = []
+    if (waits.length === 0) { microphone.run(effect); return }
+    void Promise.all(waits).then(() => {
+      const { on, phase } = stateRef.current
+      if (on && phase === 'transcribing') microphone.run(effect)
+    })
+  }
 
   dispatchRef.current = (event: ConversationEvent) => {
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
@@ -230,6 +273,40 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 }
 
 type StateRef = { readonly current: ConversationState }
+
+/** The next turn waits this long at most for the heard report (arch 4.5 rule 3). */
+const HEARD_REPORT_WAIT_MS = 1000
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** What a tap or Stop took from the reply's voice: what of the reading was heard, if the voice can tell. */
+interface ReadingCut {
+  heard: HeardReading | null
+  voiceTells: boolean
+}
+
+/** Cut the reading short. A voice that cannot say what was heard (the stream player, arch A12) is stopped as before. */
+function cutReading(voice: ReplyVoice): ReadingCut {
+  if (!voice.interrupt) {
+    voice.stop()
+    return { heard: null, voiceTells: false }
+  }
+  return { heard: voice.interrupt(), voiceTells: true }
+}
+
+/** PURE: how much of which reply to report as heard, or null when there is nothing to report: the voice cannot tell, or
+ *  no reply was being read or written (a reading that ended is not cut), or its text is not known yet. A reply still
+ *  being written that nothing of was read reports 0: none of it was heard (QA E-33). */
+function heardReport(
+  reading: ReadingCut,
+  reply: { liveId: string | null; liveContent: string | null; saved: (replyId: string) => string | null },
+): { replyId: string; heardChars: number } | null {
+  if (!reading.voiceTells) return null
+  if (reading.heard === null) return reply.liveId === null ? null : { replyId: reply.liveId, heardChars: 0 }
+  const { id, heardSpoken } = reading.heard
+  const markdown = (id === reply.liveId ? reply.liveContent : null) ?? reply.saved(id)
+  return markdown === null ? null : { replyId: id, heardChars: heardMarkdownChars(markdown, heardSpoken) }
+}
 type Dispatch = (event: ConversationEvent) => void
 
 /** The reply's words and its tools, told to the overlay while the mode is on. */
@@ -242,6 +319,7 @@ function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, toolPend
 }
 
 const BASIC_TURN_DETECTION = 'Using basic end-of-turn detection'
+const INTERRUPTED_SHOWN_MS = 500
 
 /** PURE: why the loop paused, in a few words (the toast that came with it has the detail). */
 function pausedBecause(event: ConversationEvent): string {
@@ -271,6 +349,8 @@ class OverlayPublisher {
   private ownNotice: string | null = null
   /** The reply of this turn has begun to be read. */
   private spoke = false
+  /** "Interrupted" shows for a moment after a tap or Stop cut the reply (PG-10). */
+  private interruptedFor: ReturnType<typeof setTimeout> | null = null
 
   transition(event: ConversationEvent, before: ConversationState, after: ConversationState, toolPending: boolean): void {
     if (!after.on) {
@@ -293,6 +373,15 @@ class OverlayPublisher {
     }
   }
 
+  interrupted(over: () => void): void {
+    if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
+    this.interruptedFor = setTimeout(() => {
+      this.interruptedFor = null
+      over()
+    }, INTERRUPTED_SHOWN_MS)
+    voiceView.patch({ label: 'interrupted' })
+  }
+
   relabel(state: ConversationState, toolPending: boolean): void {
     if (state.on) voiceView.patch({ label: this.label(state, toolPending) })
   }
@@ -309,10 +398,13 @@ class OverlayPublisher {
     this.detectionNotice = null
     this.ownNotice = null
     this.spoke = false
+    if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
+    this.interruptedFor = null
     voiceView.patch({ ...VOICE_VIEW_OFF, collapsed: voiceView.get().collapsed })
   }
 
   private label(state: ConversationState, toolPending: boolean) {
+    if (this.interruptedFor !== null) return 'interrupted'
     return voiceLabel(state.phase, { toolPending, speaking: this.spoke })
   }
 
