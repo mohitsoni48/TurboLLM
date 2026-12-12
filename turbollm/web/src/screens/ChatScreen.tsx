@@ -855,8 +855,14 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
    *  here (ADR-212: a Stop is never swallowed). */
   const pressStop = (): void => {
     const conv = conversationRef.current
-    if (conv?.active && replyIsRunning(conv.phase)) conv.emit({ type: 'stop-pressed' })
-    else void handleStop()
+    if (!conv?.active || !replyIsRunning(conv.phase)) {
+      void handleStop()
+      return
+    }
+    conv.emit({ type: 'stop-pressed' })
+    // While the loop only reads its reply, its stream is over: a stream live now is a reply typed meanwhile, which the
+    // same Stop ends too (verify N-1).
+    if (conv.phase === 'speaking' && activeId && liveByConv[activeId]) void handleStop()
   }
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -306,6 +306,20 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
     expect(emitConversation).not.toHaveBeenCalledWith({ type: 'stop-pressed' })
   })
 
+  // Verify N-1: while the loop only reads its reply (its stream over), a reply typed meanwhile streams too. One Stop cuts
+  // the reading through the controller and stops the typed stream the normal way.
+  it('while the loop reads its reply and a typed reply streams, one Stop stops both', async () => {
+    conversationActive = true
+    conversationPhase = 'speaking'
+    await renderScreen()
+    await composerReady()
+    await sendText('typed while it reads')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    await act(async () => { fireEvent.click(stopButton()!) })
+    expect(emitConversation).toHaveBeenCalledWith({ type: 'stop-pressed' })
+    await waitFor(() => expect(streamSignal?.aborted).toBe(true))
+  })
+
   it('while listening there is no Stop, and Esc does nothing', async () => {
     conversationActive = true
     await renderScreen()
