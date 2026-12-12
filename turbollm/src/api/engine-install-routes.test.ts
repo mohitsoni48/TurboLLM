@@ -18,6 +18,7 @@ test('registerEngineInstallRoutes mounts its routes in their registration order'
     'POST /api/v1/engines/sglang',
     'POST /api/v1/engines/litert-lm',
     'POST /api/v1/engines/turboquant',
+    'POST /api/v1/engines/moshi',
     'POST /api/v1/engines/koboldcpp',
     'POST /api/v1/engines/llamafile',
   ])

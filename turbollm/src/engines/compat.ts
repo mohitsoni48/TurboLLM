@@ -32,6 +32,11 @@ export function modelIncompatibility(
   if (entry.format === 'gguf' && entry.arch === GGMLC_ARCH) return GGMLC_GGUF
   if (entry.laya) return engineKind === 'laya' ? null : NEEDS_LAYA
   if (entry.jev && engineKind !== 'vllm') return needsVllm(engineKind)
+  // Below the Laya and Jev lines so those models keep their own, more specific message on moshi.cpp.
+  if ((engineKind === 'moshi-cpp') !== (entry.arch === 'personaplex')) {
+    const message = engineKind === 'moshi-cpp' ? 'moshi.cpp reads PersonaPlex models.' : 'This PersonaPlex model requires moshi.cpp.'
+    return { code: 'format', label: message, message }
+  }
   if (!engineAcceptsFormat(engine, entry.format)) return formatIncompatibility(engine, entry.format)
   if (entry.audio && engineRejectsAudioModel(engineKind)) return audioIncompatibility(engineKind)
   return null
