@@ -16,11 +16,14 @@ const SILENCE_HALLUCINATIONS: ReadonlySet<string> = new Set(['you', 'thank you',
 const HALLUCINATION_MAX_MS = 600
 const ONLY_TAGS = /^(\s*(\[[^\]]*\]|\([^)]*\)))*\s*$/
 const ECHO_RUN_WORDS = 3
+const ECHO_MIN_SAID_WORDS = 3
+const ECHO_MIN_SAID_SHARE = 0.6
 
 const APOSTROPHES = /['’]/g
 const WORD_RUN = /[\p{L}\p{M}\p{N}_]+/gu
 
-/** In order: non-speech, backchannel, echo of the reading (newest three words as a run in `said`), words. */
+/** In order: non-speech, backchannel, echo of the reading (newest three words as a run in `said`, or at least
+ *  three words and 60% of the cut-in said in any order), words. */
 export function classifyCutIn(text: string, said: readonly string[], speechMs: number): CutInVerdict {
   if (isNonSpeech(text, speechMs)) return 'non-speech'
   if (isBackchannel(text)) return 'backchannel'
@@ -47,10 +50,19 @@ export function isNonSpeech(text: string, speechMs: number): boolean {
 }
 
 /** The newest words of the cut-in (up to three) said, in order and adjacent, by the reading. A shorter cut-in is
- *  matched whole: a leak of two words of the reply must resume it too. */
+ *  matched whole: a leak of two words of the reply must resume it too. Or most of the cut-in's words were said by the
+ *  reading in any order: whisper garbles echo ("well shaped his own hands" came back as "well shaped to the", e2e F-B),
+ *  breaking the run. */
 function isEcho(text: string, said: readonly string[]): boolean {
-  const newest = normalisedWords(text).slice(-ECHO_RUN_WORDS)
-  return newest.length > 0 && containsRun(said, newest)
+  const words = normalisedWords(text)
+  const newest = words.slice(-ECHO_RUN_WORDS)
+  return (newest.length > 0 && containsRun(said, newest)) || mostlySaid(words, said)
+}
+
+function mostlySaid(words: readonly string[], said: readonly string[]): boolean {
+  const saidWords = new Set(said)
+  const echoed = words.filter((word) => saidWords.has(word)).length
+  return echoed >= ECHO_MIN_SAID_WORDS && echoed >= words.length * ECHO_MIN_SAID_SHARE
 }
 
 function containsRun(said: readonly string[], run: readonly string[]): boolean {

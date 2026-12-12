@@ -88,8 +88,8 @@ describe('classifyCutIn', () => {
     expect(classifyCutIn('Rain in the morning.', SAID, LONG)).toBe('echo')
   })
 
-  it('needs the three words as one run: the same words apart are not echo', () => {
-    expect(classifyCutIn('Tuesday rain morning', SAID, LONG)).toBe('words')
+  it('reads three words the reading said, even apart and out of order, as echo (e2e F-B)', () => {
+    expect(classifyCutIn('Tuesday rain morning', SAID, LONG)).toBe('echo')
   })
 
   it('looks only at the newest three words, so speech that ends in echo is echo', () => {
@@ -98,6 +98,34 @@ describe('classifyCutIn', () => {
 
   it('reads a cut-in of fewer than three words as echo when the reading said it as a run', () => {
     expect(classifyCutIn('Tuesday is', SAID, LONG)).toBe('echo')
+  })
+
+  describe('echo whisper garbled (e2e F-B)', () => {
+    const READING = normalisedWords('I noticed how white and well shaped his own hands were')
+    const UNRELATED = normalisedWords('The forecast for Tuesday is rain in the morning, clearing by noon')
+
+    it('reads the reading misheard at its end as echo when most of its words were said', () => {
+      expect(classifyCutIn('I noticed how white and well shaped to the', READING, LONG)).toBe('echo')
+    })
+
+    it.each(['Wait, stop.', 'No, actually, tell me about Tokyo.'])('reads %j over an unrelated reading as words', (text) => {
+      expect(classifyCutIn(text, UNRELATED, LONG)).toBe('words')
+    })
+
+    it.each([
+      'What will it be like in Paris?',
+      'How about the weather in Berlin then?',
+    ])('reads the question %j, sharing one or two common words with the reading, as words', (text) => {
+      expect(classifyCutIn(text, UNRELATED, LONG)).toBe('words')
+    })
+
+    it('reads a question sharing three of its six words with the reading as words: under 60% is not echo', () => {
+      expect(classifyCutIn('Is it rainy in the city?', UNRELATED, LONG)).toBe('words')
+    })
+
+    it('needs three said words: two of two said apart are not echo', () => {
+      expect(classifyCutIn('morning Tuesday', UNRELATED, LONG)).toBe('words')
+    })
   })
 
   it('reads "wait stop" as words', () => {
