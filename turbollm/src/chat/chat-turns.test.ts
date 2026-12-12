@@ -243,3 +243,16 @@ test('drop forgets a reply and its reports, and may be called again', () => {
   assert.equal(turns.isReplyRunning('r1'), false)
   assert.equal(turns.pendingHeardChars('r1'), undefined)
 })
+
+test('a snapshot of the pending heard lengths stays as it was when the ledger moves on', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('a', 'text')
+  turns.beginReply('b', 'text')
+  turns.noteHeard('a', { chars: 16 })
+  const snapshot = turns.pendingHeardSnapshot()
+  turns.finishReply('a')
+  turns.noteHeard('b', { chars: 3 })
+  assert.equal(snapshot('a'), 16)
+  assert.equal(snapshot('b'), undefined, 'a note made later is not in it')
+  assert.equal(turns.pendingHeardChars('a'), undefined)
+})

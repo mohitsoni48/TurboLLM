@@ -22,18 +22,28 @@ type EngineScript = (stream: EngineStream) => void
 
 /** A llama-server double behind globalThis.fetch: each streaming request plays the next script queued (by default it
  *  says "Fine." and finishes); a stream still open when the turn is stopped errors as Node's fetch body does. A request
- *  that does not stream (a compaction summary) is answered with SUMMARY. */
+ *  that does not stream (a compaction summary) is answered with SUMMARY, once `holdSummaries`'s release is called if
+ *  it was. */
 function fakeEngine() {
   const original = globalThis.fetch
   const requests: EngineRequest[] = []
   const scripts: EngineScript[] = []
+  let summariesHeld: Promise<void> = Promise.resolve()
   globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
     const request = JSON.parse(String(init?.body ?? '{}')) as EngineRequest
     requests.push(request)
-    if (!request.stream) return Response.json({ choices: [{ message: { content: 'SUMMARY' }, finish_reason: 'stop' }] })
+    if (!request.stream) {
+      await summariesHeld
+      return Response.json({ choices: [{ message: { content: 'SUMMARY' }, finish_reason: 'stop' }] })
+    }
     return new Response(scriptedBody(scripts.shift() ?? sayAndFinish('Fine.'), init?.signal), { status: 200, headers: { 'content-type': 'text/event-stream' } })
   }) as typeof fetch
-  return { requests, play: (script: EngineScript) => scripts.push(script), restore: () => { globalThis.fetch = original } }
+  const holdSummaries = (): (() => void) => {
+    let release = () => {}
+    summariesHeld = new Promise<void>((resolve) => { release = resolve })
+    return release
+  }
+  return { requests, play: (script: EngineScript) => scripts.push(script), holdSummaries, restore: () => { globalThis.fetch = original } }
 }
 
 function scriptedBody(script: EngineScript, signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
@@ -201,6 +211,27 @@ test('a stopped reply with a heard note is saved cut to what was heard and marke
     assert.equal(saved.stats.interrupted, true)
     assert.equal(saved.stats.heardChars, FIRST_SENTENCE_CHARS)
     assert.equal(saved.stats.aborted, true)
+  } finally {
+    await h.cleanup()
+  }
+})
+
+test('a reply stopped before any of it was heard is saved empty and marked interrupted', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    h.engine.play(() => {})
+    const sse = sseFrames(await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: 'Tell me three things.' })))
+    await waitFor(() => h.engine.requests.length === 1, 'the engine to be asked')
+    const replyId = h.store.getLastMessage(conv.id)!.id
+    h.d.chatTurns.noteHeard(replyId, { chars: 0 })
+    await stop(h, conv.id)
+    await sse.ended
+
+    const saved = h.store.getMessage(replyId)!
+    assert.equal(saved.content, '')
+    assert.equal(saved.stats.interrupted, true)
+    assert.equal(saved.stats.heardChars, 0)
   } finally {
     await h.cleanup()
   }
@@ -397,6 +428,31 @@ test('a reply still unwinding after Stop reaches the next turn cut to what was h
 
     const history = lastRequestFor(h, 'And a fourth?').messages.map((m) => String(m.content)).join('\n')
     assert.match(history, /First sentence\./)
+    assert.doesNotMatch(history, /Second sentence/, 'the unheard text never reaches the model')
+    assert.ok(history.includes(`First sentence.\n\n${INTERRUPTED_MARK}`), 'and the model is told it was interrupted')
+  } finally {
+    await h.cleanup()
+  }
+})
+
+test('a stopped reply that finishes unwinding while the next turn compacts still reaches that turn cut and marked', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    h.store.addMessage(conv.id, 'user', `An earlier question. ${'x'.repeat(6000)}`)
+    const earlier = h.store.addMessage(conv.id, 'assistant', 'An earlier answer.')
+    const stoppedId = await stoppedWhileUnwinding(h, conv.id)
+    h.store.updateMessage(earlier.id, { stats: { ctxUsed: 7000, ctxMax: 8192 } })
+    const releaseSummary = h.engine.holdSummaries()
+
+    const next = sseFrames(await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: 'And a fourth?' })))
+    await waitFor(() => h.engine.requests.some((r) => !r.stream), 'the next turn to start compacting')
+    h.tool.finish()
+    await waitFor(() => h.store.getMessage(stoppedId)!.stats.interrupted === true, 'the stopped reply to be saved cut')
+    releaseSummary()
+    await next.ended
+
+    const history = lastRequestFor(h, 'And a fourth?').messages.map((m) => String(m.content)).join('\n')
     assert.doesNotMatch(history, /Second sentence/, 'the unheard text never reaches the model')
     assert.ok(history.includes(`First sentence.\n\n${INTERRUPTED_MARK}`), 'and the model is told it was interrupted')
   } finally {

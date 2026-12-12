@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completeLength, speakableText, speechPieces } from './speakable'
+import { completeLength, sentenceEnds, speakableText, speechPieces } from './speakable'
 
 describe('speakableText', () => {
   it('is empty for empty or whitespace input', () => {
@@ -80,6 +80,24 @@ describe('speakableText', () => {
 
   it('keeps paragraphs and list items on separate lines', () => {
     expect(speakableText('First paragraph.\n\nSecond paragraph.\n\n- a\n- b')).toBe('First paragraph.\nSecond paragraph.\na\nb')
+  })
+})
+
+describe('sentenceEnds', () => {
+  it('is where each sentence ends, after the space that follows it', () => {
+    expect(sentenceEnds('One. Two? Three')).toEqual([5, 10])
+  })
+
+  it('counts a mark at the very end, and not a point inside a number', () => {
+    expect(sentenceEnds('Pi is 3.14 or so.')).toEqual([17])
+  })
+
+  it('needs no space after the CJK marks', () => {
+    expect(sentenceEnds('你好。再见。')).toEqual([3, 6])
+  })
+
+  it('gives the same answer every time it is asked', () => {
+    expect(sentenceEnds('One. Two.')).toEqual(sentenceEnds('One. Two.'))
   })
 })
 

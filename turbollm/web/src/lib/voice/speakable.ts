@@ -66,7 +66,13 @@ const PIECE_CHARS = 220
 
 // The end of a sentence: closing punctuation, any closing quote or bracket, then space or the end. The CJK marks
 // need no space after them.
-export const SENTENCE_END = /([.!?…]+["'”’)\]]*(?=\s|$)|[。！？]+["”’）」』]*)\s*/g
+const SENTENCE_END = /([.!?…]+["'”’)\]]*(?=\s|$)|[。！？]+["”’）」』]*)\s*/g
+
+/** Where each sentence of `text` ends, after the space that follows it: the places the same sentence rule as
+ *  {@link completeLength} and {@link speechPieces} would cut. */
+export function sentenceEnds(text: string): number[] {
+  return [...text.matchAll(new RegExp(SENTENCE_END.source, SENTENCE_END.flags))].map((m) => m.index + m[0].length)
+}
 
 /** How much of `text`, from its start, is complete sentences (or whole lines): text that is still arriving is spoken
  *  up to here, and the rest waits for its sentence to finish. */
