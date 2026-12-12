@@ -32,7 +32,7 @@ describe('SelectRow', () => {
 })
 
 describe('isAppServer', () => {
-  const server = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null }
+  const server = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none' as const, backend: null, sizeBytes: null, installing: null, installError: null } }
 
   it('is the app\'s own server when it is bundled or the app says it ships none', () => {
     expect(isAppServer({ ...server, source: 'bundled' })).toBe(true)
@@ -43,7 +43,7 @@ describe('isAppServer', () => {
 })
 
 describe('sttSetUpPath', () => {
-  const server: VoiceStatus['stt']['server'] = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null }
+  const server: VoiceStatus['stt']['server'] = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null } }
 
   it.each<[string, Partial<VoiceStatus['stt']['server']>, 'server' | 'model' | null]>([
     ['a server is there: a model is chosen in Listening', { source: 'managed' }, 'model'],

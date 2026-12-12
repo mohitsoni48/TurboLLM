@@ -85,6 +85,8 @@ const CONTENT_TYPES: Record<TranscriptFormat, string> = {
   vtt: 'text/vtt; charset=utf-8',
 }
 
+const NO_GPU_BUILD: SttStatus['server']['gpuBuild'] = { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null }
+
 interface Job extends SttProgress {
   abort: AbortController
 }
@@ -135,7 +137,12 @@ export class VoiceService {
         gpuError: this.gpuFailure,
         installing: this.installJob ? { phase: this.installJob.phase, pct: this.installJob.pct } : null,
         installError: this.installError,
+        gpuBuild: NO_GPU_BUILD,
       },
+      runningOn: null,
+      nextDevice: null,
+      modelFor: { dictation: model, conversation: model },
+      conversationLightModel: '',
       model,
       models,
       downloading: this.downloadJob ? { model: this.downloadJob.model, phase: this.downloadJob.phase, pct: this.downloadJob.pct } : null,
@@ -383,12 +390,12 @@ export class VoiceService {
     }
     const out: SttModel[] = whisperCatalog(packagedAndroidApp(this.deps.platform, this.deps.env)).map((m) => ({
       id: m.id, label: m.label, sizeBytes: m.sizeBytes, multilingual: m.multilingual, note: m.note,
-      installed: onDisk.has(m.file), ...(m.recommended ? { recommended: true } : {}),
+      installed: onDisk.has(m.file), ...(m.recommended ? { recommended: true } : {}), vramMb: 0,
     }))
     const listed = new Set(WHISPER_MODELS.map((m) => m.file))
     for (const [name, size] of [...onDisk].sort(([a], [b]) => a.localeCompare(b))) {
       if (listed.has(name)) continue
-      out.push({ id: name, label: name, sizeBytes: size, multilingual: !isEnglishOnlyFile(name), note: '', installed: true, custom: true })
+      out.push({ id: name, label: name, sizeBytes: size, multilingual: !isEnglishOnlyFile(name), note: '', installed: true, custom: true, vramMb: 0 })
     }
     return out
   }

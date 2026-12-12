@@ -21,7 +21,26 @@ export type SttModel = {
   recommended?: boolean
   /** A file found in the models folder that the catalog does not list. */
   custom?: boolean
+  /** VRAM whisper needs to run this model on the GPU, weights plus buffers, in MB. */
+  vramMb: number
 }
+
+/** Why a transcription runs: typed-in dictation, or a hands-free voice conversation (which may use a lighter model). */
+export type SttPurpose = 'dictation' | 'conversation'
+
+/** Why the next whisper start runs on the GPU or the CPU. */
+export type SttDeviceReason =
+  /** The GPU option is off. */
+  | 'gpu_off'
+  /** No GPU-capable whisper-server is installed or published here. */
+  | 'no_gpu_build'
+  /** The GPU build failed this session. */
+  | 'gpu_failed'
+  /** Free VRAM is below the model's need plus the reserve. */
+  | 'not_enough_vram'
+  /** No VRAM reading: the GPU is tried, and a crash falls back to the CPU. */
+  | 'vram_unknown'
+  | 'ok'
 
 /** Where the whisper-server binary a transcription runs on comes from. */
 export type SttServerSource =
@@ -66,15 +85,32 @@ export type SttStatus = {
     hint: SttInstallHint | null
     /** A path is saved in Settings but no file is there. */
     customMissing: boolean
-    /** Whether `speechToText.gpu` can do anything here. False in the Android app unless it was built with its GPU
-     *  server (a second, Vulkan build of whisper-server); true elsewhere, where the whisper-server found decides. */
+    /** Whether the GPU option can do anything here. */
     gpu: boolean
     /** Why the Android app's GPU server was given up on, as a sentence: it could not start, or stopped while
      *  transcribing, and the CPU one has been used since. null while it has not failed. */
     gpuError: string | null
     installing: SttProgress | null
     installError: string | null
+    gpuBuild: {
+      /** 'installed': the GPU build is beside the CPU one; 'available': one can be installed here; 'none'. */
+      state: 'installed' | 'available' | 'none'
+      backend: 'cuda' | null
+      /** Download size where one is available or installed. */
+      sizeBytes: number | null
+      installing: SttProgress | null
+      installError: string | null
+    }
   }
+  /** What the running (or last started) whisper-server used, read from its own output; null before a start. */
+  runningOn: { device: 'gpu' | 'cpu'; name: string } | null
+  /** The device the next start would pick for a conversation, and why. */
+  nextDevice: { device: 'gpu' | 'cpu'; reason: SttDeviceReason; freeVramMb: number | null; needMb: number } | null
+  /** The model each purpose uses now ('' when none is installed). */
+  modelFor: Record<SttPurpose, string>
+  /** The light model Automatic uses for a voice conversation when the dictation model would not run on the GPU:
+   *  `conversationModelDefault` for the saved language (a catalog id), installed or not. */
+  conversationLightModel: string
   /** The model transcriptions use: `speechToText.model` when it is installed, else the first installed one; '' when
    *  none is. */
   model: string
@@ -109,4 +145,7 @@ export type SpeechToTextSettings = {
   /** Let whisper use the GPU when its build can. Off by default: the chat model was fitted to the VRAM that is
    *  free, and a second model on the same card takes from it. */
   gpu: boolean
+  /** The model a hands-free voice conversation transcribes with: '' = Automatic (the dictation model when it runs on
+   *  the GPU, else Base for the language), or a model id. */
+  conversationModel: string
 }

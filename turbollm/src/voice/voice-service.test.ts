@@ -114,6 +114,19 @@ test('status on an empty data dir: not available, no server, no model, every cat
   assert.equal(stt.state, 'stopped')
 })
 
+test('status carries the speech-to-text device fields, neutral until the device decision exists', () => {
+  const r = rig()
+  installModel(r, 'ggml-base.bin')
+  r.cfg.speechToText.model = 'base'
+  const { stt } = r.service.status()
+  assert.deepEqual(stt.modelFor, { dictation: 'base', conversation: 'base' })
+  assert.equal(stt.runningOn, null)
+  assert.equal(stt.nextDevice, null)
+  assert.deepEqual(stt.server.gpuBuild, { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null })
+  assert.equal(typeof stt.conversationLightModel, 'string')
+  assert.ok(stt.models.every((m) => typeof m.vramMb === 'number'))
+})
+
 test('status installable and hint follow the platform', () => {
   for (const [platform, arch, installable, hint] of [
     ['linux', 'x64', true, null], ['win32', 'arm64', true, null], ['darwin', 'arm64', false, 'homebrew'], ['freebsd', 'x64', false, 'build'],
@@ -164,7 +177,7 @@ test('a ggml file in the models folder that the catalog does not list is shown a
   const { models } = r.service.status().stt
   const custom = models.filter((m) => m.custom)
   assert.deepEqual(custom.map((m) => m.id), ['ggml-mine.en.bin', 'ggml-zzz.bin'])
-  assert.deepEqual(custom[0], { id: 'ggml-mine.en.bin', label: 'ggml-mine.en.bin', sizeBytes: 5, multilingual: false, note: '', installed: true, custom: true })
+  assert.deepEqual(custom[0], { id: 'ggml-mine.en.bin', label: 'ggml-mine.en.bin', sizeBytes: 5, multilingual: false, note: '', installed: true, custom: true, vramMb: 0 })
   assert.equal(custom[1].multilingual, true)
   assert.equal(models.find((m) => m.id === 'base')?.installed, true)
   assert.equal(models.filter((m) => m.id === 'base' || m.id === 'ggml-base.bin').length, 1, 'a catalog file is not listed twice')
@@ -172,7 +185,7 @@ test('a ggml file in the models folder that the catalog does not list is shown a
 
 // ── activeModel ──
 
-const model = (id: string, installed: boolean): SttModel => ({ id, label: id, sizeBytes: 1, multilingual: true, note: '', installed })
+const model = (id: string, installed: boolean): SttModel => ({ id, label: id, sizeBytes: 1, multilingual: true, note: '', installed, vramMb: 0 })
 
 test('activeModel: the saved model when it is installed, else the first installed one, else empty', () => {
   const list = [model('a', false), model('b', true), model('c', true)]

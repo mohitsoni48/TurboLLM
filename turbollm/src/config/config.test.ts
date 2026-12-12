@@ -151,6 +151,25 @@ test('v2→v3 migration preserves other v2 config data (no data loss on version 
   }
 })
 
+test('speechToText.conversationModel defaults to Automatic and reads as Automatic when absent or not a string', () => {
+  assert.equal(defaultConfig().speechToText.conversationModel, '')
+  const path = tmpConfigPath()
+  try {
+    const loadedWith = (conversationModel: unknown) => {
+      const speechToText: Record<string, unknown> = { model: 'base', language: 'en', serverPath: '', gpu: true }
+      if (conversationModel !== undefined) speechToText.conversationModel = conversationModel
+      writeFileSync(path, JSON.stringify({ ...defaultConfig(), version: SCHEMA_VERSION, speechToText }))
+      return ConfigStore.load(path).snapshot().speechToText
+    }
+    assert.equal(loadedWith(undefined).conversationModel, '')
+    assert.equal(loadedWith(42).conversationModel, '')
+    assert.equal(loadedWith('base.en').conversationModel, 'base.en')
+    assert.deepEqual(loadedWith('base.en'), { model: 'base', language: 'en', serverPath: '', gpu: true, conversationModel: 'base.en' })
+  } finally {
+    cleanup(path)
+  }
+})
+
 // The engine selection on load. An empty one was filled with the first engine on every load, so a config left with no
 // engine selected (the selected one Disabled or Deleted, Registry.remove) came back with one the user never picked. It
 // stays empty, a dangling one is cleared, and only a file with no selection on record starts on the first engine.

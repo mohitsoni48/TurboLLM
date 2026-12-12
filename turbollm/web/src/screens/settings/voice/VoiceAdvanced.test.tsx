@@ -33,7 +33,8 @@ function status(server: Partial<VoiceStatus['stt']['server']> = {}): VoiceStatus
   return {
     stt: {
       available: false, state: 'stopped', error: null,
-      server: { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, ...server },
+      server: { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null }, ...server },
+      runningOn: null, nextDevice: null, modelFor: { dictation: 'tiny', conversation: 'tiny' }, conversationLightModel: '',
       model: 'tiny', models: [], downloading: null, downloadError: null,
     },
   }
