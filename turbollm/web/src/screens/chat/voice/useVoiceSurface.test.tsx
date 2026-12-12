@@ -79,7 +79,7 @@ describe('useVoiceSurface', () => {
 
   it('feeds the speaking envelope from the speaker while the conversation is on, and not after', () => {
     const s = surface()
-    act(() => progress.emit({ readingId: 'r', state: 'start' }))
+    act(() => progress.emit({ readingId: 'r', kind: 'reply', state: 'start' }))
     act(() => progress.emit({ readingId: 'r', kind: 'reply', word: 'Hello', at: 0, piece: 'Hello.', rate: 1, estimated: false }))
     expect(s.result.current.envelope.sample(performance.now() + 30)).toBeGreaterThan(0)
     s.update({ active: false })
@@ -121,7 +121,7 @@ describe('useVoiceSurface: the rings follow a real voice', () => {
 
   it('keeps the envelope built from words while the voice has no level (the browser speaker)', () => {
     const s = surface({ voiceLevel: () => null })
-    act(() => progress.emit({ readingId: 'r', state: 'start' }))
+    act(() => progress.emit({ readingId: 'r', kind: 'reply', state: 'start' }))
     act(() => progress.emit({ readingId: 'r', kind: 'reply', word: 'Hello', at: 0, piece: 'Hello.', rate: 1, estimated: false }))
     expect(s.result.current.envelope.sample(performance.now() + 30)).toBeGreaterThan(0.9)
   })

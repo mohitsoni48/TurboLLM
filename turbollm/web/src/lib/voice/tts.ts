@@ -334,6 +334,8 @@ export interface WordProgress {
 /** A piece of a reading started, was paused or resumed, or ended (spoken out, failed or stopped). */
 export interface PieceStateProgress {
   readingId: string
+  /** What the piece is: a filler is sound, never the reply being heard. */
+  kind: SpeechKind
   state: 'start' | 'pause' | 'resume' | 'end'
 }
 
@@ -439,7 +441,7 @@ class SaidPiece {
   }
 
   private tellState(state: PieceStateProgress['state']): void {
-    this.tell({ readingId: this.readingId, state })
+    this.tell({ readingId: this.readingId, kind: this.record.kind, state })
   }
 }
 

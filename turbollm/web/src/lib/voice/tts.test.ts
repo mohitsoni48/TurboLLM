@@ -1084,7 +1084,7 @@ describe('word progress (onProgress)', () => {
     fire(utterances[0], 'boundary', wordAt(6))
     fire(utterances[0], 'boundary', wordAt(12))
     expect(events).toEqual([
-      { readingId: 'm1', state: 'start' },
+      { readingId: 'm1', kind: 'reply', state: 'start' },
       { readingId: 'm1', kind: 'reply', word: 'Hello', at: 0, piece: 'Hello there friend.', rate: 1, estimated: false },
       { readingId: 'm1', kind: 'reply', word: 'there', at: 6, piece: 'Hello there friend.', rate: 1, estimated: false },
       { readingId: 'm1', kind: 'reply', word: 'friend.', at: 12, piece: 'Hello there friend.', rate: 1, estimated: false },
@@ -1123,10 +1123,10 @@ describe('word progress (onProgress)', () => {
     fire(utterances[1], 'start')
     utterances[1].onend?.()
     expect(events.filter((e) => 'state' in e)).toEqual([
-      { readingId: 'm1', state: 'start' }, { readingId: 'm1', state: 'end' },
-      { readingId: 'm1', state: 'start' }, { readingId: 'm1', state: 'end' },
+      { readingId: 'm1', kind: 'reply', state: 'start' }, { readingId: 'm1', kind: 'reply', state: 'end' },
+      { readingId: 'm1', kind: 'reply', state: 'start' }, { readingId: 'm1', kind: 'reply', state: 'end' },
     ])
-    expect(events[events.length - 1]).toEqual({ readingId: 'm1', state: 'end' })
+    expect(events[events.length - 1]).toEqual({ readingId: 'm1', kind: 'reply', state: 'end' })
     off()
   })
 
@@ -1136,7 +1136,7 @@ describe('word progress (onProgress)', () => {
     speaker.speak('m1', 'One two three.', EN)
     fire(utterances[0], 'start')
     speaker.stop()
-    expect(events[events.length - 1]).toEqual({ readingId: 'm1', state: 'end' })
+    expect(events[events.length - 1]).toEqual({ readingId: 'm1', kind: 'reply', state: 'end' })
     off()
   })
 
@@ -1433,5 +1433,19 @@ describe('dropFillers', () => {
     speaker.dropFillers()
     expect(synth.cancel).not.toHaveBeenCalled()
     expect(speaker.activeId()).toBe('m1')
+  })
+})
+
+// Review P5 B-3: a piece's start, pause, resume and end say what the piece is, so a filler is never taken for the reply.
+describe('piece progress says what the piece is', () => {
+  it('a filler piece starts and ends as a filler; a reply piece as the reply', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const states: Array<[string, string]> = []
+    const off = speaker.onProgress((p) => { if ('state' in p) states.push([p.state, p.kind]) })
+    speaker.interject('Let me check that.')
+    ;(utterances[0] as unknown as { onstart?: () => void }).onstart?.()
+    utterances[0].onend?.()
+    off()
+    expect(states).toEqual([['start', 'filler'], ['end', 'filler']])
   })
 })

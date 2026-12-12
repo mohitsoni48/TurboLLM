@@ -44,7 +44,7 @@ describe('OverlayPublisher', () => {
     const { overlay, view } = publisher()
     overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
     expect(view().label).toBe('thinking')
-    overlay.speech({ readingId: 'r', state: 'start' }, on('generating'), false)
+    overlay.speech({ readingId: 'r', kind: 'reply', state: 'start' }, on('generating'), false)
     expect(view().label).toBe('speaking')
     overlay.relabel(on('generating'), true)
     expect(view().label).toBe('tool')
@@ -132,5 +132,20 @@ describe('OverlayPublisher: no model ready', () => {
     overlay.cannotListen(on('idle'))
     expect(view().notice).toMatch(/model/i)
     expect(view().phase).toBe('idle')
+  })
+})
+
+// Review P5 B-3: a filler is sound, not the reply being heard: no caption, and the label does not turn to Speaking.
+describe('OverlayPublisher: a filler', () => {
+  it('is not the reply being heard: no caption, and Thinking once the tool is done', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
+    overlay.relabel(on('generating'), true)
+    expect(view().label).toBe('tool')
+    overlay.speech({ readingId: 'r', kind: 'filler', state: 'start' }, on('generating'), true)
+    overlay.speech({ readingId: 'r', kind: 'filler', word: 'Let', at: 0, piece: 'Let me check that.', rate: 1, estimated: false }, on('generating'), true)
+    expect(view().assistantCaption).toBeNull()
+    overlay.relabel(on('generating'), false)
+    expect(view().label).toBe('thinking')
   })
 })

@@ -283,7 +283,7 @@ describe('VoiceOrb', () => {
     const frames = installFrames()
     const { drawn } = installCanvas()
     const speech = new TtsEnvelope(() => 0)
-    speech.feed({ readingId: 'r1', state: 'start' })
+    speech.feed({ readingId: 'r1', kind: 'reply', state: 'start' })
     const voice = () => analyser([0.3, -0.1, 0.25, -0.4, 0.05, 0.2, -0.3, 0.1])
     render(<VoiceOrb size={size} label={label} level={voice} envelope={speech} />)
     for (const now of everyFrame(16, 0, 400)) act(() => frames.frame(now))

@@ -67,7 +67,8 @@ export class OverlayPublisher {
   }
 
   speech(progress: SpeechProgress, state: ConversationState, toolPending: boolean): void {
-    if (!state.on) return
+    // A filler (said while a tool runs) is sound, not the reply being heard: no caption, and not "Speaking".
+    if (!state.on || progress.kind === 'filler') return
     if ('word' in progress) {
       this.store.patch({ assistantCaption: { text: progress.piece, spokenTo: progress.at + progress.word.length } })
     } else if (progress.state === 'start') {

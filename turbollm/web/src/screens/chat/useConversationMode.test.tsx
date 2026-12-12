@@ -1071,7 +1071,7 @@ describe('what the overlay is told', () => {
   it('says Speaking once the reply is being read, even while it is still written', async () => {
     const h = setup()
     await h.toGenerating()
-    act(() => fakeSpeaker.progress({ readingId: 'reply-1', state: 'start' }))
+    act(() => fakeSpeaker.progress({ readingId: 'reply-1', kind: 'reply', state: 'start' }))
     expect(view().label).toBe('speaking')
   })
 
