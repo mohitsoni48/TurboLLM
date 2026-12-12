@@ -22,6 +22,7 @@ interface HarnessOptions {
   turnFails?: boolean
   turnAnswer?: number
   turnMs?: number
+  patienceMs?: number
 }
 
 /** The core with a fake Silero whose probability is the frame's first sample, and a fake Smart Turn. */
@@ -56,7 +57,7 @@ async function harness(opts: HarnessOptions = {}) {
   }
   const rate = opts.rate ?? RATE
   const core = new VoiceWorkerCore(deps)
-  core.handle({ type: 'init', assets: ASSETS, sampleRate: rate, patienceMs: 3000 })
+  core.handle({ type: 'init', assets: ASSETS, sampleRate: rate, patienceMs: opts.patienceMs ?? 3000 })
   await macrotask()
   const blockSamples = (FRAME * rate) / RATE
   const feed = async (ms: number, value: number | ((i: number) => number)) => {
@@ -260,7 +261,7 @@ describe('VoiceWorkerCore: fallbacks', () => {
   }
 
   it('still ends turns on the energy path when Silero is unavailable', async () => {
-    const { feed, types } = await harness({ vadFails: true, turnFails: true })
+    const { feed, types } = await harness({ vadFails: true, turnFails: true, patienceMs: 1000 })
 
     await feed(320, (i) => 0.001 * Math.sin(i))
     for (let ms = 0; ms < 1200; ms += FRAME_MS) await feed(FRAME_MS, syllables(samples(ms)))
@@ -347,7 +348,7 @@ describe('VoiceWorkerCore: a retraction after a resume', () => {
   }
 
   it('keeps the turn that already ended and sends it again, never an empty clip', async () => {
-    const { core, feed, ofType, types } = await harness({ vadFails: true, turnFails: true })
+    const { core, feed, ofType, types } = await harness({ vadFails: true, turnFails: true, patienceMs: 1000 })
     await feed(320, (i) => 0.001 * Math.sin(i))
     for (let ms = 0; ms < 1200; ms += FRAME_MS) await feed(FRAME_MS, syllables(samples(ms)))
     await feed(2000, (i) => 0.001 * Math.sin(i))
@@ -362,5 +363,39 @@ describe('VoiceWorkerCore: a retraction after a resume', () => {
     expect(types()).not.toContain('clip-empty')
     expect(ends.length).toBeGreaterThanOrEqual(2)
     expect(wavSamples(ends[ends.length - 1].clip)).toBe(kept)
+  })
+})
+
+
+// Founder ruling on X-8 (2026-12-12): with the energy detector, the silence that ends a turn is the patience setting,
+// never under 1,600 ms (arch §2.12).
+describe('VoiceWorkerCore: the energy path waits as long as the patience setting', () => {
+  const syllables = (offset: number) => (i: number) => {
+    const t = (offset + i) / RATE
+    return 0.3 * (0.05 + 0.95 * Math.abs(Math.sin(Math.PI * 4 * t))) * Math.sin(2 * Math.PI * 220 * t)
+  }
+  const SPEECH_ENDS_AT = 320 + 1216
+
+  async function silenceBeforeTheEnd(patienceMs: number) {
+    const { feed, ofType } = await harness({ vadFails: true, turnFails: true, patienceMs })
+    await feed(320, (i) => 0.001 * Math.sin(i))
+    for (let ms = 0; ms < 1216; ms += FRAME_MS) await feed(FRAME_MS, syllables(samples(ms)))
+    await feed(5000, (i) => 0.001 * Math.sin(i))
+    const [end] = ofType('turn-end')
+    return end.at - SPEECH_ENDS_AT
+  }
+
+  it('ends a turn after the patience, when it is above the floor', async () => {
+    const waited = await silenceBeforeTheEnd(3500)
+
+    expect(waited).toBeGreaterThanOrEqual(3500 - 100)
+    expect(waited).toBeLessThanOrEqual(3500 + 100)
+  })
+
+  it('never ends a turn sooner than 1,600 ms of silence, whatever the patience', async () => {
+    const waited = await silenceBeforeTheEnd(1000)
+
+    expect(waited).toBeGreaterThanOrEqual(1600 - 100)
+    expect(waited).toBeLessThanOrEqual(1600 + 100)
   })
 })

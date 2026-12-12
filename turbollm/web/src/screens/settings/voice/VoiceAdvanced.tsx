@@ -170,14 +170,14 @@ const PATIENCE_CHOICES = Array.from(
 )
 const PATIENCE_TITLE = 'Wait after I stop mid-sentence'
 
-/** Smart Turn's ceiling: a pause that sounds unfinished ends the turn after this long anyway. */
+/** Smart Turn's ceiling, and the silence that ends a turn when only loudness can be measured (never under 1.6 s). */
 function TurnPatienceRow() {
   const patience = useVoiceStore((s) => s.turnPatienceMs)
   const setPatience = useVoiceStore((s) => s.setTurnPatienceMs)
   return (
     <SelectRow
       label={PATIENCE_TITLE}
-      hint="In a voice conversation, how long TurboLLM waits through a pause that sounds unfinished before it answers."
+      hint="In a voice conversation, how long TurboLLM waits through a pause that sounds unfinished before it answers. If the speech model cannot run on this device, it waits this long after any pause, never less than 1.6 s."
     >
       <select aria-label={PATIENCE_TITLE} value={patience} onChange={(e) => setPatience(Number(e.target.value))} className={SELECT}>
         {PATIENCE_CHOICES.map((ms) => <option key={ms} value={ms}>{ms / 1000} s</option>)}

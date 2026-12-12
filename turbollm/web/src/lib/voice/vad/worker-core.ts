@@ -11,7 +11,7 @@
 // sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
 import { CLIP_SAMPLE_RATE, Downsampler, concatSamples, encodeWav } from '../pcm'
 import { MAX_RECORDING_MS } from '../recorder'
-import { ENERGY_START_MS, EnergyFallback } from './energy-fallback'
+import { ENERGY_LAG_MS, ENERGY_SILENCE_MS, ENERGY_START_MS, EnergyFallback } from './energy-fallback'
 import type { FromWorker, MicGate, ToWorker, TurnKind, VadKind, VoiceAssets } from './protocol'
 import { TurnDetector, type TurnEvent } from './turn-detector'
 
@@ -121,12 +121,13 @@ export class VoiceWorkerCore {
   }
 
   private newTurnDetector(): TurnDetector {
-    return new TurnDetector({
-      onEvent: (event) => this.onTurnEvent(event),
-      askTurn: this.turnModel ? () => this.askTurnModel() : undefined,
-      startMs: this.vad ? undefined : ENERGY_START_MS,
-      patienceMs: this.patienceMs,
-    })
+    const onEvent = (event: TurnEvent): void => this.onTurnEvent(event)
+    const askTurn = this.turnModel ? () => this.askTurnModel() : undefined
+    if (this.vad) return new TurnDetector({ onEvent, askTurn, patienceMs: this.patienceMs })
+    // Energy detection (founder ruling on X-8, arch §2.12): the silence that ends a turn is the patience setting, never
+    // under ENERGY_SILENCE_MS. The energy probability drops ENERGY_LAG_MS into the quiet, so the detector waits the rest.
+    const wait = Math.max(ENERGY_SILENCE_MS, this.patienceMs) - ENERGY_LAG_MS
+    return new TurnDetector({ onEvent, askTurn, startMs: ENERGY_START_MS, patienceMs: wait, fallbackSilenceMs: wait })
   }
 
   private async hearBlock(block: Float32Array): Promise<void> {

@@ -194,6 +194,13 @@ describe('VoiceAdvanced: Wait after I stop mid-sentence', () => {
     expect(row()).not.toBeNull()
   })
 
+  it('says what the wait does on both paths: after an unfinished-sounding pause, and after any pause without the speech model', async () => {
+    render(<VoiceAdvanced />)
+    await openAdvanced()
+    expect(screen.getByText(/pause that sounds unfinished/)).toBeTruthy()
+    expect(screen.getByText(/after any pause, never less than 1\.6 s/)).toBeTruthy()
+  })
+
   it('is not shown while voice conversations are off', async () => {
     useVoiceStore.setState({ conversation: false })
     voice.data = status({ installable: true })

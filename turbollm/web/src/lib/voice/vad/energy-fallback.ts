@@ -17,6 +17,8 @@ import { FALLBACK_SILENCE_MS, VAD_STOP_MS } from './turn-detector'
 export const ENERGY_SILENCE_MS = 1600
 /** Dictation's shortest speech (silence.ts). */
 export const ENERGY_MIN_SPEECH_MS = 250
+/** How long the probability stays 1 into the quiet: the TurnDetector's silence starts counting this much late. */
+export const ENERGY_LAG_MS = ENERGY_SILENCE_MS - VAD_STOP_MS - FALLBACK_SILENCE_MS
 /** The TurnDetector's startMs in energy mode: the loudness rule has already waited ENERGY_MIN_SPEECH_MS. */
 export const ENERGY_START_MS = 0
 
@@ -51,7 +53,7 @@ export class EnergyFallback {
 
   private freshDetector(): SilenceDetector {
     return new SilenceDetector(this.sampleRate, {
-      silenceMs: ENERGY_SILENCE_MS - VAD_STOP_MS - FALLBACK_SILENCE_MS,
+      silenceMs: ENERGY_LAG_MS,
       minSpeechMs: ENERGY_MIN_SPEECH_MS,
       noSpeechMs: Infinity,
     })

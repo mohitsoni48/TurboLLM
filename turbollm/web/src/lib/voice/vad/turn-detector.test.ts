@@ -188,6 +188,19 @@ describe('TurnDetector: end of turn without a turn model', () => {
   })
 })
 
+describe('TurnDetector: a longer silence rule', () => {
+  it('ends after fallbackSilenceMs of silence when it is given one', () => {
+    const { feed, types } = harness({ fallbackSilenceMs: 2400 })
+
+    feed(SPEECH, 1024)
+    feed(SILENCE, 2400 - FRAME_MS)
+    expect(types()).toEqual(['speech-start'])
+
+    feed(SILENCE, FRAME_MS)
+    expect(types()).toEqual(['speech-start', 'turn-end'])
+  })
+})
+
 describe('TurnDetector: after a turn', () => {
   it('listens for the next speech start once a turn has ended', () => {
     const { feed, types } = harness()
