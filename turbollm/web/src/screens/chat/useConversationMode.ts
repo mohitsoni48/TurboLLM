@@ -58,12 +58,12 @@ export interface ConversationModeOptions {
   chatKey: string | null
   /** Stop the reply that is still being written (a tap or Stop over it); settles once the chat let it go. */
   stopGeneration: () => Promise<void>
-  /** The reply streaming in the open chat, if one is (none known when absent). */
-  liveReplyId?: () => string | null
+  /** The reply streaming in the open chat, if one is. */
+  liveReplyId: () => string | null
   /** Its Markdown so far. */
-  liveContent?: () => string | null
+  liveContent: () => string | null
   /** A saved reply's Markdown, if the chat has it. */
-  replyMarkdown?: (replyId: string) => string | null
+  replyMarkdown: (replyId: string) => string | null
   /** The Settings → Voice opt-in for the beta. The master switch: the mode cannot be turned on without it, and turning it off
    *  while the mode is on ends the mode (so a composer that no longer offers it cannot keep a live loop running). */
   enabled: boolean
@@ -136,8 +136,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   /** The last text seen of a reply while it streamed: the chat's cached copy can be missing or shorter (an error frame
    *  ends the stream without it) while the speaker still reads what streamed (C-5). */
   const lastLive = useRef<{ id: string; content: string } | null>(null)
-  const streamingReplyId = options.liveReplyId?.() ?? null
-  if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent?.() ?? '' }
+  const streamingReplyId = options.liveReplyId()
+  if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent() ?? '' }
   const [microphone] = useState(() => new ConversationMicrophone({
     degraded: () => overlay.detectionFellBack(stateRef.current, latest.current.toolPending ?? false),
     dispatch: (event) => dispatchRef.current(event),
@@ -160,11 +160,11 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     cut.current = null
     const { chatKey, liveReplyId, liveContent, replyMarkdown } = latest.current
     const reply: ReplyTexts = {
-      liveId: liveReplyId?.() ?? null,
-      liveContent: liveContent?.() ?? null,
+      liveId: liveReplyId(),
+      liveContent: liveContent(),
       lastLive: lastLive.current,
       claimed: claimedReading.current,
-      saved: (id: string) => replyMarkdown?.(id) ?? null,
+      saved: replyMarkdown,
     }
     const report = reading && stateRef.current.cascade ? heardReport(reading, reply) : null
     if (!report || !chatKey) return
