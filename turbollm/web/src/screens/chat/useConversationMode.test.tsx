@@ -1927,6 +1927,21 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.sendText).toHaveBeenCalledTimes(1)
   })
 
+  it('F-4: speech before the reply\'s reading began holds that reading as it begins, until the user is heard out', async () => {
+    const h = setup()
+    await h.toGenerating()
+    act(() => h.session().events.speechStart(5000))
+    expect(h.phase()).toBe('ducked')
+    expect(fakeSpeaker.duck).toHaveBeenCalledTimes(1)
+    fakeSpeaker.queue = ['reply-1']
+    act(() => fakeSpeaker.notify())
+    expect(h.phase()).toBe('ducked')
+    expect(fakeSpeaker.unduck).not.toHaveBeenCalled()
+    act(() => h.session().events.clipEmpty())
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('generating')
+  })
+
   it('F-1 / H-16: a held reply whose cut-in ends as a backchannel is judged, then let go on once', async () => {
     const h = await overTheReply()
     act(() => h.session().events.speechStart(5000))

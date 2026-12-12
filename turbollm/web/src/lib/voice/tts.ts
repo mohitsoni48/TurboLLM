@@ -531,6 +531,8 @@ class Speaker {
   /** Speech was heard over the reading: it is held until unduck. `paused`: the engine holds the piece being said (pause
    *  mode); otherwise that piece was cut and waits at the head of the queue (requeue mode). */
   private ducked: { paused: boolean } | null = null
+  /** Speech was heard before the reply's reading began: the next stream starts held, until unduck, stop or interrupt. */
+  private holdNextStream = false
 
   /** The id of what is being read, for the button that shows "stop". */
   activeId = (): string | null => this.current
@@ -578,6 +580,7 @@ class Speaker {
   /** Read a message that is still arriving. */
   stream(id: string, opts: SpeakOptions): SpeechStream {
     this.begin(id, opts)
+    this.startHeldIfDuckedBefore()
     this.streaming = true
     const generation = this.generation
     let spoken = 0
@@ -643,10 +646,15 @@ class Speaker {
   }
 
   /** Speech was heard over the reading (arch §1.3 `duck`): hold it. The piece being said is paused, or cut to be said
-   *  again from the start of its sentence; nothing more is started, and the reading does not end, until unduck. */
+   *  again from the start of its sentence; nothing more is started, and the reading does not end, until unduck. With
+   *  nothing read yet, the reply's reading that streams next starts held. */
   duck(): void {
     const b = backend()
-    if (this.current === null || this.ducked !== null || !b) return
+    if (this.ducked !== null || !b) return
+    if (this.current === null) {
+      this.holdNextStream = true
+      return
+    }
     const pause = this.speaking && b.duckMode() === 'pause'
     this.ducked = { paused: pause }
     if (pause) b.pause?.()
@@ -655,6 +663,7 @@ class Speaker {
 
   /** The speech heard was not a turn: the reading goes on from where it was held. */
   unduck(): void {
+    this.holdNextStream = false
     if (this.ducked === null) return
     const { paused } = this.ducked
     this.ducked = null
@@ -664,13 +673,17 @@ class Speaker {
 
   /** Stop the reading, saying what of it was heard (null when nothing was being read). */
   interrupt(): HeardReading | null {
-    if (this.current === null) return null
+    if (this.current === null) {
+      this.holdNextStream = false
+      return null
+    }
     const heard = { id: this.current, heardSpoken: this.heardSoFar() }
     this.stop()
     return heard
   }
 
   stop(): void {
+    this.holdNextStream = false
     if (this.current === null && !this.speaking) return
     this.generation++
     this.queue = []
@@ -702,6 +715,12 @@ class Speaker {
     this.asked = false
     this.reportedNow.clear()
     this.announce()
+  }
+
+  private startHeldIfDuckedBefore(): void {
+    if (!this.holdNextStream) return
+    this.holdNextStream = false
+    this.ducked = { paused: false }
   }
 
   private enqueue(records: SpeechRecord[]): void {

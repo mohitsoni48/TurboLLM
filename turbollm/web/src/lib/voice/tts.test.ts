@@ -1620,6 +1620,34 @@ describe('duck and unduck', () => {
       expect(texts()).toEqual(['One.', 'Two.'])
     })
 
+    // Review P3b F-4: the user spoke before the reply's reading began (the stream starts at its first frame).
+    it('a duck before the reply\'s reading begins holds that reading until unduck', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      speaker.stream('reply-2', EN).update('Here is the answer. And more')
+      settle()
+      expect(texts()).toEqual([])
+      speaker.unduck()
+      settle()
+      expect(texts()).toEqual(['Here is the answer.'])
+    })
+
+    it('a duck before any reading, then stop, leaves no hold on the next reading', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      speaker.stop()
+      speaker.stream('reply-2', EN).update('Here is the answer. And more')
+      expect(texts()).toEqual(['Here is the answer.'])
+    })
+
+    it('a duck before any reading, then interrupt, leaves no hold on the next reading', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      expect(speaker.interrupt()).toBeNull()
+      speaker.stream('reply-2', EN).update('Here is the answer. And more')
+      expect(texts()).toEqual(['Here is the answer.'])
+    })
+
     it('does nothing with nothing being read', () => {
       const { synth } = installSpeechSynthesis([voice('en', 'en-US')])
       speaker.duck()
