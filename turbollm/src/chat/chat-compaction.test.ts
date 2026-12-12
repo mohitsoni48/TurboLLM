@@ -1397,18 +1397,16 @@ test('buildEngineMessages: the marker is never written into the message itself',
   assert.equal(reply.content, 'First sentence.')
 })
 
-// ── P7-C7 (OR-13): a voice reply's context reading never judges the next turn ─────────────
-// A voice turn's ctxUsed measures the slim voice prompt (ADR-501 d5), a fraction of the chat's real prompt: read as
-// the chat's size it kept auto-compaction shut for the next typed turn.
+// ADR-502: a voice turn sends the chat's own prompt, so its reply's context reading is the chat's size, read like any.
 
-test('lastCtxUsage: reads the last typed reply, not a newer voice reply', () => {
+test("lastCtxUsage: a newer voice reply's reading is the one read", () => {
   const messages = [
     makeMsg('user', 'typed'),
     makeMsg('assistant', 'long typed answer', { stats: { ctxUsed: 29_000, ctxMax: 32_768 } }),
     makeMsg('user', 'spoken'),
     makeMsg('assistant', 'Short.', { stats: { ctxUsed: 1_400, ctxMax: 32_768, voice: true } }),
   ]
-  assert.deepEqual(lastCtxUsage(messages), { ctxUsed: 29_000, ctxMax: 32_768 })
+  assert.deepEqual(lastCtxUsage(messages), { ctxUsed: 1_400, ctxMax: 32_768 })
 })
 
 const VOICE_CTX_MAX = 8192
@@ -1438,22 +1436,7 @@ async function autoCompactionsAfter(replies: ReplyStats[]): Promise<number> {
   }
 }
 
-test('maybeAutoCompact: a typed reading over the threshold still compacts after a smaller voice reply', async () => {
-  assert.equal(await autoCompactionsAfter([{ ctxUsed: 7_000 }, { ctxUsed: 1_400, voice: true }]), 1)
-})
-
-test('maybeAutoCompact: a voice reply newer than a small typed reading is floored by the full prompt estimate', async () => {
-  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_000 }, { ctxUsed: 1_400, voice: true }]), 1)
-})
-
-test('maybeAutoCompact: a chat with only voice replies is judged by the full prompt estimate', async () => {
-  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_200, voice: true }, { ctxUsed: 1_400, voice: true }]), 1)
-})
-
-test('maybeAutoCompact: a chat without voice replies is judged by its last reading alone, as before', async () => {
-  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_000 }, { ctxUsed: 1_400 }]), 0)
-})
-
-test('maybeAutoCompact: a typed reading newer than every voice reply is judged alone, as before', async () => {
-  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_400, voice: true }, { ctxUsed: 1_000 }]), 0)
+test("maybeAutoCompact: a voice reply's reading judges the next turn as a typed reply's would", async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 7_000 }, { ctxUsed: 1_400, voice: true }]), 0)
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 7_000 }, { ctxUsed: 1_400 }]), 0)
 })

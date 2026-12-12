@@ -68,9 +68,8 @@ export function shouldAutoCompact(ctxUsed: number, ctxMax: number): boolean {
   return ctxUsed / ctxMax > AUTO_COMPACT_THRESHOLD
 }
 
-/** The context usage the NEXT turn should be judged against: whatever the last typed assistant
- *  reply that actually completed a generation reported. A voice reply's reading is never it: it measures the slim
- *  voice prompt (ADR-501 d5), not the chat's (OR-13). Mirrors ChatScreen.tsx's own
+/** The context usage the NEXT turn should be judged against: whatever the last assistant
+ *  reply that actually completed a generation reported. Mirrors ChatScreen.tsx's own
  *  `messages.findLast((m) => m.role === 'assistant')?.stats` read for the context meter —
  *  same source of truth on both sides. A fresh placeholder row (empty stats, mid-generation)
  *  is skipped rather than zeroing the result out. */
@@ -85,15 +84,7 @@ export function lastCtxUsage(messages: Message[]): { ctxUsed: number; ctxMax: nu
  *  before any usage or prompt progress arrived). Read as a measurement it said "empty", and the
  *  auto-compaction gate stayed shut for a chat the engine had just refused for its size. */
 function lastMeasuredReply(messages: Message[]): Message | undefined {
-  return [...messages].reverse().find((m) => m.role === 'assistant' && !!m.stats?.ctxUsed && m.stats.voice !== true)
-}
-
-/** The newest voice reply when it came after `reading` (or there is no reading): the chat may have grown since that
- *  reading by more than any measurement says, so the next turn is judged by the full prompt's estimate too (OR-13). */
-function voiceReplyAfter(messages: Message[], reading: Message | undefined): Message | undefined {
-  const newestVoice = messages.findLastIndex((m) => m.role === 'assistant' && m.stats?.voice === true)
-  if (newestVoice < 0 || (reading && messages.indexOf(reading) > newestVoice)) return undefined
-  return messages[newestVoice]
+  return [...messages].reverse().find((m) => m.role === 'assistant' && !!m.stats?.ctxUsed)
 }
 
 // ── cut resolution ───────────────────────────────────────────────────────────────────
@@ -599,11 +590,6 @@ export async function maybeAutoCompact(
   const compactedSinceReading = !!conv.compactionAppliedAt && !!measured && conv.compactionAppliedAt > measured.createdAt
   const shown = setAsideFrozenCut(d.db, conv)
   let { ctxUsed, ctxMax } = lastCtxUsage(messages)
-  const newerVoiceReply = voiceReplyAfter(messages, measured)
-  if (newerVoiceReply) {
-    ctxUsed = Math.max(ctxUsed, estimateTokens(buildEngineMessages(shown, messages) as Array<{ role: string; content: string }>))
-    ctxMax = newerVoiceReply.stats?.ctxMax || ctxMax
-  }
   // A newer compaction set aside for this branch was stored over whatever compaction this
   // reading was taken under: this branch's own (replaced by another branch's) or one it shared.
   // Either way the branch is now replayed in full, which can be several times the reading, and
