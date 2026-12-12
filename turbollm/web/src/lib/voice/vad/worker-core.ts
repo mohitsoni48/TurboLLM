@@ -10,6 +10,7 @@
 // `commit` or `discard`: speech after an end (or `resumeCapture`) appends to it, so a turn that ended too early is
 // sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
 import { CLIP_SAMPLE_RATE, Downsampler, concatSamples, encodeWav } from '../pcm'
+import { MAX_RECORDING_MS } from '../recorder'
 import { ENERGY_START_MS, EnergyFallback } from './energy-fallback'
 import type { FromWorker, MicGate, ToWorker, TurnKind, VadKind, VoiceAssets } from './protocol'
 import { TurnDetector, type TurnEvent } from './turn-detector'
@@ -19,6 +20,8 @@ export const SMART_TURN_MAX_MS = 400
 const SLOW_TURN_SAMPLE = 3
 const FRAME_SAMPLES = 512
 const SAMPLES_PER_MS = CLIP_SAMPLE_RATE / 1000
+/** The longest utterance, however many times it was resumed (E-19, ADR-485 clip limits). */
+const MAX_UTTERANCE_SAMPLES = MAX_RECORDING_MS * (CLIP_SAMPLE_RATE / 1000)
 /** How much audio is kept before a speech start, for the pre-roll: comfortably more than PRE_ROLL_MS + startMs. */
 const HISTORY_SAMPLES = 2 * CLIP_SAMPLE_RATE
 
@@ -53,7 +56,10 @@ export class VoiceWorkerCore {
   private heard = 0
   private readonly history = new AudioHistory(HISTORY_SAMPLES)
   private utterance: Float32Array[] = []
+  private utteranceSamples = 0
   private utteranceEnd = 0
+  /** Where the utterance stood when its turn last ended: what a retraction after a resume must keep. */
+  private ended: { pieces: number; speechMs: number } | null = null
   private capturing = false
   private readonly turnTimes: number[] = []
   private lastTurnMs: number | null = null
@@ -137,6 +143,11 @@ export class VoiceWorkerCore {
     this.history.append(frame, this.heard)
     this.heard += frame.length
     if (this.capturing) this.appendToUtterance(frame)
+    if (this.capturing && this.utteranceFull()) {
+      this.turns?.reset()
+      this.endTurn(this.heard / SAMPLES_PER_MS, this.utteranceSamples / SAMPLES_PER_MS)
+      return
+    }
     const { prob, rms, retracted } = await this.frameSpeech(frame)
     if (retracted) this.retractSpeech()
     this.turns?.push({ prob, rms, at: this.heard / SAMPLES_PER_MS })
@@ -157,9 +168,14 @@ export class VoiceWorkerCore {
   }
 
   private onTurnEvent(event: TurnEvent): void {
-    if (event.type === 'speech-start') this.startOrResumeUtterance(event.at, event.clipFrom)
-    else if (event.type === 'turn-end') this.endTurn(event.at, event.speechMs)
+    // An utterance at the longest a clip may be takes no more speech: it was sent whole, and stays the turn.
+    if (event.type === 'speech-start') { if (!this.utteranceFull()) this.startOrResumeUtterance(event.at, event.clipFrom) }
+    else if (event.type === 'turn-end') { if (this.capturing) this.endTurn(event.at, event.speechMs) }
     else this.turnModel = this.degrade('turn-model', null)
+  }
+
+  private utteranceFull(): boolean {
+    return this.utteranceSamples >= MAX_UTTERANCE_SAMPLES
   }
 
   private startOrResumeUtterance(at: number, clipFrom: number): void {
@@ -177,6 +193,7 @@ export class VoiceWorkerCore {
     const wav = encodeWav(concatSamples(this.utterance), CLIP_SAMPLE_RATE)
     const clip = wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer
     this.deps.post({ type: 'turn-end', clip, speechMs, at }, [clip])
+    this.ended = { pieces: this.utterance.length, speechMs }
     this.postStats()
   }
 
@@ -201,11 +218,19 @@ export class VoiceWorkerCore {
     }
   }
 
+  /** The energy detector took back what it heard as speech (a steady noise). Only what came after the last turn end
+   *  goes: a turn that already ended is the user's and is sent again whole; with none, the clip was empty. */
   private retractSpeech(): void {
     const hadSpeech = this.capturing
     this.capturing = false
-    this.utterance = []
     this.turns?.reset()
+    const ended = this.ended
+    if (ended) {
+      this.keepUtterance(ended.pieces)
+      if (hadSpeech) this.endTurn(this.heard / SAMPLES_PER_MS, ended.speechMs)
+      return
+    }
+    this.keepUtterance(0)
     if (hadSpeech) this.deps.post({ type: 'clip-empty' })
   }
 
@@ -219,7 +244,7 @@ export class VoiceWorkerCore {
   }
 
   private resumeCapture(): void {
-    if (this.utterance.length > 0) this.capturing = true
+    if (this.utterance.length > 0 && !this.utteranceFull()) this.capturing = true
   }
 
   private setGate(gate: MicGate): void {
@@ -233,7 +258,8 @@ export class VoiceWorkerCore {
   }
 
   private clearUtterance(): void {
-    this.utterance = []
+    this.keepUtterance(0)
+    this.ended = null
     this.capturing = false
     this.vad?.reset()
     this.energy.reset()
@@ -242,7 +268,14 @@ export class VoiceWorkerCore {
 
   private appendToUtterance(samples: Float32Array): void {
     this.utterance.push(samples)
+    this.utteranceSamples += samples.length
     this.utteranceEnd = this.heard
+  }
+
+  /** Cut the utterance back to its first [pieces]. */
+  private keepUtterance(pieces: number): void {
+    this.utterance = this.utterance.slice(0, pieces)
+    this.utteranceSamples = this.utterance.reduce((sum, piece) => sum + piece.length, 0)
   }
 
   private postStats(): void {

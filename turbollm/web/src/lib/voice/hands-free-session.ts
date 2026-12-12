@@ -27,8 +27,10 @@ export interface HandsFreeMic {
 export interface HandsFreeDeps {
   createWorker?: () => Worker
   openMic?: (opts: MicSessionOptions) => Promise<HandsFreeMic>
-  /** The bundled asset URLs; loaded from assets.ts on start when absent (PG-12: tests always pass them). */
+  /** The bundled asset URLs; loaded with loadAssets on start when absent (PG-12: tests pass them). */
   assets?: VoiceAssets
+  /** Where the asset URLs come from when `assets` is absent: assets.ts, imported only now. */
+  loadAssets?: () => Promise<VoiceAssets>
   /** How long a pause Smart Turn calls incomplete may last before the turn ends anyway. */
   patienceMs?: number
 }
@@ -57,6 +59,9 @@ export class HandsFreeSession {
   async start(): Promise<void> {
     const worker = this.createWorker()
     if (!worker) return
+    // A module worker that cannot load says so by an error event, at once: listen before anything is awaited.
+    worker.onmessage = (event: MessageEvent) => this.hear(parseFromWorker(event.data))
+    worker.onerror = () => this.workerFailed()
     const channel = new MessageChannel()
     const mic = await this.openMic(channel.port1)
     if (!mic || this.stopped) {
@@ -65,13 +70,11 @@ export class HandsFreeSession {
       return
     }
     this.mic = mic
-    const assets = this.deps.assets ?? (await import('./vad/assets')).bundledVoiceAssets()
-    if (this.stopped) {
+    const assets = await this.assets()
+    if (!assets || this.stopped) {
       closePorts(channel)
       return
     }
-    worker.onmessage = (event: MessageEvent) => this.hear(parseFromWorker(event.data))
-    worker.onerror = () => this.workerFailed()
     const patienceMs = this.deps.patienceMs ?? DEFAULT_PATIENCE_MS
     this.post({ type: 'init', assets, sampleRate: mic.sampleRate, patienceMs }, [channel.port2])
   }
@@ -115,6 +118,17 @@ export class HandsFreeSession {
     return { ...this.state }
   }
 
+  /** The asset URLs, or null after falling back: a stale page's lazy chunk answers with the app's page and fails. */
+  private async assets(): Promise<VoiceAssets | null> {
+    if (this.deps.assets) return this.deps.assets
+    try {
+      return await (this.deps.loadAssets ?? bundledAssets)()
+    } catch {
+      this.workerFailed()
+      return null
+    }
+  }
+
   private createWorker(): Worker | null {
     try {
       this.worker = (this.deps.createWorker ?? defaultWorker)()
@@ -140,9 +154,11 @@ export class HandsFreeSession {
     switch (message.type) {
       case 'ready':
         this.state = { vad: message.vad, turn: message.turn }
+        this.logHealth()
         return
       case 'degraded':
         this.state = message.what === 'vad' ? { ...this.state, vad: 'energy' } : { ...this.state, turn: 'silence' }
+        this.logHealth()
         this.events.degraded(message.what)
         return
       case 'speech-start':
@@ -159,6 +175,11 @@ export class HandsFreeSession {
     }
   }
 
+  /** One console line naming what runs, so a fallback that engaged by accident shows (P2-L, H-06, E-08, E-09). */
+  private logHealth(): void {
+    console.info(`[voice] speech detection: vad=${this.state.vad} turn=${this.state.turn}`)
+  }
+
   private workerFailed(): void {
     if (this.stopped) return
     this.stop()
@@ -168,6 +189,10 @@ export class HandsFreeSession {
   private post(message: ToWorker, transfer: Transferable[] = []): void {
     this.worker?.postMessage(message, transfer)
   }
+}
+
+async function bundledAssets(): Promise<VoiceAssets> {
+  return (await import('./vad/assets')).bundledVoiceAssets()
 }
 
 function defaultWorker(): Worker {

@@ -216,3 +216,65 @@ describe('HandsFreeSession: commands', () => {
     expect(worker.types()).not.toContain('init')
   })
 })
+
+// Review P2 C-4: a module worker that cannot load reports by an `error` event, not a throw, and a stale page's lazy
+// assets chunk can fail to import. Both must end in fallback 3 with the microphone closed.
+describe('HandsFreeSession: a worker that fails the way browsers fail', () => {
+  it('hears an error that arrives while the microphone is still opening, and closes the mic when it opens', async () => {
+    const worker = new FakeWorker()
+    const microphone = fakeMic()
+    let openNow!: () => void
+    const { calls, events } = recordingEvents()
+    const session = new HandsFreeSession(events, {
+      createWorker: () => worker as unknown as Worker,
+      openMic: (opts) => new Promise((resolve) => { openNow = () => resolve(microphone.openMic(opts)) }),
+      assets: ASSETS,
+    })
+
+    const starting = session.start()
+    worker.onerror?.(new Event('error'))
+    openNow()
+    await starting
+
+    expect(calls).toEqual([['degraded', 'worker']])
+    expect(microphone.mic.close).toHaveBeenCalled()
+    expect(worker.types()).not.toContain('init')
+  })
+
+  it('closes the mic and falls back when the asset URLs cannot be loaded', async () => {
+    const worker = new FakeWorker()
+    const microphone = fakeMic()
+    const { calls, events } = recordingEvents()
+    const session = new HandsFreeSession(events, {
+      createWorker: () => worker as unknown as Worker,
+      openMic: microphone.openMic,
+      loadAssets: async () => { throw new Error('Failed to fetch dynamically imported module') },
+    })
+
+    await session.start()
+
+    expect(calls).toEqual([['degraded', 'worker']])
+    expect(microphone.mic.close).toHaveBeenCalled()
+    expect(worker.types()).not.toContain('init')
+  })
+})
+
+// Review P2 C-9: which detector and turn rule run is visible in the console (P2-L, H-06, E-08, E-09).
+describe('HandsFreeSession: says what speech detection runs', () => {
+  it('logs one line on ready and on each degradation', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      const { worker } = await started()
+
+      worker.say({ type: 'ready', vad: 'silero', turn: 'smart-turn' })
+      worker.say({ type: 'degraded', what: 'vad' })
+
+      expect(info.mock.calls).toEqual([
+        ['[voice] speech detection: vad=silero turn=smart-turn'],
+        ['[voice] speech detection: vad=energy turn=smart-turn'],
+      ])
+    } finally {
+      info.mockRestore()
+    }
+  })
+})

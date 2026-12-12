@@ -3,6 +3,7 @@
 // the wiring feeds it the right events, performs its effects on the session, and keeps the privacy rules.
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../lib/api'
 import { useVoiceStore } from '../../stores/voice'
 import type { ClipRoute } from '../../lib/voice/clip-route'
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
@@ -28,6 +29,8 @@ const fakeSpeaker = vi.hoisted(() => {
   return state
 })
 vi.mock('../../lib/voice/tts', () => ({ speaker: fakeSpeaker }))
+const warmVoice = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/voice/voice-api', () => ({ warmVoice }))
 
 /** The open microphone, faked: the test fires the worker's events through `events`. */
 class FakeSession implements ConversationSession {
@@ -200,15 +203,31 @@ describe('a hands-free turn on the open microphone', () => {
     expect(h.sendText).not.toHaveBeenCalled()
   })
 
-  it('a transcription that fails says so and goes back to listening', async () => {
+  // Review P2 C-6: a transcription failure pauses the loop with the daemon's reason (it replaced 'a transcription that
+  // fails says so and goes back to listening'; E-16, E-21).
+  it('a transcription the daemon refuses says its reason, pauses and closes the mic', async () => {
     const h = setup()
     act(() => h.result.current.enable())
     h.speakTurn()
 
-    await act(async () => { h.transcriptions[0].reject(new Error('whisper down')) })
+    const refusal = new ApiError('stt_start_failed', 'Speech-to-text could not start: whisper-server exited.', 503)
+    await act(async () => { h.transcriptions[0].reject(refusal) })
 
-    expect(h.phase()).toBe('listening')
-    expect(h.notify).toHaveBeenCalled()
+    expect(h.notify).toHaveBeenCalledWith('Speech-to-text could not start: whisper-server exited.')
+    expect(h.phase()).toBe('idle')
+    expect(h.result.current.active).toBe(true)
+    expect(h.session().stop).toHaveBeenCalled()
+  })
+
+  it('any other transcription failure says it could not be converted, and pauses', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    await act(async () => { h.transcriptions[0].reject(new Error('network down')) })
+
+    expect(h.notify).toHaveBeenCalledWith('The recording could not be converted to text.')
+    expect(h.phase()).toBe('idle')
   })
 
   it('sends the utterance as audio when the route says so, without transcribing it', () => {
@@ -258,16 +277,20 @@ describe('a hands-free turn on the open microphone', () => {
     expect(h.session().forceTurnEnd).toHaveBeenCalledTimes(1)
   })
 
-  it('a tap while it is transcribing drops that utterance and captures again', () => {
+  // Review P2 C-5 (ruling X-7): arch §1.3 has no transcribing | interrupt row, so the tap changes nothing and the
+  // finished turn is sent (it replaced 'a tap while it is transcribing drops that utterance and captures again').
+  it('a tap while it is transcribing leaves the user\'s finished turn to be sent', async () => {
     const h = setup()
     act(() => h.result.current.enable())
     h.speakTurn()
 
     act(() => h.result.current.interrupt())
+    await h.transcribed('my finished turn')
 
-    expect(h.transcriptions[0].signal.aborted).toBe(true)
-    expect(h.session().discard).toHaveBeenCalled()
-    expect(h.phase()).toBe('capturing')
+    expect(h.transcriptions[0].signal.aborted).toBe(false)
+    expect(h.session().discard).not.toHaveBeenCalled()
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    expect(h.sendText).toHaveBeenCalledWith('my finished turn')
   })
 
   it('ignores events from a session that has already been stopped', () => {
@@ -295,7 +318,40 @@ describe('Settings → Voice → Advanced: Wait after I stop mid-sentence', () =
   })
 })
 
+// Review P2 C-7: speech-to-text is woken while the user talks, as dictation does, so the first turn does not wait for it.
+describe('warming speech-to-text', () => {
+  beforeEach(() => warmVoice.mockClear())
+
+  it('wakes it when the mic opens for turns that go through speech-to-text', () => {
+    const h = setup({ route: 'text' })
+
+    act(() => h.result.current.enable())
+
+    expect(warmVoice).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves it asleep when turns go to the model as audio', () => {
+    const h = setup({ route: 'audio' })
+
+    act(() => h.result.current.enable())
+
+    expect(warmVoice).not.toHaveBeenCalled()
+  })
+})
+
 describe('when the speech worker cannot run (arch §1.4 fallback 3)', () => {
+  it('C-13: a worker that fails while capturing drops that utterance and listens on the recorder', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(640))
+    expect(h.phase()).toBe('capturing')
+
+    act(() => h.session().events.degraded('worker'))
+
+    expect(h.phase()).toBe('listening')
+    expect(h.start).toHaveBeenCalledTimes(1)
+  })
+
   it('records with the dictation recorder instead', () => {
     const h = setup({ workerMissing: true })
 
@@ -840,5 +896,109 @@ describe('a reading the loop did not start never becomes the user\'s turn', () =
     expect(h.start).toHaveBeenCalledTimes(1)
     endOutsideReading()
     expect(h.start).toHaveBeenCalledTimes(2)
+  })
+})
+
+// Review P2 (C-1, C-2, C-3): whether the microphone may hear is one rule, re-applied after every transition and on
+// every speaker announcement: the phase's gate, and no reading the loop did not start.
+describe('the microphone never hears a reading it did not start, whenever that reading began', () => {
+  const read = (id: string | null) => {
+    fakeSpeaker.queue = [id]
+    act(() => fakeSpeaker.notify())
+  }
+
+  it('C-1: Speak on the reply the loop just read is someone else\'s reading once the loop has listened again', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    read(null) // the reply was read to the end
+    expect(h.phase()).toBe('listening')
+
+    read('reply-1') // "say that again"
+    act(() => h.session().events.speechStart(9000))
+    act(() => h.session().events.turnEnd(CLIP, 900))
+
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('C-2 path 1: a reading that began while paused keeps the mic shut when a tap opens it', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    fakeSpeaker.outcome = { id: 'reply-1', completed: false }
+    read(null)
+    expect(h.phase()).toBe('idle')
+
+    read('an-older-message')
+    act(() => h.result.current.interrupt())
+    const second = h.session()
+    act(() => second.events.speechStart(100))
+    act(() => second.events.turnEnd(CLIP, 900))
+
+    expect(h.sessions).toHaveLength(2)
+    expect(second.gates[0]).toBe('closed')
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('C-2 path 2: turning the mode on during a reading opens the mic with the gate closed', () => {
+    const h = setup()
+    fakeSpeaker.queue = ['a-typed-reply-read-always']
+
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(100))
+    act(() => h.session().events.turnEnd(CLIP, 900))
+
+    expect(h.session().gates).toEqual(['closed'])
+    expect(h.transcribe).not.toHaveBeenCalled()
+  })
+
+  it('C-2 path 3: Speak while transcribing closes the gate but keeps the user\'s finished turn', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    read('an-older-message')
+    act(() => h.session().events.speechStart(5000))
+    await h.transcribed('my own words')
+
+    expect(h.session().gates).toEqual(['open', 'closed'])
+    expect(h.session().resumeCapture).not.toHaveBeenCalled()
+    expect(h.transcriptions[0].signal.aborted).toBe(false)
+    expect(h.sendText).toHaveBeenCalledWith('my own words')
+  })
+
+  it('C-3: after a tap during an outside reading, the gate opens again when the reading ends', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    read('an-older-message')
+    act(() => h.result.current.interrupt())
+
+    read(null)
+
+    expect(h.session().gates.at(-1)).toBe('open')
+    h.speakTurn()
+    expect(h.transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tap during the loop\'s own reading still captures', async () => {
+    const h = setup()
+    await h.toSpeaking()
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.phase()).toBe('capturing')
+    expect(h.session().gates.at(-1)).toBe('open')
+  })
+})
+
+describe('a worker that fails during transcription', () => {
+  it('still sends the turn already at speech-to-text', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    act(() => h.session().events.degraded('worker'))
+    await h.transcribed('kept')
+
+    expect(h.sendText).toHaveBeenCalledWith('kept')
   })
 })
