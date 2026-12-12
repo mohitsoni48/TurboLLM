@@ -27,6 +27,7 @@ vi.mock('../../lib/voice/voice-queries', () => ({
 }))
 vi.mock('../../lib/queries', () => ({
   useSettings: () => ({ query: { data: settings }, save }),
+  useStatus: () => ({ data: { model: null } }),
 }))
 vi.mock('../../lib/voice/use-tts', () => ({
   useTtsAvailable: () => tts.available,
@@ -74,6 +75,30 @@ beforeEach(() => {
   useVoiceStore.setState({ audioMode: 'ask', autoSend: false, autoStop: true, conversation: false, readAloud: 'off', ttsVoice: '', ttsRate: 1, onlineVoices: false })
 })
 
+const openAdvanced = () => userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+
+describe('VoiceSection layout', () => {
+  it('shows the cards in the order Voice conversation, Listening, Speaking, Advanced', () => {
+    const { container } = render(<VoiceSection />)
+    const titles = [...container.querySelectorAll('section')].map((s) => s.firstElementChild?.textContent)
+    expect(titles).toEqual(['Voice conversation Beta', 'Listening', 'Speaking', 'Advanced'])
+  })
+
+  it('keeps Advanced collapsed', () => {
+    voice.data = status({ server: { installable: true } })
+    render(<VoiceSection />)
+    expect(screen.getByRole('button', { name: 'Advanced' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Install whisper.cpp' })).toBeNull()
+  })
+
+  it('says beside each overridden control what a voice conversation does with it', () => {
+    render(<VoiceSection />)
+    expect(screen.getByText('In a voice conversation: Convert it to text')).toBeTruthy()
+    expect(screen.getAllByText('Always on in a voice conversation')).toHaveLength(2)
+    expect(screen.getByText('Every reply in a voice conversation')).toBeTruthy()
+  })
+})
+
 describe('formatSize', () => {
   it('uses whole MB below 1 GB and one-decimal GB above', () => {
     expect(formatSize(148 * MB)).toBe('148 MB')
@@ -86,6 +111,7 @@ describe('VoiceSection engine', () => {
   it('installs whisper.cpp when nothing is installed and it can be', async () => {
     voice.data = status({ server: { installable: true } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText('Not installed')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Install whisper.cpp' }))
     expect(mutations.installServer.mutate).toHaveBeenCalledTimes(1)
@@ -95,9 +121,10 @@ describe('VoiceSection engine', () => {
     ['android', /This build of the app was made without speech-to-text\./],
     ['build', /no ready-made build for this machine/],
     ['homebrew', /no ready-made macOS build/],
-  ] as const)('shows the %s hint and no Install button', (hint, text) => {
+  ] as const)('shows the %s hint and no Install button', async (hint, text) => {
     voice.data = status({ server: { hint } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText(text)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Install whisper.cpp' })).toBeNull()
     expect(!!screen.queryByText('brew install whisper.cpp')).toBe(hint === 'homebrew')
@@ -106,15 +133,17 @@ describe('VoiceSection engine', () => {
   it('shows install progress and cancels it', async () => {
     voice.data = status({ server: { installing: { phase: 'downloading', pct: 0.42 } } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText('Downloading whisper.cpp…')).toBeTruthy()
     expect(screen.getByText('42%')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(mutations.cancelInstall.mutate).toHaveBeenCalledTimes(1)
   })
 
-  it('says Unpacking with no percentage while extracting', () => {
+  it('says Unpacking with no percentage while extracting', async () => {
     voice.data = status({ server: { installing: { phase: 'extracting', pct: -1 } } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText('Unpacking…')).toBeTruthy()
     expect(screen.queryByText(/%/)).toBeNull()
   })
@@ -122,18 +151,21 @@ describe('VoiceSection engine', () => {
   it('shows a managed install with its build and removes it', async () => {
     voice.data = status({ server: { source: 'managed', version: 'b4567' } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText('Installed by TurboLLM · build b4567')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(mutations.removeServer.mutate).toHaveBeenCalledTimes(1)
   })
 
-  it('describes the other sources', () => {
+  it('describes the other sources', async () => {
     voice.data = status({ server: { source: 'system' } })
     const { unmount } = render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText('Found on this machine')).toBeTruthy()
     unmount()
     voice.data = status({ server: { source: 'bundled' } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.getByText('Included with the app')).toBeTruthy()
   })
 
@@ -254,6 +286,7 @@ describe('VoiceSection language, GPU and own binary', () => {
 
   it('keeps the own-binary panel closed by default, and Save disabled until the path changes', async () => {
     render(<VoiceSection />)
+    await openAdvanced()
     expect(screen.queryByLabelText('Path to whisper-server')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Use my own whisper-server' }))
     const save1 = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
@@ -264,9 +297,10 @@ describe('VoiceSection language, GPU and own binary', () => {
     expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { serverPath: '/opt/whisper-server' } })
   })
 
-  it('opens the panel by default when a path is saved', () => {
+  it('opens the panel by default when a path is saved', async () => {
     settings.speechToText = { model: '', language: 'auto', serverPath: '/usr/bin/ws', gpu: false }
     render(<VoiceSection />)
+    await openAdvanced()
     const input = screen.getByLabelText('Path to whisper-server') as HTMLInputElement
     expect(input.value).toBe('/usr/bin/ws')
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
@@ -310,7 +344,7 @@ describe('VoiceSection read aloud', () => {
     tts.available = false
     render(<VoiceSection />)
     expect(screen.getByText(/no speech voice the browser can use/)).toBeTruthy()
-    for (const name of ['Read replies aloud', 'Voice', 'Speed']) {
+    for (const name of ['Read typed replies aloud', 'Voice', 'Speed']) {
       expect((screen.getByLabelText(name) as HTMLInputElement).disabled).toBe(true)
     }
     expect((screen.getByRole('button', { name: 'Play a sample' }) as HTMLButtonElement).disabled).toBe(true)
@@ -335,7 +369,7 @@ describe('VoiceSection read aloud', () => {
 
   it('updates the read-aloud mode and the speed', async () => {
     render(<VoiceSection />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Read replies aloud' }), 'always')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Read typed replies aloud' }), 'always')
     expect(useVoiceStore.getState().readAloud).toBe('always')
     expect(screen.getByText('1.0×')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '1.5' } })
@@ -361,6 +395,7 @@ describe('VoiceSection read aloud', () => {
     render(<VoiceSection />)
     const select = screen.getByRole('combobox', { name: 'Voice' }) as HTMLSelectElement
     expect(within(select).queryByText(/Kyoko/)).toBeNull()
+    await openAdvanced()
     await userEvent.click(screen.getByRole('checkbox', { name: /Allow online voices/ }))
     expect(useVoiceStore.getState().onlineVoices).toBe(true)
     expect(localStorage.getItem('tllm.voice.onlineVoices')).toBe('true')
@@ -368,18 +403,21 @@ describe('VoiceSection read aloud', () => {
     expect(within(select).getByText('Anna (de-DE)')).toBeTruthy()
   })
 
-  it('offers "Allow online voices" only when the device lists both local and online voices', () => {
+  it('offers "Allow online voices" only when the device lists both local and online voices', async () => {
     const allow = () => screen.queryByRole('checkbox', { name: /Allow online voices/ })
     tts.voices = [{ id: 'v1', name: 'Anna', lang: 'de-DE', local: true }]
     const a = render(<VoiceSection />)
+    await openAdvanced()
     expect(allow()).toBeNull()
     a.unmount()
     tts.voices = [{ id: 'v2', name: 'Kyoko', lang: 'ja-JP', local: false }]
     const b = render(<VoiceSection />)
+    await openAdvanced()
     expect(allow()).toBeNull()
     b.unmount()
     tts.voices = [{ id: 'v1', name: 'Anna', lang: 'de-DE', local: true }, { id: 'v2', name: 'Kyoko', lang: 'ja-JP', local: false }]
     render(<VoiceSection />)
+    await openAdvanced()
     expect(allow()).toBeTruthy()
   })
 
@@ -451,13 +489,15 @@ describe('VoiceSection in the Android app', () => {
   const VULKAN = /Runs whisper on the phone.s GPU through Vulkan\./
   const DESKTOP = /Faster with the larger models, but it takes video memory from the chat model\./
 
-  it('hides the own-binary choice for the bundled server and for the android hint', () => {
+  it('hides the own-binary choice for the bundled server and for the android hint', async () => {
     voice.data = status({ server: { source: 'bundled' } })
     const a = render(<VoiceSection />)
+    await openAdvanced()
     expect(own()).toBeNull()
     a.unmount()
     voice.data = status({ server: { hint: 'android', gpu: false } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(own()).toBeNull()
   })
 
@@ -479,9 +519,10 @@ describe('VoiceSection in the Android app', () => {
     expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { gpu: true } })
   })
 
-  it('shows the GPU row with the video-memory description for a desktop install that can use it', () => {
+  it('shows the GPU row with the video-memory description for a desktop install that can use it', async () => {
     voice.data = status({ server: { source: 'managed', version: 'b1', gpu: true } })
     render(<VoiceSection />)
+    await openAdvanced()
     expect(gpu()).toBeTruthy()
     expect(screen.getByText(DESKTOP)).toBeTruthy()
     expect(screen.queryByText(VULKAN)).toBeNull()
@@ -505,10 +546,11 @@ describe('VoiceSection in the Android app', () => {
     expect(screen.queryByText(/could not run on this device/)).toBeNull()
   })
 
-  it('keeps "Use my own whisper-server" for a bundled server when a path was saved, so it can be cleared', () => {
+  it('keeps "Use my own whisper-server" for a bundled server when a path was saved, so it can be cleared', async () => {
     voice.data = status({ server: { source: 'bundled', gpu: false } })
     settings.speechToText = { model: '', language: 'auto', serverPath: '/old/ws', gpu: false }
     render(<VoiceSection />)
+    await openAdvanced()
     expect(own()).toBeTruthy()
     expect((screen.getByLabelText('Path to whisper-server') as HTMLInputElement).value).toBe('/old/ws')
     expect(gpu()).toBeNull()

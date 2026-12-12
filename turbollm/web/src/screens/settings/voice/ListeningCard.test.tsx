@@ -13,6 +13,7 @@ const mutations = {
 }
 const voice: { data: VoiceStatus | undefined; isError: boolean; refetch: () => void } = { data: undefined, isError: false, refetch: vi.fn() }
 const save = { mutate: vi.fn(), isPending: false }
+const loaded: { model: { audio?: boolean; audioOut?: boolean } | null } = { model: null }
 const settings: { speechToText?: { model: string; language: string; serverPath: string; gpu: boolean } } = {}
 
 vi.mock('../../../lib/voice/voice-queries', () => ({
@@ -21,6 +22,7 @@ vi.mock('../../../lib/voice/voice-queries', () => ({
 }))
 vi.mock('../../../lib/queries', () => ({
   useSettings: () => ({ query: { data: settings }, save }),
+  useStatus: () => ({ data: { model: loaded.model } }),
 }))
 vi.mock('../../../components/ui/sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -50,6 +52,7 @@ beforeEach(() => {
   voice.data = status()
   voice.isError = false
   delete settings.speechToText
+  loaded.model = null
   useVoiceStore.setState({ audioMode: 'ask', autoSend: false, autoStop: true })
 })
 
@@ -151,5 +154,28 @@ describe('ListeningCard voice messages', () => {
     expect(useVoiceStore.getState().autoStop).toBe(false)
     await userEvent.click(screen.getByRole('checkbox', { name: /Send as soon as I finish/ }))
     expect(useVoiceStore.getState().autoSend).toBe(true)
+  })
+})
+
+describe('ListeningCard voice-conversation hints', () => {
+  it('says what a conversation does with the audio-or-text choice only where it overrides it', () => {
+    const { unmount } = renderCard()
+    expect(screen.getByText('In a voice conversation: Convert it to text')).toBeTruthy()
+    unmount()
+    useVoiceStore.setState({ audioMode: 'text' })
+    renderCard()
+    expect(screen.queryByText(/^In a voice conversation:/)).toBeNull()
+  })
+
+  it('says a conversation sends recordings as audio to a loaded model that hears and speaks', () => {
+    loaded.model = { audio: true, audioOut: true }
+    useVoiceStore.setState({ audioMode: 'text' })
+    renderCard()
+    expect(screen.getByText('In a voice conversation: Send the recording as audio')).toBeTruthy()
+  })
+
+  it('says stopping on silence and sending at once are always on in a conversation', () => {
+    renderCard()
+    expect(screen.getAllByText('Always on in a voice conversation')).toHaveLength(2)
   })
 })

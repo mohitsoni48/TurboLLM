@@ -10,6 +10,11 @@ describe('CheckRow', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Send as soon as I finish/ }))
     expect(onChange).toHaveBeenCalledWith(true)
   })
+
+  it('shows a note under the description when given one', () => {
+    render(<CheckRow title="T" description="D" note="Always on in a voice conversation" checked onChange={() => {}} />)
+    expect(screen.getByText('Always on in a voice conversation')).toBeTruthy()
+  })
 })
 
 describe('SelectRow', () => {
@@ -17,6 +22,11 @@ describe('SelectRow', () => {
     render(<SelectRow label="Language" hint="The language you speak."><select aria-label="L" /></SelectRow>)
     expect(screen.getByText('Language')).toBeTruthy()
     expect(screen.getByText('The language you speak.')).toBeTruthy()
+  })
+
+  it('shows a note under the hint when given one', () => {
+    render(<SelectRow label="L" hint="H" note="In a voice conversation: Convert it to text"><select aria-label="L" /></SelectRow>)
+    expect(screen.getByText('In a voice conversation: Convert it to text')).toBeTruthy()
   })
 })
 

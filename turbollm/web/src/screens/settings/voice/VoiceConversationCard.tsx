@@ -1,13 +1,11 @@
 // Settings → Voice → Voice conversation (beta): the opt-in for the hands-free loop (screens/chat/useConversationMode.ts),
 // what it sets aside of the user's own voice settings while it runs, and whether it has what it needs to run.
-import { useStatus } from '../../../lib/queries'
-import { speaksAndHears } from '../../../lib/spoken-reply'
-import { handsFreeOverrides, type HandsFreeOverride } from '../../../lib/voice/hands-free-overrides'
+import type { HandsFreeOverride } from '../../../lib/voice/hands-free-overrides'
 import { useTtsAvailable } from '../../../lib/voice/use-tts'
 import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useVoiceStore } from '../../../stores/voice'
 import { Badge } from '../../../components/ui/badge'
-import { AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL } from './voice-card-parts'
+import { AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, useHandsFreeOverrides } from './voice-card-parts'
 
 const SETTING_TITLE: Record<HandsFreeOverride['setting'], string> = {
   audioMode: 'When the model can hear audio',
@@ -38,12 +36,7 @@ export function VoiceConversationCard({ onShowListening }: { onShowListening: ()
 }
 
 function OverriddenSettings() {
-  const audioMode = useVoiceStore((s) => s.audioMode)
-  const autoStop = useVoiceStore((s) => s.autoStop)
-  const autoSend = useVoiceStore((s) => s.autoSend)
-  const readAloud = useVoiceStore((s) => s.readAloud)
-  const modelHearsAndSpeaks = speaksAndHears(useStatus().data?.model, false)
-  const overrides = handsFreeOverrides({ audioMode, autoStop, autoSend, readAloud }, { modelHearsAndSpeaks })
+  const overrides = useHandsFreeOverrides()
   if (overrides.length === 0) return null
   return (
     <div className="border-t border-border py-3">

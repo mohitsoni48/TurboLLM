@@ -1,9 +1,11 @@
 // What the Settings → Voice cards share: their look, the rows they are made of, and how a speech-to-text choice is
 // saved. Moved out of VoiceSection.tsx when it was split into one file per card.
 import type { SttProgress, VoiceStatus } from '@contract/voice'
-import type { AudioMode, ReadAloud } from '../../../stores/voice'
+import { useVoiceStore, type AudioMode, type ReadAloud } from '../../../stores/voice'
 import { ApiError } from '../../../lib/api'
-import { useSettings } from '../../../lib/queries'
+import { useSettings, useStatus } from '../../../lib/queries'
+import { speaksAndHears } from '../../../lib/spoken-reply'
+import { handsFreeOverrides, type HandsFreeOverride } from '../../../lib/voice/hands-free-overrides'
 import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { toast } from '../../../components/ui/sonner'
 
@@ -11,6 +13,8 @@ export const CARD = 'rounded-lg border border-border bg-panel p-4'
 export const H2 = 'mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint'
 export const SELECT = 'max-w-full rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-ink outline-none disabled:opacity-60'
 export const ERR = { color: 'var(--err)' }
+
+export const IN_CONVERSATION_ALWAYS_ON = 'Always on in a voice conversation'
 
 export const AUDIO_MODE_LABEL: Record<AudioMode, string> = {
   ask: 'Ask each time',
@@ -31,6 +35,16 @@ export function onError(e: unknown) {
 /** The Android app runs the whisper-server it was built with and no other (it may only execute its own files). */
 export function isAppServer(server: VoiceStatus['stt']['server']): boolean {
   return server.source === 'bundled' || server.hint === 'android'
+}
+
+/** What a voice conversation would override of this browser's choices, with the model loaded on this machine now. */
+export function useHandsFreeOverrides(): HandsFreeOverride[] {
+  const audioMode = useVoiceStore((s) => s.audioMode)
+  const autoStop = useVoiceStore((s) => s.autoStop)
+  const autoSend = useVoiceStore((s) => s.autoSend)
+  const readAloud = useVoiceStore((s) => s.readAloud)
+  const modelHearsAndSpeaks = speaksAndHears(useStatus().data?.model, false)
+  return handsFreeOverrides({ audioMode, autoStop, autoSend, readAloud }, { modelHearsAndSpeaks })
 }
 
 /** The daemon's saved speech-to-text settings, and a save that re-reads the voice status worked out from them. */
@@ -60,26 +74,33 @@ export function Percent({ progress }: { progress: SttProgress }) {
   return progress.pct >= 0 ? <span className="font-mono text-[12px] text-muted">{Math.round(progress.pct * 100)}%</span> : null
 }
 
-export function SelectRow({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+/** What a running voice conversation does with a control, said beside it rather than overriding it in silence. */
+function ConversationNote({ text }: { text: string }) {
+  return <div className="mt-0.5 text-[12px] text-faint">{text}</div>
+}
+
+export function SelectRow({ label, hint, note, children }: { label: string; hint?: string; note?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border py-3 first:border-t-0">
       <div className="min-w-0 flex-1 basis-56">
         <div className="text-[14px] font-medium text-ink">{label}</div>
         {hint && <div className="text-[12px] text-muted">{hint}</div>}
+        {note && <ConversationNote text={note} />}
       </div>
       {children}
     </div>
   )
 }
 
-export function CheckRow({ title, description, checked, onChange, disabled }: {
-  title: string; description: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean
+export function CheckRow({ title, description, note, checked, onChange, disabled }: {
+  title: string; description: string; note?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean
 }) {
   return (
     <label className="flex cursor-pointer items-start justify-between gap-3 border-t border-border py-3">
       <div className="min-w-0">
         <div className="text-[14px] font-medium text-ink">{title}</div>
         <div className="text-[12px] text-muted">{description}</div>
+        {note && <ConversationNote text={note} />}
       </div>
       <input
         type="checkbox"

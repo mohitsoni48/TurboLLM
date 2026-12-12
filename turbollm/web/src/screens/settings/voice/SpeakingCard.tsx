@@ -8,9 +8,10 @@ import { sampleFor } from '../../../lib/voice/samples'
 import { spokenLanguages, usableVoices } from '../../../lib/voice/voice-choice'
 import { TTS_RATE_MAX, TTS_RATE_MIN, useVoiceStore, type ReadAloud } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
-import { CARD, H2, SELECT, SelectRow } from './voice-card-parts'
+import { CARD, H2, READ_ALOUD_LABEL, SELECT, SelectRow } from './voice-card-parts'
 
 const SAMPLE_ID = 'voice-sample'
+const READ_ALOUD_CHOICES: ReadAloud[] = ['off', 'voice', 'always']
 /** How many of the languages the device speaks are named before the rest are counted. */
 const LANGUAGES_SHOWN = 10
 
@@ -142,11 +143,9 @@ function ReadTypedReplies({ off }: { off: boolean }) {
   const readAloud = useVoiceStore((s) => s.readAloud)
   const setReadAloud = useVoiceStore((s) => s.setReadAloud)
   return (
-    <SelectRow label="Read typed replies aloud" hint="The speaker button on a reply reads it at any time.">
+    <SelectRow label="Read typed replies aloud" hint="The speaker button on a reply reads it at any time." note="Every reply in a voice conversation">
       <select aria-label="Read typed replies aloud" disabled={off} value={readAloud} onChange={(e) => setReadAloud(e.target.value as ReadAloud)} className={SELECT}>
-        <option value="off">Only when I ask</option>
-        <option value="voice">Replies to my voice messages</option>
-        <option value="always">Every reply</option>
+        {READ_ALOUD_CHOICES.map((mode) => <option key={mode} value={mode}>{READ_ALOUD_LABEL[mode]}</option>)}
       </select>
     </SelectRow>
   )

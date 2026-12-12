@@ -98,3 +98,10 @@ describe('SpeakingCard', () => {
     expect(screen.queryByRole('checkbox', { name: /Allow online voices/ })).toBeNull()
   })
 })
+
+describe('SpeakingCard voice-conversation hint', () => {
+  it('says a conversation reads every reply', () => {
+    render(<SpeakingCard />)
+    expect(screen.getByText('Every reply in a voice conversation')).toBeTruthy()
+  })
+})

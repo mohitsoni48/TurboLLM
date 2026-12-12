@@ -7,7 +7,10 @@ import { AUTO_LANGUAGE, WHISPER_LANGUAGE_NAMES } from '../../../lib/voice/langua
 import { useVoiceStore, type AudioMode } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { Badge } from '../../../components/ui/badge'
-import { CARD, CheckRow, ERR, H2, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
+import {
+  AUDIO_MODE_LABEL, CARD, CheckRow, ERR, H2, IN_CONVERSATION_ALWAYS_ON, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError,
+  useHandsFreeOverrides, useSpeechToTextSettings,
+} from './voice-card-parts'
 
 type SttStatus = VoiceStatus['stt']
 
@@ -184,26 +187,43 @@ function VoiceMessages() {
   const setAutoStop = useVoiceStore((s) => s.setAutoStop)
   const autoSend = useVoiceStore((s) => s.autoSend)
   const setAutoSend = useVoiceStore((s) => s.setAutoSend)
+  const audioModeNote = useAudioModeNote()
   return (
     <div className="mt-2 border-t border-border pt-3">
       <h3 className="text-[13px] font-semibold text-ink">Voice messages</h3>
       <SelectRow
         label="When the model can hear audio"
         hint="Some models take a recording as it is and hear your voice. Converting it to text first gives a message you can read and edit, and uses fewer tokens."
+        note={audioModeNote}
       >
         <select aria-label="When the model can hear audio" value={audioMode} onChange={(e) => setAudioMode(e.target.value as AudioMode)} className={SELECT}>
-          <option value="ask">Ask each time</option>
-          <option value="audio">Send the recording as audio</option>
-          <option value="text">Convert it to text</option>
+          {AUDIO_MODES.map((mode) => <option key={mode} value={mode}>{AUDIO_MODE_LABEL[mode]}</option>)}
         </select>
       </SelectRow>
-      <CheckRow title="Stop recording when I stop talking" description="The recording ends by itself after a moment of silence." checked={autoStop} onChange={setAutoStop} />
+      <CheckRow
+        title="Stop recording when I stop talking"
+        description="The recording ends by itself after a moment of silence."
+        note={IN_CONVERSATION_ALWAYS_ON}
+        checked={autoStop}
+        onChange={setAutoStop}
+      />
       <CheckRow
         title="Send as soon as I finish"
         description="Skips the look before sending. Off, the words land in the message box for you to check."
+        note={IN_CONVERSATION_ALWAYS_ON}
         checked={autoSend}
         onChange={setAutoSend}
       />
     </div>
   )
+}
+
+const AUDIO_MODES: AudioMode[] = ['ask', 'audio', 'text']
+
+/** Said only where a conversation sets the user's choice aside. */
+function useAudioModeNote(): string | undefined {
+  for (const o of useHandsFreeOverrides()) {
+    if (o.setting === 'audioMode') return `In a voice conversation: ${AUDIO_MODE_LABEL[o.whileOn]}`
+  }
+  return undefined
 }
