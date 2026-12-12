@@ -402,6 +402,10 @@ export interface MessageStats {
   model: string
   aborted: boolean
   heardMs?: number
+  /** A cascade voice reply the user stopped or talked over (ADR-500): cut to what was heard. */
+  interrupted?: boolean
+  /** How many Markdown characters of that reply were heard; the saved content was cut to this. */
+  heardChars?: number
 }
 
 /** A file a run_python call handed back (GitHub #52). */

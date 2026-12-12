@@ -24,6 +24,7 @@ import { estimateTokens } from '../ext/context-limit.js'
 import { flattenInstructions, SPOKEN_REPLY_PLACEHOLDER, VOICE_MESSAGE_PLACEHOLDER } from '../engines/audio-reply/instructions.js'
 import { callChatUpstream, resolveChatUpstream, type ChatUpstream } from './chat-upstream.js'
 import type { Deps } from '../deps.js'
+import { applyPendingHeard } from './heard-text-cut.js'
 
 // ── current-date injection (moved from chat-routes.ts, unchanged behavior) ─────────────
 // The date used to be baked into conv.systemPrompt once, client-side, at conversation
@@ -250,7 +251,7 @@ export function buildEngineMessages(
       continue
     }
     if (opts.reasoningField && conv.preserveThinking && m.role === 'assistant' && m.reasoning?.trim()) {
-      out.push({ role: m.role, content: m.content, reasoning_content: m.reasoning })
+      out.push({ role: m.role, content: withInterruptionNoted(m, m.content), reasoning_content: m.reasoning })
       continue
     }
     if (m.id === answeringUserMessageId) {
@@ -260,10 +261,23 @@ export function buildEngineMessages(
     const clips = m.role === 'user' ? (m.attachments ?? []).filter(isAudioAttachment) : []
     out.push({
       role: m.role,
-      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : effectiveTailText(!!conv.preserveThinking, m),
+      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m)),
     })
   }
   return out
+}
+
+/** What the model is told after a reply the user stopped or talked over (ADR-464, ADR-500): the reply was cut to what
+ *  they heard. Only in what the model reads; never stored in a message or shown. */
+export const INTERRUPTED_MARK = '[interrupted by the user; they heard only this much]'
+/** The same, for a reply none of which was heard: the question before it still needs its answer. */
+export const INTERRUPTED_UNANSWERED = '[interrupted by the user before any of this reply was heard; the question above is still unanswered]'
+
+/** A reply's text as the model reads it, with the interruption noted when the user cut it short. An empty interrupted
+ *  reply is the note alone, so the history still alternates. */
+function withInterruptionNoted(m: Message, text: string): string {
+  if (!m.stats?.interrupted) return text
+  return m.content.trim() ? `${text}\n\n${INTERRUPTED_MARK}` : INTERRUPTED_UNANSWERED
 }
 
 /** What a spoken reply is told in place of the conversation's system prompt. The first sentence is the interleaved
@@ -467,12 +481,15 @@ function buildSummarizationPrompt(priorSummary: string | null, toSummarize: Mess
 export async function compactConversation(
   d: Deps,
   convId: string,
-  opts?: { upstream?: ChatUpstream; signal?: AbortSignal; fetchImpl?: typeof fetch; activeMessages?: Message[] },
+  opts?: { upstream?: ChatUpstream; signal?: AbortSignal; fetchImpl?: typeof fetch; activeMessages?: Message[]; pendingHeard?: (id: string) => number | undefined },
 ): Promise<{ summary: string; upToMessageId: string; tokensBefore: number }> {
   const stored = d.db.getConversation(convId, !opts?.activeMessages)
   if (!stored) throw new Error('not_found')
   const conv = setAsideFrozenCut(d.db, stored)
-  const activeMessages = opts?.activeMessages ?? conv.messages ?? []
+  // A stopped reply still unwinding is summarised only as far as it was heard (QG-2): Stop frees the chat at once, so
+  // this can run before that reply's own save writes its cut.
+  const listed = opts?.activeMessages ?? conv.messages ?? []
+  const activeMessages = opts?.pendingHeard ? applyPendingHeard(listed, opts.pendingHeard) : listed
 
   const { summary: priorSummary, rest: pool } = resolveCompactionCut(conv, activeMessages)
 
@@ -554,6 +571,7 @@ export async function maybeAutoCompact(
   signal: AbortSignal,
   emitCompactionEvent: (phase: 'start' | 'end') => Promise<void>,
   fetchImpl?: typeof fetch,
+  pendingHeard?: (id: string) => number | undefined,
 ): Promise<void> {
   const messages = conv.messages ?? []
   const measured = lastMeasuredReply(messages)
@@ -581,7 +599,7 @@ export async function maybeAutoCompact(
   try { await emitCompactionEvent('start') } catch { /* a failing writer — same best-effort contract as the compaction call below */ }
   try {
     // The caller's snapshot, never a re-read — see compactConversation's `activeMessages`.
-    const result = await compactConversation(d, convId, { upstream, signal, activeMessages: messages, ...(fetchImpl ? { fetchImpl } : {}) })
+    const result = await compactConversation(d, convId, { upstream, signal, activeMessages: messages, pendingHeard, ...(fetchImpl ? { fetchImpl } : {}) })
     conv.compactionSummary = result.summary
     conv.compactionUpToMessageId = result.upToMessageId
     conv.compactionTokensBefore = result.tokensBefore

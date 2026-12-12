@@ -15,6 +15,10 @@ export interface MessageStats {
   aborted: boolean
   /** How much of a spoken reply its listener heard before interrupting it; the reply was cut to that. */
   heardMs?: number
+  /** A cascade voice reply the user stopped or talked over: it was cut to what was heard. */
+  interrupted?: boolean
+  /** How many Markdown characters of that reply were heard. */
+  heardChars?: number
 }
 
 /** A file a run_python call handed back (GitHub #52; the daemon's chat/db.ts ToolOutput). */
