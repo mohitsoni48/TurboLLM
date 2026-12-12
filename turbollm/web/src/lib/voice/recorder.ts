@@ -8,6 +8,7 @@
 // The page can only reach a microphone in a secure context: https, or the machine itself (localhost / 127.0.0.1). A
 // phone opening the UI over plain http on the LAN has no `navigator.mediaDevices` at all; micSupport() says so, so
 // the composer can explain it instead of offering a button that does nothing.
+import { connectCapture } from './capture-worklet'
 import { CLIP_SAMPLE_RATE, Downsampler, concatSamples, encodeWav, rms } from './pcm'
 import { SilenceDetector, type SilenceOptions } from './silence'
 
@@ -88,38 +89,6 @@ export interface RecorderOptions {
 /** Five minutes: ten megabytes of WAV, and already far past a spoken message. */
 export const MAX_RECORDING_MS = 5 * 60_000
 
-/** Samples per message from the audio thread: about 43 ms at 48 kHz, which is how often the level updates. */
-const CAPTURE_CHUNK = 2048
-
-// Runs on the audio thread. It only collects: a block of input, mixed to mono, posted to the page once CAPTURE_CHUNK
-// samples are in. Kept as a string because a worklet module is loaded by URL and this way it needs no file of its own.
-const CAPTURE_WORKLET = `
-class TurboLLMCapture extends AudioWorkletProcessor {
-  constructor() {
-    super()
-    this.buffer = new Float32Array(${CAPTURE_CHUNK})
-    this.fill = 0
-  }
-  process(inputs) {
-    const input = inputs[0]
-    if (!input || input.length === 0) return true
-    const frames = input[0].length
-    for (let i = 0; i < frames; i++) {
-      let sample = 0
-      for (let c = 0; c < input.length; c++) sample += input[c][i]
-      this.buffer[this.fill++] = sample / input.length
-      if (this.fill === this.buffer.length) {
-        this.port.postMessage(this.buffer, [this.buffer.buffer])
-        this.buffer = new Float32Array(${CAPTURE_CHUNK})
-        this.fill = 0
-      }
-    }
-    return true
-  }
-}
-registerProcessor('turbollm-capture', TurboLLMCapture)
-`
-
 export class VoiceRecorder {
   private readonly downsampler: Downsampler
   private readonly detector: SilenceDetector | null
@@ -194,38 +163,7 @@ export class VoiceRecorder {
   }
 
   private async connect(): Promise<void> {
-    // Through a silent gain into the output: a node nothing pulls from is not run at all in some browsers, and
-    // without the mute the user would hear their own microphone.
-    const mute = this.ctx.createGain()
-    mute.gain.value = 0
-    mute.connect(this.ctx.destination)
-    const node = (await this.workletNode()) ?? this.scriptNode()
-    this.source.connect(node)
-    node.connect(mute)
-    this.node = node
-  }
-
-  private async workletNode(): Promise<AudioNode | null> {
-    if (!this.ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return null
-    const url = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: 'text/javascript' }))
-    try {
-      await this.ctx.audioWorklet.addModule(url)
-      const node = new AudioWorkletNode(this.ctx, 'turbollm-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 })
-      node.port.onmessage = (e: MessageEvent<Float32Array>) => this.take(e.data)
-      return node
-    } catch {
-      return null // a page policy that forbids blob: scripts: fall back to the ScriptProcessor
-    } finally {
-      URL.revokeObjectURL(url)
-    }
-  }
-
-  /** The deprecated ancestor of the worklet, still in every browser: it runs on the page's own thread, which is fine
-   *  for collecting samples. */
-  private scriptNode(): AudioNode {
-    const node = this.ctx.createScriptProcessor(CAPTURE_CHUNK, 1, 1)
-    node.onaudioprocess = (e) => this.take(new Float32Array(e.inputBuffer.getChannelData(0)))
-    return node
+    this.node = await connectCapture(this.ctx, this.source, (block) => this.take(block))
   }
 
   private take(samples: Float32Array): void {
