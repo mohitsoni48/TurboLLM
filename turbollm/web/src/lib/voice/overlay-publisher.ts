@@ -4,9 +4,12 @@
 import type { ConversationEvent, ConversationState } from './conversation-mode'
 import { ANSWER_NEEDED_NOTICE } from './reply-needs-answer'
 import type { SpeechProgress } from './tts'
+import type { DegradedPart } from './vad/protocol'
 import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceLabel, type VoiceView, type VoiceViewStore } from './voice-view'
 
 const BASIC_TURN_DETECTION = 'Using basic end-of-turn detection'
+const LOUDNESS_DETECTION = 'Speech detection fell back to loudness; interrupting by voice is off'
+const HEADPHONES_NEEDED = 'Use headphones to interrupt by speaking'
 const NO_MODEL_READY = 'No model is ready to answer. Load one to go on.'
 const INTERRUPTED_SHOWN_MS = 500
 
@@ -36,16 +39,25 @@ function captionsAfter(event: ConversationEvent, state: ConversationState): Part
 }
 
 /** PURE: the one notice the overlay shows, of those that apply: a reply waiting on the user first (the user has to act),
- *  then why the loop paused, then that detection fell back (review P4 B-4). */
-export function noticeOf(parts: { answerNeeded: boolean; paused: string | null; detection: string | null }): string | null {
+ *  then why the loop paused, then that detection fell back (review P4 B-4), then that speaking cannot interrupt on
+ *  speakers here (arch 1.5 outcome C). */
+export function noticeOf(
+  parts: { answerNeeded: boolean; paused: string | null; detection: string | null; headphones: string | null },
+): string | null {
   if (parts.answerNeeded) return ANSWER_NEEDED_NOTICE
-  return parts.paused ?? parts.detection
+  return parts.paused ?? parts.detection ?? parts.headphones
+}
+
+/** PURE: the reply of a new turn starts; a held reply resuming while still written is the same reply. */
+function aNewReplyBegins(before: ConversationState, after: ConversationState): boolean {
+  return after.phase === 'generating' && before.phase !== 'generating' && before.resumeTo === null
 }
 
 /** What the voice overlay shows, written to the voice view store. It is the notice's only writer. */
 export class OverlayPublisher {
   private pausedNotice: string | null = null
   private detectionNotice: string | null = null
+  private headphonesNotice: string | null = null
   /** The screen says the latest reply waits on the user (a card below the overlay). */
   private answerNeeded = false
   /** The reply of this turn has begun to be read. */
@@ -60,7 +72,7 @@ export class OverlayPublisher {
       if (before.on) this.off()
       return
     }
-    if (after.phase === 'generating' && before.phase !== 'generating') this.spoke = false
+    if (aNewReplyBegins(before, after)) this.spoke = false
     this.pausedNotice = this.pausedNoticeAfter(event, before, after)
     this.store.patch({ phase: after.phase, label: this.label(after, toolPending), ...captionsAfter(event, after) })
     this.publishNotice()
@@ -108,16 +120,26 @@ export class OverlayPublisher {
     if (state.on) this.store.patch({ label: this.label(state, toolPending) })
   }
 
-  detectionFellBack(state: ConversationState, toolPending: boolean): void {
+  /** Said once: losing Silero (the loudness detector) is the one that matters, and a later turn-model fallback does not
+   *  hide it. */
+  detectionFellBack(state: ConversationState, toolPending: boolean, what: DegradedPart): void {
     if (!state.on) return
-    this.detectionNotice = BASIC_TURN_DETECTION
+    if (this.detectionNotice === LOUDNESS_DETECTION) return
+    this.detectionNotice = what === 'vad' ? LOUDNESS_DETECTION : BASIC_TURN_DETECTION
     this.relabel(state, toolPending)
     this.publishNotice()
+  }
+
+  /** Speaking over a reply cannot interrupt it on this browser with the Speakers profile (outcome C). */
+  headphonesNeededIs(needed: boolean, state: ConversationState): void {
+    this.headphonesNotice = needed ? HEADPHONES_NEEDED : null
+    if (state.on) this.publishNotice()
   }
 
   off(): void {
     this.pausedNotice = null
     this.detectionNotice = null
+    this.headphonesNotice = null
     this.spoke = false
     if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
     this.interruptedFor = null
@@ -136,6 +158,13 @@ export class OverlayPublisher {
   }
 
   private publishNotice(): void {
-    this.store.patch({ notice: noticeOf({ answerNeeded: this.answerNeeded, paused: this.pausedNotice, detection: this.detectionNotice }) })
+    this.store.patch({
+      notice: noticeOf({
+        answerNeeded: this.answerNeeded,
+        paused: this.pausedNotice,
+        detection: this.detectionNotice,
+        headphones: this.headphonesNotice,
+      }),
+    })
   }
 }

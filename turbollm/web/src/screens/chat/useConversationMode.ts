@@ -154,7 +154,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const streamingReplyId = options.liveReplyId()
   if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent() ?? '' }
   const [microphone] = useState(() => new ConversationMicrophone({
-    degraded: () => overlay.detectionFellBack(stateRef.current, toolPending()),
+    degraded: (what) => overlay.detectionFellBack(stateRef.current, toolPending(), what),
     dispatch: (event) => dispatchRef.current(event),
     state: () => stateRef.current,
     options: () => ({

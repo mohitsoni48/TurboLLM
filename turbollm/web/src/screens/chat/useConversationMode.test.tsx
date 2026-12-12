@@ -1118,9 +1118,21 @@ describe('what the overlay is told', () => {
     const listener = vi.fn()
     const off = voiceView.subscribe(listener)
     act(() => h.session().events.degraded('turn-model'))
-    act(() => h.session().events.degraded('vad'))
+    act(() => h.session().events.degraded('turn-model'))
     off()
     expect(view().notice).toBe('Using basic end-of-turn detection')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('E-46: says once that speech detection fell back to loudness, so interrupting by voice is off', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    const listener = vi.fn()
+    const off = voiceView.subscribe(listener)
+    act(() => h.session().events.degraded('vad'))
+    act(() => h.session().events.degraded('turn-model'))
+    off()
+    expect(view().notice).toBe('Speech detection fell back to loudness; interrupting by voice is off')
     expect(listener).toHaveBeenCalledTimes(1)
   })
 

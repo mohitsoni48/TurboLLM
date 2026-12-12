@@ -5,6 +5,9 @@ import { createVoiceView, VOICE_VIEW_OFF, voiceView } from './voice-view'
 
 const on = (phase: ConversationPhase): ConversationState => ({ on: true, phase, cascade: true, resumeTo: null, bargeIn: false })
 const OFF: ConversationState = { on: false, phase: 'idle', cascade: true, resumeTo: null, bargeIn: false }
+const held = (phase: 'ducked' | 'confirming'): ConversationState => ({ ...on(phase), bargeIn: true, resumeTo: 'generating' })
+const LOUDNESS = 'Speech detection fell back to loudness; interrupting by voice is off'
+const HEADPHONES = 'Use headphones to interrupt by speaking'
 
 function publisher() {
   const store = createVoiceView()
@@ -50,6 +53,25 @@ describe('OverlayPublisher', () => {
     expect(view().label).toBe('tool')
   })
 
+  it('keeps saying Speaking when a held reply resumes while still being written (not Thinking until its next word)', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
+    overlay.speech({ readingId: 'r', kind: 'reply', state: 'start' }, on('generating'), false)
+    overlay.transition({ type: 'speech-start' }, on('generating'), held('ducked'), false)
+    expect(view().label).toBe('paused-listening')
+    overlay.transition({ type: 'cut-in', verdict: 'echo', text: 'the' }, held('confirming'), on('generating'), false)
+    expect(view().label).toBe('speaking')
+  })
+
+  it('says Thinking again for the reply of the next turn', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
+    overlay.speech({ readingId: 'r', kind: 'reply', state: 'start' }, on('generating'), false)
+    overlay.transition({ type: 'cut-in', verdict: 'words', text: 'wait' }, held('confirming'), on('transcribing'), false)
+    overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
+    expect(view().label).toBe('thinking')
+  })
+
   it('shows Interrupted for 500 ms, then what it was told', () => {
     vi.useFakeTimers()
     const { overlay, view } = publisher()
@@ -65,22 +87,64 @@ describe('OverlayPublisher', () => {
     overlay.transition({ type: 'start' }, OFF, on('listening'), false)
     const listener = vi.fn()
     store.subscribe(listener)
-    overlay.detectionFellBack(on('listening'), false)
-    overlay.detectionFellBack(on('listening'), false)
+    overlay.detectionFellBack(on('listening'), false, 'turn-model')
+    overlay.detectionFellBack(on('listening'), false, 'turn-model')
     expect(view().notice).toBe('Using basic end-of-turn detection')
     expect(listener).toHaveBeenCalledTimes(1)
     overlay.transition({ type: 'stop' }, on('listening'), OFF, false)
     expect(view()).toEqual(VOICE_VIEW_OFF)
+  })
+
+  it('says once that speech detection fell back to loudness, which ends interrupting by voice', () => {
+    const { overlay, view, store } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    const listener = vi.fn()
+    store.subscribe(listener)
+    overlay.detectionFellBack(on('listening'), false, 'vad')
+    overlay.detectionFellBack(on('listening'), false, 'vad')
+    overlay.detectionFellBack(on('listening'), false, 'turn-model')
+    expect(view().notice).toBe(LOUDNESS)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('names basic end-of-turn detection when only the turn model fell back', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    overlay.detectionFellBack(on('listening'), false, 'turn-model')
+    expect(view().notice).toBe('Using basic end-of-turn detection')
+  })
+
+  it('says to use headphones while speaking cannot interrupt on speakers, and stops saying it when it can', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    overlay.headphonesNeededIs(true, on('listening'))
+    expect(view().notice).toBe(HEADPHONES)
+    overlay.headphonesNeededIs(false, on('listening'))
+    expect(view().notice).toBeNull()
+  })
+
+  it('puts the loudness fallback before the headphones hint, and forgets both when the mode ends', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    overlay.headphonesNeededIs(true, on('listening'))
+    overlay.detectionFellBack(on('listening'), false, 'vad')
+    expect(view().notice).toBe(LOUDNESS)
+    overlay.transition({ type: 'stop' }, on('listening'), OFF, false)
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    expect(view().notice).toBeNull()
   })
 })
 
 // Review P4 B-4: one writer of the notice, in a stated order.
 describe('noticeOf', () => {
   it.each([
-    [{ answerNeeded: true, paused: 'The microphone stopped.', detection: 'Using basic end-of-turn detection' }, 'Your answer is needed below.'],
-    [{ answerNeeded: false, paused: 'The microphone stopped.', detection: 'Using basic end-of-turn detection' }, 'The microphone stopped.'],
-    [{ answerNeeded: false, paused: null, detection: 'Using basic end-of-turn detection' }, 'Using basic end-of-turn detection'],
-    [{ answerNeeded: false, paused: null, detection: null }, null],
+    [{ answerNeeded: true, paused: 'The microphone stopped.', detection: 'Using basic end-of-turn detection', headphones: null }, 'Your answer is needed below.'],
+    [{ answerNeeded: false, paused: 'The microphone stopped.', detection: 'Using basic end-of-turn detection', headphones: null }, 'The microphone stopped.'],
+    [{ answerNeeded: false, paused: null, detection: 'Using basic end-of-turn detection', headphones: null }, 'Using basic end-of-turn detection'],
+    [{ answerNeeded: false, paused: null, detection: null, headphones: null }, null],
+    [{ answerNeeded: false, paused: null, detection: LOUDNESS, headphones: HEADPHONES }, LOUDNESS],
+    [{ answerNeeded: false, paused: 'The microphone stopped.', detection: null, headphones: HEADPHONES }, 'The microphone stopped.'],
+    [{ answerNeeded: false, paused: null, detection: null, headphones: HEADPHONES }, HEADPHONES],
   ])('%o gives %s', (parts, notice) => { expect(noticeOf(parts)).toBe(notice) })
 })
 
@@ -88,7 +152,7 @@ describe('OverlayPublisher: the answer-needed notice', () => {
   it('shows it while a reply waits on the user, and the fallback notice again once it clears', () => {
     const { overlay, view } = publisher()
     overlay.transition({ type: 'start' }, OFF, on('listening'), false)
-    overlay.detectionFellBack(on('listening'), false)
+    overlay.detectionFellBack(on('listening'), false, 'turn-model')
     overlay.answerNeededIs(true, on('listening'))
     expect(view().notice).toBe('Your answer is needed below.')
     overlay.answerNeededIs(false, on('listening'))
