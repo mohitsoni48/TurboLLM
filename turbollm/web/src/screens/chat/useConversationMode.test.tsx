@@ -1178,13 +1178,27 @@ describe('interrupting a reply keeps what was heard', () => {
     expect(reportHeardChars).not.toHaveBeenCalled()
   })
 
-  it('a voice that cannot tell what was heard (the stream player) is stopped as today, and nothing is reported', async () => {
+  it('a voice that cannot tell what was heard (the stream player), its reply still written: stopGeneration stops it (with the reply id); nothing is reported here', async () => {
     const voice = fakeVoice()
     const h = setup({ replyVoice: () => voice })
     await h.toGenerating()
     h.reply.live = REPLY
     act(() => h.result.current.interrupt())
+    expect(voice.stop).not.toHaveBeenCalled()
+    expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+    expect(reportHeardChars).not.toHaveBeenCalled()
+  })
+
+  it('a voice that cannot tell what was heard, its reply only being read: the loop stops it; nothing is reported', async () => {
+    const voice = fakeVoice()
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating()
+    voice.reading = 'reply-1'
+    h.update({ replyStreaming: false })
+    expect(h.phase()).toBe('speaking')
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
     expect(voice.stop).toHaveBeenCalled()
+    expect(h.stopGeneration).not.toHaveBeenCalled()
     expect(reportHeardChars).not.toHaveBeenCalled()
   })
 

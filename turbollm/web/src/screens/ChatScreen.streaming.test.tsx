@@ -1017,7 +1017,7 @@ it('a barge-in stops the reply and reports how much of it was heard', async () =
   }
 })
 
-it('a barge-in before the reply\'s first audio still reports it heard for 0 ms', async () => {
+it('stopGeneration on its own, before the reply\'s first audio, reports it heard for 0 ms', async () => {
   modelAudioOut = true
   modelAudio = true
   const feed = steppedStream()
@@ -1035,6 +1035,35 @@ it('a barge-in before the reply\'s first audio still reports it heard for 0 ms',
   } finally {
     useVoiceStore.setState({ conversation: false, readAloud: 'off' })
   }
+})
+
+// Review P3a web C-3: the real path, through the controller. The player must get its first stop with the running reply's
+// id, or a cut before the first audio frame reports nothing (B-07, ADR-486).
+describe.each([
+  ['a tap on the mic', () => fireEvent.click(screen.getAllByRole('button', { name: 'Record a voice message' })[0])],
+  ['Stop', () => fireEvent.click(screen.getByTitle('Stop generation (Esc)'))],
+] as const)('%s before the reply\'s first audio', (_what, press) => {
+  it('reports it heard for 0 ms, once', async () => {
+    modelAudioOut = true
+    modelAudio = true
+    const feed = steppedStream()
+    nextGen = feed.gen
+    useVoiceStore.setState({ conversation: true, readAloud: 'off' })
+    try {
+      await renderScreen('/chat/c1')
+      act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+      act(() => handsFree.events?.speechStart(0))
+      await act(async () => { handsFree.events?.turnEnd({ blob: clip().file, durationMs: 2000 }, 1500) })
+      await waitFor(() => expect(sendCalls).toHaveLength(1))
+      await feed.push(meta)
+      await waitFor(() => expect(observedMode?.phase).toBe('generating'))
+      await act(async () => { press() })
+      await waitFor(() => expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' }))
+      expect(heardCalls).toEqual([['c1', 'a1', 0]])
+    } finally {
+      useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+    }
+  })
 })
 
 it('a reply whose stream ends without done leaves the turn, and the mode stays on', async () => {

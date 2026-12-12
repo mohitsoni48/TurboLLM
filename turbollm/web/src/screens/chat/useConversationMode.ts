@@ -128,6 +128,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const cut = useRef<ReadingCut | null>(null)
   /** What the next turn must wait for: the heard report (at most 1 s) and the stopped reply letting go (arch 4.5). */
   const beforeNextTurn = useRef<Promise<void>[]>([])
+  /** The transition being performed began while the reply was still being written. */
+  const replyWasBeingWritten = useRef(false)
   const [microphone] = useState(() => new ConversationMicrophone({
     degraded: () => overlay.detectionFellBack(stateRef.current, latest.current.toolPending ?? false),
     dispatch: (event) => dispatchRef.current(event),
@@ -147,7 +149,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
         replyVoice().stop()
         return
       case 'interrupt-speech':
-        cut.current = cutReading(replyVoice())
+        cut.current = cutReading(replyVoice(), replyWasBeingWritten.current)
         overlay.interrupted(() => overlay.relabel(stateRef.current, latest.current.toolPending ?? false))
         return
       case 'report-heard':
@@ -191,6 +193,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   dispatchRef.current = (event: ConversationEvent) => {
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
     const before = stateRef.current
+    replyWasBeingWritten.current = before.phase === 'generating'
     const t = reduceConversation(before, event)
     stateRef.current = t.state
     setState(t.state)
@@ -285,10 +288,12 @@ interface ReadingCut {
   voiceTells: boolean
 }
 
-/** Cut the reading short. A voice that cannot say what was heard (the stream player, arch A12) is stopped as before. */
-function cutReading(voice: ReplyVoice): ReadingCut {
+/** Cut the reading short. A voice that cannot say what was heard (the stream player, arch A12) is stopped as before,
+ *  except while its reply is still being written: then the stop-reply that follows stops it with the reply's id, which
+ *  is what makes it report how much was heard, 0 ms before its first audio (B-07, ADR-486). */
+function cutReading(voice: ReplyVoice, replyBeingWritten: boolean): ReadingCut {
   if (!voice.interrupt) {
-    voice.stop()
+    if (!replyBeingWritten) voice.stop()
     return { heard: null, voiceTells: false }
   }
   return { heard: voice.interrupt(), voiceTells: true }
