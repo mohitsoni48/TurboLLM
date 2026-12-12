@@ -170,7 +170,7 @@ describe('voiceInProgress', () => {
         installing: over.installing ? { phase: 'downloading', pct: 0.5 } : null, installError: null,
         gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null },
       },
-      runningOn: null, nextDevice: null, modelFor: { dictation: 'base', conversation: 'base' }, conversationLightModel: '',
+      runningOn: null, nextDevice: null, gpuWarmup: null, modelFor: { dictation: 'base', conversation: 'base' }, conversationLightModel: '',
       model: 'base',
       models: [],
       downloading: over.downloading ? { model: 'base', phase: 'downloading', pct: 0.1 } : null,

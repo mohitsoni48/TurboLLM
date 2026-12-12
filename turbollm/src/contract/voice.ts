@@ -125,6 +125,9 @@ export type SttStatus = {
     needMb: number
     memory: SttGpuMemory | null
   } | null
+  /** A background transcription of a short silent clip on the GPU, run so the GPU compiles its kernels for `model`
+   *  before the user speaks. Real transcriptions use the CPU while it runs. null when none is running. */
+  gpuWarmup: { model: string; backend: SttGpuBackend | null } | null
   /** The model each purpose uses now ('' when none is installed). */
   modelFor: Record<SttPurpose, string>
   /** The light model Automatic uses for a voice conversation when the dictation model would not run on the GPU:

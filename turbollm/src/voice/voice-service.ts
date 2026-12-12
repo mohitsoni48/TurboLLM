@@ -141,6 +141,7 @@ export class VoiceService {
       },
       runningOn: null,
       nextDevice: null,
+      gpuWarmup: null,
       modelFor: { dictation: model, conversation: model },
       conversationLightModel: conversationModelDefault(cfg.language),
       model,

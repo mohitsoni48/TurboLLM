@@ -138,6 +138,12 @@ test('the status can name any GPU backend and whether the GPU shares system memo
   assert.equal(stt.server.gpuBuild.backend, null)
 })
 
+test('status says no GPU warm-up is running until one is', () => {
+  assert.equal(rig().service.status().stt.gpuWarmup, null)
+  const running = { model: 'base.en', backend: 'cuda' } satisfies NonNullable<SttStatus['gpuWarmup']>
+  assert.equal(running.backend, 'cuda')
+})
+
 test('status models carry their GPU memory: the catalog figure, or the file size plus 400 MiB for an unlisted file', () => {
   const r = rig()
   installModel(r, 'ggml-mine.bin', 'x'.repeat(2 ** 20))

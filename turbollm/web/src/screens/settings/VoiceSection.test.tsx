@@ -55,7 +55,7 @@ function status(o: { server?: Partial<VoiceStatus['stt']['server']> } & Partial<
     stt: {
       available: false, state: 'stopped', error: null,
       server: { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null }, ...server },
-      runningOn: null, nextDevice: null, modelFor: { dictation: 'tiny', conversation: 'tiny' }, conversationLightModel: '',
+      runningOn: null, nextDevice: null, gpuWarmup: null, modelFor: { dictation: 'tiny', conversation: 'tiny' }, conversationLightModel: '',
       model: 'tiny',
       models: [model('tiny', { installed: true }), model('base', { recommended: true }), model('small')],
       downloading: null, downloadError: null,

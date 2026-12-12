@@ -13,7 +13,7 @@ function status(downloading: string | null = null): VoiceStatus {
     stt: {
       available: true, state: 'stopped', error: null,
       server: { source: 'managed', version: 'b1', installable: true, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null } },
-      runningOn: null, nextDevice: null, modelFor: { dictation: 'base', conversation: 'base' }, conversationLightModel: '',
+      runningOn: null, nextDevice: null, gpuWarmup: null, modelFor: { dictation: 'base', conversation: 'base' }, conversationLightModel: '',
       model: 'base', models: [],
       downloading: downloading ? { phase: 'downloading', pct: 0.5, model: downloading } : null,
       downloadError: null,
