@@ -4,6 +4,7 @@
 // different voices and different habits. What the daemon keeps is the speech-to-text side (Settings → Voice,
 // `speechToText` in /api/v1/settings).
 import { create } from 'zustand'
+import type { EchoProfile } from '../lib/voice/echo-policy'
 
 /** What a recording becomes when the loaded model hears audio and speech-to-text is also set up. */
 export type AudioMode =
@@ -39,6 +40,8 @@ const KEYS = {
   onlineVoices: 'tllm.voice.onlineVoices',
   turnPatienceMs: 'tllm.voice.turnPatienceMs',
   overlayCollapsed: 'tllm.voice.overlayCollapsed',
+  bargeIn: 'tllm.voice.bargeIn',
+  echoProfile: 'tllm.voice.echoProfile',
 } as const
 
 // localStorage can throw (a private window with storage blocked): a preference that cannot be read is its default,
@@ -79,6 +82,14 @@ function readTurnPatience(): number {
   return Number.isFinite(v) && v >= TURN_PATIENCE_MIN_MS && v <= TURN_PATIENCE_MAX_MS ? v : TURN_PATIENCE_DEFAULT_MS
 }
 
+function readBargeIn(): boolean {
+  return read(KEYS.bargeIn) !== 'false'
+}
+
+function readEchoProfile(): EchoProfile {
+  return read(KEYS.echoProfile) === 'headphones' ? 'headphones' : 'speakers'
+}
+
 type VoiceState = {
   audioMode: AudioMode
   setAudioMode: (mode: AudioMode) => void
@@ -111,6 +122,13 @@ type VoiceState = {
   /** The voice conversation overlay is shrunk to the pill above the composer, so the chat can be read. */
   overlayCollapsed: boolean
   setOverlayCollapsed: (collapsed: boolean) => void
+  /** In a voice conversation, speaking over a reply interrupts it (where this browser and output allow it). */
+  bargeIn: boolean
+  setBargeIn: (on: boolean) => void
+  /** What the replies come out of: speakers need longer, louder speech to interrupt, so the reply's own voice is not
+   *  taken for the user's. Speakers by default, the common laptop case (ADR-464). */
+  echoProfile: EchoProfile
+  setEchoProfile: (profile: EchoProfile) => void
 }
 
 export const useVoiceStore = create<VoiceState>((set) => ({
@@ -166,10 +184,21 @@ export const useVoiceStore = create<VoiceState>((set) => ({
     write(KEYS.overlayCollapsed, String(overlayCollapsed))
     set({ overlayCollapsed })
   },
+  bargeIn: readBargeIn(),
+  setBargeIn: (bargeIn) => {
+    write(KEYS.bargeIn, String(bargeIn))
+    set({ bargeIn })
+  },
+  echoProfile: readEchoProfile(),
+  setEchoProfile: (echoProfile) => {
+    write(KEYS.echoProfile, echoProfile)
+    set({ echoProfile })
+  },
 }))
 
 // The opt-in is per browser, so another tab turning it off tells this one by a `storage` event: without it a loop already running here
-// would go on after the user switched the beta off elsewhere. (`key` is null when the whole storage was cleared.)
+// would go on after the user switched the beta off elsewhere. The barge-in settings follow too: a running loop reads them at
+// the next message it sends. (`key` is null when the whole storage was cleared.)
 // One handler survives HMR and module reloads and always points at the current store, rather than retaining old store instances.
 const listenerKey = Symbol.for('tllm.voice.storageListener')
 if (typeof window !== 'undefined') {
@@ -178,6 +207,8 @@ if (typeof window !== 'undefined') {
   if (previous) window.removeEventListener('storage', previous)
   const listener = (e: StorageEvent) => {
     if (e.key === KEYS.conversation || e.key === null) useVoiceStore.setState({ conversation: read(KEYS.conversation) === 'true' })
+    if (e.key === KEYS.bargeIn || e.key === null) useVoiceStore.setState({ bargeIn: readBargeIn() })
+    if (e.key === KEYS.echoProfile || e.key === null) useVoiceStore.setState({ echoProfile: readEchoProfile() })
   }
   host[listenerKey] = listener
   window.addEventListener('storage', listener)

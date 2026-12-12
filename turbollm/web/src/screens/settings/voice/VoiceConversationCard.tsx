@@ -1,12 +1,14 @@
 // Settings → Voice → Voice conversation (beta): the opt-in for the hands-free loop (screens/chat/useConversationMode.ts),
 // what it sets aside of the user's own voice settings while it runs, and whether it has what it needs to run.
+import { ECHO_POLICY, currentEngineFamily, type EchoProfile } from '../../../lib/voice/echo-policy'
 import type { HandsFreeOverride } from '../../../lib/voice/hands-free-overrides'
 import { useTtsAvailable } from '../../../lib/voice/use-tts'
 import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useVoiceStore } from '../../../stores/voice'
 import { Badge } from '../../../components/ui/badge'
 import {
-  AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, STT_UNAVAILABLE_HERE, VOICE_SETTING_TITLE, sttSetUpPath, useHandsFreeOverrides,
+  AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, SELECT, STT_UNAVAILABLE_HERE, SelectRow, VOICE_SETTING_TITLE, sttSetUpPath,
+  useHandsFreeOverrides,
 } from './voice-card-parts'
 
 /** It opts in here, not by stumbling onto a composer button that sends every spoken message sight unseen. */
@@ -24,9 +26,40 @@ export function VoiceConversationCard({ onShowListening }: { onShowListening: ()
         checked={conversation}
         onChange={setConversation}
       />
+      <BargeInRows />
       <OverriddenSettings />
       <Readiness onShowListening={onShowListening} />
     </section>
+  )
+}
+
+const SENSITIVITY_TITLE = 'Sensitivity'
+const HEADPHONES_HINT = 'Use headphones to interrupt by speaking'
+const SENSITIVITY_HINT = 'On speakers you need to talk a little longer and louder, so the reply\'s own voice is not taken for yours.'
+const ECHO_PROFILE_LABEL: Record<EchoProfile, string> = { speakers: 'Speakers', headphones: 'Headphones' }
+
+/** Interrupting by voice, and what the replies come out of. Where this browser cannot tell the user from the reply's
+ *  echo on speakers (ECHO_POLICY outcome C), the sensitivity row says headphones are needed. */
+function BargeInRows() {
+  const bargeIn = useVoiceStore((s) => s.bargeIn)
+  const setBargeIn = useVoiceStore((s) => s.setBargeIn)
+  const echoProfile = useVoiceStore((s) => s.echoProfile)
+  const setEchoProfile = useVoiceStore((s) => s.setEchoProfile)
+  const needsHeadphones = echoProfile === 'speakers' && ECHO_POLICY[currentEngineFamily()].speakers === 'C'
+  return (
+    <>
+      <CheckRow
+        title="Let me interrupt by speaking"
+        description="Start talking while a reply is read aloud to stop it and say something else. A short “mm-hm” or “okay” lets it carry on."
+        checked={bargeIn}
+        onChange={setBargeIn}
+      />
+      <SelectRow label={SENSITIVITY_TITLE} hint={needsHeadphones ? HEADPHONES_HINT : SENSITIVITY_HINT}>
+        <select aria-label={SENSITIVITY_TITLE} value={echoProfile} onChange={(e) => setEchoProfile(e.target.value as EchoProfile)} className={SELECT}>
+          {(['speakers', 'headphones'] as const).map((p) => <option key={p} value={p}>{ECHO_PROFILE_LABEL[p]}</option>)}
+        </select>
+      </SelectRow>
+    </>
   )
 }
 

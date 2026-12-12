@@ -251,3 +251,60 @@ describe('useVoiceStore overlayCollapsed', () => {
     expect(store.getState().overlayCollapsed).toBe(true)
   })
 })
+
+describe('useVoiceStore barge-in settings', () => {
+  it('lets the user interrupt by speaking, tuned for speakers, by default', async () => {
+    const s = (await loadStore()).getState()
+    expect(s.bargeIn).toBe(true)
+    expect(s.echoProfile).toBe('speakers')
+  })
+
+  it('reads what an earlier visit saved', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    localStorage.setItem('tllm.voice.echoProfile', 'headphones')
+    expect((await loadStore()).getState()).toMatchObject({ bargeIn: false, echoProfile: 'headphones' })
+  })
+
+  it('falls back to the defaults for stored garbage', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'nope')
+    localStorage.setItem('tllm.voice.echoProfile', 'earbuds')
+    expect((await loadStore()).getState()).toMatchObject({ bargeIn: true, echoProfile: 'speakers' })
+  })
+
+  it('each setter updates the state and saves under its own key', async () => {
+    const store = await loadStore()
+    store.getState().setBargeIn(false)
+    store.getState().setEchoProfile('headphones')
+    expect(store.getState()).toMatchObject({ bargeIn: false, echoProfile: 'headphones' })
+    expect(localStorage.getItem('tllm.voice.bargeIn')).toBe('false')
+    expect(localStorage.getItem('tllm.voice.echoProfile')).toBe('headphones')
+    expect((await loadStore()).getState()).toMatchObject({ bargeIn: false, echoProfile: 'headphones' })
+  })
+
+  it('follows another tab changing either setting', async () => {
+    const store = await loadStore()
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tllm.voice.bargeIn', newValue: 'false' }))
+    expect(store.getState().bargeIn).toBe(false)
+    localStorage.setItem('tllm.voice.echoProfile', 'headphones')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tllm.voice.echoProfile', newValue: 'headphones' }))
+    expect(store.getState().echoProfile).toBe('headphones')
+  })
+
+  it('returns both to their defaults when another tab cleared all of storage', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    localStorage.setItem('tllm.voice.echoProfile', 'headphones')
+    const store = await loadStore()
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(store.getState()).toMatchObject({ bargeIn: true, echoProfile: 'speakers' })
+  })
+
+  it('leaves both alone when another tab changes an unrelated key', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    const store = await loadStore()
+    localStorage.setItem('tllm.voice.bargeIn', 'true')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tllm.voice.ttsRate', newValue: '1.5' }))
+    expect(store.getState().bargeIn).toBe(false)
+  })
+})
