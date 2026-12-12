@@ -1066,6 +1066,7 @@ function deepFreeze<T>(value: T): T {
 export class ConfigStore {
   /** Set by stopSaving() (the restart keeper): config.json belongs to another process from then on. */
   private saving = true
+  private readonly updateListeners = new Set<() => void>()
 
   private constructor(
     private data: Config,
@@ -1147,6 +1148,25 @@ export class ConfigStore {
     // One more clone per write; update() is not on a hot path.
     this.data = deepFreeze(structuredClone(work))
     if (this.saving) this.save()
+    this.tellUpdateListeners()
+  }
+
+  /** Call `listener` after every update, once the new config is readable; returns the function that stops it. For
+   *  state worked out from the config that must follow a settings write (the voice service's GPU warm-up). */
+  onUpdate(listener: () => void): () => void {
+    this.updateListeners.add(listener)
+    return () => { this.updateListeners.delete(listener) }
+  }
+
+  /** A listener that throws is logged: the write has happened, and every other listener still hears it. */
+  private tellUpdateListeners(): void {
+    for (const listener of [...this.updateListeners]) {
+      try {
+        listener()
+      } catch (e) {
+        console.warn(`[config] an update listener failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
   }
 
   /** For the restart keeper (cli.ts becomeKeeper): from now on update() changes this process's copy only, and never
