@@ -29,6 +29,7 @@ import { servingEngineKind } from '../engines/serving'
 import { engineTakesReasoningAsField, engineWithholdsVision, VISION_UNAVAILABLE } from '../engines/compat'
 import { runGenerationCore } from './generation-core'
 import { applyHeardToSavedReply, prepareAudioReplyTurn, runAudioReply, type SpokenTurn } from './audio-reply-turn'
+import { cutReplyToHeard } from './heard-text-cut.js'
 import { nonStringField } from '../util/string-fields'
 import { conversationBodyError, CREATE_FIELDS, PATCH_FIELDS, patchFields } from './conversation-body.js'
 import { isSandboxEnabled } from '../sandbox/gate'
@@ -97,6 +98,8 @@ function startDetachedTurn(c: Context, d: Deps, convId: string, ac: AbortControl
     })
     .finally(() => {
       release()
+      // After the reply's save on every path (a throw before it included): onSettled runs before that save, too early.
+      d.chatTurns.dropReply(meta.assistantMessageId)
       d.chatRuns.end(run)
       d.chatTurns.untrackTurn(turn)
     })
@@ -708,6 +711,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const ac = new AbortController()
     d.chatTurns.claim(convId, ac, assistantMsg.id)
+    d.chatTurns.beginReply(assistantMsg.id, replyAudio ? 'spoken' : 'text')
 
     // Phase 4 / C1: the code-flavor routine gate, decided HERE because this is the last point
     // that still has the Hono Context. `chatCodeAuthorization` wraps routine-routes.ts's own
@@ -857,6 +861,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const ac = new AbortController()
     d.chatTurns.claim(convId, ac, assistantMsg.id)
+    d.chatTurns.beginReply(assistantMsg.id, 'text')
 
     // Same per-request code-routine gate as the /messages route above — a regenerated turn can
     // emit tool calls too, so it must not be a softer door onto code-flavor routine authoring.
@@ -1500,6 +1505,10 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
       },
       restoreUnproduced,
       finalize: (reply) => {
+        // A heard note lands before this line (cut here) or after it, onto the saved row (POST …/heard cuts it).
+        // Nothing awaits between the two, so none is lost (ADR-486 PG-4).
+        const { chars: heardChars } = d.chatTurns.finishReply(assistantMsg.id)
+        if (heardChars !== undefined) reply = cutReplyToHeard(reply, heardChars)
         db.updateMessage(assistantMsg.id, withFiles(reply))
         db.touchConversation(convId)
         return db.getMessage(assistantMsg.id)!
