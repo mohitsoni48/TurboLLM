@@ -24,7 +24,9 @@
 // - P3b: on a reply the user may interrupt by speaking (a cascade turn sent with barge-in allowed), speech holds the
 //   reading at once (ducked); the candidate turn is transcribed while the reading stays held (confirming). An echo of the
 //   reply, a backchannel, noise or nothing resumes the reading; words cut it, are reported like a tap, and are sent as
-//   the next turn through the usual message-sent. A verdict for a candidate already let go of changes nothing.
+//   the next turn through the usual message-sent. A verdict for a candidate already let go of changes nothing. Speech
+//   again while the candidate is judged drops that judgement and goes back to ducked: the utterance grows on and is
+//   judged once, whole, at its next turn end (E-1, option a).
 // - Turning the mode off drops the utterance, stops the speech and closes the mic. A reply that is still being
 //   written is left to finish: it belongs to the normal chat again.
 // - Events that arrive while the mode is off, or for a phase that has moved on, change nothing.
@@ -235,7 +237,10 @@ function interrupt(state: ConversationState): ConversationTransition {
     case 'speaking':
     case 'generating':
       return tapOverTheReply(state, state.phase)
-    default:
+    case 'capturing':
+    case 'transcribing':
+    case 'ducked':
+    case 'confirming':
       return stay(state)
   }
 }
@@ -246,10 +251,16 @@ function tapOverTheReply(state: ConversationState, reply: ReplyPhase): Conversat
   return to(state, 'capturing', [...cutTheReply(reply), OPEN, { type: 'begin-capture' }])
 }
 
-/** Ducked or confirming: the reading is held while what the user said is heard out and judged. */
-function whileTheReplyIsHeld(state: ConversationState, event: ConversationEvent): ConversationTransition {
+/** The events that reach a held reply: start, stop and failure are decided before the phase is looked at. */
+type HeldReplyEvent = Exclude<ConversationEvent, { type: 'start' | 'stop' | 'failure' }>
+
+/** Ducked or confirming: the reading is held while what the user said is heard out and judged. Every event is named,
+ *  so a new one cannot be swallowed here unnoticed. */
+function whileTheReplyIsHeld(state: ConversationState, event: HeldReplyEvent): ConversationTransition {
   const reply = heldReply(state)
   switch (event.type) {
+    case 'speech-start':
+      return state.phase === 'confirming' ? stay({ ...state, phase: 'ducked' }) : stay(state)
     case 'turn-end':
       return state.phase === 'ducked' ? { state: { ...state, phase: 'confirming' }, effects: [{ type: 'transcribe-candidate' }] } : stay(state)
     case 'reply-done':
@@ -265,7 +276,12 @@ function whileTheReplyIsHeld(state: ConversationState, event: ConversationEvent)
       return tapOverTheReply(state, reply)
     case 'stop-pressed':
       return to(state, 'listening', [...cutTheReply(reply), DISCARD])
-    default:
+    case 'clip-ended':
+    case 'transcribed':
+    case 'message-sent':
+    case 'speak-done':
+    case 'speak-failed':
+    case 'tool-start':
       return stay(state)
   }
 }

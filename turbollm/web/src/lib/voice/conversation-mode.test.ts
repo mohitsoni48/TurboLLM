@@ -464,6 +464,27 @@ describe('the held reply (ducked, confirming)', () => {
     ]
     for (const [state, event] of strays) expect(step(state, event)).toEqual([state, []])
   })
+
+  // Review P3b F-3, escalation E-1 option (a): the user who keeps talking while the cut-in is judged gets one turn
+  // with every word. The pending judgement is dropped (the wiring aborts it and keeps the utterance growing), the
+  // reading stays held, and the whole utterance is judged once at its next turn end.
+  it.each(['generating', 'speaking'] as const)('E-1: speech while the cut-in is judged goes back to ducked, the reading still held (%s)', (reply) => {
+    expect(step(held('confirming', reply), { type: 'speech-start' })).toEqual([held('ducked', reply), []])
+  })
+
+  it('E-1: a late verdict on the dropped judgement changes nothing', () => {
+    const { state, effects } = run([
+      { type: 'speech-start' }, { type: 'cut-in', verdict: 'backchannel', text: 'okay' },
+    ], held('confirming', 'speaking'))
+    expect(state).toEqual(held('ducked', 'speaking'))
+    expect(effects).toEqual([])
+  })
+
+  it('E-1: the whole utterance is judged once at its next turn end', () => {
+    const { state, effects } = run([{ type: 'speech-start' }, { type: 'turn-end' }], held('confirming', 'generating'))
+    expect(state).toEqual(held('confirming', 'generating'))
+    expect(effects).toEqual(['transcribe-candidate'])
+  })
 })
 
 describe('arch 4.5 ordering', () => {

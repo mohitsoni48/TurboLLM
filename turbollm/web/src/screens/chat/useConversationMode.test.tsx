@@ -1973,6 +1973,41 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.sendText.mock.calls).toEqual([['hello']])
   })
 
+  describe('F-3 / E-1 (a): the user goes on talking while the cut-in is judged', () => {
+    const CLIP2: VoiceClip = { blob: new Blob(['RIFF2'], { type: 'audio/wav' }), durationMs: 2100 }
+
+    /** A first candidate is at speech-to-text, then the user speaks on and the worker ends the whole utterance. */
+    async function speakOnWhileJudged() {
+      const h = await overTheReply()
+      act(() => h.session().events.speechStart(5000))
+      act(() => h.session().events.turnEnd(CLIP, 600))
+      expect(h.phase()).toBe('confirming')
+      const first = h.transcriptions[h.transcriptions.length - 1]
+      act(() => h.session().events.speechStart(5800))
+      act(() => h.session().events.turnEnd(CLIP2, 1500))
+      return { h, first }
+    }
+
+    it('drops the first judgement and judges the whole utterance once, sent as one turn', async () => {
+      const { h, first } = await speakOnWhileJudged()
+      expect(first.signal.aborted).toBe(true)
+      expect(h.session().resumeCapture).toHaveBeenCalled()
+      expect(h.transcribe).toHaveBeenLastCalledWith(CLIP2, expect.anything())
+      await h.transcribed('wait, what about Wednesday instead?')
+      await act(async () => {})
+      expect(h.sendText.mock.calls).toEqual([['hello'], ['wait, what about Wednesday instead?']])
+      expect(fakeSpeaker.unduck).not.toHaveBeenCalled()
+    })
+
+    it('a first part that sounded like a backchannel drops nothing before the whole is judged', async () => {
+      const { h, first } = await speakOnWhileJudged()
+      await act(async () => { first.resolve('Okay.') })
+      expect(h.session().discard).not.toHaveBeenCalled()
+      expect(fakeSpeaker.unduck).not.toHaveBeenCalled()
+      expect(h.phase()).toBe('confirming')
+    })
+  })
+
   it('F-1 / H-16: a held reply whose cut-in ends as a backchannel is judged, then let go on once', async () => {
     const h = await overTheReply()
     act(() => h.session().events.speechStart(5000))

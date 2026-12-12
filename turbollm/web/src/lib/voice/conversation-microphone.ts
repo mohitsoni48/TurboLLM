@@ -274,7 +274,7 @@ export class ConversationMicrophone {
     return {
       speechStart: () => {
         if (!isCurrent() || this.held || this.cannotBargeIn()) return
-        if (this.host.state().phase === 'transcribing') {
+        if (isBeingTranscribed(this.host.state().phase)) {
           this.abortTranscription()
           this.worker.resumeCapture()
         }
@@ -394,6 +394,12 @@ export class ConversationMicrophone {
 interface HeardUtterance {
   clip: VoiceClip
   speechMs: number
+}
+
+/** An utterance is at speech-to-text: the user's turn, or a candidate heard over a held reply. Speech again drops that
+ *  transcription, and the utterance grows on to be transcribed whole (arch §1.3; E-1 option a). */
+function isBeingTranscribed(phase: ConversationPhase): boolean {
+  return phase === 'transcribing' || phase === 'confirming'
 }
 
 /** The phases in which the user's own turn is heard (not a reply, held or not). */
