@@ -6,6 +6,7 @@
 // screen re-rendering. Collapse asks the screen for the pill above the composer.
 import { Mic, Minimize2, PhoneOff, Square } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
+import { replyIsRunning } from '../../../lib/voice/conversation-mode'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
 import { labelRole, voiceLabelText, type LabelRole, type VoiceLabel, type VoiceView } from '../../../lib/voice/voice-view'
 import { VoiceCaptions } from './VoiceCaptions'
@@ -79,7 +80,7 @@ function labelColour(label: VoiceLabel): string {
 }
 
 function Controls({ view, onStopReply, onEnd, onResume }: { view: VoiceView } & Pick<VoiceOverlayProps, 'onStopReply' | 'onEnd' | 'onResume'>) {
-  const replyRuns = view.phase === 'generating' || view.phase === 'speaking'
+  const replyRuns = replyIsRunning(view.phase)
   return (
     <div className="relative flex flex-wrap items-center justify-center gap-2 px-4 pb-5 pt-2">
       {replyRuns && (

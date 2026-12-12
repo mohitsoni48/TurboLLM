@@ -40,8 +40,8 @@ describe('VoiceOverlay', () => {
     expect(button(/resume/i)).toBeNull()
   })
 
-  it.each([['generating', 'thinking'], ['speaking', 'speaking']] as const)(
-    'offers Stop while a reply runs (%s), streaming or still being read', (phase, label) => {
+  it.each([['generating', 'thinking'], ['speaking', 'speaking'], ['ducked', 'hearing'], ['confirming', 'hearing']] as const)(
+    'offers Stop while a reply runs (%s), streaming, read, or held while the user is heard', (phase, label) => {
       const h = handlers()
       render(<VoiceOverlay {...h} level={level} envelope={envelope} />)
       showPhase(phase, label)
