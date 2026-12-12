@@ -18,6 +18,18 @@ export const DEFAULT_START_MS = 250
 export const DEFAULT_PATIENCE_MS = 3000
 /** A turn model's answer at or above this means the utterance is complete. */
 export const TURN_COMPLETE = 0.5
+/** How many of the latest frames heard while a reply is read make its echo floor: about 3 s of 32 ms frames. */
+export const ECHO_FLOOR_FRAMES = 94
+
+/** How speech may start. Over a reply being read (arch §1.5): sooner or later than usual (DUCK_MIN_MS), only on frames
+ *  loud enough over the reply's echo (outcome B), or never (outcome C). */
+export type StartRule = { startMs: number; echoGate?: EchoGate } | 'never'
+
+/** Outcome B: a frame counts toward a speech start only when it is [marginDb] over the echo [floor]. */
+export interface EchoGate {
+  floor: EchoFloor
+  marginDb: number
+}
 
 export interface VadFrame {
   /** Speech probability, 0 to 1. */
@@ -49,7 +61,7 @@ export interface TurnDetectorOptions {
 export class TurnDetector {
   private readonly onEvent: (event: TurnEvent) => void
   private askTurn: (() => Promise<number>) | undefined
-  private readonly startMs: number
+  private startRule: StartRule
   private readonly patienceMs: number
   private readonly fallbackSilenceMs: number
   private voiced = false
@@ -65,14 +77,14 @@ export class TurnDetector {
   constructor(opts: TurnDetectorOptions) {
     this.onEvent = opts.onEvent
     this.askTurn = opts.askTurn
-    this.startMs = opts.startMs ?? DEFAULT_START_MS
+    this.startRule = { startMs: opts.startMs ?? DEFAULT_START_MS }
     this.patienceMs = opts.patienceMs ?? DEFAULT_PATIENCE_MS
     this.fallbackSilenceMs = opts.fallbackSilenceMs ?? VAD_STOP_MS + FALLBACK_SILENCE_MS
   }
 
   push(frame: VadFrame): void {
     this.voiced = this.voiced ? frame.prob >= NEG : frame.prob >= POS
-    if (this.utteranceStart === null) this.waitForSpeech(frame.at)
+    if (this.utteranceStart === null) this.waitForSpeech(frame)
     else this.followUtterance(frame.at)
     this.lastAt = frame.at
   }
@@ -86,18 +98,25 @@ export class TurnDetector {
     this.endPause()
   }
 
+  /** How speech may start from now on; an utterance already under way goes on. */
+  setStartRule(rule: StartRule): void {
+    this.startRule = rule
+    this.runStart = null
+  }
+
   /** Stop asking the turn model; the silence rule decides from now on. */
   dropTurnModel(): void {
     this.askTurn = undefined
   }
 
-  private waitForSpeech(at: number): void {
-    if (!this.voiced) {
+  private waitForSpeech({ at, rms }: VadFrame): void {
+    const rule = this.startRule
+    if (rule === 'never' || !this.voiced || !passesEchoGate(rule.echoGate, rms)) {
       this.runStart = null
       return
     }
     this.runStart ??= this.lastAt
-    if (at - this.runStart < this.startMs) return
+    if (at - this.runStart < rule.startMs) return
     this.utteranceStart = this.runStart
     this.speechMs = at - this.runStart
     this.onEvent({ type: 'speech-start', at: this.runStart, clipFrom: Math.max(0, this.runStart - PRE_ROLL_MS) })
@@ -147,5 +166,33 @@ export class TurnDetector {
     this.silenceStart = null
     this.askedThisPause = false
     this.pause++
+  }
+}
+
+function passesEchoGate(gate: EchoGate | undefined, rms: number): boolean {
+  return gate === undefined || gate.floor.passes(rms, gate.marginDb)
+}
+
+/** The level of the reply's echo at the mic: the median frame RMS of the latest frames heard while it was read, so a
+ *  few frames of the user's own voice among them do not raise it. */
+export class EchoFloor {
+  private levels: number[] = []
+
+  constructor(private readonly windowFrames = ECHO_FLOOR_FRAMES) {}
+
+  hear(rms: number): void {
+    this.levels.push(rms)
+    if (this.levels.length > this.windowFrames) this.levels.shift()
+  }
+
+  /** Whether a frame is [marginDb] or more over the floor; before any of the reading was heard, every frame is. */
+  passes(rms: number, marginDb: number): boolean {
+    if (this.levels.length === 0) return true
+    return rms >= this.median() * 10 ** (marginDb / 20)
+  }
+
+  private median(): number {
+    const sorted = [...this.levels].sort((a, b) => a - b)
+    return sorted[Math.floor(sorted.length / 2)]
   }
 }

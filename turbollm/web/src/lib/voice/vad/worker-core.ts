@@ -9,11 +9,14 @@
 // The utterance clip starts PRE_ROLL_MS before the speech and grows until the turn ends. It is cleared only by
 // `commit` or `discard`: speech after an end (or `resumeCapture`) appends to it, so a turn that ended too early is
 // sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
+// While it is at barge-in (a reply is being read), speech starts only by the profile's rule (arch §1.5): outcome A
+// after duckMinMs, B also only on frames the margin over the echo floor learned while the reading plays, C never; the
+// energy detector cannot tell the reply's voice from the user's, so on it speech never starts either.
 import { CLIP_SAMPLE_RATE, Downsampler, concatSamples, encodeWav } from '../pcm'
 import { MAX_RECORDING_MS } from '../recorder'
 import { ENERGY_LAG_MS, ENERGY_SILENCE_MS, ENERGY_START_MS, EnergyFallback } from './energy-fallback'
-import type { FromWorker, MicGate, ToWorker, TurnKind, VadKind, VoiceAssets } from './protocol'
-import { TurnDetector, type TurnEvent } from './turn-detector'
+import type { BargeInProfile, FromWorker, MicGate, ToWorker, TurnKind, VadKind, VoiceAssets } from './protocol'
+import { DEFAULT_START_MS, EchoFloor, TurnDetector, type StartRule, type TurnEvent } from './turn-detector'
 
 /** A Smart Turn whose first answers take longer than this (median of three) is dropped for the silence rule. */
 export const SMART_TURN_MAX_MS = 400
@@ -52,6 +55,11 @@ export class VoiceWorkerCore {
   private turns: TurnDetector | null = null
   private patienceMs = 0
   private gate: MicGate = 'open'
+  /** How speech over a reply starts; none yet: never (the conservative default, ADR-464). */
+  private profile: BargeInProfile | null = null
+  /** A reply is being read and not ducked: what the mic hears is its echo. */
+  private reading = false
+  private readonly echoFloor = new EchoFloor()
   /** 16 kHz samples heard since init: the clock every `at` is measured on. */
   private heard = 0
   private readonly history = new AudioHistory(HISTORY_SAMPLES)
@@ -77,6 +85,12 @@ export class VoiceWorkerCore {
         return
       case 'gate':
         this.enqueue(() => this.setGate(message.gate))
+        return
+      case 'profile':
+        this.enqueue(() => this.setProfile(message))
+        return
+      case 'reading':
+        this.enqueue(() => { this.reading = message.on })
         return
       case 'commit':
       case 'discard':
@@ -121,6 +135,12 @@ export class VoiceWorkerCore {
   }
 
   private newTurnDetector(): TurnDetector {
+    const detector = this.detectorForVad()
+    detector.setStartRule(this.startRule())
+    return detector
+  }
+
+  private detectorForVad(): TurnDetector {
     const onEvent = (event: TurnEvent): void => this.onTurnEvent(event)
     const askTurn = this.turnModel ? () => this.askTurnModel() : undefined
     if (this.vad) return new TurnDetector({ onEvent, askTurn, patienceMs: this.patienceMs })
@@ -128,6 +148,14 @@ export class VoiceWorkerCore {
     // under ENERGY_SILENCE_MS. The energy probability drops ENERGY_LAG_MS into the quiet, so the detector waits the rest.
     const wait = Math.max(ENERGY_SILENCE_MS, this.patienceMs) - ENERGY_LAG_MS
     return new TurnDetector({ onEvent, askTurn, startMs: ENERGY_START_MS, patienceMs: wait, fallbackSilenceMs: wait })
+  }
+
+  private startRule(): StartRule {
+    if (this.gate !== 'barge-in') return { startMs: this.vad ? DEFAULT_START_MS : ENERGY_START_MS }
+    const profile = this.profile
+    if (!profile || !this.vad || profile.outcome === 'C') return 'never'
+    if (profile.outcome === 'A') return { startMs: profile.duckMinMs }
+    return { startMs: profile.duckMinMs, echoGate: { floor: this.echoFloor, marginDb: profile.marginDb } }
   }
 
   private async hearBlock(block: Float32Array): Promise<void> {
@@ -151,6 +179,8 @@ export class VoiceWorkerCore {
     }
     const { prob, rms, retracted } = await this.frameSpeech(frame)
     if (retracted) this.retractSpeech()
+    // The user's own speech, once it is being captured, is not the reply's echo.
+    if (this.reading && !this.capturing) this.echoFloor.hear(rms)
     this.turns?.push({ prob, rms, at: this.heard / SAMPLES_PER_MS })
   }
 
@@ -256,6 +286,12 @@ export class VoiceWorkerCore {
     this.vad?.reset()
     this.energy.reset()
     this.turns?.reset()
+    this.turns?.setStartRule(this.startRule())
+  }
+
+  private setProfile(profile: BargeInProfile): void {
+    this.profile = profile
+    this.turns?.setStartRule(this.startRule())
   }
 
   private clearUtterance(): void {
