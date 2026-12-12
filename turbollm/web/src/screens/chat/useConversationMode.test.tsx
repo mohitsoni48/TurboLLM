@@ -1577,3 +1577,24 @@ describe('a filler while a tool runs', () => {
     expect(h.toolCallListeners.size).toBe(0)
   })
 })
+
+// Founder rule (P5): a filler is never heard back as the user's turn. A filler reading of its own (filler:<n>) is not the
+// loop's claimed reply, so the microphone is held shut while it plays (the QG-4 rule) and opens once it ends.
+describe('a filler is never heard as the user', () => {
+  it('a filler still playing after the reply was read keeps the microphone shut until it ends', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+    expect(h.phase()).toBe('listening')
+    const gates = h.session().gates.length
+    fakeSpeaker.queue = ['filler:1']
+    act(() => fakeSpeaker.notify())
+    expect(h.session().gates.slice(gates)).toEqual(['closed'])
+    act(() => h.session().events.speechStart(10))
+    expect(h.phase()).toBe('listening')
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+    expect(h.session().gates[h.session().gates.length - 1]).toBe('open')
+  })
+})
