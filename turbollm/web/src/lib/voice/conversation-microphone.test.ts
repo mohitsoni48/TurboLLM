@@ -59,7 +59,7 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
       return session
     },
   }
-  const state = { on: true, phase: 'listening' as ConversationPhase, cascade: true }
+  const state = { on: true, phase: 'listening' as ConversationPhase, cascade: true, resumeTo: null, bargeIn: false }
   const degraded = vi.fn()
   const microphone = new ConversationMicrophone({
     degraded,

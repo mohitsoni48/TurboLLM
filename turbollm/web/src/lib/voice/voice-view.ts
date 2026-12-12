@@ -4,7 +4,8 @@
 import type { ConversationPhase } from './conversation-mode'
 
 /** The state word the overlay shows. */
-export type VoiceLabel = 'listening' | 'hearing' | 'thinking' | 'tool' | 'speaking' | 'paused' | 'interrupted'
+export type VoiceLabel =
+  | 'listening' | 'hearing' | 'thinking' | 'tool' | 'speaking' | 'paused-listening' | 'paused' | 'interrupted'
 
 export interface AssistantCaption {
   /** The piece being read. */
@@ -46,6 +47,9 @@ export function voiceLabel(phase: ConversationPhase, flags: { toolPending: boole
     case 'transcribing': return 'thinking'
     case 'generating': return generatingLabel(flags)
     case 'speaking': return 'speaking'
+    case 'ducked':
+    case 'confirming':
+      return 'paused-listening'
     default: return unmapped(phase)
   }
 }
@@ -67,6 +71,7 @@ export type LabelRole = 'you' | 'assistant' | 'working' | 'rest'
 const LABEL_ROLE: Record<VoiceLabel, LabelRole> = {
   listening: 'you',
   hearing: 'you',
+  'paused-listening': 'you',
   speaking: 'assistant',
   thinking: 'working',
   tool: 'working',
@@ -84,6 +89,7 @@ const LABEL_TEXT: Record<VoiceLabel, string> = {
   thinking: 'Thinking',
   tool: 'Using a tool',
   speaking: 'Speaking',
+  'paused-listening': 'Paused, listening',
   paused: 'Paused',
   interrupted: 'Interrupted',
 }

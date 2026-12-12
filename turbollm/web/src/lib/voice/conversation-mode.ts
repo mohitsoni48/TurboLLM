@@ -10,8 +10,9 @@
 // P2 slice of arch §1.3 (plan P2-17): the microphone opens once when the mode starts and stays open between turns. A
 // speech worker hears it; the gate decides whether it listens. Rules it encodes:
 //
-// - The gate is closed from the moment a message is sent until the reply has been read to the end: an open gate
-//   while the reply is spoken would hear TurboLLM's own voice and send it back as the user's next turn.
+// - The gate is never open from the moment a message is sent until the reply has been read to the end: an open gate
+//   while the reply is spoken would hear TurboLLM's own voice and send it back as the user's next turn. It is closed,
+//   or `barge-in` (the worker listens past the reply's own voice) when the wiring allowed barge-in at message-sent.
 // - An empty utterance (nothing heard, an empty transcription) goes back to listening with the mic still open.
 // - A failure (the mic, speech-to-text, the worker, a refused send, a reply that failed or could not be read) ends the
 //   turn and closes the mic: the phase goes to idle and `on` stays true. The next tap opens the mic again.
@@ -19,22 +20,40 @@
 //   wiring ends the turn on the tap.
 // - P3a: a tap or Stop over a reply (written or still read) cuts the reading, reports what of it was heard (the daemon
 //   keeps only that, ADR-464), and stops a reply still being written. The heard text is taken before it is reported.
+// - P3b: on a reply the user may interrupt by speaking (a cascade turn sent with barge-in allowed), speech holds the
+//   reading at once (ducked); the candidate turn is transcribed while the reading stays held (confirming). An echo of the
+//   reply, a backchannel, noise or nothing resumes the reading; words cut it, are reported like a tap, and are sent as
+//   the next turn through the usual message-sent. A verdict for a candidate already let go of changes nothing.
 // - Turning the mode off drops the utterance, stops the speech and closes the mic. A reply that is still being
 //   written is left to finish: it belongs to the normal chat again.
 // - Events that arrive while the mode is off, or for a phase that has moved on, change nothing.
 
-export type ConversationPhase = 'idle' | 'listening' | 'capturing' | 'transcribing' | 'generating' | 'speaking'
+export type ConversationPhase =
+  | 'idle' | 'listening' | 'capturing' | 'transcribing' | 'generating' | 'speaking' | 'ducked' | 'confirming'
+
+/** A reply the loop owns: still being written, or only being read. */
+type ReplyPhase = 'generating' | 'speaking'
+/** That reply held while the user is heard over it. */
+type HeldPhase = 'ducked' | 'confirming'
 
 export interface ConversationState {
   readonly on: boolean
   readonly phase: ConversationPhase
   readonly cascade: boolean
+  /** Where a held reply (ducked, confirming) goes back to when it resumes; null in every other phase. */
+  readonly resumeTo: ReplyPhase | null
+  /** The reply in flight may be interrupted by speaking: a cascade turn sent while barge-in was allowed. */
+  readonly bargeIn: boolean
 }
 
-export const CONVERSATION_OFF: ConversationState = { on: false, phase: 'idle', cascade: true }
+export const CONVERSATION_OFF: ConversationState = { on: false, phase: 'idle', cascade: true, resumeTo: null, bargeIn: false }
 
-/** What the speech worker does with the microphone: listen (`open`) or drop every frame (`closed`). */
-export type MicGate = 'open' | 'closed'
+/** What the speech worker does with the microphone: listen (`open`), listen past the reply's own voice (`barge-in`),
+ *  or drop every frame (`closed`). */
+export type MicGate = 'open' | 'barge-in' | 'closed'
+
+/** What the user said over the reply turned out to be (cut-in.ts decides). Only `words` interrupts. */
+export type CutInVerdict = 'echo' | 'backchannel' | 'non-speech' | 'words'
 
 export type ConversationEvent =
   /** The mode toggle turned on (a fresh turn starts, from any phase). */
@@ -54,8 +73,9 @@ export type ConversationEvent =
   /** The utterance held nothing to send: no speech, an empty transcription. */
   | { type: 'clip-empty' }
   | { type: 'transcribed'; text: string }
-  /** The user's turn became a message handed to the chat. `cascade` is false for a pure-voice turn. */
-  | { type: 'message-sent'; cascade?: boolean }
+  /** The user's turn became a message handed to the chat. `cascade` is false for a pure-voice turn; `bargeInAllowed`
+   *  is the wiring's read of the setting, the echo policy and the detector's health at this moment. */
+  | { type: 'message-sent'; cascade?: boolean; bargeInAllowed?: boolean }
   /** The message could not be sent (a reply still running, no model ready, the daemon refused it). */
   | { type: 'send-failed' }
   /** The reply finished streaming and is being read aloud. */
@@ -66,6 +86,8 @@ export type ConversationEvent =
   | { type: 'speak-done' }
   /** Reading the reply aloud could not start or broke off. */
   | { type: 'speak-failed' }
+  /** The candidate heard over a held reply was transcribed and judged. */
+  | { type: 'cut-in'; verdict: CutInVerdict; text: string }
   /** A tool call of the reply being written started (its first fragment arrived). */
   | { type: 'tool-start'; replyId: string }
   /** The microphone, speech-to-text or the speech worker failed, or nothing can take a turn (no model ready). */
@@ -82,6 +104,12 @@ export type ConversationEffect =
   | { type: 'discard-utterance' }
   /** Turn the finished utterance into text, or send it as audio. */
   | { type: 'transcribe' }
+  /** Turn what was heard over the held reply into text, to judge whether it interrupts. */
+  | { type: 'transcribe-candidate' }
+  /** Hold the reading now: the user may be speaking over it. */
+  | { type: 'duck' }
+  /** Go on reading the held reply. */
+  | { type: 'unduck' }
   | { type: 'send-turn'; text: string }
   /** The utterance became a message: the worker may clear it. */
   | { type: 'commit-utterance' }
@@ -103,41 +131,40 @@ export interface ConversationTransition {
 
 const OPEN: ConversationEffect = { type: 'set-gate', gate: 'open' }
 const CLOSED: ConversationEffect = { type: 'set-gate', gate: 'closed' }
+const BARGE_IN: ConversationEffect = { type: 'set-gate', gate: 'barge-in' }
+const DISCARD: ConversationEffect = { type: 'discard-utterance' }
 
 const stay = (state: ConversationState): ConversationTransition => ({ state, effects: [] })
+/** Leave for `phase`: a held reply is no longer held, and only a reply still running keeps its barge-in. */
 const to = (state: ConversationState, phase: ConversationPhase, effects: readonly ConversationEffect[] = []): ConversationTransition =>
-  ({ state: { ...state, phase }, effects })
+  ({ state: { ...state, phase, resumeTo: null, bargeIn: state.bargeIn && isReplyPhase(phase) }, effects })
 const when = (condition: boolean, effect: ConversationEffect): ConversationEffect[] => (condition ? [effect] : [])
 
 export function reduceConversation(state: ConversationState, event: ConversationEvent): ConversationTransition {
-  if (event.type === 'start') return start(state.phase)
+  if (event.type === 'start') return start(state)
   if (!state.on) return stay(CONVERSATION_OFF)
+  if (event.type === 'stop') return turnOff()
+  if (event.type === 'failure') return to(state, 'idle', [{ type: 'close-mic' }])
+  if (isHeld(state.phase)) return whileTheReplyIsHeld(state, event)
   const { phase } = state
   const capturingOrTranscribing = phase === 'capturing' || phase === 'transcribing'
 
   switch (event.type) {
-    case 'stop':
-      return {
-        state: CONVERSATION_OFF,
-        effects: [{ type: 'discard-utterance' }, { type: 'stop-speaking' }, { type: 'close-mic' }],
-      }
     case 'interrupt':
       return interrupt(state)
     case 'stop-pressed':
-      return replyIsRunning(phase) ? to(state, 'listening', [...cutTheReply(phase), OPEN]) : stay(state)
+      return isReplyPhase(phase) ? to(state, 'listening', [...cutTheReply(phase), OPEN]) : stay(state)
     case 'speech-start':
-      return phase === 'listening' || phase === 'transcribing' ? to(state, 'capturing') : stay(state)
+      return speechStart(state)
     case 'turn-end':
     case 'clip-ended':
       return phase === 'capturing' ? to(state, 'transcribing', [{ type: 'transcribe' }]) : stay(state)
     case 'clip-empty':
-      return capturingOrTranscribing ? to(state, 'listening', [{ type: 'discard-utterance' }]) : stay(state)
+      return capturingOrTranscribing ? to(state, 'listening', [DISCARD]) : stay(state)
     case 'transcribed':
       return phase === 'transcribing' ? to(state, 'transcribing', [{ type: 'send-turn', text: event.text }]) : stay(state)
     case 'message-sent':
-      return capturingOrTranscribing
-        ? { state: { ...state, phase: 'generating', cascade: event.cascade ?? true }, effects: [CLOSED, { type: 'commit-utterance' }] }
-        : stay(state)
+      return capturingOrTranscribing ? replyBegins(state, event) : stay(state)
     case 'send-failed':
     case 'reply-failed':
       return phase === 'generating' ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
@@ -146,27 +173,53 @@ export function reduceConversation(state: ConversationState, event: Conversation
     case 'speak-done':
       return phase === 'speaking' ? to(state, 'listening', [OPEN]) : stay(state)
     case 'speak-failed':
-      return replyIsRunning(phase) ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
+      return isReplyPhase(phase) ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
     case 'tool-start':
       return phase === 'generating' ? to(state, 'generating', [{ type: 'say-filler', replyId: event.replyId }]) : stay(state)
-    case 'failure':
-      return to(state, 'idle', [{ type: 'close-mic' }])
+    case 'cut-in':
+      return stay(state)
   }
 }
 
 /** From anywhere, including mid-turn: a fresh turn begins, listening. Speech stops so it is not heard, a reply still
- *  being written is stopped, and an utterance already in hand is dropped so it is not sent twice. */
-function start(phase: ConversationPhase): ConversationTransition {
+ *  being written is stopped, and an utterance already in hand (a candidate over a held reply too) is dropped so it is
+ *  not sent twice. */
+function start(state: ConversationState): ConversationTransition {
+  const { phase } = state
+  const held = isHeld(phase)
   return {
-    state: { on: true, phase: 'listening', cascade: true },
+    state: { on: true, phase: 'listening', cascade: true, resumeTo: null, bargeIn: false },
     effects: [
-      ...when(phase === 'speaking', { type: 'stop-speaking' }),
-      ...when(phase === 'generating', { type: 'stop-reply' }),
-      ...when(phase === 'capturing' || phase === 'transcribing', { type: 'discard-utterance' }),
+      ...when(phase === 'speaking' || held, { type: 'stop-speaking' }),
+      ...when(phase === 'generating' || (held && state.resumeTo === 'generating'), { type: 'stop-reply' }),
+      ...when(phase === 'capturing' || phase === 'transcribing' || held, DISCARD),
       { type: 'open-mic' },
       OPEN,
     ],
   }
+}
+
+function turnOff(): ConversationTransition {
+  return { state: CONVERSATION_OFF, effects: [DISCARD, { type: 'stop-speaking' }, { type: 'close-mic' }] }
+}
+
+/** The reply about to stream may be interrupted by speaking only on a cascade turn the wiring allowed it for. */
+function replyBegins(state: ConversationState, sent: { cascade?: boolean; bargeInAllowed?: boolean }): ConversationTransition {
+  const cascade = sent.cascade ?? true
+  const bargeIn = cascade && (sent.bargeInAllowed ?? false)
+  return {
+    state: { ...state, phase: 'generating', cascade, resumeTo: null, bargeIn },
+    effects: [bargeIn ? BARGE_IN : CLOSED, { type: 'commit-utterance' }],
+  }
+}
+
+/** Speech resumes an utterance at speech-to-text; over a reply that may be interrupted it holds the reading first
+ *  (arch 4.5 rule 1), and the gate opens to hear the candidate out. */
+function speechStart(state: ConversationState): ConversationTransition {
+  const { phase } = state
+  if (phase === 'listening' || phase === 'transcribing') return to(state, 'capturing')
+  if (!isReplyPhase(phase) || !state.bargeIn) return stay(state)
+  return { state: { ...state, phase: 'ducked', resumeTo: phase }, effects: [{ type: 'duck' }, OPEN] }
 }
 
 function interrupt(state: ConversationState): ConversationTransition {
@@ -175,20 +228,65 @@ function interrupt(state: ConversationState): ConversationTransition {
     case 'idle': return to(state, 'capturing', [{ type: 'open-mic' }, { type: 'begin-capture' }])
     case 'speaking':
     case 'generating':
-      return to(state, 'capturing', [...cutTheReply(state.phase), OPEN, { type: 'begin-capture' }])
-    case 'capturing':
-    case 'transcribing':
+      return tapOverTheReply(state, state.phase)
+    default:
       return stay(state)
   }
 }
 
-/** The loop owns a reply that is still being written or read: Stop goes to the loop (and to nothing else). */
-export const replyIsRunning = (phase: ConversationPhase): boolean => phase === 'generating' || phase === 'speaking'
+/** A tap over a reply cuts it and listens to the user at once. Over a held reply the candidate is kept: it is the start
+ *  of the turn. */
+function tapOverTheReply(state: ConversationState, reply: ReplyPhase): ConversationTransition {
+  return to(state, 'capturing', [...cutTheReply(reply), OPEN, { type: 'begin-capture' }])
+}
+
+/** Ducked or confirming: the reading is held while what the user said is heard out and judged. */
+function whileTheReplyIsHeld(state: ConversationState, event: ConversationEvent): ConversationTransition {
+  const reply = heldReply(state)
+  switch (event.type) {
+    case 'turn-end':
+      return state.phase === 'ducked' ? { state: { ...state, phase: 'confirming' }, effects: [{ type: 'transcribe-candidate' }] } : stay(state)
+    case 'reply-done':
+      return stay({ ...state, resumeTo: 'speaking' })
+    case 'clip-empty':
+      return resumeTheReply(state, reply)
+    case 'cut-in':
+      return state.phase === 'confirming' ? judgeTheCutIn(state, reply, event) : stay(state)
+    case 'interrupt':
+      return tapOverTheReply(state, reply)
+    case 'stop-pressed':
+      return to(state, 'listening', [...cutTheReply(reply), DISCARD])
+    default:
+      return stay(state)
+  }
+}
+
+/** Only words interrupt; they cut the reply and go on as the next turn through the usual send. */
+function judgeTheCutIn(state: ConversationState, reply: ReplyPhase, cutIn: { verdict: CutInVerdict; text: string }): ConversationTransition {
+  if (cutIn.verdict !== 'words') return resumeTheReply(state, reply)
+  return to(state, 'transcribing', [...cutTheReply(reply), { type: 'send-turn', text: cutIn.text }])
+}
+
+/** Nothing that interrupts was said: the candidate goes, the reading goes on, the reply listens past its own voice. */
+function resumeTheReply(state: ConversationState, reply: ReplyPhase): ConversationTransition {
+  return to(state, reply, [{ type: 'unduck' }, DISCARD, BARGE_IN])
+}
+
+function heldReply(state: ConversationState): ReplyPhase {
+  if (state.resumeTo === null) throw new Error(`A held reply (${state.phase}) has no phase to resume to`)
+  return state.resumeTo
+}
+
+const isReplyPhase = (phase: ConversationPhase): phase is ReplyPhase => phase === 'generating' || phase === 'speaking'
+const isHeld = (phase: ConversationPhase): phase is HeldPhase => phase === 'ducked' || phase === 'confirming'
+
+/** The loop owns a reply that is still being written or read, held or not: Stop goes to the loop (and to nothing else). */
+export const replyIsRunning = (phase: ConversationPhase): boolean => isReplyPhase(phase) || isHeld(phase)
 
 /** A reply interrupted by the user: the reading is cut and what was heard is taken first, then reported; a reply still
  *  being written is stopped too. */
-function cutTheReply(phase: ConversationPhase): ConversationEffect[] {
-  return [{ type: 'interrupt-speech' }, { type: 'report-heard' }, ...when(phase === 'generating', { type: 'stop-reply' })]
+function cutTheReply(reply: ReplyPhase): ConversationEffect[] {
+  return [{ type: 'interrupt-speech' }, { type: 'report-heard' }, ...when(reply === 'generating', { type: 'stop-reply' })]
 }
 
 /** Every effect of a transition has fired; adopt its state. */
