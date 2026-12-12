@@ -1,5 +1,7 @@
 // Pure streaming parse state machine extracted from chat-routes.ts.
 // No I/O — callers drive the loop and dispatch the returned events.
+import { closeReplyOpening, readReplyOpening, UNREAD_OPENING, type ReplyOpening } from './interruption-marks'
+
 export const THINK_OPEN = '<think>'
 export const THINK_CLOSE = '</think>'
 export const CHAN_ANALYSIS_OPEN = '<|channel|>analysis<|message|>'
@@ -12,6 +14,8 @@ export interface ParseState {
   phase: ParsePhase
   isChannel: boolean
   buf: string
+  /** The reply's opening, held while it could be a copied interruption note (interruption-marks.ts). */
+  opening: ReplyOpening
 }
 
 export interface ParseEvent {
@@ -20,12 +24,17 @@ export interface ParseEvent {
 }
 
 export function initParseState(): ParseState {
-  return { phase: 'initial', isChannel: false, buf: '' }
+  return { phase: 'initial', isChannel: false, buf: '', opening: UNREAD_OPENING }
 }
 
 /** Feed one raw-content chunk into the streaming parser. Returns the updated state
  *  and zero or more events (reasoning or content deltas) ready for dispatch. */
 export function feedChunk(state: ParseState, raw: string): { state: ParseState; events: ParseEvent[] } {
+  const { state: next, events } = splitChunk(state, raw)
+  return withoutCopiedNotes(next, events)
+}
+
+function splitChunk(state: ParseState, raw: string): { state: ParseState; events: ParseEvent[] } {
   const events: ParseEvent[] = []
   let { phase, isChannel, buf } = state
   buf += raw
@@ -102,13 +111,29 @@ export function feedChunk(state: ParseState, raw: string): { state: ParseState; 
     }
   }
 
-  return { state: { phase, isChannel, buf }, events }
+  return { state: { ...state, phase, isChannel, buf }, events }
 }
 
-/** Flush any remaining buffer at end-of-stream. Returns zero or one event. */
+/** Passes the reply's text through its opening, so a copied interruption note never becomes reply text. */
+function withoutCopiedNotes(state: ParseState, events: ParseEvent[]): { state: ParseState; events: ParseEvent[] } {
+  let opening = state.opening
+  const shownEvents: ParseEvent[] = []
+  for (const ev of events) {
+    if (ev.type === 'reasoning') {
+      shownEvents.push(ev)
+      continue
+    }
+    const read = readReplyOpening(opening, ev.text)
+    opening = read.opening
+    if (read.shown) shownEvents.push({ type: 'delta', text: read.shown })
+  }
+  return { state: { ...state, opening }, events: shownEvents }
+}
+
+/** Flush any remaining buffer at end-of-stream, with what the reply's opening still held. */
 export function flushState(state: ParseState): ParseEvent[] {
-  if (!state.buf) return []
-  return state.phase === 'reasoning'
-    ? [{ type: 'reasoning', text: state.buf }]
-    : [{ type: 'delta', text: state.buf }]
+  const rest: ParseEvent[] = !state.buf ? [] : [{ type: state.phase === 'reasoning' ? 'reasoning' : 'delta', text: state.buf }]
+  const { state: read, events } = withoutCopiedNotes(state, rest)
+  const held = closeReplyOpening(read.opening)
+  return held ? [...events, { type: 'delta', text: held }] : events
 }

@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
 import { registerChatRoutes } from './chat-routes.js'
 import { ConversationStore, IN_MEMORY_DATA_DIR } from './db.js'
-import { INTERRUPTED_MARK } from './chat-compaction.js'
+import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './chat-compaction.js'
 import type { Deps } from '../deps.js'
 import { tmpDir } from '../test-support/tmp'
 import { chatRegistries } from '../test-support/chat-registries'
@@ -232,6 +232,30 @@ test('a reply stopped before any of it was heard is saved empty and marked inter
     assert.equal(saved.content, '')
     assert.equal(saved.stats.interrupted, true)
     assert.equal(saved.stats.heardChars, 0)
+  } finally {
+    await h.cleanup()
+  }
+})
+
+/** Answers with the model-only note it read in the history, in two pieces, as the model did live (e2e F-A). */
+const copiesTheUnansweredNote: EngineScript = (stream) => {
+  stream.say(INTERRUPTED_UNANSWERED.slice(0, 20))
+  stream.say(INTERRUPTED_UNANSWERED.slice(20))
+  stream.finish()
+}
+
+test('a reply that only copies the unanswered note from the history is never streamed and is saved empty (e2e F-A)', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    h.engine.play(copiesTheUnansweredNote)
+    h.engine.play(copiesTheUnansweredNote)
+    const res = await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: 'Tell me three things.' }))
+    const streamed = await res.text()
+
+    assert.doesNotMatch(streamed, /interrupted by the user/, 'the page is never sent the note')
+    assert.equal(h.engine.requests.filter((r) => r.stream).length, 2, 'an empty reply gets the extra pass every empty reply gets')
+    assert.equal(h.store.getLastMessage(conv.id)!.content, '')
   } finally {
     await h.cleanup()
   }

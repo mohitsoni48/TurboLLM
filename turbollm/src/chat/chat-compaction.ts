@@ -25,6 +25,7 @@ import { flattenInstructions, SPOKEN_REPLY_PLACEHOLDER, VOICE_MESSAGE_PLACEHOLDE
 import { callChatUpstream, resolveChatUpstream, type ChatUpstream } from './chat-upstream.js'
 import type { Deps } from '../deps.js'
 import { applyPendingHeard, type PendingHeardChars } from './heard-text-cut.js'
+import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './interruption-marks.js'
 
 // ── current-date injection (moved from chat-routes.ts, unchanged behavior) ─────────────
 // The date used to be baked into conv.systemPrompt once, client-side, at conversation
@@ -270,11 +271,7 @@ export function buildEngineMessages(
   return out
 }
 
-/** What the model is told after a reply the user stopped or talked over (ADR-464, ADR-500): the reply was cut to what
- *  they heard. Only in what the model reads; never stored in a message or shown. */
-export const INTERRUPTED_MARK = '[interrupted by the user; they heard only this much]'
-/** The same, for a reply none of which was heard: the question before it still needs its answer. */
-export const INTERRUPTED_UNANSWERED = '[interrupted by the user before any of this reply was heard; the question above is still unanswered]'
+export { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED }
 
 /** A reply's text as the model reads it, with the interruption noted when the user cut it short. An empty interrupted
  *  reply is the note alone, so the history still alternates. Empty means no visible content: an interrupted reply with

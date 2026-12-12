@@ -8,6 +8,7 @@ import {
   THINK_CLOSE, THINK_OPEN,
   feedChunk, flushState, initParseState,
 } from './parser'
+import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './interruption-marks'
 
 /** Feed all chunks through the parser and flush, returning concatenated text by event type. */
 function run(chunks: string[]): { reasoning: string; delta: string } {
@@ -255,4 +256,49 @@ test('phases: no reasoning tag → stays initial then transitions to content onc
   const { delta } = run(['A plain response with no reasoning tags whatsoever, just regular content.'])
   assert(delta.length > 0)
   assert.equal(delta.includes('<think>'), false)
+})
+
+// ── the model-only interruption notes never become reply text (ADR-500, e2e finding F-A) ─────────────────────────
+
+/** Feeds `text` one character at a time, as a slow engine streams it. */
+const charByChar = (text: string) => run([...text])
+
+test('marks: a reply that only copies the unanswered note is empty', () => {
+  assert.equal(run([INTERRUPTED_UNANSWERED]).delta, '')
+  assert.equal(charByChar(INTERRUPTED_UNANSWERED).delta, '')
+})
+
+test('marks: a reply that only copies the heard-this-much note is empty', () => {
+  assert.equal(run([INTERRUPTED_MARK]).delta, '')
+})
+
+test('marks: a copied note in quotes after whitespace is stripped with its quotes', () => {
+  assert.equal(run([`  "${INTERRUPTED_UNANSWERED}"`]).delta, '')
+})
+
+test('marks: the answer after a copied note is kept, without the note', () => {
+  assert.equal(run([`${INTERRUPTED_UNANSWERED}\n\nTokyo is the capital of Japan.`]).delta, 'Tokyo is the capital of Japan.')
+  assert.equal(charByChar(`${INTERRUPTED_MARK} Sure, go on.`).delta, 'Sure, go on.')
+})
+
+test('marks: a copied note after the reasoning is stripped from the answer', () => {
+  const { reasoning, delta } = run([`${THINK_OPEN}they asked again${THINK_CLOSE}${INTERRUPTED_UNANSWERED}Yes.`])
+  assert.equal(reasoning, 'they asked again')
+  assert.equal(delta, 'Yes.')
+})
+
+test('marks: a reply cut off while it was copying a note keeps none of it', () => {
+  assert.equal(run([INTERRUPTED_UNANSWERED.slice(0, 40)]).delta, '')
+})
+
+test('marks: a reply that only starts like a note is kept whole', () => {
+  assert.equal(charByChar('[Tokyo](https://example.com) is big.').delta, '[Tokyo](https://example.com) is big.')
+  assert.equal(charByChar('[interrupted twice, I think] fine').delta, '[interrupted twice, I think] fine')
+  assert.equal(run(['"Quoted," she said.']).delta, '"Quoted," she said.')
+  assert.equal(run(['[']).delta, '[')
+})
+
+test('marks: a note quoted later in a reply is not touched', () => {
+  const text = `You said ${INTERRUPTED_MARK} earlier.`
+  assert.equal(run([text]).delta, text)
 })
