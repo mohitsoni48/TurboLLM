@@ -33,7 +33,19 @@ function approval(over: Partial<ApprovalPolicy> = {}): ApprovalPolicy {
 
 interface FakeDeps { d: Deps; toolRuns: Array<{ name: string; isCodeAuthorized: boolean }>; settled: number }
 
-function fakeDeps(cfg: { maxTokens?: number; toolPolicies?: Record<string, string>; engineKind?: string } = {}): FakeDeps {
+interface FakeDepsConfig {
+  maxTokens?: number
+  toolPolicies?: Record<string, string>
+  engineKind?: string
+  /** The registry's tools; one `lookup` tool when unset. */
+  toolNames?: string[]
+  /** Records each telemetry event the turn asks permission to send (none is sent). */
+  telemetryAsked?: string[]
+}
+
+const toolDef = (name: string) => ({ type: 'function', function: { name, description: name, parameters: { type: 'object', properties: {} } } })
+
+function fakeDeps(cfg: FakeDepsConfig = {}): FakeDeps {
   const toolRuns: FakeDeps['toolRuns'] = []
   const snapshot = {
     modelDefaults: { maxTokens: cfg.maxTokens ?? 0 },
@@ -45,7 +57,7 @@ function fakeDeps(cfg: { maxTokens?: number; toolPolicies?: Record<string, strin
     scanner: { get: () => undefined },
     registry: { active: () => ({ kind: cfg.engineKind ?? 'llama.cpp', id: 'e1', capabilities: {} }) },
     tools: {
-      buildToolDefinitions: async () => [{ type: 'function', function: { name: 'lookup', description: 'lookup', parameters: { type: 'object', properties: {} } } }],
+      buildToolDefinitions: async () => (cfg.toolNames ?? ['lookup']).map(toolDef),
       executeTool: async (call: { name: string }, isCodeAuthorized: boolean) => { toolRuns.push({ name: call.name, isCodeAuthorized }); return 'found it' },
     },
     manager: {
@@ -53,6 +65,7 @@ function fakeDeps(cfg: { maxTokens?: number; toolPolicies?: Record<string, strin
       currentOpts: () => null,
       generationStart: () => {}, generationEnd: () => {}, setLiveGen: () => {}, recordCompletion: () => {},
     },
+    ...(cfg.telemetryAsked ? { telemetry: { canSend: (event: string) => { cfg.telemetryAsked!.push(event); return false } } } : {}),
   } as unknown as Deps
   return { d, toolRuns, settled: 0 }
 }
@@ -665,4 +678,83 @@ test('B-1: a skill tool runs with a running pending frame; the announce never ca
   } finally { engine.restore() }
   const calls = events.filter((e) => e.event === 'tool_call').map((e) => e.data as { status: string; running?: boolean })
   assert.deepEqual(calls.map((c) => [c.status, c.running]), [['pending', undefined], ['pending', true], ['done', undefined]])
+})
+
+// P7-C4 (ADR-501 d5, ADR-163, F5, OR-17): a voice turn offers only web_search and fetch_url within the agent's
+// allow-list, refuses anything else as unlisted, keeps the enabled skills' text, and sends no chat bench_result.
+const REGISTRY_TOOLS = ['web_search', 'fetch_url', 'run_python', 'lookup']
+const offeredTools = (body: Record<string, unknown>): string[] =>
+  ((body.tools ?? []) as Array<{ function: { name: string } }>).map((t) => t.function.name)
+
+async function firstRequestOf(turn: GenerationTurn, cfg: FakeDepsConfig = {}): Promise<Record<string, unknown>> {
+  const engine = fakeEngine(() => sse(content('ok'), stop))
+  try {
+    await run(fakeDeps({ toolNames: REGISTRY_TOOLS, ...cfg }), fakePersistence(), approval(), () => {}, turn)
+  } finally { engine.restore() }
+  return engine.bodies[0]!
+}
+
+const voiceConv = (over: Partial<GenerationTurn['conv']> = {}): GenerationTurn['conv'] =>
+  ({ id: 'conv-1', sampling: {}, preserveThinking: false, ...over }) as GenerationTurn['conv']
+
+test('voice turn: an agent with no allow-list is offered exactly web_search and fetch_url', async () => {
+  const body = await firstRequestOf(turnFor({ voiceTurn: true }))
+  assert.deepEqual(offeredTools(body), ['web_search', 'fetch_url'])
+})
+
+test("voice turn: Blank's empty allow-list is offered no tools", async () => {
+  const body = await firstRequestOf(turnFor({ voiceTurn: true, conv: voiceConv({ allowedTools: [] }) }))
+  assert.deepEqual(offeredTools(body), [])
+})
+
+test('voice turn: an allow-list keeps only the voice tools it names', async () => {
+  const body = await firstRequestOf(turnFor({ voiceTurn: true, conv: voiceConv({ allowedTools: ['fetch_url', 'run_python'] }) }))
+  assert.deepEqual(offeredTools(body), ['fetch_url'])
+})
+
+test('a typed turn is still offered every tool its agent allows', async () => {
+  const body = await firstRequestOf(turnFor())
+  assert.deepEqual(offeredTools(body), REGISTRY_TOOLS)
+})
+
+test("voice turn: the model's call to run_python is refused as unlisted and never runs", async () => {
+  const deps = fakeDeps({ toolNames: REGISTRY_TOOLS })
+  const events: Array<{ event: string; data: unknown }> = []
+  const engine = fakeEngine((n) => n === 1
+    ? sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'run_python', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] })
+    : sse(content('ok'), stop))
+  try {
+    await run(deps, fakePersistence(), approval({ interactive: true }), (ev) => { events.push(ev) }, turnFor({ voiceTurn: true }))
+  } finally { engine.restore() }
+  assert.deepEqual(deps.toolRuns, [])
+  const done = events.find((e) => e.event === 'tool_call' && (e.data as { status: string }).status === 'done')
+  assert.equal((done?.data as { result: string }).result, 'Error: unknown tool "run_python"')
+})
+
+test("voice turn: an enabled skill's text stays in the system message, but save_skill is not offered", async () => {
+  const engine = fakeEngine(() => sse(content('ok'), stop))
+  try {
+    const turn = turnFor({
+      voiceTurn: true,
+      conv: voiceConv({ skillIds: ['skill-creator'] }),
+      engineMessages: [{ role: 'system', content: 'VOICE RULES' }, { role: 'user', content: 'hi' }],
+    })
+    await runGenerationCore(fakeDeps({ toolNames: REGISTRY_TOOLS }).d, turn, {
+      persistence: fakePersistence(), sink: () => {}, approval: approval({ isCodeAuthorized: true }), onSaveSkill: () => 'tid',
+    })
+  } finally { engine.restore() }
+  const body = engine.bodies[0]!
+  assert.deepEqual(offeredTools(body), ['web_search', 'fetch_url'])
+  const system = (body.messages as Array<{ role: string; content: string }>).find((m) => m.role === 'system')!
+  assert.match(system.content, /Skills enabled for this chat/)
+  assert.match(system.content, /VOICE RULES/)
+})
+
+test('voice turn: no chat bench_result is sent; a typed turn on the same engine still asks to send one (OR-17)', async () => {
+  const askedByVoice: string[] = []
+  const askedByTyped: string[] = []
+  await firstRequestOf(turnFor({ voiceTurn: true }), { telemetryAsked: askedByVoice })
+  await firstRequestOf(turnFor(), { telemetryAsked: askedByTyped })
+  assert.equal(askedByVoice.includes('bench_result'), false)
+  assert.equal(askedByTyped.includes('bench_result'), true)
 })

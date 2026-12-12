@@ -46,6 +46,7 @@ import { noteLocalActivity } from '../link/host-idle'
 import { callChatUpstream, type ChatUpstream } from './chat-upstream'
 import { servingEngine, servingEngineKind } from '../engines/serving'
 import type { SandboxTurn } from '../sandbox/run-python'
+import { voiceToolAllowed } from './voice-turn'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -170,6 +171,9 @@ export interface GenerationTurn {
    *  it can replace the model, the messages or the stream fields. Unset: conv.sampling, mapped here and sent over
    *  them, as the live chat always has. */
   engineSampling?: { fields: Record<string, unknown>; stop: string[] | undefined }
+  /** A hands-free cascade turn (ADR-501 d5): only the voice tools the agent allows are offered or may run, no skill
+   *  tool, and no chat bench_result (its ttft is the slim prefix's, OR-17). Unset: every turn as before. */
+  voiceTurn?: boolean
 }
 
 /** A tool call of the round, before it runs. */
@@ -492,7 +496,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
     // same decision for this turn's caller (isLocalRequest || a real key), so a turn without it
     // is not offered save_skill, and a call the model makes anyway is refused here, before the
     // skill author starts (the tool skips the approval gate, so this is the only check).
-    const skillTools = enabledSkillIds.has('skill-creator') && ports.onSaveSkill
+    const skillTools = !turn.voiceTurn && enabledSkillIds.has('skill-creator') && ports.onSaveSkill
       ? buildSaveSkillTool(() => {
           if (!approval.isCodeAuthorized) return `Error: ${SKILL_AUTHORING_REFUSED}`
           // In-chat skill author: read THIS conversation in the background and write a
@@ -516,9 +520,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
     // skill is enabled), so they can never appear in the allow-list checklist — gating
     // them a second time here would silently strip save_skill from any agent that has
     // 'skill-creator' enabled. Enabling the skill IS the allow decision for its tools.
-    const scopedBaseToolDefs = conv.allowedTools !== undefined
-      ? baseToolDefs.filter((t) => conv.allowedTools!.includes(t.function.name))
-      : baseToolDefs
+    const scopedBaseToolDefs = turn.voiceTurn
+      ? baseToolDefs.filter((t) => voiceToolAllowed(conv.allowedTools, t.function.name))
+      : conv.allowedTools !== undefined
+        ? baseToolDefs.filter((t) => conv.allowedTools!.includes(t.function.name))
+        : baseToolDefs
     const toolDefs = skillTools && approval.isCodeAuthorized ? [...scopedBaseToolDefs, ...skillTools.defs] : scopedBaseToolDefs
     // This machine's LiteRT-LM engine and the model it serves (a Turbo Link host shapes for its own engine).
     const localLitert = engineKind === 'litert-lm' && !upstream.remote
@@ -830,7 +836,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
           // whenever its policy allowed it, so an agent fixed to web_search still ran run_code or
           // an MCP tool. A base tool the list leaves out is answered as executeTool answers one
           // that does not exist. Skill tools are never on the list (see scopedBaseToolDefs).
-          const unlisted = !isSkillTool && conv.allowedTools !== undefined && !conv.allowedTools.includes(tc.name)
+          const unlisted = turn.voiceTurn
+            ? !voiceToolAllowed(conv.allowedTools, tc.name)
+            : !isSkillTool && conv.allowedTools !== undefined && !conv.allowedTools.includes(tc.name)
 
           let result: string
           let callError: string | undefined
@@ -1242,7 +1250,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   // very contamination I-4 closed on the gateway path.
   if (localAccounting) {
     const loaded = d.manager.status().model
-    if (!aborted && !engineFailed && loaded) reportChatBenchResult(d, loaded, stats)
+    if (!aborted && !engineFailed && loaded && !turn.voiceTurn) reportChatBenchResult(d, loaded, stats)
     try {
       d.manager.recordCompletion({
         inputTokens: stats.promptTokens,
