@@ -8,7 +8,7 @@
 // was made; the P3b-L live check on the founder's setup tunes them. The Android app stays C until P6-L measures it on
 // the phone (plan PG-6).
 //
-// PURE: no navigator, no window; the caller passes what it read.
+// PURE except currentEngineFamily, which reads this page's user agent and the Android app's bridge.
 
 export type EngineFamily = 'chromium' | 'gecko' | 'webkit' | 'android-webview'
 export type EchoProfile = 'speakers' | 'headphones'
@@ -33,6 +33,12 @@ export const PAUSE_RELIABLE: Readonly<Record<EngineFamily, boolean>> = {
   gecko: false,
   webkit: false,
   'android-webview': false,
+}
+
+/** The engine this page runs on. The bridge is the message port the Android app injects (lib/voice/tts.ts). */
+export function currentEngineFamily(): EngineFamily {
+  const bridge = (globalThis as { TurboLLMNative?: { postMessage?: unknown } }).TurboLLMNative
+  return engineFamily(globalThis.navigator?.userAgent ?? '', typeof bridge?.postMessage === 'function')
 }
 
 /** The engine the page runs on. iOS forces WebKit on every browser; the Android app is known by its native bridge, or

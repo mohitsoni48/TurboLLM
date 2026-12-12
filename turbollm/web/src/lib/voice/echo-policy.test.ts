@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DUCK_MIN_MS,
   ECHO_MARGIN_DB,
   ECHO_POLICY,
   PAUSE_RELIABLE,
   bargeInAllowed,
+  currentEngineFamily,
   engineFamily,
   type EchoOutcome,
   type EchoProfile,
@@ -91,5 +92,29 @@ describe('bargeInAllowed', () => {
   it('covers each outcome at least once', () => {
     const outcomes = new Set(cells.map(([family, profile]) => ECHO_POLICY[family][profile]))
     expect(outcomes).toEqual(new Set(['A', 'B', 'C']))
+  })
+})
+
+describe('currentEngineFamily', () => {
+  afterEach(() => {
+    delete (globalThis as { TurboLLMNative?: unknown }).TurboLLMNative
+    vi.unstubAllGlobals()
+  })
+
+  it('reads this page\'s user agent', () => {
+    vi.stubGlobal('navigator', { userAgent: FIREFOX_LINUX })
+    expect(currentEngineFamily()).toBe('gecko')
+  })
+
+  it('reads the Android app from its native bridge', () => {
+    vi.stubGlobal('navigator', { userAgent: CHROME_WINDOWS })
+    ;(globalThis as { TurboLLMNative?: unknown }).TurboLLMNative = { postMessage: () => {}, addEventListener: () => {} }
+    expect(currentEngineFamily()).toBe('android-webview')
+  })
+
+  it('does not take a stray global without the message port for the bridge', () => {
+    vi.stubGlobal('navigator', { userAgent: CHROME_WINDOWS })
+    ;(globalThis as { TurboLLMNative?: unknown }).TurboLLMNative = {}
+    expect(currentEngineFamily()).toBe('chromium')
   })
 })

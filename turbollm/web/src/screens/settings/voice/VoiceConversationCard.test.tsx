@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useVoiceStore } from '../../../stores/voice'
@@ -26,7 +26,9 @@ beforeEach(() => {
   voice.isError = false
   tts.available = true
   loaded.model = null
-  useVoiceStore.setState({ audioMode: 'text', autoStop: true, autoSend: true, readAloud: 'always', conversation: false })
+  useVoiceStore.setState({
+    audioMode: 'text', autoStop: true, autoSend: true, readAloud: 'always', conversation: false, bargeIn: true, echoProfile: 'speakers',
+  })
 })
 
 describe('VoiceConversationCard switch', () => {
@@ -42,10 +44,60 @@ describe('VoiceConversationCard switch', () => {
     expect(useVoiceStore.getState().conversation).toBe(false)
   })
 
-  it('offers no interrupt-by-speaking or sensitivity row', () => {
+})
+
+describe('VoiceConversationCard barge-in rows', () => {
+  const HEADPHONES_HINT = 'Use headphones to interrupt by speaking'
+  const bargeInToggle = () => screen.getByRole('checkbox', { name: /Let me interrupt by speaking/ }) as HTMLInputElement
+  const sensitivity = () => screen.getByRole('combobox', { name: 'Sensitivity' }) as HTMLSelectElement
+  const asAndroidApp = () => {
+    ;(globalThis as { TurboLLMNative?: unknown }).TurboLLMNative = { postMessage: () => {}, addEventListener: () => {} }
+  }
+
+  afterEach(() => {
+    delete (globalThis as { TurboLLMNative?: unknown }).TurboLLMNative
+  })
+
+  it('lets the user interrupt by speaking, tuned for speakers, by default', () => {
     renderCard()
-    expect(screen.queryByText(/interrupt by speaking/i)).toBeNull()
-    expect(screen.queryByText(/Sensitivity/)).toBeNull()
+    expect(bargeInToggle().checked).toBe(true)
+    expect(sensitivity().value).toBe('speakers')
+  })
+
+  it('saves turning interrupting by speaking off and on', async () => {
+    renderCard()
+    await userEvent.click(bargeInToggle())
+    expect(useVoiceStore.getState().bargeIn).toBe(false)
+    expect(localStorage.getItem('tllm.voice.bargeIn')).toBe('false')
+    await userEvent.click(bargeInToggle())
+    expect(localStorage.getItem('tllm.voice.bargeIn')).toBe('true')
+  })
+
+  it('saves the sensitivity picked', async () => {
+    renderCard()
+    await userEvent.selectOptions(sensitivity(), 'Headphones')
+    expect(useVoiceStore.getState().echoProfile).toBe('headphones')
+    expect(localStorage.getItem('tllm.voice.echoProfile')).toBe('headphones')
+    await userEvent.selectOptions(sensitivity(), 'Speakers')
+    expect(localStorage.getItem('tllm.voice.echoProfile')).toBe('speakers')
+  })
+
+  it('tells the user to use headphones where speakers cannot be interrupted by voice', () => {
+    asAndroidApp()
+    renderCard()
+    expect(screen.getByText(HEADPHONES_HINT)).toBeTruthy()
+  })
+
+  it('drops the hint once headphones are picked', () => {
+    asAndroidApp()
+    useVoiceStore.setState({ echoProfile: 'headphones' })
+    renderCard()
+    expect(screen.queryByText(HEADPHONES_HINT)).toBeNull()
+  })
+
+  it('gives no hint in a browser that can be interrupted on speakers', () => {
+    renderCard()
+    expect(screen.queryByText(HEADPHONES_HINT)).toBeNull()
   })
 })
 
