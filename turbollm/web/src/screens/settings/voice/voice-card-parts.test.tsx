@@ -1,0 +1,38 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { CheckRow, Percent, ProgressBar, SelectRow } from './voice-card-parts'
+
+describe('CheckRow', () => {
+  it('reports the new checked state, with its title as the checkbox name', async () => {
+    const onChange = vi.fn()
+    render(<CheckRow title="Send as soon as I finish" description="Skips the look." checked={false} onChange={onChange} />)
+    await userEvent.click(screen.getByRole('checkbox', { name: /Send as soon as I finish/ }))
+    expect(onChange).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('SelectRow', () => {
+  it('shows its label and hint', () => {
+    render(<SelectRow label="Language" hint="The language you speak."><select aria-label="L" /></SelectRow>)
+    expect(screen.getByText('Language')).toBeTruthy()
+    expect(screen.getByText('The language you speak.')).toBeTruthy()
+  })
+})
+
+describe('progress', () => {
+  it('fills the bar to the fraction done, and full width while the size is unknown', () => {
+    const { container, rerender } = render(<ProgressBar pct={0.42} />)
+    const fill = () => container.firstElementChild?.firstElementChild as HTMLElement
+    expect(fill().style.width).toBe('42%')
+    rerender(<ProgressBar pct={-1} />)
+    expect(fill().style.width).toBe('100%')
+  })
+
+  it('prints a percentage only when the size is known', () => {
+    const { container, rerender } = render(<Percent progress={{ phase: 'downloading', pct: 0.5 }} />)
+    expect(container.textContent).toBe('50%')
+    rerender(<Percent progress={{ phase: 'extracting', pct: -1 }} />)
+    expect(container.textContent).toBe('')
+  })
+})
