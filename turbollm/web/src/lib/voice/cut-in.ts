@@ -16,14 +16,27 @@ const SILENCE_HALLUCINATIONS: ReadonlySet<string> = new Set(['you', 'thank you',
 const HALLUCINATION_MAX_MS = 600
 const ONLY_TAGS = /^(\s*(\[[^\]]*\]|\([^)]*\)))*\s*$/
 const ECHO_RUN_WORDS = 3
-const ECHO_MIN_SAID_WORDS = 3
-const ECHO_MIN_SAID_SHARE = 0.6
+const ECHO_MIN_CONTENT_WORDS = 3
+const ECHO_MIN_IN_ORDER_SHARE = 0.75
+
+/** Words a question shares with any reading (articles, pronouns, auxiliaries, prepositions, conjunctions, question
+ *  words): never evidence that the cut-in is the reading heard back. English only, like the backchannels (D-4). */
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  'a', 'an', 'the',
+  'i', 'me', 'my', 'you', 'your', 'he', 'him', 'his', 'she', 'her', 'it', 'its', 'we', 'us', 'our', 'they', 'them',
+  'their', 'that', 'this', 'these', 'those',
+  'is', 'are', 'was', 'were', 'be', 'been', 'am', 'do', 'does', 'did', 'have', 'has', 'had', 'can', 'could',
+  'should', 'would', 'will', 'shall', 'may', 'might', 'must',
+  'to', 'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'about', 'into',
+  'and', 'or', 'but', 'so', 'if', 'then',
+  'what', 'how', 'who', 'which', 'when', 'where', 'why',
+])
 
 const APOSTROPHES = /['’]/g
 const WORD_RUN = /[\p{L}\p{M}\p{N}_]+/gu
 
-/** In order: non-speech, backchannel, echo of the reading (newest three words as a run in `said`, or at least
- *  three words and 60% of the cut-in said in any order), words. */
+/** In order: non-speech, backchannel, echo of the reading (newest three words as a run in `said`, or at least three
+ *  content words and 75% of them said in the same order), words. */
 export function classifyCutIn(text: string, said: readonly string[], speechMs: number): CutInVerdict {
   if (isNonSpeech(text, speechMs)) return 'non-speech'
   if (isBackchannel(text)) return 'backchannel'
@@ -50,19 +63,33 @@ export function isNonSpeech(text: string, speechMs: number): boolean {
 }
 
 /** The newest words of the cut-in (up to three) said, in order and adjacent, by the reading. A shorter cut-in is
- *  matched whole: a leak of two words of the reply must resume it too. Or most of the cut-in's words were said by the
- *  reading in any order: whisper garbles echo ("well shaped his own hands" came back as "well shaped to the", e2e F-B),
- *  breaking the run. */
+ *  matched whole: a leak of two words of the reply must resume it too. Or the reading said most of the cut-in's
+ *  content words in the same order: whisper garbles echo ("well shaped his own hands" came back as "well shaped to
+ *  the", e2e F-B), breaking the run, while a question about the reading shares its stop-words, not its content words
+ *  in order (review CR-1). */
 function isEcho(text: string, said: readonly string[]): boolean {
   const words = normalisedWords(text)
   const newest = words.slice(-ECHO_RUN_WORDS)
-  return (newest.length > 0 && containsRun(said, newest)) || mostlySaid(words, said)
+  return (newest.length > 0 && containsRun(said, newest)) || saidInOrder(contentWords(words), said)
 }
 
-function mostlySaid(words: readonly string[], said: readonly string[]): boolean {
-  const saidWords = new Set(said)
-  const echoed = words.filter((word) => saidWords.has(word)).length
-  return echoed >= ECHO_MIN_SAID_WORDS && echoed >= words.length * ECHO_MIN_SAID_SHARE
+function saidInOrder(content: readonly string[], said: readonly string[]): boolean {
+  if (content.length < ECHO_MIN_CONTENT_WORDS) return false
+  return longestCommonSubsequence(content, said) >= content.length * ECHO_MIN_IN_ORDER_SHARE
+}
+
+function contentWords(words: readonly string[]): string[] {
+  return words.filter((word) => !STOP_WORDS.has(word))
+}
+
+function longestCommonSubsequence(a: readonly string[], b: readonly string[]): number {
+  let previous = new Array<number>(b.length + 1).fill(0)
+  for (const word of a) {
+    const current = [0]
+    b.forEach((other, j) => current.push(word === other ? previous[j] + 1 : Math.max(previous[j + 1], current[j])))
+    previous = current
+  }
+  return previous[b.length]
 }
 
 function containsRun(said: readonly string[], run: readonly string[]): boolean {

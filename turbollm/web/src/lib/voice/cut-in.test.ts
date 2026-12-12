@@ -88,8 +88,8 @@ describe('classifyCutIn', () => {
     expect(classifyCutIn('Rain in the morning.', SAID, LONG)).toBe('echo')
   })
 
-  it('reads three words the reading said, even apart and out of order, as echo (e2e F-B)', () => {
-    expect(classifyCutIn('Tuesday rain morning', SAID, LONG)).toBe('echo')
+  it("needs the reading's order: the same words apart and out of order are not echo", () => {
+    expect(classifyCutIn('Morning rain Tuesday', SAID, LONG)).toBe('words')
   })
 
   it('looks only at the newest three words, so speech that ends in echo is echo', () => {
@@ -119,12 +119,43 @@ describe('classifyCutIn', () => {
       expect(classifyCutIn(text, UNRELATED, LONG)).toBe('words')
     })
 
-    it('reads a question sharing three of its six words with the reading as words: under 60% is not echo', () => {
+    it('reads a question sharing three of its six words with the reading as words', () => {
       expect(classifyCutIn('Is it rainy in the city?', UNRELATED, LONG)).toBe('words')
     })
 
     it('needs three said words: two of two said apart are not echo', () => {
       expect(classifyCutIn('morning Tuesday', UNRELATED, LONG)).toBe('words')
+    })
+  })
+
+  describe('questions about the reading are words, not echo (review CR-1)', () => {
+    it.each([
+      ['The meeting is at three in the afternoon', 'What is the meeting?'],
+      ['the weather in Paris is going to be nice and warm', 'Is it going to rain?'],
+      ['so you can add the onions to the pan', 'Can I add the garlic?'],
+      ['so you should take the train to the airport', 'Should I take the bus?'],
+    ])('over %j, %j is words', (reading, question) => {
+      expect(classifyCutIn(question, normalisedWords(reading), LONG)).toBe('words')
+    })
+
+    it('counts only content words: the stop-words a question shares with the reading do not make it echo', () => {
+      const reading = normalisedWords('It is what you said it is, and that is how it was')
+      expect(classifyCutIn('Is that what it said?', reading, LONG)).toBe('words')
+    })
+
+    it("needs the content words in the reading's order: the reading's words reshuffled are words", () => {
+      const reading = normalisedWords('so you can add the onions to the pan and stir')
+      expect(classifyCutIn('Should I stir the onions in the pan?', reading, LONG)).toBe('words')
+    })
+
+    it("reads three of four content words in the reading's order as echo: 75% is enough", () => {
+      const reading = normalisedWords('I noticed how white and well shaped his own hands were')
+      expect(classifyCutIn('noticed white Tokyo shaped', reading, LONG)).toBe('echo')
+    })
+
+    it("reads two of three content words in the reading's order as words: under 75% is not echo", () => {
+      const reading = normalisedWords('I noticed how white and well shaped his own hands were')
+      expect(classifyCutIn('noticed white Tokyo', reading, LONG)).toBe('words')
     })
   })
 
