@@ -5,7 +5,8 @@ import { useVoiceStore } from '../../../stores/voice'
 import { VoiceConversationCard } from './VoiceConversationCard'
 
 type Server = { source: string | null; installable: boolean; hint: string | null; customMissing: boolean }
-const voice: { data: { stt: { available: boolean; server: Server } } | undefined; isError: boolean } = { data: undefined, isError: false }
+type RunningOn = { device: 'gpu' | 'cpu'; name: string } | null
+const voice: { data: { stt: { available: boolean; server: Server; runningOn?: RunningOn } } | undefined; isError: boolean } = { data: undefined, isError: false }
 const noServer: Server = { source: null, installable: true, hint: null, customMissing: false }
 const sttStatus = (available: boolean, server: Partial<Server> = {}) => ({ stt: { available, server: { ...noServer, ...server } } })
 const tts = { available: true }
@@ -141,6 +142,21 @@ describe('VoiceConversationCard readiness', () => {
     expect(screen.getByText(sttLine)).toBeTruthy()
     expect(screen.getByText(voiceLine)).toBeTruthy()
     expect(!!screen.queryByRole('button', { name: 'Set it up' })).toBe(!sttReady)
+  })
+
+  it.each([
+    ['gpu', 'NVIDIA GeForce RTX 5070 Ti', 'Speech-to-text is ready, on the GPU.'],
+    ['cpu', 'CPU', 'Speech-to-text is ready, on the CPU.'],
+  ] as const)('names the device speech-to-text runs on (%s)', (device, name, line) => {
+    voice.data = { stt: { ...sttStatus(true, { source: 'managed' }).stt, runningOn: { device, name } } }
+    renderCard()
+    expect(screen.getByText(line)).toBeTruthy()
+  })
+
+  it('names no device before whisper has started', () => {
+    voice.data = { stt: { ...sttStatus(true, { source: 'managed' }).stt, runningOn: null } }
+    renderCard()
+    expect(screen.getByText('Speech-to-text is ready.')).toBeTruthy()
   })
 
   it('leads to the Listening card when speech-to-text is not set up', async () => {

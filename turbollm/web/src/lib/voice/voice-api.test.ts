@@ -53,6 +53,14 @@ describe('transcribeClip', () => {
     expect((lastRequest().init.body as FormData).has('language')).toBe(false)
   })
 
+  it('says why the clip is transcribed only when a purpose is given (a dictation clip sends none)', async () => {
+    fetchMock.mockImplementation(async () => json({ text: 'hi' }))
+    await transcribeClip(clip, { purpose: 'conversation' })
+    expect((lastRequest().init.body as FormData).get('purpose')).toBe('conversation')
+    await transcribeClip(clip, { language: 'en' })
+    expect((lastRequest().init.body as FormData).has('purpose')).toBe(false)
+  })
+
   it('passes the abort signal on', async () => {
     fetchMock.mockResolvedValue(json({ text: '' }))
     const ac = new AbortController()
@@ -106,6 +114,24 @@ describe('warmVoice', () => {
     expect(lastRequest().init.method).toBe('POST')
   })
 
+  it('sends no body when no options are given', async () => {
+    fetchMock.mockResolvedValue(json({}))
+    warmVoice()
+    await settle()
+    expect(lastRequest().init.body).toBeUndefined()
+  })
+
+  it('sends the options as a JSON body when they are given', async () => {
+    fetchMock.mockResolvedValue(json({}))
+    warmVoice({ purpose: 'conversation' })
+    await settle()
+    expect(JSON.parse(String(lastRequest().init.body))).toEqual({ purpose: 'conversation' })
+    expect(header(lastRequest().init, 'Content-Type')).toBe('application/json')
+    warmVoice({ purpose: 'conversation', conversationId: 'c1' })
+    await settle()
+    expect(JSON.parse(String(lastRequest().init.body))).toEqual({ purpose: 'conversation', conversationId: 'c1' })
+  })
+
   it('never throws or rejects, whether the daemon refuses, answers badly or cannot be reached', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     expect(() => warmVoice()).not.toThrow()
@@ -135,6 +161,27 @@ describe('the status and setup calls', () => {
     expect(await call()).toEqual({ stt: { available: true } })
     expect(lastRequest().url).toBe(url)
     expect(lastRequest().init.method ?? 'GET').toBe(method)
+  })
+
+  it('installs a named build with a JSON body, and the default build with none', async () => {
+    await installWhisperServer('gpu')
+    expect(lastRequest().url).toBe('/api/v1/voice/server/install')
+    expect(JSON.parse(String(lastRequest().init.body))).toEqual({ build: 'gpu' })
+    expect(header(lastRequest().init, 'Content-Type')).toBe('application/json')
+    await installWhisperServer('cpu')
+    expect(JSON.parse(String(lastRequest().init.body))).toEqual({ build: 'cpu' })
+    await installWhisperServer()
+    expect(lastRequest().init.body).toBeUndefined()
+  })
+
+  it('removes the GPU build only when asked for it by name', async () => {
+    await removeWhisperServer('gpu')
+    expect(lastRequest().url).toBe('/api/v1/voice/server?build=gpu')
+    expect(lastRequest().init.method).toBe('DELETE')
+    await removeWhisperServer('cpu')
+    expect(lastRequest().url).toBe('/api/v1/voice/server')
+    await removeWhisperServer()
+    expect(lastRequest().url).toBe('/api/v1/voice/server')
   })
 
   it('encodes a model id that is a file name', async () => {

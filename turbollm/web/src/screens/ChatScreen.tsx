@@ -47,7 +47,7 @@ import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
 import { replyIsRunning } from '../lib/voice/conversation-mode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
-import { routeClip } from '../lib/voice/clip-route'
+import { routeClip, type ClipRoute } from '../lib/voice/clip-route'
 import { formatClock } from '../lib/voice/pcm'
 import { clipDataUrl, type VoiceClip } from '../lib/voice/recorder'
 import { transcribeClip } from '../lib/voice/voice-api'
@@ -940,8 +940,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }, [])
 
   // `overrideAttachments`: what a voice message sends when it goes out the moment it is recorded, before the
-  // attachment state it was added to has rendered.
-  const send = async (overrideInput?: string, overrideAttachments?: typeof attachments): Promise<ConversationSendResult> => {
+  // attachment state it was added to has rendered. `spokenText`: the text is what the hands-free loop transcribed.
+  const send = async (overrideInput?: string, overrideAttachments?: typeof attachments, opts?: { spokenText?: boolean }): Promise<ConversationSendResult> => {
     const draftText = overrideInput ?? input
     const rawText = draftText.trim()
     const outgoing = overrideAttachments ?? attachments
@@ -1004,6 +1004,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // the reply's audio streams to this page's player as it is generated, and the loop hears the reply through it.
     const replyAudio = asksForSpokenReply(status?.model, !!activeRemoteId, audio, images, audioAttachments.reduce((ms, a) => ms + (a.durationMs ?? 0), 0))
     const pureVoice = handsFree && replyAudio
+    // Only a spoken turn of a cascade run is a voice turn (ADR-501, OR-14): the daemon holds title and memory work for
+    // it (ADR-502). A message typed or attached and sent with Send while the mode is on is a typed turn.
+    const voiceTurn = !!opts?.spokenText && handsFree && !replyAudio
     const speakReply = (readAloud === 'always' || (readAloud === 'voice' && spoken) || handsFree) && ttsAvailable() && !replyAudio
 
     const sentAttachments = outgoing
@@ -1106,7 +1109,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       const textAttachmentNames = textAttachments.map((a) => a.file.name)
       speakNextReplyIn.current = speakReply ? convId : null
       armPureVoice(pureVoice ? convId : null)
-      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}) }, turnSettings)
+      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}), ...(voiceTurn ? { voice: true } : {}) }, turnSettings)
       // The session toasts the error itself and never rethrows. An abort is the user (or Eject)
       // stopping it, not a refusal.
       if (!started && !aborted) restoreComposer()
@@ -1181,8 +1184,14 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // first turn's live view and Stop with it (streamFrom). As resendEdit does.
     if (session.isBusy(activeId)) return
     if (!ready) { toast.error('Load a model first.'); return }
-    await session.regenerate(activeId, replyId, turnSettings)
+    await session.regenerate(activeId, replyId, turnSettings, regeneratesAsVoiceTurn(replyId))
   }
+
+  /** Regenerating a spoken turn's reply during a hands-free cascade run is a voice turn too (OR-1, OR-14). */
+  const regeneratesAsVoiceTurn = (replyId: string): boolean =>
+    messages.find((m) => m.id === replyId)?.stats?.voice === true
+    && !!conversationRef.current?.active
+    && conversationClipRoute() === 'text'
 
   // Fork from here (GitHub issue 323): the new chat opens; this one is left as it was.
   // One fork at a time: a double-click made two chats.
@@ -1317,12 +1326,20 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // always goes straight out - hands-free means no look at the chat box - and the loop is told so.
   const conversationRef = useRef<ConversationMode | null>(null)
   const sttAvailable = useVoiceStatus().data?.stt.available === true
+  /** Where the hands-free loop sends what is said: `text` is the cascade (speech-to-text, then a voice turn). */
+  const conversationClipRoute = (): ClipRoute => routeClip({
+    modelHears,
+    modelSpeaks: modelAnswersAloud,
+    sttAvailable,
+    handsFree: true,
+    audioMode: useVoiceStore.getState().audioMode,
+  })
   /** A spoken turn of the conversation, sent as the next message (what is in the chat box goes with it), once a reply
    *  the user interrupted has settled (arch §4.5). */
   const sendSpokenText = (conv: ConversationMode, text: string): void => {
     voiceUsed.current = true
     const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
-    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(combined)))
+    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(combined, undefined, { spokenText: true })))
   }
   /** A spoken turn sent as audio, to a model that hears it. */
   const sendSpokenClip = (conv: ConversationMode, clip: ComposerClip): void => {
@@ -1388,14 +1405,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       playerRef.current?.stop('mode-off')
     },
     replyVoice: () => turnVoice.current,
-    transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal })).text,
-    clipRoute: () => routeClip({
-      modelHears,
-      modelSpeaks: modelAnswersAloud,
-      sttAvailable,
-      handsFree: true,
-      audioMode: useVoiceStore.getState().audioMode,
-    }),
+    transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal, purpose: 'conversation' })).text,
+    clipRoute: conversationClipRoute,
     sendText: (text) => { if (conversationRef.current) sendSpokenText(conversationRef.current, text) },
     sendClip: (clip) => {
       void clipDataUrl(clip.blob).then(

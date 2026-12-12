@@ -14,7 +14,7 @@ const mutations = {
 const voice: { data: VoiceStatus | undefined; isError: boolean; refetch: () => void } = { data: undefined, isError: false, refetch: vi.fn() }
 const save = { mutate: vi.fn(), isPending: false }
 const loaded: { model: { audio?: boolean; audioOut?: boolean } | null } = { model: null }
-const settings: { speechToText?: { model: string; language: string; serverPath: string; gpu: boolean } } = {}
+const settings: { speechToText?: { model: string; language: string; serverPath: string; gpu: boolean; conversationModel: string } } = {}
 
 vi.mock('../../../lib/voice/voice-queries', () => ({
   useVoiceStatus: () => voice,
@@ -157,6 +157,154 @@ describe('ListeningCard speech-to-text', () => {
   it('leaves the server install to Advanced', () => {
     renderCard()
     expect(screen.queryByRole('button', { name: 'Install whisper.cpp' })).toBeNull()
+  })
+})
+
+describe('ListeningCard: the model for voice conversations', () => {
+  const ON_CPU = { device: 'cpu', reason: 'not_enough_vram', freeVramMb: 300, needMb: 1300 } as const
+  const ON_GPU = { device: 'gpu', reason: 'ok', freeVramMb: 9000, needMb: 1300 } as const
+  const LARGE = model('large', { label: 'Large', installed: true })
+  const BASE_EN = model('base.en', { label: 'Base (English)' })
+  const saveConversationModel = (conversationModel: string) => {
+    settings.speechToText = { model: 'large', language: 'en', serverPath: '', gpu: true, conversationModel }
+  }
+  const ready = (o: Partial<Omit<VoiceStatus['stt'], 'server'>> = {}) => status({
+    available: true, server: { source: 'managed' }, model: 'large', models: [LARGE, BASE_EN],
+    modelFor: { dictation: 'large', conversation: 'large' }, nextDevice: ON_CPU, conversationLightModel: 'base.en', ...o,
+  })
+  const picker = () => screen.queryByRole('combobox', { name: 'For voice conversations' })
+  const lightDownload = () => screen.queryByRole('button', { name: 'Download Base (English) for voice conversations' })
+
+  it('offers Automatic and each installed model', () => {
+    voice.data = ready({ models: [LARGE, model('tiny', { label: 'Tiny', installed: true }), BASE_EN] })
+    renderCard()
+    const options = Array.from(picker()!.querySelectorAll('option')).map((o) => [o.value, o.textContent])
+    expect(options).toEqual([['', 'Automatic (recommended)'], ['large', 'Large'], ['tiny', 'Tiny']])
+  })
+
+  it('shows the saved choice, Automatic when nothing is saved', () => {
+    voice.data = ready()
+    const { unmount } = renderCard()
+    expect((picker() as HTMLSelectElement).value).toBe('')
+    unmount()
+    saveConversationModel('large')
+    renderCard()
+    expect((picker() as HTMLSelectElement).value).toBe('large')
+  })
+
+  it('saves the choice to speechToText.conversationModel', async () => {
+    voice.data = ready()
+    renderCard()
+    await userEvent.selectOptions(picker()!, 'large')
+    expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { conversationModel: 'large' } })
+    await userEvent.selectOptions(picker()!, '')
+    expect(save.mutate.mock.calls[1][0]).toEqual({ speechToText: { conversationModel: '' } })
+  })
+
+  it('is not offered before speech-to-text is set up', () => {
+    voice.data = status({ available: false, conversationLightModel: 'base.en' })
+    renderCard()
+    expect(picker()).toBeNull()
+  })
+
+  it('says which model a conversation uses and that it runs on the CPU', () => {
+    voice.data = ready({ models: [LARGE, { ...BASE_EN, installed: true }], modelFor: { dictation: 'large', conversation: 'base.en' } })
+    renderCard()
+    expect(screen.getByText('Uses Base (English) on the CPU')).toBeTruthy()
+  })
+
+  it('says which model a conversation uses and that it runs on the GPU', () => {
+    voice.data = ready({ nextDevice: ON_GPU })
+    renderCard()
+    expect(screen.getByText('Uses Large on the GPU')).toBeTruthy()
+  })
+
+  it('offers to download the light model Automatic wants on the CPU, and downloads exactly that one', async () => {
+    voice.data = ready()
+    saveConversationModel('')
+    renderCard()
+    await userEvent.click(lightDownload()!)
+    expect(mutations.downloadModel.mutate).toHaveBeenCalledWith('base.en', expect.anything())
+  })
+
+  it('offers no download once the light model is installed', () => {
+    voice.data = ready({ models: [LARGE, { ...BASE_EN, installed: true }] })
+    renderCard()
+    expect(lightDownload()).toBeNull()
+  })
+
+  it('offers no download when the daemon names no light model', () => {
+    voice.data = ready({ conversationLightModel: '' })
+    renderCard()
+    expect(screen.queryByRole('button', { name: /for voice conversations$/ })).toBeNull()
+  })
+
+  it('offers no download when the next start is on the GPU', () => {
+    voice.data = ready({ nextDevice: ON_GPU })
+    renderCard()
+    expect(lightDownload()).toBeNull()
+  })
+
+  it('offers no download when a model is chosen instead of Automatic', () => {
+    voice.data = ready()
+    saveConversationModel('large')
+    renderCard()
+    expect(lightDownload()).toBeNull()
+  })
+})
+
+describe('ListeningCard: what the GPU switch really does', () => {
+  const gpuSwitch = (gpu: boolean) => {
+    settings.speechToText = { model: 'tiny', language: 'en', serverPath: '', gpu, conversationModel: '' }
+  }
+  const next = (reason: 'no_gpu_build' | 'not_enough_vram' | 'ok', freeVramMb: number | null = null, needMb = 556) =>
+    ({ device: reason === 'ok' ? 'gpu' : 'cpu', reason, freeVramMb, needMb } as const)
+  const gpuBuild = (state: 'installed' | 'available' | 'none') =>
+    ({ state, backend: state === 'none' ? null : 'cuda', sizeBytes: null, installing: null, installError: null } as const)
+  const anyGpuLine = () => screen.queryByText(/^(Running on |On, but |There is no GPU build)/)
+
+  it('names the card whisper is running on', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti' }, nextDevice: next('ok') })
+    renderCard()
+    expect(screen.getByText('Running on NVIDIA GeForce RTX 5070 Ti')).toBeTruthy()
+  })
+
+  it('says to install the GPU build when this build has no GPU support and one is available', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'cpu', name: 'CPU' }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(screen.getByText('On, but this whisper build has no GPU support. Install the GPU build in Advanced.')).toBeTruthy()
+  })
+
+  it('says how much GPU memory is free and needed when there is not enough', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, nextDevice: next('not_enough_vram', 480, 556) })
+    renderCard()
+    expect(screen.getByText('On, but there is not enough free GPU memory (480 MB free, 556 MB needed). Using the CPU.')).toBeTruthy()
+  })
+
+  it('says there is no GPU build for this computer, even where the switch itself is not offered', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpu: false, gpuBuild: gpuBuild('none') }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(screen.getByText('There is no GPU build of whisper.cpp for this computer. Using the CPU.')).toBeTruthy()
+    expect(screen.queryByText(/Preparing the GPU build/)).toBeNull()
+  })
+
+  it('says nothing about the GPU while the switch is off', () => {
+    gpuSwitch(false)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti' }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(anyGpuLine()).toBeNull()
+  })
+
+  it('keeps showing why the GPU was given up on beside the line', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuError: 'whisper could not use the GPU.', gpuBuild: gpuBuild('installed') }, nextDevice: next('not_enough_vram', 30, 556) })
+    renderCard()
+    expect(screen.getByText('whisper could not use the GPU.')).toBeTruthy()
+    expect(screen.getByText(/^On, but there is not enough free GPU memory/)).toBeTruthy()
   })
 })
 

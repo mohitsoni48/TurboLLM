@@ -43,6 +43,7 @@ function SpeechToText({ onSetUp }: { onSetUp: () => void }) {
     <>
       <SetupStatus stt={stt} onSetUp={onSetUp} />
       <ModelList stt={stt} />
+      {stt.available && <ConversationModel stt={stt} />}
       <SpokenLanguage />
       <GpuChoice stt={stt} />
       {stt.error && <div className="border-t border-border pt-3 text-[12px]" style={ERR}>Last problem: {stt.error}</div>}
@@ -144,6 +145,55 @@ function ModelRow({ m, stt, setup, onPick }: {
   )
 }
 
+/** The model a hands-free conversation transcribes with: Automatic lets the daemon pick a light one when the dictation
+ *  model would not run on the GPU. Which light model that is comes from the status, never worked out here (OR-6). */
+function ConversationModel({ stt }: { stt: SttStatus }) {
+  const { saved, patch } = useSpeechToTextSettings()
+  const choice = saved?.conversationModel ?? ''
+  const installed = stt.models.filter((m) => m.installed)
+  return (
+    <>
+      <SelectRow label="For voice conversations" hint="A lighter model answers sooner when whisper cannot use the GPU.">
+        <select
+          aria-label="For voice conversations"
+          value={choice}
+          onChange={(e) => patch({ conversationModel: e.target.value })}
+          className={SELECT}
+        >
+          <option value="">Automatic (recommended)</option>
+          {installed.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+      </SelectRow>
+      <ConversationModelUse stt={stt} automatic={choice === ''} />
+    </>
+  )
+}
+
+/** "Uses <model> on the CPU/GPU", and the light model to download when Automatic wants one that is not installed. */
+function ConversationModelUse({ stt, automatic }: { stt: SttStatus; automatic: boolean }) {
+  const setup = useVoiceSetup()
+  const label = stt.models.find((m) => m.id === stt.modelFor.conversation)?.label
+  const light = stt.models.find((m) => m.id === stt.conversationLightModel)
+  const offerLight = automatic && stt.nextDevice?.device === 'cpu' && light !== undefined && !light.installed
+  if (!(label && stt.nextDevice) && !offerLight) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-[12px] text-muted">
+      {label && stt.nextDevice && <span>Uses {label} on the {stt.nextDevice.device === 'gpu' ? 'GPU' : 'CPU'}</span>}
+      {offerLight && (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`Download ${light.label} for voice conversations`}
+          disabled={stt.downloading !== null}
+          onClick={() => setup.downloadModel.mutate(light.id, { onError })}
+        >
+          Download {light.label}
+        </Button>
+      )}
+    </div>
+  )
+}
+
 function SpokenLanguage() {
   const { saved, patch } = useSpeechToTextSettings()
   const languages = Object.entries(WHISPER_LANGUAGE_NAMES).sort((a, b) => a[1].localeCompare(b[1]))
@@ -179,9 +229,29 @@ function GpuChoice({ stt }: { stt: SttStatus }) {
           onChange={(gpu) => patch({ gpu })}
         />
       )}
+      <GpuUse stt={stt} gpuOn={saved?.gpu === true} />
       {server.gpuError && <div className="pb-3 text-[12px]" style={ERR}>{server.gpuError}</div>}
     </>
   )
+}
+
+/** Where whisper really runs with the switch on, from what it reported and why the next start picks its device
+ *  (ADR-175): the switch alone never claims the GPU. */
+function GpuUse({ stt, gpuOn }: { stt: SttStatus; gpuOn: boolean }) {
+  const sentence = gpuOn ? gpuUseSentence(stt) : null
+  if (!sentence) return null
+  return <div className="pb-3 text-[12px] text-muted">{sentence}</div>
+}
+
+function gpuUseSentence({ runningOn, nextDevice, server }: SttStatus): string | null {
+  if (runningOn?.device === 'gpu') return `Running on ${runningOn.name}`
+  if (nextDevice?.reason === 'not_enough_vram' && nextDevice.freeVramMb !== null) {
+    return `On, but there is not enough free GPU memory (${nextDevice.freeVramMb} MB free, ${nextDevice.needMb} MB needed). Using the CPU.`
+  }
+  if (nextDevice?.reason !== 'no_gpu_build') return null
+  if (server.gpuBuild.state === 'available') return 'On, but this whisper build has no GPU support. Install the GPU build in Advanced.'
+  if (server.gpuBuild.state === 'none') return 'There is no GPU build of whisper.cpp for this computer. Using the CPU.'
+  return null
 }
 
 function VoiceMessages() {

@@ -14,6 +14,7 @@ import { bargeInRule, currentEngineFamily, type EchoProfile } from './echo-polic
 import type { HandsFreeEvents, HandsFreeHealth } from './hands-free-session'
 import type { BargeInProfile } from './vad/protocol'
 import { MicError, type VoiceClip } from './recorder'
+import { warmVoice } from './voice-api'
 
 vi.mock('./voice-api', () => ({ warmVoice: vi.fn() }))
 
@@ -100,6 +101,24 @@ beforeEach(() => {
 })
 
 describe('ConversationMicrophone: the open microphone', () => {
+  it('warms whisper for a voice conversation when what is said goes through speech-to-text', () => {
+    vi.mocked(warmVoice).mockClear()
+    const h = harness({ route: 'text' })
+
+    h.microphone.run({ type: 'open-mic' })
+
+    expect(warmVoice).toHaveBeenCalledWith({ purpose: 'conversation' })
+  })
+
+  it('does not warm whisper when what is said goes to the model as audio', () => {
+    vi.mocked(warmVoice).mockClear()
+    const h = harness({ route: 'audio' })
+
+    h.microphone.run({ type: 'open-mic' })
+
+    expect(warmVoice).not.toHaveBeenCalled()
+  })
+
   it('opens one session, with the patience it is given', () => {
     const h = harness()
 
