@@ -1,5 +1,7 @@
-# The Android tag pipeline (plan T50): every published vX.Y.Z release builds the tagged commit, uploads it to the
-# internal track and, after the owner approves the play-production environment, promotes it to production.
+# The Android tag pipeline (plan T50, ADR-499): every published vX.Y.Z release builds the tagged commit, uploads it to
+# the closed testing (alpha) track and, in the same run with no approval step, starts production at the fraction in
+# ANDROID_PRODUCTION_USER_FRACTION (0.01). The founder tests from closed testing, then takes production to 100% with
+# android-rollout.yml or Play Console. There are no per-push uploads (android-publish-testing.yml, ANDROID_PLAY_UPLOADS).
 # Off until the repository variable ANDROID_RELEASE_PIPELINE is 'on' (a manual dispatch always runs). Missing Play
 # secrets skip the upload with a notice and the run ends green (ADR-497).
 # Dry run: dispatch with tag=main and stop_at=validate; it builds and validates the upload but commits nothing.
@@ -16,10 +18,10 @@ on:
       stop_at:
         description: How far to go
         type: choice
-        options: [production, internal, validate]
+        options: [production, closed-testing, validate]
         default: production
 
-# Read by default: only upload-internal (gh release upload) is granted write, below.
+# Read by default: only upload-closed-testing (gh release upload) is granted write, below.
 permissions:
   contents: read
 
@@ -165,8 +167,8 @@ jobs:
       smoke: true
       rehearsal_version: ${{ needs.gate.outputs.rehearsal_version }}
 
-  upload-internal:
-    name: Sign and upload to internal
+  upload-closed-testing:
+    name: Sign and upload to closed testing
     needs: [gate, version-code, build]
     if: needs.gate.outputs.enabled == 'true' && needs.version-code.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -254,7 +256,7 @@ jobs:
             echo "### Upload certificate"
             keytool -printcert -jarfile "$AAB" | grep -i 'SHA256:'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload to the internal track
+      - name: Upload to the closed testing track
         if: steps.secrets.outputs.ready == 'true'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-sa.json
@@ -262,7 +264,7 @@ jobs:
         run: |
           flags=""
           if [ "$STOP_AT" = "validate" ]; then flags="--validate-only"; fi
-          node android/scripts/play-release.mjs upload --track internal --aab "$AAB" $flags
+          node android/scripts/play-release.mjs upload --track alpha --aab "$AAB" $flags
       - name: Attach the GPU speech library and the provenance to the release
         if: steps.secrets.outputs.ready == 'true' && needs.gate.outputs.stop_at != 'validate'
         env:
@@ -284,16 +286,18 @@ jobs:
         run: rm -f "$RUNNER_TEMP/upload.jks" "$RUNNER_TEMP/play-sa.json"
 
   promote-production:
-    name: Promote to production (owner approval)
-    needs: [gate, version-code, upload-internal]
-    if: needs.gate.outputs.enabled == 'true' && needs.gate.outputs.promote == 'true' && needs.upload-internal.outputs.ready == 'true'
+    name: Start production at the rollout fraction
+    needs: [gate, version-code, upload-closed-testing]
+    if: needs.gate.outputs.enabled == 'true' && needs.gate.outputs.promote == 'true' && needs.upload-closed-testing.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # SECURITY (S3): the only barrier to a production promote is the required reviewer on the play-production
-    # environment, which is repository configuration this workflow cannot verify (the environments API needs an
-    # administration-scoped token; the job's GITHUB_TOKEN cannot read protection rules). A missing or unprotected
-    # environment is created empty by GitHub and would promote WITHOUT approval. Do not add
-    # TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON until play-production has a required reviewer (G11 checklist).
+    # SECURITY (S3, ADR-499): this job starts production with no approval step. The play-production environment is kept
+    # because it holds TURBOLLM_PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON and restricts the refs that may read it (v* and
+    # main); it has no required reviewer. The barriers before users get a build are repository configuration this
+    # workflow cannot verify: (1) the tag ruleset, where only admins can create v* tags, so only an admin can start
+    # this job on a tag; (2) the bundle gate in android-build.yml, which fails unless the engine sha256 values match
+    # the pins and the version code is above everything in Play; (3) the fraction, validated to (0, 1] in the gate
+    # and set to 0.01, so 1% of users get the build while the founder tests it from closed testing.
     environment: play-production
     steps:
       - id: secrets
@@ -337,9 +341,9 @@ jobs:
             verified android/engines/llama-vulkan/pin.json "GPU engine"
             verified android/engines/llama-cpu/pin.json "CPU engine"
             echo
-            echo "Internal build $CODE goes to production at user fraction $FRACTION."
+            echo "Closed testing build $CODE goes to production at user fraction $FRACTION."
             echo
-            echo "Phone check (Galaxy S21 FE) before approving: launch and UI; chat on the in-process engine; chat on llama.cpp server;"
+            echo "Phone check (Galaxy S21 FE) from closed testing, before taking production past the fraction: launch and UI; chat on the in-process engine; chat on llama.cpp server;"
             echo "chat on the GPU engine; voice input with Use the GPU on; a LiteRT-LM model loads; survives 2 minutes in the background;"
             echo "upgrade in place over the live production build with real conversations and a downloaded model."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -350,13 +354,13 @@ jobs:
         run: |
           umask 077
           printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-production-sa.json"
-      - name: Promote internal to production
+      - name: Promote closed testing to production
         if: steps.secrets.outputs.ready == 'true'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ runner.temp }}/play-production-sa.json
           CODE: ${{ needs.version-code.outputs.code }}
           FRACTION: ${{ vars.ANDROID_PRODUCTION_USER_FRACTION }}
-        run: node android/scripts/play-release.mjs promote --from internal --to production --version-code "$CODE" --fraction "$FRACTION"
+        run: node android/scripts/play-release.mjs promote --from alpha --to production --version-code "$CODE" --fraction "$FRACTION"
       - name: Remove the service-account file
         if: always() && steps.secrets.outputs.ready == 'true'
         run: rm -f "$RUNNER_TEMP/play-production-sa.json"

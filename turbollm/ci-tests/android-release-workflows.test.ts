@@ -116,7 +116,7 @@ const SECRET_JOBS: [string, string][] = [
   ['android-publish-testing.yml', 'version-code'],
   ['android-publish-testing.yml', 'upload'],
   ['android-release.yml', 'version-code'],
-  ['android-release.yml', 'upload-internal'],
+  ['android-release.yml', 'upload-closed-testing'],
   ['android-release.yml', 'promote-production'],
   ['android-rollout.yml', 'rollout'],
 ]
@@ -182,7 +182,7 @@ test('each job asks for exactly the secrets of ADR-497', () => {
     ['android-publish-testing.yml', 'version-code', [SERVICE_ACCOUNT]],
     ['android-publish-testing.yml', 'upload', [SERVICE_ACCOUNT, ...KEYSTORE_SECRETS]],
     ['android-release.yml', 'version-code', [SERVICE_ACCOUNT]],
-    ['android-release.yml', 'upload-internal', [SERVICE_ACCOUNT, ...KEYSTORE_SECRETS]],
+    ['android-release.yml', 'upload-closed-testing', [SERVICE_ACCOUNT, ...KEYSTORE_SECRETS]],
     ['android-release.yml', 'promote-production', [PRODUCTION_SERVICE_ACCOUNT]],
     ['android-rollout.yml', 'rollout', [PRODUCTION_SERVICE_ACCOUNT]],
   ]
@@ -285,7 +285,7 @@ test('testing upload: one artifact, no Gradle, signs, prints the fingerprint, th
 })
 
 test('keystore passwords never reach a command line: jarsigner reads them from the environment', () => {
-  for (const job of [testing.jobs.upload, release.jobs['upload-internal']]) {
+  for (const job of [testing.jobs.upload, release.jobs['upload-closed-testing']]) {
     const sign = stepsOf(job).find((step) => /jarsigner(?! -verify)/.test(step.run ?? ''))
     assert.match(sign?.run ?? '', /-storepass:env/)
     assert.match(sign?.run ?? '', /-keypass:env/)
@@ -299,9 +299,9 @@ test('release triggers: a published release and a manual dispatch, nothing chain
   assert.deepEqual(release.on.release.types, ['published'])
   const inputs = release.on.workflow_dispatch.inputs ?? {}
   assert.equal(inputs.tag.required, true)
-  assert.deepEqual(inputs.stop_at.options, ['production', 'internal', 'validate'])
+  assert.deepEqual(inputs.stop_at.options, ['production', 'closed-testing', 'validate'])
   assert.equal(inputs.stop_at.default, 'production')
-  assert.deepEqual(release.permissions, { contents: 'read' }) // S5: upload-internal alone asks for write
+  assert.deepEqual(release.permissions, { contents: 'read' }) // S5: upload-closed-testing alone asks for write
 })
 
 test('release concurrency is per tag and never the testing group', () => {
@@ -319,7 +319,7 @@ test('the ANDROID_RELEASE_PIPELINE switch gates the release event only; dispatch
   assert.ok(text.includes("startsWith(github.event.release.tag_name, 'v')"))
   assert.ok(text.includes('::notice::'))
   assert.equal(gate.outputs?.enabled, '${{ steps.switch.outputs.enabled }}')
-  for (const name of ['version-code', 'build', 'upload-internal', 'promote-production']) {
+  for (const name of ['version-code', 'build', 'upload-closed-testing', 'promote-production']) {
     assert.ok(JSON.stringify(release.jobs[name].if ?? '').includes('enabled'), `${name} waits for the gate`)
   }
 })
@@ -330,7 +330,7 @@ test('the gate checks the tag against the package version and the production fra
   assert.ok(text.includes('ANDROID_PRODUCTION_USER_FRACTION'))
   assert.ok(text.includes("stop_at"))
   assert.match(read('android-release.yml'), /rehearsal|validate/)
-  assert.deepEqual(Object.keys(release.jobs), ['gate', 'version-code', 'build', 'upload-internal', 'promote-production'])
+  assert.deepEqual(Object.keys(release.jobs), ['gate', 'version-code', 'build', 'upload-closed-testing', 'promote-production'])
 })
 
 test('release build: a release build of the tag with the Vulkan engine and smoke, in no environment, with no secret', () => {
@@ -352,11 +352,12 @@ test('release version-code picks the next release code from Play, in the release
   assert.ok(indexOfStep(job, /next-code --channel release/) >= 0)
 })
 
-test('release upload-internal signs, uploads to internal (validate-only on a rehearsal) and attaches the whisper library', () => {
-  const job = release.jobs['upload-internal']
+test('release upload-closed-testing signs, uploads to closed testing (validate-only on a rehearsal) and attaches the whisper library', () => {
+  const job = release.jobs['upload-closed-testing']
   assert.equal(job.environment, 'play-release')
   const send = stepsOf(job).find((step) => /play-release\.mjs upload/.test(step.run ?? ''))
-  assert.match(send?.run ?? '', /--track internal/)
+  assert.match(send?.run ?? '', /--track alpha/)
+  assert.doesNotMatch(send?.run ?? '', /--track internal/)
   assert.match(send?.run ?? '', /--validate-only/)
   const attach = stepsOf(job).find((step) => /gh release upload/.test(step.run ?? ''))
   assert.ok(attach, 'attaches release assets')
@@ -393,7 +394,7 @@ test('promote-production and android-rollout are the only jobs in play-productio
   }
 })
 
-test('promote-production writes the device-verification summary first, then promotes from internal', () => {
+test('promote-production writes the device-verification summary first, then promotes from closed testing', () => {
   const job = release.jobs['promote-production']
   const summary = indexOfStep(job, /device-verified/)
   const promote = indexOfStep(job, /play-release\.mjs promote/)
@@ -406,7 +407,7 @@ test('promote-production writes the device-verification summary first, then prom
   assert.match(text, /llama-cpu\/pin\.json/)
   assert.match(text, /llama-vulkan\/pin\.json/)
   const run = stepsOf(job)[promote].run ?? ''
-  assert.match(run, /promote --from internal --to production --version-code/)
+  assert.match(run, /promote --from alpha --to production --version-code/)
   assert.match(JSON.stringify(stepsOf(job)[promote]), /ANDROID_PRODUCTION_USER_FRACTION/)
   assert.match(job.if ?? '', /promote/)
 })
@@ -447,8 +448,8 @@ test('B2: a rehearsal reaches the bundle gate as --rehearsal-version, from the r
   assert.match(check?.run ?? '', /rehearsal_version=/)
 })
 
-test('S1: upload-internal checks the code against a fresh list of Play codes before signing', () => {
-  const job = release.jobs['upload-internal']
+test('S1: upload-closed-testing checks the code against a fresh list of Play codes before signing', () => {
+  const job = release.jobs['upload-closed-testing']
   const list = indexOfStep(job, /play-release\.mjs used-codes/)
   const check = indexOfStep(job, /check-version-code\.mjs/)
   const sign = indexOfStep(job, /jarsigner(?! -verify)/)
@@ -484,7 +485,47 @@ test('S5: only the job that runs `gh release upload` has contents: write', () =>
   assert.deepEqual(release.permissions, { contents: 'read' })
   for (const [name, job] of Object.entries(release.jobs)) {
     const jobPermissions = job.permissions
-    if (name === 'upload-internal') assert.deepEqual(jobPermissions, { contents: 'write' })
+    if (name === 'upload-closed-testing') assert.deepEqual(jobPermissions, { contents: 'write' })
     else assert.ok(!jobPermissions || jobPermissions.contents !== 'write', name)
+  }
+})
+
+// ---------- ADR-499: closed testing, then production at the fraction, no approval step ----------
+
+test('ADR-499: promote-production runs right after the upload and waits only for the gate and the upload', () => {
+  const job = release.jobs['promote-production']
+  assert.deepEqual([...job.needs].sort(), ['gate', 'upload-closed-testing', 'version-code'])
+  assert.deepEqual(Object.keys(release.jobs), ['gate', 'version-code', 'build', 'upload-closed-testing', 'promote-production'])
+  assert.match(job.if ?? '', /upload-closed-testing\.outputs\.ready == 'true'/)
+})
+
+test('ADR-499: the workflow claims no approval step, names closed testing, and states the real barriers', () => {
+  const text = read('android-release.yml')
+  assert.doesNotMatch(text, /owner approv|approves the play-production|required reviewer on the play-production|WITHOUT approval|owner approval/i)
+  assert.doesNotMatch(text, /internal track|to internal\b|Internal build/i)
+  assert.match(text, /ADR-499/)
+  assert.match(text, /closed testing/i)
+  assert.match(text, /ruleset/i)
+  assert.match(text, /sha256/i)
+  assert.match(text, /fraction/i)
+  assert.ok(!release.jobs['promote-production'].name.toLowerCase().includes('approval'))
+})
+
+test('ADR-499: promote-production still keeps the play-production environment and the fraction check in the gate', () => {
+  assert.equal(release.jobs['promote-production'].environment, 'play-production')
+  const check = stepsOf(release.jobs.gate).find((step) => step.id === 'check')
+  assert.match(check?.run ?? '', /f > 0 && f <= 1/)
+  assert.match(check?.run ?? '', /ANDROID_PRODUCTION_USER_FRACTION|FRACTION/)
+})
+
+test('ADR-499: the device-verification summary only reports; nothing in the release path fails on deviceVerified', () => {
+  const job = release.jobs['promote-production']
+  const summary = stepsOf(job)[indexOfStep(job, /device-verified/)].run ?? ''
+  assert.doesNotMatch(summary, /exit 1/)
+  for (const [file, workflow] of NEW_WORKFLOWS) {
+    for (const [name, other] of Object.entries(workflow.jobs)) {
+      if (file === 'android-release.yml' && name === 'promote-production') continue
+      assert.ok(!JSON.stringify(other).includes('deviceVerified'), `${file} ${name} reads deviceVerified`)
+    }
   }
 })

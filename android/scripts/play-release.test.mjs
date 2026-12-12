@@ -491,15 +491,42 @@ test('PG-12: a missing --fraction is refused before any network call', async () 
   assert.equal(play.calls.length, 0);
 });
 
-test('promote only supports internal to production', async () => {
-  const play = fakePlay();
+test('promote supports closed testing (alpha) to production and still writes the staged release', async () => {
+  const play = fakePlay(productionRoutes([]));
   const { code, json } = await exec(
-    ['promote', '--from', 'beta', '--to', 'production', '--version-code', '1', '--fraction', '0.1'],
+    ['promote', '--from', 'alpha', '--to', 'production', '--version-code', '116019000', '--fraction', '0.01'],
+    { play },
+  );
+  assert.equal(code, 0);
+  assert.equal(json.state, 'promoted');
+  assert.deepEqual(written(play), [{ versionCodes: ['116019000'], status: 'inProgress', userFraction: 0.01 }]);
+});
+
+test('PG-05 holds from alpha: an older code does not replace a higher in-progress one', async () => {
+  const play = fakePlay(
+    productionRoutes([{ versionCodes: ['116029000'], status: 'inProgress', userFraction: 0.01 }]),
+  );
+  const { code, json } = await exec(
+    ['promote', '--from', 'alpha', '--to', 'production', '--version-code', '116019000', '--fraction', '0.01'],
     { play },
   );
   assert.equal(code, 1);
-  assert.match(json.error, /internal/);
-  assert.equal(play.calls.length, 0);
+  assert.match(json.error, /116029000/);
+  assert.equal(play.order().some((key) => key.startsWith('PUT')), false);
+});
+
+test('promote only supports internal or alpha to production', async () => {
+  for (const [from, to] of [['beta', 'production'], ['alpha', 'beta'], ['production', 'production']]) {
+    const play = fakePlay();
+    const { code, json } = await exec(
+      ['promote', '--from', from, '--to', to, '--version-code', '1', '--fraction', '0.1'],
+      { play },
+    );
+    assert.equal(code, 1, `${from} to ${to}`);
+    assert.match(json.error, /internal/);
+    assert.match(json.error, /alpha/);
+    assert.equal(play.calls.length, 0);
+  }
 });
 
 const ROLLOUT = ['rollout', '--version-code', '116019000'];

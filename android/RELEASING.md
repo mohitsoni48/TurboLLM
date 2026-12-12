@@ -248,6 +248,25 @@ Things to know:
 - `-x stagePlayListing`: the listing images are gitignored, and a PR build must not rewrite the
   store listing anyway.
 
+## Release flow (ADR-499)
+
+An Android release ships only from a `vX.Y.Z` tag (`.github/workflows/android-release.yml`, on when the repository
+variable `ANDROID_RELEASE_PIPELINE` is `on`):
+
+1. The run builds the tagged commit and checks the bundle (engine sha256 must match the pins; the version code must be
+   above everything in Play).
+2. It signs the bundle and uploads it to the **closed testing (alpha)** track.
+3. In the same run, with **no approval step**, it starts **production at the fraction** in the repository variable
+   `ANDROID_PRODUCTION_USER_FRACTION` (set it to `0.01`, so 1% of users).
+4. Install the build from closed testing and test it on a phone. Then take production to 100% (or halt it) with the
+   `Android rollout` workflow (`android-rollout.yml`) or in Play Console.
+
+Barriers before users get a build: only admins can create `v*` tags (tag ruleset), the bundle gate, and the 1%
+fraction. The `play-production` environment has no required reviewer; it only holds the production service-account
+secret and limits which refs can read it. An engine pin's `deviceVerified` is a record shown in the run summary, not a
+gate. Pushes to `main` and labelled PRs upload nothing (`ANDROID_PLAY_UPLOADS` stays unset). The dev-box fallback
+`scripts/emergency-release.mjs` uploads to the internal track only and never promotes.
+
 ## Not yet automated
 
 Cutting the npm release and the Android release are still two separate flows. Wiring the Android

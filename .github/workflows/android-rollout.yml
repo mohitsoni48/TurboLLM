@@ -1,5 +1,5 @@
-# Raise, complete or halt the production rollout of a version code (plan T50). Manual only; the play-production
-# environment asks the owner to approve. A missing production secret skips with a notice and ends green (ADR-497).
+# Raise, complete or halt the production rollout of a version code (plan T50). Manual only; it is how the founder takes the 1%
+# production start of an Android release (ADR-499) to 100%, or halts it. A missing production secret skips with a notice and ends green (ADR-497).
 name: Android rollout
 
 on:

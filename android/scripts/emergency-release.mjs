@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The dev-box fallback for a Play release when CI is unavailable (architecture section 7). It builds the tagged
 // commit, signs it with the upload key from android/local.properties and uploads it to the INTERNAL track only.
-// There is deliberately no promotion path here: production goes through the play-production approval in CI.
+// There is deliberately no promotion path here: production starts from the tag pipeline in CI (android-release.yml, ADR-499).
 //
 //   node android/scripts/emergency-release.mjs --tag vX.Y.Z [--native-from vX.Y.W] [--allow-cpu-whisper] [--dry-run]
 //
@@ -213,7 +213,7 @@ export async function run(argv, io) {
     await step('Upload to the internal track', node, play(['upload', '--track', 'internal', '--aab', AAB_PATH]), {
       env: playEnv,
     });
-    print('Uploaded to internal. Production goes through CI (android-release.yml, play-production approval); this script stops here.');
+    print('Uploaded to internal. Production starts from CI (android-release.yml, ADR-499); this script stops here.');
     return 0;
   } catch (error) {
     if (!(error instanceof RefusalError)) throw error;
