@@ -59,6 +59,8 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
     dispatch: (event) => events.push(event),
     state: () => state,
     options: () => options,
+    reading: () => null,
+    claim: { current: null },
   })
   const types = () => events.map((e) => e.type)
   const session = () => sessions[sessions.length - 1]
@@ -103,6 +105,7 @@ describe('ConversationMicrophone: the open microphone', () => {
   it('forwards the gate, commit and discard to the session, and closes it', () => {
     const h = harness()
     h.microphone.run({ type: 'open-mic' })
+    h.state.phase = 'generating'
 
     h.microphone.run({ type: 'set-gate', gate: 'closed' })
     h.microphone.run({ type: 'commit-utterance' })

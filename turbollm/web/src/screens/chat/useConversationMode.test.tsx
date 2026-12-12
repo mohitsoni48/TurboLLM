@@ -842,3 +842,94 @@ describe('a reading the loop did not start never becomes the user\'s turn', () =
     expect(h.start).toHaveBeenCalledTimes(2)
   })
 })
+
+// Review P2 (C-1, C-2, C-3): whether the microphone may hear is one rule, re-applied after every transition and on
+// every speaker announcement: the phase's gate, and no reading the loop did not start.
+describe('the microphone never hears a reading it did not start, whenever that reading began', () => {
+  const read = (id: string | null) => {
+    fakeSpeaker.queue = [id]
+    act(() => fakeSpeaker.notify())
+  }
+
+  it('C-1: Speak on the reply the loop just read is someone else\'s reading once the loop has listened again', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    read(null) // the reply was read to the end
+    expect(h.phase()).toBe('listening')
+
+    read('reply-1') // "say that again"
+    act(() => h.session().events.speechStart(9000))
+    act(() => h.session().events.turnEnd(CLIP, 900))
+
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    expect(h.session().gates.at(-1)).toBe('closed')
+  })
+
+  it('C-2 path 1: a reading that began while paused keeps the mic shut when a tap opens it', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    fakeSpeaker.outcome = { id: 'reply-1', completed: false }
+    read(null)
+    expect(h.phase()).toBe('idle')
+
+    read('an-older-message')
+    act(() => h.result.current.interrupt())
+    const second = h.session()
+    act(() => second.events.speechStart(100))
+    act(() => second.events.turnEnd(CLIP, 900))
+
+    expect(h.sessions).toHaveLength(2)
+    expect(second.gates[0]).toBe('closed')
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('C-2 path 2: turning the mode on during a reading opens the mic with the gate closed', () => {
+    const h = setup()
+    fakeSpeaker.queue = ['a-typed-reply-read-always']
+
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(100))
+    act(() => h.session().events.turnEnd(CLIP, 900))
+
+    expect(h.session().gates).toEqual(['closed'])
+    expect(h.transcribe).not.toHaveBeenCalled()
+  })
+
+  it('C-2 path 3: Speak while transcribing closes the gate but keeps the user\'s finished turn', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    read('an-older-message')
+    act(() => h.session().events.speechStart(5000))
+    await h.transcribed('my own words')
+
+    expect(h.session().gates).toEqual(['open', 'closed'])
+    expect(h.session().resumeCapture).not.toHaveBeenCalled()
+    expect(h.transcriptions[0].signal.aborted).toBe(false)
+    expect(h.sendText).toHaveBeenCalledWith('my own words')
+  })
+
+  it('C-3: after a tap during an outside reading, the gate opens again when the reading ends', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    read('an-older-message')
+    act(() => h.result.current.interrupt())
+
+    read(null)
+
+    expect(h.session().gates.at(-1)).toBe('open')
+    h.speakTurn()
+    expect(h.transcribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tap during the loop\'s own reading still captures', async () => {
+    const h = setup()
+    await h.toSpeaking()
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.phase()).toBe('capturing')
+    expect(h.session().gates.at(-1)).toBe('open')
+  })
+})

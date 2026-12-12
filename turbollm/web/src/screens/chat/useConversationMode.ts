@@ -116,6 +116,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       recorder: latest.current.voice,
       patienceMs: useVoiceStore.getState().turnPatienceMs,
     }),
+    reading: () => speaker.activeId(),
+    claim: claimedReading,
   }))
 
   const runEffect = useCallback((effect: ConversationEffect) => {
@@ -130,7 +132,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     stateRef.current = t.state
     setState(t.state)
     for (const effect of t.effects) runEffect(effect)
-    microphone.afterTransition()
+    microphone.reconsider()
   }
 
   const enable = useCallback(() => {
@@ -150,10 +152,10 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   // QG-4: a message's Speak button (or anything else reading aloud) while the loop listens is the same half-duplex
   // case as the loop's own reply: the microphone stops hearing until the reading ends, and an utterance being captured
   // is dropped. The reading itself is left alone: the user asked for it.
-  useEffect(
-    () => speaker.subscribe(() => microphone.readingChanged(speaker.activeId(), claimedReading.current)),
-    [microphone],
-  )
+  useEffect(() => {
+    microphone.reconsider()
+    return speaker.subscribe(() => microphone.reconsider())
+  }, [microphone])
 
   // Nothing is heard while the page is not on screen: the mode ends instead of sending what was heard so far.
   useEffect(() => {

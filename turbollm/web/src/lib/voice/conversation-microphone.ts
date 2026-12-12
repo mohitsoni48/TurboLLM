@@ -5,6 +5,13 @@
 // and, when no worker can run (arch §1.4 fallback 3), the dictation recorder, whose own phases then say how each clip
 // went. The swap happens once, on the session's `degraded('worker')`.
 //
+// Whether the microphone may hear is one rule (QG-4, arch §1.3), re-applied after every transition and on every speaker
+// announcement: the phase's gate (open while listening, capturing or transcribing) and no reading the loop did not
+// start. The loop's own reply reading is claimed from reply-done until it ends or the turn moves on; any other reading
+// (a message's Speak button, an always-on reading the mode was turned on over) holds the microphone shut. A hold that
+// begins while listening or capturing drops what was caught, and while capturing also the utterance; while
+// transcribing it only closes the gate: the utterance at speech-to-text is the user's finished turn.
+//
 // It also owns the utterance between `turn-end` and `transcribe`: where routeClip sends it (text through speech-to-text,
 // or audio as it is), the transcription and its abort, and the send of the transcribed text.
 import type { ClipRoute } from './clip-route'
@@ -49,6 +56,10 @@ export interface ConversationMicrophoneHost {
   /** The machine's state as of now (already the new state while a transition's effects run). */
   state: () => ConversationState
   options: () => ConversationMicrophoneOptions
+  /** What the speaker is reading now, if anything. */
+  reading: () => string | null
+  /** The reply reading the loop claimed for its turn (set at reply-done); released here once the turn moves on. */
+  claim: { current: string | null }
 }
 
 /** The effects this module performs; the hook performs the rest (the reply's). */
@@ -74,8 +85,8 @@ export class ConversationMicrophone {
   private listener: TurnListener
   private utterance: VoiceClip | null = null
   private transcription: AbortController | null = null
-  /** Something the loop did not start is being read aloud while it listens: the microphone must not hear it (QG-4). */
-  private outsideReading = false
+  /** Something the loop did not start is being read aloud: the microphone must not hear it (QG-4). */
+  private held = false
 
   constructor(private readonly host: ConversationMicrophoneHost) {
     this.worker = new WorkerTurns((events) => this.makeSession(events), (isCurrent) => this.workerEvents(isCurrent))
@@ -95,11 +106,11 @@ export class ConversationMicrophone {
         this.recorder.close()
         return
       case 'set-gate':
-        if (this.usesRecorder()) { if (effect.gate === 'open' && !this.outsideReading) this.recorder.listen() }
-        else this.worker.setGate(this.outsideReading ? 'closed' : effect.gate)
+        // The machine's gate is the phase's gate, which the rule already applies (with the hold on top).
+        this.applyGate()
         return
       case 'begin-capture':
-        if (this.usesRecorder() && !this.outsideReading) this.recorder.listen()
+        if (!this.held) this.listener.beginCapture()
         return
       case 'discard-utterance':
         this.dropUtterance()
@@ -118,10 +129,19 @@ export class ConversationMicrophone {
     }
   }
 
-  /** After every transition of the machine. */
-  afterTransition(): void {
+  /** After every transition of the machine, and on every speaker announcement. */
+  reconsider(): void {
     const { on, phase } = this.host.state()
-    if (on && phase === 'listening' && this.usesRecorder() && !this.outsideReading) this.recorder.listen()
+    const reading = this.host.reading()
+    this.releaseClaimOnceTheTurnMovedOn(phase, reading)
+    const wasHeld = this.held
+    this.held = on && this.outsideReadingPlays()
+    if (this.held && !wasHeld && phase === 'listening') this.listener.discard() // what it caught of the reading
+    if (this.held && phase === 'capturing') {
+      this.listener.discard()
+      this.host.dispatch({ type: 'clip-empty' })
+    }
+    this.applyGate()
   }
 
   /** A tap on the mic, before the machine hears of it. */
@@ -131,25 +151,6 @@ export class ConversationMicrophone {
     if (phase === 'transcribing') this.host.dispatch({ type: 'clip-empty' }) // drop that utterance, then capture afresh
   }
 
-  /** The speaker started, stopped or finished a reading. [claimed] is the reply reading the loop claimed for its turn. */
-  readingChanged(reading: string | null, claimed: string | null): void {
-    const { on, phase } = this.host.state()
-    const listening = on && (phase === 'listening' || phase === 'capturing')
-    if (reading !== null && reading !== claimed && listening && !this.outsideReading) {
-      this.outsideReading = true
-      if (this.usesRecorder()) this.recorder.discard()
-      else {
-        this.worker.setGate('closed')
-        this.worker.discard() // whatever the worker caught of the reading is not the user's
-      }
-      if (phase === 'capturing') this.host.dispatch({ type: 'clip-empty' })
-    } else if (reading === null && this.outsideReading) {
-      this.outsideReading = false
-      if (!on || phase !== 'listening') return
-      if (this.usesRecorder()) this.recorder.listen()
-      else this.worker.setGate('open')
-    }
-  }
 
   /** The dictation recorder's phase changed (it is watched even while the worker runs, so a swap finds it current). */
   recorderPhaseChanged(phase: RecorderPhase): void {
@@ -160,6 +161,26 @@ export class ConversationMicrophone {
   dispose(): void {
     this.dropUtterance()
     this.worker.close()
+  }
+
+  /** The phase's gate, closed while a reading the loop did not start is playing. */
+  private applyGate(): void {
+    const { on, phase } = this.host.state()
+    const phaseHears = on && (phase === 'listening' || phase === 'capturing' || phase === 'transcribing')
+    this.listener.setGate(phaseHears && !this.outsideReadingPlays() ? 'open' : 'closed')
+  }
+
+  private outsideReadingPlays(): boolean {
+    const reading = this.host.reading()
+    return reading !== null && reading !== this.host.claim.current
+  }
+
+  /** The claim lasts while the reply is the loop's (generating, speaking) and, after that, only while that same reading
+   *  is still playing: a tap over it stops it first, so the claim must outlive the stop's own announcement. */
+  private releaseClaimOnceTheTurnMovedOn(phase: ConversationState['phase'], reading: string | null): void {
+    const claim = this.host.claim
+    if (claim.current === null || phase === 'generating' || phase === 'speaking') return
+    if (reading !== claim.current) claim.current = null
   }
 
   private usesRecorder(): boolean {
@@ -175,7 +196,7 @@ export class ConversationMicrophone {
   private workerEvents(isCurrent: () => boolean): HandsFreeEvents {
     return {
       speechStart: () => {
-        if (!isCurrent() || this.outsideReading) return
+        if (!isCurrent() || this.held) return
         if (this.host.state().phase === 'transcribing') {
           this.abortTranscription()
           this.worker.resumeCapture()
@@ -183,7 +204,7 @@ export class ConversationMicrophone {
         this.host.dispatch({ type: 'speech-start' })
       },
       turnEnd: (clip) => {
-        if (!isCurrent() || this.outsideReading) return
+        if (!isCurrent() || this.held) return
         this.utterance = clip
         this.host.dispatch({ type: 'turn-end' })
       },
@@ -204,8 +225,7 @@ export class ConversationMicrophone {
   private useRecorder(): void {
     this.worker.forget()
     this.listener = this.recorder
-    const { on, phase } = this.host.state()
-    if (on && phase === 'listening' && !this.outsideReading) this.recorder.listen()
+    this.reconsider()
   }
 
   private async transcribe(): Promise<void> {
@@ -255,6 +275,8 @@ function mayListen(canListen: boolean): boolean {
 /** The open-mic session: one per run of the mode, its events ignored once it is no longer the current one. */
 class WorkerTurns implements TurnListener {
   private session: ConversationSession | null = null
+  /** The gate last sent to this session: the rule re-applies it after every transition, the worker hears each change once. */
+  private gate: MicGate | null = null
 
   constructor(
     private readonly make: (events: HandsFreeEvents) => ConversationSession,
@@ -267,6 +289,7 @@ class WorkerTurns implements TurnListener {
     const events = this.eventsFor(() => this.session !== null && this.session === made)
     made = this.make(events)
     this.session = made
+    this.gate = null
     void made.start()
   }
 
@@ -281,7 +304,9 @@ class WorkerTurns implements TurnListener {
   }
 
   setGate(gate: MicGate): void {
-    this.session?.setGate(gate)
+    if (!this.session || gate === this.gate) return
+    this.gate = gate
+    this.session.setGate(gate)
   }
 
   beginCapture(): void {
@@ -329,8 +354,10 @@ class RecorderTurns implements TurnListener {
     this.cancel()
   }
 
+  /** Open means "record whenever the loop is listening"; the recorder captures from its own start, not on a gate. */
   setGate(gate: MicGate): void {
-    if (gate === 'open') this.listen()
+    if (gate === 'closed') this.wantMic = false
+    else if (this.host.state().phase === 'listening') this.listen()
   }
 
   beginCapture(): void {
