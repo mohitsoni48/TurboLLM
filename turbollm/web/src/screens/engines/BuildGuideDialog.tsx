@@ -38,21 +38,35 @@ const CMAKE_CONFIGURE_ARGS_MACOS = ['-DGGML_METAL=ON', '-DCMAKE_BUILD_TYPE=Relea
 const CUDA_RUNTIME_DLL_PREFIXES = ['cudart64_', 'cublas64_', 'cublaslt64_', 'nvrtc64_', 'nvrtc-builtins64_', 'nvjitlink_']
 const CUDA_RUNTIME_SO_PREFIXES = ['libcudart.so', 'libcublas.so', 'libcublasLt.so', 'libnvrtc.so', 'libnvrtc-builtins.so', 'libnvJitLink.so']
 
+/** The steps that start every manual build: name a folder for the moment, clone into it, enter it (mirrors
+ *  `cloneSteps` in src/engines/build-prereqs.ts). A fixed `turbo-build` made a second build fail with "destination path
+ *  already exists", and deleting the folder to get past it leaves the old engine registered with a binPath that no
+ *  longer exists (#365). The Windows guide is cmd.exe, where the timestamp comes from PowerShell because `%DATE%` and
+ *  `%TIME%` change with the system locale. */
+function cloneSteps(repoUrl: string, branch: string | undefined, windows: boolean): string[] {
+  const b = (branch ?? '').trim()
+  const folder = windows ? '"%D%"' : '"$D"'
+  const clone = `git clone ${b ? `--branch ${b} ` : ''}--depth 1 ${repoUrl} ${folder}`
+  return [
+    windows
+      ? `for /f %i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "D=turbo-build-%i"`
+      : 'D="turbo-build-$(date +%Y%m%d-%H%M%S)"',
+    clone,
+    `cd ${folder}`,
+  ]
+}
+
 /** The exact build command list for a repo on `os` (mirrors the backend's PURE
  *  `buildCommands` in src/engines/build-prereqs.ts — kept in lockstep so the manual path
  *  matches what the 1-click build runs). */
 function buildCommands(repoUrl: string, branch: string | undefined, os: 'windows' | 'linux' | 'macos' | 'other'): string[] {
-  const b = (branch ?? '').trim()
-  const clone = b
-    ? `git clone --branch ${b} --depth 1 ${repoUrl} turbo-build`
-    : `git clone --depth 1 ${repoUrl} turbo-build`
+  const start = cloneSteps(repoUrl, branch, os !== 'macos' && os !== 'linux')
   if (os === 'macos') {
     return [
-      clone,
-      'cd turbo-build',
+      ...start,
       `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
       'cmake --build build -j --target llama-server',
-      '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   const configure = `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`
@@ -61,25 +75,23 @@ function buildCommands(repoUrl: string, branch: string | undefined, os: 'windows
       .flatMap((dir) => CUDA_RUNTIME_SO_PREFIXES.map((p) => `$CUDA_ROOT/${dir}/${p}*`))
       .join(' ')
     return [
-      clone,
-      'cd turbo-build',
+      ...start,
       configure,
       'cmake --build build -j --target llama-server',
       'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"',
       `cp ${libGlobs} build/bin/ 2>/dev/null`,
-      '# Built binary + its CUDA runtime libs: build/bin/llama-server — add it via "Add your own engine".',
+      '# Built binary + its CUDA runtime libs: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
     ]
   }
   const dllGlobs = ['bin', 'bin\\x64']
     .flatMap((dir) => CUDA_RUNTIME_DLL_PREFIXES.map((p) => `"%CUDA_PATH%\\${dir}\\${p}*.dll"`))
     .join(' ')
   return [
-    clone,
-    'cd turbo-build',
+    ...start,
     configure,
     'cmake --build build --config Release -j --target llama-server',
     `for %f in (${dllGlobs}) do copy /y "%f" "build\\bin\\Release\\" >nul 2>&1`,
-    '# Built binary + its CUDA runtime DLLs: build\\bin\\Release\\llama-server.exe — add it via "Add your own engine".',
+    '# Built binary + its CUDA runtime DLLs: build\\bin\\Release\\llama-server.exe, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ]
 }
 
@@ -414,7 +426,7 @@ export function BuildGuideDialog({
               <div className="mt-1.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] text-faint">
-                    {os === 'linux' ? 'Linux + CUDA' : os === 'macos' ? 'macOS + Metal' : 'Windows + CUDA'}
+                    {os === 'linux' ? 'Linux + CUDA' : os === 'macos' ? 'macOS + Metal' : 'Windows + CUDA (Command Prompt)'}
                   </p>
                   <CopyButton
                     text={commandText}

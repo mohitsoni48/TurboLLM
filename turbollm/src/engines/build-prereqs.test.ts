@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { delimiter } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { readdirSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import {
   buildCommands,
   buildEnv,
@@ -13,6 +15,7 @@ import {
   type PackageManager,
 } from './build-prereqs'
 import { noInstallCommandError } from './build-runner'
+import { tmpDir } from '../test-support/tmp'
 
 const PATH_KEY = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'PATH'
 
@@ -148,26 +151,26 @@ test('buildEnv: preserves the parent env vars (OS-critical ones survive the copy
 
 test('buildCommands: includes --branch when a branch is given', () => {
   const cmds = buildCommands('https://github.com/owner/repo', 'main', 'windows')
-  assert.equal(cmds[0], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" turbo-build')
+  assert.equal(cmds[1], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" "%D%"')
 })
 
 test('buildCommands: omits --branch when no branch (or empty/whitespace) is given', () => {
-  const expected = 'git clone --depth 1 "https://github.com/owner/repo" turbo-build'
-  assert.equal(buildCommands('https://github.com/owner/repo', undefined, 'windows')[0], expected)
-  assert.equal(buildCommands('https://github.com/owner/repo', '', 'windows')[0], expected)
-  assert.equal(buildCommands('https://github.com/owner/repo', '   ', 'windows')[0], expected)
+  const expected = 'git clone --depth 1 "https://github.com/owner/repo" "%D%"'
+  assert.equal(buildCommands('https://github.com/owner/repo', undefined, 'windows')[1], expected)
+  assert.equal(buildCommands('https://github.com/owner/repo', '', 'windows')[1], expected)
+  assert.equal(buildCommands('https://github.com/owner/repo', '   ', 'windows')[1], expected)
 })
 
 test('buildCommands: passes the repo URL through verbatim', () => {
   const url = 'https://github.com/ikawrakow/ik_llama.cpp.git'
   const cmds = buildCommands(url, 'sidestream', 'windows')
-  assert.ok(cmds[0].includes(url))
+  assert.ok(cmds[1].includes(url))
 })
 
 test('buildCommands: produces the Windows + CUDA cmake steps (incl. the unsupported-compiler escape hatch) and the binary-location note', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'windows')
-  assert.deepEqual(cmds.slice(1, 4), [
-    'cd turbo-build',
+  assert.deepEqual(cmds.slice(2, 5), [
+    'cd "%D%"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`,
     'cmake --build build --config Release -j --target llama-server',
   ])
@@ -177,8 +180,8 @@ test('buildCommands: produces the Windows + CUDA cmake steps (incl. the unsuppor
 
 test('buildCommands: produces the Linux + CUDA cmake steps (no config flag, no .exe) and the binary-location note', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'linux')
-  assert.deepEqual(cmds.slice(1, 4), [
-    'cd turbo-build',
+  assert.deepEqual(cmds.slice(2, 5), [
+    'cd "$D"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS.join(' ')}`,
     'cmake --build build -j --target llama-server',
   ])
@@ -190,7 +193,7 @@ test('buildCommands: produces the Linux + CUDA cmake steps (no config flag, no .
 // but the produced engine silently ran CPU-only until the DLLs/libs were found by hand.
 test('buildCommands: Windows bundles the CUDA runtime DLLs (both CUDA 12 and 13 layouts) next to the binary', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'windows')
-  const copyStep = cmds[4]
+  const copyStep = cmds[5]
   assert.match(copyStep, /^for %f in \(.*\) do copy \/y "%f" "build\\bin\\Release\\" >nul 2>&1$/)
   assert.match(copyStep, /"%CUDA_PATH%\\bin\\cudart64_\*\.dll"/)
   assert.match(copyStep, /"%CUDA_PATH%\\bin\\x64\\cudart64_\*\.dll"/)
@@ -198,8 +201,8 @@ test('buildCommands: Windows bundles the CUDA runtime DLLs (both CUDA 12 and 13 
 
 test('buildCommands: Linux bundles the CUDA runtime shared libs next to the binary', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'linux')
-  assert.equal(cmds[4], 'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"')
-  const copyStep = cmds[5]
+  assert.equal(cmds[5], 'CUDA_ROOT="$(dirname "$(dirname "$(command -v nvcc)")")"')
+  const copyStep = cmds[6]
   assert.match(copyStep, /^cp .* build\/bin\/ 2>\/dev\/null$/)
   assert.match(copyStep, /\$CUDA_ROOT\/lib64\/libcudart\.so\*/)
 })
@@ -207,11 +210,12 @@ test('buildCommands: Linux bundles the CUDA runtime shared libs next to the bina
 test('buildCommands: produces the macOS + Metal cmake steps (no CUDA flags, no runtime-copy step) and the binary-location note', () => {
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'macos')
   assert.deepEqual(cmds, [
-    'git clone --depth 1 "https://github.com/owner/repo" turbo-build',
-    'cd turbo-build',
+    'D="turbo-build-$(date +%Y%m%d-%H%M%S)"',
+    'git clone --depth 1 "https://github.com/owner/repo" "$D"',
+    'cd "$D"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS_MACOS.join(' ')}`,
     'cmake --build build -j --target llama-server',
-    '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+    '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ])
 })
 
@@ -227,17 +231,71 @@ test('buildCommands: produces the Android/Termux cmake steps, led by the pkg ins
   const cmds = buildCommands('https://github.com/owner/repo', undefined, 'android')
   assert.deepEqual(cmds, [
     'pkg install -y git cmake clang',
-    'git clone --depth 1 "https://github.com/owner/repo" turbo-build',
-    'cd turbo-build',
+    'D="turbo-build-$(date +%Y%m%d-%H%M%S)"',
+    'git clone --depth 1 "https://github.com/owner/repo" "$D"',
+    'cd "$D"',
     `cmake -B build ${CMAKE_CONFIGURE_ARGS_ANDROID.join(' ')}`,
     'cmake --build build -j --target llama-server',
-    '# Built binary: build/bin/llama-server — add it via "Add your own engine".',
+    '# Built binary: build/bin/llama-server, inside the turbo-build-<timestamp> folder you just created — add it via "Add your own engine".',
   ])
 })
 
 test('buildCommands: Android respects --branch like every other OS', () => {
   const cmds = buildCommands('https://github.com/owner/repo', 'main', 'android')
-  assert.equal(cmds[1], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" turbo-build')
+  assert.equal(cmds[2], 'git clone --branch "main" --depth 1 "https://github.com/owner/repo" "$D"')
+})
+
+// The guide used to clone into a fixed `turbo-build`: a second build failed with "destination path 'turbo-build' already
+// exists", and deleting the folder to get past it left the old engine registered with a binPath that no longer existed.
+const POSIX_FOLDER = 'D="turbo-build-$(date +%Y%m%d-%H%M%S)"'
+const WINDOWS_FOLDER = `for /f %i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "D=turbo-build-%i"`
+
+test('buildCommands: every OS clones into a fresh timestamped folder and cds into that same folder', () => {
+  for (const os of ['windows', 'linux', 'macos', 'android'] as const) {
+    const cmds = buildCommands('https://github.com/owner/repo', 'main', os)
+    const folder = os === 'windows' ? WINDOWS_FOLDER : POSIX_FOLDER
+    const ref = os === 'windows' ? '"%D%"' : '"$D"'
+    const at = cmds.indexOf(folder)
+    assert.ok(at >= 0, `${os}: no folder step`)
+    assert.equal(cmds[at + 1], `git clone --branch "main" --depth 1 "https://github.com/owner/repo" ${ref}`, os)
+    assert.equal(cmds[at + 2], `cd ${ref}`, os)
+    assert.ok(!cmds.some((c) => /turbo-build["']?$/.test(c)), `${os}: still uses the fixed turbo-build folder`)
+  }
+})
+
+/** Run `fn` twice in one folder with a pause long enough for the timestamp to change. */
+function sleepMs(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/** A local git repository with one commit, to clone from. */
+function makeSourceRepo(dir: string): string {
+  const src = join(dir, 'src')
+  execFileSync('git', ['init', '-q', src])
+  execFileSync('git', ['-C', src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-q', '-m', 'x'])
+  return src
+}
+
+test('buildCommands: a second build in the same folder clones again instead of failing (POSIX shell)', { skip: process.platform === 'win32' }, () => {
+  const dir = tmpDir('build-guide-')
+  const steps = buildCommands(makeSourceRepo(dir), undefined, 'linux').slice(0, 3).join('\n')
+  for (let run = 0; run < 2; run++) {
+    execFileSync('sh', ['-c', steps], { cwd: dir, stdio: 'pipe' })
+    sleepMs(1100)
+  }
+  assert.equal(readdirSync(dir).filter((n) => n.startsWith('turbo-build-')).length, 2)
+})
+
+test('buildCommands: a second build in the same folder clones again instead of failing (cmd.exe)', { skip: process.platform !== 'win32' }, () => {
+  const dir = tmpDir('build-guide-')
+  // The guide is pasted at an interactive prompt, where the loop variable is %i; a batch file needs %%i.
+  const steps = buildCommands(makeSourceRepo(dir), undefined, 'windows').slice(0, 3).join('\r\n').replace('for /f %i', 'for /f %%i').replace('%i"', '%%i"')
+  writeFileSync(join(dir, 'guide.cmd'), `@echo off\r\n${steps}\r\n`)
+  for (let run = 0; run < 2; run++) {
+    execFileSync('cmd.exe', ['/d', '/c', '.\\guide.cmd'], { cwd: dir, stdio: 'pipe' })
+    sleepMs(1100)
+  }
+  assert.equal(readdirSync(dir).filter((n) => n.startsWith('turbo-build-')).length, 2)
 })
 
 // ── Package-manager install commands ────────────────────────────────────────
