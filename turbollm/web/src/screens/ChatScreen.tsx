@@ -639,7 +639,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       // field still counts as "nothing": the composer is disabled while a reply is live, and
       // focus can stay on it after the Enter that sent the message.
       const inField = (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && !e.target.disabled
-      if (e.key === 'Escape' && !e.defaultPrevented && !inField && activeId && liveByConv[activeId]) { void handleStop() }
+      if (e.key === 'Escape' && !e.defaultPrevented && !inField && activeId && (liveByConv[activeId] || voiceReplyRuns)) stopReplyPressed()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -1402,9 +1402,10 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     if (!conversationOn) return
     return speaker.onProgress((progress) => voiceEnvelope.feed(progress))
   }, [conversationOn, voiceEnvelope])
+  /** The overlay's Stop: like the composer's, through the controller (the overlay shows only while the mode is on). */
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')
-    void handleStop()
+    conversation.emit({ type: 'stop-pressed' })
   }
   // QG-5: a reply that waits for a click (an approval, a routine Confirm card) must not sit under the overlay. For that
   // reply the overlay steps aside to the pill by itself, without touching the saved choice; the user can still expand
@@ -1455,6 +1456,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     void voice.start()
   }
   const micLabel = voice.phase === 'recording' ? 'Finish recording' : 'Record a voice message'
+  // QG-1: in a voice conversation a reply runs until it has been read, not only while it streams: Stop and Esc stay
+  // reachable for all of it, and go through the controller, which cuts the reading and keeps what was heard (ADR-464).
+  const voiceReplyRuns = conversation.active && (conversation.phase === 'generating' || conversation.phase === 'speaking')
+  const stopReplyPressed = (): void => {
+    if (conversation.active) conversation.emit({ type: 'stop-pressed' })
+    else void handleStop()
+  }
   const conversationLabel = conversation.active ? 'Stop voice conversation' : 'Start a voice conversation (hands-free)'
   const composerEmpty = !input.trim() && attachments.length === 0
 
@@ -2019,7 +2027,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 <button
                   type="button"
                   onClick={onMicClick}
-                  disabled={composerLocked || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
+                  disabled={(composerLocked && !conversation.active) || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
                   className="hidden h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-panel-2 disabled:opacity-40 sm:grid"
                   title={micLabel}
                   aria-label={micLabel}
@@ -2077,8 +2085,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                     }
                   }}
                 />
-                {live ? (
-                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); void handleStop() }} title="Stop generation (Esc)">
+                {live || voiceReplyRuns ? (
+                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); stopReplyPressed() }} title="Stop generation (Esc)">
                     <Square size={15} />
                   </Button>
                 ) : (
@@ -2104,7 +2112,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         variant={voice.phase === 'recording' ? 'default' : 'outline'}
                         className="sm:hidden"
                         onClick={onMicClick}
-                        disabled={composerLocked || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
+                        disabled={(composerLocked && !conversation.active) || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
                         aria-label={micLabel}
                         aria-pressed={voice.phase === 'recording'}
                       >
