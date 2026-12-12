@@ -1339,6 +1339,11 @@ describe('heardReport', () => {
       .toEqual({ replyId: 'r1', heardChars: heardMarkdownChars(LIVE, 'One sentence.') })
   })
 
+  it('reports this turn\'s reply against its last live text once the page shows its stream ended, before it is claimed', () => {
+    expect(heardReport(heard('r1', 'One sentence.'), texts({ lastLive: { id: 'r1', content: LIVE } })))
+      .toEqual({ replyId: 'r1', heardChars: heardMarkdownChars(LIVE, 'One sentence.') })
+  })
+
   it('C-2: a reading of another message (a Speak button), with no live reply, reports nothing', () => {
     expect(heardReport(heard('m2', 'Old.'), texts({ claimed: 'r1', saved: () => 'Old. Reply.' }))).toBeNull()
   })
@@ -2093,6 +2098,139 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
       expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
       expect(h.session().continueTurn).not.toHaveBeenCalled()
       expect(h.phase()).toBe('generating')
+    })
+  })
+
+  describe('the reply cut by words over it is reported heard once, as the speaker heard it (e2e C06 after CR-2)', () => {
+    const REPLY = 'Once upon a time there was a fox. It lived by the river. It liked to swim.'
+    const HEARD: HeardReading = { id: 'reply-1', heardSpoken: 'Once upon a time there was a fox.' }
+    const WHOLE: VoiceClip = { blob: new Blob(['RIFF-whole'], { type: 'audio/wav' }), durationMs: 2500 }
+    const heardChars = heardMarkdownChars(REPLY, HEARD.heardSpoken)
+
+    beforeEach(() => {
+      fakeSpeaker.heard = HEARD
+      // As the real speaker does (tts.ts): interrupt ends the reading and announces it before it returns.
+      fakeSpeaker.interrupt.mockImplementation(() => {
+        const heard = fakeSpeaker.heard
+        fakeSpeaker.queue = [null]
+        fakeSpeaker.notify()
+        return heard
+      })
+    })
+
+    afterEach(() => {
+      fakeSpeaker.interrupt.mockImplementation(() => fakeSpeaker.heard)
+    })
+
+    /** The reply streams its text and the speaker reads it. */
+    async function readWhileWritten() {
+      const h = setup()
+      await h.toGenerating()
+      h.reply.live = REPLY
+      h.update({})
+      fakeSpeaker.queue = ['reply-1']
+      act(() => fakeSpeaker.notify())
+      return h
+    }
+
+    /** The page shows the stream ended; the reply is saved. */
+    function streamShownEnded(h: ReturnType<typeof setup>, change: Partial<Props>) {
+      h.reply.live = null
+      h.reply.saved = REPLY
+      h.update(change)
+    }
+
+    /** The candidate is heard out, and whisper reads words in it. */
+    async function wordsOver(h: ReturnType<typeof setup>) {
+      act(() => h.session().events.turnEnd(CLIP, 800))
+      expect(h.phase()).toBe('confirming')
+      await h.transcribed('Hang on.')
+      await act(async () => {})
+    }
+
+    /** The same utterance reaches its judged end and is sent whole. */
+    async function utteranceSentWhole(h: ReturnType<typeof setup>) {
+      act(() => h.session().events.turnEnd(WHOLE, 1800))
+      await h.transcribed('Hang on, tell me about the river.')
+      await act(async () => {})
+      expect(h.sendText.mock.calls).toEqual([['hello'], ['Hang on, tell me about the river.']])
+    }
+
+    it('(a) over a reply still streaming: heard once, before the reply is stopped, then the whole utterance once', async () => {
+      const h = await readWhileWritten()
+      act(() => h.session().events.speechStart(5000))
+      await wordsOver(h)
+
+      expect(reportHeardChars.mock.calls).toEqual([['chat-1', 'reply-1', heardChars]])
+      expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+      expect(reportHeardChars.mock.invocationCallOrder[0]).toBeLessThan(h.stopGeneration.mock.invocationCallOrder[0])
+      await utteranceSentWhole(h)
+    })
+
+    it('(a) over a reply whose stream the page shows ended while the daemon still writes it: heard once, before the stop', async () => {
+      const h = await readWhileWritten()
+      act(() => h.session().events.speechStart(5000))
+      streamShownEnded(h, {}) // the status poll still says the reply is generating
+      await wordsOver(h)
+
+      expect(reportHeardChars.mock.calls).toEqual([['chat-1', 'reply-1', heardChars]])
+      expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+      expect(reportHeardChars.mock.invocationCallOrder[0]).toBeLessThan(h.stopGeneration.mock.invocationCallOrder[0])
+      await utteranceSentWhole(h)
+    })
+
+    it('(b) over a reply fully written and being read: heard once, nothing to stop, then the whole utterance once', async () => {
+      const h = await readWhileWritten()
+      act(() => h.session().events.speechStart(5000))
+      streamShownEnded(h, { replyStreaming: false })
+      await wordsOver(h)
+
+      expect(reportHeardChars.mock.calls).toEqual([['chat-1', 'reply-1', heardChars]])
+      expect(h.stopGeneration).not.toHaveBeenCalled()
+      await utteranceSentWhole(h)
+    })
+
+    it('a tap while the cut-in is heard out (its own turn) reports a reply being read heard once', async () => {
+      const h = await readWhileWritten()
+      act(() => h.session().events.speechStart(5000))
+      streamShownEnded(h, { replyStreaming: false })
+
+      act(() => h.result.current.interrupt())
+
+      expect(h.session().ownTurn).toHaveBeenCalledTimes(1)
+      expect(reportHeardChars.mock.calls).toEqual([['chat-1', 'reply-1', heardChars]])
+      expect(h.stopGeneration).not.toHaveBeenCalled()
+    })
+
+    it('a tap while the cut-in is heard out reports a reply still streaming heard once, before it is stopped', async () => {
+      const h = await readWhileWritten()
+      act(() => h.session().events.speechStart(5000))
+
+      act(() => h.result.current.interrupt())
+
+      expect(reportHeardChars.mock.calls).toEqual([['chat-1', 'reply-1', heardChars]])
+      expect(reportHeardChars.mock.invocationCallOrder[0]).toBeLessThan(h.stopGeneration.mock.invocationCallOrder[0])
+    })
+
+    it('the claimed reading of a reply never seen streaming outlives the stop\'s own announcement', async () => {
+      const h = setup()
+      await h.toSpeaking() // the reply's stream never reached this page: only its saved text is known
+      h.reply.saved = REPLY
+      act(() => h.result.current.emit({ type: 'stop-pressed' }))
+      expect(reportHeardChars.mock.calls).toEqual([['chat-1', 'reply-1', heardChars]])
+    })
+
+    it('C-2: a Speak button reading the last reply before the next reply streams is never reported', async () => {
+      const h = await readWhileWritten()
+      streamShownEnded(h, { replyStreaming: false })
+      fakeSpeaker.queue = [null]
+      act(() => fakeSpeaker.notify()) // read to its end: listening
+      h.speakTurn()
+      await h.transcribed('and then?')
+      h.update({ replyStreaming: true })
+      fakeSpeaker.queue = ['reply-1'] // the user presses Speak on the last reply before the next one streams
+      act(() => h.result.current.emit({ type: 'stop-pressed' }))
+      expect(reportHeardChars.mock.calls.filter((c) => c[1] === 'reply-1')).toEqual([])
     })
   })
 
