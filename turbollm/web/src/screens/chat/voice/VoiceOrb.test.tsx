@@ -46,17 +46,20 @@ function installFrames() {
   }
 }
 
-/** A 2D context that accepts every call and assignment (jsdom has none), recording the calls made and the colours
- *  painted with: every fillStyle/strokeStyle assigned a string, and every gradient colour stop. */
+/** A 2D context that accepts every call and assignment (jsdom has none), recording the calls made (by name, and with
+ *  their arguments) and the colours painted with: every fillStyle/strokeStyle assigned a string, and every gradient
+ *  colour stop. */
 function installCanvas() {
   const calls: string[] = []
+  const drawn: { name: string; args: unknown[] }[] = []
   const colours: string[] = []
   const gradient = { addColorStop: (_offset: number, colour: string) => { colours.push(colour) } }
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (target, key: string) => {
       if (key in target) return target[key]
-      return () => {
+      return (...args: unknown[]) => {
         calls.push(key)
+        drawn.push({ name: key, args })
         return key.startsWith('create') ? gradient : undefined
       }
     },
@@ -67,13 +70,48 @@ function installCanvas() {
     },
   })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as unknown as CanvasRenderingContext2D)
-  return { calls, colours }
+  return { calls, drawn, colours }
 }
 
 /** The theme colour (as `#rrggbb`) appears among the colours painted with. */
 function paintedWith(colours: readonly string[], hex: string): boolean {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
   return colours.some((colour) => colour.startsWith(`rgba(${r}, ${g}, ${b},`))
+}
+
+/** The orb's radius in the last frame: its core is the last circle drawn. */
+function lastCoreRadius(drawn: readonly { name: string; args: unknown[] }[]): number {
+  const arcs = drawn.filter((call) => call.name === 'arc')
+  return arcs[arcs.length - 1].args[2] as number
+}
+
+/** The red of the core's colour in the last frame: the core's gradient starts fully opaque. */
+function lastCoreRed(colours: readonly string[]): number {
+  const opaque = colours.filter((colour) => colour.endsWith(', 1)'))
+  return Number(/rgba\((\d+)/.exec(opaque[opaque.length - 1])?.[1])
+}
+
+/** Frame times from `after` (exclusive) to `until` (inclusive), one every `frameMs`. */
+function everyFrame(frameMs: number, after: number, until: number): number[] {
+  const times: number[] = []
+  for (let now = after + frameMs; now <= until; now += frameMs) times.push(now)
+  return times
+}
+
+/** Runs the large orb hearing a loud user over `hearing` frame times, then its own turn to speak over `speaking`. */
+function playTurns(hearing: readonly number[], speaking: readonly number[]) {
+  installReducedMotion(false)
+  const frames = installFrames()
+  const canvas = installCanvas()
+  const loud = () => analyser([0.5, -0.5])
+  const { rerender, unmount } = render(<VoiceOrb size="large" label="listening" level={loud} envelope={envelope()} />)
+  for (const now of hearing) act(() => frames.frame(now))
+  rerender(<VoiceOrb size="large" label="speaking" level={loud} envelope={envelope()} />)
+  for (const now of speaking) act(() => frames.frame(now))
+  const result = { radius: lastCoreRadius(canvas.drawn), red: lastCoreRed(canvas.colours) }
+  unmount()
+  vi.restoreAllMocks()
+  return result
 }
 
 function analyser(samples: number[]): AnalyserNode {
@@ -153,6 +191,21 @@ describe('VoiceOrb', () => {
     rerender(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
     expect(paintedWith(colours, '#c96442')).toBe(true)
     expect(paintedWith(colours, '#5a7d9a')).toBe(false)
+  })
+
+  it('settles the same in the same time on a 60 Hz and a 144 Hz display', () => {
+    const at60Hz = playTurns(everyFrame(16, 0, 336), everyFrame(16, 336, 560))
+    const at144Hz = playTurns(everyFrame(7, 0, 336), everyFrame(7, 336, 560))
+    expect(at144Hz.radius).toBeCloseTo(at60Hz.radius, 1)
+    expect(Math.abs(at144Hz.red - at60Hz.red)).toBeLessThanOrEqual(1)
+  })
+
+  it('treats a long gap between frames (a background tab) as at most 100 ms', () => {
+    // 436 ms and 1564 ms are the same point of the orb's 4 s breath, so only the level can differ.
+    const hearing = everyFrame(16, 0, 336)
+    const afterOneTenth = playTurns(hearing, [436])
+    const afterAStall = playTurns(hearing, [1564])
+    expect(afterAStall.radius).toBeCloseTo(afterOneTenth.radius, 1)
   })
 
   it('with reduced motion, runs no animation and shows a static orb', () => {

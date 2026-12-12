@@ -9,6 +9,7 @@
 // once per state, its colour saying whose turn it is.
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../../../lib/utils'
+import { loudness } from '../../../lib/voice/loudness'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
 import type { VoiceLabel } from '../../../lib/voice/voice-view'
 
@@ -114,7 +115,8 @@ export function parseColour(value: string): Rgb | null {
 
 function hexColour(digits: string): Rgb {
   const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits
-  return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)) as unknown as Rgb
+  const channel = (i: number): number => parseInt(full.slice(2 * i, 2 * i + 2), 16)
+  return [channel(0), channel(1), channel(2)]
 }
 
 function readPalette(): Palette | null {
@@ -128,9 +130,20 @@ function readPalette(): Palette | null {
 
 const rgba = ([r, g, b]: Rgb, alpha: number): string => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
-/** Rise fast, fall slowly: how a level meter reads as alive rather than jittery. */
-const follow = (current: number, target: number): number => current + (target - current) * (target > current ? 0.45 : 0.1)
+
+/** Rise fast, fall slowly: how a level meter reads as alive rather than jittery. Time constants, so a 144 Hz display
+ *  moves as a 60 Hz one does (these are the old per-frame 0.45 and 0.1 at 60 Hz). */
+const LEVEL_ATTACK_MS = 28
+const LEVEL_RELEASE_MS = 158
+/** How long the core takes to change colour for a new turn (the old per-frame 0.08 at 60 Hz). */
+const COLOUR_FADE_MS = 200
+/** A longer gap between frames (a background tab, a stall) moves things as this much would. */
+const MAX_FRAME_GAP_MS = 100
+
+/** The share of the way to its target a value moves in `elapsedMs`, for a time constant of `timeMs`. */
+const shareOfWay = (elapsedMs: number, timeMs: number): number => 1 - Math.exp(-elapsedMs / timeMs)
+const follow = (current: number, target: number, elapsedMs: number): number =>
+  current + (target - current) * shareOfWay(elapsedMs, target > current ? LEVEL_ATTACK_MS : LEVEL_RELEASE_MS)
 
 const MIC_LABELS: ReadonlySet<VoiceLabel> = new Set(['listening', 'hearing'])
 const WAVE_POINTS = 72
@@ -153,6 +166,7 @@ class OrbScene {
   private colour: Rgb | null = null
   private mic = 0
   private voice = 0
+  private lastFrameAt: number | null = null
   private ripples: Ripple[] = []
   private samples: Float32Array<ArrayBuffer> = new Float32Array(0)
 
@@ -174,9 +188,11 @@ class OrbScene {
   draw(now: number, input: FrameInput): void {
     const { ctx, palette } = this
     if (!ctx || !palette) return
-    this.mic = follow(this.mic, MIC_LABELS.has(input.label) ? this.micLevel(input.level()) : 0)
-    this.voice = follow(this.voice, input.label === 'speaking' ? input.envelope.sample(now) : 0)
-    this.colour = mix(this.colour ?? coreColour(input.label, palette), coreColour(input.label, palette), 0.08)
+    const elapsed = this.sinceLastFrame(now)
+    this.mic = follow(this.mic, MIC_LABELS.has(input.label) ? this.micLevel(input.level()) : 0, elapsed)
+    this.voice = follow(this.voice, input.label === 'speaking' ? input.envelope.sample(now) : 0, elapsed)
+    const target = coreColour(input.label, palette)
+    this.colour = mix(this.colour ?? target, target, shareOfWay(elapsed, COLOUR_FADE_MS))
     this.spawnRipple(now)
     this.paint(ctx, palette, now, input.label)
   }
@@ -215,14 +231,21 @@ class OrbScene {
     return { centre, base, core }
   }
 
-  /** The microphone's loudness, 0..1, from its waveform's root mean square; the waveform is kept for the ring. */
+  /** Milliseconds since the frame before, at most MAX_FRAME_GAP_MS; 0 for the first frame. */
+  private sinceLastFrame(now: number): number {
+    const elapsed = this.lastFrameAt === null ? 0 : Math.min(MAX_FRAME_GAP_MS, Math.max(0, now - this.lastFrameAt))
+    this.lastFrameAt = now
+    return elapsed
+  }
+
+  /** How loud the microphone looks, 0..1 (lib/voice/loudness.ts); the waveform is kept for the ring. */
   private micLevel(analyser: AnalyserNode | null): number {
     if (!analyser) return 0
     if (this.samples.length !== analyser.fftSize) this.samples = new Float32Array(analyser.fftSize)
     analyser.getFloatTimeDomainData(this.samples)
     let sum = 0
     for (const s of this.samples) sum += s * s
-    return clamp01(Math.sqrt(Math.sqrt(sum / (this.samples.length || 1))) * 1.8)
+    return loudness(Math.sqrt(sum / (this.samples.length || 1)))
   }
 
   private spawnRipple(now: number): void {
