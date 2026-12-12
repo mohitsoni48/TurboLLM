@@ -418,6 +418,7 @@ function useFillerOnToolStart(
         followedReply: liveReplyId(),
         cascade: stateRef.current.cascade,
         browserSpeaksReply: replyVoice() === speaker,
+        reading: speaker.activeId(),
         language: speaker.readingLanguage(),
       }
       if (toolCallAsksForFiller(call, { convId, replyId }, loop)) dispatch({ type: 'tool-start', replyId })
@@ -435,6 +436,8 @@ export interface FillerLoop {
   cascade: boolean
   /** The browser speaker reads the reply (not a spoken reply's own voice). */
   browserSpeaksReply: boolean
+  /** What the browser speaker is reading now, if anything. */
+  reading: string | null
   /** The language the conversation is read in, null while not known. */
   language: string | null
 }
@@ -443,8 +446,8 @@ export interface FillerLoop {
  *  pending frame (running: true), never the announce (it comes before the policy is known), and never a call that asked
  *  ("let me check" while the user is asked to click would mislead; none after Allow either, founder ruling X-1). It
  *  must be in the reply this loop follows, of a turn read aloud by the browser speaker (a spoken reply has its own
- *  voice), in a conversation read in English or not known yet (the fillers are English). Once per reply is the
- *  machine's gate. */
+ *  voice), with no other message being read, in a conversation read in English or not known yet (the fillers are
+ *  English). Once per reply is the machine's gate. */
 export function toolCallAsksForFiller(
   call: Pick<LiveToolCall, 'status' | 'running'>,
   where: { convId: string; replyId: string },
@@ -454,6 +457,8 @@ export function toolCallAsksForFiller(
   // cascade flag alone does not say so (nothing marks a turn non-cascade yet, review P5 B-2).
   if (call.status !== 'pending' || call.running !== true || !loop.cascade || !loop.browserSpeaksReply) return false
   if (where.convId !== loop.chatKey || where.replyId !== loop.followedReply) return false
+  // A reading of another message (a Speak button) is the user's: the loop adds nothing to it (arch §2.6).
+  if (loop.reading !== null && loop.reading !== loop.followedReply) return false
   return loop.language === null || loop.language === 'en'
 }
 

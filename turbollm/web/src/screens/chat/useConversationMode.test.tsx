@@ -1728,3 +1728,26 @@ describe('a waiting turn the user spoke over gives its waits to the next turn', 
     expect(h.sendText.mock.calls.map((c) => c[0])).toEqual(['hello', 'turn B'])
   })
 })
+
+// Review P5 B-6: a filler is never said into a reading of another message (a Speak button's).
+describe('no filler into another reading', () => {
+  it('while a Speak button reads an older message, a tool of the reply gets no filler', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = ''
+    h.update({})
+    fakeSpeaker.queue = ['m2']
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+
+  it('while the reply itself is being read, a tool of it still gets its filler', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = ''
+    h.update({})
+    fakeSpeaker.queue = ['reply-1']
+    h.toolCall('pending')
+    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
+  })
+})
