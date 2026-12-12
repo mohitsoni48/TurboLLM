@@ -509,10 +509,10 @@ export class ChatSession {
    *  /continue was then refused. It names the reply clicked: when another tab or device has
    *  added a turn since, the daemon refuses it as stale_message instead of replacing a reply
    *  this view never showed, and `follow` shows why and refetches the chat. */
-  async regenerate(convId: string, replyId: string, settings: TurnSettings): Promise<void> {
+  async regenerate(convId: string, replyId: string, settings: TurnSettings, voice?: boolean): Promise<void> {
     const ac = new AbortController()
     this.abortRefs[convId] = ac
-    await this.follow(convId, ac, followChatTurn(convId, (accepted) => continueConversation(convId, ac.signal, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, replyId, undefined, this.accepting(ac, accepted)), ac.signal))
+    await this.follow(convId, ac, followChatTurn(convId, (accepted) => continueConversation(convId, ac.signal, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, replyId, undefined, this.accepting(ac, accepted), voice), ac.signal))
     // The new reply joined the old one's version group, whose switcher list is cached (and a
     // stale refusal means it may have changed elsewhere).
     void this.deps.qc.invalidateQueries({ queryKey: ['message-variants'] })

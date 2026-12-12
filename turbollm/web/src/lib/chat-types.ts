@@ -19,6 +19,8 @@ export interface MessageStats {
   interrupted?: boolean
   /** How many Markdown characters of that reply were heard. */
   heardChars?: number
+  /** The reply answered a voice turn (ADR-501): the slim voice prompt and tools, so its context reading is small. */
+  voice?: boolean
 }
 
 /** A file a run_python call handed back (GitHub #52; the daemon's chat/db.ts ToolOutput). */

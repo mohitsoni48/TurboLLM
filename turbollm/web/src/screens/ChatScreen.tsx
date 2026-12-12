@@ -47,7 +47,7 @@ import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
 import { replyIsRunning } from '../lib/voice/conversation-mode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
-import { routeClip } from '../lib/voice/clip-route'
+import { routeClip, type ClipRoute } from '../lib/voice/clip-route'
 import { formatClock } from '../lib/voice/pcm'
 import { clipDataUrl, type VoiceClip } from '../lib/voice/recorder'
 import { transcribeClip } from '../lib/voice/voice-api'
@@ -1184,8 +1184,14 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // first turn's live view and Stop with it (streamFrom). As resendEdit does.
     if (session.isBusy(activeId)) return
     if (!ready) { toast.error('Load a model first.'); return }
-    await session.regenerate(activeId, replyId, turnSettings)
+    await session.regenerate(activeId, replyId, turnSettings, regeneratesAsVoiceTurn(replyId))
   }
+
+  /** Regenerating a spoken turn's reply during a hands-free cascade run is a voice turn too (OR-1, OR-14). */
+  const regeneratesAsVoiceTurn = (replyId: string): boolean =>
+    messages.find((m) => m.id === replyId)?.stats?.voice === true
+    && !!conversationRef.current?.active
+    && conversationClipRoute() === 'text'
 
   // Fork from here (GitHub issue 323): the new chat opens; this one is left as it was.
   // One fork at a time: a double-click made two chats.
@@ -1320,6 +1326,14 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // always goes straight out - hands-free means no look at the chat box - and the loop is told so.
   const conversationRef = useRef<ConversationMode | null>(null)
   const sttAvailable = useVoiceStatus().data?.stt.available === true
+  /** Where the hands-free loop sends what is said: `text` is the cascade (speech-to-text, then a voice turn). */
+  const conversationClipRoute = (): ClipRoute => routeClip({
+    modelHears,
+    modelSpeaks: modelAnswersAloud,
+    sttAvailable,
+    handsFree: true,
+    audioMode: useVoiceStore.getState().audioMode,
+  })
   /** A spoken turn of the conversation, sent as the next message (what is in the chat box goes with it), once a reply
    *  the user interrupted has settled (arch §4.5). */
   const sendSpokenText = (conv: ConversationMode, text: string): void => {
@@ -1392,13 +1406,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     },
     replyVoice: () => turnVoice.current,
     transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal, purpose: 'conversation' })).text,
-    clipRoute: () => routeClip({
-      modelHears,
-      modelSpeaks: modelAnswersAloud,
-      sttAvailable,
-      handsFree: true,
-      audioMode: useVoiceStore.getState().audioMode,
-    }),
+    clipRoute: conversationClipRoute,
     sendText: (text) => { if (conversationRef.current) sendSpokenText(conversationRef.current, text) },
     sendClip: (clip) => {
       void clipDataUrl(clip.blob).then(

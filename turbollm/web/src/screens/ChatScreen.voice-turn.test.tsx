@@ -1,6 +1,7 @@
 // Which turns are voice turns (ADR-501, founder ruling OR-14): only the transcribed text of the hands-free loop is sent
 // with `voice: true`, so the daemon answers it with the slim voice prompt. A typed message or an attachment sent with
 // Send, a clip sent as audio, and a pure-voice turn never are. The hands-free loop also transcribes for a conversation.
+// Regenerate of a voice reply during a cascade run is a voice turn too; Save & Resend is typed, so never (OR-1, OR-14).
 // The conversation hook is a stand-in: what is tested is what the screen hands it and what the screen sends.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -46,13 +47,17 @@ vi.mock('../lib/voice/voice-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/voice/voice-api')>()),
   transcribeClip: vi.fn(async () => ({ text: 'heard' })),
   warmVoice: vi.fn(),
-  getVoiceStatus: vi.fn(async () => ({ stt: { available: true } })),
+}))
+vi.mock('../lib/voice/voice-queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/voice/voice-queries')>()),
+  useVoiceStatus: () => ({ data: { stt: { available: true } } }),
 }))
 
 /** The loaded model: hears audio, answers aloud. */
 let modelAudio = false
 let modelAudioOut = false
 const sent: unknown[][] = []
+const continued: unknown[][] = []
 
 vi.mock('../lib/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/queries')>()
@@ -79,20 +84,28 @@ const LOADED_ROW: Partial<ModelEntry> = {
   key: 'qwen3-8b', name: 'Qwen3 8B', quant: 'Q8_0', incomplete: false, parseError: null, loaded: true, compatibleWithActiveEngine: true,
 }
 
-const CONV = {
+const BASE_CONV = {
   id: 'c1', title: 'A chat', systemPrompt: '', modelKey: 'qwen3-8b', sampling: {}, expertMode: false,
   skillIds: [], allowedTools: ['web_search'], preserveThinking: true,
   messages: [
     { id: 'm1', role: 'user', content: 'hello', toolCalls: [], createdAt: '2026-11-15T00:00:00Z' },
-    { id: 'm2', role: 'assistant', content: 'hi there', toolCalls: [], createdAt: '2026-11-15T00:00:01Z', stats: { ctxUsed: 10, ctxMax: 8192 } },
+    { id: 'm2', role: 'assistant', content: 'hi there', toolCalls: [], createdAt: '2026-11-15T00:00:01Z', stats: { ctxUsed: 10, ctxMax: 8192 } as ReplyStats },
   ],
+}
+type ReplyStats = { ctxUsed: number; ctxMax: number; voice?: boolean }
+let conv: typeof BASE_CONV = BASE_CONV
+
+/** The chat's last reply was answered as a voice turn (the daemon's `stats.voice`). */
+function lastReplyWasVoice() {
+  const [question, reply] = BASE_CONV.messages
+  conv = { ...BASE_CONV, messages: [question, { ...reply, stats: { ctxUsed: 10, ctxMax: 8192, voice: true } }] }
 }
 
 vi.mock('../lib/chat-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/chat-queries')>()
   return {
     ...actual,
-    useConversation: () => ({ data: CONV }),
+    useConversation: () => ({ data: conv }),
     useConversationMutations: () => {
       const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })
       return {
@@ -108,6 +121,8 @@ vi.mock('../lib/chat-api', async (importOriginal) => {
     ...actual,
     // eslint-disable-next-line require-yield
     sendMessage: async function* (...args: unknown[]) { sent.push(args) },
+    // eslint-disable-next-line require-yield
+    continueConversation: async function* (...args: unknown[]) { continued.push(args) },
   }
 })
 
@@ -136,6 +151,8 @@ beforeEach(() => {
   })
   quietOrb()
   sent.length = 0
+  continued.length = 0
+  conv = BASE_CONV
   conversationActive = false
   conversationOptions = null
   modelAudio = false
@@ -292,5 +309,78 @@ describe('ChatScreen: the hands-free loop transcribes for a conversation', () =>
 
     expect(text).toBe('heard')
     expect(transcribeClip).toHaveBeenCalledWith(clip.blob, { signal, purpose: 'conversation' })
+  })
+})
+
+/** The one POST /continue the screen made: the reply it regenerates, the edit it resends, and whether it is a voice turn. */
+async function theContinue(): Promise<{ regenerateId: unknown; edit: unknown; voice: unknown }> {
+  await waitFor(() => expect(continued).toHaveLength(1))
+  const args = continued[0]
+  return { regenerateId: args[5], edit: args[6], voice: args[8] }
+}
+
+async function regenerateLastReply() {
+  await act(async () => { fireEvent.click(await screen.findByTitle('Regenerate')) })
+}
+
+describe('ChatScreen: Regenerate and Save & Resend in a voice conversation', () => {
+  it('regenerates a voice reply during a hands-free cascade run as a voice turn', async () => {
+    lastReplyWasVoice()
+    conversationActive = true
+    await renderScreen()
+
+    await regenerateLastReply()
+
+    expect(await theContinue()).toMatchObject({ regenerateId: 'm2', voice: true })
+  })
+
+  it('regenerates a typed reply during the run as a typed turn', async () => {
+    conversationActive = true
+    await renderScreen()
+
+    await regenerateLastReply()
+
+    const regenerate = await theContinue()
+    expect(regenerate.regenerateId).toBe('m2')
+    expect(regenerate.voice).toBeFalsy()
+  })
+
+  it('regenerates a voice reply with the mode off as a typed turn', async () => {
+    lastReplyWasVoice()
+    await renderScreen()
+
+    await regenerateLastReply()
+
+    const regenerate = await theContinue()
+    expect(regenerate.regenerateId).toBe('m2')
+    expect(regenerate.voice).toBeFalsy()
+  })
+
+  it('regenerates a voice reply in a pure-voice run as a typed turn (its route is audio, not the cascade)', async () => {
+    lastReplyWasVoice()
+    conversationActive = true
+    modelAudio = true
+    modelAudioOut = true
+    await renderScreen()
+
+    await regenerateLastReply()
+
+    const regenerate = await theContinue()
+    expect(regenerate.regenerateId).toBe('m2')
+    expect(regenerate.voice).toBeFalsy()
+  })
+
+  it('never sends Save & Resend as a voice turn, even of a voice reply\'s question during the run', async () => {
+    lastReplyWasVoice()
+    conversationActive = true
+    await renderScreen()
+    await act(async () => { fireEvent.keyDown(composer(), { key: 'ArrowUp' }) })
+    fireEvent.change(screen.getByDisplayValue('hello'), { target: { value: 'hello again' } })
+
+    await act(async () => { fireEvent.click(screen.getByText('Save & Resend')) })
+
+    const resend = await theContinue()
+    expect(resend.edit).toEqual({ messageId: 'm1', content: 'hello again' })
+    expect(resend.voice).toBeFalsy()
   })
 })

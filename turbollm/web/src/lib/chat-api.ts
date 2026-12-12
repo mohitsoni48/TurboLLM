@@ -355,11 +355,13 @@ export async function* continueConversation(
   edit?: { messageId: string; content: string },
   /** See {@link sendMessage}. */
   onAccepted?: () => void,
+  /** See {@link sendMessage}: the regenerated reply answers a spoken turn of a hands-free cascade run. */
+  voice?: boolean,
 ): AsyncGenerator<ChatFrame> {
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/continue`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined, regenerate: regenerateId ? true : undefined, messageId: regenerateId || undefined, edit }),
+    body: JSON.stringify({ thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined, regenerate: regenerateId ? true : undefined, messageId: regenerateId || undefined, edit, voice: voice ? true : undefined }),
     signal,
   })
   if (!res.ok || !res.body) {
