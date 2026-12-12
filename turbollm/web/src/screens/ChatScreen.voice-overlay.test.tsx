@@ -14,6 +14,8 @@ import { quietOrb } from './chat/voice/voice-test-support'
 vi.setConfig({ testTimeout: 30_000 })
 
 let conversationActive = false
+/** What GET /skills lists. */
+let skillList: unknown[] = []
 /** What the screen last told the conversation (it writes the notice, B-4). */
 let conversationOptions: { answerNeeded?: boolean } = {}
 const disableConversation = vi.fn()
@@ -65,6 +67,7 @@ beforeEach(() => {
   settingsData = undefined
   conv = { ...BASE_CONV }
   conversationActive = false
+  skillList = []
   disableConversation.mockClear()
   enableConversation.mockClear()
   act(() => useVoiceStore.setState({ conversation: true, overlayCollapsed: false }))
@@ -172,7 +175,7 @@ vi.mock('../lib/link-queries', async (importOriginal) => {
 
 vi.mock('../lib/agent-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/agent-api')>()
-  return { ...actual, fetchSkills: () => Promise.resolve([]) }
+  return { ...actual, fetchSkills: () => Promise.resolve(skillList) }
 })
 
 vi.mock('../lib/useIsDesktop', () => ({ useIsDesktop: () => true }))
@@ -434,5 +437,49 @@ describe('ChatScreen: focus follows the voice surface', () => {
     box.focus()
     act(() => useVoiceStore.setState({ overlayCollapsed: true }))
     expect(document.activeElement).toBe(box)
+  })
+})
+
+// Review P4 B-3 (E-28): the composer stays usable with the overlay up; nothing of the hidden scroller shows through it.
+describe('ChatScreen: what sits above the voice overlay', () => {
+  /** The message scroller says it is scrolled up from the end, as a user reading back would leave it. */
+  function scrollUp() {
+    const scroller = document.querySelector<HTMLElement>('.overflow-y-auto')!
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 500 })
+    scroller.scrollTop = 0
+    fireEvent.scroll(scroller)
+  }
+
+  it('the / picker is stacked above the overlay', async () => {
+    conversationActive = true
+    skillList = [{ id: 'notes', name: 'Notes', description: 'Take notes', instructions: '', tools: [] }]
+    await renderScreen()
+    await composerReady()
+    expect(overlay()).not.toBeNull()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/' } })
+    const picker = (await screen.findByText('/notes')).closest('.absolute')!
+    expect(picker.className).toMatch(/\bz-30\b/)
+  })
+
+  it('no Jump to latest while the overlay covers the messages', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    await sendText('hello again')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    act(() => scrollUp())
+    expect(screen.queryByText('Jump to latest')).toBeNull()
+  })
+
+  it('Jump to latest is there with the pill, as without the conversation', async () => {
+    conversationActive = true
+    act(() => useVoiceStore.setState({ overlayCollapsed: true }))
+    await renderScreen()
+    await composerReady()
+    await sendText('hello again')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    act(() => scrollUp())
+    expect(screen.getByText('Jump to latest')).toBeInTheDocument()
   })
 })

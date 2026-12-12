@@ -1874,8 +1874,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             tllm-rise-in keyframe (index.css), suppressed for motion-sensitive users.
             Gated on `live` too: it's a streaming affordance, and now that done/error
             no longer force-scroll (which used to reset showScrollBtn), the stale flag
-            must not leave the pill hanging after a stream ends mid-thread. */}
-        {showScrollBtn && live && (
+            must not leave the pill hanging after a stream ends mid-thread. Not under the voice overlay, which
+            hides the scroller it would scroll (review P4 B-3). */}
+        {showScrollBtn && live && voiceSurface.shown !== 'overlay' && (
           <button
             type="button"
             onClick={() => { track('chat', 'scroll_to_latest'); userScrolledUp.current = false; scrollToBottom(true) }}
@@ -1919,7 +1920,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
           <div className="relative w-full">
             {/* '/' and '@' skill picker */}
             {skillPickerOpen && (
-              <div className="absolute bottom-full left-0 mb-2 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-panel shadow-[var(--shadow-2)]">
+              <div className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-panel shadow-[var(--shadow-2)]">
                 {filteredSkills.map((s, i) => (
                   <button
                     key={s.id}
