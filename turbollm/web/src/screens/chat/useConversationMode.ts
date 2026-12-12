@@ -13,6 +13,8 @@
 //  - that the mode borrows the user's voice settings for as long as it is on and never rewrites them;
 //  - what the voice overlay shows (plan P4-9): the state word, the captions and the notice, published to the voice
 //    view store on every transition, word and tool change, never through React state (arch A9).
+//  - the heard report when a tap or Stop cuts the loop's own reply (only what was heard is kept, ADR-464), and the wait
+//    before the next turn: the report (at most 1 s) and the stopped reply letting go, on every way a turn is sent.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportHeardChars } from '../../lib/chat-api'
 import type { ClipRoute } from '../../lib/voice/clip-route'
