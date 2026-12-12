@@ -96,8 +96,9 @@ export type SttStatus = {
     customMissing: boolean
     /** Whether the GPU option can do anything here. */
     gpu: boolean
-    /** Why the Android app's GPU server was given up on, as a sentence: it could not start, or stopped while
-     *  transcribing, and the CPU one has been used since. null while it has not failed. */
+    /** Why the GPU build (the Android app's Vulkan server, or the desktop GPU build) was given up on for this session,
+     *  as a sentence: it could not start, found no GPU, or stopped while transcribing, and the CPU build has been used
+     *  since. null while it has not failed. */
     gpuError: string | null
     installing: SttProgress | null
     installError: string | null

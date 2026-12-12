@@ -182,9 +182,9 @@ export class VoiceService {
   private downloadError: { model: string; message: string } | null = null
   /** The last transcription's failure, shown until one succeeds. A failed start is the server's own error(). */
   private lastError: string | null = null
-  /** Why the Android app's GPU server was given up on. Set once it fails to start or dies mid-transcription; the CPU
-   *  server is used from then on, until the daemon restarts or the GPU option is switched off (and on again): a
-   *  driver that crashed once would crash on every recording. */
+  /** Why the GPU build (the Android app's Vulkan server, or the desktop GPU build) was given up on. Set once it fails
+   *  to start, finds no GPU, or dies mid-transcription; the CPU build is used from then on, until the daemon restarts
+   *  or the GPU option is switched off (and on again): a driver that crashed once would crash on every recording. */
   private gpuFailure: string | null = null
   private memory: { at: number; reading: SttGpuMemoryReading } | null = null
   private memoryRead: Promise<SttGpuMemoryReading> | null = null
