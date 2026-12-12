@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatFrame, Message } from '../../lib/chat-types'
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import { StreamPlayer, type AudioContextLike } from '../../lib/voice/stream-player'
+import { VOICE_VIEW_OFF, voiceView } from '../../lib/voice/voice-view'
 import { useConversationMode, type ConversationSession } from './useConversationMode'
 
 const RATE = 24_000
@@ -135,6 +136,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  voiceView.patch(VOICE_VIEW_OFF)
 })
 
 describe('QA-PG-2: a short reply that plays out before the stream ends', () => {
@@ -205,3 +207,29 @@ describe('a reply with no audio and no clip', () => {
   })
 })
 
+
+// Review P4 B-1: a pure-voice reply is "Speaking" while its audio plays, not "Thinking" (arch §1.6, H-08).
+describe('the overlay while a spoken reply plays', () => {
+  it('says Thinking until the player takes the reply, then Speaking', async () => {
+    const h = setup()
+    await h.sendOneClipAndStartReply()
+    expect(voiceView.get().label).toBe('thinking')
+    h.deliver(audioChunk(400))
+    expect(player.activeId()).not.toBeNull()
+    expect(voiceView.get().label).toBe('speaking')
+  })
+
+  it('says Thinking again for the next reply until its audio plays', async () => {
+    const h = setup()
+    await h.sendOneClipAndStartReply()
+    h.deliver(audioChunk(200))
+    h.deliver(audioEnd(200))
+    act(() => audio.advanceTo(1))
+    h.deliver(done(['attachment:clip.wav']))
+    h.update({ replyStreaming: false })
+    act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
+    await h.speakOneTurn()
+    h.update({ replyStreaming: true })
+    expect(voiceView.get().label).toBe('thinking')
+  })
+})

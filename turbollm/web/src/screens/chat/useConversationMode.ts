@@ -21,6 +21,7 @@ import type { ClipRoute } from '../../lib/voice/clip-route'
 import {
   CONVERSATION_OFF,
   reduceConversation,
+  replyIsRunning,
   type ConversationEffect,
   type ConversationEvent,
   type ConversationPhase,
@@ -242,6 +243,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 
   useRecorderPhases(microphone, options.voice.phase)
   useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
+  useOverlayFollowsReplyVoice(overlay, state, replyVoice, stateRef, toolPending)
   const answerNeeded = options.answerNeeded ?? false
   useEffect(() => { overlay.answerNeededIs(answerNeeded, stateRef.current) }, [overlay, answerNeeded])
   useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
@@ -359,6 +361,27 @@ function longestKnownText(replyId: string, reply: ReplyTexts): string | null {
     reply.saved(replyId),
   ].filter((text): text is string => text !== null)
   return known.length ? known.reduce((longest, text) => (text.length > longest.length ? text : longest)) : null
+}
+
+/** A spoken reply's own audio (the stream player, which reports no words): it playing is the reply being heard, so the
+ *  overlay says Speaking (review P4 B-1). Followed while a reply runs, and read again at each phase: the screen arms the
+ *  player for each turn. The browser speaker is followed through its words instead. */
+function useOverlayFollowsReplyVoice(
+  overlay: OverlayPublisher,
+  state: ConversationState,
+  replyVoice: () => ReplyVoice,
+  stateRef: StateRef,
+  toolPending: () => boolean,
+): void {
+  const followed = state.on && replyIsRunning(state.phase)
+  useEffect(() => {
+    if (!followed) return
+    const voice = replyVoice()
+    if (voice === speaker) return
+    const check = (): void => { if (voice.activeId() !== null) overlay.readingStarted(stateRef.current, toolPending()) }
+    check()
+    return voice.subscribe(check)
+  }, [followed, state.phase, overlay, replyVoice, stateRef, toolPending])
 }
 
 /** The reply's words and its tools, told to the overlay while the mode is on. */

@@ -64,10 +64,16 @@ export class OverlayPublisher {
     if (!state.on) return
     if ('word' in progress) {
       this.store.patch({ assistantCaption: { text: progress.piece, spokenTo: progress.at + progress.word.length } })
-    } else if (progress.state === 'start' && !this.spoke) {
-      this.spoke = true
-      this.relabel(state, toolPending)
+    } else if (progress.state === 'start') {
+      this.readingStarted(state, toolPending)
     }
+  }
+
+  /** The reply of this turn began to be heard: through the speaker, or a spoken reply's own audio playing. */
+  readingStarted(state: ConversationState, toolPending: boolean): void {
+    if (!state.on || this.spoke) return
+    this.spoke = true
+    this.relabel(state, toolPending)
   }
 
   interrupted(over: () => void): void {
