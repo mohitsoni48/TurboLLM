@@ -1,4 +1,5 @@
-// A hands-free cascade turn (`voice: true`, ADR-501 d5, arch §11.6) through the real chat routes over a real store.
+// A hands-free cascade turn (`voice: true`, ADR-501, ADR-502) through the real chat routes over a real store. It is
+// answered exactly as a typed turn in the same chat is; only its title and memory timing and its stats mark differ.
 // The engine is a stubbed fetch: no port is opened (plan §16.1 rule 2).
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
@@ -6,7 +7,6 @@ import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
 import { registerChatRoutes } from './chat-routes.js'
 import { ConversationStore } from './db.js'
-import { VOICE_REPLY_RULES } from './voice-turn.js'
 import { VOICE_QUIET_MS } from './side-work.js'
 import type { Deps } from '../deps.js'
 import { chatRegistries } from '../test-support/chat-registries'
@@ -32,7 +32,13 @@ interface EngineRequest {
 /** The local engine as the manager reports it; a test may stop it or swap its model while side work is held. */
 interface LocalEngine { state: 'running' | 'stopped'; model: { key: string; name: string; ctx: number } }
 
-function harness(t: { after: (fn: () => unknown) => void }, opts: { sideWork?: boolean } = {}) {
+interface HarnessOptions {
+  sideWork?: boolean
+  /** Records each telemetry event a turn asks permission to send (none is sent). */
+  telemetryAsked?: string[]
+}
+
+function harness(t: { after: (fn: () => unknown) => void }, opts: HarnessOptions = {}) {
   const dir = tmpDir('tllm-chat-voice-turn-')
   const store = new ConversationStore(dir)
   const sideWork = opts.sideWork === true
@@ -64,6 +70,7 @@ function harness(t: { after: (fn: () => unknown) => void }, opts: { sideWork?: b
       setLiveGen: () => {},
       recordCompletion: () => {},
     },
+    ...(opts.telemetryAsked ? { telemetry: { canSend: (event: string) => { opts.telemetryAsked!.push(event); return false } } } : {}),
   } as unknown as Deps
   const app = new Hono()
   registerChatRoutes(app, d)
@@ -111,25 +118,34 @@ async function continueTurn(h: H, convId: string, body: Record<string, unknown>)
   return res
 }
 
-function assertVoiceShaped(req: EngineRequest): void {
-  const system = systemOf(req)
-  assert.ok(system.startsWith(VOICE_REPLY_RULES), 'the voice rules come first')
-  assert.doesNotMatch(system, /running inside TurboLLM|live-previews/)
-  assert.match(system, /Your name is Juno\./)
-  assert.equal(system.match(/Today['’]s date is/g)?.length, 1)
-  assert.match(system, /Today's date is \d{4}-\d{2}-\d{2}\. [^\n]*$/, 'the date is last')
-  assert.deepEqual(toolsOf(req), ['web_search', 'fetch_url'])
-  assert.equal(req.thinking_budget_tokens, 0)
-  assert.equal(req.chat_template_kwargs?.enable_thinking, false)
-  assert.equal(req.chat_template_kwargs?.reasoning_effort, undefined)
+/** The chat's own system prompt (date line included), every tool the registry offers, the body's thinking budget. */
+function assertTypedShaped(req: EngineRequest, thinkingBudget: number): void {
+  assert.match(systemOf(req), /^You are running inside TurboLLM/)
+  assert.match(systemOf(req), /live-previews/)
+  assert.match(systemOf(req), /Your name is Juno\./)
+  assert.deepEqual(toolsOf(req), REGISTRY_TOOLS)
+  assert.equal(req.thinking_budget_tokens, thinkingBudget)
 }
 
-test('a voice send reaches the engine with the voice rules, the persona, the two voice tools and thinking off', async (t) => {
+test("a voice send gets the chat's own system prompt, all tools and its thinking setting (ADR-502)", async (t) => {
   const h = harness(t)
-  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
-  const res = await sendTurn(h, conv.id, { content: 'What is the capital of France?', voice: true, thinkingBudget: 4096, reasoningEffort: 'high' })
+  const typed = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  const spoken = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  const turn = { content: 'What is the capital of France?', thinkingBudget: 4096, reasoningEffort: 'high' }
+  await sendTurn(h, typed.id, turn)
+  const res = await sendTurn(h, spoken.id, { ...turn, voice: true })
   assert.equal(res.status, 200)
-  assertVoiceShaped(h.engine.requests[0]!)
+  const [typedReq, voiceReq] = h.engine.requests
+  assertTypedShaped(voiceReq!, 4096)
+  assert.deepEqual(voiceReq, typedReq, 'a voice send reaches the engine exactly as the typed send does')
+})
+
+test('a voice send asks to send a chat bench_result, as a typed send does (ADR-502)', async (t) => {
+  const asked: string[] = []
+  const h = harness(t, { telemetryAsked: asked })
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'What is the capital of France?', voice: true })
+  assert.ok(asked.includes('bench_result'))
 })
 
 test('a send without voice is the typed turn: the stored prompt, every tool, the body\'s thinking budget', async (t) => {
@@ -138,7 +154,6 @@ test('a send without voice is the typed turn: the stored prompt, every tool, the
   await sendTurn(h, conv.id, { content: 'What is the capital of France?', voice: false, thinkingBudget: 4096 })
   const req = h.engine.requests[0]!
   assert.match(systemOf(req), /^You are running inside TurboLLM/)
-  assert.doesNotMatch(systemOf(req), new RegExp(VOICE_REPLY_RULES.slice(0, 40)))
   assert.deepEqual(toolsOf(req), REGISTRY_TOOLS)
   assert.equal(req.thinking_budget_tokens, 4096)
 })
@@ -161,13 +176,13 @@ test('voice and replyAudio together are refused: a spoken reply keeps its own pa
   assert.deepEqual(h.store.getMessages(conv.id), [])
 })
 
-test('a voice regenerate on /continue is shaped as a voice turn', async (t) => {
+test("a voice regenerate on /continue gets the chat's own prompt, all tools and its thinking setting (ADR-502)", async (t) => {
   const h = harness(t)
   const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
   await sendTurn(h, conv.id, { content: 'What is the capital of France?', voice: true })
-  const res = await continueTurn(h, conv.id, { regenerate: true, voice: true, thinkingBudget: -1 })
+  const res = await continueTurn(h, conv.id, { regenerate: true, voice: true, thinkingBudget: 2048 })
   assert.equal(res.status, 200)
-  assertVoiceShaped(h.engine.requests[1]!)
+  assertTypedShaped(h.engine.requests[1]!, 2048)
 })
 
 test('a typed regenerate on /continue keeps the full prompt and tools', async (t) => {
@@ -201,7 +216,7 @@ test('the stored conversation is unchanged by a voice turn: prompt, allow-list, 
   await sendTurn(h, created.id, { content: 'hi', voice: true })
   await continueTurn(h, created.id, { regenerate: true, voice: true })
   assert.deepEqual(pick(created.id), before)
-  assert.deepEqual(toolsOf(h.engine.requests[0]!), ['web_search'])
+  assert.deepEqual(toolsOf(h.engine.requests[0]!), ['web_search', 'run_python', 'save_skill'], 'as a typed turn: the allow-list, and the enabled skill\'s tool')
 })
 
 // P7-C6 (ADR-501 d6, OR-11, OR-12): during a voice run the title and memory calls wait until the chat has been quiet

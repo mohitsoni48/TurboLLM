@@ -406,8 +406,8 @@ export interface MessageStats {
   interrupted?: boolean
   /** How many Markdown characters of that reply were heard; the saved content was cut to this. */
   heardChars?: number
-  /** A reply to a hands-free cascade turn (ADR-501 d5), for latency analysis. Its ctxUsed measures the slim voice
-   *  prompt, not the chat's. */
+  /** A reply to a hands-free cascade turn (ADR-501, ADR-502), for latency analysis. Generated as a typed reply is,
+   *  so its ctxUsed measures the chat like any reply's. */
   voice?: boolean
 }
 

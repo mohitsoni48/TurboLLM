@@ -13,7 +13,6 @@ import { emitInvalidation } from '../events/bus.js'
 import type { ChatTurns, HeardReport } from './chat-turns.js'
 import { downloadFileName, isAttachmentRef, isAudioAttachment, isCanonicalDataUrl, isDownloadAttachmentRef, isImageAttachmentRef } from './attachments.js'
 import { buildEngineMessages, maybeAutoCompact, compactConversation, setAsideFrozenCut, userTurnContent, VOICE_MESSAGE_PLACEHOLDER, type EngineMessage } from './chat-compaction.js'
-import { voiceSystemPrompt } from './voice-turn.js'
 
 import type { Conversation, ConversationStore, Message, PageOpts, ToolCallRecord } from './db'
 import { InvalidCursorError } from './db'
@@ -663,7 +662,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     if (b.streamAudio != null && typeof b.streamAudio !== 'boolean') return err(c, 400, 'invalid_input', 'streamAudio must be a boolean.')
     const streamAudio = b.streamAudio === true
     if (streamAudio && !replyAudio) return err(c, 400, 'invalid_input', 'streamAudio needs replyAudio: there is no spoken reply to stream.')
-    // A hands-free cascade turn (ADR-501 d5): the daemon shapes this one turn for speech. A spoken reply has its own.
+    // A hands-free cascade turn (ADR-501, ADR-502): answered as a typed turn is; only its title and memory timing and
+    // its stats mark differ. A spoken reply (replyAudio) is another path, with a prompt of its own.
     if (!isOptionalBoolean(b.voice)) return err(c, 400, 'invalid_input', VOICE_NOT_BOOLEAN)
     const voiceTurn = b.voice === true
     if (voiceTurn && replyAudio) return err(c, 400, 'invalid_input', 'voice and replyAudio cannot be combined: a spoken reply has its own prompt.')
@@ -770,14 +770,14 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // summary + cut when one is resolvable; a plain passthrough when not).
       // setAsideFrozenCut: a cut left behind on another branch is not this branch's summary.
       const allMsgs = historyBefore(conv, assistantMsg.id, pendingHeardChars)
-      const engineMessages = buildEngineMessages(promptConversation(setAsideFrozenCut(db, conv), voiceTurn), allMsgs, undefined, { reasoningField: reasoningAsField(d, upstream), hearsAudio: upstream.hearsAudio })
+      const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, undefined, { reasoningField: reasoningAsField(d, upstream), hearsAudio: upstream.hearsAudio })
       // Fold any attached document text into the prompt; attach images and voice clips as multimodal parts.
       engineMessages.push({ role: 'user', content: userTurnContent(content, b.docContext, media) })
       // Every stored reference as its bytes, as /continue does: the history's, and this turn's when a caller sent
       // references it was shown (`attachment:<id>`) rather than the image itself. No engine understands a reference.
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: turnThinkingBudget(voiceTurn, b.thinkingBudget), reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     })
     return respondWithChatRun(c, d, run, 0, { synthMeta: false, audio: streamAudio })
   })
@@ -792,7 +792,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const b = await body<{ thinkingBudget?: number; reasoningEffort?: string; model?: string; regenerate?: boolean; messageId?: string; voice?: boolean; edit?: { messageId?: string; content?: string } }>(c)
     // resolveChatUpstream trims the model: anything but a string threw, a bare 500.
     if (nonStringField(b, ['model'])) return err(c, 400, 'invalid_input', 'model must be a string.')
-    // A regenerate inside a hands-free cascade run stays a voice turn (ADR-501 d5), shaped as the send route's.
+    // A regenerate inside a hands-free cascade run stays a voice turn (ADR-501, ADR-502), as the send route's.
     if (!isOptionalBoolean(b.voice)) return err(c, 400, 'invalid_input', VOICE_NOT_BOOLEAN)
     const voiceTurn = b.voice === true
 
@@ -908,13 +908,13 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // `lastUser` is the turn being answered: it goes out with its images and documents, as
       // POST /messages first sent it — the text alone is not what the user asked about.
       const allMsgs = historyBefore(conv, assistantMsg.id, pendingHeardChars)
-      const engineMessages = buildEngineMessages(promptConversation(setAsideFrozenCut(db, conv), voiceTurn), allMsgs, lastUser.id, {
+      const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, lastUser.id, {
         reasoningField: reasoningAsField(d, upstream), withholdImages: localEngineWithholdsVision(d, upstream), hearsAudio: upstream.hearsAudio,
       })
       // Its stored images and clips as the bytes the first send carried (a local engine and a Turbo Link host alike).
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: turnThinkingBudget(voiceTurn, b.thinkingBudget), reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     })
     return respondWithChatRun(c, d, run, 0, { synthMeta: false })
   })
@@ -1424,8 +1424,8 @@ interface GenerationCtx {
    *  isLocalOrAuthenticated, which POST /api/v1/skills and /api/v1/mcp/servers hold their
    *  callers to. */
   isCodeAuthorized: boolean
-  /** A hands-free cascade turn (ADR-501 d5): its engine messages already carry the voice prompt; the core offers only
-   *  the voice tools and sends no chat bench_result. */
+  /** A hands-free cascade turn (ADR-501, ADR-502): generated exactly as a typed turn; its reply is marked
+   *  `stats.voice` and its title and memory calls are held until the run goes quiet. */
   voiceTurn?: boolean
   /** The `model` the request named (a Turbo Link `<machine>/<model>` id, or a local one): a voice turn's held side
    *  work resolves where to run from it again when its time comes (OR-12). */
@@ -1436,17 +1436,6 @@ const VOICE_NOT_BOOLEAN = 'voice must be a boolean.'
 
 function isOptionalBoolean(value: unknown): boolean {
   return value == null || typeof value === 'boolean'
-}
-
-/** The conversation a turn's engine messages are built from. A voice turn sends the short spoken-reply rules and the
- *  persona part of the stored prompt (voice-turn.ts); the stored conversation itself is never changed. */
-function promptConversation<C extends { systemPrompt: string }>(conv: C, voiceTurn: boolean): C {
-  return voiceTurn ? { ...conv, systemPrompt: voiceSystemPrompt(conv) } : conv
-}
-
-/** Thinking is always off on a voice turn, whatever the page asked for (ADR-464's voice reply contract, F6). */
-function turnThinkingBudget(voiceTurn: boolean, requested: number | undefined): number {
-  return voiceTurn ? 0 : requested ?? -1
 }
 
 // The sink guard and the engine-error type live with the loop (generation-core.ts); exported here as before.
