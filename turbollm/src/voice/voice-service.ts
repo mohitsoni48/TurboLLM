@@ -437,6 +437,7 @@ export class VoiceService {
     const dest = join(dir, model.file)
     if (isFile(dest)) return
     const job = { model: id, phase: 'downloading' as const, pct: 0, abort: new AbortController() }
+    const dictationBefore = activeModel(this.models(), this.store.read().speechToText.model)
     this.downloadJob = job
     this.downloadError = null
     announce()
@@ -445,10 +446,7 @@ export class VoiceService {
         mkdirSync(dir, { recursive: true })
         const url = `${hfBaseUrl(this.deps.env)}/${WHISPER_MODEL_REPO}/resolve/main/${model.file}`
         await (this.deps.download ?? downloadFile)(url, dest, (p) => this.progress(job, p), job.abort.signal, fetch, { expectedSha256: model.sha256 })
-        // The first model, or the replacement for one that is gone, becomes the one in use: otherwise a fresh setup
-        // needed a second step that only ever has one answer.
-        const chosen = this.store.read().speechToText.model
-        if (!this.models().some((m) => m.installed && m.id === chosen)) this.store.update((c) => { c.speechToText.model = id })
+        this.keepDictationModel(id, dictationBefore)
       } catch (e) {
         if (!job.abort.signal.aborted) this.downloadError = { model: id, message: messageOf(e) }
       } finally {
@@ -456,6 +454,16 @@ export class VoiceService {
         announce()
       }
     })()
+  }
+
+  /** After `downloaded` arrived: the first model, or the replacement for a chosen one that is gone, becomes the one in
+   *  use (a fresh setup would otherwise need a second step that only ever has one answer). Otherwise dictation stays on
+   *  the model it used: a light model fetched for voice conversations must not take it over (ADR-501). */
+  private keepDictationModel(downloaded: string, dictationBefore: string): void {
+    const saved = this.store.read().speechToText.model
+    const savedGone = saved !== '' && !this.models().some((m) => m.installed && m.id === saved)
+    if (dictationBefore === '' || savedGone) this.store.update((c) => { c.speechToText.model = downloaded })
+    else if (saved === '') this.store.update((c) => { c.speechToText.model = dictationBefore })
   }
 
   cancelModelDownload(): boolean {

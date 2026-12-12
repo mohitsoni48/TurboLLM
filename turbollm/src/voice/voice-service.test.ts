@@ -315,6 +315,43 @@ test('a finished download replaces a saved choice whose file is gone', async () 
   assert.equal(r.cfg.speechToText.model, 'base')
 })
 
+test('downloading the light model over Automatic dictation keeps dictation on the model it used', async () => {
+  const r = downloadRig(async (_u, dest) => { writeFileSync(dest, 'w') })
+  installModel(r, 'ggml-large-v3-turbo-q5_0.bin')
+  r.cfg.speechToText.model = ''
+  r.service.startModelDownload('base.en')
+  await waitFor('the download to finish', () => r.service.status().stt.downloading === null)
+  assert.equal(r.cfg.speechToText.model, 'large-v3-turbo-q5_0')
+  assert.equal(r.service.status().stt.model, 'large-v3-turbo-q5_0')
+  assert.equal(r.cfg.speechToText.conversationModel, '', 'a download never touches the conversation model')
+})
+
+test('downloading a model next to a chosen, installed one leaves the choice alone', async () => {
+  const r = downloadRig(async (_u, dest) => { writeFileSync(dest, 'w') })
+  installModel(r, 'ggml-large-v3-turbo-q5_0.bin')
+  r.cfg.speechToText.model = 'large-v3-turbo-q5_0'
+  r.service.startModelDownload('base')
+  await waitFor('the download to finish', () => r.service.status().stt.downloading === null)
+  assert.equal(r.cfg.speechToText.model, 'large-v3-turbo-q5_0')
+})
+
+test('a download that fails or is cancelled changes no model choice', async () => {
+  for (const ending of ['fails', 'cancelled'] as const) {
+    const gate = deferred()
+    const r = downloadRig(async (_u, _dest, _p, signal) => {
+      signal?.addEventListener('abort', () => gate.reject(new DOMException('aborted', 'AbortError')))
+      if (ending === 'fails') gate.reject(new Error('disk full'))
+      await gate.promise
+    })
+    installModel(r, 'ggml-large-v3-turbo-q5_0.bin')
+    r.cfg.speechToText.model = ''
+    r.service.startModelDownload('base.en')
+    if (ending === 'cancelled') r.service.cancelModelDownload()
+    await waitFor('the download to end', () => r.service.status().stt.downloading === null)
+    assert.equal(r.cfg.speechToText.model, '', ending)
+  }
+})
+
 test('starting a download of an unknown model is a 404', () => {
   const r = rig()
   assert.throws(() => r.service.startModelDownload('nope'), (e: unknown) => e instanceof VoiceError && e.status === 404 && e.code === 'not_found')
