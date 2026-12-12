@@ -60,11 +60,11 @@ export class ChatTurns {
    *  this, a reply running at Quit kept only what its last 10 s save had written. */
   private readonly runningReplySaves = new Set<() => void>()
 
-  /** The spoken replies still generating, by reply id, and the least of them each listener reported hearing (arch
-   *  2.8): the turn applies it when it saves the reply. Apart from the chat slot: a stopped reply is still unwinding
-   *  to its save after its slot is free. */
-  private readonly spokenRunning = new Set<string>()
-  private readonly heard = new Map<string, number>()
+  /** The replies still generating, by reply id, with their kind, and the least of each kind any listener reported
+   *  hearing (arch 3.2): the turn applies it when it saves the reply. Apart from the chat slot: a stopped reply is still
+   *  unwinding to its save after its slot is free. */
+  private readonly runningReplies = new Map<string, ReplyKind>()
+  private readonly heard = new Map<string, HeardAmounts>()
 
   // ── the in-flight slot of a chat ─────────────────────────────────────
 
@@ -262,27 +262,58 @@ export class ChatTurns {
     for (const save of this.runningReplySaves) save()
   }
 
-  // ── how much of a running spoken reply was heard ─────────────────────
+  // ── how much of a running reply was heard ─────────────────────────────
 
-  beginSpokenReply(replyId: string): void {
-    this.spokenRunning.add(replyId)
+  /** A reply begun as spoken stays spoken: the audio turn begins its own reply inside the chat route's turn. */
+  beginReply(replyId: string, kind: ReplyKind): void {
+    if (this.runningReplies.get(replyId) === 'spoken') return
+    this.runningReplies.set(replyId, kind)
   }
 
-  isSpokenReplyRunning(replyId: string): boolean {
-    return this.spokenRunning.has(replyId)
+  isReplyRunning(replyId: string): boolean {
+    return this.runningReplies.has(replyId)
   }
 
-  /** Keeps the smallest value reported: the reply is cut to what every listener heard. Ignored for a reply not running. */
-  noteHeard(replyId: string, heardMs: number): void {
-    if (!this.spokenRunning.has(replyId)) return
-    this.heard.set(replyId, Math.min(heardMs, this.heard.get(replyId) ?? Infinity))
+  runningReplyKind(replyId: string): ReplyKind | undefined {
+    return this.runningReplies.get(replyId)
   }
 
-  /** The reply is being saved: forgets it, and returns the heard value to apply, if any was reported. */
-  finishSpokenReply(replyId: string): number | undefined {
-    const heardMs = this.heard.get(replyId)
-    this.spokenRunning.delete(replyId)
+  /** Keeps the smallest value of each kind reported: the reply is cut to what every listener heard. Ignored for a
+   *  reply not running, and for a report of the other kind (milliseconds only for a spoken reply, characters only for
+   *  a text one; the route refuses those first). */
+  noteHeard(replyId: string, report: HeardReport): void {
+    if (this.runningReplies.get(replyId) !== kindOfReport(report)) return
+    const amounts = this.heard.get(replyId) ?? {}
+    if ('ms' in report) amounts.ms = Math.min(report.ms, amounts.ms ?? Infinity)
+    else amounts.chars = Math.min(report.chars, amounts.chars ?? Infinity)
+    this.heard.set(replyId, amounts)
+  }
+
+  /** The reply is being saved: forgets it, and returns the heard amounts to apply (none reported: empty). */
+  finishReply(replyId: string): HeardAmounts {
+    const amounts = this.heard.get(replyId) ?? {}
+    this.dropReply(replyId)
+    return amounts
+  }
+
+  /** Forgets a reply and its reports; the turn's last cleanup, so a second call is harmless. */
+  dropReply(replyId: string): void {
+    this.runningReplies.delete(replyId)
     this.heard.delete(replyId)
-    return heardMs
   }
+
+  /** The heard length noted for a reply still unwinding: the next turn's history and compaction read it cut. */
+  pendingHeardChars(replyId: string): number | undefined {
+    return this.heard.get(replyId)?.chars
+  }
+}
+
+/** A spoken reply is cut by the milliseconds of its clip heard (ADR-486), a text reply read aloud by the Markdown
+ *  characters heard (ADR-500). */
+export type ReplyKind = 'spoken' | 'text'
+export type HeardReport = { ms: number } | { chars: number }
+export interface HeardAmounts { ms?: number; chars?: number }
+
+function kindOfReport(report: HeardReport): ReplyKind {
+  return 'ms' in report ? 'spoken' : 'text'
 }

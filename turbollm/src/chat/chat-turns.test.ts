@@ -149,38 +149,97 @@ test('taking and freeing a chat slot announce that conversation', () => {
   assert.deepEqual(heard.splice(0), ['conversation:c2'])
 })
 
-// ── the spoken-reply registry: how much of a running spoken reply was heard (arch 2.8) ──────────
+// ── the heard ledger: how much of a running reply, spoken or text, was heard (arch 3.2, ADR-500) ──────────
 
-test('a spoken reply is running from begin to finish, and finish clears it', () => {
+test('a reply is running from begin to finish, and finish clears it', () => {
   const turns = new ChatTurns()
-  assert.equal(turns.isSpokenReplyRunning('r1'), false)
-  turns.beginSpokenReply('r1')
-  assert.equal(turns.isSpokenReplyRunning('r1'), true)
-  turns.finishSpokenReply('r1')
-  assert.equal(turns.isSpokenReplyRunning('r1'), false)
+  assert.equal(turns.isReplyRunning('r1'), false)
+  turns.beginReply('r1', 'spoken')
+  assert.equal(turns.isReplyRunning('r1'), true)
+  turns.finishReply('r1')
+  assert.equal(turns.isReplyRunning('r1'), false)
 })
 
 test('the smallest heard value reported is kept, and finish hands it back once', () => {
   const turns = new ChatTurns()
-  turns.beginSpokenReply('r1')
-  turns.noteHeard('r1', 900)
-  turns.noteHeard('r1', 400)
-  turns.noteHeard('r1', 700)
-  assert.equal(turns.finishSpokenReply('r1'), 400)
-  assert.equal(turns.finishSpokenReply('r1'), undefined, 'removed with the reply')
+  turns.beginReply('r1', 'spoken')
+  turns.noteHeard('r1', { ms: 900 })
+  turns.noteHeard('r1', { ms: 400 })
+  turns.noteHeard('r1', { ms: 700 })
+  assert.deepEqual(turns.finishReply('r1'), { ms: 400 })
+  assert.deepEqual(turns.finishReply('r1'), {}, 'removed with the reply')
+})
+
+test('the smallest heard length of a text reply is kept the same way', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('r1', 'text')
+  turns.noteHeard('r1', { chars: 120 })
+  turns.noteHeard('r1', { chars: 45 })
+  turns.noteHeard('r1', { chars: 80 })
+  assert.deepEqual(turns.finishReply('r1'), { chars: 45 })
 })
 
 test('a reply nobody reported on finishes with no heard value', () => {
   const turns = new ChatTurns()
-  turns.beginSpokenReply('r1')
-  assert.equal(turns.finishSpokenReply('r1'), undefined)
+  turns.beginReply('r1', 'text')
+  assert.deepEqual(turns.finishReply('r1'), {})
 })
 
 test('a heard report for a reply that is not running is ignored', () => {
   const turns = new ChatTurns()
-  turns.noteHeard('r1', 300)
-  turns.beginSpokenReply('r1')
-  assert.equal(turns.finishSpokenReply('r1'), undefined)
-  turns.noteHeard('r1', 300)
-  assert.equal(turns.finishSpokenReply('r1'), undefined)
+  turns.noteHeard('r1', { ms: 300 })
+  turns.beginReply('r1', 'spoken')
+  assert.deepEqual(turns.finishReply('r1'), {})
+  turns.noteHeard('r1', { ms: 300 })
+  assert.deepEqual(turns.finishReply('r1'), {})
+})
+
+test('a report of the other kind is ignored: ms only for a spoken reply, chars only for a text one (QG-6)', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('spoken', 'spoken')
+  turns.beginReply('text', 'text')
+  turns.noteHeard('spoken', { chars: 10 })
+  turns.noteHeard('text', { ms: 10 })
+  assert.deepEqual(turns.finishReply('spoken'), {})
+  assert.deepEqual(turns.finishReply('text'), {})
+})
+
+test('each reply\'s kind is the one it began with, and none once it is finished', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('a', 'spoken')
+  turns.beginReply('b', 'text')
+  assert.equal(turns.runningReplyKind('a'), 'spoken')
+  assert.equal(turns.runningReplyKind('b'), 'text')
+  turns.finishReply('a')
+  assert.equal(turns.runningReplyKind('a'), undefined)
+})
+
+test('spoken wins when one reply is begun as both kinds, in either order', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('a', 'text')
+  turns.beginReply('a', 'spoken')
+  turns.beginReply('b', 'spoken')
+  turns.beginReply('b', 'text')
+  assert.equal(turns.runningReplyKind('a'), 'spoken')
+  assert.equal(turns.runningReplyKind('b'), 'spoken')
+})
+
+test('a pending heard length is readable while the reply runs, and gone once it is finished', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('r1', 'text')
+  assert.equal(turns.pendingHeardChars('r1'), undefined)
+  turns.noteHeard('r1', { chars: 30 })
+  assert.equal(turns.pendingHeardChars('r1'), 30)
+  turns.finishReply('r1')
+  assert.equal(turns.pendingHeardChars('r1'), undefined)
+})
+
+test('drop forgets a reply and its reports, and may be called again', () => {
+  const turns = new ChatTurns()
+  turns.beginReply('r1', 'text')
+  turns.noteHeard('r1', { chars: 30 })
+  turns.dropReply('r1')
+  turns.dropReply('r1')
+  assert.equal(turns.isReplyRunning('r1'), false)
+  assert.equal(turns.pendingHeardChars('r1'), undefined)
 })

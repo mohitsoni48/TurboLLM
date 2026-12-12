@@ -923,8 +923,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     if (!msg || msg.convId !== convId) return err(c, 404, 'not_found', 'Message not found.')
     if (msg.role !== 'assistant') return err(c, 400, 'invalid_input', 'Only a reply is heard.')
     // Checked and noted with no await between: a report lands before the turn's save or after it, never in between.
-    if (d.chatTurns.isSpokenReplyRunning(msgId)) {
-      d.chatTurns.noteHeard(msgId, heardMs)
+    if (d.chatTurns.isReplyRunning(msgId)) {
+      d.chatTurns.noteHeard(msgId, { ms: heardMs })
       return c.json({ ok: true, applied: 'pending' })
     }
     if (!msg.attachments.some(isAudioAttachment)) return err(c, 409, 'not_spoken_reply', 'This reply was not spoken.')
