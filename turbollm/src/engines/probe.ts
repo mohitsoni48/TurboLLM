@@ -4,31 +4,15 @@ import { tetheredExecFile } from '../util/tether'
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { FlagInfo } from '../config/config'
+import { describeHostProblem, diagnoseEngineDir, distroFamily, mergeDiagnoses, parseLoaderOutput, readOsRelease, type HostDiagnosis } from './host-deps'
+import { nativeEngineEnv } from './native-env'
 
 /** Every binary this module probes is a native engine (llama.cpp/koboldcpp/llamafile and their
  *  forks) — Python engines (MLX, vLLM, SGLang, …) install through their own dedicated routes and
- *  never reach `probe()`. Mirrors manager.ts's native-engine env exactly (a source build's
- *  bundled runtime `.so`s — CUDA on Linux, or the whole runtime on Android, which ships with no
- *  RPATH at all — aren't found without this): unlike Windows, the dynamic linker doesn't search
- *  the executable's own directory by default. macOS's dyld additionally ignores
- *  LD_LIBRARY_PATH, so the same dir goes on DYLD_LIBRARY_PATH there (not SIP-stripped: that
- *  only happens for hardened system binaries, not user-built engines). Confirmed live: an
+ *  never reach `probe()`. It runs with the same environment as the launch (native-env.ts): an
  *  Android NDK cross-compiled llama-server failed even `--version`/`--help` without it
- *  (GitHub #52 item 6 / ADR-390/391) — a gap in the probe path specifically, since the actual
- *  launch path (manager.ts) already sets this; probing and launching had silently drifted
- *  apart. Windows inherits the daemon env unchanged, same as manager.ts. */
-function probeEnv(bin: string): NodeJS.ProcessEnv | undefined {
-  if (process.platform === 'win32') return undefined
-  const dir = dirname(bin)
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  const existing = process.env.LD_LIBRARY_PATH
-  env.LD_LIBRARY_PATH = existing ? `${dir}:${existing}` : dir
-  if (process.platform === 'darwin') {
-    const dyld = process.env.DYLD_LIBRARY_PATH
-    env.DYLD_LIBRARY_PATH = dyld ? `${dir}:${dyld}` : dir
-  }
-  return env
-}
+ *  (GitHub #52 item 6 / ADR-390/391), when probing and launching had drifted apart. */
+const probeEnv = (bin: string) => nativeEngineEnv(bin)
 
 /** What this build of the probe can read out of `--help`. Stamped on every probe result as
  *  `capabilities.probeFormat`; bump it whenever the probe learns to read something it used to
@@ -46,6 +30,9 @@ export class ProbeError extends Error {
   constructor(
     public code: string,
     msg: string,
+    /** What the host lacks, for `probe_missing_library` and `probe_host_too_old` (host-deps.ts): kept as data so a
+     *  caller can act on it (the seed stops a fallback chain no build can survive) without re-reading the message. */
+    public details?: HostDiagnosis,
   ) {
     super(msg)
     this.name = 'ProbeError'
@@ -149,6 +136,18 @@ export async function probe(bin: string): Promise<ProbeResult> {
     if (isTimeout(v.err) && isTimeout(h.err)) {
       const timeoutSec = process.platform === 'darwin' ? 60 : 15
       throw new ProbeError('probe_timeout', `The binary did not respond within ${timeoutSec} seconds.`)
+    }
+    // The dynamic loader refused to start it (a library this system lacks, or a glibc too old for the build): say what
+    // is missing and how to install it, for every file in the build at once (host-deps.ts), instead of the loader's
+    // last line. The codes keep the `probe_` prefix release-install.ts passes through as they are.
+    const loader = process.platform === 'linux' ? parseLoaderOutput(v.out + '\n' + h.out) : null
+    if (loader) {
+      const d = mergeDiagnoses(loader, await diagnoseEngineDir(bin))
+      throw new ProbeError(
+        d.tooOld.length ? 'probe_host_too_old' : 'probe_missing_library',
+        describeHostProblem(d, distroFamily(readOsRelease())),
+        d,
+      )
     }
     let msg = 'Could not run the binary (--version and --help both failed).'
     const tail = lastLine(v.out)

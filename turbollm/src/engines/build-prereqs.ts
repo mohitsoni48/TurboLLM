@@ -136,7 +136,7 @@ export function prereqInstallCommands(
 
 /** True when this process can install system packages without sudo. `process.getuid` is
  *  POSIX-only (undefined on Windows) — the optional call keeps this cross-platform. */
-function runningAsRoot(): boolean {
+export function runningAsRoot(): boolean {
   return typeof process.getuid === 'function' && process.getuid() === 0
 }
 

@@ -15,6 +15,8 @@ import { mlxVlmServerCommand } from './mlx-vlm'
 import { koboldcppServerCommand } from './koboldcpp'
 import { llamafileServerCommand } from './llamafile'
 import { slotCacheDir } from './slot-cache'
+import { hostFailureMessage } from './host-deps'
+import { nativeEngineEnv } from './native-env'
 import { emitInvalidation } from '../events/bus'
 import { probeAudioInput, probeAudioOutput } from './modalities'
 import { rememberLitertLmModel, type LitertLmRequestInfo } from './litert-lm-request'
@@ -1033,12 +1035,17 @@ export class Manager {
     if (cleanStop) {
       this.state = 'stopped'
     } else if (!preDiagnosed) {
+      const wasStarting = this.state === 'starting'
       this.state = 'error'
+      const logTail = readTail(this.logPathStr, 20)
       this.errInfo = {
         code: errMsg ? 'engine_spawn_failed' : 'engine_exited',
-        message: errMsg ?? 'The engine process exited unexpectedly.',
+        // An engine that ran before can stop starting (a system upgrade removed a library it needs, or the TurboLLM
+        // folder moved to another machine): say what is missing and how to install it (host-deps.ts). The code
+        // stays, so telemetry still counts it as the start-up crash it is.
+        message: (this.opts ? exitHostFailureMessage(this.opts.engine, wasStarting, logTail) : null) ?? errMsg ?? 'The engine process exited unexpectedly.',
         exitCode: code,
-        logTail: readTail(this.logPathStr, 20),
+        logTail,
       }
     }
     this.child = null
@@ -1358,6 +1365,22 @@ function readProcessActivity(pid: number): number | null {
   return found ? total : null
 }
 
+/** The missing-library message for an engine that exited, or null. The loader refuses a binary before it runs, so only
+ *  a native engine that exits while still starting can be one it refused. A Python engine's libraries come from its
+ *  venv, not the system, and its import error uses the same words ("cannot open shared object file"), so it keeps its
+ *  own message (compat.ts). */
+export function exitHostFailureMessage(engine: Pick<Engine, 'kind' | 'binPath'>, wasStarting: boolean, logTail: string[]): string | null {
+  if (!wasStarting || isPythonEngine(engine.kind, engine.binPath)) return null
+  return hostFailureMessage(logTail.join('\n'))
+}
+
+/** Whether this engine runs in a Python environment (MLX, vLLM, SGLang, Laya, the Python LiteRT-LM server) rather than
+ *  as a native binary. Its libraries then come from its venv, not from the system. */
+export function isPythonEngine(kind: string, binPath: string): boolean {
+  return kind === 'mlx' || kind === 'rapid-mlx' || kind === 'mlx-vlm' || kind === 'vllm' || kind === 'sglang' ||
+    kind === 'laya' || (kind === 'litert-lm' && !isNativeLitertLm(binPath))
+}
+
 /** Environment for a spawned engine. For native engines (llama.cpp, koboldcpp, llamafile) on
  *  Linux and Android, points `LD_LIBRARY_PATH` at the binary's own directory: a source build
  *  compiled with CUDA bundles its runtime `.so` files there (build-runner.ts `copyCudaRuntimeLibs`),
@@ -1376,24 +1399,10 @@ function readProcessActivity(pid: number): number | null {
  *     CacheNotFound when `~/.cache/huggingface/hub` is absent, and
  *   - on WSL, run vLLM's V1 model runner, since V2 cannot start there (`vllmModelRunnerEnv`). */
 export function pyEngineEnv(kind: string, dataDir: string, binPath: string): NodeJS.ProcessEnv | undefined {
-  const python = kind === 'mlx' || kind === 'rapid-mlx' || kind === 'mlx-vlm' || kind === 'vllm' || kind === 'sglang' ||
-    kind === 'laya' || (kind === 'litert-lm' && !isNativeLitertLm(binPath))
-  if (!python) {
-    if (process.platform === 'win32') return undefined
-    const dir = dirname(binPath)
-    // Append the existing value only if it's non-empty — glibc's dynamic linker treats an
-    // empty LD_LIBRARY_PATH entry (a bare trailing ':') as "search the current working
-    // directory", which a trailing `:${undefined ?? ''}` would otherwise produce whenever
-    // LD_LIBRARY_PATH wasn't already set.
-    const existing = process.env.LD_LIBRARY_PATH
-    const env: NodeJS.ProcessEnv = { ...process.env, LD_LIBRARY_PATH: existing ? `${dir}:${existing}` : dir }
-    // macOS's dyld ignores LD_LIBRARY_PATH — the same dir must also go on DYLD_LIBRARY_PATH
-    // or a build without a self-referential rpath can't find its bundled dylibs. probeEnv
-    // (probe.ts) sets the same pair, so probing and launching stay mirrored.
-    if (process.platform === 'darwin') {
-      const dyld = process.env.DYLD_LIBRARY_PATH
-      env.DYLD_LIBRARY_PATH = dyld ? `${dir}:${dyld}` : dir
-    }
+  if (!isPythonEngine(kind, binPath)) {
+    // The same environment the probe and the missing-library check use (native-env.ts), so they never drift apart.
+    const env = nativeEngineEnv(binPath)
+    if (!env) return undefined
     // The native LiteRT-LM server keeps its compiled-model cache (XNNPACK weight packing, GPU programs) next to the
     // model, so a reload skips that work. A model in a folder it cannot write to would recompile on every load; this
     // directory is where it caches instead.
