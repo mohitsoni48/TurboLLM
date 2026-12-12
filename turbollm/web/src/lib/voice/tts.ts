@@ -12,7 +12,7 @@
 // Only voices that work offline are used by default: Chrome and Android's speech engine also list network voices,
 // and reading a local model's answer aloud should not send it to a server unless the user has said it may.
 import { detectLanguage, languageScript } from './language'
-import { completeLength, SENTENCE_END, speakableText, speechPieces } from './speakable'
+import { completeLength, sentenceEnds, speakableText, speechPieces } from './speakable'
 import { chooseVoice, usableVoices, voiceLanguage, type TtsVoice } from './voice-choice'
 
 export type { TtsVoice }
@@ -369,11 +369,7 @@ export interface HeardReading {
  *  sentence end at or before it. Without a reported word, nothing of it: an estimate is not something heard. */
 export function heardOfPiece(piece: string, lastBoundary: number | null): string {
   if (lastBoundary === null) return ''
-  let heard = 0
-  for (const m of piece.matchAll(new RegExp(SENTENCE_END.source, SENTENCE_END.flags))) {
-    const end = m.index + m[0].length
-    if (end <= lastBoundary) heard = end
-  }
+  const heard = sentenceEnds(piece).filter((end) => end <= lastBoundary).pop() ?? 0
   return piece.slice(0, heard).trim()
 }
 
