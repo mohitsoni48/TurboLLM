@@ -32,6 +32,24 @@ describe('replyNeedsAnswer', () => {
   })
 })
 
+describe('replyNeedsAnswer, as the cards on screen report', () => {
+  const settled = (...cards: string[]) => ({ isSettled: (card: string) => cards.includes(card) })
+
+  it('no longer waits for a routine card the user has answered', () => {
+    expect(replyNeedsAnswer([created], settled('create:r1'))).toBe(false)
+    expect(replyNeedsAnswer([updatePreview], settled('update:r1'))).toBe(false)
+  })
+
+  it('still waits for a card that has not answered yet, or that reported nothing (not on screen yet)', () => {
+    expect(replyNeedsAnswer([created], settled('update:r1'))).toBe(true)
+    expect(replyNeedsAnswer([created], settled())).toBe(true)
+  })
+
+  it('still waits for a tool approval whatever the cards say', () => {
+    expect(replyNeedsAnswer([call('create_routine', 'awaiting_approval')], settled('create:r1'))).toBe(true)
+  })
+})
+
 describe('the calls of a reply', () => {
   it('are the tool steps of a reply still streaming, with their status, arguments and result', () => {
     const live: LiveToolCall = { id: 't1', name: 'create_routine', args: { a: 1 }, status: 'done', result: CREATED }

@@ -3,6 +3,7 @@
 // by itself and says an answer is needed below. This is the one list of "action cards" in the voice UI: a new kind of
 // card that waits for the user is added here.
 import {
+  confirmCardName,
   isRoutineConfirmTool,
   isSupersededUpdatePreview,
   resolveConfirmTarget,
@@ -10,6 +11,7 @@ import {
 } from '../../components/routines/RoutineConfirmToolCard'
 import type { ToolCallRecord } from '../chat-types'
 import type { LiveBlock } from '../live-timeline'
+import { waitingCards, type WaitingCards } from '../waiting-cards'
 
 export interface ReplyCall extends Pick<RoutineToolCall, 'name' | 'args' | 'result' | 'status'> {
   supersededPreview?: boolean
@@ -17,14 +19,18 @@ export interface ReplyCall extends Pick<RoutineToolCall, 'name' | 'args' | 'resu
 
 export const ANSWER_NEEDED_NOTICE = 'Your answer is needed below.'
 
-/** PURE: the reply holds a card that waits for the user. */
-export function replyNeedsAnswer(calls: readonly ReplyCall[]): boolean {
-  return calls.some((call) => call.status === 'awaiting_approval' || waitsForConfirm(call))
+/** PURE in `cards`: the reply holds a card that waits for the user. A caller that must update the moment a card is
+ *  answered follows `waitingCards` (`useSyncExternalStore(waitingCards.subscribe, waitingCards.get)`) and passes it. */
+export function replyNeedsAnswer(calls: readonly ReplyCall[], cards: WaitingCards = waitingCards.get()): boolean {
+  return calls.some((call) => call.status === 'awaiting_approval' || waitsForConfirm(call, cards))
 }
 
-/** A routine card shows Confirm/Cancel only for a call the card itself would gate (its own `resolveConfirmTarget`). */
-function waitsForConfirm(call: ReplyCall): boolean {
-  return isRoutineConfirmTool(call.name) && !call.supersededPreview && resolveConfirmTarget(call) !== null
+/** A routine card shows Confirm/Cancel only for a call the card itself would gate (its own `resolveConfirmTarget`),
+ *  and only until the card says it was answered. */
+function waitsForConfirm(call: ReplyCall, cards: WaitingCards): boolean {
+  if (!isRoutineConfirmTool(call.name) || call.supersededPreview) return false
+  const target = resolveConfirmTarget(call)
+  return target !== null && !cards.isSettled(confirmCardName(target))
 }
 
 /** PURE: the tool calls of a reply still streaming. */

@@ -35,12 +35,13 @@
 //     dialog stops being the single delete gate.
 //
 //   list_routines / run_routine_now — nothing to confirm; generic card, no comment needed.
-import { type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { RoutineConfirmCard } from './RoutineConfirmCard'
 import { useRoutine } from '../../lib/routine-queries'
 import { routineToDraft, type RoutineDraft } from '../../lib/routine-form'
-import type { CodingAgentChoice, ScheduleRule } from '../../lib/routine-types'
+import type { CodingAgentChoice, Routine, ScheduleRule } from '../../lib/routine-types'
+import { waitingCards } from '../../lib/waiting-cards'
 import { CODING_AGENT_CHOICES } from '../../lib/routine-types'
 
 /** The slice of `ToolCallRecord`/`LiveToolCall` this card reads. Structural, so both satisfy it
@@ -70,6 +71,11 @@ export function isRoutineConfirmTool(name: string): boolean {
 interface ConfirmTarget {
   mode: 'create' | 'update'
   routineId: string
+}
+
+/** PURE. The name this card goes by in `waitingCards`: what it asks the user about. */
+export function confirmCardName(target: ConfirmTarget): string {
+  return `${target.mode}:${target.routineId}`
 }
 
 /** The `update_routine` parameters {@link applyUpdateArgs} can actually lay onto a `RoutineDraft`.
@@ -236,15 +242,20 @@ function LoadingCard() {
  *  ({@link isRoutineConfirmTool}), which never changes for a given call, so that branch does not
  *  swap component types under React either.
  *
- *  Both callbacks are no-ops by design: RoutineConfirmCard renders its own terminal
+ *  The callbacks only note that the user answered: RoutineConfirmCard renders its own terminal
  *  confirmed/cancelled state, and a chat transcript is an append-only log — a settled gate stays
- *  visible as the record of what was authorized.
+ *  visible as the record of what was authorized. While it is on screen the card reports to
+ *  `waitingCards` whether it still asks (ADR-500 X-4), so the voice overlay's "Your answer is
+ *  needed below." ends the moment the user answers.
  *
  *  @param superseded Sibling-context veto from the caller — see {@link isSupersededUpdatePreview}.
  *    Applied before the target is resolved so a suppressed record issues no fetch either. */
 export function RoutineConfirmToolCard({ call, fallback, superseded }: { call: RoutineToolCall; fallback: ReactNode; superseded?: boolean }) {
   const target = superseded ? null : resolveConfirmTarget(call)
   const routineQ = useRoutine(target?.routineId)
+  const [answered, setAnswered] = useState(false)
+  const asks = target ? asksForAnswer(target, routineQ.data, routineQ.isError) : undefined
+  useWaitingReport(target, asks === undefined ? undefined : asks && !answered)
 
   if (!target) return <>{fallback}</>
   // `data` is retained by TanStack Query when a LATER refetch fails, so this only falls back when
@@ -279,8 +290,8 @@ export function RoutineConfirmToolCard({ call, fallback, superseded }: { call: R
         key={`create:${routine.id}`}
         mode="create"
         routine={routine}
-        onConfirmed={() => {}}
-        onCancelled={() => {}}
+        onConfirmed={() => setAnswered(true)}
+        onCancelled={() => setAnswered(true)}
       />
     )
   }
@@ -290,8 +301,24 @@ export function RoutineConfirmToolCard({ call, fallback, superseded }: { call: R
       mode="update"
       original={routine}
       draft={applyUpdateArgs(routineToDraft(routine), call.args)}
-      onConfirmed={() => {}}
-      onCancelled={() => {}}
+      onConfirmed={() => setAnswered(true)}
+      onCancelled={() => setAnswered(true)}
     />
   )
+}
+
+/** PURE. Whether what this card shows asks the user something: its buttons (true), the plain tool card it falls back
+ *  to below (false), or not known while the routine loads (undefined). Mirrors the branches above. */
+function asksForAnswer(target: ConfirmTarget, routine: Routine | undefined, loadFailed: boolean): boolean | undefined {
+  if (!routine) return loadFailed ? false : undefined
+  return target.mode === 'update' || routine.status === 'pending_confirmation'
+}
+
+/** The one registration: while on screen, tell `waitingCards` whether this card still waits for an answer. */
+function useWaitingReport(target: ConfirmTarget | null, waiting: boolean | undefined): void {
+  const card = target ? confirmCardName(target) : null
+  useEffect(() => {
+    if (card === null || waiting === undefined) return
+    return waitingCards.report(card, waiting)
+  }, [card, waiting])
 }
