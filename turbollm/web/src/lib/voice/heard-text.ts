@@ -1,8 +1,8 @@
 // How much of a reply's Markdown its listener heard, measured from what was read aloud (ADR-500 decision 6, arch 2.5).
 //
 // The speaker reads `speakableText` of the reply, not the Markdown, and what it reports heard is that spoken text. The
-// daemon cuts the saved Markdown, so the page maps one onto the other here: the cut is a sentence or line end whose
-// spoken words are no more than the words heard. Word counts, not strings, so the small differences between the
+// daemon cuts the saved Markdown, so the page maps one onto the other here: the cut is the first sentence or line end
+// whose spoken words reach the words heard. Word counts, not strings, so the small differences between the
 // spoken text of a reply still streaming and of the finished one do not move the cut (a sentence snap, never a
 // word-level cut: ADR-486). A reply may still be streaming, so a cut never lands inside a code block or reasoning
 // that has not closed yet, nor after markup still waiting for its words.
@@ -15,18 +15,15 @@ import { sentenceEnds, speakableText } from './speakable'
 export function heardMarkdownChars(markdown: string, heardSpoken: string): number {
   const wordsHeard = wordCount(heardSpoken)
   if (wordsHeard === 0) return 0
-  return furthestCutWithin(markdown, cutPoints(markdown), wordsHeard)
+  return firstCutReaching(markdown, cutPoints(markdown), wordsHeard)
 }
 
-/** The size rule: the furthest cut point whose spoken words are no more than the words heard (arch 2.5's "largest").
- *  Every point is checked: the spoken words of a prefix do not always grow with its length (markup stripped through to
- *  the end of a prefix speaks nothing), so the scan cannot stop at the first point past the words heard. */
-function furthestCutWithin(markdown: string, points: number[], wordsHeard: number): number {
-  let cut = 0
-  for (const point of points) {
-    if (spokenWords(markdown.slice(0, point)) <= wordsHeard) cut = point
-  }
-  return cut
+/** The size rule, only what was heard (founder ruling, 2026-12-12): the first cut point whose spoken words reach the
+ *  words heard. A block never read aloud (code) after the last sentence heard is left out, so the cut is the same
+ *  whether the reply was still streaming or had finished. When no point reaches them, everything so far was heard:
+ *  the last point. */
+function firstCutReaching(markdown: string, points: number[], wordsHeard: number): number {
+  return points.find((point) => spokenWords(markdown.slice(0, point)) >= wordsHeard) ?? points.at(-1) ?? 0
 }
 
 /** Where the Markdown may be cut, ascending: after each sentence end (and the space after it) and each line end where

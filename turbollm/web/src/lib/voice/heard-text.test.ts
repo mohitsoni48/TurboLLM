@@ -68,8 +68,24 @@ describe('heardMarkdownChars', () => {
     expect(heardMarkdownChars(reply, 'one thing.\nitem three')).toBe(reply.length)
   })
 
-  it('is the whole reply when all of it was heard and it ends on a closed code block', () => {
+  it('keeps no code block after the last sentence heard, even at the end of the reply', () => {
     const reply = 'Run this:\n```\nnpm i\n```'
-    expect(heardMarkdownChars(reply, 'Run this:')).toBe(reply.length)
+    expect(heardMarkdownChars(reply, 'Run this:')).toBe(before(reply, '```'))
+  })
+
+  it('keeps only what was heard: a finished reply with code after the heard sentence cuts before the code', () => {
+    const finished = "Here's the code:\n```python\nimport os\nprint(os.getcwd())\n```\nThat prints the folder."
+    expect(heardMarkdownChars(finished, "Here's the code:")).toBe(before(finished, '```'))
+  })
+
+  it('cuts a reply the same whether it was still streaming or had finished', () => {
+    const finished = "Here's the code:\n```python\nimport os\nprint(os.getcwd())\n```\nThat prints the folder."
+    const streaming = "Here's the code:\n```python\nimport os\nprint(os.ge"
+    expect(heardMarkdownChars(streaming, "Here's the code:")).toBe(heardMarkdownChars(finished, "Here's the code:"))
+  })
+
+  it('keeps a skipped code block between two heard sentences', () => {
+    const reply = 'Run this:\n```\nnpm i\n```\nThen restart it. Done.'
+    expect(heardMarkdownChars(reply, 'Run this:\nThen restart it.')).toBe(before(reply, 'Done'))
   })
 })
