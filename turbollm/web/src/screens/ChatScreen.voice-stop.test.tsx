@@ -65,6 +65,7 @@ beforeEach(() => {
   conversationActive = false
   conversationPhase = 'listening'
   emitConversation.mockClear()
+  trackSpy.mockClear()
   interruptConversation.mockClear()
   disableConversation.mockClear()
   enableConversation.mockClear()
@@ -242,6 +243,7 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
     await pressEscape()
     expect(emitConversation.mock.calls).toEqual([[{ type: 'stop-pressed' }], [{ type: 'stop-pressed' }]])
     expect(streamSignal?.aborted).toBe(false)
+    expect(trackSpy).toHaveBeenCalledWith('chat', 'stop_generation')
   })
 
   it('while the reply is only being read (no stream), Stop is there and both it and Esc stop it (QG-1)', async () => {
@@ -313,12 +315,22 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
     expect(emitConversation).not.toHaveBeenCalled()
   })
 
-  it('with the mode off, Stop and Esc stop the stream as before', async () => {
+  it('with the mode off, Stop stops the stream as before', async () => {
     await renderScreen()
     await composerReady()
     await sendText('hello again')
     await waitFor(() => expect(stopButton()).not.toBeNull())
     await act(async () => { fireEvent.click(stopButton()!) })
+    await waitFor(() => expect(streamSignal?.aborted).toBe(true))
+    expect(emitConversation).not.toHaveBeenCalled()
+  })
+
+  it('with the mode off, Esc stops the stream as before', async () => {
+    await renderScreen()
+    await composerReady()
+    await sendText('hello again')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    await pressEscape()
     await waitFor(() => expect(streamSignal?.aborted).toBe(true))
     expect(emitConversation).not.toHaveBeenCalled()
   })
