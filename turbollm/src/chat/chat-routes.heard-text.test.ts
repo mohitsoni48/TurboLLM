@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
 import { registerChatRoutes } from './chat-routes.js'
 import { ConversationStore, IN_MEMORY_DATA_DIR } from './db.js'
+import { INTERRUPTED_MARK } from './chat-compaction.js'
 import type { Deps } from '../deps.js'
 import { tmpDir } from '../test-support/tmp'
 import { chatRegistries } from '../test-support/chat-registries'
@@ -397,6 +398,7 @@ test('a reply still unwinding after Stop reaches the next turn cut to what was h
     const history = lastRequestFor(h, 'And a fourth?').messages.map((m) => String(m.content)).join('\n')
     assert.match(history, /First sentence\./)
     assert.doesNotMatch(history, /Second sentence/, 'the unheard text never reaches the model')
+    assert.ok(history.includes(`First sentence.\n\n${INTERRUPTED_MARK}`), 'and the model is told it was interrupted')
   } finally {
     await h.cleanup()
   }

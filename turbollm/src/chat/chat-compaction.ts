@@ -251,7 +251,7 @@ export function buildEngineMessages(
       continue
     }
     if (opts.reasoningField && conv.preserveThinking && m.role === 'assistant' && m.reasoning?.trim()) {
-      out.push({ role: m.role, content: m.content, reasoning_content: m.reasoning })
+      out.push({ role: m.role, content: withInterruptionNoted(m, m.content), reasoning_content: m.reasoning })
       continue
     }
     if (m.id === answeringUserMessageId) {
@@ -261,10 +261,23 @@ export function buildEngineMessages(
     const clips = m.role === 'user' ? (m.attachments ?? []).filter(isAudioAttachment) : []
     out.push({
       role: m.role,
-      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : effectiveTailText(!!conv.preserveThinking, m),
+      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m)),
     })
   }
   return out
+}
+
+/** What the model is told after a reply the user stopped or talked over (ADR-464, ADR-500): the reply was cut to what
+ *  they heard. Only in what the model reads; never stored in a message or shown. */
+export const INTERRUPTED_MARK = '[interrupted by the user; they heard only this much]'
+/** The same, for a reply none of which was heard: the question before it still needs its answer. */
+export const INTERRUPTED_UNANSWERED = '[interrupted by the user before any of this reply was heard; the question above is still unanswered]'
+
+/** A reply's text as the model reads it, with the interruption noted when the user cut it short. An empty interrupted
+ *  reply is the note alone, so the history still alternates. */
+function withInterruptionNoted(m: Message, text: string): string {
+  if (!m.stats?.interrupted) return text
+  return m.content.trim() ? `${text}\n\n${INTERRUPTED_MARK}` : INTERRUPTED_UNANSWERED
 }
 
 /** What a spoken reply is told in place of the conversation's system prompt. The first sentence is the interleaved

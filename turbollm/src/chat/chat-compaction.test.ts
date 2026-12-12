@@ -9,6 +9,7 @@ import {
   buildEngineMessages, userTurnContent, VOICE_MESSAGE_PLACEHOLDER, pickCompactionCut, AUTO_COMPACT_THRESHOLD,
   compactConversation, maybeAutoCompact, setAsideFrozenCut,
   buildAudioReplyInstructions, SPOKEN_REPLY_HEAD, SPOKEN_REPLY_PLACEHOLDER, voiceTurnWords,
+  INTERRUPTED_MARK, INTERRUPTED_UNANSWERED,
 } from './chat-compaction.js'
 import type { Conversation, Message } from './db.js'
 import type { ChatUpstream } from './chat-upstream.js'
@@ -1350,4 +1351,48 @@ test('maybeAutoCompact: hands the pending heard lengths on to the compaction', a
     db.close()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+// ── the interrupted marker: only in what the model reads (arch 3.5, ADR-464) ─────────────
+
+const interrupted = { stats: { aborted: true, interrupted: true, heardChars: 15 } }
+
+test('the markers are worded as the architecture gives them', () => {
+  assert.equal(INTERRUPTED_MARK, '[interrupted by the user; they heard only this much]')
+  assert.equal(INTERRUPTED_UNANSWERED, '[interrupted by the user before any of this reply was heard; the question above is still unanswered]')
+})
+
+test('buildEngineMessages: an interrupted reply goes out with the marker after the text that was heard', () => {
+  const out = buildEngineMessages(makeConv(), [makeMsg('user', 'Tell me three things.'), makeMsg('assistant', 'First sentence.', interrupted)])
+  assert.equal(out[1].content, `First sentence.\n\n${INTERRUPTED_MARK}`)
+})
+
+test('buildEngineMessages: an interrupted reply nothing of which was heard says the question is still unanswered, and alternation holds', () => {
+  const out = buildEngineMessages(makeConv(), [
+    makeMsg('user', 'Tell me three things.'),
+    makeMsg('assistant', '', interrupted),
+    makeMsg('user', 'Just the first one, then.'),
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user'])
+  assert.equal(out[1].content, INTERRUPTED_UNANSWERED)
+})
+
+test('buildEngineMessages: a reply that was not interrupted goes out unmarked', () => {
+  const out = buildEngineMessages(makeConv(), [makeMsg('user', 'Hi.'), makeMsg('assistant', 'Hello.', { stats: { aborted: true } })])
+  assert.equal(out[1].content, 'Hello.')
+})
+
+test('buildEngineMessages: the marker survives the preserved-thinking branch (E-40)', () => {
+  const conv = makeConv({ preserveThinking: true })
+  const reply = makeMsg('assistant', 'First sentence.', { ...interrupted, reasoning: 'Three things: a, b, c.' })
+  const asField = buildEngineMessages(conv, [makeMsg('user', 'Tell me three things.'), reply], undefined, { reasoningField: true })
+  assert.equal(asField[1].content, `First sentence.\n\n${INTERRUPTED_MARK}`)
+  const inline = buildEngineMessages(conv, [makeMsg('user', 'Tell me three things.'), reply])
+  assert.ok(String(inline[1].content).endsWith(`First sentence.\n\n${INTERRUPTED_MARK}`), String(inline[1].content))
+})
+
+test('buildEngineMessages: the marker is never written into the message itself', () => {
+  const reply = makeMsg('assistant', 'First sentence.', interrupted)
+  buildEngineMessages(makeConv(), [makeMsg('user', 'Tell me three things.'), reply])
+  assert.equal(reply.content, 'First sentence.')
 })
