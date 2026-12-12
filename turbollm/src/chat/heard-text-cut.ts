@@ -7,13 +7,16 @@ import type { Message, MessageStats } from './db.js'
 
 interface ReplyText { content: string; stats: Partial<MessageStats> }
 
+/** The heard length noted for a reply still unwinding after a Stop, if any (ChatTurns.pendingHeardChars). */
+export type PendingHeardChars = (replyId: string) => number | undefined
+
 /** The replies of `messages` still unwinding with a heard length noted, cut and marked; every other message as it is.
- *  The list given is not changed. What the next turn's history and its compaction read (PG-15, QG-2). */
+ *  The list given is not changed. What the next turn's history and its compaction read (ADR-500). */
 export function applyPendingHeard<M extends ReplyText & { id: string; role: string }>(
-  messages: M[], pending: (id: string) => number | undefined,
+  messages: M[], pendingHeardChars: PendingHeardChars,
 ): M[] {
   return messages.map((message) => {
-    const heardChars = message.role === 'assistant' ? pending(message.id) : undefined
+    const heardChars = message.role === 'assistant' ? pendingHeardChars(message.id) : undefined
     return heardChars === undefined ? message : cutReplyToHeard(message, heardChars)
   })
 }

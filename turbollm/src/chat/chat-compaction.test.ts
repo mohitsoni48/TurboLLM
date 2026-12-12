@@ -648,7 +648,7 @@ test('maybeAutoCompact: fires start/end events, actually compacts, and the conv 
     // silently degrade to exercising the no-op-because-nothing_to_compact path instead of a
     // real compaction, while still passing on its events-only assertion.
     const d = fakeDeps(db, 200)
-    await maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, fetchImpl)
+    await maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, { fetchImpl })
     assert.deepEqual(events, ['start', 'end'])
     // The two assertions that actually distinguish "compacted" from "silently no-op'd":
     assert.equal(db.getConversation(conv.id)!.compactionSummary, 'Summary text.')
@@ -674,7 +674,7 @@ test('maybeAutoCompact: a rejecting emitCompactionEvent callback does not crash 
     // The real caller (a later task) wires this to stream.writeSSE, which can reject on a
     // disconnected client — simulate that here.
     const rejectingEmit = async () => { throw new Error('client disconnected') }
-    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, rejectingEmit, fetchImpl))
+    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, rejectingEmit, { fetchImpl }))
     // The actual compaction must still have happened despite the emit failures.
     assert.equal(db.getConversation(conv.id)!.compactionSummary, 'Summary text.')
   } finally {
@@ -697,7 +697,7 @@ test('maybeAutoCompact: a failed summarization call is swallowed — the turn is
     // before the network call is ever made.
     const d = fakeDeps(db, 200)
     const fetchImpl = jsonFetch({}, 500)
-    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, fetchImpl))
+    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, { fetchImpl }))
     assert.deepEqual(events, ['start', 'end']) // still brackets the attempt even though it failed
     assert.equal(db.getConversation(conv.id)!.compactionSummary, undefined) // nothing persisted
   } finally {
@@ -769,7 +769,7 @@ test('maybeAutoCompact: hands the upstream it was given straight through — a T
     }) as unknown as typeof fetch
 
     const d = noLocalEngineDeps(db)
-    await maybeAutoCompact(d, conv.id, fresh, remoteUpstream(200), new AbortController().signal, async () => {}, fetchImpl)
+    await maybeAutoCompact(d, conv.id, fresh, remoteUpstream(200), new AbortController().signal, async () => {}, { fetchImpl })
 
     assert.equal(calledUrl, 'https://rig.example/api/link/v1/chat/completions')
     // maybeAutoCompact swallows every failure, so the DB write is the only honest proof it did
@@ -892,7 +892,7 @@ test('maybeAutoCompact: compacts the caller\'s snapshot — the user message thi
     const current = db.addMessage(conv.id, 'user', 'PASTED DOC ' + 'y'.repeat(5000))
     db.addMessage(conv.id, 'assistant', '', { stats: { aborted: false } })
     const prompts: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async () => {}, recordingFetch(prompts))
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async () => {}, { fetchImpl: recordingFetch(prompts) })
     assert.equal(prompts.length, 1)
     assert.ok(!prompts[0].includes('PASTED DOC'), 'the current turn\'s own message must not be summarized')
     const cut = db.getConversation(conv.id)!.compactionUpToMessageId
@@ -928,7 +928,7 @@ test('maybeAutoCompact: no second, redundant compaction right after a manual one
     db.addMessage(conv.id, 'user', 'short follow-up question')
     db.addMessage(conv.id, 'assistant', '', { stats: { aborted: false } })
     const events: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, fetchImpl)
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, { fetchImpl })
     assert.equal(prompts.length, 1, 'only the manual compaction may call the summarizer')
     assert.deepEqual(events, [])
     assert.equal(db.getConversation(conv.id)!.compactionUpToMessageId, afterManual.compactionUpToMessageId)
@@ -1000,7 +1000,7 @@ test('maybeAutoCompact: a compaction set aside for this branch (frozen cut) does
     db.addMessage(conv.id, 'assistant', '', { stats: { aborted: false } })
     const prompts: string[] = []
     const events: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, recordingFetch(prompts))
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, { fetchImpl: recordingFetch(prompts) })
     assert.equal(prompts.length, 1, 'the Go branch\'s >80% reading must be compacted')
     assert.deepEqual(events, ['start', 'end'])
     assert.ok(!prompts[0].includes('PYTHON'))
@@ -1045,7 +1045,7 @@ test('maybeAutoCompact: a branch whose own compaction another branch replaced is
     assert.equal(setAsideFrozenCut(db, snapshot).compactionSummary, undefined, 'A is replayed without any summary')
     const prompts: string[] = []
     const events: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, recordingFetch(prompts))
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, { fetchImpl: recordingFetch(prompts) })
     assert.equal(prompts.length, 1, 'A\'s full history (~9k estimated tokens of an 8192 context) must be compacted')
     assert.deepEqual(events, ['start', 'end'])
     assert.ok(!prompts[0].includes('GO scraper'), 'B\'s summary is not folded into A\'s')
@@ -1312,7 +1312,7 @@ test('compactConversation: a pending heard length cuts the reply it names before
   try {
     const { convId, pendingHeard } = chatWithAStoppedReply(db)
     const prompts: string[] = []
-    await compactConversation(fakeDeps(db, 200), convId, { fetchImpl: recordingFetch(prompts), pendingHeard })
+    await compactConversation(fakeDeps(db, 200), convId, { fetchImpl: recordingFetch(prompts), pendingHeardChars: pendingHeard })
     assert.equal(prompts.length, 1)
     assert.ok(prompts[0].includes(HEARD), prompts[0].slice(0, 400))
     assert.ok(!prompts[0].includes(UNHEARD), 'the unheard text is never summarised')
@@ -1344,7 +1344,7 @@ test('maybeAutoCompact: hands the pending heard lengths on to the compaction', a
     db.addMessage(convId, 'assistant', 'last', { stats: { ctxUsed: 190, ctxMax: 200 } })
     const prompts: string[] = []
     const snapshot = db.getConversation(convId, true)!
-    await maybeAutoCompact(fakeDeps(db, 200), convId, snapshot, localUpstream(200), new AbortController().signal, async () => {}, recordingFetch(prompts), pendingHeard)
+    await maybeAutoCompact(fakeDeps(db, 200), convId, snapshot, localUpstream(200), new AbortController().signal, async () => {}, { fetchImpl: recordingFetch(prompts), pendingHeardChars: pendingHeard })
     assert.equal(prompts.length, 1)
     assert.ok(!prompts[0].includes(UNHEARD), 'the unheard text is never summarised')
   } finally {

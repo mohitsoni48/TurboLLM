@@ -306,6 +306,15 @@ export class ChatTurns {
   pendingHeardChars(replyId: string): number | undefined {
     return this.heard.get(replyId)?.chars
   }
+
+  /** The pending heard lengths as they are now. A turn takes them in the same synchronous stretch as its snapshot of
+   *  the history: a stopped reply that finishes unwinding during the turn's awaits (its auto-compaction) leaves the
+   *  ledger, but stays uncut in that snapshot. */
+  pendingHeardSnapshot(): (replyId: string) => number | undefined {
+    const asOfNow = new Map<string, number>()
+    for (const [replyId, { chars }] of this.heard) if (chars !== undefined) asOfNow.set(replyId, chars)
+    return (replyId) => asOfNow.get(replyId)
+  }
 }
 
 /** A spoken reply is cut by the milliseconds of its clip heard (ADR-486), a text reply read aloud by the Markdown
