@@ -46,22 +46,34 @@ function installFrames() {
   }
 }
 
-/** A 2D context that accepts every call and assignment: jsdom has none. */
+/** A 2D context that accepts every call and assignment (jsdom has none), recording the calls made and the colours
+ *  painted with: every fillStyle/strokeStyle assigned a string, and every gradient colour stop. */
 function installCanvas() {
   const calls: string[] = []
-  const gradient = { addColorStop: () => {} }
+  const colours: string[] = []
+  const gradient = { addColorStop: (_offset: number, colour: string) => { colours.push(colour) } }
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (target, key: string) => {
       if (key in target) return target[key]
-      return (...args: unknown[]) => {
+      return () => {
         calls.push(key)
-        return key.startsWith('create') ? gradient : args.length ? undefined : undefined
+        return key.startsWith('create') ? gradient : undefined
       }
     },
-    set: (target, key: string, value) => { target[key] = value; return true },
+    set: (target, key: string, value) => {
+      if ((key === 'fillStyle' || key === 'strokeStyle') && typeof value === 'string') colours.push(value)
+      target[key] = value
+      return true
+    },
   })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as unknown as CanvasRenderingContext2D)
-  return { calls }
+  return { calls, colours }
+}
+
+/** The theme colour (as `#rrggbb`) appears among the colours painted with. */
+function paintedWith(colours: readonly string[], hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return colours.some((colour) => colour.startsWith(`rgba(${r}, ${g}, ${b},`))
 }
 
 function analyser(samples: number[]): AnalyserNode {
@@ -102,14 +114,45 @@ describe('VoiceOrb', () => {
     expect(frames.pending.size).toBe(0)
   })
 
-  it('draws on the canvas each frame from the theme\'s own colours', () => {
+  it('draws each frame in the theme colour of whoever has the turn', () => {
     installReducedMotion(false)
     const frames = installFrames()
-    const { calls } = installCanvas()
+    const { calls, colours } = installCanvas()
+    const { rerender } = render(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
+    act(() => frames.frame(16))
+    expect(calls).toContain('clearRect')
+    expect(paintedWith(colours, '#c96442')).toBe(true)
+    expect(paintedWith(colours, '#5a7d9a')).toBe(false)
+    colours.length = 0
+    rerender(<VoiceOrb size="large" label="listening" level={() => null} envelope={envelope()} />)
+    for (let now = 32; now < 2000; now += 16) act(() => frames.frame(now))
+    expect(paintedWith(colours.slice(-20), '#5a7d9a')).toBe(true)
+  })
+
+  it('paints in the new colours on the first frame after the theme changes', async () => {
+    installReducedMotion(false)
+    const frames = installFrames()
+    const { colours } = installCanvas()
     render(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
     act(() => frames.frame(16))
-    expect(calls).toContain('arc')
-    expect(calls).toContain('clearRect')
+    root.style.setProperty('--accent', '#112233')
+    await Promise.resolve()
+    colours.length = 0
+    act(() => frames.frame(32))
+    expect(paintedWith(colours, '#112233')).toBe(true)
+    expect(paintedWith(colours, '#c96442')).toBe(false)
+  })
+
+  it('with reduced motion, draws once more in the assistant colour when its turn to speak comes', () => {
+    installReducedMotion(true)
+    installFrames()
+    const { colours } = installCanvas()
+    const { rerender } = render(<VoiceOrb size="large" label="listening" level={() => null} envelope={envelope()} />)
+    expect(paintedWith(colours, '#5a7d9a')).toBe(true)
+    colours.length = 0
+    rerender(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
+    expect(paintedWith(colours, '#c96442')).toBe(true)
+    expect(paintedWith(colours, '#5a7d9a')).toBe(false)
   })
 
   it('with reduced motion, runs no animation and shows a static orb', () => {
