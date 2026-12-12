@@ -1222,6 +1222,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Context meter
   const lastAssistant = messages.findLast((m) => m.role === 'assistant')
   const lastStats = lastAssistant?.stats
+  // A voice reply's reading measures the slim voice prompt and two tools, not what a typed turn sends: the meter reads
+  // the last typed reply's instead (OR-13), or the last reply's when every reply was a voice reply.
+  const measuredReply = messages.findLast((m) => m.role === 'assistant' && m.stats?.voice !== true) ?? lastAssistant
   // `ctxUsed` is a MEASUREMENT of what the last turn actually sent, and compaction
   // deliberately never rewrites an old message's stats. So straight after compacting, the
   // meter would still read the pre-compaction number — the feature's whole effect invisible
@@ -1230,9 +1233,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // instead: the same measured number, minus what was folded into the summary, plus the
   // summary itself. Once a real turn has run on the compacted prompt, its own measurement is
   // authoritative and no projection is applied.
-  const measuredCtxUsed = lastStats?.ctxUsed ?? 0
-  const compactionIsNewerThanMeasurement = !!conv?.compactionAppliedAt && !!lastAssistant
-    && conv.compactionAppliedAt > lastAssistant.createdAt
+  const measuredCtxUsed = measuredReply?.stats?.ctxUsed ?? 0
+  const compactionIsNewerThanMeasurement = !!conv?.compactionAppliedAt && !!measuredReply
+    && conv.compactionAppliedAt > measuredReply.createdAt
   const ctxUsed = compactionIsNewerThanMeasurement
     ? Math.max(0, measuredCtxUsed - (conv!.compactionTokensBefore ?? 0) + Math.ceil((conv!.compactionSummary?.length ?? 0) / 3.5))
     : measuredCtxUsed
