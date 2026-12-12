@@ -144,11 +144,10 @@ export class ConversationMicrophone {
     this.applyGate()
   }
 
-  /** A tap on the mic, before the machine hears of it. */
+  /** A tap on the mic, before the machine hears of it: while capturing it ends the turn now. (While transcribing it
+   *  changes nothing, arch §1.3: the turn at speech-to-text is the user's and is sent.) */
   beforeInterrupt(): void {
-    const { phase } = this.host.state()
-    if (phase === 'capturing') this.listener.forceTurnEnd()
-    if (phase === 'transcribing') this.host.dispatch({ type: 'clip-empty' }) // drop that utterance, then capture afresh
+    if (this.host.state().phase === 'capturing') this.listener.forceTurnEnd()
   }
 
 
@@ -225,6 +224,9 @@ export class ConversationMicrophone {
   private useRecorder(): void {
     this.worker.forget()
     this.listener = this.recorder
+    // The worker's utterance went with it: a turn being captured there is gone, so listen afresh. A turn already at
+    // speech-to-text is this module's own copy and goes on to be sent.
+    if (this.host.state().phase === 'capturing') this.host.dispatch({ type: 'clip-empty' })
     this.reconsider()
   }
 

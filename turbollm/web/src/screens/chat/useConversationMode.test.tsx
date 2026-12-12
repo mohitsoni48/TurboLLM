@@ -258,16 +258,20 @@ describe('a hands-free turn on the open microphone', () => {
     expect(h.session().forceTurnEnd).toHaveBeenCalledTimes(1)
   })
 
-  it('a tap while it is transcribing drops that utterance and captures again', () => {
+  // Review P2 C-5 (ruling X-7): arch §1.3 has no transcribing | interrupt row, so the tap changes nothing and the
+  // finished turn is sent (it replaced 'a tap while it is transcribing drops that utterance and captures again').
+  it('a tap while it is transcribing leaves the user\'s finished turn to be sent', async () => {
     const h = setup()
     act(() => h.result.current.enable())
     h.speakTurn()
 
     act(() => h.result.current.interrupt())
+    await h.transcribed('my finished turn')
 
-    expect(h.transcriptions[0].signal.aborted).toBe(true)
-    expect(h.session().discard).toHaveBeenCalled()
-    expect(h.phase()).toBe('capturing')
+    expect(h.transcriptions[0].signal.aborted).toBe(false)
+    expect(h.session().discard).not.toHaveBeenCalled()
+    expect(h.sendText).toHaveBeenCalledTimes(1)
+    expect(h.sendText).toHaveBeenCalledWith('my finished turn')
   })
 
   it('ignores events from a session that has already been stopped', () => {
@@ -296,6 +300,18 @@ describe('Settings → Voice → Advanced: Wait after I stop mid-sentence', () =
 })
 
 describe('when the speech worker cannot run (arch §1.4 fallback 3)', () => {
+  it('C-13: a worker that fails while capturing drops that utterance and listens on the recorder', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(640))
+    expect(h.phase()).toBe('capturing')
+
+    act(() => h.session().events.degraded('worker'))
+
+    expect(h.phase()).toBe('listening')
+    expect(h.start).toHaveBeenCalledTimes(1)
+  })
+
   it('records with the dictation recorder instead', () => {
     const h = setup({ workerMissing: true })
 
@@ -931,5 +947,18 @@ describe('the microphone never hears a reading it did not start, whenever that r
 
     expect(h.phase()).toBe('capturing')
     expect(h.session().gates.at(-1)).toBe('open')
+  })
+})
+
+describe('a worker that fails during transcription', () => {
+  it('still sends the turn already at speech-to-text', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    act(() => h.session().events.degraded('worker'))
+    await h.transcribed('kept')
+
+    expect(h.sendText).toHaveBeenCalledWith('kept')
   })
 })
