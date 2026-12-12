@@ -427,6 +427,18 @@ test('a GPU install while the GPU build runs waits beside it as server-gpu.pendi
   assert.equal(await promotePendingGpuBuild(dir), false, 'nothing pending')
 })
 
+test('promotion clears the way first (beforeSwap) only when a build waits, while the old build is still there', async () => {
+  const dir = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  const oldThere: boolean[] = []
+  const beforeSwap = async () => { oldThere.push(existsSync(join(whisperGpuServerDir(dir), 'Release', 'whisper-server.exe'))) }
+  assert.equal(await promotePendingGpuBuild(dir, beforeSwap), false)
+  assert.deepEqual(oldThere, [], 'nothing pending: nothing to clear')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps({ inUse: () => true }), 'gpu')
+  assert.equal(await promotePendingGpuBuild(dir, beforeSwap), true)
+  assert.deepEqual(oldThere, [true])
+})
+
 test('a GPU install while the GPU build is not in use replaces it at once', async () => {
   const dir = tmpDir('tllm-whisper-gpu-')
   await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps(), 'gpu')

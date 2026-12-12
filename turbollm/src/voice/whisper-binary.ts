@@ -333,10 +333,12 @@ async function install(
 }
 
 /** Swap a GPU build that was installed while the previous one ran into its folder. Call it only while no GPU build
- *  runs. True when there was one to swap in. */
-export async function promotePendingGpuBuild(dataDir: string): Promise<boolean> {
+ *  runs; `beforeSwap` stops what else runs from it, and is called only when there is a build to swap in. True when
+ *  there was one. */
+export async function promotePendingGpuBuild(dataDir: string, beforeSwap?: () => Promise<void>): Promise<boolean> {
   const pending = pendingGpuServerDir(dataDir)
   if (!existsSync(join(pending, INSTALL_MARKER))) return false
+  await beforeSwap?.()
   await replaceFolder(pending, whisperGpuServerDir(dataDir))
   return true
 }

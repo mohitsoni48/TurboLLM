@@ -65,6 +65,7 @@ export interface VoiceServiceDeps {
   server?: WhisperServer
   resolve?: typeof resolveWhisperServer
   install?: typeof installWhisperServer
+  promote?: typeof promotePendingGpuBuild
   download?: typeof downloadFile
   fetch?: typeof fetch
   platform?: NodeJS.Platform
@@ -163,6 +164,8 @@ export class VoiceService {
   private readonly warmupCuts = new Map<string, number>()
   private readonly warmupQueue: Warmup[] = []
   private warmup: (Warmup & { backend: SttGpuBackend | null }) | null = null
+  /** Settles once the running warm-up has ended and been cleared. */
+  private warmupEnded: Promise<void> = Promise.resolve()
   /** Moves whenever a warm-up starts or ends, so a launch decided around it is decided again. */
   private warmupEpoch = 0
   /** What the models in use were decided from, when last looked at. */
@@ -317,10 +320,12 @@ export class VoiceService {
     return launch
   }
 
-  /** A GPU build installed while the previous one ran replaces it now, before it is started again. True when it did. */
+  /** A GPU build installed while the previous one ran replaces it now, before it is started again (a warm-up from the
+   *  old one is stopped first). True when it did. One that cannot be swapped in waits: the current build is started. */
   private async promoteWaitingGpuBuild(): Promise<boolean> {
     if (this.runsGpuBuild()) return false
-    if (!(await promotePendingGpuBuild(this.store.dir()))) return false
+    const promote = this.deps.promote ?? promotePendingGpuBuild
+    if (!(await promote(this.store.dir(), () => this.stopGpuBuildWarmups()).catch(() => false))) return false
     this.resolved = null
     this.forgetCompiledKernels()
     announce()
@@ -342,7 +347,10 @@ export class VoiceService {
 
   /** Whether the running whisper-server is TurboLLM's managed GPU build. */
   private runsGpuBuild(): boolean {
-    const binPath = this.server.launch()?.binPath
+    return this.isGpuBuild(this.server.launch()?.binPath)
+  }
+
+  private isGpuBuild(binPath: string | undefined): boolean {
     if (!binPath) return false
     const inside = relative(whisperGpuServerDir(this.store.dir()), binPath)
     return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
@@ -539,8 +547,11 @@ export class VoiceService {
       return
     }
     // Its own folder: a CPU whisper and its transcription carry on, and a running GPU build is replaced at its next start.
+    // A warm-up runs from it too: it is stopped, and one started meanwhile makes the install wait beside it as well.
+    await this.stopGpuBuildWarmups()
     await install(this.store.dir(), progress, job.abort.signal, {
-      platform: this.deps.platform, arch: this.deps.arch, vendor: primaryVendor(this.sys()), inUse: () => this.runsGpuBuild(),
+      platform: this.deps.platform, arch: this.deps.arch, vendor: primaryVendor(this.sys()),
+      inUse: () => this.runsGpuBuild() || this.isGpuBuild(this.warmup?.launch.binPath),
     }, 'gpu')
     // In place, unless the GPU build was running: then it is swapped in, and warmed, at its next start.
     if (this.runsGpuBuild()) return
@@ -653,7 +664,28 @@ export class VoiceService {
     this.warmupCuts.set(key, (this.warmupCuts.get(key) ?? 0) + 1)
   }
 
-  private async runWarmup(next: Warmup): Promise<void> {
+  /** Stop the warm-ups `which` picks before what they run from is removed or replaced: the running one at once (as
+   *  releaseGpu does, a cut), and the queued ones too, each counted as a cut. Resolves once the running one has ended. */
+  private async stopWarmups(which: (warmup: Warmup) => boolean): Promise<void> {
+    for (const queued of this.warmupQueue.filter(which)) {
+      this.warmupQueue.splice(this.warmupQueue.indexOf(queued), 1)
+      this.countWarmupCut(queued.key)
+    }
+    if (!this.warmup || !which(this.warmup)) return
+    await this.warmupServer.stop()
+    await this.warmupEnded
+  }
+
+  private stopGpuBuildWarmups(): Promise<void> {
+    return this.stopWarmups((w) => this.isGpuBuild(w.launch.binPath))
+  }
+
+  private runWarmup(next: Warmup): Promise<void> {
+    this.warmupEnded = this.warmUp(next)
+    return this.warmupEnded
+  }
+
+  private async warmUp(next: Warmup): Promise<void> {
     this.warmup = { ...next, backend: this.gpuBuildStatus(this.resolveServer(), installHint(this.deps.platform, this.deps.arch, this.deps.env)).backend }
     this.warmupEpoch++
     announce()
@@ -749,6 +781,7 @@ export class VoiceService {
   async removeServer(build: WhisperBuildKind = 'cpu'): Promise<void> {
     if (this.installJob) throw new VoiceError(409, 'install_in_progress', 'whisper-server is being installed.')
     if (build === 'gpu') {
+      await this.stopGpuBuildWarmups()
       if (this.runsGpuBuild()) await this.server.stop()
       await removeWhisperServer(this.store.dir(), 'gpu')
     } else {
@@ -807,11 +840,12 @@ export class VoiceService {
     return true
   }
 
-  /** Delete an installed model's file. The one in use is stopped first. */
+  /** Delete an installed model's file. The one in use, and a warm-up of it, are stopped first. */
   async deleteModel(id: string): Promise<void> {
     const model = this.models().find((m) => m.id === id)
     if (!model?.installed) throw new VoiceError(404, 'not_found', `The whisper model "${id}" is not installed.`)
     const path = this.modelPath(id)
+    await this.stopWarmups((w) => w.launch.modelPath === path)
     if (this.server.launch()?.modelPath === path) await this.server.stop()
     await rm(path, { force: true })
     if (this.store.read().speechToText.model === id) this.store.update((c) => { c.speechToText.model = '' })

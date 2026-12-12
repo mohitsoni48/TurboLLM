@@ -1793,3 +1793,58 @@ test('warm() starting the GPU build transcribes nothing, so a later settings cha
   await r.settled()
   assert.deepEqual(r.warmed(), ['ggml-base.en.bin', 'ggml-large-v3-turbo-q5_0.bin'])
 })
+
+/** Starts the warm-ups of base.en (running) then turbo (queued), and records whether the GPU build's folder and the
+ *  base.en file were still there when the warm-up server was first stopped. */
+async function warmingBaseEn(r: ReturnType<typeof warmRig>) {
+  const atFirstStop: { gpuFolder?: boolean; model?: boolean } = {}
+  const stop = r.warm.server.stop.bind(r.warm.server)
+  r.warm.server.stop = async () => {
+    atFirstStop.gpuFolder ??= existsSync(whisperGpuServerDir(r.dir))
+    atFirstStop.model ??= existsSync(join(r.modelsDir, 'ggml-base.en.bin'))
+    return stop()
+  }
+  r.cfg.speechToText.conversationModel = 'base.en'
+  r.changeSettings()
+  await waitFor('the base.en warm-up', () => r.warm.launches.length === 1)
+  return atFirstStop
+}
+
+test('removing the GPU build stops the warm-up running from it first, drops the queued one, and shows no warm-up after', async () => {
+  const r = warmRig()
+  const atFirstStop = await warmingBaseEn(r)
+  await r.service.removeServer('gpu')
+  assert.equal(atFirstStop.gpuFolder, true, 'stopped before the folder was deleted')
+  assert.equal(r.service.status().stt.gpuWarmup, null)
+  assert.equal(r.warm.launches.length, 1, 'the queued turbo warm-up did not start from the removed build')
+  assert.equal(existsSync(whisperGpuServerDir(r.dir)), false)
+})
+
+test('a GPU install stops a warm-up running from the GPU build before the install runs', async () => {
+  const seen: { warmupStopped?: boolean; gpuWarmup?: unknown } = {}
+  const r = warmRig(roomy, {
+    install: (async () => {
+      seen.warmupStopped = r.warm.calls.includes('stop')
+      seen.gpuWarmup = r.service.status().stt.gpuWarmup
+      return { path: BIN, version: WHISPER_BUILD }
+    }) as VoiceServiceDeps['install'],
+  })
+  await warmingBaseEn(r)
+  await installGpuBuild(r)
+  assert.deepEqual(seen, { warmupStopped: true, gpuWarmup: null })
+})
+
+test('deleting the model a warm-up runs stops that warm-up before the file goes', async () => {
+  const r = warmRig()
+  const atFirstStop = await warmingBaseEn(r)
+  await r.service.deleteModel('base.en')
+  assert.equal(atFirstStop.model, true, 'stopped before the file was deleted')
+  assert.notEqual(r.service.status().stt.gpuWarmup?.model, 'base.en')
+  assert.equal(existsSync(join(r.modelsDir, 'ggml-base.en.bin')), false)
+})
+
+test('a GPU build that fails to swap in at the next start leaves the transcription on the current build', async () => {
+  const r = windowsRig({ withGpu: true, promote: async () => { throw new Error('EBUSY: resource busy or locked') } })
+  assert.equal((await r.service.transcribeText(AUDIO)).text, 'hi')
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
