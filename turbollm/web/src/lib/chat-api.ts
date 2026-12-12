@@ -200,11 +200,14 @@ export async function* sendMessage(
   /** Ask for the spoken reply's speech as it is generated (`audio_chunk` frames), for a page that plays it as it
    *  arrives. Sent only when true, so every other send's body is what it always was. */
   streamAudio?: boolean,
+  /** A spoken turn of a hands-free conversation (ADR-501): the daemon answers it with the slim voice prompt and tools.
+   *  Sent only when true, so every other send's body is what it always was. */
+  voice?: boolean,
 ): AsyncGenerator<ChatFrame> {
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined }),
+    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined, voice: voice ? true : undefined }),
     signal,
   })
   if (!res.ok || !res.body) {

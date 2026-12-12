@@ -68,6 +68,8 @@ export interface SentMessage {
   replyAudio?: boolean
   /** Its speech is asked for as it is generated, for a player on this page (pure-voice conversation, ADR-486). */
   streamAudio?: boolean
+  /** A spoken turn of a hands-free conversation: the daemon answers it as a voice turn (ADR-501). */
+  voice?: boolean
   docContext: string
   textAttachmentNames: string[]
 }
@@ -474,8 +476,8 @@ export class ChatSession {
     // not set yet: that Regenerate keeps the chat's abort entry, and the daemon refuses this
     // send (one turn per chat). Should this one start instead, its meta takes the entry.
     if (!this.abortRefs[convId]) this.abortRefs[convId] = ac
-    const { text, images, audio, replyAudio, streamAudio, docContext, textAttachmentNames } = message
-    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio), ac.signal, { audio: streamAudio }))
+    const { text, images, audio, replyAudio, streamAudio, voice, docContext, textAttachmentNames } = message
+    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio, voice), ac.signal, { audio: streamAudio }))
     // follow toasts the error itself and never rethrows. An abort is the user (or Eject)
     // stopping it, not a refusal.
     return { started, aborted: ac.signal.aborted }

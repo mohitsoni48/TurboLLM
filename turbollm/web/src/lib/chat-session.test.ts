@@ -453,6 +453,16 @@ describe('ChatSession.send', () => {
     expect(args[12]).toBeUndefined()
     expect(followCalls[0].opts?.audio).toBeFalsy()
   })
+
+  it('passes a voice turn through to sendMessage, after the live-audio request', async () => {
+    const args = await sentArgs({ text: 'what time is it', images: [], voice: true, docContext: '', textAttachmentNames: [] })
+    expect(args[13]).toBe(true)
+  })
+
+  it('passes no voice flag when the message is not a voice turn', async () => {
+    const args = await sentArgs({ text: 'hi', images: [], docContext: '', textAttachmentNames: [] })
+    expect(args[13]).toBeUndefined()
+  })
 })
 
 describe('ChatSession.onAudio', () => {
