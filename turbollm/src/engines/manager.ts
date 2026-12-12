@@ -222,6 +222,46 @@ export class Manager {
     }
   }
 
+  /** Run before every engine start on every Manager, in turn: whatever holds VRAM beside the engines (a GPU
+   *  whisper-server, ADR-501) gives it back first, so the engine gets the VRAM it was fitted to. */
+  private static readonly startListeners = new Set<() => Promise<void>>()
+  /** Loads and starts asked for on any Manager that have not settled yet, readiness included. */
+  private static startsInFlight = 0
+
+  /** Register `fn` to run before every engine start; the returned function removes it. */
+  static addStartListener(fn: () => Promise<void>): () => void {
+    Manager.startListeners.add(fn)
+    return () => { Manager.startListeners.delete(fn) }
+  }
+
+  /** Await every start listener in turn. One that throws is logged and the start goes on: freeing VRAM is a courtesy
+   *  to the engine, never a reason to refuse it. */
+  static async runStartListeners(): Promise<void> {
+    for (const listener of [...Manager.startListeners]) {
+      try {
+        await listener()
+      } catch (e) {
+        console.warn(`[engine] a start listener failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+  }
+
+  /** Whether any engine load or start is asked for and not settled: until the model's weights land, a free-VRAM
+   *  reading says nothing about the room that will be left. */
+  static anyStarting(): boolean {
+    return Manager.startsInFlight > 0
+  }
+
+  /** runExclusive, counted by anyStarting() from the moment it is asked for until it settles. */
+  private static async runCountedStart<T>(fn: () => Promise<T>): Promise<T> {
+    Manager.startsInFlight++
+    try {
+      return await Manager.runExclusive(fn)
+    } finally {
+      Manager.startsInFlight--
+    }
+  }
+
   private engineState: State = 'stopped'
   /** Every state change is announced: /status and the models list (its `loaded` flags) both read it. */
   private get state(): State {
@@ -314,7 +354,7 @@ export class Manager {
     // fall back to reporting the original (mmproj-attached) opts, same defect class this
     // whole fallback mechanism exists to fix.
     let effectiveOpts = opts
-    await Manager.runExclusive(async () => {
+    await Manager.runCountedStart(async () => {
       // Synchronous, and in the same tick as the stop below, so nothing can start on the engine between the two.
       hooks?.beforeStop?.()
       const attempt = { paused: false }
@@ -391,7 +431,7 @@ export class Manager {
    *  is paused, refused by the guard (LoadPausedError) or finds another model loaded (BusyError: that load reports its
    *  own) reports nothing. */
   async start(opts: StartOpts, hooks?: LoadHooks, report = false): Promise<void> {
-    await Manager.runExclusive(async () => {
+    await Manager.runCountedStart(async () => {
       const attempt = report ? { paused: false } : null
       this.reporting = attempt
       try {
@@ -442,6 +482,7 @@ export class Manager {
     // previous model's.
     this.opts = opts
     this.lastCommand = null
+    await Manager.runStartListeners()
     if (opts.engine.kind === TURBOLLM_SDK) return this.startAttached(opts)
     if (!opts.engine.binPath) throw new Error('no_active_engine')
     if (!opts.modelPath) throw new Error('no_such_model')
