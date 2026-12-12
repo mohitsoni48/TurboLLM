@@ -253,6 +253,61 @@ describe('ListeningCard: the model for voice conversations', () => {
   })
 })
 
+describe('ListeningCard: what the GPU switch really does', () => {
+  const gpuSwitch = (gpu: boolean) => {
+    settings.speechToText = { model: 'tiny', language: 'en', serverPath: '', gpu, conversationModel: '' }
+  }
+  const next = (reason: 'no_gpu_build' | 'not_enough_vram' | 'ok', freeVramMb: number | null = null, needMb = 556) =>
+    ({ device: reason === 'ok' ? 'gpu' : 'cpu', reason, freeVramMb, needMb } as const)
+  const gpuBuild = (state: 'installed' | 'available' | 'none') =>
+    ({ state, backend: state === 'none' ? null : 'cuda', sizeBytes: null, installing: null, installError: null } as const)
+  const anyGpuLine = () => screen.queryByText(/^(Running on |On, but |There is no GPU build)/)
+
+  it('names the card whisper is running on', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti' }, nextDevice: next('ok') })
+    renderCard()
+    expect(screen.getByText('Running on NVIDIA GeForce RTX 5070 Ti')).toBeTruthy()
+  })
+
+  it('says to install the GPU build when this build has no GPU support and one is available', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'cpu', name: 'CPU' }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(screen.getByText('On, but this whisper build has no GPU support. Install the GPU build in Advanced.')).toBeTruthy()
+  })
+
+  it('says how much GPU memory is free and needed when there is not enough', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, nextDevice: next('not_enough_vram', 480, 556) })
+    renderCard()
+    expect(screen.getByText('On, but there is not enough free GPU memory (480 MB free, 556 MB needed). Using the CPU.')).toBeTruthy()
+  })
+
+  it('says there is no GPU build for this computer, even where the switch itself is not offered', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpu: false, gpuBuild: gpuBuild('none') }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(screen.getByText('There is no GPU build of whisper.cpp for this computer. Using the CPU.')).toBeTruthy()
+    expect(screen.queryByText(/Preparing the GPU build/)).toBeNull()
+  })
+
+  it('says nothing about the GPU while the switch is off', () => {
+    gpuSwitch(false)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti' }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(anyGpuLine()).toBeNull()
+  })
+
+  it('keeps showing why the GPU was given up on beside the line', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuError: 'whisper could not use the GPU.', gpuBuild: gpuBuild('installed') }, nextDevice: next('not_enough_vram', 30, 556) })
+    renderCard()
+    expect(screen.getByText('whisper could not use the GPU.')).toBeTruthy()
+    expect(screen.getByText(/^On, but there is not enough free GPU memory/)).toBeTruthy()
+  })
+})
+
 describe('ListeningCard voice messages', () => {
   it('writes the store from the audio-or-text select and both checkboxes', async () => {
     renderCard()

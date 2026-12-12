@@ -229,9 +229,29 @@ function GpuChoice({ stt }: { stt: SttStatus }) {
           onChange={(gpu) => patch({ gpu })}
         />
       )}
+      <GpuUse stt={stt} gpuOn={saved?.gpu === true} />
       {server.gpuError && <div className="pb-3 text-[12px]" style={ERR}>{server.gpuError}</div>}
     </>
   )
+}
+
+/** Where whisper really runs with the switch on, from what it reported and why the next start picks its device
+ *  (ADR-175): the switch alone never claims the GPU. */
+function GpuUse({ stt, gpuOn }: { stt: SttStatus; gpuOn: boolean }) {
+  const sentence = gpuOn ? gpuUseSentence(stt) : null
+  if (!sentence) return null
+  return <div className="pb-3 text-[12px] text-muted">{sentence}</div>
+}
+
+function gpuUseSentence({ runningOn, nextDevice, server }: SttStatus): string | null {
+  if (runningOn?.device === 'gpu') return `Running on ${runningOn.name}`
+  if (nextDevice?.reason === 'not_enough_vram' && nextDevice.freeVramMb !== null) {
+    return `On, but there is not enough free GPU memory (${nextDevice.freeVramMb} MB free, ${nextDevice.needMb} MB needed). Using the CPU.`
+  }
+  if (nextDevice?.reason !== 'no_gpu_build') return null
+  if (server.gpuBuild.state === 'available') return 'On, but this whisper build has no GPU support. Install the GPU build in Advanced.'
+  if (server.gpuBuild.state === 'none') return 'There is no GPU build of whisper.cpp for this computer. Using the CPU.'
+  return null
 }
 
 function VoiceMessages() {
