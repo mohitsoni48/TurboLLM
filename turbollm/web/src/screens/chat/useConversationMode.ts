@@ -130,6 +130,11 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const beforeNextTurn = useRef<Promise<void>[]>([])
   /** The transition being performed began while the reply was still being written. */
   const replyWasBeingWritten = useRef(false)
+  /** The last text seen of a reply while it streamed: the chat's cached copy can be missing or shorter (an error frame
+   *  ends the stream without it) while the speaker still reads what streamed (C-5). */
+  const lastLive = useRef<{ id: string; content: string } | null>(null)
+  const streamingReplyId = options.liveReplyId?.() ?? null
+  if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent?.() ?? '' }
   const [microphone] = useState(() => new ConversationMicrophone({
     degraded: () => overlay.detectionFellBack(stateRef.current, latest.current.toolPending ?? false),
     dispatch: (event) => dispatchRef.current(event),
@@ -171,7 +176,13 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     const reading = cut.current
     cut.current = null
     const { chatKey, liveReplyId, liveContent, replyMarkdown } = latest.current
-    const reply = { liveId: liveReplyId?.() ?? null, liveContent: liveContent?.() ?? null, saved: (id: string) => replyMarkdown?.(id) ?? null }
+    const reply: ReplyTexts = {
+      liveId: liveReplyId?.() ?? null,
+      liveContent: liveContent?.() ?? null,
+      lastLive: lastLive.current,
+      claimed: claimedReading.current,
+      saved: (id: string) => replyMarkdown?.(id) ?? null,
+    }
     const report = reading && stateRef.current.cascade ? heardReport(reading, reply) : null
     if (!report || !chatKey) return
     const sent = reportHeardChars(chatKey, report.replyId, report.heardChars)
@@ -282,11 +293,8 @@ const HEARD_REPORT_WAIT_MS = 1000
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** What a tap or Stop took from the reply's voice: what of the reading was heard, if the voice can tell. */
-interface ReadingCut {
-  heard: HeardReading | null
-  voiceTells: boolean
-}
+/** What a tap or Stop took from the reply's voice: what of the reading was heard, when the voice can tell. */
+export type ReadingCut = { voiceTells: false } | { voiceTells: true; heard: HeardReading | null }
 
 /** Cut the reading short. A voice that cannot say what was heard (the stream player, arch A12) is stopped as before,
  *  except while its reply is still being written: then the stop-reply that follows stops it with the reply's id, which
@@ -294,23 +302,45 @@ interface ReadingCut {
 function cutReading(voice: ReplyVoice, replyBeingWritten: boolean): ReadingCut {
   if (!voice.interrupt) {
     if (!replyBeingWritten) voice.stop()
-    return { heard: null, voiceTells: false }
+    return { voiceTells: false }
   }
-  return { heard: voice.interrupt(), voiceTells: true }
+  return { voiceTells: true, heard: voice.interrupt() }
 }
 
-/** PURE: how much of which reply to report as heard, or null when there is nothing to report: the voice cannot tell, or
- *  no reply was being read or written (a reading that ended is not cut), or its text is not known yet. A reply still
- *  being written that nothing of was read reports 0: none of it was heard (QA E-33). */
-function heardReport(
-  reading: ReadingCut,
-  reply: { liveId: string | null; liveContent: string | null; saved: (replyId: string) => string | null },
-): { replyId: string; heardChars: number } | null {
-  if (!reading.voiceTells) return null
-  if (reading.heard === null) return reply.liveId === null ? null : { replyId: reply.liveId, heardChars: 0 }
-  const { id, heardSpoken } = reading.heard
-  const markdown = (id === reply.liveId ? reply.liveContent : null) ?? reply.saved(id)
-  return markdown === null ? null : { replyId: id, heardChars: heardMarkdownChars(markdown, heardSpoken) }
+/** What is known of the loop's reply when a reading is cut. */
+export interface ReplyTexts {
+  /** The reply streaming now, and its text so far. */
+  liveId: string | null
+  liveContent: string | null
+  /** The last text seen of a reply while it streamed. */
+  lastLive: { id: string; content: string } | null
+  /** The reading the loop claimed as its reply once the stream ended. */
+  claimed: string | null
+  /** A reply's saved Markdown, as the chat has it. */
+  saved: (replyId: string) => string | null
+}
+
+/** PURE: how much of which reply to report as heard, or null when there is nothing to report.
+ *  - Only the loop's own reply (the one streaming, or the reading it claimed) is ever reported: a Stop while a Speak
+ *    button reads an older message must not cut that message (C-2, arch §2.6).
+ *  - Nothing of the loop's reply read while it is still being written: none of it was heard (QA E-33).
+ *  - The count is taken against the longest text known for the reply, never one shorter than what was said (C-5); with
+ *    no text known there is no report (never a guessed cut). */
+export function heardReport(cut: ReadingCut, reply: ReplyTexts): { replyId: string; heardChars: number } | null {
+  if (!cut.voiceTells) return null
+  const own = cut.heard !== null && (cut.heard.id === reply.liveId || cut.heard.id === reply.claimed) ? cut.heard : null
+  if (own === null) return reply.liveId === null ? null : { replyId: reply.liveId, heardChars: 0 }
+  const markdown = longestKnownText(own.id, reply)
+  return markdown === null ? null : { replyId: own.id, heardChars: heardMarkdownChars(markdown, own.heardSpoken) }
+}
+
+function longestKnownText(replyId: string, reply: ReplyTexts): string | null {
+  const known = [
+    replyId === reply.liveId ? reply.liveContent : null,
+    reply.lastLive?.id === replyId ? reply.lastLive.content : null,
+    reply.saved(replyId),
+  ].filter((text): text is string => text !== null)
+  return known.length ? known.reduce((longest, text) => (text.length > longest.length ? text : longest)) : null
 }
 type Dispatch = (event: ConversationEvent) => void
 

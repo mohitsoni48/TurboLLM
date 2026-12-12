@@ -12,7 +12,7 @@ import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import type { HeardReading, SpeechProgress } from '../../lib/voice/tts'
 import { heardMarkdownChars } from '../../lib/voice/heard-text'
 import { VOICE_VIEW_OFF, voiceView } from '../../lib/voice/voice-view'
-import { REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession } from './useConversationMode'
+import { heardReport, REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession, type ReplyTexts } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
 
 // The speaker singleton, faked: a test decides what it is reading and when it goes silent.
@@ -80,7 +80,7 @@ function setup(opts: SetupOptions = {}) {
   const cancel = vi.fn()
   const stopGeneration = vi.fn(async () => {})
   /** The reply the loop is on: its id, its text while it streams, and its saved text. */
-  const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null }
+  const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null, savedById: {} as Record<string, string> }
   const onStop = vi.fn()
   const notify = vi.fn()
   const transcriptions: Array<{ resolve: (text: string) => void; reject: (e: Error) => void; signal: AbortSignal }> = []
@@ -98,7 +98,7 @@ function setup(opts: SetupOptions = {}) {
     stopGeneration,
     liveReplyId: () => (reply.live !== null ? reply.id : null),
     liveContent: () => reply.live,
-    replyMarkdown: (id: string) => (id === reply.id ? reply.saved : null),
+    replyMarkdown: (id: string) => reply.savedById[id] ?? (id === reply.id ? reply.saved : null),
     onStop,
     enabled: p.enabled,
     transcribe,
@@ -1271,5 +1271,82 @@ describe('interrupting a reply keeps what was heard', () => {
     expect(voiceView.get().label).toBe('interrupted')
     act(() => { vi.advanceTimersByTime(1) })
     expect(voiceView.get().label).toBe('hearing')
+  })
+})
+
+// Review P3a web C-2 and C-5: only the loop's own reply is reported, and never against a text shorter than what was said.
+describe('heardReport', () => {
+  const LIVE = 'One sentence. Two sentences here. Three.'
+  const texts = (over: Partial<ReplyTexts> = {}): ReplyTexts =>
+    ({ liveId: null, liveContent: null, lastLive: null, claimed: null, saved: () => null, ...over })
+  const heard = (id: string, heardSpoken: string) => ({ voiceTells: true as const, heard: { id, heardSpoken } })
+
+  it('is nothing for a voice that cannot tell what was heard', () => {
+    expect(heardReport({ voiceTells: false }, texts({ liveId: 'r1', liveContent: LIVE }))).toBeNull()
+  })
+
+  it('reports the live reply against its live text', () => {
+    expect(heardReport(heard('r1', 'One sentence.'), texts({ liveId: 'r1', liveContent: LIVE })))
+      .toEqual({ replyId: 'r1', heardChars: heardMarkdownChars(LIVE, 'One sentence.') })
+  })
+
+  it('reports the claimed reading (the reply read after its stream ended) against its saved text', () => {
+    expect(heardReport(heard('r1', 'One sentence.'), texts({ claimed: 'r1', saved: () => LIVE })))
+      .toEqual({ replyId: 'r1', heardChars: heardMarkdownChars(LIVE, 'One sentence.') })
+  })
+
+  it('C-2: a reading of another message (a Speak button), with no live reply, reports nothing', () => {
+    expect(heardReport(heard('m2', 'Old.'), texts({ claimed: 'r1', saved: () => 'Old. Reply.' }))).toBeNull()
+  })
+
+  it('C-2: a reading of another message while the reply is written reports none of the reply heard', () => {
+    expect(heardReport(heard('m2', 'Old.'), texts({ liveId: 'r1', liveContent: LIVE, saved: () => 'Old. Reply.' })))
+      .toEqual({ replyId: 'r1', heardChars: 0 })
+  })
+
+  it('nothing read while the reply is written reports none of it heard', () => {
+    expect(heardReport({ voiceTells: true, heard: null }, texts({ liveId: 'r1', liveContent: LIVE }))).toEqual({ replyId: 'r1', heardChars: 0 })
+  })
+
+  it('C-5: a cached text shorter than what was said gives way to the last live text seen', () => {
+    const cut = heardReport(heard('r1', 'One sentence. Two sentences here.'),
+      texts({ claimed: 'r1', lastLive: { id: 'r1', content: LIVE }, saved: () => '' }))
+    expect(cut).toEqual({ replyId: 'r1', heardChars: heardMarkdownChars(LIVE, 'One sentence. Two sentences here.') })
+  })
+
+  it('C-5: the last live text of another reply is not used', () => {
+    expect(heardReport(heard('r1', 'One sentence.'), texts({ claimed: 'r1', lastLive: { id: 'r0', content: LIVE }, saved: () => null }))).toBeNull()
+  })
+
+  it('with no text known for the reply, reports nothing (never a guessed cut)', () => {
+    expect(heardReport(heard('r1', 'One sentence.'), texts({ claimed: 'r1' }))).toBeNull()
+  })
+})
+
+describe('the heard report through the hook (C-2, C-5)', () => {
+  const REPLY = 'First sentence here. Second one follows. Third is long.'
+
+  it('C-2: Stop while a Speak button reads an older message never reports that message', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    h.reply.savedById.m2 = 'An older reply. With two sentences.'
+    fakeSpeaker.heard = { id: 'm2', heardSpoken: 'An older reply.' }
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
+    expect(reportHeardChars.mock.calls.filter((c) => c[1] === 'm2')).toEqual([])
+  })
+
+  it('C-5: after an error ended the stream, a reading cut later is measured against the live text it had', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = REPLY
+    h.update({})
+    h.reply.live = null
+    h.reply.saved = '' // the cache never got the reply
+    fakeSpeaker.queue = ['reply-1']
+    h.update({ replyStreaming: false })
+    expect(h.phase()).toBe('speaking')
+    fakeSpeaker.heard = { id: 'reply-1', heardSpoken: 'First sentence here. Second one follows.' }
+    act(() => h.result.current.emit({ type: 'stop-pressed' }))
+    expect(reportHeardChars).toHaveBeenCalledWith('chat-1', 'reply-1', heardMarkdownChars(REPLY, 'First sentence here. Second one follows.'))
   })
 })
