@@ -1,0 +1,641 @@
+[
+  {
+    "file": "interruption-01-hang-on.wav",
+    "category": "interruption",
+    "transcript": "HANG ON",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 730,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/train row 22648 (AMI_ES2005b_H03_FEE019_0070197_0070270)",
+          "startSec": 0.0,
+          "endSec": 0.73
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2005b_H03_FEE019_0070197_0070270"
+  },
+  {
+    "file": "interruption-02-no-actually.wav",
+    "category": "interruption",
+    "transcript": "NO ACTUALLY",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 670,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/train row 16786 (AMI_ES2002a_H01_FEE005_0072765_0072832)",
+          "startSec": 0.0,
+          "endSec": 0.67
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2002a_H01_FEE005_0072765_0072832"
+  },
+  {
+    "file": "interruption-03-wait-a-minute.wav",
+    "category": "interruption",
+    "transcript": "WAIT A MINUTE",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 970,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 7102 (AMI_ES2011d_H01_FEE042_0087594_0087691)",
+          "startSec": 0.0,
+          "endSec": 0.97
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2011d_H01_FEE042_0087594_0087691"
+  },
+  {
+    "file": "interruption-04-wait-wait.wav",
+    "category": "interruption",
+    "transcript": "WAIT WAIT",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 640,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 1713 (AMI_IB4003_H02_FIE037_0193170_0193234)",
+          "startSec": 0.0,
+          "endSec": 0.64
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_IB4003_H02_FIE037_0193170_0193234"
+  },
+  {
+    "file": "interruption-05-oh-sorry.wav",
+    "category": "interruption",
+    "transcript": "OH SORRY",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 1170,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/train row 20005 (AMI_ES2003b_H01_MEE009_0017620_0017737)",
+          "startSec": 0.0,
+          "endSec": 1.17
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2003b_H01_MEE009_0017620_0017737"
+  },
+  {
+    "file": "backchannel-01-mm-hmm.wav",
+    "category": "backchannel",
+    "transcript": "MM-HMM",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": true
+    },
+    "durationMs": 410,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 1078 (AMI_IB4001_H02_FIO093_0160597_0160638)",
+          "startSec": 0.0,
+          "endSec": 0.41
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_IB4001_H02_FIO093_0160597_0160638"
+  },
+  {
+    "file": "backchannel-02-uh-huh.wav",
+    "category": "backchannel",
+    "transcript": "UH-HUH",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": true
+    },
+    "durationMs": 660,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 1762 (AMI_IB4003_H00_MIO036_0108410_0108476)",
+          "startSec": 0.0,
+          "endSec": 0.66
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_IB4003_H00_MIO036_0108410_0108476"
+  },
+  {
+    "file": "backchannel-03-yeah.wav",
+    "category": "backchannel",
+    "transcript": "YEAH",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": true
+    },
+    "durationMs": 660,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 12 (AMI_ES2011a_H00_FEE041_0073965_0074031)",
+          "startSec": 0.0,
+          "endSec": 0.66
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2011a_H00_FEE041_0073965_0074031"
+  },
+  {
+    "file": "backchannel-04-okay.wav",
+    "category": "backchannel",
+    "transcript": "OKAY",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": true
+    },
+    "durationMs": 750,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 289 (AMI_ES2011a_H02_FEE043_0017316_0017391)",
+          "startSec": 0.0,
+          "endSec": 0.75
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2011a_H02_FEE043_0017316_0017391"
+  },
+  {
+    "file": "backchannel-05-right.wav",
+    "category": "backchannel",
+    "transcript": "RIGHT",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": true
+    },
+    "durationMs": 780,
+    "source": {
+      "dataset": "AMI Meeting Corpus",
+      "url": "https://huggingface.co/datasets/edinburghcstr/ami",
+      "segments": [
+        {
+          "id": "edinburghcstr/ami/ihm/validation row 109 (AMI_ES2011a_H00_FEE041_0014041_0014119)",
+          "startSec": 0.0,
+          "endSec": 0.78
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "AMI Meeting Corpus, University of Edinburgh and the AMI Consortium (Carletta et al., 2005), via the edinburghcstr/ami Hugging Face mirror (config ihm); utterance AMI_ES2011a_H00_FEE041_0014041_0014119"
+  },
+  {
+    "file": "complete-01-why-edinburgh.wav",
+    "category": "complete",
+    "transcript": "Why do you want to come to Edinburgh?",
+    "labels": {
+      "speech": true,
+      "endOfTurn": true,
+      "backchannel": false
+    },
+    "durationMs": 2000,
+    "source": {
+      "dataset": "CSTR VCTK Corpus",
+      "url": "https://huggingface.co/datasets/sanchit-gandhi/vctk",
+      "segments": [
+        {
+          "id": "sanchit-gandhi/vctk/default/train row 46 (p225_025_mic1.flac)",
+          "startSec": 0.81,
+          "endSec": 2.81
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "CSTR VCTK Corpus (version 0.92), Yamagishi, Veaux and MacDonald, University of Edinburgh, https://doi.org/10.7488/ds/2645, via the sanchit-gandhi/vctk Hugging Face mirror; clip p225_025_mic1.flac"
+  },
+  {
+    "file": "complete-02-pressure-on-us.wav",
+    "category": "complete",
+    "transcript": "Does that put pressure on us?",
+    "labels": {
+      "speech": true,
+      "endOfTurn": true,
+      "backchannel": false
+    },
+    "durationMs": 2599,
+    "source": {
+      "dataset": "CSTR VCTK Corpus",
+      "url": "https://huggingface.co/datasets/sanchit-gandhi/vctk",
+      "segments": [
+        {
+          "id": "sanchit-gandhi/vctk/default/train row 8752 (p237_176_mic1.flac)",
+          "startSec": 0.0,
+          "endSec": 2.599
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "CSTR VCTK Corpus (version 0.92), Yamagishi, Veaux and MacDonald, University of Edinburgh, https://doi.org/10.7488/ds/2645, via the sanchit-gandhi/vctk Hugging Face mirror; clip p237_176_mic1.flac"
+  },
+  {
+    "file": "complete-03-people-look.wav",
+    "category": "complete",
+    "transcript": "People look, but no one ever finds it.",
+    "labels": {
+      "speech": true,
+      "endOfTurn": true,
+      "backchannel": false
+    },
+    "durationMs": 3273,
+    "source": {
+      "dataset": "CSTR VCTK Corpus",
+      "url": "https://huggingface.co/datasets/sanchit-gandhi/vctk",
+      "segments": [
+        {
+          "id": "sanchit-gandhi/vctk/default/train row 18864 (p251_010_mic1.flac)",
+          "startSec": 0.0,
+          "endSec": 3.273
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "CSTR VCTK Corpus (version 0.92), Yamagishi, Veaux and MacDonald, University of Edinburgh, https://doi.org/10.7488/ds/2645, via the sanchit-gandhi/vctk Hugging Face mirror; clip p251_010_mic1.flac"
+  },
+  {
+    "file": "complete-04-prophetic-phantasies.wav",
+    "category": "complete",
+    "transcript": "THEN WHY INDULGE IN PROPHETIC PHANTASIES",
+    "labels": {
+      "speech": true,
+      "endOfTurn": true,
+      "backchannel": false
+    },
+    "durationMs": 2100,
+    "source": {
+      "dataset": "LibriSpeech ASR corpus",
+      "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+      "segments": [
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 381 (777-126732-0001)",
+          "startSec": 0.17,
+          "endSec": 2.27
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "LibriSpeech ASR corpus (Panayotov, Chen, Povey and Khudanpur, 2015), https://www.openslr.org/12, via the openslr/librispeech_asr Hugging Face mirror (config clean, split validation); clip 777-126732-0001"
+  },
+  {
+    "file": "complete-05-into-the-oven.wav",
+    "category": "complete",
+    "transcript": "AND SHE GOT UP AND PUT HER HEAD INTO THE OVEN",
+    "labels": {
+      "speech": true,
+      "endOfTurn": true,
+      "backchannel": false
+    },
+    "durationMs": 2440,
+    "source": {
+      "dataset": "LibriSpeech ASR corpus",
+      "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+      "segments": [
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 302 (7976-110523-0019)",
+          "startSec": 0.09,
+          "endSec": 2.53
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "LibriSpeech ASR corpus (Panayotov, Chen, Povey and Khudanpur, 2015), https://www.openslr.org/12, via the openslr/librispeech_asr Hugging Face mirror (config clean, split validation); clip 7976-110523-0019"
+  },
+  {
+    "file": "complete-06-quarter-to-eleven.wav",
+    "category": "complete",
+    "transcript": "I LOOK AT MY WATCH IT'S A QUARTER TO ELEVEN",
+    "labels": {
+      "speech": true,
+      "endOfTurn": true,
+      "backchannel": false
+    },
+    "durationMs": 2505,
+    "source": {
+      "dataset": "LibriSpeech ASR corpus",
+      "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+      "segments": [
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 370 (1988-24833-0019)",
+          "startSec": 0.21,
+          "endSec": 2.715
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "LibriSpeech ASR corpus (Panayotov, Chen, Povey and Khudanpur, 2015), https://www.openslr.org/12, via the openslr/librispeech_asr Hugging Face mirror (config clean, split validation); clip 1988-24833-0019"
+  },
+  {
+    "file": "incomplete-01-human5-00082f3f.wav",
+    "category": "incomplete",
+    "transcript": null,
+    "labels": {
+      "speech": true,
+      "endOfTurn": false,
+      "backchannel": false
+    },
+    "durationMs": 2240,
+    "source": {
+      "dataset": "Smart Turn v3 test data",
+      "url": "https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3-test",
+      "segments": [
+        {
+          "id": "pipecat-ai/smart-turn-data-v3-test/default/train row 2 (00082f3f-8cc8-4a4b-9184-3230b3227cff)",
+          "startSec": 0.83,
+          "endSec": 3.07
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "pipecat-ai/smart-turn-data-v3-test, Daily / Pipecat; clip 00082f3f-8cc8-4a4b-9184-3230b3227cff"
+  },
+  {
+    "file": "incomplete-02-convcollector-03403dc6.wav",
+    "category": "incomplete",
+    "transcript": null,
+    "labels": {
+      "speech": true,
+      "endOfTurn": false,
+      "backchannel": false
+    },
+    "durationMs": 2970,
+    "source": {
+      "dataset": "Smart Turn v3 test data",
+      "url": "https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3-test",
+      "segments": [
+        {
+          "id": "pipecat-ai/smart-turn-data-v3-test/default/train row 344 (03403dc6-33e2-4645-8972-08ecb0564d2d)",
+          "startSec": 0.0,
+          "endSec": 2.97
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "pipecat-ai/smart-turn-data-v3-test, Daily / Pipecat; clip 03403dc6-33e2-4645-8972-08ecb0564d2d"
+  },
+  {
+    "file": "incomplete-03-human5-018a6199.wav",
+    "category": "incomplete",
+    "transcript": null,
+    "labels": {
+      "speech": true,
+      "endOfTurn": false,
+      "backchannel": false
+    },
+    "durationMs": 2060,
+    "source": {
+      "dataset": "Smart Turn v3 test data",
+      "url": "https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3-test",
+      "segments": [
+        {
+          "id": "pipecat-ai/smart-turn-data-v3-test/default/train row 150 (018a6199-a5b5-469f-90ab-285a7efbc53d)",
+          "startSec": 0.75,
+          "endSec": 2.81
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "pipecat-ai/smart-turn-data-v3-test, Daily / Pipecat; clip 018a6199-a5b5-469f-90ab-285a7efbc53d"
+  },
+  {
+    "file": "incomplete-04-convcollector-07c2bfe8.wav",
+    "category": "incomplete",
+    "transcript": null,
+    "labels": {
+      "speech": true,
+      "endOfTurn": false,
+      "backchannel": false
+    },
+    "durationMs": 2180,
+    "source": {
+      "dataset": "Smart Turn v3 test data",
+      "url": "https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3-test",
+      "segments": [
+        {
+          "id": "pipecat-ai/smart-turn-data-v3-test/default/train row 839 (07c2bfe8-53eb-4add-9842-bd3875ee7482)",
+          "startSec": 0.21,
+          "endSec": 2.39
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "pipecat-ai/smart-turn-data-v3-test, Daily / Pipecat; clip 07c2bfe8-53eb-4add-9842-bd3875ee7482"
+  },
+  {
+    "file": "incomplete-05-convcollector-0ab7c475.wav",
+    "category": "incomplete",
+    "transcript": null,
+    "labels": {
+      "speech": true,
+      "endOfTurn": false,
+      "backchannel": false
+    },
+    "durationMs": 2610,
+    "source": {
+      "dataset": "Smart Turn v3 test data",
+      "url": "https://huggingface.co/datasets/pipecat-ai/smart-turn-data-v3-test",
+      "segments": [
+        {
+          "id": "pipecat-ai/smart-turn-data-v3-test/default/train row 1163 (0ab7c475-bd76-45ea-a8f6-d951e256a0b9)",
+          "startSec": 0.0,
+          "endSec": 2.61
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "pipecat-ai/smart-turn-data-v3-test, Daily / Pipecat; clip 0ab7c475-bd76-45ea-a8f6-d951e256a0b9"
+  },
+  {
+    "file": "assistant-01-ravine-passage.wav",
+    "category": "assistant",
+    "transcript": "I NOTICED HOW WHITE AND WELL SHAPED HIS OWN HANDS WERE WE STOOD PANTING ON THE EDGE OF THE RAVINE LOOKING DOWN AT THE TREES AND BUSHES THAT GREW BELOW US THE WIND WAS SO STRONG THAT I HAD TO HOLD MY HAT ON AND THE GIRLS SKIRTS WERE BLOWN OUT BEFORE THEM SHE LOOKED AT ME HER EYES FAIRLY BLAZING WITH THINGS SHE COULD NOT SAY",
+    "labels": {
+      "speech": true,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 22135,
+    "source": {
+      "dataset": "LibriSpeech ASR corpus",
+      "url": "https://huggingface.co/datasets/openslr/librispeech_asr",
+      "segments": [
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 323 (1988-147956-0018)",
+          "startSec": 0.0,
+          "endSec": 3.535
+        },
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 324 (1988-147956-0019)",
+          "startSec": 0.0,
+          "endSec": 6.135
+        },
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 325 (1988-147956-0020)",
+          "startSec": 0.0,
+          "endSec": 6.78
+        },
+        {
+          "id": "openslr/librispeech_asr/clean/validation row 326 (1988-147956-0021)",
+          "startSec": 0.0,
+          "endSec": 4.935
+        }
+      ]
+    },
+    "license": "CC-BY-4.0",
+    "attribution": "LibriSpeech ASR corpus (Panayotov, Chen, Povey and Khudanpur, 2015), https://www.openslr.org/12, via the openslr/librispeech_asr Hugging Face mirror (config clean, split validation); utterances 1988-147956-0018 to 0021, joined"
+  },
+  {
+    "file": "nonspeech-01-cough.wav",
+    "category": "nonspeech",
+    "transcript": null,
+    "labels": {
+      "speech": false,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 2870,
+    "source": {
+      "dataset": "ESC-50",
+      "url": "https://github.com/karolpiczak/ESC-50",
+      "segments": [
+        {
+          "id": "ESC-50 audio/2-87795-A-24.wav",
+          "startSec": 0.0,
+          "endSec": 2.87
+        }
+      ]
+    },
+    "license": "CC0-1.0",
+    "attribution": "ESC-50 (Piczak, 2015); the individual clips used here are marked CC0 in the dataset's LICENSE file; ESC-50 clip 2-87795-A-24.wav, from tos2(16.01.2009).ogg by aneolus (https://freesound.org/people/aneolus/sounds/87795/), CC0"
+  },
+  {
+    "file": "nonspeech-02-keyboard.wav",
+    "category": "nonspeech",
+    "transcript": null,
+    "labels": {
+      "speech": false,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 5000,
+    "source": {
+      "dataset": "ESC-50",
+      "url": "https://github.com/karolpiczak/ESC-50",
+      "segments": [
+        {
+          "id": "ESC-50 audio/1-79711-A-32.wav",
+          "startSec": 0.0,
+          "endSec": 5.0
+        }
+      ]
+    },
+    "license": "CC0-1.0",
+    "attribution": "ESC-50 (Piczak, 2015); the individual clips used here are marked CC0 in the dataset's LICENSE file; ESC-50 clip 1-79711-A-32.wav, from typing_soft.wav by beckmen (https://freesound.org/people/beckmen/sounds/79711/), CC0"
+  },
+  {
+    "file": "nonspeech-03-clock-tick.wav",
+    "category": "nonspeech",
+    "transcript": null,
+    "labels": {
+      "speech": false,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 5000,
+    "source": {
+      "dataset": "ESC-50",
+      "url": "https://github.com/karolpiczak/ESC-50",
+      "segments": [
+        {
+          "id": "ESC-50 audio/3-142593-A-38.wav",
+          "startSec": 0.0,
+          "endSec": 5.0
+        }
+      ]
+    },
+    "license": "CC0-1.0",
+    "attribution": "ESC-50 (Piczak, 2015); the individual clips used here are marked CC0 in the dataset's LICENSE file; ESC-50 clip 3-142593-A-38.wav, from Ticking.aif by timgormly (https://freesound.org/people/timgormly/sounds/142593/), CC0"
+  },
+  {
+    "file": "nonspeech-04-piano-chopin.wav",
+    "category": "nonspeech",
+    "transcript": null,
+    "labels": {
+      "speech": false,
+      "endOfTurn": null,
+      "backchannel": false
+    },
+    "durationMs": 8000,
+    "source": {
+      "dataset": "Wikimedia Commons: Chopin - Barcarole op. 60",
+      "url": "https://commons.wikimedia.org/wiki/File:Chopin_-_Barcarole-op-60.ogg",
+      "segments": [
+        {
+          "id": "Chopin_-_Barcarole-op-60.ogg",
+          "startSec": 464.0,
+          "endSec": 472.0
+        }
+      ]
+    },
+    "license": "CC-BY-3.0",
+    "attribution": "Frederic Chopin, Barcarolle in F sharp major, Op. 60, performed by Veronika Ilinskaya, Musopen (https://musopen.org/music/2741/frederic-chopin/barcarolle-op-60/), via Wikimedia Commons; excerpt 464-472 s, CC BY 3.0"
+  }
+]
