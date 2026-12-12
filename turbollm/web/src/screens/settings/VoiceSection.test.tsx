@@ -46,7 +46,7 @@ vi.mock('../../lib/voice/tts', () => ({
 vi.mock('../../components/ui/sonner', () => ({ toast: { error: vi.fn() } }))
 
 const model = (id: string, o: Partial<SttModel> = {}): SttModel => ({
-  id, label: id.toUpperCase(), sizeBytes: 100 * MB, multilingual: true, note: 'fast', installed: false, ...o,
+  id, label: id.toUpperCase(), sizeBytes: 100 * MB, multilingual: true, note: 'fast', installed: false, vramMb: 0, ...o,
 })
 
 function status(o: { server?: Partial<VoiceStatus['stt']['server']> } & Partial<Omit<VoiceStatus['stt'], 'server'>> = {}): VoiceStatus {
@@ -54,7 +54,8 @@ function status(o: { server?: Partial<VoiceStatus['stt']['server']> } & Partial<
   return {
     stt: {
       available: false, state: 'stopped', error: null,
-      server: { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, ...server },
+      server: { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null }, ...server },
+      runningOn: null, nextDevice: null, gpuWarmup: null, modelFor: { dictation: 'tiny', conversation: 'tiny' }, conversationLightModel: '',
       model: 'tiny',
       models: [model('tiny', { installed: true }), model('base', { recommended: true }), model('small')],
       downloading: null, downloadError: null,

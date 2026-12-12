@@ -12,6 +12,7 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
+import type { SttGpuBackend, SttGpuMemory } from '../contract/voice'
 import { RotatingLogStream, readTail } from '../engines/engine-log'
 import { killTetheredTree, spawnTethered } from '../util/tether'
 import { whisperServerEnv } from './whisper-binary'
@@ -24,6 +25,23 @@ export interface WhisperLaunch {
   gpu: boolean
   /** How many threads whisper computes on; absent leaves it whisper's own choice (four, or fewer on a smaller CPU). */
   threads?: number
+  /** Which GPU whisper uses (`-dev`), by ggml's device number; absent leaves it whisper's choice. */
+  gpuIndex?: number
+}
+
+/** What a whisper-server start said about the device it computes on. */
+export interface ParsedDevice {
+  kind: 'gpu' | 'cpu'
+  /** The adapter's own name when the backend printed one, else ggml's device name; 'CPU' on the CPU. */
+  name: string
+  backend: SttGpuBackend | null
+  memory: SttGpuMemory | null
+  /** ggml's number for the device it chose; null on the CPU. */
+  index: number | null
+  /** Every device whisper listed, with ggml's type (1 a GPU with its own memory, 2 one that shares system memory). */
+  devices: { index: number; name: string; type: number }[]
+  /** The line the verdict came from, as whisper printed it. */
+  line: string
 }
 
 export type WhisperState = 'stopped' | 'starting' | 'ready' | 'error'
@@ -36,6 +54,8 @@ export interface WhisperServerOptions {
   startTimeoutMs?: number
   /** Called whenever {@link WhisperServer.state} changes. */
   onChange?: () => void
+  /** The log file's name in `<dataDir>/logs`: a second server (the GPU warm-up) keeps its own. */
+  logName?: string
   spawn?: typeof spawnTethered
 }
 
@@ -64,6 +84,8 @@ interface Running {
   port: number | null
   /** stop() asked it to end: its exit, mid-start included, is not a failure to report. */
   stopping: boolean
+  /** What it said about its device, once it has. */
+  device: ParsedDevice | null
 }
 
 export class WhisperServer {
@@ -85,7 +107,7 @@ export class WhisperServer {
   constructor(private readonly opts: WhisperServerOptions) {
     this.idleMs = opts.idleMs ?? DEFAULT_IDLE_MS
     this.startTimeoutMs = opts.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
-    this.logPath = join(opts.dataDir, 'logs', 'whisper-server.log')
+    this.logPath = join(opts.dataDir, 'logs', opts.logName ?? 'whisper-server.log')
   }
 
   state(): WhisperState {
@@ -100,6 +122,12 @@ export class WhisperServer {
   /** The launch the running (or starting) server was started with. */
   launch(): WhisperLaunch | null {
     return this.running?.launch ?? null
+  }
+
+  /** The device the running (or starting) server said it computes on: its own output is the truth about the backend,
+   *  not the build's name (ADR-175). Null before it has said, and once it has stopped. */
+  device(): ParsedDevice | null {
+    return this.running?.device ?? null
   }
 
   /** The port of a server running `launch`, starting one (and stopping one started otherwise) as needed. Callers
@@ -130,6 +158,11 @@ export class WhisperServer {
       port.then(settle, settle)
       return port
     }
+  }
+
+  /** Resolves once nothing is being answered: at once when nothing is. */
+  async whenIdle(): Promise<void> {
+    if (this.answering > 0) await new Promise<void>((resolve) => this.drained.push(resolve))
   }
 
   /** Run `work` against the server's port, holding the idle stop off until it settles. */
@@ -207,6 +240,7 @@ export class WhisperServer {
     const remember = (chunk: Buffer): void => {
       recent.push(...chunk.toString('utf8').split(/\r?\n/).filter((line) => line.trim() !== ''))
       if (recent.length > RECENT_LINES) recent.splice(0, recent.length - RECENT_LINES)
+      running.device = parseWhisperDevice(recent) ?? running.device
     }
     child.stdout?.on('data', remember)
     child.stderr?.on('data', remember)
@@ -244,7 +278,7 @@ export class WhisperServer {
       }
     })
 
-    const running: Running = { child, launch, exited, port: null, stopping: false }
+    const running: Running = { child, launch, exited, port: null, stopping: false, device: null }
     this.running = running
     try {
       await this.waitReady(port, exited, () => spawnError, () => exitCode, async () => {
@@ -336,7 +370,71 @@ export function whisperServerArgs(launch: WhisperLaunch, port: number): string[]
     '-l', 'auto',
     ...(launch.threads && launch.threads > 0 ? ['-t', String(Math.floor(launch.threads))] : []),
     ...(launch.gpu ? [] : ['-ng']),
+    ...(launch.gpuIndex !== undefined ? ['-dev', String(launch.gpuIndex)] : []),
   ]
+}
+
+const DEVICE_LINE = /whisper_backend_init_gpu: device (\d+): (.+) \(type: (\d+)\)$/
+const USING_LINE = /whisper_backend_init_gpu: using (.+) backend$/
+const NO_GPU_LINE = /whisper_backend_init_gpu: (?:no GPU found|.*failed to initialize)/
+/** CUDA's own line naming each card: `Device 0: NVIDIA GeForce RTX 5070 Ti, compute capability 12.0, …`. */
+const CUDA_ADAPTER_LINE = /^\s*Device (\d+): (.+?), compute capability/
+
+const BACKEND_OF_DEVICE: readonly [RegExp, SttGpuBackend][] = [
+  [/^CUDA\d+$/, 'cuda'], [/^ROCm\d+$/, 'rocm'], [/^Vulkan\d+$/, 'vulkan'], [/^SYCL\d+$/, 'sycl'],
+  [/^MTL\d+$|^Metal$/, 'metal'], [/OpenCL/, 'opencl'],
+]
+
+/** PURE: the device a whisper-server start says it uses, from its output lines; null when it has not said. The last
+ *  verdict wins. */
+export function parseWhisperDevice(lines: readonly string[]): ParsedDevice | null {
+  const devices = listedDevices(lines)
+  let verdict: { gpu: string | null; line: string } | null = null
+  for (const line of lines) {
+    const using = USING_LINE.exec(line)
+    if (using) verdict = { gpu: using[1], line: line.trim() }
+    else if (NO_GPU_LINE.test(line)) verdict = { gpu: null, line: line.trim() }
+  }
+  if (verdict === null) return null
+  if (verdict.gpu === null) return { kind: 'cpu', name: 'CPU', backend: null, memory: null, index: null, devices, line: verdict.line }
+  return chosenGpu(verdict.gpu, devices, lines, verdict.line)
+}
+
+function listedDevices(lines: readonly string[]): ParsedDevice['devices'] {
+  return lines.flatMap((line) => {
+    const m = DEVICE_LINE.exec(line)
+    return m ? [{ index: Number(m[1]), name: m[2], type: Number(m[3]) }] : []
+  })
+}
+
+function chosenGpu(deviceName: string, devices: ParsedDevice['devices'], lines: readonly string[], line: string): ParsedDevice {
+  const chosen = devices.findLast((d) => d.name === deviceName)
+  const backend = BACKEND_OF_DEVICE.find(([pattern]) => pattern.test(deviceName))?.[1] ?? null
+  return {
+    kind: 'gpu',
+    name: (backend === 'cuda' ? cudaAdapterName(deviceName, lines) : null) ?? deviceName,
+    backend,
+    memory: memoryOfType(chosen?.type),
+    index: chosen?.index ?? null,
+    devices,
+    line,
+  }
+}
+
+function memoryOfType(type: number | undefined): SttGpuMemory | null {
+  if (type === 1) return 'dedicated'
+  if (type === 2) return 'shared'
+  return null
+}
+
+/** CUDA numbers its cards itself (`CUDA0` is its `Device 0`), apart from ggml's device numbers. */
+function cudaAdapterName(deviceName: string, lines: readonly string[]): string | null {
+  const cudaIndex = deviceName.slice('CUDA'.length)
+  for (const line of lines) {
+    const m = CUDA_ADAPTER_LINE.exec(line)
+    if (m && m[1] === cudaIndex) return m[2]
+  }
+  return null
 }
 
 /** whisper gains little past this many threads, and the chat model is on the same cores. */
@@ -358,8 +456,10 @@ export function startFailureMessage(exitCode: number | null | undefined, logTail
     : `whisper-server stopped while starting${code}.`
 }
 
-function sameLaunch(a: WhisperLaunch, b: WhisperLaunch): boolean {
+/** PURE: whether a server started with `a` can serve `b` as it is. */
+export function sameLaunch(a: WhisperLaunch, b: WhisperLaunch): boolean {
   return a.binPath === b.binPath && a.modelPath === b.modelPath && a.gpu === b.gpu && (a.threads ?? 0) === (b.threads ?? 0)
+    && a.gpuIndex === b.gpuIndex
 }
 
 async function healthy(port: number): Promise<boolean> {

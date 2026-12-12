@@ -746,12 +746,16 @@ export class ModelRouter {
    *  when the cards' use is readable and its card numbers are the engine's (gpuUse: bounded, cached, null otherwise), so a
    *  failed or untrustworthy reading leaves today's behaviour. Never with ComfyUI's integration on: its resident models
    *  would read as used (they are freed only by the load's own hook, after this), so an idle model would be evicted for
-   *  memory the load frees anyway, and two models could evict each other in turn. `fresh`: a reading after an eviction. */
-  private async placeOnFreeVram(entry: ModelEntry, engine: Engine, opts: StartOpts, overrides?: Partial<LoadProfile>, fresh = false): Promise<StartOpts | 'nofit' | undefined> {
+   *  memory the load frees anyway, and two models could evict each other in turn. Whatever else holds VRAM beside the
+   *  engines (a GPU whisper-server, ADR-501) gives it back first, so the reading is always a fresh one: a cached one
+   *  would predate that and could evict an idle engine for memory that is already free. `_afterEviction`: the second
+   *  placement, once an evicted engine has stopped; it reads fresh as every placement does. */
+  private async placeOnFreeVram(entry: ModelEntry, engine: Engine, opts: StartOpts, overrides?: Partial<LoadProfile>, _afterEviction = false): Promise<StartOpts | 'nofit' | undefined> {
     if (entry.format !== 'gguf' || engine.kind !== 'llama-server' || !opts.profile) return undefined
     if (this.store.snapshot().comfyui.enabled) return undefined
     if (gpuBlockUserSet({ entry, engine, cfg: this.store.snapshot(), sys: this.sysInfo(), overrides })) return undefined
-    const use = await this.gpuUse(engine, fresh).catch(() => null)
+    await Manager.runStartListeners()
+    const use = await this.gpuUse(engine, true).catch(() => null)
     if (!use) return undefined
     const fit = placeOnFreeVram(opts.profile, entry, use.sys, use.usedMb)
     if (fit.kind === 'nofit') return 'nofit'

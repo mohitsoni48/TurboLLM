@@ -395,6 +395,9 @@ export interface SpeechToText {
   /** Let whisper use the GPU when its build can. Off by default: the chat model's load was fitted to the VRAM that was
    *  free, and a whisper model loaded onto the same card afterwards takes from it. */
   gpu: boolean
+  /** The model a hands-free voice conversation transcribes with: a model id as `model` takes, or '' for Automatic
+   *  (the dictation model when it runs on the GPU, else the light model for the language). */
+  conversationModel: string
 }
 
 export interface ComfyUI {
@@ -908,7 +911,7 @@ export function defaultConfig(): Config {
     modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: 99, imageMaxTokens: 0, maxTokens: 0 },
     featuredOverrideUrl: '',
     comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false },
-    speechToText: { model: '', language: 'auto', serverPath: '', gpu: false },
+    speechToText: { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' },
     gateway: { autoSwap: true, keepN: 1, maxBodyMb: GATEWAY_MAX_BODY_MB.default },
     requestLog: { enabled: true, captureBodies: false, maxEntries: 500 },
     retention: { enabled: true, apiUsageRawDays: RETENTION_BOUNDS.apiUsageRawDays.default, routineRunsKept: RETENTION_BOUNDS.routineRunsKept.default },
@@ -1368,6 +1371,7 @@ function normalize(c: Config): void {
     language: isWhisperLanguage(stt.language) ? stt.language : 'auto',
     serverPath: typeof stt.serverPath === 'string' ? stt.serverPath : '',
     gpu: stt.gpu === true,
+    conversationModel: typeof stt.conversationModel === 'string' ? stt.conversationModel : '',
   }
   // ComfyUI coordination (absent in pre-comfyui configs → defaults; never throw on an
   // old file). Reseat only the known fields so the retired url/pollSeconds keys from
