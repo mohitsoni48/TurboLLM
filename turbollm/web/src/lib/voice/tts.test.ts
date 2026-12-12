@@ -1388,3 +1388,50 @@ describe('readingLanguage', () => {
     expect(speaker.readingLanguage()).toBe('es')
   })
 })
+
+// Review P5 B-1: when a call asks for approval, a filler still queued or being said goes; the reply's reading stays.
+describe('dropFillers', () => {
+  it('drops a queued filler, and the reply reads on', () => {
+    const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+    const stream = speaker.stream('m1', EN)
+    stream.update('First sentence here. Then')
+    speaker.interject('Let me check that.')
+    speaker.dropFillers()
+    utterances[0].onend?.()
+    expect(texts()).toEqual(['First sentence here.'])
+    expect(speaker.activeId()).toBe('m1')
+  })
+
+  it('cuts a filler being said without failing the reading it is in', () => {
+    const { utterances, texts, synth } = installSpeechSynthesis([voice('en', 'en-US')])
+    const stream = speaker.stream('m1', EN)
+    stream.update('First sentence here. Then')
+    speaker.interject('Let me check that.')
+    utterances[0].onend?.()
+    expect(texts()).toEqual(['First sentence here.', 'Let me check that.'])
+    speaker.dropFillers()
+    expect(synth.cancel).toHaveBeenCalled()
+    utterances[1].onerror?.() // what the engine answers for the piece it was told to drop
+    stream.end('First sentence here. Then the rest.')
+    vi.advanceTimersByTime(500)
+    drain(utterances)
+    expect(texts()).toContain('Then the rest.')
+    expect(speaker.lastOutcome()).toEqual({ id: 'm1', completed: true })
+  })
+
+  it('ends a reading that is only a filler', () => {
+    installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.interject('Let me check that.')
+    expect(speaker.activeId()).toMatch(/^filler:/)
+    speaker.dropFillers()
+    expect(speaker.activeId()).toBeNull()
+  })
+
+  it('leaves a reading with no filler alone', () => {
+    const { synth } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    speaker.dropFillers()
+    expect(synth.cancel).not.toHaveBeenCalled()
+    expect(speaker.activeId()).toBe('m1')
+  })
+})

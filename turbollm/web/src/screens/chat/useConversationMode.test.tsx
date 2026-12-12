@@ -29,6 +29,7 @@ const fakeSpeaker = vi.hoisted(() => {
     language: null as string | null,
     readingLanguage: () => state.language,
     interject: vi.fn(),
+    dropFillers: vi.fn(),
     interrupt: vi.fn((): HeardReading | null => state.heard),
     /** What activeId() answers: each call takes the next value, the last one repeats. */
     queue: [null] as Array<string | null>,
@@ -89,8 +90,9 @@ function setup(opts: SetupOptions = {}) {
   /** The reply the loop is on: its id, its text while it streams, and its saved text. */
   /** The chat session's tool-call frames, as the screen subscribes the loop to them. */
   const toolCallListeners = new Set<ToolCallListener>()
-  const toolCall = (status: LiveToolCall['status'], replyId = 'reply-1', convId = 'chat-1') => act(() => {
-    for (const l of [...toolCallListeners]) l(convId, replyId, { id: 't1', name: 'web_search', args: {}, status })
+  /** A tool-call frame; a pending one is the run-time frame of a call that runs without asking unless told otherwise. */
+  const toolCall = (status: LiveToolCall['status'], replyId = 'reply-1', convId = 'chat-1', running = status === 'pending') => act(() => {
+    for (const l of [...toolCallListeners]) l(convId, replyId, { id: 't1', name: 'web_search', args: {}, status, ...(running ? { running } : {}) })
   })
   const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null, savedById: {} as Record<string, string> }
   const onStop = vi.fn()
@@ -177,6 +179,7 @@ beforeEach(() => {
   fakeSpeaker.heard = null
   fakeSpeaker.language = null
   fakeSpeaker.interject.mockClear()
+  fakeSpeaker.dropFillers.mockClear()
   fakeSpeaker.interrupt.mockClear()
   reportHeardChars.mockReset()
   reportHeardChars.mockImplementation(async () => ({ ok: true as const, applied: 'pending' as const }))
@@ -1656,5 +1659,38 @@ describe('a turn waiting for the interrupted reply is not lost', () => {
     await act(async () => { settle() })
     await flush()
     expect(h.sendText).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Review P5 B-1 (founder ruling X-1): never a filler over an approval prompt.
+describe('no filler over an approval prompt', () => {
+  it('the announce of a call that then asks for approval gets no filler', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = ''
+    h.update({})
+    h.toolCall('pending', 'reply-1', 'chat-1', false) // the announce: no policy known yet
+    h.toolCall('awaiting_approval')
+    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
+  })
+
+  it('a filler of a call that ran is dropped when another call of the reply asks for approval', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = ''
+    h.update({})
+    h.toolCall('pending') // call 1 runs without asking: its filler
+    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
+    h.toolCall('awaiting_approval') // call 2 asks
+    expect(fakeSpeaker.dropFillers).toHaveBeenCalledTimes(1)
+  })
+
+  it('an approval in a reply the loop does not follow drops nothing', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = ''
+    h.update({})
+    h.toolCall('awaiting_approval', 'other-reply')
+    expect(fakeSpeaker.dropFillers).not.toHaveBeenCalled()
   })
 })

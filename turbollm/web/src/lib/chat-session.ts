@@ -348,7 +348,7 @@ export class ChatSession {
           }
         } else if (evt.event === 'tool_call') {
           const tc = evt.data
-          const call: LiveToolCall = { id: tc.id, name: tc.name, args: tc.args, status: tc.status, result: tc.result, files: tc.files, outputs: tc.outputs, notKept: tc.notKept }
+          const call: LiveToolCall = { id: tc.id, name: tc.name, args: tc.args, status: tc.status, running: tc.running, result: tc.result, files: tc.files, outputs: tc.outputs, notKept: tc.notKept }
           this.updateLive(convId, (l) => ({ ...l, timeline: upsertToolCall(l.timeline, call) }))
           this.handToolCall(convId, own, call)
         } else if (evt.event === 'done') {

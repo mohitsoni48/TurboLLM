@@ -415,20 +415,24 @@ function useFillerOnToolStart(
         language: speaker.readingLanguage(),
       }
       if (toolCallAsksForFiller(call, { convId, replyId }, loop)) dispatch({ type: 'tool-start', replyId })
+      // Never a filler over an approval prompt: one still queued or being said for this reply goes (P5 B-1).
+      else if (call.status === 'awaiting_approval' && convId === chatKey && replyId === loop.followedReply) speaker.dropFillers()
     })
   }, [on, latest, stateRef, dispatch])
 }
 
-/** PURE: whether a tool call asks for a filler. It must be starting (a tool waiting for approval gets none: "let me
- *  check" while the user is asked to click would mislead), in the reply this loop follows, of a turn read aloud by the
- *  browser speaker (a spoken reply has its own voice), in a conversation read in English or not known yet (the fillers
- *  are English). Once per reply is the machine's gate. */
+/** PURE: whether a tool call asks for a filler. It must be running without anyone being asked: the daemon's run-time
+ *  pending frame (running: true), never the announce (it comes before the policy is known), and never a call that asked
+ *  ("let me check" while the user is asked to click would mislead; none after Allow either, founder ruling X-1). It
+ *  must be in the reply this loop follows, of a turn read aloud by the browser speaker (a spoken reply has its own
+ *  voice), in a conversation read in English or not known yet (the fillers are English). Once per reply is the
+ *  machine's gate. */
 export function toolCallAsksForFiller(
-  call: Pick<LiveToolCall, 'status'>,
+  call: Pick<LiveToolCall, 'status' | 'running'>,
   where: { convId: string; replyId: string },
   loop: { chatKey: string | null; followedReply: string | null; cascade: boolean; language: string | null },
 ): boolean {
-  if (call.status !== 'pending' || !loop.cascade) return false
+  if (call.status !== 'pending' || call.running !== true || !loop.cascade) return false
   if (where.convId !== loop.chatKey || where.replyId !== loop.followedReply) return false
   return loop.language === null || loop.language === 'en'
 }

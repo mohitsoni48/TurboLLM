@@ -571,3 +571,17 @@ describe('ChatSession.onToolCall', () => {
     expect(heard).toEqual(['a1:pending', 'a1:pending'])
   })
 })
+
+// Review P5 B-1: the run-time pending frame's `running` mark reaches the listeners (the voice filler fires only on it).
+describe('ChatSession.onToolCall: running', () => {
+  it('passes the running mark of a call that runs without asking, and none on the announce', async () => {
+    const { session } = makeSession()
+    const heard: Array<[string, boolean | undefined]> = []
+    session.onToolCall((_c, _r, call) => heard.push([call.status, call.running]))
+    await session.follow('c1', new AbortController(), frames(META,
+      { event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatFrame,
+      { event: 'tool_call', data: { id: 't1', name: 'web_search', args: { query: 'x' }, status: 'pending', running: true } } as ChatFrame,
+      { event: 'done', data: {} }))
+    expect(heard).toEqual([['pending', undefined], ['pending', true]])
+  })
+})

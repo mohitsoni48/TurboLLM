@@ -159,9 +159,10 @@ export async function executeToolCallWithApproval(params: {
     }
   }
 
-  // policy === 'allow', or fell through from an approved 'ask'.
+  // policy === 'allow', or fell through from an approved 'ask'. A call that runs without anyone being asked says so
+  // (running: true): the voice conversation speaks a filler only then, never over an approval prompt (ADR-500, P5 X-1).
   if (!cameFromApprovedAsk) {
-    await sink({ event: 'tool_call', data: { id, name, args, status: 'pending' } })
+    await sink({ event: 'tool_call', data: { id, name, args, status: 'pending', running: true } })
   }
 
   let result = ''

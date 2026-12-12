@@ -648,3 +648,21 @@ test("effort 'off' sets enable_thinking false and a zero thinking budget", () =>
   assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false })
   assert.equal(body.thinking_budget_tokens, 0)
 })
+
+// Review P5 B-1: the skill-tool branch runs without asking, so its pending frame says running; the announce of a
+// streamed call (before any policy is known) never does.
+test('B-1: a skill tool runs with a running pending frame; the announce never carries running', async () => {
+  const events: Array<{ event: string; data: unknown }> = []
+  const engine = fakeEngine((n) => n === 1
+    ? sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'save_skill', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] })
+    : sse(content('ok'), stop))
+  try {
+    const turn = turnFor({ conv: { id: 'conv-1', sampling: {}, preserveThinking: false, skillIds: ['skill-creator'] } as GenerationTurn['conv'] })
+    await runGenerationCore(fakeDeps().d, turn, {
+      persistence: fakePersistence(), sink: (ev) => { events.push(ev) }, approval: approval({ isCodeAuthorized: true }),
+      onSaveSkill: () => 'tid',
+    })
+  } finally { engine.restore() }
+  const calls = events.filter((e) => e.event === 'tool_call').map((e) => e.data as { status: string; running?: boolean })
+  assert.deepEqual(calls.map((c) => [c.status, c.running]), [['pending', undefined], ['pending', true], ['done', undefined]])
+})

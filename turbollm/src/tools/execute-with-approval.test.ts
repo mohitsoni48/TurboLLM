@@ -279,3 +279,46 @@ test('run_python: a Deny in Settings blocks it without asking', async () => {
   assert.match(r.result, /^Blocked/)
   assert.equal(runs.length, 0)
 })
+
+// Review P5 B-1 (founder ruling X-1, 2026-12-12): the frame that says "this call runs now and nobody is being asked"
+// carries running: true. The voice loop speaks a filler only on it, so never over an approval prompt.
+const runningFrames = (events: Array<{ event: string; data: unknown }>) =>
+  events.filter((e) => (e.data as { running?: boolean }).running === true)
+
+test('B-1: a call that runs without asking says so on its pending frame (running: true)', async () => {
+  const { sink, events } = collectSink()
+  await executeToolCallWithApproval({
+    tools: fakeTools(), sink, convId: 'c-run', id: 'r1', name: 'web_search', args: {}, globalPolicies: { web_search: 'allow' },
+    convOverrides: {}, signal: new AbortController().signal, interactive: true,
+  })
+  assert.deepEqual(events.map((e) => [(e.data as { status: string }).status, (e.data as { running?: boolean }).running]), [['pending', true], ['done', undefined]])
+})
+
+test('B-1: a call that asks never carries running, before the click or after Allow', async () => {
+  const { sink, events } = collectSink()
+  const outcome = executeToolCallWithApproval({ ...askBase, tools: fakeTools(), sink, id: 'r2', signal: new AbortController().signal })
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(runningFrames(events), [])
+  resolveToolApproval('c-wait:r2', 'allow')
+  await outcome
+  assert.deepEqual(runningFrames(events), [])
+})
+
+test('B-1: a denied, blocked or unanswered call never carries running', async () => {
+  const deny = collectSink()
+  await executeToolCallWithApproval({
+    tools: fakeTools(), sink: deny.sink, convId: 'c-run', id: 'r3', name: 'web_search', args: {}, globalPolicies: { web_search: 'deny' },
+    convOverrides: {}, signal: new AbortController().signal, interactive: true,
+  })
+  const blocked = collectSink()
+  await executeToolCallWithApproval({
+    tools: fakeTools(), sink: blocked.sink, convId: 'c-run', id: 'r4', name: 'web_search', args: {}, globalPolicies: {},
+    convOverrides: {}, signal: new AbortController().signal, interactive: false,
+  })
+  const denied = collectSink()
+  const asked = executeToolCallWithApproval({ ...askBase, tools: fakeTools(), sink: denied.sink, id: 'r5', signal: new AbortController().signal })
+  await new Promise((r) => setImmediate(r))
+  resolveToolApproval('c-wait:r5', 'deny')
+  await asked
+  assert.deepEqual([...runningFrames(deny.events), ...runningFrames(blocked.events), ...runningFrames(denied.events)], [])
+})

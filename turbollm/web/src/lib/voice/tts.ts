@@ -464,6 +464,8 @@ class Speaker {
   private heardPieces: string[] = []
   /** Counts the readings that are only a filler, for their ids. */
   private fillerReadings = 0
+  /** A filler piece cut on purpose (dropFillers): its ending unspoken is not the reading failing. */
+  private droppedFiller: SaidPiece | null = null
   private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
@@ -588,6 +590,20 @@ class Speaker {
     this.finishIfIdle()
   }
 
+  /** A call of the reply asks for approval: no filler may be said over the prompt. Queued fillers go, a filler being said
+   *  is cut (the reading it is in reads on), and a reading that is only a filler ends. The reply's own pieces stay. */
+  dropFillers(): void {
+    if (this.current?.startsWith('filler:')) {
+      this.stop()
+      return
+    }
+    this.queue = this.queue.filter((r) => r.kind !== 'filler')
+    if (this.said?.record.kind !== 'filler' || !this.speaking) return
+    this.droppedFiller = this.said
+    this.holdUntil = Date.now() + CANCEL_SETTLE_MS
+    backend()?.cancel()
+  }
+
   /** Stop the reading, saying what of it was heard (null when nothing was being read). */
   interrupt(): HeardReading | null {
     if (this.current === null) return null
@@ -669,8 +685,8 @@ class Speaker {
     const said = this.sayPiece(record, rate)
     b.speak({ text: record.text, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
       if (generation !== this.generation) return
-      if (!completed) this.readingFailed = true
-      else if (said.record.kind === 'reply') this.heardPieces.push(said.record.text)
+      if (!completed && said !== this.droppedFiller) this.readingFailed = true
+      else if (completed && said.record.kind === 'reply') this.heardPieces.push(said.record.text)
       this.speaking = false
       this.endPiece()
       this.next()
