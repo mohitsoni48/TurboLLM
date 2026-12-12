@@ -25,7 +25,7 @@ import { warmVoice } from './voice-api'
 export type ConversationSession = Pick<
   HandsFreeSession,
   'start' | 'stop' | 'setGate' | 'commit' | 'discard' | 'resumeCapture' | 'forceTurnEnd'
->
+> & Partial<Pick<HandsFreeSession, 'level'>>
 
 /** The dictation recorder's phases (useVoiceInput's VoicePhase). */
 export type RecorderPhase = 'idle' | 'starting' | 'recording' | 'choosing' | 'transcribing'
@@ -62,6 +62,8 @@ export interface ConversationMicrophoneHost {
   reading: () => string | null
   /** The reply reading the loop claimed for its turn (set at reply-done); released here once the turn moves on. */
   claim: { current: string | null }
+  /** Speech detection fell back to something simpler (the overlay says so). */
+  degraded?: (what: 'vad' | 'turn-model') => void
 }
 
 /** The effects this module performs; the hook performs the rest (the reply's). */
@@ -163,6 +165,11 @@ export class ConversationMicrophone {
     this.recorder.phaseChanged(phase)
   }
 
+  /** The open microphone's analyser, for the overlay's waveform; none on the dictation recorder. */
+  level(): AnalyserNode | null {
+    return this.usesRecorder() ? null : this.worker.level()
+  }
+
   /** Leaving the screen: close the session and drop the utterance. */
   dispose(): void {
     this.dropUtterance()
@@ -216,8 +223,9 @@ export class ConversationMicrophone {
       },
       clipEmpty: () => { if (isCurrent()) this.host.dispatch({ type: 'clip-empty' }) },
       degraded: (what) => {
-        if (what !== 'worker' || !isCurrent()) return
-        this.useRecorder()
+        if (!isCurrent()) return
+        if (what === 'worker') this.useRecorder()
+        else this.host.degraded?.(what)
       },
       failure: (e) => {
         if (!isCurrent()) return
@@ -337,6 +345,10 @@ class WorkerTurns implements TurnListener {
 
   resumeCapture(): void {
     this.session?.resumeCapture()
+  }
+
+  level(): AnalyserNode | null {
+    return this.session?.level?.() ?? null
   }
 }
 

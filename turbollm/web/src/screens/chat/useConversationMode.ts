@@ -10,7 +10,9 @@
 //  - the watchdog for a reply that never starts, because a send the chat refused leaves nothing to wait for;
 //  - the privacy rules: the mic never opens in a hidden tab, and hiding the tab ends the mode instead of sending what
 //    was heard so far;
-//  - that the mode borrows the user's voice settings for as long as it is on and never rewrites them.
+//  - that the mode borrows the user's voice settings for as long as it is on and never rewrites them;
+//  - what the voice overlay shows (plan P4-9): the state word, the captions and the notice, published to the voice
+//    view store on every transition, word and tool change, never through React state (arch A9).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClipRoute } from '../../lib/voice/clip-route'
 import {
@@ -25,7 +27,8 @@ import { ConversationMicrophone, type ConversationSession } from '../../lib/voic
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
-import { speaker } from '../../lib/voice/tts'
+import { speaker, type SpeechProgress } from '../../lib/voice/tts'
+import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceView } from '../../lib/voice/voice-view'
 import { useVoiceStore } from '../../stores/voice'
 import type { VoicePhase } from './useVoiceInput'
 
@@ -44,6 +47,8 @@ export interface ConversationModeOptions {
   voice: ConversationVoice
   /** True while a reply is streaming in the open chat (live or on the daemon). */
   replyStreaming: boolean
+  /** A tool of the reply being written is running (the overlay says "Using a tool"). */
+  toolPending?: boolean
   /** A model is ready to take a message: without one the mic is not opened for a turn. */
   canListen: boolean
   /** The open chat. Moving to another chat, or to a new one, ends the loop; the chat being created by this loop's first
@@ -85,6 +90,8 @@ export interface ConversationMode {
   emit: (event: ConversationEvent) => void
   /** Whether the mode is on right now, for callers that must not wait for a render. */
   handsFree: () => boolean
+  /** The open microphone's analyser, for the overlay's waveform (null while it is closed). */
+  level: () => AnalyserNode | null
 }
 
 /** The reply's last sentences are spoken from the saved message just after the stream ends: this
@@ -108,7 +115,9 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 
   /** The reply reading this loop claimed for its turn (useReplyWatch); any other reading is someone else's. */
   const claimedReading = useRef<string | null>(null)
+  const [overlay] = useState(() => new OverlayPublisher())
   const [microphone] = useState(() => new ConversationMicrophone({
+    degraded: () => overlay.detectionFellBack(stateRef.current, latest.current.toolPending ?? false),
     dispatch: (event) => dispatchRef.current(event),
     state: () => stateRef.current,
     options: () => ({
@@ -128,9 +137,11 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 
   dispatchRef.current = (event: ConversationEvent) => {
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
-    const t = reduceConversation(stateRef.current, event)
+    const before = stateRef.current
+    const t = reduceConversation(before, event)
     stateRef.current = t.state
     setState(t.state)
+    overlay.transition(event, before, t.state, latest.current.toolPending ?? false)
     for (const effect of t.effects) runEffect(effect)
     microphone.reconsider()
   }
@@ -145,8 +156,10 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     dispatch({ type: 'interrupt' })
   }, [dispatch, microphone])
   const handsFree = useCallback(() => stateRef.current.on, [])
+  const level = useCallback(() => microphone.level(), [microphone])
 
   useRecorderPhases(microphone, options.voice.phase)
+  useOverlayFollowsReply(overlay, state.on, options.toolPending ?? false, stateRef)
   useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
 
   // QG-4: a message's Speak button (or anything else reading aloud) while the loop listens is the same half-duplex
@@ -198,15 +211,108 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     if (stateRef.current.on) {
       stateRef.current = CONVERSATION_OFF
       replyVoice().stop()
+      overlay.off()
     }
     microphone.dispose()
-  }, [microphone, replyVoice])
+  }, [microphone, overlay, replyVoice])
 
-  return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree }
+  return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree, level }
 }
 
 type StateRef = { readonly current: ConversationState }
 type Dispatch = (event: ConversationEvent) => void
+
+/** The reply's words and its tools, told to the overlay while the mode is on. */
+function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, toolPending: boolean, stateRef: StateRef): void {
+  useEffect(() => {
+    if (!on) return
+    return speaker.onProgress((progress) => overlay.speech(progress, stateRef.current, toolPending))
+  }, [overlay, on, toolPending, stateRef])
+  useEffect(() => { overlay.relabel(stateRef.current, toolPending) }, [overlay, toolPending, stateRef])
+}
+
+const BASIC_TURN_DETECTION = 'Using basic end-of-turn detection'
+
+/** PURE: why the loop paused, in a few words (the toast that came with it has the detail). */
+function pausedBecause(event: ConversationEvent): string {
+  switch (event.type) {
+    case 'failure':
+      return event.reason === 'stt' ? 'Speech-to-text did not work.' : 'The microphone stopped.'
+    case 'send-failed': return 'The message could not be sent.'
+    case 'reply-failed': return 'The reply did not come through.'
+    case 'speak-failed': return 'The reply could not be read aloud.'
+    default: return 'The conversation paused.'
+  }
+}
+
+/** PURE: what one transition does to the captions. The user's words show once transcribed; a new turn being heard
+ *  clears both lines (the waveform shows the user is heard). */
+function captionsAfter(event: ConversationEvent, state: ConversationState): Partial<VoiceView> {
+  if (event.type === 'transcribed') return { userCaption: event.text }
+  const newTurn = event.type === 'start' || (state.phase === 'capturing' && (event.type === 'speech-start' || event.type === 'interrupt'))
+  return newTurn ? { userCaption: '', assistantCaption: null } : {}
+}
+
+/** What the voice overlay shows, written to the voice view store. It writes the notice only when its own notice
+ *  changes, so a notice the screen wrote ("Your answer is needed below.") is not wiped by the next transition. */
+class OverlayPublisher {
+  private pausedNotice: string | null = null
+  private detectionNotice: string | null = null
+  private ownNotice: string | null = null
+  /** The reply of this turn has begun to be read. */
+  private spoke = false
+
+  transition(event: ConversationEvent, before: ConversationState, after: ConversationState, toolPending: boolean): void {
+    if (!after.on) {
+      if (before.on) this.off()
+      return
+    }
+    if (after.phase === 'generating' && before.phase !== 'generating') this.spoke = false
+    this.pausedNotice = after.phase !== 'idle' ? null : before.phase === 'idle' ? this.pausedNotice : pausedBecause(event)
+    voiceView.patch({ phase: after.phase, label: this.label(after, toolPending), ...captionsAfter(event, after) })
+    this.publishNotice()
+  }
+
+  speech(progress: SpeechProgress, state: ConversationState, toolPending: boolean): void {
+    if (!state.on) return
+    if ('word' in progress) {
+      voiceView.patch({ assistantCaption: { text: progress.piece, spokenTo: progress.at + progress.word.length } })
+    } else if (progress.state === 'start' && !this.spoke) {
+      this.spoke = true
+      this.relabel(state, toolPending)
+    }
+  }
+
+  relabel(state: ConversationState, toolPending: boolean): void {
+    if (state.on) voiceView.patch({ label: this.label(state, toolPending) })
+  }
+
+  detectionFellBack(state: ConversationState, toolPending: boolean): void {
+    if (!state.on) return
+    this.detectionNotice = BASIC_TURN_DETECTION
+    this.relabel(state, toolPending)
+    this.publishNotice()
+  }
+
+  off(): void {
+    this.pausedNotice = null
+    this.detectionNotice = null
+    this.ownNotice = null
+    this.spoke = false
+    voiceView.patch({ ...VOICE_VIEW_OFF, collapsed: voiceView.get().collapsed })
+  }
+
+  private label(state: ConversationState, toolPending: boolean) {
+    return voiceLabel(state.phase, { toolPending, speaking: this.spoke })
+  }
+
+  private publishNotice(): void {
+    const notice = this.pausedNotice ?? this.detectionNotice
+    if (notice === this.ownNotice) return
+    this.ownNotice = notice
+    voiceView.patch({ notice })
+  }
+}
 
 /** The dictation recorder's phase, followed for the microphone (it matters only once no speech worker can run). */
 function useRecorderPhases(microphone: ConversationMicrophone, phase: VoicePhase): void {

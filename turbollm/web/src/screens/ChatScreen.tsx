@@ -1351,6 +1351,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const conversation = useConversationMode({
     voice,
     replyStreaming: !!live || daemonGenerating,
+    toolPending: !!live?.timeline.some((b) => b.kind === 'tool' && b.call.status === 'pending'),
     canListen: ready && (activeRemoteId ? true : !modelBusy),
     chatKey: activeId,
     stopReply: () => {
@@ -1398,8 +1399,6 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     if (!conversationOn) return
     return speaker.onProgress((progress) => voiceEnvelope.feed(progress))
   }, [conversationOn, voiceEnvelope])
-  /** The microphone level for the orb's waveform: the conversation's open microphone is wired to it in plan P4-9. */
-  const voiceMicLevel = useCallback((): AnalyserNode | null => null, [])
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')
     void handleStop()
@@ -1866,7 +1865,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             onStopReply={stopVoiceReply}
             onEnd={conversation.disable}
             onResume={conversation.enable}
-            level={voiceMicLevel}
+            level={conversation.level}
             envelope={voiceEnvelope}
           />
         )}
@@ -1977,7 +1976,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               )}
 
               {conversation.active
-                ? showVoicePill && <VoicePill onExpand={() => setExpandedByHandFor(answerReplyId)} onEnd={conversation.disable} level={voiceMicLevel} envelope={voiceEnvelope} />
+                ? showVoicePill && <VoicePill onExpand={() => setExpandedByHandFor(answerReplyId)} onEnd={conversation.disable} level={conversation.level} envelope={voiceEnvelope} />
                 : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 

@@ -16,6 +16,7 @@ vi.setConfig({ testTimeout: 30_000 })
 let conversationActive = false
 const disableConversation = vi.fn()
 const enableConversation = vi.fn()
+const conversationLevel = vi.fn((): AnalyserNode | null => null)
 vi.mock('./chat/useConversationMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./chat/useConversationMode')>()
   return {
@@ -28,6 +29,7 @@ vi.mock('./chat/useConversationMode', async (importOriginal) => {
       interrupt: vi.fn(),
       emit: vi.fn(),
       handsFree: () => conversationActive,
+      level: conversationLevel,
     }),
   }
 })
@@ -334,5 +336,22 @@ describe('ChatScreen: the overlay never hides a card waiting for the user (QG-5)
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(overlay()).toBeNull()
     expect(pill()).not.toHaveTextContent('Your answer is needed below.')
+  })
+})
+
+describe('ChatScreen: the orb hears the microphone of the conversation', () => {
+  it('draws the waveform from the microphone level of the conversation', async () => {
+    conversationActive = true
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => { frames.push(cb); return frames.length }))
+    const anything = (): unknown => new Proxy(() => anything(), { get: () => anything(), set: () => true })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => anything() as CanvasRenderingContext2D)
+    for (const name of ['--info', '--accent', '--faint']) document.documentElement.style.setProperty(name, '#808080')
+    await renderScreen()
+    await composerReady()
+    act(() => voiceView.patch({ phase: 'listening', label: 'listening' }))
+    act(() => { for (const frame of frames.splice(0)) frame(16) })
+    document.documentElement.removeAttribute('style')
+    expect(conversationLevel).toHaveBeenCalled()
   })
 })

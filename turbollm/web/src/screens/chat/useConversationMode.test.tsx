@@ -9,12 +9,15 @@ import type { ClipRoute } from '../../lib/voice/clip-route'
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import { MicError, type VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
+import type { SpeechProgress } from '../../lib/voice/tts'
+import { VOICE_VIEW_OFF, voiceView } from '../../lib/voice/voice-view'
 import { REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
 
 // The speaker singleton, faked: a test decides what it is reading and when it goes silent.
 const fakeSpeaker = vi.hoisted(() => {
   const listeners = new Set<() => void>()
+  const progressListeners = new Set<(p: SpeechProgress) => void>()
   const state = {
     /** What activeId() answers: each call takes the next value, the last one repeats. */
     queue: [null] as Array<string | null>,
@@ -25,6 +28,9 @@ const fakeSpeaker = vi.hoisted(() => {
     notify: () => { for (const l of [...listeners]) l() },
     activeId: () => (state.queue.length > 1 ? state.queue.shift()! : state.queue[0]),
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+    progressListeners,
+    onProgress: (l: (p: SpeechProgress) => void) => { progressListeners.add(l); return () => { progressListeners.delete(l) } },
+    progress: (p: SpeechProgress) => { for (const l of [...progressListeners]) l(p) },
   }
   return state
 })
@@ -42,10 +48,13 @@ class FakeSession implements ConversationSession {
   discard = vi.fn()
   resumeCapture = vi.fn()
   forceTurnEnd = vi.fn()
+  level = vi.fn((): AnalyserNode | null => MIC_LEVEL)
   constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
 }
 
-interface Props { voicePhase: VoicePhase; replyStreaming: boolean; canListen: boolean; chatKey: string | null; enabled: boolean }
+const MIC_LEVEL = { fftSize: 2048 } as AnalyserNode
+
+interface Props { voicePhase: VoicePhase; replyStreaming: boolean; canListen: boolean; chatKey: string | null; enabled: boolean; toolPending?: boolean }
 
 interface SetupOptions {
   props?: Partial<Props>
@@ -75,6 +84,7 @@ function setup(opts: SetupOptions = {}) {
   const hook = renderHook((p: Props) => useConversationMode({
     voice: { phase: p.voicePhase, start, cancel },
     replyStreaming: p.replyStreaming,
+    toolPending: p.toolPending ?? false,
     canListen: p.canListen,
     chatKey: p.chatKey,
     stopReply,
@@ -138,11 +148,13 @@ beforeEach(() => {
   fakeSpeaker.outcome = { id: 'reply-1', completed: true }
   fakeSpeaker.stop.mockClear()
   fakeSpeaker.listeners.clear()
+  fakeSpeaker.progressListeners.clear()
   useVoiceStore.setState({ audioMode: 'ask', readAloud: 'off', autoStop: false })
 })
 
 afterEach(() => {
   vi.useRealTimers()
+  voiceView.patch(VOICE_VIEW_OFF)
 })
 
 describe('a hands-free turn on the open microphone', () => {
@@ -1000,5 +1012,107 @@ describe('a worker that fails during transcription', () => {
     await h.transcribed('kept')
 
     expect(h.sendText).toHaveBeenCalledWith('kept')
+  })
+})
+
+// Plan P4-9: the controller tells the overlay where the conversation is (arch §2.10), through the voice view store and
+// never through React state for captions or the level (arch A9).
+describe('what the overlay is told', () => {
+  const view = () => voiceView.get()
+  const word = (piece: string, at: number, w: string): SpeechProgress =>
+    ({ readingId: 'reply-1', kind: 'reply', word: w, at, piece, rate: 1, estimated: false })
+
+  it('follows each phase with its state word', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    expect(view()).toMatchObject({ phase: 'listening', label: 'listening' })
+    act(() => h.session().events.speechStart(640))
+    expect(view()).toMatchObject({ phase: 'capturing', label: 'hearing' })
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    expect(view()).toMatchObject({ phase: 'transcribing', label: 'thinking' })
+    await h.transcribed('hello')
+    expect(view()).toMatchObject({ phase: 'generating', label: 'thinking' })
+  })
+
+  it('says Speaking once the reply is being read, even while it is still written', async () => {
+    const h = setup()
+    await h.toGenerating()
+    act(() => fakeSpeaker.progress({ readingId: 'reply-1', state: 'start' }))
+    expect(view().label).toBe('speaking')
+  })
+
+  it('says Using a tool while a tool of the reply runs, and goes back after', async () => {
+    const h = setup()
+    await h.toGenerating()
+    h.update({ toolPending: true })
+    expect(view().label).toBe('tool')
+    h.update({ toolPending: false })
+    expect(view().label).toBe('thinking')
+  })
+
+  it('shows the transcript as the caption of the user, and clears both captions when the user speaks again', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    expect(view().userCaption).toBe('hello')
+    act(() => fakeSpeaker.progress(word('Hi there.', 3, 'there.')))
+    expect(view().assistantCaption).toEqual({ text: 'Hi there.', spokenTo: 9 })
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+    act(() => h.session().events.speechStart(100))
+    expect(view()).toMatchObject({ userCaption: '', assistantCaption: null })
+  })
+
+  it('moves the assistant caption with each word without re-rendering the screen', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    const before = h.result.current
+    act(() => fakeSpeaker.progress(word('One two three.', 0, 'One')))
+    act(() => fakeSpeaker.progress(word('One two three.', 4, 'two')))
+    expect(view().assistantCaption).toEqual({ text: 'One two three.', spokenTo: 7 })
+    expect(h.result.current).toBe(before)
+  })
+
+  it('says once that detection fell back to basic end-of-turn detection', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    const listener = vi.fn()
+    const off = voiceView.subscribe(listener)
+    act(() => h.session().events.degraded('turn-model'))
+    act(() => h.session().events.degraded('vad'))
+    off()
+    expect(view().notice).toBe('Using basic end-of-turn detection')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('when the loop pauses, says why; listening again clears it', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.failure(new MicError('denied', 'Microphone access was denied.')))
+    expect(view()).toMatchObject({ phase: 'idle', label: 'paused' })
+    expect(view().notice).toMatch(/microphone/i)
+    act(() => h.result.current.interrupt())
+    expect(view().notice).toBeNull()
+  })
+
+  it('leaves alone a notice it did not write (the answer-needed one of the screen)', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    voiceView.patch({ notice: 'Your answer is needed below.' })
+    act(() => h.session().events.speechStart(640))
+    expect(view().notice).toBe('Your answer is needed below.')
+  })
+
+  it('turning the mode off puts the view back to off', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    act(() => h.result.current.disable())
+    expect(view()).toEqual(VOICE_VIEW_OFF)
+  })
+
+  it('gives the level of the open microphone for the orb', () => {
+    const h = setup()
+    expect(h.result.current.level()).toBeNull()
+    act(() => h.result.current.enable())
+    expect(h.result.current.level()).toBe(MIC_LEVEL)
   })
 })

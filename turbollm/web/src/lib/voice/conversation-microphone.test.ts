@@ -24,8 +24,11 @@ class FakeSession implements ConversationSession {
   discard = vi.fn()
   resumeCapture = vi.fn()
   forceTurnEnd = vi.fn()
+  level = vi.fn((): AnalyserNode | null => LEVEL)
   constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
 }
+
+const LEVEL = { fftSize: 2048 } as AnalyserNode
 
 const CLIP: VoiceClip = { blob: new Blob(['RIFF']), durationMs: 1200 }
 
@@ -57,7 +60,9 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
     },
   }
   const state = { on: true, phase: 'listening' as ConversationPhase, cascade: true }
+  const degraded = vi.fn()
   const microphone = new ConversationMicrophone({
+    degraded,
     dispatch: (event) => events.push(event),
     state: () => state,
     options: () => options,
@@ -73,7 +78,7 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
     }
   }
   return {
-    microphone, events, types, sessions, session, sessionOptions, recorder, options, state, signals, recorderMoves,
+    microphone, degraded, events, types, sessions, session, sessionOptions, recorder, options, state, signals, recorderMoves,
     answer: async (text: string) => { resolveText(text); await Promise.resolve(); await Promise.resolve() },
     fail: async (e: Error) => { rejectText(e); await Promise.resolve(); await Promise.resolve() },
   }
@@ -286,5 +291,40 @@ describe('ConversationMicrophone: the recorder when no worker can run', () => {
     h.recorderMoves('starting', 'recording')
 
     expect(h.events).toEqual([])
+  })
+})
+
+describe('ConversationMicrophone: what the overlay shows', () => {
+  it('passes on that speech detection fell back (vad, turn model), not the worker swap it handles itself', () => {
+    const h = harness()
+    h.microphone.run({ type: 'open-mic' })
+    h.session().events.degraded('turn-model')
+    h.session().events.degraded('vad')
+    expect(h.degraded.mock.calls).toEqual([['turn-model'], ['vad']])
+  })
+
+  it('ignores a fallback reported by a session already stopped', () => {
+    const h = harness()
+    h.microphone.run({ type: 'open-mic' })
+    const old = h.session()
+    h.microphone.run({ type: 'close-mic' })
+    old.events.degraded('vad')
+    expect(h.degraded).not.toHaveBeenCalled()
+  })
+
+  it('gives the level of the open session, and none before it opens or after it closes', () => {
+    const h = harness()
+    expect(h.microphone.level()).toBeNull()
+    h.microphone.run({ type: 'open-mic' })
+    expect(h.microphone.level()).toBe(LEVEL)
+    h.microphone.run({ type: 'close-mic' })
+    expect(h.microphone.level()).toBeNull()
+  })
+
+  it('has no level on the dictation recorder (it measures its own)', async () => {
+    const h = harness({ workerMissing: true })
+    h.microphone.run({ type: 'open-mic' })
+    await Promise.resolve()
+    expect(h.microphone.level()).toBeNull()
   })
 })

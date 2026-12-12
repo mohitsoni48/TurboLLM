@@ -5,7 +5,7 @@ import { sendForConversation, type ConversationSendResult } from './sendForConve
 import { useConversationMode, type ConversationSession } from './useConversationMode'
 
 vi.mock('../../lib/voice/tts', () => ({
-  speaker: { stop: vi.fn(), activeId: () => null, subscribe: () => () => {} },
+  speaker: { stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, onProgress: () => () => {} },
 }))
 
 function deferred() {
