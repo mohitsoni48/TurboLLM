@@ -29,7 +29,7 @@ import { servingEngineKind } from '../engines/serving'
 import { engineTakesReasoningAsField, engineWithholdsVision, VISION_UNAVAILABLE } from '../engines/compat'
 import { runGenerationCore } from './generation-core'
 import { applyHeardToSavedReply, prepareAudioReplyTurn, runAudioReply, type SpokenTurn } from './audio-reply-turn'
-import { applyHeardCharsToSavedReply, cutReplyToHeard } from './heard-text-cut.js'
+import { applyHeardCharsToSavedReply, applyPendingHeard, cutReplyToHeard } from './heard-text-cut.js'
 import { nonStringField } from '../util/string-fields'
 import { conversationBodyError, CREATE_FIELDS, PATCH_FIELDS, patchFields } from './conversation-body.js'
 import { isSandboxEnabled } from '../sandbox/gate'
@@ -747,7 +747,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // Build messages array for engine (chat-compaction.ts — folds in the compaction
       // summary + cut when one is resolvable; a plain passthrough when not).
       // setAsideFrozenCut: a cut left behind on another branch is not this branch's summary.
-      const allMsgs = (conv.messages ?? []).filter(m => m.id !== assistantMsg.id)
+      // A stopped reply still unwinding (a tool call that ignores Stop) goes out cut to what was heard (PG-15).
+      const allMsgs = applyPendingHeard((conv.messages ?? []).filter(m => m.id !== assistantMsg.id), (id) => d.chatTurns.pendingHeardChars(id))
       const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, undefined, { reasoningField: reasoningAsField(d, upstream), hearsAudio: upstream.hearsAudio })
       // Fold any attached document text into the prompt; attach images and voice clips as multimodal parts.
       engineMessages.push({ role: 'user', content: userTurnContent(content, b.docContext, media) })
@@ -880,7 +881,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // resolvable; a plain passthrough when not).
       // `lastUser` is the turn being answered: it goes out with its images and documents, as
       // POST /messages first sent it — the text alone is not what the user asked about.
-      const allMsgs = (conv.messages ?? []).filter((m) => m.id !== assistantMsg.id)
+      const allMsgs = applyPendingHeard((conv.messages ?? []).filter((m) => m.id !== assistantMsg.id), (id) => d.chatTurns.pendingHeardChars(id))
       const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, lastUser.id, {
         reasoningField: reasoningAsField(d, upstream), withholdImages: localEngineWithholdsVision(d, upstream), hearsAudio: upstream.hearsAudio,
       })

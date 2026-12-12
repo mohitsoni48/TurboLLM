@@ -16,7 +16,7 @@ const FIRST_SENTENCE_CHARS = 'First sentence.'.length + 1
 const SPOKEN_CLIP = `attachment:${'a'.repeat(64)}.wav`
 
 interface EngineRequest { stream?: boolean; messages: Array<{ role: string; content: unknown }> }
-interface EngineStream { say(text: string): void; finish(): void }
+interface EngineStream { say(text: string): void; finish(): void; callTool(): void }
 type EngineScript = (stream: EngineStream) => void
 
 /** A llama-server double behind globalThis.fetch: each streaming request plays the next script queued (by default it
@@ -50,6 +50,12 @@ function scriptedBody(script: EngineScript, signal: AbortSignal | null | undefin
           controller.enqueue(enc.encode('data: [DONE]\n\n'))
           controller.close()
         },
+        callTool: () => {
+          send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'run_code', arguments: '{"code": "6*7"}' } }] } }] })
+          send({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })
+          controller.enqueue(enc.encode('data: [DONE]\n\n'))
+          controller.close()
+        },
       })
     },
   })
@@ -62,6 +68,24 @@ function sayAndFinish(text: string): EngineScript {
 /** Says the reply and holds the stream open until the turn is stopped. */
 const sayAndHold: EngineScript = (stream) => stream.say(REPLY)
 
+/** Says the reply, then calls run_code. */
+const sayAndCallTool: EngineScript = (stream) => { stream.say(REPLY); stream.callTool() }
+
+/** A run_code that ignores Stop, as a slow fetch_url does (E-39): it runs until the test lets it return. */
+function stubbornTool() {
+  let started = false
+  let finish = () => {}
+  const returned = new Promise<void>((resolve) => { finish = resolve })
+  return {
+    started: () => started,
+    finish,
+    tools: {
+      buildToolDefinitions: async () => [{ type: 'function', function: { name: 'run_code', description: '', parameters: { type: 'object', properties: {} } } }],
+      executeTool: async () => { started = true; await returned; return '42' },
+    },
+  }
+}
+
 function harness() {
   const dir = tmpDir('tllm-chat-heard-text-')
   const store = new ConversationStore(IN_MEMORY_DATA_DIR)
@@ -69,9 +93,10 @@ function harness() {
     modelDefaults: { maxTokens: 0 },
     gateway: { autoSwap: true },
     daemon: { autoGenerateTitles: false, experimental: { memory: false }, autoMemoryEnabled: false },
-    tools: { toolPolicies: {}, autoAllowAll: false },
+    tools: { toolPolicies: { run_code: 'allow' }, autoAllowAll: false },
     requestLog: { enabled: false },
   }
+  const tool = stubbornTool()
   const d = {
     ...chatRegistries(),
     db: store,
@@ -88,13 +113,15 @@ function harness() {
       setLiveGen: () => {},
       recordCompletion: () => {},
     },
+    tools: tool.tools,
   } as unknown as Deps
   const app = new Hono()
   registerChatRoutes(app, d)
   const engine = fakeEngine()
   return {
-    app, store, d, engine,
-    cleanup: () => { engine.restore(); store.close() },
+    app, store, d, engine, tool,
+    /** Lets a stubborn tool return and waits for every turn to end before the store closes under it. */
+    cleanup: async () => { tool.finish(); await d.chatTurns.turnsEnded(); engine.restore(); store.close() },
   }
 }
 
@@ -153,7 +180,7 @@ test('a chat reply is in the heard ledger as a text reply while it runs, and for
     await h.d.chatTurns.turnsEnded()
     assert.equal(h.d.chatTurns.isReplyRunning(turn.replyId), false)
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -173,7 +200,7 @@ test('a stopped reply with a heard note is saved cut to what was heard and marke
     assert.equal(saved.stats.heardChars, FIRST_SENTENCE_CHARS)
     assert.equal(saved.stats.aborted, true)
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -190,7 +217,7 @@ test('a stopped reply nobody reported on is saved whole and not marked', { timeo
     assert.equal(saved.content, REPLY)
     assert.equal(saved.stats.interrupted, undefined)
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -210,7 +237,7 @@ test('a regenerated reply is in the heard ledger as a text reply too', { timeout
     await h.d.chatTurns.turnsEnded()
     assert.equal(h.d.chatTurns.isReplyRunning(replyId), false)
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -252,7 +279,7 @@ test('heard: exactly one of heardMs and heardChars, and heardChars a whole numbe
     const bad = [{}, { heardMs: 10, heardChars: 10 }, { heardChars: -1 }, { heardChars: 1.5 }, { heardChars: null }, { heardChars: '12' }, { heardChars: Number.NaN }]
     for (const body of bad) assert.deepEqual(await status(heard(h, convId, replyId, body)), [400, 'invalid_input'], JSON.stringify(body))
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -268,7 +295,7 @@ test('heard while a text reply is still running: pending, noted in the ledger', 
     await turn.ended
     assert.equal(h.store.getMessage(turn.replyId)!.content, 'First sentence.')
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -284,7 +311,7 @@ test('heard after a text reply was saved: cut, saved and announced once', async 
     assert.equal(saved.content, 'First sentence.')
     assert.equal(saved.stats.interrupted, true)
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -299,7 +326,7 @@ test('heard on an edited reply changes nothing and announces nothing', async (t)
     assert.deepEqual(announced, [])
     assert.equal(h.store.getMessage(replyId)!.content, REPLY)
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -319,7 +346,7 @@ test('heard of the wrong kind is refused, whether the reply is saved or still ru
     assert.deepEqual(h.d.chatTurns.finishReply(text.replyId), {}, 'nothing noted for the text reply')
     assert.deepEqual(h.d.chatTurns.finishReply(spoken.replyId), {}, 'nothing noted for the spoken reply')
   } finally {
-    h.cleanup()
+    await h.cleanup()
   }
 })
 
@@ -335,6 +362,41 @@ test('heard of the right kind is accepted while the reply runs: ms for a spoken 
     assert.deepEqual(h.d.chatTurns.finishReply(text.replyId), { chars: 10 })
     assert.deepEqual(h.d.chatTurns.finishReply(spoken.replyId), { ms: 10 })
   } finally {
-    h.cleanup()
+    await h.cleanup()
+  }
+})
+
+// ── the history race (PG-15, arch 3.3) ──────────────────────────
+
+/** Reply A says REPLY and is stopped inside a tool call that ignores the Stop, with FIRST_SENTENCE_CHARS heard: the
+ *  chat's slot is free, A is still unwinding, and its text so far is in its row (as the 10 s partial save leaves it). */
+async function stoppedWhileUnwinding(h: Harness, convId: string): Promise<string> {
+  h.engine.play(sayAndCallTool)
+  const sse = sseFrames(await h.app.request(`/api/v1/conversations/${convId}/messages`, json({ content: 'Tell me three things.' })))
+  const replyId = h.store.getLastMessage(convId)!.id
+  await waitFor(h.tool.started, 'the tool call to start')
+  h.d.chatTurns.noteHeard(replyId, { chars: FIRST_SENTENCE_CHARS })
+  h.d.chatTurns.saveRunningReplies()
+  await stop(h, convId)
+  void sse.ended
+  return replyId
+}
+
+const lastRequestFor = (h: Harness, question: string) =>
+  h.engine.requests.findLast((r) => r.stream && r.messages.some((m) => m.role === 'user' && m.content === question))!
+
+test('a reply still unwinding after Stop reaches the next turn cut to what was heard', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    await stoppedWhileUnwinding(h, conv.id)
+    const next = sseFrames(await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: 'And a fourth?' })))
+    await next.ended
+
+    const history = lastRequestFor(h, 'And a fourth?').messages.map((m) => String(m.content)).join('\n')
+    assert.match(history, /First sentence\./)
+    assert.doesNotMatch(history, /Second sentence/, 'the unheard text never reaches the model')
+  } finally {
+    await h.cleanup()
   }
 })
