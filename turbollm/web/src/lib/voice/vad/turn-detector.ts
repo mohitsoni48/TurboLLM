@@ -42,6 +42,8 @@ export interface TurnDetectorOptions {
   askTurn?: () => Promise<number>
   startMs?: number
   patienceMs?: number
+  /** Without a turn model: the silence after the voice stops that ends the turn (default VAD_STOP_MS + FALLBACK_SILENCE_MS). */
+  fallbackSilenceMs?: number
 }
 
 export class TurnDetector {
@@ -49,6 +51,7 @@ export class TurnDetector {
   private askTurn: (() => Promise<number>) | undefined
   private readonly startMs: number
   private readonly patienceMs: number
+  private readonly fallbackSilenceMs: number
   private voiced = false
   private lastAt = 0
   private runStart: number | null = null
@@ -64,6 +67,7 @@ export class TurnDetector {
     this.askTurn = opts.askTurn
     this.startMs = opts.startMs ?? DEFAULT_START_MS
     this.patienceMs = opts.patienceMs ?? DEFAULT_PATIENCE_MS
+    this.fallbackSilenceMs = opts.fallbackSilenceMs ?? VAD_STOP_MS + FALLBACK_SILENCE_MS
   }
 
   push(frame: VadFrame): void {
@@ -115,7 +119,7 @@ export class TurnDetector {
     const silenceMs = at - this.silenceStart
     if (silenceMs >= VAD_STOP_MS && !this.askedThisPause) this.askAboutThisPause()
     if (this.askTurn && silenceMs >= this.patienceMs) this.endTurn(at, 'patience')
-    else if (!this.askTurn && silenceMs >= VAD_STOP_MS + FALLBACK_SILENCE_MS) this.endTurn(at, 'silence')
+    else if (!this.askTurn && silenceMs >= this.fallbackSilenceMs) this.endTurn(at, 'silence')
   }
 
   private askAboutThisPause(): void {
