@@ -37,7 +37,7 @@ import { applyPendingHeard, type PendingHeardChars } from './heard-text-cut.js'
  *  mentions a date survives. Also matches the line this file emits, keeping the strip idempotent. */
 // `$` (with /m) is load-bearing: it forces the length bound to cover the WHOLE line, so a long
 // user-authored line that merely opens this way fails to match instead of being truncated at 140.
-const BAKED_DATE_LINE = /^Today['’]s date is [^\n]{0,140}$\n?/gm
+export const BAKED_DATE_LINE = /^Today['’]s date is [^\n]{0,140}$\n?/gm
 
 /** DATE ONLY, never a clock time: llama.cpp prefix-caching keys on the prompt prefix, so a
  *  per-turn timestamp would invalidate the prefill cache on every single turn. */

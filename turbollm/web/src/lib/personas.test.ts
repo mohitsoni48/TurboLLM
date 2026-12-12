@@ -37,6 +37,17 @@ test('buildSystemPrompt: blank agent still returns an empty system prompt (uncha
   assert.equal(buildSystemPrompt('blank', 'ignored', { assistantName: '', userName: '', customInstructions: '' }), '')
 })
 
+// ADR-501 d5 (debt D-L3): the daemon's voice turn (src/chat/voice-turn.ts) drops the capability head of a stored
+// prompt by its opening sentence and keeps what follows the first date line. Changing either here breaks the voice turn.
+test('buildSystemPrompt: Default opens with the TurboLLM sentence and puts the date line right after the two capability blocks', () => {
+  const prompt = buildSystemPrompt('default', 'Be kind.', { assistantName: 'Juno', userName: '', customInstructions: '' })
+  assert.ok(prompt.startsWith('You are running inside TurboLLM, a local-first AI chat app.'))
+  const [head, tail] = prompt.split(/\n\nToday's date is [^\n]+\n\n/)
+  assert.match(head, /TurboLLM also live-previews three kinds of fenced code block/)
+  assert.doesNotMatch(head, /Be kind\.|Juno/)
+  assert.equal(tail, 'Be kind.\n\nYour name is Juno.')
+})
+
 // ADR-434 (d): the in-app assistant describes TurboLLM's gateway from this text, so it has to name the
 // Jev endpoints, or it will tell a user there is no way to classify, rerank or run System One.
 test('the TurboLLM Expert persona lists /v1/systemone, /v1/classify and /v1/rerank in its Gateway section', () => {
