@@ -261,3 +261,18 @@ describe('replyIsRunning', () => {
     '%s: %s', (phase, running) => { expect(replyIsRunning(phase)).toBe(running) },
   )
 })
+
+// Plan P5-4 (arch 1.3): a tool starting while the reply is written asks for one short filler.
+describe('a tool starting during the reply', () => {
+  it('while the reply is written asks for a filler for that reply, and stays generating', () => {
+    expect(step(on('generating'), { type: 'tool-start', replyId: 'a1' })).toEqual([on('generating'), [{ type: 'say-filler', replyId: 'a1' }]])
+  })
+
+  it.each(['idle', 'listening', 'capturing', 'transcribing', 'speaking'] as const)('changes nothing in %s', (phase) => {
+    expect(step(on(phase), { type: 'tool-start', replyId: 'a1' })).toEqual([on(phase), []])
+  })
+
+  it('changes nothing with the mode off', () => {
+    expect(step(CONVERSATION_OFF, { type: 'tool-start', replyId: 'a1' })).toEqual([CONVERSATION_OFF, []])
+  })
+})

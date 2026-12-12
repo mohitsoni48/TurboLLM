@@ -191,6 +191,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       case 'report-heard':
         reportWhatWasHeard()
         return
+      case 'say-filler':
+        return
       case 'stop-reply':
         beforeNextTurn.current.push(latest.current.stopGeneration().catch((e: unknown) => console.warn('Stopping the reply failed.', e)))
         return

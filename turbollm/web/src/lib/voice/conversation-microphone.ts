@@ -69,7 +69,8 @@ export interface ConversationMicrophoneHost {
 /** The effects this module performs; the hook performs the rest (the reply's). */
 export type MicrophoneEffect = Exclude<
   ConversationEffect,
-  { type: 'stop-speaking' } | { type: 'stop-reply' } | { type: 'interrupt-speech' } | { type: 'report-heard' }
+  | { type: 'stop-speaking' } | { type: 'stop-reply' } | { type: 'interrupt-speech' } | { type: 'report-heard' }
+  | { type: 'say-filler' }
 >
 
 const TRANSCRIBE_FAILED = 'The recording could not be converted to text.'
