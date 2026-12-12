@@ -37,14 +37,17 @@ export function isAppServer(server: VoiceStatus['stt']['server']): boolean {
   return server.source === 'bundled' || server.hint === 'android'
 }
 
-/** What a voice conversation would override of this browser's choices, with the model loaded on this machine now. */
+/** What a voice conversation would override of this browser's choices, with the model loaded on this machine now and
+ *  the speech-to-text there is, read the way the chat reads them (ChatScreen's modelHears, useVoiceInput's sttAvailable). */
 export function useHandsFreeOverrides(): HandsFreeOverride[] {
   const audioMode = useVoiceStore((s) => s.audioMode)
   const autoStop = useVoiceStore((s) => s.autoStop)
   const autoSend = useVoiceStore((s) => s.autoSend)
   const readAloud = useVoiceStore((s) => s.readAloud)
-  const modelHearsAndSpeaks = speaksAndHears(useStatus().data?.model, false)
-  return handsFreeOverrides({ audioMode, autoStop, autoSend, readAloud }, { modelHearsAndSpeaks })
+  const model = useStatus().data?.model
+  const sttAvailable = useVoiceStatus().data?.stt.available === true
+  const ctx = { modelHears: model?.audio === true, modelHearsAndSpeaks: speaksAndHears(model, false), sttAvailable }
+  return handsFreeOverrides({ audioMode, autoStop, autoSend, readAloud }, ctx)
 }
 
 /** The daemon's saved speech-to-text settings, and a save that re-reads the voice status worked out from them. */

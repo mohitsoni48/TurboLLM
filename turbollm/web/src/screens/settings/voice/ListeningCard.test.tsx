@@ -174,6 +174,20 @@ describe('ListeningCard voice-conversation hints', () => {
     expect(screen.getByText('In a voice conversation: Send the recording as audio')).toBeTruthy()
   })
 
+  it('says a conversation sends recordings as audio to a model that hears when there is no speech-to-text', () => {
+    loaded.model = { audio: true }
+    voice.data = status({ available: false })
+    renderCard()
+    expect(screen.getByText('In a voice conversation: Send the recording as audio')).toBeTruthy()
+  })
+
+  it('says a conversation converts to text for a model that hears when speech-to-text is ready', () => {
+    loaded.model = { audio: true }
+    voice.data = status({ available: true, server: { source: 'managed' } })
+    renderCard()
+    expect(screen.getByText('In a voice conversation: Convert it to text')).toBeTruthy()
+  })
+
   it('says stopping on silence and sending at once are always on in a conversation', () => {
     renderCard()
     expect(screen.getAllByText('Always on in a voice conversation')).toHaveLength(2)
