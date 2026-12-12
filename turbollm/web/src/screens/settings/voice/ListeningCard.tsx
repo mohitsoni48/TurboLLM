@@ -9,7 +9,7 @@ import { Button } from '../../../components/ui/button'
 import { Badge } from '../../../components/ui/badge'
 import {
   APP_BUILT_WITHOUT_STT, AUDIO_MODE_LABEL, CARD, CheckRow, ERR, H2, IN_CONVERSATION_ALWAYS_ON, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError,
-  STT_UNAVAILABLE_HERE, sttSetUpPath, useHandsFreeOverrides, useSpeechToTextSettings,
+  STT_UNAVAILABLE_HERE, VOICE_SETTING_TITLE, sttSetUpPath, useHandsFreeOverrides, useSpeechToTextSettings,
 } from './voice-card-parts'
 
 type SttStatus = VoiceStatus['stt']
@@ -196,23 +196,23 @@ function VoiceMessages() {
     <div className="mt-2 border-t border-border pt-3">
       <h3 className="text-[13px] font-semibold text-ink">Voice messages</h3>
       <SelectRow
-        label="When the model can hear audio"
+        label={VOICE_SETTING_TITLE.audioMode}
         hint="Some models take a recording as it is and hear your voice. Converting it to text first gives a message you can read and edit, and uses fewer tokens."
         note={audioModeNote}
       >
-        <select aria-label="When the model can hear audio" value={audioMode} onChange={(e) => setAudioMode(e.target.value as AudioMode)} className={SELECT}>
+        <select aria-label={VOICE_SETTING_TITLE.audioMode} value={audioMode} onChange={(e) => setAudioMode(e.target.value as AudioMode)} className={SELECT}>
           {AUDIO_MODES.map((mode) => <option key={mode} value={mode}>{AUDIO_MODE_LABEL[mode]}</option>)}
         </select>
       </SelectRow>
       <CheckRow
-        title="Stop recording when I stop talking"
+        title={VOICE_SETTING_TITLE.autoStop}
         description="The recording ends by itself after a moment of silence."
         note={IN_CONVERSATION_ALWAYS_ON}
         checked={autoStop}
         onChange={setAutoStop}
       />
       <CheckRow
-        title="Send as soon as I finish"
+        title={VOICE_SETTING_TITLE.autoSend}
         description="Skips the look before sending. Off, the words land in the message box for you to check."
         note={IN_CONVERSATION_ALWAYS_ON}
         checked={autoSend}

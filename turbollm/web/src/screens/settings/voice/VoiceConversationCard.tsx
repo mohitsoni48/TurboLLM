@@ -6,15 +6,8 @@ import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useVoiceStore } from '../../../stores/voice'
 import { Badge } from '../../../components/ui/badge'
 import {
-  AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, STT_UNAVAILABLE_HERE, sttSetUpPath, useHandsFreeOverrides,
+  AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, STT_UNAVAILABLE_HERE, VOICE_SETTING_TITLE, sttSetUpPath, useHandsFreeOverrides,
 } from './voice-card-parts'
-
-const SETTING_TITLE: Record<HandsFreeOverride['setting'], string> = {
-  audioMode: 'When the model can hear audio',
-  autoStop: 'Stop recording when I stop talking',
-  autoSend: 'Send as soon as I finish',
-  readAloud: 'Read typed replies aloud',
-}
 
 /** It opts in here, not by stumbling onto a composer button that sends every spoken message sight unseen. */
 export function VoiceConversationCard({ onShowListening }: { onShowListening: () => void }) {
@@ -52,7 +45,7 @@ function OverriddenSettings() {
 
 function overrideLine(o: HandsFreeOverride): string {
   const { whileOn, yours } = valueTexts(o)
-  return `${SETTING_TITLE[o.setting]}: ${whileOn} (yours: ${yours})`
+  return `${VOICE_SETTING_TITLE[o.setting]}: ${whileOn} (yours: ${yours})`
 }
 
 function valueTexts(o: HandsFreeOverride): { whileOn: string; yours: string } {

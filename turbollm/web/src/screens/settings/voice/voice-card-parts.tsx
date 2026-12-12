@@ -22,6 +22,14 @@ export const STT_UNAVAILABLE_HERE = 'Speech-to-text cannot be set up from this d
 export const APP_BUILT_WITHOUT_STT =
   'This build of the app was made without speech-to-text. A model that hears audio can still take your voice messages as they are.'
 
+/** The titles of the settings a voice conversation can override: each row's label and the conversation card's list. */
+export const VOICE_SETTING_TITLE: Record<HandsFreeOverride['setting'], string> = {
+  audioMode: 'When the model can hear audio',
+  autoStop: 'Stop recording when I stop talking',
+  autoSend: 'Send as soon as I finish',
+  readAloud: 'Read typed replies aloud',
+}
+
 export const AUDIO_MODE_LABEL: Record<AudioMode, string> = {
   ask: 'Ask each time',
   audio: 'Send the recording as audio',
