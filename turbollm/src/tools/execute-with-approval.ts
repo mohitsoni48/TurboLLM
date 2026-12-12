@@ -3,10 +3,20 @@
 // (generation.ts) call this single implementation instead of maintaining their
 // own inline per-tool-call blocks.
 import { isMcpToolName, type ToolRegistry, type ToolCall } from './tool-registry'
-import { type ToolPolicy, resolveToolPolicy } from './tool-policy'
+import { ALWAYS_ASK_TOOLS, type ToolPolicy, resolveToolPolicy } from './tool-policy'
 import { waitForToolApproval } from './approval-gate'
 import { RUN_PYTHON, RUN_PYTHON_UNAVAILABLE, type SandboxTurn } from '../sandbox/run-python'
 import type { ToolOutput } from '../chat/db'
+
+/** The answer a call gets where nobody is there to approve it (a routine, the External Chat API), or null when such a
+ *  call may go on to its policy. A tool that asks before every call (ALWAYS_ASK_TOOLS) never runs there, whatever an
+ *  agent lists or a policy says: answered at once, never left waiting on an approval that could not come (GitHub #52).
+ *  Decided by that set, not by name, so a tool added to it later is covered here and in routines alike. */
+export function unattendedRefusal(name: string): string | null {
+  if (!ALWAYS_ASK_TOOLS.has(name)) return null
+  if (name === RUN_PYTHON) return RUN_PYTHON_UNAVAILABLE
+  return `Blocked: ${name} asks the user before every call, and nobody is here to answer, so it was not run.`
+}
 
 /** The result a call gets when its approval wait (approvalWaitMinutes) ran out. */
 export function approvalTimeoutResult(minutes: number): string {
@@ -96,9 +106,10 @@ export async function executeToolCallWithApproval(params: {
     return { result }
   }
 
-  if (name === RUN_PYTHON && (!params.sandbox || !interactive)) {
-    await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result: RUN_PYTHON_UNAVAILABLE } })
-    return { result: RUN_PYTHON_UNAVAILABLE }
+  const refused = name === RUN_PYTHON && !params.sandbox ? RUN_PYTHON_UNAVAILABLE : interactive ? null : unattendedRefusal(name)
+  if (refused !== null) {
+    await sink({ event: 'tool_call', data: { id, name, args, status: 'done', result: refused } })
+    return { result: refused }
   }
 
   const policy = resolveToolPolicy(name, globalPolicies, convOverrides, autoAllowAll)

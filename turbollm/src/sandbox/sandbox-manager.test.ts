@@ -23,7 +23,7 @@ class FakeProc {
       this.exits.push(() => reject(new SandboxError('crashed', 'killed')))
     })
   }
-  finish() { this.pending.shift()?.({ ok: true, stdout: 'done', stderr: '', files: [], skipped: [] }) }
+  finish() { this.pending.shift()?.({ ok: true, stdout: 'done', stderr: '', files: [], skipped: [], hidePaths: (t) => t }) }
   onExit(fn: () => void) { this.exits.push(fn) }
   kill() {
     if (!this.alive) return

@@ -21,7 +21,7 @@ import type { CustomChatAgent } from '../config/config'
 import type { Routine, RoutineRun } from './schema'
 import type { Conversation, Message } from '../chat/db'
 import { engineModelAlias } from '../engines/compat'
-import { executeToolCallWithApproval } from '../tools/execute-with-approval'
+import { executeToolCallWithApproval, unattendedRefusal } from '../tools/execute-with-approval'
 import { ToolLoopTracker, LOOP_BREAK_AFTER, LOOP_ABORT_AFTER } from './runaway-guard'
 import { stallRoutineRun, type PendingRoutineToolCall } from './approval'
 import { servingEngineKind } from '../engines/serving'
@@ -288,8 +288,9 @@ async function runChatRoundLoop(d: Deps, run: RoutineRun, agent: CustomChatAgent
 }
 
 /** The routine's say over each tool call, in this order: a call repeated past LOOP_ABORT_AFTER ends the run; one to a
- *  tool the agent does not list stalls it durably for a human's decision (stallRoutineRun), with the round's text and
- *  its calls settled so far as the resume point; one repeated past LOOP_BREAK_AFTER is answered as blocked, not run. */
+ *  tool that asks before every call, which no routine can run, is answered so (unattendedRefusal); one to a tool the
+ *  agent does not list stalls it durably for a human's decision (stallRoutineRun), with the round's text and its calls
+ *  settled so far as the resume point; one repeated past LOOP_BREAK_AFTER is answered as blocked, not run. */
 function routineToolVerdict(
   d: Deps, run: RoutineRun, agent: CustomChatAgent, convId: string, toolLoop: ToolLoopTracker, call: PendingToolCall, round: ToolRound,
 ): ToolCallVerdict<ChatRunOutcome> {
@@ -297,6 +298,10 @@ function routineToolVerdict(
   if (loopCount > LOOP_ABORT_AFTER) {
     return { stop: { status: 'errored', error: `"${call.name}" was called with identical arguments ${loopCount} times in a row — stopped automatically to avoid an infinite loop.` } }
   }
+  // A tool that asks before every call (run_python) needs a person at each run, which a routine never has: answered at
+  // once, never stalled for an approval its owner could give that still would not run it (GitHub #52).
+  const refused = unattendedRefusal(call.name)
+  if (refused !== null) return { block: refused }
   if (!agent.tools.includes(call.name)) {
     stallRoutineRun(d.db, run.id, { convId, assistantContent: round.content, precedingCalls: round.calls, call })
     return { stop: { status: 'needs_approval' } }

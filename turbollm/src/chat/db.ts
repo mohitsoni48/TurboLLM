@@ -9,6 +9,7 @@ import { runMigrations, SEARCH_INDEX_BACKFILL_TABLE, UNFINISHED_REPLY, USABLE_TP
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Routine, RoutineRun, RoutineFlavor, CodingAgentChoice, ScheduleRule } from '../routines/schema'
+import type { ToolOutput } from '../contract/chat'
 import { SqliteChatStore } from './store/sqlite-chat-store.js'
 import { AttachmentStore } from './attachments.js'
 import { LOCAL_SCOPE } from './store/chat-store.js'
@@ -404,22 +405,8 @@ export interface MessageStats {
   heardMs?: number
 }
 
-/** A file a run_python call handed back (GitHub #52). */
-export interface ToolOutput {
-  /** The name the code saved it under, made plain for showing and downloading (`résumé.csv` is `resume.csv`, and a
-   *  second `data.csv` beside `Data.csv` is `data-2.csv`). */
-  name: string
-  /** The name the code saved it under in the sandbox's folder, when `name` is not that name: a fresh sandbox gets the
-   *  file back under it, where the code looks for it. Never shown. */
-  sandboxName?: string
-  /** Its attachment reference (`attachment:<id>`). */
-  file: string
-  /** Its size in bytes. */
-  size: number
-  /** A CSV with a cell a spreadsheet may run as a formula (one starting with = + - @, a tab or a carriage return, that
-   *  is not a plain number). */
-  formulaCells?: true
-}
+/** A file a run_python call handed back (GitHub #52): declared in the contract the web app reads too. */
+export type { ToolOutput }
 
 export interface ToolCallRecord {
   id: string

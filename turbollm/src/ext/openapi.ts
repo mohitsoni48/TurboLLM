@@ -15,6 +15,7 @@
 // wrong within two releases," which this addresses by making the ONE hand-written artifact a
 // flat list of `{method, path}` pairs a reviewer can diff against the route files in seconds,
 // rather than a 900-line paths object no one rereads in full.
+import type { PublicToolCallField } from './dto.js'
 import { EXT_ERROR_TYPES } from './errors.js'
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
@@ -277,6 +278,23 @@ function buildSchemas(): Record<string, JsonSchema> {
     ],
   }
 
+  // One property per public tool-call field (dto.ts PUBLIC_TOOL_CALL_FIELDS): typed by that list, so a field made
+  // public there does not compile until it is documented here, and the schema says no other field comes.
+  const toolCallFields: Record<PublicToolCallField, JsonSchema> = {
+    id: { type: 'string' },
+    name: { type: 'string', description: 'The tool the model called.' },
+    args: { type: 'object', additionalProperties: true, description: 'The arguments the model called it with.' },
+    result: { type: 'string', description: 'What the tool returned to the model.' },
+    error: { type: 'string', description: 'Why the call failed, when it did.' },
+  }
+  const ToolCall: JsonSchema = {
+    type: 'object',
+    description: 'A tool call the model made in this turn.',
+    properties: toolCallFields,
+    required: ['id', 'name', 'args'],
+    additionalProperties: false,
+  }
+
   // Base fields are always present; heavy fields are gated behind `?include=` (dto.ts's
   // HEAVY_FIELDS/parseInclude) and therefore MUST NOT be in `required` — that is the exact
   // property openapi.test.ts's fifth test asserts, so a schema written any other way fails it.
@@ -295,7 +313,7 @@ function buildSchemas(): Record<string, JsonSchema> {
       edited: { type: 'boolean' },
       reasoning: { type: 'string', description: 'Heavy field — include=reasoning.' },
       attachments: { type: 'array', items: { type: 'string' }, description: 'Heavy field — include=attachments.' },
-      tool_calls: { type: 'array', items: { type: 'object', additionalProperties: true }, description: 'Heavy field — include=tool_calls.' },
+      tool_calls: { type: 'array', items: ToolCall, description: 'Heavy field — include=tool_calls.' },
       usage: { type: 'object', additionalProperties: true, description: 'Heavy field — include=usage.' },
       metadata: { type: 'object', additionalProperties: true, description: 'Heavy field — include=metadata.' },
     },

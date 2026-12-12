@@ -36,6 +36,7 @@ import type { RunDeps } from './routes.runs.js'
 import { withCurrentDate } from '../chat/chat-compaction.js'
 import { runGenerationCore, type GenerationOutcome, type LoopOptions, type ReplySnapshot } from '../chat/generation-core.js'
 import { engineModelAlias } from '../engines/compat.js'
+import { toToolCallEventDTO } from './dto.js'
 import { servingEngineKind } from '../engines/serving'
 
 /** Mirrors chat-routes.ts's own MAX_TOOL_ITER / chat-runner.ts's identical constant — a
@@ -259,14 +260,19 @@ function localUpstream(d: Deps): ChatUpstream | undefined {
 const LOOP_ONLY_EVENTS = new Set(['progress', 'error', 'done'])
 
 /** The run's event stream, from the loop's: a note the chat would show its user goes to the log (this API has no note
- *  event), the loop-only events stay off it, and the rest (deltas, reasoning, tool calls) goes through as it is. */
-function publicSink(emit: EmitSink): EmitSink {
+ *  event), the loop-only events stay off it, a tool call goes out with its public fields only (dto.ts, as a stored one
+ *  does), and the rest (deltas, reasoning) goes through as it is. Exported for its tests. */
+export function publicSink(emit: EmitSink): EmitSink {
   return (ev) => {
     if (ev.event === 'notice') {
       console.log(`[ext] ${(ev.data as { message: string }).message}`)
       return
     }
     if (LOOP_ONLY_EVENTS.has(ev.event)) return
+    if (ev.event === 'tool_call') {
+      const data = toToolCallEventDTO(ev.data)
+      return data ? emit({ event: ev.event, data }) : undefined
+    }
     return emit(ev)
   }
 }
