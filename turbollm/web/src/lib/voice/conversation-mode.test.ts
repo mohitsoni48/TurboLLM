@@ -12,7 +12,13 @@ import {
   type ConversationState,
 } from './conversation-mode'
 
-const on = (phase: ConversationPhase, cascade = true): ConversationState => ({ on: true, phase, cascade })
+const on = (phase: ConversationPhase, cascade = true): ConversationState =>
+  ({ on: true, phase, cascade, resumeTo: null, bargeIn: false })
+/** A reply the user may interrupt by speaking (a cascade turn sent with barge-in allowed). */
+const interruptible = (phase: 'generating' | 'speaking'): ConversationState => ({ ...on(phase), bargeIn: true })
+/** That reply held while the user is heard over it. */
+const held = (phase: 'ducked' | 'confirming', resumeTo: 'generating' | 'speaking'): ConversationState =>
+  ({ ...on(phase), bargeIn: true, resumeTo })
 
 /** One event: [next state, effects]. */
 function step(state: ConversationState, event: ConversationEvent) {
@@ -257,7 +263,10 @@ describe('Stop (the composer button or Esc) over a reply (P3a)', () => {
 })
 
 describe('replyIsRunning', () => {
-  it.each([['generating', true], ['speaking', true], ['idle', false], ['listening', false], ['capturing', false], ['transcribing', false]] as const)(
+  it.each([
+    ['generating', true], ['speaking', true], ['ducked', true], ['confirming', true],
+    ['idle', false], ['listening', false], ['capturing', false], ['transcribing', false],
+  ] as const)(
     '%s: %s', (phase, running) => { expect(replyIsRunning(phase)).toBe(running) },
   )
 })
@@ -274,5 +283,195 @@ describe('a tool starting during the reply', () => {
 
   it('changes nothing with the mode off', () => {
     expect(step(CONVERSATION_OFF, { type: 'tool-start', replyId: 'a1' })).toEqual([CONVERSATION_OFF, []])
+  })
+})
+
+// Plan P3b-7 (arch 1.3, 4.5): the user speaking over a reply holds it (duck), the candidate is transcribed (confirming),
+// and the verdict either resumes the reading or makes the words the next turn.
+describe('whether the next reply may be interrupted by speaking (decided at message-sent)', () => {
+  it('a cascade turn with barge-in allowed opens the barge-in gate', () => {
+    expect(step(on('transcribing'), { type: 'message-sent', cascade: true, bargeInAllowed: true })).toEqual([
+      interruptible('generating'),
+      [{ type: 'set-gate', gate: 'barge-in' }, { type: 'commit-utterance' }],
+    ])
+  })
+
+  it.each([
+    ['barge-in not allowed', { cascade: true, bargeInAllowed: false }],
+    ['a pure-voice turn', { cascade: false, bargeInAllowed: true }],
+    ['the wiring saying nothing about barge-in', { cascade: true }],
+  ] as const)('%s keeps the gate closed', (_, sent) => {
+    const [state, effects] = step(on('transcribing'), { type: 'message-sent', ...sent })
+    expect(state.bargeIn).toBe(false)
+    expect(effects[0]).toEqual({ type: 'set-gate', gate: 'closed' })
+  })
+})
+
+describe('speech over a reply that may be interrupted', () => {
+  it.each(['generating', 'speaking'] as const)('while %s ducks the reading first and listens to the candidate', (phase) => {
+    expect(step(interruptible(phase), { type: 'speech-start' })).toEqual([
+      held('ducked', phase),
+      [{ type: 'duck' }, { type: 'set-gate', gate: 'open' }],
+    ])
+  })
+
+  it.each(['generating', 'speaking'] as const)('while %s on a reply that may not be interrupted changes nothing', (phase) => {
+    expect(step(on(phase), { type: 'speech-start' })).toEqual([on(phase), []])
+    expect(step(on(phase, false), { type: 'speech-start' })).toEqual([on(phase, false), []])
+  })
+})
+
+describe('the held reply (ducked, confirming)', () => {
+  it('the end of the candidate turn sends it to transcription, the reading still held', () => {
+    expect(step(held('ducked', 'generating'), { type: 'turn-end' }))
+      .toEqual([held('confirming', 'generating'), [{ type: 'transcribe-candidate' }]])
+  })
+
+  it.each(['ducked', 'confirming'] as const)('a reply that finishes streaming while %s resumes as read-only', (phase) => {
+    expect(step(held(phase, 'generating'), { type: 'reply-done' })).toEqual([held(phase, 'speaking'), []])
+  })
+
+  it.each([['ducked', 'generating'], ['confirming', 'speaking']] as const)(
+    'an empty candidate while %s resumes the reading (%s) and drops it', (phase, resumeTo) => {
+      expect(step(held(phase, resumeTo), { type: 'clip-empty' })).toEqual([
+        interruptible(resumeTo),
+        [{ type: 'unduck' }, { type: 'discard-utterance' }, { type: 'set-gate', gate: 'barge-in' }],
+      ])
+    },
+  )
+
+  it.each(['echo', 'backchannel', 'non-speech'] as const)('a %s verdict resumes the reading and drops the candidate', (verdict) => {
+    expect(step(held('confirming', 'speaking'), { type: 'cut-in', verdict, text: 'mm-hm' })).toEqual([
+      interruptible('speaking'),
+      [{ type: 'unduck' }, { type: 'discard-utterance' }, { type: 'set-gate', gate: 'barge-in' }],
+    ])
+  })
+
+  it('words over a reply still being written cut the reading, report it, stop the reply and send the words', () => {
+    const { state, effects } = run([{ type: 'cut-in', verdict: 'words', text: 'wait, what about Tuesday?' }], held('confirming', 'generating'))
+    expect(effects).toEqual(['interrupt-speech', 'report-heard', 'stop-reply', 'send-turn'])
+    expect(state).toEqual(on('transcribing'))
+  })
+
+  it('words over a reply only being read do not stop a reply, and send exactly the confirmed text', () => {
+    expect(step(held('confirming', 'speaking'), { type: 'cut-in', verdict: 'words', text: 'stop there' })[1]).toEqual([
+      { type: 'interrupt-speech' }, { type: 'report-heard' }, { type: 'send-turn', text: 'stop there' },
+    ])
+  })
+
+  it('the confirmed words go on as the next turn through message-sent, with the gate decided afresh', () => {
+    const { state, effects } = run([
+      { type: 'cut-in', verdict: 'words', text: 'wait' },
+      { type: 'message-sent', cascade: true, bargeInAllowed: false },
+    ], held('confirming', 'generating'))
+    expect(state).toEqual(on('generating'))
+    expect(effects.slice(-2)).toEqual(['set-gate closed', 'commit-utterance'])
+  })
+
+  it.each([['ducked', 'generating'], ['confirming', 'speaking']] as const)(
+    'a tap while %s cuts the reply like a tap over it and keeps the candidate as the start of the turn', (phase, resumeTo) => {
+      const { state, effects } = run([{ type: 'interrupt' }], held(phase, resumeTo))
+      expect(state).toEqual(on('capturing'))
+      expect(effects).toEqual([
+        'interrupt-speech', 'report-heard', ...(resumeTo === 'generating' ? ['stop-reply'] : []), 'set-gate open', 'begin-capture',
+      ])
+      expect(effects).not.toContain('discard-utterance')
+    },
+  )
+
+  it.each([['ducked', 'generating'], ['confirming', 'generating'], ['confirming', 'speaking']] as const)(
+    'Stop while %s (%s) cuts the reply, reports what was heard, drops the candidate and listens', (phase, resumeTo) => {
+      const { state, effects } = run([{ type: 'stop-pressed' }], held(phase, resumeTo))
+      expect(state).toEqual(on('listening'))
+      expect(effects).toEqual([
+        'interrupt-speech', 'report-heard', ...(resumeTo === 'generating' ? ['stop-reply'] : []), 'discard-utterance',
+      ])
+    },
+  )
+
+  it('E-48: a reply that ends while ducked resumes as read-only after an echo, and the loop listens after it', () => {
+    const phases: ConversationPhase[] = []
+    let state = interruptible('generating')
+    const script: ConversationEvent[] = [
+      { type: 'speech-start' }, { type: 'turn-end' }, { type: 'reply-done' },
+      { type: 'cut-in', verdict: 'echo', text: 'the weather' }, { type: 'speak-done' },
+    ]
+    for (const event of script) {
+      state = applyConversation(state, event)
+      phases.push(state.phase)
+    }
+    expect(phases).toEqual(['ducked', 'confirming', 'confirming', 'speaking', 'listening'])
+  })
+
+  it('E-49: Stop while confirming never sends the candidate', () => {
+    const { effects } = run([{ type: 'stop-pressed' }, { type: 'cut-in', verdict: 'words', text: 'late words' }], held('confirming', 'generating'))
+    expect(effects).not.toContain('send-turn')
+    expect(effects).toContain('discard-utterance')
+  })
+
+  it.each(['ducked', 'confirming'] as const)('start while %s stops the held reply and its candidate, then listens', (phase) => {
+    expect(run([{ type: 'start' }], held(phase, 'generating')).effects)
+      .toEqual(['stop-speaking', 'stop-reply', 'discard-utterance', 'open-mic', 'set-gate open'])
+    expect(step(held(phase, 'speaking'), { type: 'start' })[0]).toEqual(on('listening'))
+  })
+
+  it.each(['ducked', 'confirming'] as const)('turning the mode off while %s drops everything', (phase) => {
+    expect(step(held(phase, 'speaking'), { type: 'stop' })).toEqual([
+      CONVERSATION_OFF,
+      [{ type: 'discard-utterance' }, { type: 'stop-speaking' }, { type: 'close-mic' }],
+    ])
+  })
+
+  it.each(['ducked', 'confirming'] as const)('a failure while %s pauses the loop with the mic closed', (phase) => {
+    expect(step(held(phase, 'generating'), { type: 'failure', reason: 'mic' })).toEqual([on('idle'), [{ type: 'close-mic' }]])
+  })
+
+  it('a held reply asks for no filler, and a stray event while held changes nothing', () => {
+    const strays: Array<[ConversationState, ConversationEvent]> = [
+      [held('ducked', 'generating'), { type: 'tool-start', replyId: 'a1' }],
+      [held('ducked', 'generating'), { type: 'speech-start' }],
+      [held('confirming', 'generating'), { type: 'turn-end' }],
+      [held('ducked', 'speaking'), { type: 'speak-done' }],
+      [held('confirming', 'speaking'), { type: 'transcribed', text: 'late' }],
+      [held('ducked', 'generating'), { type: 'message-sent', cascade: true, bargeInAllowed: true }],
+    ]
+    for (const [state, event] of strays) expect(step(state, event)).toEqual([state, []])
+  })
+})
+
+describe('arch 4.5 ordering', () => {
+  it('rule 1: duck is the first effect of speech over a reply', () => {
+    for (const phase of ['generating', 'speaking'] as const) {
+      expect(step(interruptible(phase), { type: 'speech-start' })[1][0]).toEqual({ type: 'duck' })
+    }
+  })
+
+  it('rule 2: the heard text is taken before it is reported, and the words are sent last', () => {
+    for (const event of [{ type: 'cut-in', verdict: 'words', text: 'wait' }, { type: 'stop-pressed' }, { type: 'interrupt' }] as const) {
+      const { effects } = run([event], held('confirming', 'generating'))
+      expect(effects.indexOf('interrupt-speech')).toBeLessThan(effects.indexOf('report-heard'))
+    }
+    const { effects } = run([{ type: 'cut-in', verdict: 'words', text: 'wait' }], held('confirming', 'generating'))
+    expect(effects.at(-1)).toBe('send-turn')
+  })
+
+  it('rule 6: a cut-in verdict for a candidate the loop already let go of changes nothing', () => {
+    const phases = ['idle', 'listening', 'capturing', 'transcribing', 'generating', 'speaking'] as const
+    for (const phase of phases) {
+      for (const verdict of ['echo', 'words'] as const) {
+        expect(step(on(phase), { type: 'cut-in', verdict, text: 'x' })).toEqual([on(phase), []])
+      }
+    }
+    for (const phase of ['generating', 'speaking'] as const) {
+      expect(step(interruptible(phase), { type: 'cut-in', verdict: 'words', text: 'x' })).toEqual([interruptible(phase), []])
+    }
+    expect(step(held('ducked', 'speaking'), { type: 'cut-in', verdict: 'words', text: 'x' })).toEqual([held('ducked', 'speaking'), []])
+    expect(step(CONVERSATION_OFF, { type: 'cut-in', verdict: 'words', text: 'x' })).toEqual([CONVERSATION_OFF, []])
+  })
+
+  it('rule 6: after a tap moved a confirming reply on to capturing, the late verdict sends nothing', () => {
+    const { state, effects } = run([{ type: 'interrupt' }, { type: 'cut-in', verdict: 'words', text: 'late' }], held('confirming', 'speaking'))
+    expect(state.phase).toBe('capturing')
+    expect(effects).not.toContain('send-turn')
   })
 })

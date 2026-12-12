@@ -16,6 +16,10 @@ describe('voiceLabel', () => {
     ['generating', { toolPending: true, speaking: true }, 'tool'],
     ['speaking', NONE, 'speaking'],
     ['speaking', { toolPending: false, speaking: true }, 'speaking'],
+    ['ducked', NONE, 'paused-listening'],
+    ['ducked', { toolPending: true, speaking: true }, 'paused-listening'],
+    ['confirming', NONE, 'paused-listening'],
+    ['confirming', { toolPending: true, speaking: false }, 'paused-listening'],
   ]
   it.each(table)('%s with %o shows %s', (phase, flags, label) => {
     expect(voiceLabel(phase, flags)).toBe(label)
@@ -24,8 +28,9 @@ describe('voiceLabel', () => {
 
 describe('voiceLabelText', () => {
   it('says each state in words', () => {
-    const labels: VoiceLabel[] = ['listening', 'hearing', 'thinking', 'tool', 'speaking', 'paused', 'interrupted']
-    expect(labels.map(voiceLabelText)).toEqual(['Listening', 'Hearing you', 'Thinking', 'Using a tool', 'Speaking', 'Paused', 'Interrupted'])
+    const labels: VoiceLabel[] = ['listening', 'hearing', 'thinking', 'tool', 'speaking', 'paused-listening', 'paused', 'interrupted']
+    expect(labels.map(voiceLabelText))
+      .toEqual(['Listening', 'Hearing you', 'Thinking', 'Using a tool', 'Speaking', 'Paused, listening', 'Paused', 'Interrupted'])
   })
 })
 
@@ -91,7 +96,7 @@ describe('the voice view store', () => {
 // Review P4 Q-10: whose turn each state word is, one answer for the orb and the state dot.
 describe('labelRole', () => {
   it.each([
-    ['listening', 'you'], ['hearing', 'you'], ['speaking', 'assistant'], ['thinking', 'working'], ['tool', 'working'],
+    ['listening', 'you'], ['hearing', 'you'], ['paused-listening', 'you'], ['speaking', 'assistant'], ['thinking', 'working'], ['tool', 'working'],
     ['interrupted', 'rest'], ['paused', 'rest'],
   ] as const)('%s is %s', (label, role) => { expect(labelRole(label)).toBe(role) })
 })

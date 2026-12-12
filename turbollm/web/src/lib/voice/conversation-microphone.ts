@@ -15,8 +15,9 @@
 // It also owns the utterance between `turn-end` and `transcribe`: where routeClip sends it (text through speech-to-text,
 // or audio as it is), the transcription and its abort, and the send of the transcribed text.
 import type { ClipRoute } from './clip-route'
-import type { ConversationEffect, ConversationEvent, ConversationState, MicGate } from './conversation-mode'
+import type { ConversationEffect, ConversationEvent, ConversationState } from './conversation-mode'
 import { HandsFreeSession, type HandsFreeEvents } from './hands-free-session'
+import type { MicGate } from './vad/protocol'
 import { ApiError } from '../api'
 import type { VoiceClip } from './recorder'
 import { warmVoice } from './voice-api'

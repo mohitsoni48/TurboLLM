@@ -3,8 +3,8 @@ import type { ConversationEvent, ConversationPhase, ConversationState } from './
 import { noticeOf, OverlayPublisher } from './overlay-publisher'
 import { createVoiceView, VOICE_VIEW_OFF, voiceView } from './voice-view'
 
-const on = (phase: ConversationPhase): ConversationState => ({ on: true, phase, cascade: true })
-const OFF: ConversationState = { on: false, phase: 'idle', cascade: true }
+const on = (phase: ConversationPhase): ConversationState => ({ on: true, phase, cascade: true, resumeTo: null, bargeIn: false })
+const OFF: ConversationState = { on: false, phase: 'idle', cascade: true, resumeTo: null, bargeIn: false }
 
 function publisher() {
   const store = createVoiceView()
