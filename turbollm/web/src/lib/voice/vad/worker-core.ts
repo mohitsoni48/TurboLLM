@@ -10,7 +10,8 @@
 // `commit` or `discard`: speech after an end (or `resumeCapture`) appends to it, so a turn that ended too early is
 // sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
 // A gate change drops the utterance under way, except the page's answer to a speech start over a reply (barge-in to
-// open), which hears that same utterance out.
+// open), which hears that same utterance out: the reply is held for it until the page commits or discards it, or
+// moves the gate again, and meanwhile its turn ends on a short silence, unjudged (the page judges the words).
 // While it is at barge-in (a reply is being read), speech starts only by the profile's rule (arch §1.5): outcome A
 // after duckMinMs, B also only on frames the margin over the echo floor learned while the reading plays, C never; the
 // energy detector cannot tell the reply's voice from the user's, so on it speech never starts either.
@@ -18,7 +19,7 @@ import { CLIP_SAMPLE_RATE, Downsampler, concatSamples, encodeWav } from '../pcm'
 import { MAX_RECORDING_MS } from '../recorder'
 import { ENERGY_LAG_MS, ENERGY_SILENCE_MS, ENERGY_START_MS, EnergyFallback } from './energy-fallback'
 import type { BargeInProfile, FromWorker, MicGate, ToWorker, TurnKind, VadKind, VoiceAssets } from './protocol'
-import { DEFAULT_START_MS, EchoFloor, TurnDetector, type StartRule, type TurnEvent } from './turn-detector'
+import { DEFAULT_START_MS, EchoFloor, TurnDetector, type EndRule, type StartRule, type TurnEvent } from './turn-detector'
 
 /** A Smart Turn whose first answers take longer than this (median of three) is dropped for the silence rule. */
 export const SMART_TURN_MAX_MS = 400
@@ -59,6 +60,8 @@ export class VoiceWorkerCore {
   private gate: MicGate = 'open'
   /** How speech over a reply starts; none yet: never (the conservative default, ADR-464). */
   private profile: BargeInProfile | null = null
+  /** The reply is held to hear the user's speech over it out: their turn ends on a short silence (e2e F-C). */
+  private replyHeld = false
   /** A reply is being read and not ducked: what the mic hears is its echo. */
   private reading = false
   private readonly echoFloor = new EchoFloor()
@@ -139,6 +142,7 @@ export class VoiceWorkerCore {
   private newTurnDetector(): TurnDetector {
     const detector = this.detectorForVad()
     detector.setStartRule(this.startRule())
+    detector.setEndRule(this.endRule())
     return detector
   }
 
@@ -158,6 +162,10 @@ export class VoiceWorkerCore {
     if (!profile || !this.vad || profile.outcome === 'C') return 'never'
     if (profile.outcome === 'A') return { startMs: profile.duckMinMs }
     return { startMs: profile.duckMinMs, echoGate: { floor: this.echoFloor, marginDb: profile.marginDb } }
+  }
+
+  private endRule(): EndRule {
+    return this.replyHeld ? 'short-silence' : 'judged'
   }
 
   private async hearBlock(block: Float32Array): Promise<void> {
@@ -284,13 +292,25 @@ export class VoiceWorkerCore {
     if (gate === this.gate) return
     const hearingTheUserOut = this.gate === 'barge-in' && gate === 'open' && this.capturing
     this.gate = gate
-    if (!hearingTheUserOut) this.dropTheUtteranceInProgress()
+    if (hearingTheUserOut) this.holdReply()
+    else this.dropTheUtteranceInProgress()
     this.turns?.setStartRule(this.startRule())
+  }
+
+  private holdReply(): void {
+    this.replyHeld = true
+    this.turns?.setEndRule(this.endRule())
+  }
+
+  private releaseReply(): void {
+    this.replyHeld = false
+    this.turns?.setEndRule(this.endRule())
   }
 
   /** Any gate change but the duck's (barge-in to open while the user is heard): what was being heard belongs to the
    *  phase that ended. The duck's keeps it, so the cut-in ends as one turn, its speech counted from its first start. */
   private dropTheUtteranceInProgress(): void {
+    this.releaseReply()
     this.capturing = false
     this.pending = new Float32Array(0)
     this.vad?.reset()
@@ -304,6 +324,7 @@ export class VoiceWorkerCore {
   }
 
   private clearUtterance(): void {
+    this.releaseReply()
     this.keepUtterance(0)
     this.ended = null
     this.capturing = false

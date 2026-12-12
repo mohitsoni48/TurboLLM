@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_RECORDING_MS } from '../recorder'
 import {
   FALLBACK_SILENCE_MS,
+  HELD_REPLY_TURN_END_MS,
   PRE_ROLL_MS,
   EchoFloor,
   TurnDetector,
@@ -165,6 +166,37 @@ describe('TurnDetector: end of turn with a turn model', () => {
 
     expect(types()).toEqual(['speech-start', 'turn-model-failed', 'turn-end'])
     expect(turnEnd()).toMatchObject({ reason: 'silence' })
+  })
+})
+
+describe('TurnDetector: end of turn while a reply is held for the user (e2e F-C)', () => {
+  const SHORT_SILENCE_MS = VAD_STOP_MS + HELD_REPLY_TURN_END_MS
+
+  it('ends on a short silence without asking the turn model or waiting the patience', () => {
+    const model = manualTurnModel()
+    const { detector, feed, turnEnd, events } = harness({ askTurn: model.askTurn, patienceMs: 3000 })
+    detector.setEndRule('short-silence')
+
+    feed(SPEECH, 512)
+    feed(SILENCE, SHORT_SILENCE_MS - FRAME_MS)
+    expect(events.map((e) => e.type)).toEqual(['speech-start'])
+
+    feed(SILENCE, FRAME_MS)
+    expect(turnEnd()).toMatchObject({ reason: 'short-silence', speechMs: 512 })
+    expect(model.pending).toHaveLength(0)
+  })
+
+  it('puts pauses to the turn model again once the reply is no longer held', () => {
+    const model = manualTurnModel()
+    const { detector, feed, turnEnd } = harness({ askTurn: model.askTurn, patienceMs: 3000 })
+    detector.setEndRule('short-silence')
+    detector.setEndRule('judged')
+
+    feed(SPEECH, 512)
+    feed(SILENCE, SHORT_SILENCE_MS + FRAME_MS)
+
+    expect(model.pending).toHaveLength(1)
+    expect(turnEnd()).toBeUndefined()
   })
 })
 

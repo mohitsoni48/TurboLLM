@@ -4,7 +4,9 @@
 // a probability wobbling between the two does not chop a word in half. Once the voice stops for VAD_STOP_MS, the turn
 // model is asked, once per pause, whether the utterance sounds finished: yes ends the turn at once; no waits, and the
 // turn ends anyway after `patienceMs` of silence. Without a turn model, the turn ends after VAD_STOP_MS +
-// FALLBACK_SILENCE_MS of silence. An utterance never runs past MAX_RECORDING_MS.
+// FALLBACK_SILENCE_MS of silence. While a reply is held for the user's speech over it (the short-silence end rule), the
+// turn ends HELD_REPLY_TURN_END_MS after the voice stops, unjudged: the page judges what was said, and the reading
+// waits. An utterance never runs past MAX_RECORDING_MS.
 //
 // PURE: fed frames with their own audio-clock time; no clock, no audio API, no model runtime.
 import { MAX_RECORDING_MS } from '../recorder'
@@ -16,6 +18,9 @@ export const FALLBACK_SILENCE_MS = 800
 export const PRE_ROLL_MS = 300
 export const DEFAULT_START_MS = 250
 export const DEFAULT_PATIENCE_MS = 3000
+/** While a reply is held, how long after the voice stops (VAD_STOP_MS) the user's turn ends (e2e F-C: a held
+ *  "mm-hmm" waited for Smart Turn and the patience, 3.6 s, before the reading went on). */
+export const HELD_REPLY_TURN_END_MS = 300
 /** A turn model's answer at or above this means the utterance is complete. */
 export const TURN_COMPLETE = 0.5
 /** How many of the latest frames heard while a reply is read make its echo floor: about 3 s of 32 ms frames. */
@@ -39,7 +44,11 @@ export interface VadFrame {
   at: number
 }
 
-export type TurnEndReason = 'turn-model' | 'patience' | 'silence' | 'max-length'
+export type TurnEndReason = 'turn-model' | 'patience' | 'silence' | 'short-silence' | 'max-length'
+
+/** How a turn ends: `judged` by the turn model with the patience as its ceiling (or the silence rule without one), or
+ *  on a `short-silence` while a reply is held for the user. */
+export type EndRule = 'judged' | 'short-silence'
 
 export type TurnEvent =
   /** [at]: where the speech began; [clipFrom]: where the utterance clip starts, PRE_ROLL_MS earlier. */
@@ -62,6 +71,7 @@ export class TurnDetector {
   private readonly onEvent: (event: TurnEvent) => void
   private askTurn: (() => Promise<number>) | undefined
   private startRule: StartRule
+  private endRule: EndRule = 'judged'
   private readonly patienceMs: number
   private readonly fallbackSilenceMs: number
   private voiced = false
@@ -104,6 +114,11 @@ export class TurnDetector {
     this.runStart = null
   }
 
+  /** How turns end from now on, the utterance under way included. */
+  setEndRule(rule: EndRule): void {
+    this.endRule = rule
+  }
+
   /** Stop asking the turn model; the silence rule decides from now on. */
   dropTurnModel(): void {
     this.askTurn = undefined
@@ -136,6 +151,15 @@ export class TurnDetector {
   private hearSilence(at: number): void {
     this.silenceStart ??= this.lastAt
     const silenceMs = at - this.silenceStart
+    if (this.endRule === 'short-silence') this.endOnShortSilence(at, silenceMs)
+    else this.endWhenJudged(at, silenceMs)
+  }
+
+  private endOnShortSilence(at: number, silenceMs: number): void {
+    if (silenceMs >= VAD_STOP_MS + HELD_REPLY_TURN_END_MS) this.endTurn(at, 'short-silence')
+  }
+
+  private endWhenJudged(at: number, silenceMs: number): void {
     if (silenceMs >= VAD_STOP_MS && !this.askedThisPause) this.askAboutThisPause()
     if (this.askTurn && silenceMs >= this.patienceMs) this.endTurn(at, 'patience')
     else if (!this.askTurn && silenceMs >= this.fallbackSilenceMs) this.endTurn(at, 'silence')

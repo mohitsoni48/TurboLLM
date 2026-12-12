@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FromWorker, ToWorker, VoiceAssets } from './protocol'
 import { MAX_RECORDING_MS } from '../recorder'
-import { PRE_ROLL_MS, VAD_STOP_MS, FALLBACK_SILENCE_MS } from './turn-detector'
+import { PRE_ROLL_MS, VAD_STOP_MS, FALLBACK_SILENCE_MS, HELD_REPLY_TURN_END_MS } from './turn-detector'
 import { SMART_TURN_MAX_MS, VoiceWorkerCore, type VoiceWorkerDeps } from './worker-core'
 
 const RATE = 16_000
@@ -583,6 +583,67 @@ describe('VoiceWorkerCore: the gate opening over a reply keeps the utterance', (
     expect(ofType('speech-start')).toHaveLength(1)
     const [end] = ofType('turn-end')
     expect(Math.abs(end.speechMs - 1504)).toBeLessThanOrEqual(FRAME_MS)
+  })
+
+  describe('while the reply is held, the cut-in ends on a short silence (e2e F-C)', () => {
+    const UNFINISHED = 0.1
+    const PATIENCE = 3000
+    const SHORT_SILENCE_MS = VAD_STOP_MS + HELD_REPLY_TURN_END_MS
+    const CUT_IN_STARTS = 640
+    const CUT_IN_MS = 416
+
+    async function heldOverReply() {
+      const h = await harness({ answer: duckOnSpeechStart, turnAnswer: UNFINISHED, patienceMs: PATIENCE })
+      h.core.handle({ type: 'profile', profile: 'headphones', outcome: 'A', marginDb: 9, duckMinMs: 120 })
+      h.core.handle({ type: 'gate', gate: 'barge-in' })
+      return h
+    }
+
+    it('a "mm-hmm" Smart Turn finds unfinished ends without asking it or waiting the patience', async () => {
+      const { feed, ofType, turnInputs } = await heldOverReply()
+
+      await feed(CUT_IN_STARTS, QUIET)
+      await feed(CUT_IN_MS, SPEECH)
+      await feed(SHORT_SILENCE_MS + 2 * FRAME_MS, QUIET)
+
+      const [end] = ofType('turn-end')
+      expect(end).toBeDefined()
+      expect(end.at - (CUT_IN_STARTS + CUT_IN_MS)).toBeLessThanOrEqual(SHORT_SILENCE_MS + FRAME_MS)
+      expect(turnInputs).toEqual([])
+    })
+
+    it('speech again while the cut-in is judged ends on a short silence too, the clip holding both parts (E-1)', async () => {
+      const { core, feed, ofType, turnInputs } = await heldOverReply()
+      await feed(CUT_IN_STARTS, QUIET)
+      await feed(CUT_IN_MS, SPEECH)
+      await feed(SHORT_SILENCE_MS + 2 * FRAME_MS, QUIET)
+
+      core.handle({ type: 'resumeCapture' })
+      await feed(CUT_IN_MS, SPEECH)
+      await feed(SHORT_SILENCE_MS + 2 * FRAME_MS, QUIET)
+
+      const ends = ofType('turn-end')
+      expect(ends).toHaveLength(2)
+      expect(wavSamples(ends[1].clip)).toBeGreaterThan(wavSamples(ends[0].clip) + samples(CUT_IN_MS))
+      expect(turnInputs).toEqual([])
+    })
+
+    it('once the cut-in is thrown away and the reading goes on, the next turn is judged as usual', async () => {
+      const { core, feed, ofType, turnInputs } = await heldOverReply()
+      await feed(CUT_IN_STARTS, QUIET)
+      await feed(CUT_IN_MS, SPEECH)
+      await feed(SHORT_SILENCE_MS + 2 * FRAME_MS, QUIET)
+      core.handle({ type: 'discard' })
+      core.handle({ type: 'gate', gate: 'barge-in' })
+      core.handle({ type: 'gate', gate: 'open' })
+
+      await feed(CUT_IN_STARTS, QUIET)
+      await feed(CUT_IN_MS, SPEECH)
+      await feed(SHORT_SILENCE_MS + 2 * FRAME_MS, QUIET)
+
+      expect(ofType('turn-end')).toHaveLength(1)
+      expect(turnInputs).toHaveLength(1)
+    })
   })
 
   it('a gate closing mid-utterance still drops it', async () => {
