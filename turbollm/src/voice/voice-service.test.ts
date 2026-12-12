@@ -1907,3 +1907,25 @@ test('a warm-up whose start an engine start overtook before its spawn is not spa
   assert.equal(r.live.launches.at(-1)?.gpu, false, 'the cut model is warmed again on its next use, on the CPU meanwhile')
   await waitFor('the retried warm-up', () => r.warm.launches.length === 1)
 })
+
+test('the Android app\'s bundled Vulkan pair is never warmed in the background: no second whisper on a phone', async () => {
+  const nativeDir = tmpDir('tllm-native-')
+  writeFileSync(join(nativeDir, ANDROID_WHISPER_SERVER), 'elf')
+  writeFileSync(join(nativeDir, ANDROID_WHISPER_SERVER_GPU), 'elf')
+  const warm = fakeServer()
+  let reads = 0
+  let settingsChanged = () => {}
+  const r = rig({
+    resolve: undefined, platform: 'android', arch: 'arm64', env: { TURBOLLM_ANDROID_NATIVE_LIB_DIR: nativeDir },
+    readMemory: async () => { reads++; return { memory: 'shared', freeVramMb: null } },
+    warmupServer: warm.server, watchSettings: (onChange) => { settingsChanged = onChange; return () => {} },
+  })
+  installModel(r, 'ggml-base.bin')
+  r.cfg.speechToText.model = 'base'
+  r.cfg.speechToText.serverPath = ''
+  r.cfg.speechToText.gpu = true
+  settingsChanged()
+  await waitFor('the change to read the GPU', () => reads === 1)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(warm.calls, [])
+})

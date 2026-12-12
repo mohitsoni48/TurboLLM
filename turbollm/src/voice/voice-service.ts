@@ -654,9 +654,10 @@ export class VoiceService {
   }
 
   /** The GPU launch that would warm `model`, or null: not where it would not run on the GPU, nor once its kernels are
-   *  compiled or its warm-up was cut too often. Never a CPU warm-up. While an engine starts it is owed instead. */
+   *  compiled or its warm-up was cut too often. Never a CPU warm-up, and never on the Android app's bundled pair: a
+   *  second whisper process on a phone is untried (ADR-503 phase B). While an engine starts it is owed instead. */
   private warmupLaunch(model: string, ctx: LaunchContext): WhisperLaunch | null {
-    if (!model || !ctx.server) return null
+    if (!model || !ctx.server || ctx.server.source === 'bundled') return null
     const launch = this.launchFor(model, ctx, ctx.server)
     if (!launch.gpu) return null
     const key = kernelKey(launch)
