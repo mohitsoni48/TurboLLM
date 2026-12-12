@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ChatTurns } from './chat-turns.js'
+import { VOICE_QUIET_MS } from './side-work.js'
 
 test('claim holds a chat slot, slotState reports the reply, release frees it only for its own entry', () => {
   const turns = new ChatTurns()
@@ -85,6 +86,66 @@ test('afterReplyCall counts the chat until its call settles, as the idle watchdo
   await new Promise((r) => setTimeout(r, 5))
   assert.deepEqual(turns.afterReplyChatIds(), [])
   assert.equal(turns.holdsEngine(), false)
+})
+
+// OR-12 (founder, 2026-12-13): "Hold, but never block others." Held voice work is not real work yet, so router swaps,
+// the active-work probe, engine auto-update and the idle unload go ahead while it waits.
+test('a held voice call holds nothing until it runs, holds the engine while it runs, and nothing after it settles', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const turns = new ChatTurns()
+  let finish!: () => void
+  turns.afterReplyCall('c1', 1_000, () => new Promise<void>((resolve) => { finish = resolve }), { voice: true })
+  assert.equal(turns.holdsEngine(), false)
+  assert.deepEqual(turns.afterReplyChatIds(), [])
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  assert.equal(turns.holdsEngine(), true)
+  assert.deepEqual(turns.afterReplyChatIds(), ['c1'])
+  finish()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(turns.holdsEngine(), false)
+  assert.deepEqual(turns.afterReplyChatIds(), [])
+})
+
+test('noteVoiceTurn moves a chat\'s held voice call to 90 s after that turn', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const turns = new ChatTurns()
+  let ran = false
+  turns.afterReplyCall('c1', 1_000, async () => { ran = true }, { voice: true })
+  t.mock.timers.tick(60_000)
+  turns.noteVoiceTurn('c1')
+  t.mock.timers.tick(VOICE_QUIET_MS - 1)
+  assert.equal(ran, false)
+  t.mock.timers.tick(1)
+  assert.equal(ran, true)
+})
+
+test('a typed call still counts from the moment it is added', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const turns = new ChatTurns()
+  turns.afterReplyCall('c1', 1_000, async () => {}, { voice: false })
+  assert.equal(turns.holdsEngine(), true)
+  assert.deepEqual(turns.afterReplyChatIds(), ['c1'])
+})
+
+test('held voice work never runs after disposeSideWork', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const turns = new ChatTurns()
+  let ran = false
+  turns.afterReplyCall('c1', 1_000, async () => { ran = true }, { voice: true })
+  turns.disposeSideWork()
+  t.mock.timers.tick(VOICE_QUIET_MS * 2)
+  assert.equal(ran, false)
+  assert.equal(turns.holdsEngine(), false)
+})
+
+test('abortAll (a model load) leaves held voice work queued', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const turns = new ChatTurns()
+  let ran = false
+  turns.afterReplyCall('c1', 1_000, async () => { ran = true }, { voice: true })
+  turns.abortAll()
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  assert.equal(ran, true)
 })
 
 test('turnsEnded resolves at once when idle, waits for a running turn, and gives up after its bound', async () => {

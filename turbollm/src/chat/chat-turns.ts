@@ -3,6 +3,7 @@
 // Code run manager. It is one instance now, built by bootDaemon and handed out as `d.chatTurns`, so a test gets its
 // own instead of inheriting the last test's turns, and nothing reaches it through a route module.
 import { emitInvalidation } from '../events/bus'
+import { SideWorkQueue } from './side-work.js'
 
 /** How long `turnsEnded` waits at most by default: well inside `turbollm --stop`'s 10 s and the restart's 14 s
  *  watchdog. A stopped turn that is streaming saves its reply at once; only a tool call it is running holds it. */
@@ -34,6 +35,12 @@ export class ChatTurns {
    *  second and unloaded the model under the call, and the title and memory were lost.
    *  The active-work probe lists them as `chat` items. Read by afterReplyChatIds. */
   private readonly afterReply = new Map<string, number>()
+
+  /** Times the after-reply calls. A typed call is counted from afterReplyCall; a held voice call only from its start. */
+  private readonly sideWork = new SideWorkQueue({
+    onStart: (convId, voice) => { if (voice) this.countAfterReply(convId) },
+    onSettled: (convId) => this.uncountAfterReply(convId),
+  })
 
   /** The in-flight entries POST /compact took. A manual compaction holds the chat's slot as a turn
    *  does, so every route refuses meanwhile, but with a turn's text ('Stop generation first.', 'A
@@ -203,15 +210,34 @@ export class ChatTurns {
     return [...this.afterReply.keys()]
   }
 
-  /** Runs `call` `delayMs` after now, the chat counted in afterReply from now until it settles. */
-  afterReplyCall(convId: string, delayMs: number, call: () => Promise<void>): void {
+  /** Runs `call` `delayMs` after now. A typed reply's call counts the chat in afterReply from now until it settles.
+   *  A voice reply's call (`voice`) is held until the chat's voice run has been quiet for 90 s (side-work.ts), and
+   *  counts only while it actually runs: held work is not real work yet, so it never makes holdsEngine() true and
+   *  router swaps, the active-work probe, engine auto-update and the idle unload go ahead meanwhile (OR-12). */
+  afterReplyCall(convId: string, delayMs: number, call: () => Promise<void>, opts: { voice?: boolean } = {}): void {
+    const voice = opts.voice === true
+    if (!voice) this.countAfterReply(convId)
+    this.sideWork.add({ convId, delayMs, voice, run: call })
+  }
+
+  /** A voice turn of `convId` was accepted: its held side work waits for the run to go quiet again. */
+  noteVoiceTurn(convId: string): void {
+    this.sideWork.noteVoiceTurn(convId)
+  }
+
+  /** Daemon shutdown (boot teardown, OR-4): held and pending side work is dropped, so none runs on a closed store. */
+  disposeSideWork(): void {
+    this.sideWork.dispose()
+  }
+
+  private countAfterReply(convId: string): void {
     this.afterReply.set(convId, (this.afterReply.get(convId) ?? 0) + 1)
-    const settled = () => {
-      const left = (this.afterReply.get(convId) ?? 1) - 1
-      if (left > 0) this.afterReply.set(convId, left)
-      else this.afterReply.delete(convId)
-    }
-    setTimeout(() => { void call().finally(settled) }, delayMs)
+  }
+
+  private uncountAfterReply(convId: string): void {
+    const left = (this.afterReply.get(convId) ?? 1) - 1
+    if (left > 0) this.afterReply.set(convId, left)
+    else this.afterReply.delete(convId)
   }
 
   /** Whether a chat still needs the engine's model: a turn holds its chat's slot (generating, its

@@ -163,3 +163,19 @@ test('work added after dispose never runs', async (t) => {
   await flush()
   assert.deepEqual(events, [])
 })
+
+test('onStart and onSettled are told whether the call was held voice work', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const seen: string[] = []
+  const queue = new SideWorkQueue({
+    onStart: (convId, voice) => seen.push(`start ${convId} ${voice}`),
+    onSettled: (convId, voice) => seen.push(`settled ${convId} ${voice}`),
+  })
+  queue.add({ convId: 'c1', delayMs: 1_000, voice: false, run: async () => {} })
+  queue.add({ convId: 'c1', delayMs: 1_000, voice: true, run: async () => {} })
+  t.mock.timers.tick(1_000)
+  await flush()
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await flush()
+  assert.deepEqual(seen, ['start c1 false', 'settled c1 false', 'start c1 true', 'settled c1 true'])
+})

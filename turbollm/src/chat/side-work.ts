@@ -15,10 +15,10 @@ export interface SideWork {
 
 export interface SideWorkQueueOptions {
   quietMs?: number
-  /** Right before a call runs, held or not. */
-  onStart: (convId: string) => void
+  /** Right before a call runs, held (`voice`) or not. */
+  onStart: (convId: string, voice: boolean) => void
   /** After a call ends, whether it succeeded or failed. */
-  onSettled: (convId: string) => void
+  onSettled: (convId: string, voice: boolean) => void
 }
 
 /** One chat's held voice work: the calls in order, the quiet-window timer, and whether one is running now. */
@@ -97,13 +97,13 @@ export class SideWorkQueue {
   }
 
   private async runOne(work: SideWork): Promise<void> {
-    this.opts.onStart(work.convId)
+    this.opts.onStart(work.convId, work.voice)
     try {
       await work.run()
     } catch {
       // Title and memory are best-effort: a failed call ends like a finished one, and the next one still runs.
     } finally {
-      this.opts.onSettled(work.convId)
+      this.opts.onSettled(work.convId, work.voice)
     }
   }
 }
