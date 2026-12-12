@@ -6,11 +6,11 @@ import { ChevronRight } from 'lucide-react'
 import type { VoiceStatus } from '@contract/voice'
 import { useVoiceSetup, useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useAllTtsVoices, useTtsAvailable } from '../../../lib/voice/use-tts'
-import { useVoiceStore } from '../../../stores/voice'
+import { TURN_PATIENCE_MAX_MS, TURN_PATIENCE_MIN_MS, useVoiceStore } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { CopyButton } from '../../../components/ui/copy-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../components/ui/collapsible'
-import { APP_BUILT_WITHOUT_STT, CARD, CheckRow, ERR, Percent, ProgressBar, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
+import { APP_BUILT_WITHOUT_STT, CARD, CheckRow, ERR, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
 
 type SttServer = VoiceStatus['stt']['server']
 export type AdvancedRow = 'server'
@@ -20,6 +20,7 @@ export function VoiceAdvanced({ ref }: { ref?: Ref<VoiceAdvancedHandle> }) {
   const voiceQ = useVoiceStatus()
   const server = voiceQ.isError ? undefined : voiceQ.data?.stt.server
   const onlineOffered = useOnlineVoicesOffered()
+  const conversationOn = useVoiceStore((s) => s.conversation)
   const [openChoice, setOpenChoice] = useState<boolean | null>(null)
   const [scrollTarget, setScrollTarget] = useState<AdvancedRow | null>(null)
   const serverRow = useRef<HTMLDivElement>(null)
@@ -36,7 +37,7 @@ export function VoiceAdvanced({ ref }: { ref?: Ref<VoiceAdvancedHandle> }) {
     setScrollTarget(null)
   }, [scrollTarget])
 
-  if (!server && !onlineOffered) return null
+  if (!server && !onlineOffered && !conversationOn) return null
   const needsAttention = !!server && (server.customMissing || !!server.installError)
   return (
     <Collapsible open={openChoice ?? needsAttention} onOpenChange={setOpenChoice} asChild>
@@ -48,6 +49,7 @@ export function VoiceAdvanced({ ref }: { ref?: Ref<VoiceAdvancedHandle> }) {
         <CollapsibleContent className="mt-3">
           {server && <SpeechToTextServer server={server} ref={serverRow} />}
           {server && <CustomServerPath server={server} />}
+          {conversationOn && <TurnPatienceRow />}
           {onlineOffered && <OnlineVoicesRow />}
         </CollapsibleContent>
       </section>
@@ -158,6 +160,29 @@ function CustomServerPath({ server }: { server: SttServer }) {
         <div className="mt-1 text-[12px] text-muted">Leave empty to let TurboLLM find or install one.</div>
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+const PATIENCE_STEP_MS = 1000
+const PATIENCE_CHOICES = Array.from(
+  { length: (TURN_PATIENCE_MAX_MS - TURN_PATIENCE_MIN_MS) / PATIENCE_STEP_MS + 1 },
+  (_, i) => TURN_PATIENCE_MIN_MS + i * PATIENCE_STEP_MS,
+)
+const PATIENCE_TITLE = 'Wait after I stop mid-sentence'
+
+/** Smart Turn's ceiling: a pause that sounds unfinished ends the turn after this long anyway. */
+function TurnPatienceRow() {
+  const patience = useVoiceStore((s) => s.turnPatienceMs)
+  const setPatience = useVoiceStore((s) => s.setTurnPatienceMs)
+  return (
+    <SelectRow
+      label={PATIENCE_TITLE}
+      hint="In a voice conversation, how long TurboLLM waits through a pause that sounds unfinished before it answers."
+    >
+      <select aria-label={PATIENCE_TITLE} value={patience} onChange={(e) => setPatience(Number(e.target.value))} className={SELECT}>
+        {PATIENCE_CHOICES.map((ms) => <option key={ms} value={ms}>{ms / 1000} s</option>)}
+      </select>
+    </SelectRow>
   )
 }
 

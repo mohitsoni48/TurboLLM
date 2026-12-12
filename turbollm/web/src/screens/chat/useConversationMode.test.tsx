@@ -57,6 +57,7 @@ const CLIP: VoiceClip = { blob: new Blob(['RIFF'], { type: 'audio/wav' }), durat
 
 function setup(opts: SetupOptions = {}) {
   const sessions: FakeSession[] = []
+  const sessionOptions: Array<{ patienceMs: number }> = []
   const start = vi.fn(async () => {})
   const cancel = vi.fn()
   const stopReply = vi.fn()
@@ -81,7 +82,8 @@ function setup(opts: SetupOptions = {}) {
     sendText,
     sendClip,
     notify,
-    createSession: (events) => {
+    createSession: (events, sessionOpts) => {
+      sessionOptions.push(sessionOpts)
       const session = new FakeSession(events, opts.workerMissing === true)
       sessions.push(session)
       return session
@@ -121,7 +123,7 @@ function setup(opts: SetupOptions = {}) {
     update({ replyStreaming: false })
   }
   return {
-    ...hook, sessions, session, phase, start, cancel, stopReply, onStop, notify, transcribe, transcriptions,
+    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopReply, onStop, notify, transcribe, transcriptions,
     sendText, sendClip, update, voice, speakTurn, transcribed, toGenerating, toSpeaking,
   }
 }
@@ -279,6 +281,17 @@ describe('a hands-free turn on the open microphone', () => {
 
     expect(h.result.current.active).toBe(false)
     expect(h.transcribe).not.toHaveBeenCalled()
+  })
+})
+
+describe('Settings → Voice → Advanced: Wait after I stop mid-sentence', () => {
+  it('gives the session the patience saved in the store', () => {
+    useVoiceStore.setState({ turnPatienceMs: 4500 })
+    const h = setup()
+
+    act(() => h.result.current.enable())
+
+    expect(h.sessionOptions).toEqual([{ patienceMs: 4500 }])
   })
 })
 

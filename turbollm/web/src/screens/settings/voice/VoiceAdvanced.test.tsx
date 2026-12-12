@@ -166,3 +166,39 @@ describe('VoiceAdvanced online voices', () => {
     expect((screen.getByRole('checkbox', { name: /Allow online voices/ }) as HTMLInputElement).disabled).toBe(true)
   })
 })
+
+describe('VoiceAdvanced: Wait after I stop mid-sentence', () => {
+  const row = () => screen.queryByRole('combobox', { name: 'Wait after I stop mid-sentence' })
+
+  beforeEach(() => useVoiceStore.setState({ conversation: true, turnPatienceMs: 3000 }))
+  afterEach(() => useVoiceStore.setState({ conversation: false }))
+
+  it('shows the current wait while voice conversations are on', async () => {
+    render(<VoiceAdvanced />)
+    await openAdvanced()
+    expect((row() as HTMLSelectElement).value).toBe('3000')
+  })
+
+  it('writes the chosen wait to the store', async () => {
+    render(<VoiceAdvanced />)
+    await openAdvanced()
+    await userEvent.selectOptions(row()!, '5000')
+    expect(useVoiceStore.getState().turnPatienceMs).toBe(5000)
+  })
+
+  it('is offered even when there is no speech-to-text server or online voice row', async () => {
+    voice.data = undefined
+    voice.isError = true
+    render(<VoiceAdvanced />)
+    await openAdvanced()
+    expect(row()).not.toBeNull()
+  })
+
+  it('is not shown while voice conversations are off', async () => {
+    useVoiceStore.setState({ conversation: false })
+    voice.data = status({ installable: true })
+    render(<VoiceAdvanced />)
+    await openAdvanced()
+    expect(row()).toBeNull()
+  })
+})

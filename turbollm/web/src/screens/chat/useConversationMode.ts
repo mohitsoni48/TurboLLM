@@ -29,6 +29,7 @@ import { HandsFreeSession, type HandsFreeEvents } from '../../lib/voice/hands-fr
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import { speaker } from '../../lib/voice/tts'
+import { useVoiceStore } from '../../stores/voice'
 import type { VoicePhase } from './useVoiceInput'
 
 /** What the loop needs from the microphone hook (the fallback recorder), narrowed so a test can stand in for it. */
@@ -76,7 +77,7 @@ export interface ConversationModeOptions {
   /** Something to tell the user (a microphone or transcription failure). */
   notify?: (message: string) => void
   /** How the open microphone is made; tests pass a fake. */
-  createSession?: (events: HandsFreeEvents) => ConversationSession
+  createSession?: (events: HandsFreeEvents, opts: { patienceMs: number }) => ConversationSession
 }
 
 export interface ConversationMode {
@@ -356,7 +357,8 @@ function useOpenMicrophone(
         if (session.current) return
         let made: ConversationSession | null = null
         const events = eventsFor(() => made)
-        made = latest.current.createSession?.(events) ?? new HandsFreeSession(events)
+        const opts = { patienceMs: useVoiceStore.getState().turnPatienceMs }
+        made = latest.current.createSession?.(events, opts) ?? new HandsFreeSession(events, opts)
         session.current = made
         void made.start()
       },

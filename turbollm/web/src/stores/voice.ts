@@ -23,6 +23,10 @@ export type ReadAloud =
 
 export const TTS_RATE_MIN = 0.5
 export const TTS_RATE_MAX = 2
+/** How long a voice conversation waits through a pause that sounds unfinished before the turn ends anyway. */
+export const TURN_PATIENCE_MIN_MS = 1000
+export const TURN_PATIENCE_MAX_MS = 6000
+export const TURN_PATIENCE_DEFAULT_MS = 3000
 
 const KEYS = {
   audioMode: 'tllm.voice.audioMode',
@@ -33,6 +37,7 @@ const KEYS = {
   ttsVoice: 'tllm.voice.ttsVoice',
   ttsRate: 'tllm.voice.ttsRate',
   onlineVoices: 'tllm.voice.onlineVoices',
+  turnPatienceMs: 'tllm.voice.turnPatienceMs',
 } as const
 
 // localStorage can throw (a private window with storage blocked): a preference that cannot be read is its default,
@@ -68,6 +73,11 @@ function readRate(): number {
   return Number.isFinite(v) && v >= TTS_RATE_MIN && v <= TTS_RATE_MAX ? v : 1
 }
 
+function readTurnPatience(): number {
+  const v = Number(read(KEYS.turnPatienceMs))
+  return Number.isFinite(v) && v >= TURN_PATIENCE_MIN_MS && v <= TURN_PATIENCE_MAX_MS ? v : TURN_PATIENCE_DEFAULT_MS
+}
+
 type VoiceState = {
   audioMode: AudioMode
   setAudioMode: (mode: AudioMode) => void
@@ -94,6 +104,9 @@ type VoiceState = {
   setOnlineVoices: (on: boolean) => void
   ttsRate: number
   setTtsRate: (rate: number) => void
+  /** In a voice conversation, how long a pause that sounds unfinished may last before the turn ends anyway. */
+  turnPatienceMs: number
+  setTurnPatienceMs: (ms: number) => void
 }
 
 export const useVoiceStore = create<VoiceState>((set) => ({
@@ -137,6 +150,12 @@ export const useVoiceStore = create<VoiceState>((set) => ({
     const clamped = Math.min(TTS_RATE_MAX, Math.max(TTS_RATE_MIN, ttsRate))
     write(KEYS.ttsRate, String(clamped))
     set({ ttsRate: clamped })
+  },
+  turnPatienceMs: readTurnPatience(),
+  setTurnPatienceMs: (ms) => {
+    const clamped = Math.min(TURN_PATIENCE_MAX_MS, Math.max(TURN_PATIENCE_MIN_MS, ms))
+    write(KEYS.turnPatienceMs, String(clamped))
+    set({ turnPatienceMs: clamped })
   },
 }))
 

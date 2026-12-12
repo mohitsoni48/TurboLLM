@@ -194,3 +194,33 @@ describe('voice storage listener lifetime', () => {
     expect(store.getState().conversation).toBe(false)
   })
 })
+
+describe('useVoiceStore turnPatienceMs', () => {
+  it('waits 3000 ms by default', async () => {
+    expect((await loadStore()).getState().turnPatienceMs).toBe(3000)
+  })
+
+  it('reads a saved value inside 1000..6000', async () => {
+    localStorage.setItem('tllm.voice.turnPatienceMs', '4500')
+    expect((await loadStore()).getState().turnPatienceMs).toBe(4500)
+  })
+
+  it.each(['999', '6001', 'soon', ''])('falls back to 3000 for a stored %j', async (stored) => {
+    localStorage.setItem('tllm.voice.turnPatienceMs', stored)
+    expect((await loadStore()).getState().turnPatienceMs).toBe(3000)
+  })
+
+  it('clamps what is set to 1000..6000, in the state and in what is saved', async () => {
+    const store = await loadStore()
+    store.getState().setTurnPatienceMs(9000)
+    expect(store.getState().turnPatienceMs).toBe(6000)
+    expect(localStorage.getItem('tllm.voice.turnPatienceMs')).toBe('6000')
+    store.getState().setTurnPatienceMs(200)
+    expect(store.getState().turnPatienceMs).toBe(1000)
+  })
+
+  it('what was set is what the next visit starts with', async () => {
+    ;(await loadStore()).getState().setTurnPatienceMs(5000)
+    expect((await loadStore()).getState().turnPatienceMs).toBe(5000)
+  })
+})
