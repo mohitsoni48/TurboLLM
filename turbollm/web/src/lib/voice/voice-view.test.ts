@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { ConversationPhase } from './conversation-mode'
+import { createVoiceView, VOICE_VIEW_OFF, voiceLabel, voiceLabelText, voiceView, type VoiceLabel } from './voice-view'
+
+const NONE = { toolPending: false, speaking: false }
+
+describe('voiceLabel', () => {
+  const table: [ConversationPhase, { toolPending: boolean; speaking: boolean }, VoiceLabel][] = [
+    ['idle', NONE, 'paused'],
+    ['listening', NONE, 'listening'],
+    ['capturing', NONE, 'hearing'],
+    ['transcribing', NONE, 'thinking'],
+    ['generating', NONE, 'thinking'],
+    ['generating', { toolPending: false, speaking: true }, 'speaking'],
+    ['generating', { toolPending: true, speaking: false }, 'tool'],
+    ['generating', { toolPending: true, speaking: true }, 'tool'],
+    ['speaking', NONE, 'speaking'],
+    ['speaking', { toolPending: false, speaking: true }, 'speaking'],
+  ]
+  it.each(table)('%s with %o shows %s', (phase, flags, label) => {
+    expect(voiceLabel(phase, flags)).toBe(label)
+  })
+})
+
+describe('voiceLabelText', () => {
+  it('says each state in words', () => {
+    const labels: VoiceLabel[] = ['listening', 'hearing', 'thinking', 'tool', 'speaking', 'paused']
+    expect(labels.map(voiceLabelText)).toEqual(['Listening', 'Hearing you', 'Thinking', 'Using a tool', 'Speaking', 'Paused'])
+  })
+})
+
+describe('the voice view store', () => {
+  it('starts as the view of a conversation that is off', () => {
+    expect(createVoiceView().get()).toEqual(VOICE_VIEW_OFF)
+    expect(VOICE_VIEW_OFF).toMatchObject({ phase: 'idle', label: 'paused', userCaption: '', assistantCaption: null, notice: null, collapsed: false })
+  })
+
+  it('tells its listeners once per patch that changes something', () => {
+    const view = createVoiceView()
+    const listener = vi.fn()
+    view.subscribe(listener)
+    view.patch({ phase: 'listening', label: 'listening' })
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(view.get()).toMatchObject({ phase: 'listening', label: 'listening' })
+  })
+
+  it('tells nobody about a patch that changes nothing', () => {
+    const view = createVoiceView()
+    view.patch({ userCaption: 'hello', assistantCaption: { text: 'Hi there.', spokenTo: 2 } })
+    const listener = vi.fn()
+    view.subscribe(listener)
+    view.patch({ userCaption: 'hello' })
+    view.patch({ assistantCaption: { text: 'Hi there.', spokenTo: 2 } })
+    view.patch({})
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('tells listeners when the spoken part of the caption moves on', () => {
+    const view = createVoiceView()
+    view.patch({ assistantCaption: { text: 'Hi there.', spokenTo: 2 } })
+    const listener = vi.fn()
+    view.subscribe(listener)
+    view.patch({ assistantCaption: { text: 'Hi there.', spokenTo: 8 } })
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns the same object between patches (for useSyncExternalStore), a new one after', () => {
+    const view = createVoiceView()
+    const first = view.get()
+    expect(view.get()).toBe(first)
+    view.patch({ notice: 'x' })
+    expect(view.get()).not.toBe(first)
+    const second = view.get()
+    view.patch({ notice: 'x' })
+    expect(view.get()).toBe(second)
+  })
+
+  it('stops telling a listener once it unsubscribes', () => {
+    const view = createVoiceView()
+    const listener = vi.fn()
+    view.subscribe(listener)()
+    view.patch({ notice: 'y' })
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('is one store for the page', () => {
+    expect(voiceView.get()).toEqual(VOICE_VIEW_OFF)
+  })
+})
