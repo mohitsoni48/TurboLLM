@@ -11,7 +11,6 @@ import { voiceLabelText, type VoiceLabel, type VoiceView } from '../../../lib/vo
 import { VoiceCaptions } from './VoiceCaptions'
 import { VoiceOrb } from './VoiceOrb'
 import { useVoiceView } from './useVoiceView'
-import { VoiceStatusAnnouncer } from './VoiceStatusAnnouncer'
 
 export interface VoiceOverlayProps {
   /** Collapse was pressed: the screen saves the choice and shows the pill. */
@@ -51,7 +50,6 @@ export function VoiceOverlay({ onCollapse, onStopReply, onEnd, onResume, level, 
         <VoiceCaptions user={view.userCaption} assistant={view.assistantCaption} />
       </div>
       <Controls view={view} onStopReply={onStopReply} onEnd={onEnd} onResume={onResume} />
-      <VoiceStatusAnnouncer label={view.label} notice={view.notice} />
     </section>
   )
 }

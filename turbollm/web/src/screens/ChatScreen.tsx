@@ -41,6 +41,7 @@ import { PureVoiceNote } from './chat/PureVoiceNote'
 import { VoiceOverlay } from './chat/voice/VoiceOverlay'
 import { VoicePill } from './chat/voice/VoicePill'
 import { useAnswerStepAside, useVoiceSurface } from './chat/voice/useVoiceSurface'
+import { VoiceConversationStatus } from './chat/voice/VoiceStatusAnnouncer'
 import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
@@ -1856,7 +1857,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               <div ref={bottomRef} />
             </div>
           </div>
-          {voiceSurface.shown === 'overlay' && (
+          {voiceSurface.shown && <VoiceConversationStatus />}
+        {voiceSurface.shown === 'overlay' && (
             <VoiceOverlay
               onCollapse={voiceSurface.collapse}
               onStopReply={stopVoiceReply}

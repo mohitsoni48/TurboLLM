@@ -76,9 +76,9 @@ describe('VoiceOverlay', () => {
     expect(h.onEnd).toHaveBeenCalledTimes(1)
   })
 
-  it('has a status region for screen readers', () => {
+  it('has no status region of its own: the chat screen keeps one across overlay and pill (B-6)', () => {
     render(<VoiceOverlay {...handlers()} level={level} envelope={envelope} />)
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('every control is a button reachable by Tab, with a name', async () => {

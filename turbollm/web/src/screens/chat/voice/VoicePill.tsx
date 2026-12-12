@@ -6,7 +6,6 @@ import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
 import { voiceLabelText } from '../../../lib/voice/voice-view'
 import { useVoiceView } from './useVoiceView'
 import { VoiceOrb } from './VoiceOrb'
-import { VoiceStatusAnnouncer } from './VoiceStatusAnnouncer'
 
 export interface VoicePillProps {
   /** Expand was pressed: the screen saves the choice and shows the overlay. */
@@ -37,7 +36,6 @@ export function VoicePill({ onExpand, onEnd, level, envelope }: VoicePillProps) 
           <X size={14} />
         </Button>
       </div>
-      <VoiceStatusAnnouncer label={view.label} notice={view.notice} />
     </div>
   )
 }

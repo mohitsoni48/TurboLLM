@@ -358,3 +358,42 @@ describe('ChatScreen: the orb hears the microphone of the conversation', () => {
     expect(conversationLevel).toHaveBeenCalled()
   })
 })
+
+/** Exactly one status region, and the very same node (toEqual would compare DOM nodes by shape). */
+function expectOneStatusRegion(region: HTMLElement) {
+  const regions = screen.getAllByRole('status')
+  expect(regions).toHaveLength(1)
+  expect(regions[0]).toBe(region)
+}
+
+// Review P4 B-6: one status region for the conversation, kept across collapse, expand and the step-aside, so a switch
+// of surface is never announced again.
+describe('ChatScreen: one status region for the voice conversation', () => {
+  it('is the same node across collapse and expand', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    const region = screen.getByRole('status')
+    fireEvent.click(screen.getByRole('button', { name: /collapse/i }))
+    expectOneStatusRegion(region)
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }))
+    expectOneStatusRegion(region)
+  })
+
+  it('is the same node when the overlay steps aside for a reply waiting on the user', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    const region = screen.getByRole('status')
+    expect(overlay()).not.toBeNull()
+    lastReplyWaitsForConfirm()
+    await sendText('make it a routine')
+    await waitFor(() => expectOneStatusRegion(region))
+  })
+
+  it('is not there while the conversation is off', async () => {
+    await renderScreen()
+    await composerReady()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})

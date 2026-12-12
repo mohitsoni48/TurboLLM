@@ -62,4 +62,14 @@ describe('VoiceStatusAnnouncer', () => {
     expect(status()).toHaveTextContent('Hearing you')
     expect(status()).not.toHaveTextContent('end-of-turn')
   })
+
+  it('says nothing when only the notice clears (N31)', () => {
+    const { rerender } = render(<VoiceStatusAnnouncer label="listening" notice="Using basic end-of-turn detection" />)
+    wait(300)
+    const node = status().firstChild
+    rerender(<VoiceStatusAnnouncer label="listening" notice={null} />)
+    wait(300)
+    expect(status()).toHaveTextContent('Listening. Using basic end-of-turn detection')
+    expect(status().firstChild).toBe(node)
+  })
 })
