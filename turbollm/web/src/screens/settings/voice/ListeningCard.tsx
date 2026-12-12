@@ -43,6 +43,7 @@ function SpeechToText({ onSetUp }: { onSetUp: () => void }) {
     <>
       <SetupStatus stt={stt} onSetUp={onSetUp} />
       <ModelList stt={stt} />
+      {stt.available && <ConversationModel stt={stt} />}
       <SpokenLanguage />
       <GpuChoice stt={stt} />
       {stt.error && <div className="border-t border-border pt-3 text-[12px]" style={ERR}>Last problem: {stt.error}</div>}
@@ -141,6 +142,55 @@ function ModelRow({ m, stt, setup, onPick }: {
       {downloading && <ProgressBar pct={downloading.pct} />}
       {error && <div className="mt-1 text-[12px]" style={ERR}>{error}</div>}
     </li>
+  )
+}
+
+/** The model a hands-free conversation transcribes with: Automatic lets the daemon pick a light one when the dictation
+ *  model would not run on the GPU. Which light model that is comes from the status, never worked out here (OR-6). */
+function ConversationModel({ stt }: { stt: SttStatus }) {
+  const { saved, patch } = useSpeechToTextSettings()
+  const choice = saved?.conversationModel ?? ''
+  const installed = stt.models.filter((m) => m.installed)
+  return (
+    <>
+      <SelectRow label="For voice conversations" hint="A lighter model answers sooner when whisper cannot use the GPU.">
+        <select
+          aria-label="For voice conversations"
+          value={choice}
+          onChange={(e) => patch({ conversationModel: e.target.value })}
+          className={SELECT}
+        >
+          <option value="">Automatic (recommended)</option>
+          {installed.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+      </SelectRow>
+      <ConversationModelUse stt={stt} automatic={choice === ''} />
+    </>
+  )
+}
+
+/** "Uses <model> on the CPU/GPU", and the light model to download when Automatic wants one that is not installed. */
+function ConversationModelUse({ stt, automatic }: { stt: SttStatus; automatic: boolean }) {
+  const setup = useVoiceSetup()
+  const label = stt.models.find((m) => m.id === stt.modelFor.conversation)?.label
+  const light = stt.models.find((m) => m.id === stt.conversationLightModel)
+  const offerLight = automatic && stt.nextDevice?.device === 'cpu' && light !== undefined && !light.installed
+  if (!(label && stt.nextDevice) && !offerLight) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-[12px] text-muted">
+      {label && stt.nextDevice && <span>Uses {label} on the {stt.nextDevice.device === 'gpu' ? 'GPU' : 'CPU'}</span>}
+      {offerLight && (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`Download ${light.label} for voice conversations`}
+          disabled={stt.downloading !== null}
+          onClick={() => setup.downloadModel.mutate(light.id, { onError })}
+        >
+          Download {light.label}
+        </Button>
+      )}
+    </div>
   )
 }
 
