@@ -27,7 +27,8 @@ import { warmVoice } from './voice-api'
 /** The open microphone as the conversation drives it; HandsFreeSession in the app. */
 export type ConversationSession = Pick<
   HandsFreeSession,
-  'start' | 'stop' | 'setGate' | 'reading' | 'health' | 'commit' | 'discard' | 'resumeCapture' | 'forceTurnEnd'
+  | 'start' | 'stop' | 'setGate' | 'reading' | 'health' | 'commit' | 'discard'
+  | 'resumeCapture' | 'ownTurn' | 'forceTurnEnd'
 > & Partial<Pick<HandsFreeSession, 'level'>>
 
 /** How a session is made: the patience, and how speech over a reply is told from its echo on this browser. */
@@ -181,8 +182,9 @@ export class ConversationMicrophone {
   }
 
   /** A tap on the mic, before the machine hears of it: while capturing it ends the turn now; while a candidate heard
-   *  over a held reply is being judged, the judging stops and the candidate grows on as the user's turn. (While
-   *  transcribing it changes nothing, arch §1.3: the turn at speech-to-text is the user's and is sent.) */
+   *  over a held reply is being judged, the judging stops and the candidate grows on as the user's turn. A held reply's
+   *  candidate, heard out or judged, becomes the user's own turn, so its end is judged as usual again, not on a short
+   *  silence (e2e F-C). (While transcribing it changes nothing, arch §1.3: the turn at speech-to-text is the user's.) */
   beforeInterrupt(): void {
     const { phase } = this.host.state()
     if (phase === 'capturing') this.listener.forceTurnEnd()
@@ -190,6 +192,7 @@ export class ConversationMicrophone {
       this.abortTranscription()
       this.worker.resumeCapture()
     }
+    if (isHeldReply(phase)) this.worker.ownTurn()
   }
 
   /** What the open microphone's speech detection runs on, or null on the dictation recorder. */
@@ -403,6 +406,11 @@ function isBeingTranscribed(phase: ConversationPhase): boolean {
   return phase === 'transcribing' || phase === 'confirming'
 }
 
+/** A reply is held while what the user said over it is heard out (ducked) or judged (confirming). */
+function isHeldReply(phase: ConversationPhase): boolean {
+  return phase === 'ducked' || phase === 'confirming'
+}
+
 /** The phases in which the user's own turn is heard (not a reply, held or not). */
 function hearsTheUsersTurn(phase: ConversationPhase): boolean {
   return phase === 'listening' || phase === 'capturing' || phase === 'transcribing'
@@ -481,6 +489,10 @@ class WorkerTurns implements TurnListener {
 
   resumeCapture(): void {
     this.session?.resumeCapture()
+  }
+
+  ownTurn(): void {
+    this.session?.ownTurn()
   }
 
   level(): AnalyserNode | null {

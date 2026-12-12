@@ -129,6 +129,11 @@ export class HandsFreeSession {
     this.post({ type: 'resumeCapture' })
   }
 
+  /** What was heard over a held reply is the user's own turn now (they tapped): its end is judged as usual. */
+  ownTurn(): void {
+    this.post({ type: 'ownTurn' })
+  }
+
   forceTurnEnd(): void {
     this.post({ type: 'forceTurnEnd' })
   }

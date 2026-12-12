@@ -163,13 +163,14 @@ describe('HandsFreeSession: worker messages', () => {
 })
 
 describe('HandsFreeSession: commands', () => {
-  it('forwards gate, commit, discard, resumeCapture and forceTurnEnd to the worker', async () => {
+  it('forwards gate, commit, discard, resumeCapture, ownTurn and forceTurnEnd to the worker', async () => {
     const { session, worker } = await started()
 
     session.setGate('closed')
     session.commit()
     session.discard()
     session.resumeCapture()
+    session.ownTurn()
     session.forceTurnEnd()
 
     expect(worker.posted.slice(1).map((p) => p.message)).toEqual([
@@ -177,6 +178,7 @@ describe('HandsFreeSession: commands', () => {
       { type: 'commit' },
       { type: 'discard' },
       { type: 'resumeCapture' },
+      { type: 'ownTurn' },
       { type: 'forceTurnEnd' },
     ])
   })

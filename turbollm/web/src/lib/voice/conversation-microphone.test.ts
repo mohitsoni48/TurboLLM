@@ -28,6 +28,7 @@ class FakeSession implements ConversationSession {
   commit = vi.fn()
   discard = vi.fn()
   resumeCapture = vi.fn()
+  ownTurn = vi.fn()
   forceTurnEnd = vi.fn()
   level = vi.fn((): AnalyserNode | null => LEVEL)
   constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
@@ -412,6 +413,32 @@ describe('ConversationMicrophone: the candidate heard over a held reply', () => 
     expect(h.signals[0].aborted).toBe(true)
     expect(h.session().resumeCapture).toHaveBeenCalledTimes(1)
     expect(h.events).toEqual([])
+  })
+
+  it.each(['ducked', 'confirming'] as const)('a tap while %s makes the candidate the user\'s own turn, its end judged as usual', (phase) => {
+    const h = harness()
+    toConfirming(h)
+    h.state.phase = phase
+    h.microphone.beforeInterrupt()
+    expect(h.session().ownTurn).toHaveBeenCalledTimes(1)
+    expect(h.session().forceTurnEnd).not.toHaveBeenCalled()
+  })
+
+  it.each(['listening', 'capturing', 'transcribing', 'generating', 'speaking'] as const)(
+    'a tap while %s leaves the end of the turn as it is', (phase) => {
+      const h = harness()
+      h.microphone.run({ type: 'open-mic' })
+      Object.assign(h.state, { phase, bargeIn: true })
+      h.microphone.beforeInterrupt()
+      expect(h.session().ownTurn).not.toHaveBeenCalled()
+    })
+
+  it('speech again while confirming (no tap) keeps the candidate on the held reply\'s short silence', () => {
+    const h = harness()
+    toConfirming(h)
+    h.session().events.speechStart(3000)
+    expect(h.session().resumeCapture).toHaveBeenCalledTimes(1)
+    expect(h.session().ownTurn).not.toHaveBeenCalled()
   })
 
   it('a discard (Stop, a resumed reading) drops the candidate and its late verdict', async () => {

@@ -10,8 +10,9 @@
 // `commit` or `discard`: speech after an end (or `resumeCapture`) appends to it, so a turn that ended too early is
 // sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
 // A gate change drops the utterance under way, except the page's answer to a speech start over a reply (barge-in to
-// open), which hears that same utterance out: the reply is held for it until the page commits or discards it, or
-// moves the gate again, and meanwhile its turn ends on a short silence, unjudged (the page judges the words).
+// open), which hears that same utterance out: the reply is held for it until the page commits or discards it, moves
+// the gate again, or makes it the user's own turn (a tap, `ownTurn`), and meanwhile its turn ends on a short silence,
+// unjudged (the page judges the words).
 // While it is at barge-in (a reply is being read), speech starts only by the profile's rule (arch §1.5): outcome A
 // after duckMinMs, B also only on frames the margin over the echo floor learned while the reading plays, C never; the
 // energy detector cannot tell the reply's voice from the user's, so on it speech never starts either.
@@ -103,6 +104,9 @@ export class VoiceWorkerCore {
         return
       case 'resumeCapture':
         this.enqueue(() => this.resumeCapture())
+        return
+      case 'ownTurn':
+        this.enqueue(() => this.releaseReply())
         return
       case 'forceTurnEnd':
         this.enqueue(() => this.forceTurnEnd())

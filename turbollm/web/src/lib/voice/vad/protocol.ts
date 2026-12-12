@@ -36,6 +36,9 @@ export type ToWorker =
   | { type: 'discard' }
   /** Speech came back while the last utterance was being transcribed: keep appending to it. */
   | { type: 'resumeCapture' }
+  /** The user tapped over a held reply: what was heard over it is their own turn now, its end judged as usual again
+   *  (Smart Turn and the patience), no longer on a short silence. */
+  | { type: 'ownTurn' }
   /** End the turn now (the user tapped). */
   | { type: 'forceTurnEnd' }
   | { type: 'dispose' }

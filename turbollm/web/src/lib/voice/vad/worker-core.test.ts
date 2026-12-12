@@ -644,6 +644,45 @@ describe('VoiceWorkerCore: the gate opening over a reply keeps the utterance', (
       expect(ofType('turn-end')).toHaveLength(1)
       expect(turnInputs).toHaveLength(1)
     })
+
+    describe('a tap that makes the cut-in the user\'s own turn ends it as judged again', () => {
+      const MID_THOUGHT_PAUSE_MS = 600
+
+      it('tapped while it is heard out: a 600 ms pause no longer ends it, Smart Turn and the patience do', async () => {
+        const { core, feed, ofType, turnInputs } = await heldOverReply()
+        await feed(CUT_IN_STARTS, QUIET)
+        await feed(CUT_IN_MS, SPEECH)
+
+        core.handle({ type: 'ownTurn' })
+        await feed(MID_THOUGHT_PAUSE_MS, QUIET)
+        expect(ofType('turn-end')).toEqual([])
+        expect(turnInputs.length).toBeGreaterThan(0)
+
+        await feed(PATIENCE, QUIET)
+        expect(ofType('turn-end')).toHaveLength(1)
+      })
+
+      it('tapped while it is judged: the resumed turn grows past a 600 ms pause and ends as judged', async () => {
+        const { core, feed, ofType, turnInputs } = await heldOverReply()
+        await feed(CUT_IN_STARTS, QUIET)
+        await feed(CUT_IN_MS, SPEECH)
+        await feed(SHORT_SILENCE_MS + 2 * FRAME_MS, QUIET)
+        expect(ofType('turn-end')).toHaveLength(1)
+
+        core.handle({ type: 'resumeCapture' })
+        core.handle({ type: 'ownTurn' })
+        await feed(CUT_IN_MS, SPEECH)
+        await feed(MID_THOUGHT_PAUSE_MS, QUIET)
+        expect(ofType('turn-end')).toHaveLength(1)
+
+        await feed(CUT_IN_MS, SPEECH)
+        await feed(PATIENCE + SHORT_SILENCE_MS, QUIET)
+        const ends = ofType('turn-end')
+        expect(ends).toHaveLength(2)
+        expect(wavSamples(ends[1].clip)).toBeGreaterThan(wavSamples(ends[0].clip) + samples(2 * CUT_IN_MS))
+        expect(turnInputs.length).toBeGreaterThan(0)
+      })
+    })
   })
 
   it('a gate closing mid-utterance still drops it', async () => {

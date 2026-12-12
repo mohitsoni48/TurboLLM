@@ -69,6 +69,7 @@ class FakeSession implements ConversationSession {
   commit = vi.fn()
   discard = vi.fn()
   resumeCapture = vi.fn()
+  ownTurn = vi.fn()
   forceTurnEnd = vi.fn()
   level = vi.fn((): AnalyserNode | null => MIC_LEVEL)
   constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
@@ -2017,6 +2018,21 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     await h.transcribed('Yeah.')
     expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
     expect(h.phase()).toBe('generating')
+  })
+
+  it('a tap while the cut-in is heard out makes it the user\'s own turn: kept, its end judged as usual (e2e F-C)', async () => {
+    const h = await overTheReply()
+    act(() => h.session().events.speechStart(5000))
+    expect(h.phase()).toBe('ducked')
+    const gatesBeforeTheTap = [...h.session().gates]
+    fakeSpeaker.queue = [null] // the tap's interrupt ends the reading
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.phase()).toBe('capturing')
+    expect(h.session().ownTurn).toHaveBeenCalledTimes(1)
+    expect(h.session().gates).toEqual(gatesBeforeTheTap)
+    expect(h.session().discard).not.toHaveBeenCalled()
   })
 
   it('words stop the reading and the reply, are reported, and go on as the next turn once, as transcribed', async () => {
