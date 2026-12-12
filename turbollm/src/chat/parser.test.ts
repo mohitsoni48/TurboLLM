@@ -281,6 +281,22 @@ test('marks: the answer after a copied note is kept, without the note', () => {
   assert.equal(charByChar(`${INTERRUPTED_MARK} Sure, go on.`).delta, 'Sure, go on.')
 })
 
+test('marks: a code fence that opens the answer after a copied note is kept (review CR-3)', () => {
+  const answer = '```js\nconsole.log(1)\n```\nThat prints 1.'
+  assert.equal(run([`${INTERRUPTED_UNANSWERED}\n\n${answer}`]).delta, answer)
+  assert.equal(charByChar(`${INTERRUPTED_UNANSWERED}\n\n${answer}`).delta, answer)
+})
+
+test('marks: a quote that opens the answer after a copied note is kept (review CR-3)', () => {
+  const answer = '"To be or not to be" is a line from Hamlet.'
+  assert.equal(run([`${INTERRUPTED_MARK} ${answer}`]).delta, answer)
+  assert.equal(charByChar(`${INTERRUPTED_MARK} ${answer}`).delta, answer)
+})
+
+test('marks: a note copied in quotes loses its closing quote, not the answer\'s opening one', () => {
+  assert.equal(charByChar(`"${INTERRUPTED_MARK}" "Yes," I said.`).delta, '"Yes," I said.')
+})
+
 test('marks: a copied note after the reasoning is stripped from the answer', () => {
   const { reasoning, delta } = run([`${THINK_OPEN}they asked again${THINK_CLOSE}${INTERRUPTED_UNANSWERED}Yes.`])
   assert.equal(reasoning, 'they asked again')
