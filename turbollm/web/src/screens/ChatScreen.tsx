@@ -940,8 +940,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }, [])
 
   // `overrideAttachments`: what a voice message sends when it goes out the moment it is recorded, before the
-  // attachment state it was added to has rendered.
-  const send = async (overrideInput?: string, overrideAttachments?: typeof attachments): Promise<ConversationSendResult> => {
+  // attachment state it was added to has rendered. `spokenText`: the text is what the hands-free loop transcribed.
+  const send = async (overrideInput?: string, overrideAttachments?: typeof attachments, opts?: { spokenText?: boolean }): Promise<ConversationSendResult> => {
     const draftText = overrideInput ?? input
     const rawText = draftText.trim()
     const outgoing = overrideAttachments ?? attachments
@@ -1004,6 +1004,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // the reply's audio streams to this page's player as it is generated, and the loop hears the reply through it.
     const replyAudio = asksForSpokenReply(status?.model, !!activeRemoteId, audio, images, audioAttachments.reduce((ms, a) => ms + (a.durationMs ?? 0), 0))
     const pureVoice = handsFree && replyAudio
+    // Only a spoken turn of a cascade run is a voice turn (ADR-501, OR-14): the daemon answers it with the slim voice
+    // prompt. A message typed or attached and sent with Send while the mode is on is a typed turn.
+    const voiceTurn = !!opts?.spokenText && handsFree && !replyAudio
     const speakReply = (readAloud === 'always' || (readAloud === 'voice' && spoken) || handsFree) && ttsAvailable() && !replyAudio
 
     const sentAttachments = outgoing
@@ -1106,7 +1109,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       const textAttachmentNames = textAttachments.map((a) => a.file.name)
       speakNextReplyIn.current = speakReply ? convId : null
       armPureVoice(pureVoice ? convId : null)
-      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}) }, turnSettings)
+      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}), ...(voiceTurn ? { voice: true } : {}) }, turnSettings)
       // The session toasts the error itself and never rethrows. An abort is the user (or Eject)
       // stopping it, not a refusal.
       if (!started && !aborted) restoreComposer()
@@ -1322,7 +1325,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const sendSpokenText = (conv: ConversationMode, text: string): void => {
     voiceUsed.current = true
     const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
-    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(combined)))
+    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(combined, undefined, { spokenText: true })))
   }
   /** A spoken turn sent as audio, to a model that hears it. */
   const sendSpokenClip = (conv: ConversationMode, clip: ComposerClip): void => {
@@ -1388,7 +1391,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       playerRef.current?.stop('mode-off')
     },
     replyVoice: () => turnVoice.current,
-    transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal })).text,
+    transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal, purpose: 'conversation' })).text,
     clipRoute: () => routeClip({
       modelHears,
       modelSpeaks: modelAnswersAloud,
