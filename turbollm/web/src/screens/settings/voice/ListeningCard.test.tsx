@@ -64,6 +64,20 @@ describe('ListeningCard status', () => {
     expect(onSetUp).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['homebrew', 'build'] as const)('offers Set up when the server is missing and the %s hint says how to get one', (hint) => {
+    voice.data = status({ server: { installable: false, hint } })
+    renderCard()
+    expect(screen.getByRole('button', { name: 'Set up' })).toBeTruthy()
+  })
+
+  it('explains on the status line, with no Set up, an Android app built without speech-to-text', () => {
+    voice.data = status({ server: { installable: false, hint: 'android' } })
+    renderCard()
+    expect(screen.getByText('Not set up')).toBeTruthy()
+    expect(screen.getByText(/This build of the app was made without speech-to-text\. A model that hears audio can still take your voice messages/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull()
+  })
+
   it('says Not set up with no Set up button when the server is there but no model is', () => {
     voice.data = status({ server: { source: 'managed' }, models: [model('base')], model: '' })
     renderCard()

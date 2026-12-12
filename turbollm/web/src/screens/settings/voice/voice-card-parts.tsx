@@ -16,6 +16,12 @@ export const ERR = { color: 'var(--err)' }
 
 export const IN_CONVERSATION_ALWAYS_ON = 'Always on in a voice conversation'
 
+export const STT_UNAVAILABLE_HERE = 'Speech-to-text cannot be set up from this device.'
+
+/** Said in Listening and in Advanced: the app can only run what it ships, so there is nothing to set up. */
+export const APP_BUILT_WITHOUT_STT =
+  'This build of the app was made without speech-to-text. A model that hears audio can still take your voice messages as they are.'
+
 export const AUDIO_MODE_LABEL: Record<AudioMode, string> = {
   ask: 'Ask each time',
   audio: 'Send the recording as audio',
@@ -48,6 +54,14 @@ export function useHandsFreeOverrides(): HandsFreeOverride[] {
   const sttAvailable = useVoiceStatus().data?.stt.available === true
   const ctx = { modelHears: model?.audio === true, modelHearsAndSpeaks: speaksAndHears(model, false), sttAvailable }
   return handsFreeOverrides({ audioMode, autoStop, autoSend, readAloud }, ctx)
+}
+
+/** Where setting speech-to-text up goes on from here: the model list in Listening once a server is there, the server
+ *  row in Advanced while one can be had, and nowhere in an Android app built without one. */
+export function sttSetUpPath(server: VoiceStatus['stt']['server']): 'server' | 'model' | null {
+  if (server.source !== null) return 'model'
+  const serverObtainable = server.installable || server.hint === 'homebrew' || server.hint === 'build' || server.customMissing
+  return serverObtainable ? 'server' : null
 }
 
 /** The daemon's saved speech-to-text settings, and a save that re-reads the voice status worked out from them. */

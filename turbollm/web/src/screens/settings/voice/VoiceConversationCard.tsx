@@ -5,7 +5,9 @@ import { useTtsAvailable } from '../../../lib/voice/use-tts'
 import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useVoiceStore } from '../../../stores/voice'
 import { Badge } from '../../../components/ui/badge'
-import { AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, useHandsFreeOverrides } from './voice-card-parts'
+import {
+  AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, STT_UNAVAILABLE_HERE, sttSetUpPath, useHandsFreeOverrides,
+} from './voice-card-parts'
 
 const SETTING_TITLE: Record<HandsFreeOverride['setting'], string> = {
   audioMode: 'When the model can hear audio',
@@ -65,19 +67,27 @@ function valueTexts(o: HandsFreeOverride): { whileOn: string; yours: string } {
 }
 
 function Readiness({ onShowListening }: { onShowListening: () => void }) {
-  const sttReady = useVoiceStatus().data?.stt.available === true
   const voiceReady = useTtsAvailable()
   return (
     <div className="border-t border-border pt-3 text-[12px] text-muted">
-      <p className="flex flex-wrap items-center gap-x-2">
-        {sttReady ? 'Speech-to-text is ready.' : 'Speech-to-text is not set up.'}
-        {!sttReady && (
-          <button type="button" className="text-[12px] font-medium underline" style={{ color: 'var(--accent)' }} onClick={onShowListening}>
-            Set it up
-          </button>
-        )}
-      </p>
+      <SpeechToTextReadiness onShowListening={onShowListening} />
       <p>{voiceReady ? 'A voice can read the replies.' : 'This device has no voice to read the replies.'}</p>
     </div>
+  )
+}
+
+/** "Set it up" is offered only where there is something to set up; otherwise the line says why not. */
+function SpeechToTextReadiness({ onShowListening }: { onShowListening: () => void }) {
+  const voiceQ = useVoiceStatus()
+  const stt = voiceQ.data?.stt
+  if (stt?.available) return <p>Speech-to-text is ready.</p>
+  if (voiceQ.isError || (stt && sttSetUpPath(stt.server) === null)) return <p>{STT_UNAVAILABLE_HERE}</p>
+  return (
+    <p className="flex flex-wrap items-center gap-x-2">
+      Speech-to-text is not set up.
+      <button type="button" className="text-[12px] font-medium underline" style={{ color: 'var(--accent)' }} onClick={onShowListening}>
+        Set it up
+      </button>
+    </p>
   )
 }

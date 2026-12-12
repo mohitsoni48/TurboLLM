@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { CheckRow, Percent, ProgressBar, SelectRow, isAppServer } from './voice-card-parts'
+import type { VoiceStatus } from '@contract/voice'
+import { CheckRow, Percent, ProgressBar, SelectRow, isAppServer, sttSetUpPath } from './voice-card-parts'
 
 describe('CheckRow', () => {
   it('reports the new checked state, with its title as the checkbox name', async () => {
@@ -38,6 +39,22 @@ describe('isAppServer', () => {
     expect(isAppServer({ ...server, hint: 'android' })).toBe(true)
     expect(isAppServer({ ...server, source: 'managed' })).toBe(false)
     expect(isAppServer({ ...server, hint: 'homebrew' })).toBe(false)
+  })
+})
+
+describe('sttSetUpPath', () => {
+  const server: VoiceStatus['stt']['server'] = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null }
+
+  it.each<[string, Partial<VoiceStatus['stt']['server']>, 'server' | 'model' | null]>([
+    ['a server is there: a model is chosen in Listening', { source: 'managed' }, 'model'],
+    ['the app\'s own server is there', { source: 'bundled' }, 'model'],
+    ['no server, one can be installed', { installable: true }, 'server'],
+    ['no server, Homebrew has it', { hint: 'homebrew' }, 'server'],
+    ['no server, it has to be built', { hint: 'build' }, 'server'],
+    ['no server at the custom path set', { customMissing: true }, 'server'],
+    ['the Android app built without speech-to-text', { hint: 'android' }, null],
+  ])('%s', (_case, o, path) => {
+    expect(sttSetUpPath({ ...server, ...o })).toBe(path)
   })
 })
 

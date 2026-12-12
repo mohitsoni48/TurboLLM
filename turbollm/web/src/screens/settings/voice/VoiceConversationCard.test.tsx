@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { useVoiceStore } from '../../../stores/voice'
 import { VoiceConversationCard } from './VoiceConversationCard'
 
-const voice: { data: { stt: { available: boolean } } | undefined; isError: boolean } = { data: undefined, isError: false }
+type Server = { source: string | null; installable: boolean; hint: string | null; customMissing: boolean }
+const voice: { data: { stt: { available: boolean; server: Server } } | undefined; isError: boolean } = { data: undefined, isError: false }
+const noServer: Server = { source: null, installable: true, hint: null, customMissing: false }
+const sttStatus = (available: boolean, server: Partial<Server> = {}) => ({ stt: { available, server: { ...noServer, ...server } } })
 const tts = { available: true }
 const loaded: { model: { audio?: boolean; audioOut?: boolean } | null } = { model: null }
 
@@ -19,7 +22,7 @@ const overrideTexts = () => within(overridesList() as HTMLElement).getAllByRole(
 
 beforeEach(() => {
   vi.clearAllMocks()
-  voice.data = { stt: { available: true } }
+  voice.data = sttStatus(true, { source: 'managed' })
   voice.isError = false
   tts.available = true
   loaded.model = null
@@ -80,7 +83,7 @@ describe('VoiceConversationCard readiness', () => {
     [false, true, 'Speech-to-text is not set up.', 'A voice can read the replies.'],
     [false, false, 'Speech-to-text is not set up.', 'This device has no voice to read the replies.'],
   ])('speech-to-text ready %s, a voice available %s', (sttReady, voiceReady, sttLine, voiceLine) => {
-    voice.data = { stt: { available: sttReady } }
+    voice.data = sttStatus(sttReady, sttReady ? { source: 'managed' } : {})
     tts.available = voiceReady
     renderCard()
     expect(screen.getByText(sttLine)).toBeTruthy()
@@ -89,9 +92,24 @@ describe('VoiceConversationCard readiness', () => {
   })
 
   it('leads to the Listening card when speech-to-text is not set up', async () => {
-    voice.data = { stt: { available: false } }
+    voice.data = sttStatus(false)
     renderCard()
     await userEvent.click(screen.getByRole('button', { name: 'Set it up' }))
     expect(onShowListening).toHaveBeenCalledTimes(1)
+  })
+
+  it('says speech-to-text cannot be set up here, with no link, in an Android app built without it', () => {
+    voice.data = sttStatus(false, { installable: false, hint: 'android' })
+    renderCard()
+    expect(screen.getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull()
+  })
+
+  it('says speech-to-text cannot be set up here, with no link, when the voice status fails', () => {
+    voice.data = undefined
+    voice.isError = true
+    renderCard()
+    expect(screen.getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull()
   })
 })

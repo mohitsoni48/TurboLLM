@@ -76,6 +76,7 @@ beforeEach(() => {
 })
 
 const openAdvanced = () => userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+const card = (title: string) => screen.getByText(title).closest('section') as HTMLElement
 
 describe('VoiceSection layout', () => {
   it('shows the cards in the order Voice conversation, Listening, Speaking, Advanced', () => {
@@ -125,7 +126,7 @@ describe('VoiceSection engine', () => {
     voice.data = status({ server: { hint } })
     render(<VoiceSection />)
     await openAdvanced()
-    expect(screen.getByText(text)).toBeTruthy()
+    expect(within(card('Advanced')).getByText(text)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Install whisper.cpp' })).toBeNull()
     expect(!!screen.queryByText('brew install whisper.cpp')).toBe(hint === 'homebrew')
   })
@@ -180,7 +181,7 @@ describe('VoiceSection engine', () => {
     voice.data = undefined
     voice.isError = true
     render(<VoiceSection />)
-    expect(screen.getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
+    expect(within(card('Listening')).getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
     expect(screen.queryByText('Model')).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Spoken language' })).toBeNull()
   })

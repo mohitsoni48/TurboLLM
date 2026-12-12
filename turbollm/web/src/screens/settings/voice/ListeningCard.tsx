@@ -8,8 +8,8 @@ import { useVoiceStore, type AudioMode } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { Badge } from '../../../components/ui/badge'
 import {
-  AUDIO_MODE_LABEL, CARD, CheckRow, ERR, H2, IN_CONVERSATION_ALWAYS_ON, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError,
-  useHandsFreeOverrides, useSpeechToTextSettings,
+  APP_BUILT_WITHOUT_STT, AUDIO_MODE_LABEL, CARD, CheckRow, ERR, H2, IN_CONVERSATION_ALWAYS_ON, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError,
+  STT_UNAVAILABLE_HERE, sttSetUpPath, useHandsFreeOverrides, useSpeechToTextSettings,
 } from './voice-card-parts'
 
 type SttStatus = VoiceStatus['stt']
@@ -37,7 +37,7 @@ export function formatSize(bytes: number): string {
 function SpeechToText({ onSetUp }: { onSetUp: () => void }) {
   const voiceQ = useVoiceStatus()
   const stt = voiceQ.data?.stt
-  if (voiceQ.isError) return <p className="text-[13px] text-muted">Speech-to-text cannot be set up from this device.</p>
+  if (voiceQ.isError) return <p className="text-[13px] text-muted">{STT_UNAVAILABLE_HERE}</p>
   if (!stt) return <p className="text-[13px] text-muted">Loading…</p>
   return (
     <>
@@ -51,13 +51,17 @@ function SpeechToText({ onSetUp }: { onSetUp: () => void }) {
   )
 }
 
-/** "Set up" leads to the server, in Advanced, only when that is what is missing: a missing model is chosen below. */
+/** "Set up" leads to the server, in Advanced, only when one can be had there: a missing model is chosen below, and an
+ *  Android app built without speech-to-text says so here instead. */
 function SetupStatus({ stt, onSetUp }: { stt: SttStatus; onSetUp: () => void }) {
-  const serverMissing = stt.server.source === null
+  const path = stt.available ? 'model' : sttSetUpPath(stt.server)
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3">
-      <span className="text-[14px] font-medium text-ink">{stt.available ? 'Ready' : 'Not set up'}</span>
-      {!stt.available && serverMissing && <Button size="sm" onClick={onSetUp}>Set up</Button>}
+    <div className="border-t border-border py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[14px] font-medium text-ink">{stt.available ? 'Ready' : 'Not set up'}</span>
+        {path === 'server' && <Button size="sm" onClick={onSetUp}>Set up</Button>}
+      </div>
+      {path === null && <div className="mt-1 text-[12px] text-muted">{APP_BUILT_WITHOUT_STT}</div>}
     </div>
   )
 }

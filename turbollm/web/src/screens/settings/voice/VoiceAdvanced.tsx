@@ -10,7 +10,7 @@ import { useVoiceStore } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { CopyButton } from '../../../components/ui/copy-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../components/ui/collapsible'
-import { CARD, CheckRow, ERR, Percent, ProgressBar, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
+import { APP_BUILT_WITHOUT_STT, CARD, CheckRow, ERR, Percent, ProgressBar, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
 
 type SttServer = VoiceStatus['stt']['server']
 export type AdvancedRow = 'server'
@@ -105,9 +105,7 @@ function SpeechToTextServer({ server, ref }: { server: SttServer; ref: Ref<HTMLD
           </div>
         </div>
       ) : server.hint === 'android' ? (
-        <div className="text-[12px] text-muted">
-          This build of the app was made without speech-to-text. A model that hears audio can still take your voice messages as they are.
-        </div>
+        <div className="text-[12px] text-muted">{APP_BUILT_WITHOUT_STT}</div>
       ) : server.hint === 'build' ? (
         <div className="text-[12px] text-muted">
           There is no ready-made build for this machine. Build whisper.cpp yourself, then set the path to its whisper-server below.
