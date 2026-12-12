@@ -22,8 +22,8 @@ import {
   type ResolvedWhisperServer,
 } from './whisper-binary'
 import {
-  AUTO_LANGUAGE, WHISPER_MODEL_FILE, WHISPER_MODEL_REPO, WHISPER_MODELS, isEnglishOnlyFile, normalizeLanguage, tidyTranscript,
-  whisperCatalog, whisperCatalogModel,
+  AUTO_LANGUAGE, WHISPER_MODEL_FILE, WHISPER_MODEL_REPO, WHISPER_MODELS, conversationModelDefault, isEnglishOnlyFile,
+  normalizeLanguage, tidyTranscript, uncataloguedVramMb, whisperCatalog, whisperCatalogModel,
 } from './whisper-catalog'
 import { WhisperServer, WhisperStartError, whisperThreads, type WhisperLaunch } from './whisper-server'
 
@@ -142,7 +142,7 @@ export class VoiceService {
       runningOn: null,
       nextDevice: null,
       modelFor: { dictation: model, conversation: model },
-      conversationLightModel: '',
+      conversationLightModel: conversationModelDefault(cfg.language),
       model,
       models,
       downloading: this.downloadJob ? { model: this.downloadJob.model, phase: this.downloadJob.phase, pct: this.downloadJob.pct } : null,
@@ -390,12 +390,12 @@ export class VoiceService {
     }
     const out: SttModel[] = whisperCatalog(packagedAndroidApp(this.deps.platform, this.deps.env)).map((m) => ({
       id: m.id, label: m.label, sizeBytes: m.sizeBytes, multilingual: m.multilingual, note: m.note,
-      installed: onDisk.has(m.file), ...(m.recommended ? { recommended: true } : {}), vramMb: 0,
+      installed: onDisk.has(m.file), ...(m.recommended ? { recommended: true } : {}), vramMb: m.vramMb,
     }))
     const listed = new Set(WHISPER_MODELS.map((m) => m.file))
     for (const [name, size] of [...onDisk].sort(([a], [b]) => a.localeCompare(b))) {
       if (listed.has(name)) continue
-      out.push({ id: name, label: name, sizeBytes: size, multilingual: !isEnglishOnlyFile(name), note: '', installed: true, custom: true, vramMb: 0 })
+      out.push({ id: name, label: name, sizeBytes: size, multilingual: !isEnglishOnlyFile(name), note: '', installed: true, custom: true, vramMb: uncataloguedVramMb(size) })
     }
     return out
   }

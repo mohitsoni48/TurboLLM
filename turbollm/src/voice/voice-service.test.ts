@@ -138,6 +138,25 @@ test('the status can name any GPU backend and whether the GPU shares system memo
   assert.equal(stt.server.gpuBuild.backend, null)
 })
 
+test('status models carry their GPU memory: the catalog figure, or the file size plus 400 MiB for an unlisted file', () => {
+  const r = rig()
+  installModel(r, 'ggml-mine.bin', 'x'.repeat(2 ** 20))
+  const { models } = r.service.status().stt
+  assert.equal(models.find((m) => m.id === 'base.en')?.vramMb, 650)
+  assert.equal(models.find((m) => m.id === 'large-v3-turbo')?.vramMb, 3200)
+  assert.equal(models.find((m) => m.id === 'ggml-mine.bin')?.vramMb, 401)
+})
+
+test('status names the light model Automatic uses for a voice conversation, installed or not', () => {
+  const r = rig()
+  r.cfg.speechToText.language = 'en'
+  assert.equal(r.service.status().stt.conversationLightModel, 'base.en')
+  r.cfg.speechToText.language = 'auto'
+  assert.equal(r.service.status().stt.conversationLightModel, 'base')
+  installModel(r, 'ggml-base.bin')
+  assert.equal(r.service.status().stt.conversationLightModel, 'base')
+})
+
 test('status installable and hint follow the platform', () => {
   for (const [platform, arch, installable, hint] of [
     ['linux', 'x64', true, null], ['win32', 'arm64', true, null], ['darwin', 'arm64', false, 'homebrew'], ['freebsd', 'x64', false, 'build'],
@@ -188,7 +207,7 @@ test('a ggml file in the models folder that the catalog does not list is shown a
   const { models } = r.service.status().stt
   const custom = models.filter((m) => m.custom)
   assert.deepEqual(custom.map((m) => m.id), ['ggml-mine.en.bin', 'ggml-zzz.bin'])
-  assert.deepEqual(custom[0], { id: 'ggml-mine.en.bin', label: 'ggml-mine.en.bin', sizeBytes: 5, multilingual: false, note: '', installed: true, custom: true, vramMb: 0 })
+  assert.deepEqual(custom[0], { id: 'ggml-mine.en.bin', label: 'ggml-mine.en.bin', sizeBytes: 5, multilingual: false, note: '', installed: true, custom: true, vramMb: 401 })
   assert.equal(custom[1].multilingual, true)
   assert.equal(models.find((m) => m.id === 'base')?.installed, true)
   assert.equal(models.filter((m) => m.id === 'base' || m.id === 'ggml-base.bin').length, 1, 'a catalog file is not listed twice')
