@@ -21,7 +21,6 @@ export interface VoiceView {
   assistantCaption: AssistantCaption | null
   /** Something the user should know: detection fell back, an answer is needed below, why the loop paused. */
   notice: string | null
-  collapsed: boolean
 }
 
 export interface VoiceViewStore {
@@ -36,7 +35,6 @@ export const VOICE_VIEW_OFF: VoiceView = Object.freeze({
   userCaption: '',
   assistantCaption: null,
   notice: null,
-  collapsed: false,
 })
 
 /** PURE: the state word for where the conversation is. A tool running outranks speech: the reply is waiting on it. */

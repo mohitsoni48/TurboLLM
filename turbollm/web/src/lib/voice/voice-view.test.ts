@@ -32,7 +32,7 @@ describe('voiceLabelText', () => {
 describe('the voice view store', () => {
   it('starts as the view of a conversation that is off', () => {
     expect(createVoiceView().get()).toEqual(VOICE_VIEW_OFF)
-    expect(VOICE_VIEW_OFF).toMatchObject({ phase: 'idle', label: 'paused', userCaption: '', assistantCaption: null, notice: null, collapsed: false })
+    expect(VOICE_VIEW_OFF).toEqual({ phase: 'idle', label: 'paused', userCaption: '', assistantCaption: null, notice: null })
   })
 
   it('tells its listeners once per patch that changes something', () => {

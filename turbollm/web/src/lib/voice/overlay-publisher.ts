@@ -120,7 +120,7 @@ export class OverlayPublisher {
     this.spoke = false
     if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
     this.interruptedFor = null
-    this.store.patch({ ...VOICE_VIEW_OFF, collapsed: this.store.get().collapsed })
+    this.store.patch(VOICE_VIEW_OFF)
   }
 
   /** A pause gets its reason; it lasts while the loop stays paused, and goes once it listens again. */
