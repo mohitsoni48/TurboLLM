@@ -745,3 +745,87 @@ describe('the reply\'s voice is whatever replyVoice names (arch 3.4)', () => {
     expect(h.session().gates).toEqual(['open', 'closed'])
   })
 })
+
+// QG-4: a Speak button pressed on a message (or anything else reading aloud) while the loop listens must not send
+// TurboLLM's own words back as the user's next message.
+describe('a reading the loop did not start never becomes the user\'s turn', () => {
+  const startOutsideReading = () => {
+    fakeSpeaker.queue = ['an-older-message']
+    act(() => fakeSpeaker.notify())
+  }
+  const endOutsideReading = () => {
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+  }
+
+  it('closes the gate while it reads, and sends nothing the worker still reports', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+
+    startOutsideReading()
+    act(() => h.session().events.speechStart(640))
+    act(() => h.session().events.turnEnd(CLIP, 900))
+
+    expect(h.session().gates).toEqual(['open', 'closed'])
+    expect(h.transcribe).not.toHaveBeenCalled()
+    expect(h.sendText).not.toHaveBeenCalled()
+    expect(h.phase()).toBe('listening')
+  })
+
+  it('opens the gate again when the reading ends', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    startOutsideReading()
+
+    endOutsideReading()
+
+    expect(h.session().gates).toEqual(['open', 'closed', 'open'])
+  })
+
+  it('drops an utterance being captured when such a reading starts, back to listening', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(640))
+
+    startOutsideReading()
+
+    expect(h.session().discard).toHaveBeenCalled()
+    expect(h.phase()).toBe('listening')
+    expect(h.session().gates).toEqual(['open', 'closed'])
+  })
+
+  it('does not stop the reading the user asked for', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    fakeSpeaker.stop.mockClear()
+
+    startOutsideReading()
+
+    expect(fakeSpeaker.stop).not.toHaveBeenCalled()
+  })
+
+  it('leaves the loop\'s own reply reading to the reply rules', async () => {
+    const h = setup()
+    await h.toSpeaking()
+
+    act(() => fakeSpeaker.notify())
+
+    expect(h.phase()).toBe('speaking')
+    expect(h.session().gates).toEqual(['open', 'closed'])
+  })
+
+  it('keeps the recorder fallback shut while such a reading runs', () => {
+    const h = setup({ workerMissing: true })
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording')
+
+    startOutsideReading()
+    h.voice('idle')
+
+    expect(h.cancel).toHaveBeenCalled()
+    expect(h.phase()).toBe('listening')
+    expect(h.start).toHaveBeenCalledTimes(1)
+    endOutsideReading()
+    expect(h.start).toHaveBeenCalledTimes(2)
+  })
+})

@@ -114,11 +114,15 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const dispatchRef = useRef<(event: ConversationEvent) => void>(() => {})
   const dispatch = useCallback((event: ConversationEvent) => dispatchRef.current(event), [])
 
+  /** The reply reading this loop claimed for its turn (useReplyWatch); any other reading is someone else's. */
+  const claimedReading = useRef<string | null>(null)
+  /** Something the loop did not start is being read aloud while it listens: the microphone must not hear it (QG-4). */
+  const outsideReading = useRef(false)
   const recorderNeeded = useRef(() => {})
-  const microphone = useOpenMicrophone(latest, stateRef, dispatch, () => recorderNeeded.current())
+  const microphone = useOpenMicrophone(latest, stateRef, dispatch, () => recorderNeeded.current(), outsideReading)
   const recorder = useFallbackRecorder(latest, stateRef, dispatch, microphone.usesRecorder)
   recorderNeeded.current = () => {
-    if (stateRef.current.on && stateRef.current.phase === 'listening') recorder.listen()
+    if (stateRef.current.on && stateRef.current.phase === 'listening' && !outsideReading.current) recorder.listen()
   }
 
   const runEffect = useCallback((effect: ConversationEffect) => {
@@ -133,11 +137,11 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
         recorder.cancel()
         return
       case 'set-gate':
-        if (microphone.usesRecorder()) { if (effect.gate === 'open') recorder.listen() }
-        else microphone.setGate(effect.gate)
+        if (microphone.usesRecorder()) { if (effect.gate === 'open' && !outsideReading.current) recorder.listen() }
+        else microphone.setGate(outsideReading.current ? 'closed' : effect.gate)
         return
       case 'begin-capture':
-        if (microphone.usesRecorder()) recorder.listen()
+        if (microphone.usesRecorder() && !outsideReading.current) recorder.listen()
         return
       case 'discard-utterance':
         microphone.discard()
@@ -167,7 +171,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     stateRef.current = t.state
     setState(t.state)
     for (const effect of t.effects) runEffect(effect)
-    if (t.state.on && t.state.phase === 'listening' && microphone.usesRecorder()) recorder.listen()
+    if (t.state.on && t.state.phase === 'listening' && microphone.usesRecorder() && !outsideReading.current) recorder.listen()
   }
 
   const enable = useCallback(() => {
@@ -184,7 +188,33 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const handsFree = useCallback(() => stateRef.current.on, [])
 
   recorder.useRecorderPhases(options.voice.phase)
-  useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch)
+  useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
+
+  // QG-4: a message's Speak button (or anything else reading aloud) while the loop listens is the same half-duplex
+  // case as the loop's own reply: the microphone stops hearing until the reading ends, and an utterance being captured
+  // is dropped. The reading itself is left alone: the user asked for it.
+  useEffect(() => {
+    const check = (): void => {
+      const reading = speaker.activeId()
+      const { on, phase } = stateRef.current
+      const listening = on && (phase === 'listening' || phase === 'capturing')
+      if (reading !== null && reading !== claimedReading.current && listening && !outsideReading.current) {
+        outsideReading.current = true
+        if (microphone.usesRecorder()) recorder.cancel()
+        else {
+          microphone.setGate('closed')
+          microphone.discard() // whatever the worker caught of the reading is not the user's
+        }
+        if (phase === 'capturing') dispatch({ type: 'clip-empty' })
+      } else if (reading === null && outsideReading.current) {
+        outsideReading.current = false
+        if (!on || phase !== 'listening') return
+        if (microphone.usesRecorder()) recorder.listen()
+        else microphone.setGate('open')
+      }
+    }
+    return speaker.subscribe(check)
+  }, [dispatch, microphone, recorder])
 
   // Nothing is heard while the page is not on screen: the mode ends instead of sending what was heard so far.
   useEffect(() => {
@@ -244,7 +274,13 @@ function mayListen(canListen: boolean): boolean {
 }
 
 /** The open microphone and speech worker of one run of the mode, and the transcription of its utterances. */
-function useOpenMicrophone(latest: Latest, stateRef: StateRef, dispatch: Dispatch, useRecorderInstead: () => void) {
+function useOpenMicrophone(
+  latest: Latest,
+  stateRef: StateRef,
+  dispatch: Dispatch,
+  useRecorderInstead: () => void,
+  outsideReading: { readonly current: boolean },
+) {
   const session = useRef<ConversationSession | null>(null)
   const recorderInstead = useRef(false)
   const utterance = useRef<VoiceClip | null>(null)
@@ -260,7 +296,7 @@ function useOpenMicrophone(latest: Latest, stateRef: StateRef, dispatch: Dispatc
       const current = (): boolean => session.current !== null && session.current === owner()
       return {
         speechStart: () => {
-          if (!current()) return
+          if (!current() || outsideReading.current) return
           if (stateRef.current.phase === 'transcribing') {
             abortTranscription()
             session.current?.resumeCapture()
@@ -268,7 +304,7 @@ function useOpenMicrophone(latest: Latest, stateRef: StateRef, dispatch: Dispatc
           dispatch({ type: 'speech-start' })
         },
         turnEnd: (clip) => {
-          if (!current()) return
+          if (!current() || outsideReading.current) return
           utterance.current = clip
           dispatch({ type: 'turn-end' })
         },
@@ -427,9 +463,9 @@ function useReplyWatch(
   replyVoice: () => ReplyVoice,
   stateRef: StateRef,
   dispatch: Dispatch,
+  claimedReading: { current: string | null },
 ): void {
   const sawReply = useRef(false)
-  const claimedReading = useRef<string | null>(null)
   /** A reading of this turn's reply that already ended complete: the player plays a short reply out, and hears its
    *  `done`, before the page sees the stream end. Never the browser speaker's, which reads other messages too and whose
    *  path is as it always was; a player's outcome is only ever the reply it was armed for (StreamPlayer.arm clears it). */
