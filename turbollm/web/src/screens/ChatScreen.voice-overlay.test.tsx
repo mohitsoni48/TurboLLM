@@ -1,0 +1,275 @@
+// The voice overlay on the chat screen (plan P4-10): while a voice conversation is on it covers the messages (never
+// the composer) or, collapsed, sits as a pill where the voice bar goes; the voice bar is for dictation only; and the
+// streaming bubble shows no spinner of its own. The conversation hook is a stand-in here: the screen is what is tested.
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../lib/api'
+import type { ModelEntry } from '../lib/types'
+import { VOICE_VIEW_OFF, voiceView } from '../lib/voice/voice-view'
+import { useVoiceStore } from '../stores/voice'
+import { quietOrb } from './chat/voice/voice-test-support'
+
+vi.setConfig({ testTimeout: 30_000 })
+
+let conversationActive = false
+const disableConversation = vi.fn()
+const enableConversation = vi.fn()
+vi.mock('./chat/useConversationMode', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./chat/useConversationMode')>()
+  return {
+    ...actual,
+    useConversationMode: () => ({
+      active: conversationActive,
+      phase: conversationActive ? 'listening' : 'idle',
+      enable: enableConversation,
+      disable: disableConversation,
+      interrupt: vi.fn(),
+      emit: vi.fn(),
+      handsFree: () => conversationActive,
+    }),
+  }
+})
+vi.mock('./chat/VoiceBar', () => ({ VoiceBar: () => <div data-testid="voice-bar" /> }))
+
+/** A reply that starts and then runs until it is aborted. */
+async function* hangingStream(signal: AbortSignal) {
+  yield { event: 'meta', data: { assistantMessageId: 'a1', userMessageId: 'u1' } }
+  await new Promise((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))))
+}
+
+beforeEach(() => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v) },
+    removeItem: (k: string) => { store.delete(k) },
+    clear: () => store.clear(),
+  })
+  quietOrb()
+  mockLibrary = [loadedRow()]
+  sysInfo = { os: 'linux/x64' }
+  sent.length = 0
+  statusResult = refusedForScope()
+  customAgents = [WRITER]
+  settingsData = undefined
+  conv = { ...BASE_CONV }
+  conversationActive = false
+  disableConversation.mockClear()
+  enableConversation.mockClear()
+  act(() => useVoiceStore.setState({ conversation: true, overlayCollapsed: false }))
+})
+
+afterEach(() => {
+  act(() => voiceView.patch(VOICE_VIEW_OFF))
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** What useStatus gives a remote-access token: the daemon's 403 for config:read, no data. */
+function refusedForScope() {
+  return { data: undefined, isError: true, error: new ApiError('forbidden', 'This access token is not allowed to do that.', 403) }
+}
+
+const loadedRow = (over: Partial<ModelEntry> = {}): Partial<ModelEntry> => ({
+  key: 'qwen3-8b', name: 'Qwen3 8B', quant: 'Q8_0', incomplete: false, parseError: null,
+  loaded: true, compatibleWithActiveEngine: true, ...over,
+})
+
+const QWEN_SAMPLING = { temperature: 0.6, topP: 0.95 }
+
+let mockLibrary: Array<Partial<ModelEntry>> = []
+let sysInfo: { os: string } | undefined = { os: 'linux/x64' }
+const sent: unknown[][] = []
+let statusResult: { data: unknown; isError: boolean; error: unknown } = refusedForScope()
+const createMutateAsync = vi.fn((_vars: { modelKey: string }) => Promise.resolve({ id: 'new1' }))
+const updateMutateAsync = vi.fn((_vars: Record<string, unknown>) => Promise.resolve<Record<string, unknown>>({}))
+const trackSpy = vi.fn()
+const listMemoryFactsMock = vi.fn(() => Promise.resolve({ facts: [{ factText: 'likes tea' }] }))
+const fetchSysInfoMock = vi.fn(() => Promise.resolve({ gpus: [{ name: 'RTX 3050', vramMb: 6144 }], ramMB: 16384, os: 'win32', cpu: 'x', cores: 8 }))
+
+const WRITER = { id: 'writer', name: 'Writer', description: 'Drafts prose', systemPrompt: 'You write.', skillIds: ['s-write'], tools: ['web_search'] }
+let customAgents: Array<typeof WRITER> = [WRITER]
+let settingsData: { autoMemoryEnabled?: boolean } | undefined
+
+const BASE_CONV = {
+  id: 'c1', title: 'A chat', systemPrompt: '', modelKey: 'qwen3-8b', sampling: {}, expertMode: false,
+  skillIds: ['s-write', 'user-picked'], allowedTools: ['web_search'], preserveThinking: true,
+  messages: [
+    { id: 'm1', role: 'user', content: 'hello', toolCalls: [], createdAt: '2026-11-15T00:00:00Z' },
+    { id: 'm2', role: 'assistant', content: 'hi there', toolCalls: [], createdAt: '2026-11-15T00:00:01Z', stats: { ctxUsed: 10, ctxMax: 8192 } },
+  ],
+}
+let conv: Record<string, unknown> = { ...BASE_CONV }
+
+vi.mock('../lib/queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/queries')>()
+  const { useQuery } = await import('@tanstack/react-query')
+  return {
+    ...actual,
+    useStatus: () => statusResult,
+    // A real query under the real key, so re-reading the list (invalidateQueries) shows what the
+    // host has loaded by then. No refetchInterval: only the screen's own re-read asks again.
+    useModels: () => useQuery({ queryKey: actual.queryKeys.models, queryFn: async () => ({ models: mockLibrary }) }),
+    useModelActions: () => ({
+      load: { mutate: vi.fn(), isPending: false },
+      eject: { mutate: vi.fn(), isPending: false },
+    }),
+    useModelDetail: (key: string | null) => ({ data: key === 'qwen3-8b' ? { profile: { sampling: QWEN_SAMPLING } } : undefined }),
+    useEngines: () => ({ data: undefined }),
+    useSettings: () => ({ query: { data: settingsData } }),
+    useSysInfo: () => ({ data: sysInfo }),
+    useChatAgents: () => ({ data: customAgents }),
+    useBuiltinAgentOverrides: () => ({ data: {} }),
+  }
+})
+
+vi.mock('../lib/chat-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/chat-queries')>()
+  return {
+    ...actual,
+    useConversation: () => ({ data: conv }),
+    useConversationMutations: () => {
+      const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })
+      return {
+        create: { ...idle(), mutateAsync: createMutateAsync }, update: { ...idle(), mutateAsync: updateMutateAsync }, compact: idle(), deleteMsg: idle(),
+        editMsg: idle(), regenerate: idle(), stop: idle(), undoCompaction: idle(),
+      }
+    },
+  }
+})
+
+vi.mock('../lib/chat-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/chat-api')>()
+  return {
+    ...actual,
+    sendMessage: (...args: unknown[]) => { sent.push(args); return hangingStream(args[2] as AbortSignal) },
+    listMemoryFacts: () => listMemoryFactsMock(),
+    fetchSysInfo: () => fetchSysInfoMock(),
+  }
+})
+
+vi.mock('../lib/link-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/link-queries')>()
+  return {
+    ...actual,
+    useLinks: () => ({ data: [] }),
+    useRemoteModels: () => ({ data: [] }),
+    useLinkStatus: () => ({ data: undefined }),
+  }
+})
+
+vi.mock('../lib/agent-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/agent-api')>()
+  return { ...actual, fetchSkills: () => Promise.resolve([]) }
+})
+
+vi.mock('../lib/useIsDesktop', () => ({ useIsDesktop: () => true }))
+vi.mock('../lib/pdf-extract', () => ({ extractPdfText: vi.fn() }))
+vi.mock('./chat/ConversationSidebar', () => ({ ConversationSidebar: () => null }))
+vi.mock('./chat/ConversationSettingsDialog', () => ({ ConversationSettingsDialog: () => null }))
+vi.mock('../components/ReasoningEffortSelect', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/ReasoningEffortSelect')>()
+  return { ...actual, ReasoningEffortSelect: () => <span>reasoning effort</span> }
+})
+vi.mock('../components/ThinkingBudgetSlider', () => ({
+  ThinkingBudgetSlider: ({ value, automatic }: { value: number; automatic?: boolean }) => <span>thinking budget {value}{automatic ? ' (auto)' : ''}</span>,
+}))
+vi.mock('./models/ModelDetailDialog', () => ({ ModelDetailDialog: () => null }))
+
+vi.mock('../components/ModelLoadMenu', () => ({ ModelLoadMenu: () => null }))
+vi.mock('../lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/api')>()), track: (...a: unknown[]) => trackSpy(...a) }))
+
+async function renderScreen() {
+  const { ChatScreen } = await import('./ChatScreen')
+  Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, writable: true, value: () => {} })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/workspace/chat/c1']}>
+        <Routes><Route path="/workspace/chat/:convId" element={<ChatScreen />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+async function composerReady() {
+  await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).placeholder).toBe('Message Qwen3 8B'))
+}
+
+async function sendText(text: string) {
+  const ta = screen.getByRole('textbox') as HTMLTextAreaElement
+  fireEvent.change(ta, { target: { value: text } })
+  await act(async () => { fireEvent.keyDown(ta, { key: 'Enter' }) })
+}
+
+const overlay = () => screen.queryByRole('region', { name: 'Voice conversation' })
+const pill = () => screen.queryByTestId('voice-pill')
+
+describe('ChatScreen: the voice overlay', () => {
+  it('with the conversation on, covers the messages with the overlay and shows no voice bar', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    expect(overlay()).not.toBeNull()
+    expect(pill()).toBeNull()
+    expect(screen.queryByTestId('voice-bar')).toBeNull()
+    expect(overlay()?.contains(screen.getByText('hi there'))).toBe(false)
+    expect(overlay()?.parentElement?.contains(screen.getByText('hi there'))).toBe(true)
+    expect(overlay()?.parentElement?.contains(screen.getByRole('textbox'))).toBe(false)
+  })
+
+  it('collapsed, shows the pill where the voice bar goes and not the overlay', async () => {
+    conversationActive = true
+    act(() => useVoiceStore.setState({ overlayCollapsed: true }))
+    await renderScreen()
+    await composerReady()
+    expect(overlay()).toBeNull()
+    expect(pill()).not.toBeNull()
+    expect(screen.queryByTestId('voice-bar')).toBeNull()
+  })
+
+  it('Collapse and Expand move between the two', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    fireEvent.click(screen.getByRole('button', { name: /collapse/i }))
+    expect(pill()).not.toBeNull()
+    expect(overlay()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }))
+    expect(overlay()).not.toBeNull()
+  })
+
+  it('End conversation turns the mode off', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    fireEvent.click(screen.getByRole('button', { name: /end conversation/i }))
+    expect(disableConversation).toHaveBeenCalledTimes(1)
+  })
+
+  it('with the conversation off, there is no overlay or pill, and dictation keeps its voice bar', async () => {
+    await renderScreen()
+    await composerReady()
+    expect(overlay()).toBeNull()
+    expect(pill()).toBeNull()
+    expect(screen.getByTestId('voice-bar')).toBeInTheDocument()
+  })
+
+  it('a reply streaming in a voice conversation shows no Thinking spinner', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    await sendText('hello again')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(screen.queryByText('Thinking…')).toBeNull()
+  })
+
+  it('a reply streaming outside it still shows the spinner', async () => {
+    await renderScreen()
+    await composerReady()
+    await sendText('hello again')
+    await waitFor(() => expect(screen.getByText('Thinking…')).toBeInTheDocument())
+  })
+})

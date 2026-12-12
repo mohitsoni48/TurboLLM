@@ -38,6 +38,8 @@ import { MessageBubble, StreamingBubble } from './chat/MessageBubble'
 import { ToolApprovalBar } from './chat/ToolApprovalBar'
 import { VoiceBar } from './chat/VoiceBar'
 import { PureVoiceNote } from './chat/PureVoiceNote'
+import { VoiceOverlay } from './chat/voice/VoiceOverlay'
+import { VoicePill } from './chat/voice/VoicePill'
 import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
@@ -51,6 +53,7 @@ import { speaker, ttsAvailable, type SpeechStream } from '../lib/voice/tts'
 import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
+import { TtsEnvelope } from '../lib/voice/tts-envelope'
 import { useVoiceStore } from '../stores/voice'
 import { ContextMeter } from './chat/ContextMeter'
 import { AgentSwitcher } from './chat/AgentSwitcher'
@@ -1384,6 +1387,21 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     notify: (message) => toast.error(message),
   })
   conversationRef.current = conversation
+  // The voice overlay (plan P4-10): it is the activity indicator while the conversation is on, collapsed to a pill
+  // above the composer when the user asks; the assistant's rings follow the words the speaker reports.
+  const overlayCollapsed = useVoiceStore((s) => s.overlayCollapsed)
+  const [voiceEnvelope] = useState(() => new TtsEnvelope())
+  const conversationOn = conversation.active
+  useEffect(() => {
+    if (!conversationOn) return
+    return speaker.onProgress((progress) => voiceEnvelope.feed(progress))
+  }, [conversationOn, voiceEnvelope])
+  /** The microphone level for the orb's waveform: the conversation's open microphone is wired to it in plan P4-9. */
+  const voiceMicLevel = useCallback((): AnalyserNode | null => null, [])
+  const stopVoiceReply = (): void => {
+    track('chat', 'stop_generation')
+    void handleStop()
+  }
   // In a pure-voice conversation the clips are heard live, so the messages show only their words.
   const hideAudioPlayers = conversation.active && speaksAndHears(status?.model, !!activeRemoteId)
   // A followed reply's live audio goes to the player, for as long as the screen is open.
@@ -1706,6 +1724,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
         </AlertDialog>
 
         {/* Message list — always visible; empty state shown only when no messages */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           {/* 768px thread measure (spec 11 §2) — must match the composer wrapper below */}
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 md:px-8 md:py-6">
@@ -1818,11 +1837,22 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
             {/* Streaming bubble */}
             {live && (
-              <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} />
+              <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} voiceMode={conversation.active} />
             )}
 
             <div ref={bottomRef} />
           </div>
+        </div>
+        {conversation.active && !overlayCollapsed && (
+          <VoiceOverlay
+            onCollapse={() => {}}
+            onStopReply={stopVoiceReply}
+            onEnd={conversation.disable}
+            onResume={conversation.enable}
+            level={voiceMicLevel}
+            envelope={voiceEnvelope}
+          />
+        )}
         </div>
 
         {/* Scroll-to-bottom pill (spec 07 §7) — fades in over 150ms via the shared
@@ -1929,7 +1959,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 </div>
               )}
 
-              <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />
+              {conversation.active
+                ? overlayCollapsed && <VoicePill onExpand={() => {}} onEnd={conversation.disable} level={voiceMicLevel} envelope={voiceEnvelope} />
+                : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 
               <div className="flex items-end gap-2 p-2">

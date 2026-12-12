@@ -113,7 +113,7 @@ let stopConversationOutput: (() => void) | undefined
 const speechStream = vi.hoisted(() => vi.fn(() => ({ update: vi.fn(), end: vi.fn() })))
 vi.mock('../lib/voice/tts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/voice/tts')>()
-  return { ...actual, ttsAvailable: () => true, speaker: { stream: speechStream, stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, lastOutcome: () => null } }
+  return { ...actual, ttsAvailable: () => true, speaker: { stream: speechStream, stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, onProgress: () => () => {}, lastOutcome: () => null } }
 })
 /** The open microphone the conversation loop makes, faked: a test drives the speech worker's events. */
 const handsFree = vi.hoisted(() => ({ events: null as null | import('../lib/voice/hands-free-session').HandsFreeEvents }))
