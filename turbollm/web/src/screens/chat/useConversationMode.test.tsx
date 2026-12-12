@@ -3,6 +3,7 @@
 // the wiring feeds it the right events, performs its effects on the session, and keeps the privacy rules.
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../lib/api'
 import { useVoiceStore } from '../../stores/voice'
 import type { ClipRoute } from '../../lib/voice/clip-route'
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
@@ -28,6 +29,8 @@ const fakeSpeaker = vi.hoisted(() => {
   return state
 })
 vi.mock('../../lib/voice/tts', () => ({ speaker: fakeSpeaker }))
+const warmVoice = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/voice/voice-api', () => ({ warmVoice }))
 
 /** The open microphone, faked: the test fires the worker's events through `events`. */
 class FakeSession implements ConversationSession {
@@ -200,15 +203,31 @@ describe('a hands-free turn on the open microphone', () => {
     expect(h.sendText).not.toHaveBeenCalled()
   })
 
-  it('a transcription that fails says so and goes back to listening', async () => {
+  // Review P2 C-6: a transcription failure pauses the loop with the daemon's reason (it replaced 'a transcription that
+  // fails says so and goes back to listening'; E-16, E-21).
+  it('a transcription the daemon refuses says its reason, pauses and closes the mic', async () => {
     const h = setup()
     act(() => h.result.current.enable())
     h.speakTurn()
 
-    await act(async () => { h.transcriptions[0].reject(new Error('whisper down')) })
+    const refusal = new ApiError('stt_start_failed', 'Speech-to-text could not start: whisper-server exited.', 503)
+    await act(async () => { h.transcriptions[0].reject(refusal) })
 
-    expect(h.phase()).toBe('listening')
-    expect(h.notify).toHaveBeenCalled()
+    expect(h.notify).toHaveBeenCalledWith('Speech-to-text could not start: whisper-server exited.')
+    expect(h.phase()).toBe('idle')
+    expect(h.result.current.active).toBe(true)
+    expect(h.session().stop).toHaveBeenCalled()
+  })
+
+  it('any other transcription failure says it could not be converted, and pauses', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    await act(async () => { h.transcriptions[0].reject(new Error('network down')) })
+
+    expect(h.notify).toHaveBeenCalledWith('The recording could not be converted to text.')
+    expect(h.phase()).toBe('idle')
   })
 
   it('sends the utterance as audio when the route says so, without transcribing it', () => {
@@ -296,6 +315,27 @@ describe('Settings → Voice → Advanced: Wait after I stop mid-sentence', () =
     act(() => h.result.current.enable())
 
     expect(h.sessionOptions).toEqual([{ patienceMs: 4500 }])
+  })
+})
+
+// Review P2 C-7: speech-to-text is woken while the user talks, as dictation does, so the first turn does not wait for it.
+describe('warming speech-to-text', () => {
+  beforeEach(() => warmVoice.mockClear())
+
+  it('wakes it when the mic opens for turns that go through speech-to-text', () => {
+    const h = setup({ route: 'text' })
+
+    act(() => h.result.current.enable())
+
+    expect(warmVoice).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves it asleep when turns go to the model as audio', () => {
+    const h = setup({ route: 'audio' })
+
+    act(() => h.result.current.enable())
+
+    expect(warmVoice).not.toHaveBeenCalled()
   })
 })
 

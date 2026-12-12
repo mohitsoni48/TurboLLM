@@ -17,7 +17,9 @@
 import type { ClipRoute } from './clip-route'
 import type { ConversationEffect, ConversationEvent, ConversationState, MicGate } from './conversation-mode'
 import { HandsFreeSession, type HandsFreeEvents } from './hands-free-session'
+import { ApiError } from '../api'
 import type { VoiceClip } from './recorder'
+import { warmVoice } from './voice-api'
 
 /** The open microphone as the conversation drives it; HandsFreeSession in the app. */
 export type ConversationSession = Pick<
@@ -97,8 +99,13 @@ export class ConversationMicrophone {
   run(effect: MicrophoneEffect): void {
     switch (effect.type) {
       case 'open-mic':
-        if (!mayListen(this.host.options().canListen)) this.host.dispatch({ type: 'failure', reason: 'mic' })
-        else this.listener.open()
+        if (!mayListen(this.host.options().canListen)) {
+          this.host.dispatch({ type: 'failure', reason: 'mic' })
+          return
+        }
+        this.listener.open()
+        // whisper loads its model while the user is still talking, as dictation's recorder does.
+        if (this.host.options().clipRoute() === 'text') warmVoice()
         return
       case 'close-mic':
         this.dropUtterance()
@@ -247,10 +254,11 @@ export class ConversationMicrophone {
     let text: string
     try {
       text = await options().transcribe(clip, abort.signal)
-    } catch {
+    } catch (e) {
       if (abort.signal.aborted) return
-      options().notify?.(TRANSCRIBE_FAILED)
-      dispatch({ type: 'clip-empty' })
+      // Speech-to-text that fails once fails the next turn too: pause with the daemon's reason instead of looping.
+      options().notify?.(e instanceof ApiError ? e.message : TRANSCRIBE_FAILED)
+      dispatch({ type: 'failure', reason: 'stt' })
       return
     }
     if (abort.signal.aborted) return

@@ -13,6 +13,8 @@ import type { ConversationEvent, ConversationPhase } from './conversation-mode'
 import type { HandsFreeEvents } from './hands-free-session'
 import { MicError, type VoiceClip } from './recorder'
 
+vi.mock('./voice-api', () => ({ warmVoice: vi.fn() }))
+
 class FakeSession implements ConversationSession {
   gates: string[] = []
   start = vi.fn(async () => { if (this.workerMissing) this.events.degraded('worker') })
