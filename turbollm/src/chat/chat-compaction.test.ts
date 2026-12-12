@@ -1396,3 +1396,64 @@ test('buildEngineMessages: the marker is never written into the message itself',
   buildEngineMessages(makeConv(), [makeMsg('user', 'Tell me three things.'), reply])
   assert.equal(reply.content, 'First sentence.')
 })
+
+// ── P7-C7 (OR-13): a voice reply's context reading never judges the next turn ─────────────
+// A voice turn's ctxUsed measures the slim voice prompt (ADR-501 d5), a fraction of the chat's real prompt: read as
+// the chat's size it kept auto-compaction shut for the next typed turn.
+
+test('lastCtxUsage: reads the last typed reply, not a newer voice reply', () => {
+  const messages = [
+    makeMsg('user', 'typed'),
+    makeMsg('assistant', 'long typed answer', { stats: { ctxUsed: 29_000, ctxMax: 32_768 } }),
+    makeMsg('user', 'spoken'),
+    makeMsg('assistant', 'Short.', { stats: { ctxUsed: 1_400, ctxMax: 32_768, voice: true } }),
+  ]
+  assert.deepEqual(lastCtxUsage(messages), { ctxUsed: 29_000, ctxMax: 32_768 })
+})
+
+const VOICE_CTX_MAX = 8192
+type ReplyStats = { ctxUsed: number; voice?: boolean }
+
+/** A conversation of 20 long turns (about 6,900 tokens by estimate: over 80% of 8192) whose replies carry `replies`'
+ *  stats in order, last reply last; then the next turn's snapshot, auto-compacted. Returns how many summaries ran. */
+async function autoCompactionsAfter(replies: ReplyStats[]): Promise<number> {
+  const root = makeTmpRoot()
+  const db = new ConversationStore(root)
+  try {
+    const conv = db.createConversation({ title: 'T', systemPrompt: 'sys' })
+    const turns = 20
+    const firstMeasured = turns - replies.length
+    for (let i = 0; i < turns; i++) {
+      db.addMessage(conv.id, 'user', `q${i} ` + 'x'.repeat(600))
+      const reply = i >= firstMeasured ? replies[i - firstMeasured] : undefined
+      db.addMessage(conv.id, 'assistant', `a${i} ` + 'y'.repeat(600), reply ? { stats: { ...reply, ctxMax: VOICE_CTX_MAX } } : {})
+    }
+    const snapshot = db.getConversation(conv.id, true)!
+    const prompts: string[] = []
+    await maybeAutoCompact(fakeDeps(db, VOICE_CTX_MAX), conv.id, snapshot, localUpstream(VOICE_CTX_MAX), new AbortController().signal, async () => {}, { fetchImpl: recordingFetch(prompts) })
+    return prompts.length
+  } finally {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+test('maybeAutoCompact: a typed reading over the threshold still compacts after a smaller voice reply', async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 7_000 }, { ctxUsed: 1_400, voice: true }]), 1)
+})
+
+test('maybeAutoCompact: a voice reply newer than a small typed reading is floored by the full prompt estimate', async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_000 }, { ctxUsed: 1_400, voice: true }]), 1)
+})
+
+test('maybeAutoCompact: a chat with only voice replies is judged by the full prompt estimate', async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_200, voice: true }, { ctxUsed: 1_400, voice: true }]), 1)
+})
+
+test('maybeAutoCompact: a chat without voice replies is judged by its last reading alone, as before', async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_000 }, { ctxUsed: 1_400 }]), 0)
+})
+
+test('maybeAutoCompact: a typed reading newer than every voice reply is judged alone, as before', async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 1_400, voice: true }, { ctxUsed: 1_000 }]), 0)
+})
