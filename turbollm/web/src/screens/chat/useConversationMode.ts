@@ -31,8 +31,8 @@ import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import { heardMarkdownChars } from '../../lib/voice/heard-text'
-import { speaker, type HeardReading, type SpeechProgress } from '../../lib/voice/tts'
-import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceView } from '../../lib/voice/voice-view'
+import { speaker, type HeardReading } from '../../lib/voice/tts'
+import { OverlayPublisher } from '../../lib/voice/overlay-publisher'
 import { useVoiceStore } from '../../stores/voice'
 import type { VoicePhase } from './useVoiceInput'
 
@@ -129,6 +129,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   /** The reply reading this loop claimed for its turn (useReplyWatch); any other reading is someone else's. */
   const claimedReading = useRef<string | null>(null)
   const [overlay] = useState(() => new OverlayPublisher())
+  const toolPending = useCallback((): boolean => latest.current.toolPending ?? false, [])
   /** What the last tap or Stop cut of the reply, until its report is sent. */
   const cut = useRef<ReadingCut | null>(null)
   /** What the next turn must wait for: the heard report (at most 1 s) and the stopped reply letting go (arch 4.5). */
@@ -141,7 +142,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const streamingReplyId = options.liveReplyId()
   if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent() ?? '' }
   const [microphone] = useState(() => new ConversationMicrophone({
-    degraded: () => overlay.detectionFellBack(stateRef.current, latest.current.toolPending ?? false),
+    degraded: () => overlay.detectionFellBack(stateRef.current, toolPending()),
     dispatch: (event) => dispatchRef.current(event),
     state: () => stateRef.current,
     options: () => ({
@@ -182,7 +183,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
         return
       case 'interrupt-speech':
         cut.current = cutReading(replyVoice(), replyWasBeingWritten.current)
-        overlay.interrupted(() => overlay.relabel(stateRef.current, latest.current.toolPending ?? false))
+        overlay.interrupted(() => overlay.relabel(stateRef.current, toolPending()))
         return
       case 'report-heard':
         reportWhatWasHeard()
@@ -220,7 +221,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     const t = reduceConversation(before, event)
     stateRef.current = t.state
     setState(t.state)
-    overlay.transition(event, before, t.state, latest.current.toolPending ?? false)
+    overlay.transition(event, before, t.state, toolPending())
     for (const effect of t.effects) runEffect(effect)
     microphone.reconsider()
   }
@@ -238,7 +239,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const level = useCallback(() => microphone.level(), [microphone])
 
   useRecorderPhases(microphone, options.voice.phase)
-  useOverlayFollowsReply(overlay, state.on, options.toolPending ?? false, stateRef)
+  useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
   useReplyWatch(state.phase, options.replyStreaming, replyVoice, stateRef, dispatch, claimedReading)
 
   // QG-4: a message's Speak button (or anything else reading aloud) while the loop listens is the same half-duplex
@@ -357,110 +358,13 @@ function longestKnownText(replyId: string, reply: ReplyTexts): string | null {
 }
 
 /** The reply's words and its tools, told to the overlay while the mode is on. */
-function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, toolPending: boolean, stateRef: StateRef): void {
+function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, stateRef: StateRef, toolPending: () => boolean): void {
   useEffect(() => {
     if (!on) return
-    return speaker.onProgress((progress) => overlay.speech(progress, stateRef.current, toolPending))
-  }, [overlay, on, toolPending, stateRef])
-  useEffect(() => { overlay.relabel(stateRef.current, toolPending) }, [overlay, toolPending, stateRef])
-}
-
-const BASIC_TURN_DETECTION = 'Using basic end-of-turn detection'
-const INTERRUPTED_SHOWN_MS = 500
-
-/** PURE: why the loop paused, in a few words (the toast that came with it has the detail). */
-function pausedBecause(event: ConversationEvent): string {
-  switch (event.type) {
-    case 'failure':
-      return event.reason === 'stt' ? 'Speech-to-text did not work.' : 'The microphone stopped.'
-    case 'send-failed': return 'The message could not be sent.'
-    case 'reply-failed': return 'The reply did not come through.'
-    case 'speak-failed': return 'The reply could not be read aloud.'
-    default: return 'The conversation paused.'
-  }
-}
-
-/** PURE: what one transition does to the captions. The user's words show once transcribed; a new turn being heard
- *  clears both lines (the waveform shows the user is heard). */
-function captionsAfter(event: ConversationEvent, state: ConversationState): Partial<VoiceView> {
-  if (event.type === 'transcribed') return { userCaption: event.text }
-  const newTurn = event.type === 'start' || (state.phase === 'capturing' && (event.type === 'speech-start' || event.type === 'interrupt'))
-  return newTurn ? { userCaption: '', assistantCaption: null } : {}
-}
-
-/** What the voice overlay shows, written to the voice view store. It writes the notice only when its own notice
- *  changes, so a notice the screen wrote ("Your answer is needed below.") is not wiped by the next transition. */
-class OverlayPublisher {
-  private pausedNotice: string | null = null
-  private detectionNotice: string | null = null
-  private ownNotice: string | null = null
-  /** The reply of this turn has begun to be read. */
-  private spoke = false
-  /** "Interrupted" shows for a moment after a tap or Stop cut the reply (PG-10). */
-  private interruptedFor: ReturnType<typeof setTimeout> | null = null
-
-  transition(event: ConversationEvent, before: ConversationState, after: ConversationState, toolPending: boolean): void {
-    if (!after.on) {
-      if (before.on) this.off()
-      return
-    }
-    if (after.phase === 'generating' && before.phase !== 'generating') this.spoke = false
-    this.pausedNotice = after.phase !== 'idle' ? null : before.phase === 'idle' ? this.pausedNotice : pausedBecause(event)
-    voiceView.patch({ phase: after.phase, label: this.label(after, toolPending), ...captionsAfter(event, after) })
-    this.publishNotice()
-  }
-
-  speech(progress: SpeechProgress, state: ConversationState, toolPending: boolean): void {
-    if (!state.on) return
-    if ('word' in progress) {
-      voiceView.patch({ assistantCaption: { text: progress.piece, spokenTo: progress.at + progress.word.length } })
-    } else if (progress.state === 'start' && !this.spoke) {
-      this.spoke = true
-      this.relabel(state, toolPending)
-    }
-  }
-
-  interrupted(over: () => void): void {
-    if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
-    this.interruptedFor = setTimeout(() => {
-      this.interruptedFor = null
-      over()
-    }, INTERRUPTED_SHOWN_MS)
-    voiceView.patch({ label: 'interrupted' })
-  }
-
-  relabel(state: ConversationState, toolPending: boolean): void {
-    if (state.on) voiceView.patch({ label: this.label(state, toolPending) })
-  }
-
-  detectionFellBack(state: ConversationState, toolPending: boolean): void {
-    if (!state.on) return
-    this.detectionNotice = BASIC_TURN_DETECTION
-    this.relabel(state, toolPending)
-    this.publishNotice()
-  }
-
-  off(): void {
-    this.pausedNotice = null
-    this.detectionNotice = null
-    this.ownNotice = null
-    this.spoke = false
-    if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
-    this.interruptedFor = null
-    voiceView.patch({ ...VOICE_VIEW_OFF, collapsed: voiceView.get().collapsed })
-  }
-
-  private label(state: ConversationState, toolPending: boolean) {
-    if (this.interruptedFor !== null) return 'interrupted'
-    return voiceLabel(state.phase, { toolPending, speaking: this.spoke })
-  }
-
-  private publishNotice(): void {
-    const notice = this.pausedNotice ?? this.detectionNotice
-    if (notice === this.ownNotice) return
-    this.ownNotice = notice
-    voiceView.patch({ notice })
-  }
+    return speaker.onProgress((progress) => overlay.speech(progress, stateRef.current, toolPending()))
+  }, [overlay, on, stateRef, toolPending])
+  const toolPendingNow = toolPending()
+  useEffect(() => { overlay.relabel(stateRef.current, toolPendingNow) }, [overlay, toolPendingNow, stateRef])
 }
 
 /** The dictation recorder's phase, followed for the microphone (it matters only once no speech worker can run). */

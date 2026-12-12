@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ConversationEvent, ConversationPhase, ConversationState } from './conversation-mode'
+import { OverlayPublisher } from './overlay-publisher'
+import { createVoiceView, VOICE_VIEW_OFF, voiceView } from './voice-view'
+
+const on = (phase: ConversationPhase): ConversationState => ({ on: true, phase, cascade: true })
+const OFF: ConversationState = { on: false, phase: 'idle', cascade: true }
+
+function publisher() {
+  const store = createVoiceView()
+  return { store, overlay: new OverlayPublisher(store), view: () => store.get() }
+}
+
+afterEach(() => vi.useRealTimers())
+
+describe('OverlayPublisher', () => {
+  it('writes to the store it is given, not the page\'s', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    expect(view()).toMatchObject({ phase: 'listening', label: 'listening' })
+    expect(voiceView.get()).toEqual(VOICE_VIEW_OFF)
+  })
+
+  it('shows the transcript, then clears both captions when a new turn is heard', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'transcribed', text: 'hello' }, on('transcribing'), on('transcribing'), false)
+    expect(view().userCaption).toBe('hello')
+    overlay.speech({ readingId: 'r', kind: 'reply', word: 'Hi', at: 0, piece: 'Hi there.', rate: 1, estimated: false }, on('speaking'), false)
+    expect(view().assistantCaption).toEqual({ text: 'Hi there.', spokenTo: 2 })
+    overlay.transition({ type: 'speech-start' }, on('listening'), on('capturing'), false)
+    expect(view()).toMatchObject({ userCaption: '', assistantCaption: null, label: 'hearing' })
+  })
+
+  it('says why the loop paused, and clears it when it listens again', () => {
+    const { overlay, view } = publisher()
+    const failure: ConversationEvent = { type: 'failure', reason: 'stt' }
+    overlay.transition(failure, on('listening'), on('idle'), false)
+    expect(view()).toMatchObject({ label: 'paused', notice: 'Speech-to-text did not work.' })
+    overlay.transition({ type: 'start' }, on('idle'), on('listening'), false)
+    expect(view().notice).toBeNull()
+  })
+
+  it('says Speaking once the reply starts to be read, and Using a tool while a tool runs', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
+    expect(view().label).toBe('thinking')
+    overlay.speech({ readingId: 'r', state: 'start' }, on('generating'), false)
+    expect(view().label).toBe('speaking')
+    overlay.relabel(on('generating'), true)
+    expect(view().label).toBe('tool')
+  })
+
+  it('shows Interrupted for 500 ms, then what it was told', () => {
+    vi.useFakeTimers()
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'interrupt' }, on('generating'), on('capturing'), false)
+    overlay.interrupted(() => overlay.relabel(on('capturing'), false))
+    expect(view().label).toBe('interrupted')
+    vi.advanceTimersByTime(500)
+    expect(view().label).toBe('hearing')
+  })
+
+  it('names the fallback detection once, and goes back to off when the mode ends', () => {
+    const { overlay, view, store } = publisher()
+    overlay.transition({ type: 'start' }, OFF, on('listening'), false)
+    const listener = vi.fn()
+    store.subscribe(listener)
+    overlay.detectionFellBack(on('listening'), false)
+    overlay.detectionFellBack(on('listening'), false)
+    expect(view().notice).toBe('Using basic end-of-turn detection')
+    expect(listener).toHaveBeenCalledTimes(1)
+    overlay.transition({ type: 'stop' }, on('listening'), OFF, false)
+    expect(view()).toEqual(VOICE_VIEW_OFF)
+  })
+})

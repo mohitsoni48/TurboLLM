@@ -1,0 +1,112 @@
+// What the voice overlay shows (arch §2.10), told by the conversation: the state word, the captions and the notice,
+// written to the voice view store on every transition, word and tool change. Kept out of React (arch A9) and out of the
+// hook that drives the conversation (review P4 Q-6), so it is tested on its own store.
+import type { ConversationEvent, ConversationState } from './conversation-mode'
+import type { SpeechProgress } from './tts'
+import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceLabel, type VoiceView, type VoiceViewStore } from './voice-view'
+
+const BASIC_TURN_DETECTION = 'Using basic end-of-turn detection'
+const INTERRUPTED_SHOWN_MS = 500
+
+/** PURE: why the loop paused, in a few words (the toast that came with it has the detail). */
+function pausedBecause(event: ConversationEvent): string {
+  switch (event.type) {
+    case 'failure':
+      return event.reason === 'stt' ? 'Speech-to-text did not work.' : 'The microphone stopped.'
+    case 'send-failed': return 'The message could not be sent.'
+    case 'reply-failed': return 'The reply did not come through.'
+    case 'speak-failed': return 'The reply could not be read aloud.'
+    default: return 'The conversation paused.'
+  }
+}
+
+/** PURE: what one transition does to the captions. The user's words show once transcribed; a new turn being heard
+ *  clears both lines (the waveform shows the user is heard). */
+function captionsAfter(event: ConversationEvent, state: ConversationState): Partial<VoiceView> {
+  if (event.type === 'transcribed') return { userCaption: event.text }
+  const newTurn = event.type === 'start' || (state.phase === 'capturing' && (event.type === 'speech-start' || event.type === 'interrupt'))
+  return newTurn ? { userCaption: '', assistantCaption: null } : {}
+}
+
+/** What the voice overlay shows, written to the voice view store. It writes the notice only when its own notice
+ *  changes, so a notice the screen wrote ("Your answer is needed below.") is not wiped by the next transition. */
+export class OverlayPublisher {
+  private pausedNotice: string | null = null
+  private detectionNotice: string | null = null
+  private ownNotice: string | null = null
+  /** The reply of this turn has begun to be read. */
+  private spoke = false
+  /** "Interrupted" shows for a moment after a tap or Stop cut the reply (PG-10). */
+  private interruptedFor: ReturnType<typeof setTimeout> | null = null
+
+  constructor(private readonly store: VoiceViewStore = voiceView) {}
+
+  transition(event: ConversationEvent, before: ConversationState, after: ConversationState, toolPending: boolean): void {
+    if (!after.on) {
+      if (before.on) this.off()
+      return
+    }
+    if (after.phase === 'generating' && before.phase !== 'generating') this.spoke = false
+    this.pausedNotice = this.pausedNoticeAfter(event, before, after)
+    this.store.patch({ phase: after.phase, label: this.label(after, toolPending), ...captionsAfter(event, after) })
+    this.publishNotice()
+  }
+
+  speech(progress: SpeechProgress, state: ConversationState, toolPending: boolean): void {
+    if (!state.on) return
+    if ('word' in progress) {
+      this.store.patch({ assistantCaption: { text: progress.piece, spokenTo: progress.at + progress.word.length } })
+    } else if (progress.state === 'start' && !this.spoke) {
+      this.spoke = true
+      this.relabel(state, toolPending)
+    }
+  }
+
+  interrupted(over: () => void): void {
+    if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
+    this.interruptedFor = setTimeout(() => {
+      this.interruptedFor = null
+      over()
+    }, INTERRUPTED_SHOWN_MS)
+    this.store.patch({ label: 'interrupted' })
+  }
+
+  relabel(state: ConversationState, toolPending: boolean): void {
+    if (state.on) this.store.patch({ label: this.label(state, toolPending) })
+  }
+
+  detectionFellBack(state: ConversationState, toolPending: boolean): void {
+    if (!state.on) return
+    this.detectionNotice = BASIC_TURN_DETECTION
+    this.relabel(state, toolPending)
+    this.publishNotice()
+  }
+
+  off(): void {
+    this.pausedNotice = null
+    this.detectionNotice = null
+    this.ownNotice = null
+    this.spoke = false
+    if (this.interruptedFor !== null) clearTimeout(this.interruptedFor)
+    this.interruptedFor = null
+    this.store.patch({ ...VOICE_VIEW_OFF, collapsed: this.store.get().collapsed })
+  }
+
+  /** A pause gets its reason; it lasts while the loop stays paused, and goes once it listens again. */
+  private pausedNoticeAfter(event: ConversationEvent, before: ConversationState, after: ConversationState): string | null {
+    if (after.phase !== 'idle') return null
+    return before.phase === 'idle' ? this.pausedNotice : pausedBecause(event)
+  }
+
+  private label(state: ConversationState, toolPending: boolean): VoiceLabel {
+    if (this.interruptedFor !== null) return 'interrupted'
+    return voiceLabel(state.phase, { toolPending, speaking: this.spoke })
+  }
+
+  private publishNotice(): void {
+    const notice = this.pausedNotice ?? this.detectionNotice
+    if (notice === this.ownNotice) return
+    this.ownNotice = notice
+    this.store.patch({ notice })
+  }
+}
