@@ -145,8 +145,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const beforeNextTurn = useRef<Promise<void>[]>([])
   /** Counts the user's turns as they are abandoned: a turn waiting to be sent is sent only if this has not moved. */
   const turnEpoch = useRef(0)
-  /** The turn epoch of a turn waiting for the interrupted reply to settle, or null. */
-  const waitingTurn = useRef<number | null>(null)
+  /** A turn waiting for the interrupted reply to settle: its turn epoch and what it waits for, or null. */
+  const waitingTurn = useRef<{ epoch: number; waits: Promise<void>[] } | null>(null)
   /** The transition being performed began while the reply was still being written. */
   const replyWasBeingWritten = useRef(false)
   /** The last text seen of a reply while it streamed: the chat's cached copy can be missing or shorter (an error frame
@@ -221,9 +221,9 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     beforeNextTurn.current = []
     if (waits.length === 0) { send(); return }
     const epoch = turnEpoch.current
-    waitingTurn.current = epoch
+    waitingTurn.current = { epoch, waits }
     void Promise.all(waits).then(() => {
-      if (waitingTurn.current === epoch) waitingTurn.current = null
+      if (waitingTurn.current?.epoch === epoch) waitingTurn.current = null
       // The user moved on while it waited (ended the mode, spoke again): this turn is no longer theirs to send.
       if (stateRef.current.on && turnEpoch.current === epoch) send()
     })
@@ -232,9 +232,12 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   dispatchRef.current = (event: ConversationEvent) => {
     // Verify R-1: a turn waiting to be sent is still the user's turn. The dictation recorder going idle after handing
     // it over is not an empty utterance, and must not send the loop back to listening (which dropped the turn).
-    if (event.type === 'clip-empty' && waitingTurn.current === turnEpoch.current) return
+    if (event.type === 'clip-empty' && waitingTurn.current?.epoch === turnEpoch.current) return
     if (abandonsTheTurn(event)) {
       turnEpoch.current++
+      // What the abandoned turn waited for, the next turn waits for too (arch §4.5 rules 3 and 5); a new run of the mode
+      // drops it below (F-4).
+      if (waitingTurn.current) beforeNextTurn.current.unshift(...waitingTurn.current.waits)
       waitingTurn.current = null
     }
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()

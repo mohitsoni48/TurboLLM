@@ -1708,3 +1708,23 @@ describe('no filler over a spoken reply', () => {
     expect(fakeSpeaker.interject).not.toHaveBeenCalled()
   })
 })
+
+// Review P5 B-4: a turn abandoned while it waited hands its waits back: the next turn still waits for the stop.
+describe('a waiting turn the user spoke over gives its waits to the next turn', () => {
+  it('turn B, spoken over waiting turn A, waits for the stop A was waiting for, and is sent once after it', async () => {
+    let settle: () => void = () => {}
+    const h = setup()
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    await h.toGenerating()
+    act(() => h.result.current.interrupt())
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    await h.transcribed('turn A') // deferred: the stop has not settled
+    act(() => h.session().events.speechStart(10)) // the user speaks on: A is abandoned
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    await h.transcribed('turn B')
+    expect(h.sendText).toHaveBeenCalledTimes(1) // only the turn before the barge-in
+    await act(async () => { settle() })
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(h.sendText.mock.calls.map((c) => c[0])).toEqual(['hello', 'turn B'])
+  })
+})
