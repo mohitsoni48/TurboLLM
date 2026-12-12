@@ -3,13 +3,14 @@
 // opens it at the speech-to-text server.
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { VoiceStatus } from '@contract/voice'
+import type { SttGpuBackend, VoiceStatus } from '@contract/voice'
 import { useVoiceSetup, useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useAllTtsVoices, useTtsAvailable } from '../../../lib/voice/use-tts'
 import { TURN_PATIENCE_MAX_MS, TURN_PATIENCE_MIN_MS, useVoiceStore } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { CopyButton } from '../../../components/ui/copy-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../components/ui/collapsible'
+import { formatSize } from './ListeningCard'
 import { APP_BUILT_WITHOUT_STT, CARD, CheckRow, ERR, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
 
 type SttServer = VoiceStatus['stt']['server']
@@ -117,6 +118,59 @@ function SpeechToTextServer({ server, ref }: { server: SttServer; ref: Ref<HTMLD
       )}
       {server.installError && <div className="mt-1 text-[12px]" style={ERR}>{server.installError}</div>}
       {server.customMissing && <div className="mt-1 text-[12px]" style={ERR}>There is no file at the path set below.</div>}
+      {server.source === 'managed' && <GpuBuildRow gpuBuild={server.gpuBuild} />}
+    </div>
+  )
+}
+
+const GPU_BACKEND_LABEL: Record<SttGpuBackend, string> = {
+  cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', opencl: 'OpenCL', rocm: 'ROCm', sycl: 'SYCL',
+}
+
+/** The GPU build beside the managed CPU one, named by the backend the daemon offers or installed (ADR-503). A build
+ *  inside the app or of the user's own is not TurboLLM's to install or remove, so the caller shows this for managed only. */
+function GpuBuildRow({ gpuBuild }: { gpuBuild: SttServer['gpuBuild'] }) {
+  if (gpuBuild.state === 'none' || gpuBuild.backend === null) return null
+  return (
+    <div className="mt-2 border-t border-border pt-2">
+      <div className="text-[13px] font-medium text-ink">GPU build ({GPU_BACKEND_LABEL[gpuBuild.backend]})</div>
+      <GpuBuildState gpuBuild={gpuBuild} />
+      {gpuBuild.installError && <div className="mt-1 text-[12px]" style={ERR}>{gpuBuild.installError}</div>}
+    </div>
+  )
+}
+
+function GpuBuildState({ gpuBuild }: { gpuBuild: SttServer['gpuBuild'] }) {
+  const setup = useVoiceSetup()
+  if (gpuBuild.installing) {
+    return (
+      <div className="mt-1">
+        <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+          <span>{gpuBuild.installing.phase === 'extracting' ? 'Unpacking…' : 'Downloading the GPU build…'}</span>
+          <span className="flex items-center gap-2">
+            <Percent progress={gpuBuild.installing} />
+            <Button size="sm" variant="ghost" aria-label="Cancel installing the GPU build" onClick={() => setup.cancelInstall.mutate(undefined, { onError })}>
+              Cancel
+            </Button>
+          </span>
+        </div>
+        <ProgressBar pct={gpuBuild.installing.pct} />
+      </div>
+    )
+  }
+  if (gpuBuild.state === 'installed') {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+        <span>Installed</span>
+        <Button size="sm" variant="outline" aria-label="Remove the GPU build" onClick={() => setup.removeServer.mutate('gpu', { onError })}>Remove</Button>
+      </div>
+    )
+  }
+  const size = gpuBuild.sizeBytes === null ? '' : ` · ${formatSize(gpuBuild.sizeBytes)}`
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+      <span>Not installed{size}</span>
+      <Button size="sm" aria-label="Install the GPU build" onClick={() => setup.installServer.mutate('gpu', { onError })}>Install</Button>
     </div>
   )
 }

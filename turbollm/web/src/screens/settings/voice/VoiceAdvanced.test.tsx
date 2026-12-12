@@ -4,6 +4,8 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { VoiceStatus } from '@contract/voice'
 import { useVoiceStore } from '../../../stores/voice'
+import { ApiError } from '../../../lib/api'
+import { toast } from '../../../components/ui/sonner'
 import { VoiceAdvanced, type VoiceAdvancedHandle } from './VoiceAdvanced'
 
 const mutations = {
@@ -140,6 +142,77 @@ describe('VoiceAdvanced speech-to-text server', () => {
     await openAdvanced()
     expect(screen.getByText('Included with the app')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Use my own whisper-server' })).toBeNull()
+  })
+})
+
+describe('VoiceAdvanced: the GPU build row', () => {
+  const CUDA_ZIP_BYTES = 684_913_404
+  const gpuBuild = (o: Partial<VoiceStatus['stt']['server']['gpuBuild']>) =>
+    ({ state: 'available', backend: 'cuda', sizeBytes: CUDA_ZIP_BYTES, installing: null, installError: null, ...o } as const)
+  const managedWith = (o: Partial<VoiceStatus['stt']['server']['gpuBuild']>, server: Partial<VoiceStatus['stt']['server']> = {}) =>
+    status({ source: 'managed', version: 'b4567', gpuBuild: gpuBuild(o), ...server })
+  const gpuRowLabel = () => screen.queryByText(/^GPU build \(/)
+  const renderOpen = async () => {
+    render(<VoiceAdvanced />)
+    await openAdvanced()
+  }
+
+  it('offers the GPU build for this machine with its download size, and installs it', async () => {
+    voice.data = managedWith({})
+    await renderOpen()
+    expect(screen.getByText('GPU build (CUDA)')).toBeTruthy()
+    expect(screen.getByText('Not installed · 653 MB')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Install the GPU build' }))
+    expect(mutations.installServer.mutate).toHaveBeenCalledWith('gpu', expect.anything())
+  })
+
+  it('names the build by the backend the daemon reports, not by a vendor', async () => {
+    voice.data = managedWith({ backend: 'vulkan' })
+    await renderOpen()
+    expect(screen.getByText('GPU build (Vulkan)')).toBeTruthy()
+  })
+
+  it('shows the GPU build install progress with a Cancel', async () => {
+    voice.data = managedWith({ installing: { phase: 'downloading', pct: 0.37 } })
+    await renderOpen()
+    expect(screen.getByText('37%')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel installing the GPU build' }))
+    expect(mutations.cancelInstall.mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes an installed GPU build', async () => {
+    voice.data = managedWith({ state: 'installed' })
+    await renderOpen()
+    expect(screen.getByText('Installed')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the GPU build' }))
+    expect(mutations.removeServer.mutate).toHaveBeenCalledWith('gpu', expect.anything())
+  })
+
+  it('shows why the GPU build install failed', async () => {
+    voice.data = managedWith({ installError: 'The download was cut off.' })
+    await renderOpen()
+    expect(screen.getByText('The download was cut off.')).toBeTruthy()
+  })
+
+  it('shows the daemon\'s message when the CPU build is required first', async () => {
+    voice.data = managedWith({})
+    await renderOpen()
+    await userEvent.click(screen.getByRole('button', { name: 'Install the GPU build' }))
+    const { onError } = mutations.installServer.mutate.mock.calls[0][1] as { onError: (e: unknown) => void }
+    onError(new ApiError('cpu_build_required', 'Install whisper.cpp first.', 409))
+    expect(toast.error).toHaveBeenCalledWith('Install whisper.cpp first.')
+  })
+
+  it.each([
+    ['there is no GPU build for this machine', managedWith({ state: 'none', backend: null, sizeBytes: null })],
+    ['the daemon names no backend', managedWith({ backend: null })],
+    ['the server is bundled with the app', managedWith({ state: 'installed', backend: 'vulkan', sizeBytes: null }, { source: 'bundled' })],
+    ['the server was found on this machine', managedWith({}, { source: 'system' })],
+    ['the server is the user\'s own', managedWith({}, { source: 'custom' })],
+  ])('shows no GPU build row when %s', async (_why, data) => {
+    voice.data = data
+    await renderOpen()
+    expect(gpuRowLabel()).toBeNull()
   })
 })
 
