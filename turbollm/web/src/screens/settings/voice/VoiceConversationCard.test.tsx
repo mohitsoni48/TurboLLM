@@ -112,4 +112,11 @@ describe('VoiceConversationCard readiness', () => {
     expect(screen.getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull()
   })
+
+  it('gives no speech-to-text verdict while the voice status is still loading', () => {
+    voice.data = undefined
+    renderCard()
+    expect(screen.queryByText(/Speech-to-text/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull()
+  })
 })

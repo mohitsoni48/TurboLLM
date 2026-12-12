@@ -76,12 +76,15 @@ function Readiness({ onShowListening }: { onShowListening: () => void }) {
   )
 }
 
-/** "Set it up" is offered only where there is something to set up; otherwise the line says why not. */
+/** "Set it up" is offered only where there is something to set up; otherwise the line says why not. Nothing is said
+ *  until the voice status has been read once, so the first paint does not claim it is not set up. */
 function SpeechToTextReadiness({ onShowListening }: { onShowListening: () => void }) {
   const voiceQ = useVoiceStatus()
   const stt = voiceQ.data?.stt
-  if (stt?.available) return <p>Speech-to-text is ready.</p>
-  if (voiceQ.isError || (stt && sttSetUpPath(stt.server) === null)) return <p>{STT_UNAVAILABLE_HERE}</p>
+  if (voiceQ.isError) return <p>{STT_UNAVAILABLE_HERE}</p>
+  if (!stt) return null
+  if (stt.available) return <p>Speech-to-text is ready.</p>
+  if (sttSetUpPath(stt.server) === null) return <p>{STT_UNAVAILABLE_HERE}</p>
   return (
     <p className="flex flex-wrap items-center gap-x-2">
       Speech-to-text is not set up.
