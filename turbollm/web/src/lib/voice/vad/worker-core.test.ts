@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FromWorker, VoiceAssets } from './protocol'
+import { MAX_RECORDING_MS } from '../recorder'
 import { PRE_ROLL_MS, VAD_STOP_MS, FALLBACK_SILENCE_MS } from './turn-detector'
 import { SMART_TURN_MAX_MS, VoiceWorkerCore, type VoiceWorkerDeps } from './worker-core'
 
@@ -304,5 +305,62 @@ describe('VoiceWorkerCore: fallbacks', () => {
 
     expect(ofType('degraded')).toEqual([])
     expect(turnInputs).toHaveLength(4)
+  })
+})
+
+// Review P2 C-11: a resumed utterance counts toward the clip limit as a whole (E-19, ADR-485 clip limits).
+describe('VoiceWorkerCore: the longest clip', () => {
+  it('ends the turn when the whole utterance, resumed or not, reaches MAX_RECORDING_MS', async () => {
+    const { core, ofType } = await harness()
+    const second = async (value: number) => {
+      core.pushBlock(new Float32Array(RATE).fill(value))
+      await macrotask()
+    }
+    for (let s = 0; s < 1; s++) await second(QUIET)
+    for (let s = 0; s < 290; s++) await second(SPEECH)
+    await second(QUIET) // a pause Smart Turn calls complete: the first end
+    expect(ofType('turn-end')).toHaveLength(1)
+
+    core.handle({ type: 'resumeCapture' })
+    for (let s = 0; s < 15; s++) await second(SPEECH)
+
+    const ends = ofType('turn-end')
+    expect(ends).toHaveLength(2)
+    expect(wavSamples(ends[1].clip)).toBeGreaterThanOrEqual(samples(MAX_RECORDING_MS))
+    expect(wavSamples(ends[1].clip)).toBeLessThan(samples(MAX_RECORDING_MS) + FRAME)
+  })
+})
+
+// Review P2 C-12: in the energy fallback, a steady noise that starts after a turn ended is taken back without
+// taking the finished turn with it.
+describe('VoiceWorkerCore: a retraction after a resume', () => {
+  const syllables = (offset: number) => (i: number) => {
+    const t = (offset + i) / RATE
+    return 0.3 * (0.05 + 0.95 * Math.abs(Math.sin(Math.PI * 4 * t))) * Math.sin(2 * Math.PI * 220 * t)
+  }
+  const fan = () => {
+    let s = 2
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return (s / 0x100000000 - 0.5) * 0.1
+    }
+  }
+
+  it('keeps the turn that already ended and sends it again, never an empty clip', async () => {
+    const { core, feed, ofType, types } = await harness({ vadFails: true, turnFails: true })
+    await feed(320, (i) => 0.001 * Math.sin(i))
+    for (let ms = 0; ms < 1200; ms += FRAME_MS) await feed(FRAME_MS, syllables(samples(ms)))
+    await feed(2000, (i) => 0.001 * Math.sin(i))
+    const [first] = ofType('turn-end')
+    const kept = wavSamples(first.clip)
+
+    core.handle({ type: 'resumeCapture' })
+    const noise = fan()
+    await feed(1000, () => noise())
+
+    const ends = ofType('turn-end')
+    expect(types()).not.toContain('clip-empty')
+    expect(ends.length).toBeGreaterThanOrEqual(2)
+    expect(wavSamples(ends[ends.length - 1].clip)).toBe(kept)
   })
 })
