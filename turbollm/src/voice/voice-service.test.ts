@@ -1711,3 +1711,85 @@ test('a warm-up whose start found no GPU is a GPU failure and is not tried again
   await r.settled()
   assert.match(r.service.status().stt.server.gpuError ?? '', /could not use the GPU/)
 })
+
+test('a warm-up dropped from the queue while an engine starts is owed: the next use warms it and runs on the CPU meanwhile', async () => {
+  let starting = false
+  const r = warmRig(roomy, { install: gpuInstalled, engineStarting: () => starting })
+  r.cfg.speechToText.conversationModel = 'base.en'
+  await installGpuBuild(r)
+  await waitFor('the base.en warm-up', () => r.warm.launches.length === 1)
+  starting = true
+  await r.service.releaseGpu()
+  await waitFor('the cut warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  assert.deepEqual(r.warmed(), ['ggml-base.en.bin'], 'turbo was not warmed while the engine started')
+
+  starting = false
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
+  await waitFor('the owed turbo warm-up', () => r.warm.launches.length === 2)
+  assert.equal(r.warmed()[1], 'ggml-large-v3-turbo-q5_0.bin')
+  await r.answerWarmups()
+  await r.settled()
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+test('a settings change while an engine starts warms nothing then, and the next use after the start warms its model', async () => {
+  let starting = true
+  let reads = 0
+  const r = warmRig(roomy, { engineStarting: () => starting, readMemory: async () => { reads++; return roomy } })
+  r.changeSettings()
+  await waitFor('the change to read the card', () => reads === 1)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(r.warmed(), [])
+
+  starting = false
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
+  await waitFor('the owed warm-up', () => r.warm.launches.length === 1)
+  assert.deepEqual(r.warmed(), ['ggml-large-v3-turbo-q5_0.bin'])
+  await r.answerWarmups()
+  await r.settled()
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+test('a model the freed VRAM moves onto the GPU is warmed, its transcription running on the CPU meanwhile', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  let memory = full
+  const r = warmRig(full, { readMemory: async () => memory })
+  r.changeSettings()
+  await waitFor('the change to read a full card', () => r.service.status().stt.nextDevice?.freeVramMb === 30)
+  memory = roomy
+  t.mock.timers.tick(2001) // past the 2 s a reading is reused
+
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
+  await waitFor('the warm-up', () => r.warm.launches.length === 1)
+  assert.deepEqual(r.warmed(), ['ggml-large-v3-turbo-q5_0.bin'])
+  await r.answerWarmups()
+  await r.settled()
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+test('the first reading after a start is the baseline: a roomy card sends the first dictation to the GPU with no warm-up', async () => {
+  const r = warmRig(roomy)
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+  assert.equal(r.warm.launches.length, 0)
+})
+
+test('warm() starting the GPU build transcribes nothing, so a later settings change still warms that model', async () => {
+  const r = warmRig()
+  r.service.warm('dictation')
+  await waitFor('whisper to start', () => r.live.launches.length === 1)
+  assert.equal(r.live.launches[0].gpu, true)
+  r.cfg.speechToText.conversationModel = 'base.en'
+  r.changeSettings()
+  await r.answerWarmups()
+  await waitFor('the second warm-up', () => r.warm.launches.length === 2)
+  await r.answerWarmups()
+  await r.settled()
+  assert.deepEqual(r.warmed(), ['ggml-base.en.bin', 'ggml-large-v3-turbo-q5_0.bin'])
+})
