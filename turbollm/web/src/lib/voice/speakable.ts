@@ -66,7 +66,7 @@ const PIECE_CHARS = 220
 
 // The end of a sentence: closing punctuation, any closing quote or bracket, then space or the end. The CJK marks
 // need no space after them.
-const SENTENCE_END = /([.!?…]+["'”’)\]]*(?=\s|$)|[。！？]+["”’）」』]*)\s*/g
+export const SENTENCE_END = /([.!?…]+["'”’)\]]*(?=\s|$)|[。！？]+["”’）」』]*)\s*/g
 
 /** How much of `text`, from its start, is complete sentences (or whole lines): text that is still arriving is spoken
  *  up to here, and the rest waits for its sentence to finish. */
