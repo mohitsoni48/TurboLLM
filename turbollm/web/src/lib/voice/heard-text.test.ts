@@ -39,9 +39,37 @@ describe('heardMarkdownChars', () => {
     expect(heardMarkdownChars(reply, 'See the docs for more.')).toBe(before(reply, 'Then'))
   })
 
-  it('gives a reply still streaming the same cut as the finished reply', () => {
+  it('gives prose still streaming the same cut as the finished reply', () => {
     const finished = 'First sentence. Second sentence. Third one.'
     const streaming = 'First sentence. Second sen'
-    expect(heardMarkdownChars(streaming, 'First sentence.')).toBe(heardMarkdownChars(finished, 'First sentence.'))
+    expect(heardMarkdownChars(streaming, 'First sentence.')).toBe(16)
+    expect(heardMarkdownChars(finished, 'First sentence.')).toBe(16)
+  })
+
+  it('is 0 when nothing was heard, even before a code block that is never read aloud', () => {
+    expect(heardMarkdownChars('```\nnpm i\n```\nThen restart. Done.', '')).toBe(0)
+  })
+
+  it('never cuts inside a code block still streaming', () => {
+    const streaming = "Here's the code:\n```python\nimport os\nprint(os.ge"
+    expect(heardMarkdownChars(streaming, "Here's the code:")).toBe(before(streaming, '```'))
+  })
+
+  it('never cuts after markup still waiting for its words', () => {
+    expect(heardMarkdownChars('First sentence. **', 'First sentence.')).toBe(16)
+  })
+
+  it('never cuts inside reasoning still streaming', () => {
+    expect(heardMarkdownChars('Sure.\n<think>let me consider this carefully', 'Sure.')).toBe(6)
+  })
+
+  it('is the whole reply when all of it was heard and its last line has no full stop', () => {
+    const reply = '- one thing.\n- item three'
+    expect(heardMarkdownChars(reply, 'one thing.\nitem three')).toBe(reply.length)
+  })
+
+  it('is the whole reply when all of it was heard and it ends on a closed code block', () => {
+    const reply = 'Run this:\n```\nnpm i\n```'
+    expect(heardMarkdownChars(reply, 'Run this:')).toBe(reply.length)
   })
 })
