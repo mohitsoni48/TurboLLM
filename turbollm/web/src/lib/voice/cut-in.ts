@@ -5,9 +5,10 @@
 
 export type CutInVerdict = 'echo' | 'backchannel' | 'non-speech' | 'words'
 
-/** English only (debt D-4): a backchannel in another language reads as words, a stop rather than a resume. */
+/** English only (debt D-4): a backchannel in another language reads as words, a stop rather than a resume. "hm" is
+ *  how whisper may spell the end of "mm-hm". */
 export const BACKCHANNEL_WORDS: ReadonlySet<string> = new Set(
-  ['mm', 'hmm', 'mhm', 'mmhmm', 'uh', 'huh', 'uhhuh', 'okay', 'ok', 'yeah', 'right'],
+  ['mm', 'hm', 'hmm', 'mhm', 'mmhmm', 'uh', 'huh', 'uhhuh', 'okay', 'ok', 'yeah', 'right'],
 )
 
 /** What whisper writes for silence or noise; trusted only for short speech, where the user saying them is unlikely. */

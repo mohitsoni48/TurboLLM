@@ -26,15 +26,15 @@ describe('normalisedWords', () => {
 })
 
 describe('BACKCHANNEL_WORDS', () => {
-  it('are the words the design lists', () => {
+  it('are the words the design lists, and the "hm" whisper writes in "mm-hm"', () => {
     expect([...BACKCHANNEL_WORDS].sort()).toEqual(
-      ['hmm', 'huh', 'mhm', 'mm', 'mmhmm', 'ok', 'okay', 'right', 'uh', 'uhhuh', 'yeah'].sort(),
+      ['hm', 'hmm', 'huh', 'mhm', 'mm', 'mmhmm', 'ok', 'okay', 'right', 'uh', 'uhhuh', 'yeah'].sort(),
     )
   })
 })
 
 describe('isBackchannel', () => {
-  it.each(['Mm-hmm.', 'Uh-huh', 'Okay.', 'okay okay', 'Yeah, right.', 'Mhm', 'OK'])('%j is a backchannel', (text) => {
+  it.each(['Mm-hmm.', 'Uh-huh', 'Okay.', 'okay okay', 'Yeah, right.', 'Mhm', 'OK', 'Hm.', 'Mm-hm', 'mm hm', 'Mmhmm', 'Hmm.'])('%j is a backchannel', (text) => {
     expect(isBackchannel(text)).toBe(true)
   })
 
