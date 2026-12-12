@@ -61,9 +61,16 @@ function valueTexts(o: HandsFreeOverride): { whileOn: string; yours: string } {
       return { whileOn: AUDIO_MODE_LABEL[o.whileOn], yours: AUDIO_MODE_LABEL[o.yours] }
     case 'readAloud':
       return { whileOn: READ_ALOUD_LABEL[o.whileOn], yours: READ_ALOUD_LABEL[o.yours] }
-    default:
-      return { whileOn: 'always on', yours: 'off' }
+    case 'autoStop':
+    case 'autoSend':
+      return { whileOn: switchText(o.whileOn), yours: switchText(o.yours) }
   }
+  const unhandled: never = o
+  throw new Error(`No text for the override of ${JSON.stringify(unhandled)}`)
+}
+
+function switchText(on: boolean): string {
+  return on ? 'always on' : 'off'
 }
 
 function Readiness({ onShowListening }: { onShowListening: () => void }) {
