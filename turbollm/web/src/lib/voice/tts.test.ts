@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectLanguage } from './language'
-import { cannotRead, onTtsVoices, pieceLanguage, resetTtsBackend, speaker, ttsAllVoices, ttsAvailable, ttsVoiceInstaller, ttsVoices, type MissingVoice } from './tts'
+import { cannotRead, onTtsVoices, pieceLanguage, resetTtsBackend, speaker, ttsAllVoices, ttsAvailable, ttsVoiceInstaller, ttsVoices, BOUNDARY_GRACE_MS, speechRecords, type MissingVoice, type SpeechProgress } from './tts'
 
 interface FakeVoice {
   voiceURI: string
@@ -1058,4 +1058,180 @@ describe('reading completion outcome', () => {
     expect(speaker.lastOutcome()).toEqual({ id: 'new-reply', completed: true })
   })
 
+})
+
+describe('word progress (onProgress)', () => {
+  type Handler = ((event?: unknown) => void) | null | undefined
+  /** The utterance events the fake engine never fires by itself: the test fires them as a real engine would. */
+  const fire = (u: FakeUtterance, name: 'start' | 'boundary' | 'pause' | 'resume' | 'end', event?: unknown): void => {
+    const handler = (u as unknown as Record<string, Handler>)[`on${name}`]
+    handler?.(event)
+  }
+  const wordAt = (charIndex: number) => ({ name: 'word', charIndex })
+
+  function record() {
+    const events: SpeechProgress[] = []
+    const off = speaker.onProgress((p) => events.push(p))
+    return { events, off, words: () => events.flatMap((e) => ('word' in e ? [e.word] : [])) }
+  }
+
+  it('reports each word the engine says, in order, for the reading it belongs to', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'Hello there friend.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', wordAt(0))
+    fire(utterances[0], 'boundary', wordAt(6))
+    fire(utterances[0], 'boundary', wordAt(12))
+    expect(events).toEqual([
+      { readingId: 'm1', state: 'start' },
+      { readingId: 'm1', kind: 'reply', word: 'Hello', at: 0, piece: 'Hello there friend.', rate: 1, estimated: false },
+      { readingId: 'm1', kind: 'reply', word: 'there', at: 6, piece: 'Hello there friend.', rate: 1, estimated: false },
+      { readingId: 'm1', kind: 'reply', word: 'friend.', at: 12, piece: 'Hello there friend.', rate: 1, estimated: false },
+    ])
+    off()
+  })
+
+  it('ignores sentence boundaries: only words are progress', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'One two.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', { name: 'sentence', charIndex: 0 })
+    fire(utterances[0], 'boundary', wordAt(4))
+    expect(words()).toEqual(['two.'])
+    off()
+  })
+
+  it('passes pause and resume through', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'One two.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'pause')
+    fire(utterances[0], 'resume')
+    expect(events.map((e) => ('state' in e ? e.state : e.word))).toEqual(['start', 'pause', 'resume'])
+    off()
+  })
+
+  it('reports the end of each piece, the last one after the last piece', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    fire(utterances[0], 'start')
+    utterances[0].onend?.()
+    fire(utterances[1], 'start')
+    utterances[1].onend?.()
+    expect(events.filter((e) => 'state' in e)).toEqual([
+      { readingId: 'm1', state: 'start' }, { readingId: 'm1', state: 'end' },
+      { readingId: 'm1', state: 'start' }, { readingId: 'm1', state: 'end' },
+    ])
+    expect(events[events.length - 1]).toEqual({ readingId: 'm1', state: 'end' })
+    off()
+  })
+
+  it('ends the piece being said when the reading is stopped', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'One two three.', EN)
+    fire(utterances[0], 'start')
+    speaker.stop()
+    expect(events[events.length - 1]).toEqual({ readingId: 'm1', state: 'end' })
+    off()
+  })
+
+  it('says nothing for a piece of a reading that was replaced', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('old', 'Old words here.', EN)
+    const { events, off } = record()
+    speaker.speak('new', 'New words.', EN)
+    events.length = 0
+    fire(utterances[0], 'boundary', wordAt(4))
+    fire(utterances[0], 'pause')
+    expect(events).toEqual([])
+    off()
+  })
+
+  it('without word boundaries, spreads the piece\'s words from its start at 2.6 words a second times the rate', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma.', { ...EN, rate: 2 })
+    fire(utterances[0], 'start')
+    // The engine is given a moment to report its first word itself.
+    vi.advanceTimersByTime(BOUNDARY_GRACE_MS - 1)
+    expect(words()).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(words()).toEqual(['Alpha'])
+    // 5.2 words a second: about 192 ms apart, rounded to whole milliseconds as timers are.
+    vi.advanceTimersByTime(191 - BOUNDARY_GRACE_MS)
+    expect(words()).toEqual(['Alpha'])
+    vi.advanceTimersByTime(1)
+    expect(words()).toEqual(['Alpha', 'beta'])
+    vi.advanceTimersByTime(193)
+    expect(words()).toEqual(['Alpha', 'beta', 'gamma.'])
+    expect(events.filter((e) => 'word' in e).every((e) => 'estimated' in e && e.estimated && e.rate === 2)).toBe(true)
+    off()
+  })
+
+  it('drops the estimate as soon as the engine reports a real word, without repeating a word', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma delta.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', wordAt(0))
+    fire(utterances[0], 'boundary', wordAt(6))
+    vi.advanceTimersByTime(5_000)
+    expect(words()).toEqual(['Alpha', 'beta'])
+    off()
+  })
+
+  it('a real word that comes after the estimate began is not said twice', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma delta.', EN)
+    fire(utterances[0], 'start')
+    vi.advanceTimersByTime(BOUNDARY_GRACE_MS)
+    fire(utterances[0], 'boundary', wordAt(0))
+    fire(utterances[0], 'boundary', wordAt(6))
+    vi.advanceTimersByTime(5_000)
+    expect(words()).toEqual(['Alpha', 'beta'])
+    off()
+  })
+
+  it('stops the estimate when the piece ends early', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma delta.', EN)
+    fire(utterances[0], 'start')
+    vi.advanceTimersByTime(BOUNDARY_GRACE_MS)
+    speaker.stop()
+    vi.advanceTimersByTime(5_000)
+    expect(words()).toEqual(['Alpha'])
+    off()
+  })
+
+  it('stops telling a listener once it unsubscribes', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    off()
+    speaker.speak('m1', 'Hello there.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', wordAt(0))
+    expect(events).toEqual([])
+  })
+})
+
+describe('speechRecords', () => {
+  it('gives each piece its offset in the spoken text of the reading, from where the slice starts', () => {
+    expect(speechRecords('One.\nTwo three.', 10)).toEqual([
+      { text: 'One.', kind: 'reply', spokenFrom: 10 },
+      { text: 'Two three.', kind: 'reply', spokenFrom: 15 },
+    ])
+  })
+
+  it('keeps counting forward when a piece is not found word for word (spaces joined)', () => {
+    const records = speechRecords('One.   Two.', 0)
+    expect(records.map((r) => r.text)).toEqual(['One. Two.'])
+    expect(records[0].spokenFrom).toBe(0)
+  })
 })

@@ -49,6 +49,15 @@ interface Utterance {
   rate: number
 }
 
+/** What the engine says about the piece it is reading, where it says anything. */
+interface PieceEvents {
+  started(): void
+  /** The engine is at the word starting at `charIndex` of the piece. */
+  boundary(charIndex: number): void
+  paused(): void
+  resumed(): void
+}
+
 interface TtsBackend {
   voices(): TtsVoice[]
   /** Have the engine list its voices, where it lists them only when asked (the Android app's). */
@@ -58,7 +67,7 @@ interface TtsBackend {
   /** Voices load late in some browsers; call back when the list changes. Returns the unsubscribe. */
   onVoices(listener: () => void): () => void
   /** Speak one piece. `done(true)` when it was spoken to the end, `done(false)` when it failed or was cut short. */
-  speak(utterance: Utterance, done: (spoken: boolean) => void): void
+  speak(utterance: Utterance, done: (spoken: boolean) => void, events: PieceEvents): void
   cancel(): void
   /** Opens the place this device's voices are added, where the page can open it. */
   installVoices?: () => void
@@ -142,7 +151,7 @@ function androidBackend(port: NativePort): TtsBackend {
       voiceListeners.add(listener)
       return () => voiceListeners.delete(listener)
     },
-    speak: (utterance, done) => {
+    speak: (utterance, done, events) => {
       listVoices() // the pieces after this one are then read by a voice chosen from the list
       const id = `u${++next}`
       pending.set(id, done)
@@ -150,7 +159,10 @@ function androidBackend(port: NativePort): TtsBackend {
       if (!send(message)) {
         pending.delete(id)
         done(false)
+        return
       }
+      // The app reports no start and no words: the piece is taken to start as it is handed over.
+      events.started()
     },
     cancel: () => {
       // The app answers nothing for what it was told to stop: settle those here.
@@ -171,7 +183,7 @@ function webSpeechBackend(synth: SpeechSynthesis): TtsBackend {
       synth.addEventListener?.('voiceschanged', listener)
       return () => synth.removeEventListener?.('voiceschanged', listener)
     },
-    speak: (spoken, done) => {
+    speak: (spoken, done, events) => {
       const utterance = new SpeechSynthesisUtterance(spoken.text)
       const voice = spoken.voice ? synth.getVoices().find((v) => v.voiceURI === spoken.voice?.id) : undefined
       if (voice) {
@@ -190,6 +202,10 @@ function webSpeechBackend(synth: SpeechSynthesis): TtsBackend {
       }
       utterance.onend = () => settle(true)
       utterance.onerror = () => settle(false)
+      utterance.onstart = () => events.started()
+      utterance.onboundary = (e) => { if (e.name === 'word') events.boundary(e.charIndex) }
+      utterance.onpause = () => events.paused()
+      utterance.onresume = () => events.resumed()
       synth.speak(utterance)
     },
     cancel: () => synth.cancel(),
@@ -290,9 +306,146 @@ export interface SpeechStream {
   end(finalMarkdown: string): void
 }
 
+/** What a piece of a reading is: part of the reply. */
+export type SpeechKind = 'reply'
+
+/** One piece of a reading waiting for the engine. */
+export interface SpeechRecord {
+  text: string
+  kind: SpeechKind
+  /** Where the piece starts in the reading's spoken text. */
+  spokenFrom: number
+}
+
+/** The engine reached a word. */
+export interface WordProgress {
+  readingId: string
+  kind: SpeechKind
+  word: string
+  /** Where the word starts in `piece`. */
+  at: number
+  /** The piece being said. */
+  piece: string
+  rate: number
+  /** The engine reports no words: this one is when it is likely said, at {@link WORDS_PER_SECOND}. */
+  estimated: boolean
+}
+
+/** A piece of a reading started, was paused or resumed, or ended (spoken out, failed or stopped). */
+export interface PieceStateProgress {
+  readingId: string
+  state: 'start' | 'pause' | 'resume' | 'end'
+}
+
+export type SpeechProgress = WordProgress | PieceStateProgress
+
+/** How fast speech goes at rate 1, for an engine that does not say where it is. */
+export const WORDS_PER_SECOND = 2.6
+
+/** An engine that reports words reports the first one as it starts; without one by now, the words are estimated. */
+export const BOUNDARY_GRACE_MS = 100
+
+/** PURE: the pieces `text` is read in, each with where it starts in the reading (`text` starts at `from`). A piece the
+ *  splitter joined from sentences with several spaces between is not in the text word for word: it is placed where the
+ *  previous piece ended. */
+export function speechRecords(text: string, from: number): SpeechRecord[] {
+  let cursor = 0
+  return speechPieces(text).map((piece) => {
+    const found = text.indexOf(piece, cursor)
+    const at = found < 0 ? cursor : found
+    cursor = at + piece.length
+    return { text: piece, kind: 'reply', spokenFrom: from + at }
+  })
+}
+
+/** One piece being said: where it has got to, by the engine's word boundaries or, from an engine without them, by an
+ *  estimate that the first real boundary replaces. */
+class SaidPiece {
+  /** The last word boundary the engine reported in this piece, or null. */
+  lastBoundary: number | null = null
+  private lastWordAt = -1
+  private estimate: ReturnType<typeof setTimeout>[] = []
+
+  constructor(
+    private readonly readingId: string,
+    private readonly record: SpeechRecord,
+    private readonly rate: number,
+    private readonly tell: (progress: SpeechProgress) => void,
+  ) {}
+
+  start(): void {
+    this.tellState('start')
+    this.estimateWords()
+  }
+
+  boundary(charIndex: number): void {
+    this.stopEstimate()
+    this.lastBoundary = charIndex
+    this.sayWordAt(charIndex, false)
+  }
+
+  pause(): void {
+    this.stopEstimate()
+    this.tellState('pause')
+  }
+
+  resume(): void {
+    this.tellState('resume')
+    if (this.lastBoundary === null) this.estimateWords()
+  }
+
+  end(): void {
+    this.stopEstimate()
+    this.tellState('end')
+  }
+
+  /** The words not said yet at the pace of speech, once the engine has had its moment to report a real one. */
+  private estimateWords(): void {
+    const gap = 1000 / (WORDS_PER_SECOND * this.rate)
+    const ahead = wordsOf(this.record.text).filter((w) => w.at > this.lastWordAt)
+    ahead.forEach((word, i) => {
+      const after = Math.max(BOUNDARY_GRACE_MS, Math.round(i * gap))
+      this.estimate.push(setTimeout(() => this.sayWordAt(word.at, true), after))
+    })
+  }
+
+  private stopEstimate(): void {
+    for (const timer of this.estimate) clearTimeout(timer)
+    this.estimate = []
+  }
+
+  /** Each word once, in order: a boundary for a word the estimate already gave is not given again. */
+  private sayWordAt(charIndex: number, estimated: boolean): void {
+    const word = wordFrom(this.record.text, charIndex)
+    if (!word || word.at <= this.lastWordAt) return
+    this.lastWordAt = word.at
+    const { kind, text: piece } = this.record
+    this.tell({ readingId: this.readingId, kind, word: word.word, at: word.at, piece, rate: this.rate, estimated })
+  }
+
+  private tellState(state: PieceStateProgress['state']): void {
+    this.tell({ readingId: this.readingId, state })
+  }
+}
+
+function wordsOf(text: string): { word: string; at: number }[] {
+  return [...text.matchAll(/\S+/g)].map((m) => ({ word: m[0], at: m.index }))
+}
+
+/** The word at `charIndex`, or the next one when an engine points at the space before it. */
+function wordFrom(text: string, charIndex: number): { word: string; at: number } | null {
+  const pattern = /\s*(\S+)/y
+  pattern.lastIndex = charIndex
+  const m = pattern.exec(text)
+  return m ? { word: m[1], at: charIndex + m[0].length - m[1].length } : null
+}
+
 /** What is being read aloud, one thing at a time. Reading something else, or stop(), ends the current reading. */
 class Speaker {
-  private queue: string[] = []
+  private queue: SpeechRecord[] = []
+  /** The piece the engine is saying now, for word progress. */
+  private said: SaidPiece | null = null
+  private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
   private current: string | null = null
@@ -337,6 +490,12 @@ class Speaker {
     return () => this.missingListeners.delete(listener)
   }
 
+  /** Hear which word is being said, and when each piece starts, pauses, resumes and ends. */
+  onProgress = (listener: (progress: SpeechProgress) => void): (() => void) => {
+    this.progressListeners.add(listener)
+    return () => this.progressListeners.delete(listener)
+  }
+
   /** Report a missing voice again the next time it is met: the device's voices may have changed. */
   forgetMissing(): void {
     this.reported.clear()
@@ -349,7 +508,7 @@ class Speaker {
     this.asked = true
     const text = speakableText(markdown)
     if (!opts.language) this.heard(detectLanguage(text))
-    this.enqueue(speechPieces(text))
+    this.enqueue(speechRecords(text, 0))
     this.streaming = false
     this.finishIfIdle()
   }
@@ -370,7 +529,7 @@ class Speaker {
     const say = (text: string, upTo: number) => {
       // What was said is never said twice, even if the text ahead of it was reshaped as more of the reply arrived.
       const from = Math.min(spoken, upTo)
-      if (upTo > from) this.enqueue(speechPieces(text.slice(from, upTo)))
+      if (upTo > from) this.enqueue(speechRecords(text.slice(from, upTo), from))
       spoken = Math.max(spoken, upTo)
     }
     return {
@@ -398,6 +557,7 @@ class Speaker {
     this.queue = []
     this.speaking = false
     this.streaming = false
+    this.endPiece()
     this.ended = this.current === null ? this.ended : { id: this.current, completed: false }
     this.current = null
     backend()?.cancel()
@@ -408,6 +568,7 @@ class Speaker {
     this.readingFailed = false
     this.generation++
     this.queue = []
+    this.endPiece()
     if (this.speaking) {
       backend()?.cancel()
       this.holdUntil = Date.now() + CANCEL_SETTLE_MS
@@ -421,8 +582,8 @@ class Speaker {
     this.announce()
   }
 
-  private enqueue(pieces: string[]): void {
-    this.queue.push(...pieces)
+  private enqueue(records: SpeechRecord[]): void {
+    this.queue.push(...records)
     this.next()
   }
 
@@ -437,12 +598,12 @@ class Speaker {
     }
     const { voiceId, rate, allowOnline = false } = this.options
     const voices = b.voices()
-    let piece: string | undefined
+    let record: SpeechRecord | undefined
     let language: string | null = null
     let voice: TtsVoice | null = null
     // The next piece there is a voice to read with.
-    while ((piece = this.queue.shift()) !== undefined) {
-      language = this.options.language ?? pieceLanguage(piece, this.language ?? this.recent)
+    while ((record = this.queue.shift()) !== undefined) {
+      language = this.options.language ?? pieceLanguage(record.text, this.language ?? this.recent)
       const choice = chooseVoice(voices, { voiceId, language, allowOnline, preferred: preferredLanguages() })
       voice = choice.voice
       if (!choice.missing) break
@@ -451,18 +612,44 @@ class Speaker {
       if (!skipped) break
       this.readingFailed = true
     }
-    if (piece === undefined) {
+    if (record === undefined) {
       this.finishIfIdle()
       return
     }
     this.speaking = true
     const generation = this.generation
-    b.speak({ text: piece, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
+    const said = this.sayPiece(record, rate)
+    b.speak({ text: record.text, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
       if (generation !== this.generation) return
       if (!completed) this.readingFailed = true
       this.speaking = false
+      this.endPiece()
       this.next()
+    }, this.pieceEvents(said))
+  }
+
+  private sayPiece(record: SpeechRecord, rate: number): SaidPiece {
+    const readingId = this.current ?? ''
+    this.said = new SaidPiece(readingId, record, rate, (progress) => {
+      for (const listener of this.progressListeners) listener(progress)
     })
+    return this.said
+  }
+
+  /** The engine's events for `said`, dropped once another piece (or none) is being said. */
+  private pieceEvents(said: SaidPiece): PieceEvents {
+    const ifCurrent = (event: () => void) => () => { if (this.said === said) event() }
+    return {
+      started: ifCurrent(() => said.start()),
+      boundary: (charIndex) => { if (this.said === said) said.boundary(charIndex) },
+      paused: ifCurrent(() => said.pause()),
+      resumed: ifCurrent(() => said.resume()),
+    }
+  }
+
+  private endPiece(): void {
+    this.said?.end()
+    this.said = null
   }
 
   /** The language of the reading in progress, as just told from its text; null leaves what is known. */
