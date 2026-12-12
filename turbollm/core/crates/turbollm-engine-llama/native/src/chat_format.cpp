@@ -30,15 +30,15 @@ common_chat_templates_inputs legacy_inputs(const chat_request & request) {
     return inputs;
 }
 
-rendered_chat rendered(const common_chat_params & params) {
+// Reasoning goes to reasoning_content and no tool calls are parsed because jinja_inputs asks for the deepseek
+// reasoning format and passes no tools: the parser built by the template carries both decisions.
+rendered_chat rendered(const common_chat_params & params, const llama_vocab * vocab) {
     common_chat_parser_params syntax(params);
-    syntax.reasoning_format     = COMMON_REASONING_FORMAT_DEEPSEEK;
-    syntax.reasoning_in_content = false;
-    syntax.parse_tool_calls     = false;
-    if (!params.parser.empty()) {
-        syntax.parser.load(params.parser);
+    syntax.parser = params.parser;
+    if (vocab != nullptr) {
+        syntax.generation_prompt = common_chat_input_tokenize(vocab, params.generation_prompt);
     }
-    return { params.prompt, std::move(syntax), params.preserved_tokens };
+    return { params.prompt.str(), std::move(syntax), params.preserved_tokens };
 }
 
 size_t utf8_sequence_length(unsigned char lead) {
@@ -73,12 +73,12 @@ chat_request parse_chat_request(const std::string & request_json) {
     return chat;
 }
 
-rendered_chat render_chat(const common_chat_templates * templates, const chat_request & request) {
+rendered_chat render_chat(const common_chat_templates * templates, const llama_vocab * vocab, const chat_request & request) {
     try {
-        return rendered(common_chat_templates_apply(templates, jinja_inputs(request)));
+        return rendered(common_chat_templates_apply(templates, jinja_inputs(request)), vocab);
     } catch (const std::exception & jinja_error) {
         try {
-            return rendered(common_chat_templates_apply(templates, legacy_inputs(request)));
+            return rendered(common_chat_templates_apply(templates, legacy_inputs(request)), vocab);
         } catch (const std::exception &) {
             throw session_error(session_failure::template_unsupported,
                                 std::string("The model's chat template cannot be rendered: ") + jinja_error.what());
@@ -88,8 +88,8 @@ rendered_chat render_chat(const common_chat_templates * templates, const chat_re
 
 reply_parser::reply_parser(common_chat_parser_params syntax) : syntax_(std::move(syntax)) {}
 
-void reply_parser::append(const std::string & piece) {
-    reply_ += piece;
+void reply_parser::append(const std::string & piece, llama_token token) {
+    reply_.append(piece, token);
 }
 
 reply_delta reply_parser::next_delta(bool is_partial) {
@@ -104,7 +104,7 @@ reply_delta reply_parser::next_delta(bool is_partial) {
 }
 
 reply_delta reply_parser::parsed_delta(bool is_partial) {
-    const size_t    parseable = is_partial ? complete_utf8_length(reply_) : reply_.size();
+    const size_t    parseable = is_partial ? complete_utf8_length(reply_.text) : reply_.text.size();
     common_chat_msg parsed    = common_chat_parse(reply_.substr(0, parseable), is_partial, syntax_);
     reply_delta     delta;
     for (const auto & diff : common_chat_msg_diff::compute_diffs(parsed_so_far_, parsed)) {
@@ -117,10 +117,10 @@ reply_delta reply_parser::parsed_delta(bool is_partial) {
 }
 
 reply_delta reply_parser::unparsed_delta(bool is_partial) {
-    const size_t end   = is_partial ? complete_utf8_length(reply_) : reply_.size();
+    const size_t end   = is_partial ? complete_utf8_length(reply_.text) : reply_.text.size();
     const size_t start = std::min(handed_out_, end);
     handed_out_        = end;
-    return { reply_.substr(start, end - start), "" };
+    return { reply_.text.substr(start, end - start), "" };
 }
 
 size_t complete_utf8_length(const std::string & text) {

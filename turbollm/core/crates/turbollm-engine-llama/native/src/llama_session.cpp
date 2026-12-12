@@ -109,7 +109,7 @@ int32_t llama_session::trained_context_length() const noexcept {
 size_t llama_session::prepare(const std::string & request_json) {
     prompt_ready_            = false;
     reply_open_              = false;
-    const rendered_chat chat = render_chat(templates_.get(), parse_chat_request(request_json));
+    const rendered_chat chat = render_chat(templates_.get(), vocab_, parse_chat_request(request_json));
     const llama_tokens prompt = tokenize(chat.prompt);
     refuse_unfit_prompt(prompt);
     prefill(prompt);
@@ -211,7 +211,7 @@ std::optional<std::string> llama_session::next_token() {
         return std::nullopt;
     }
     std::string piece = piece_of(token);
-    reply_.append(piece);
+    reply_.append(piece, token);
     ++generation_stats_.generated_tokens;
     if (context_has_room_for_one_more()) {
         decode_generated(token);
