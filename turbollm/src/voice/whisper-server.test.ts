@@ -6,7 +6,10 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { tmpDir } from '../test-support/tmp'
 import { spawnTethered } from '../util/tether'
-import { WhisperServer, WhisperStartError, startFailureMessage, whisperServerArgs, whisperThreads, type WhisperLaunch, type WhisperServerOptions } from './whisper-server'
+import {
+  WhisperServer, WhisperStartError, parseWhisperDevice, sameLaunch, startFailureMessage, whisperServerArgs, whisperThreads,
+  type WhisperLaunch, type WhisperServerOptions,
+} from './whisper-server'
 
 const FAKE_SERVER = fileURLToPath(new URL('../test-support/fake-whisper-server.mjs', import.meta.url))
 
@@ -68,6 +71,92 @@ test('whisperServerArgs puts -t after -l auto and before -ng, with the count flo
     assert.deepEqual(whisperServerArgs({ ...launch, gpu, threads: 2 }, 4321), [...base, '-t', '2', ...tail])
     assert.deepEqual(whisperServerArgs({ ...launch, gpu, threads: 3.7 }, 4321), [...base, '-t', '3', ...tail])
   }
+})
+
+test('whisperServerArgs adds -dev with the GPU index only when the launch names one', () => {
+  assert.equal(whisperServerArgs({ ...launch, gpu: true }, 4321).includes('-dev'), false)
+  const args = whisperServerArgs({ ...launch, gpu: true, gpuIndex: 1 }, 4321)
+  assert.equal(args[args.indexOf('-dev') + 1], '1')
+})
+
+test('two launches that differ only in the GPU index are not the same launch', () => {
+  assert.equal(sameLaunch({ ...launch, gpu: true }, { ...launch, gpu: true }), true)
+  assert.equal(sameLaunch({ ...launch, gpu: true, gpuIndex: 0 }, { ...launch, gpu: true, gpuIndex: 1 }), false)
+  assert.equal(sameLaunch({ ...launch, gpu: true }, { ...launch, gpu: true, gpuIndex: 0 }), false)
+})
+
+/** whisper.cpp b5454's CUDA build on the RTX 5070 Ti (spike S-W1, verbatim). */
+const CUDA_START = [
+  'ggml_cuda_init: found 1 CUDA devices (Total VRAM: 16275 MiB):',
+  '  Device 0: NVIDIA GeForce RTX 5070 Ti, compute capability 12.0, VMM: yes, VRAM: 16275 MiB',
+  'load_backend: loaded CUDA backend from C:\\whisper\\server-gpu\\Release\\ggml-cuda.dll',
+  'load_backend: loaded CPU backend from C:\\whisper\\server-gpu\\Release\\ggml-cpu-alderlake.dll',
+  'whisper_init_with_params_no_state: use gpu    = 1',
+  'whisper_init_with_params_no_state: gpu_device = 0',
+  'whisper_init_with_params_no_state: backends   = 2',
+  'whisper_model_load:        CUDA0 total size =   147.37 MB',
+  'whisper_backend_init_gpu: device 0: CUDA0 (type: 1)',
+  'whisper_backend_init_gpu: found GPU device 0: CUDA0 (type: 1, cnt: 0)',
+  'whisper_backend_init_gpu: using CUDA0 backend',
+]
+/** The same build with CUDA_VISIBLE_DEVICES=-1 (spike S-W1, verbatim). */
+const CUDA_NO_DEVICE = [
+  'ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected',
+  'load_backend: loaded CUDA backend from C:\\whisper\\server-gpu\\Release\\ggml-cuda.dll',
+  'whisper_model_load:          CPU total size =   147.37 MB',
+  'whisper_backend_init_gpu: device 0: CPU (type: 0)',
+  'whisper_backend_init_gpu: no GPU found',
+]
+
+test('parseWhisperDevice reads the CUDA build\'s start: the adapter name, the backend, dedicated memory and the device', () => {
+  assert.deepEqual(parseWhisperDevice(CUDA_START), {
+    kind: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated', index: 0,
+    devices: [{ index: 0, name: 'CUDA0', type: 1 }],
+  })
+})
+
+test('parseWhisperDevice reads a GPU build that found no GPU as the CPU', () => {
+  assert.deepEqual(parseWhisperDevice(CUDA_NO_DEVICE), {
+    kind: 'cpu', name: 'CPU', backend: null, memory: null, index: null, devices: [{ index: 0, name: 'CPU', type: 0 }],
+  })
+})
+
+test('parseWhisperDevice reads a GPU that failed to initialise as the CPU', () => {
+  const parsed = parseWhisperDevice(['whisper_backend_init_gpu: Vulkan0 failed to initialize the backend'])
+  assert.equal(parsed?.kind, 'cpu')
+  assert.equal(parsed?.name, 'CPU')
+})
+
+test('parseWhisperDevice names the backend from ggml\'s device name, and the device name when no adapter line says more', () => {
+  const backendOf = (device: string) => parseWhisperDevice([
+    `whisper_backend_init_gpu: device 1: ${device} (type: 1)`, `whisper_backend_init_gpu: using ${device} backend`,
+  ])
+  for (const [device, backend] of [
+    ['CUDA1', 'cuda'], ['ROCm0', 'rocm'], ['Vulkan0', 'vulkan'], ['SYCL0', 'sycl'], ['MTL0', 'metal'], ['Metal', 'metal'],
+    ['GPUOpenCL', 'opencl'], ['BLAS', null],
+  ] as const) {
+    const parsed = backendOf(device)
+    assert.equal(parsed?.backend, backend, device)
+    assert.equal(parsed?.name, device, device)
+    assert.equal(parsed?.index, 1, device)
+  }
+})
+
+test('parseWhisperDevice says shared memory for a chosen device of type 2, and unknown memory for another type', () => {
+  const chosen = (type: number) => parseWhisperDevice([
+    'whisper_backend_init_gpu: device 0: CPU (type: 0)', `whisper_backend_init_gpu: device 1: Vulkan0 (type: ${type})`,
+    'whisper_backend_init_gpu: using Vulkan0 backend',
+  ])
+  assert.equal(chosen(2)?.memory, 'shared')
+  assert.equal(chosen(1)?.memory, 'dedicated')
+  assert.equal(chosen(3)?.memory, null)
+})
+
+test('parseWhisperDevice is null with no device line, and the last device line wins', () => {
+  assert.equal(parseWhisperDevice([]), null)
+  assert.equal(parseWhisperDevice(['whisper_init_with_params_no_state: use gpu    = 1', 'whisper_backend_init_gpu: device 0: CUDA0 (type: 1)']), null)
+  assert.equal(parseWhisperDevice([...CUDA_START, ...CUDA_NO_DEVICE])?.kind, 'cpu')
+  assert.equal(parseWhisperDevice([...CUDA_NO_DEVICE, ...CUDA_START])?.kind, 'gpu')
 })
 
 test('whisperThreads is the fast-core count capped at 8, and undefined when the CPU does not say', () => {
@@ -552,4 +641,32 @@ test('a process that prints more than the kept lines is reported by its last one
   assert.ok(kept.length <= 41 + 0)
   assert.equal(kept.at(-1), 'error: boom')
   await r.server.stop()
+})
+
+// The three device() cases start a server through the fake, which listens on a loopback port: CI-only (plan 16.1 rule
+// 2, orchestrator ruling 2026-12-13). They are not run on the dev box; the parse itself is covered above without a port.
+test('device() is null before a start, says what the start printed once it has, and is null again after stop', async () => {
+  const { server } = fakeRig({ FAKE_WHISPER_STDERR: CUDA_START.join('\n') })
+  assert.equal(server.device(), null)
+  await server.ensure({ ...launch, gpu: true })
+  await waitFor('the device lines', () => server.device() !== null)
+  assert.deepEqual(server.device(), parseWhisperDevice(CUDA_START))
+  await server.stop()
+  assert.equal(server.device(), null)
+  await server.shutdown()
+})
+
+test('device() of a GPU build that found no GPU says the CPU', async () => {
+  const { server } = fakeRig({ FAKE_WHISPER_STDERR: CUDA_NO_DEVICE.join('\n') })
+  await server.ensure({ ...launch, gpu: true })
+  await waitFor('the device lines', () => server.device() !== null)
+  assert.equal(server.device()?.kind, 'cpu')
+  await server.shutdown()
+})
+
+test('device() of a start that printed no device line stays null', async () => {
+  const { server } = fakeRig()
+  await server.ensure(launch)
+  assert.equal(server.device(), null)
+  await server.shutdown()
 })
