@@ -152,7 +152,7 @@ export function isSupersededUpdatePreview(
  *     and its "Cancel" would tell the user nothing was persisted when in fact it was. An
  *     `Error: …` result fails this check too, for free;
  *   • an update naming ONLY `scheduleDisplay` — see {@link namesOnlyScheduleDisplay}. */
-function resolveConfirmTarget(call: RoutineToolCall): ConfirmTarget | null {
+export function resolveConfirmTarget(call: RoutineToolCall): ConfirmTarget | null {
   if (call.status !== 'done') return null
   const result = call.result
   if (!result) return null
