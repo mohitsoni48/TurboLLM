@@ -208,6 +208,63 @@ describe('VoiceOrb', () => {
     expect(afterAStall.radius).toBeCloseTo(afterOneTenth.radius, 1)
   })
 
+  it('still draws when a theme colour is one the page must compute, such as color-mix()', () => {
+    installReducedMotion(false)
+    const frames = installFrames()
+    const { calls } = installCanvas()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root.style.setProperty('--accent', 'color-mix(in srgb, #c96442 80%, white)')
+    render(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
+    act(() => frames.frame(16))
+    expect(calls).toContain('arc')
+  })
+
+  it('paints with the colour the browser computes for such a token', () => {
+    installReducedMotion(false)
+    const frames = installFrames()
+    const { colours } = installCanvas()
+    root.style.setProperty('--accent', 'color-mix(in srgb, #c96442 80%, white)')
+    const computed = window.getComputedStyle
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) =>
+      element === root ? computed(element) : ({ color: 'color(srgb 0.2 0.4 0.6)' } as CSSStyleDeclaration))
+    render(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
+    act(() => frames.frame(16))
+    expect(paintedWith(colours, '#336699')).toBe(true)
+  })
+
+  it('warns once, in development, when a theme colour cannot be read, and draws in its own colours', () => {
+    installReducedMotion(false)
+    const frames = installFrames()
+    const { calls } = installCanvas()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root.style.setProperty('--info', 'not-a-colour')
+    render(<VoiceOrb size="large" label="listening" level={() => null} envelope={envelope()} />)
+    render(<VoiceOrb size="small" label="listening" level={() => null} envelope={envelope()} />)
+    act(() => frames.frame(16))
+    expect(calls).toContain('arc')
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for no frames when the browser gives it no canvas to draw on', () => {
+    installReducedMotion(false)
+    const frames = installFrames()
+    render(<VoiceOrb size="large" label="listening" level={() => null} envelope={envelope()} />)
+    expect(frames.request).not.toHaveBeenCalled()
+  })
+
+  it('with reduced motion, redraws on a theme change from the setting it already follows', async () => {
+    installReducedMotion(true)
+    installFrames()
+    const { colours } = installCanvas()
+    render(<VoiceOrb size="large" label="speaking" level={() => null} envelope={envelope()} />)
+    vi.mocked(window.matchMedia).mockClear()
+    colours.length = 0
+    root.style.setProperty('--accent', '#112233')
+    await Promise.resolve()
+    expect(paintedWith(colours, '#112233')).toBe(true)
+    expect(window.matchMedia).not.toHaveBeenCalled()
+  })
+
   it('with reduced motion, runs no animation and shows a static orb', () => {
     installReducedMotion(true)
     const frames = installFrames()
@@ -269,6 +326,11 @@ describe('parseColour', () => {
     expect(parseColour(' #abc ')).toEqual([170, 187, 204])
     expect(parseColour('rgb(1, 2, 3)')).toEqual([1, 2, 3])
     expect(parseColour('rgba(1, 2, 3, 0.5)')).toEqual([1, 2, 3])
+  })
+
+  it('reads the sRGB form a browser computes for color-mix()', () => {
+    expect(parseColour('color(srgb 0.2 0.4 0.6)')).toEqual([51, 102, 153])
+    expect(parseColour('color(srgb 1 0.5 0 / 0.5)')).toEqual([255, 127.5, 0])
   })
 
   it('is null for what it cannot read', () => {

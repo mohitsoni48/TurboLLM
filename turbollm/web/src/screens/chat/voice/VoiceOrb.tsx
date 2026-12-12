@@ -30,6 +30,8 @@ export function VoiceOrb({ size, label, level, envelope }: VoiceOrbProps) {
   const input = useRef<FrameInput>({ label, level, envelope })
   input.current = { label, level, envelope }
   const reduced = usePrefersReducedMotion()
+  const reducedNow = useRef(reduced)
+  reducedNow.current = reduced
   const px = SIZE_PX[size]
 
   useEffect(() => {
@@ -38,12 +40,12 @@ export function VoiceOrb({ size, label, level, envelope }: VoiceOrbProps) {
     scene.current = made
     return followTheme(() => {
       made.readTheme()
-      if (window.matchMedia(REDUCED_MOTION).matches) made.drawStill(input.current.label)
+      if (reducedNow.current) made.drawStill(input.current.label)
     })
   }, [size])
 
   useEffect(() => {
-    if (reduced) return
+    if (reduced || !scene.current?.canDraw) return
     return runFrames((now) => scene.current?.draw(now, input.current))
   }, [reduced, size])
 
@@ -104,13 +106,16 @@ interface FrameInput {
   envelope: TtsEnvelope
 }
 
-/** PURE: a theme colour as red, green and blue, from `#rgb`, `#rrggbb`, `rgb()` or `rgba()`; null otherwise. */
+/** PURE: a theme colour as red, green and blue, from `#rgb`, `#rrggbb`, `rgb()`, `rgba()` or `color(srgb …)` (what a
+ *  browser computes for `color-mix()`); null otherwise. */
 export function parseColour(value: string): Rgb | null {
   const text = value.trim()
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text)
   if (hex) return hexColour(hex[1])
   const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(text)
-  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+  const srgb = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i.exec(text)
+  return srgb ? [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255] : null
 }
 
 function hexColour(digits: string): Rgb {
@@ -119,13 +124,46 @@ function hexColour(digits: string): Rgb {
   return [channel(0), channel(1), channel(2)]
 }
 
-function readPalette(): Palette | null {
-  const style = getComputedStyle(document.documentElement)
-  const colour = (name: string): Rgb | null => parseColour(style.getPropertyValue(name))
-  const you = colour('--info')
-  const assistant = colour('--accent')
-  const rest = colour('--faint')
-  return you && assistant && rest ? { you, assistant, rest } : null
+/** The light theme's colours, for a theme colour that cannot be read: the orb is never left undrawn. */
+const FALLBACK_PALETTE: Palette = { you: [0x5a, 0x7d, 0x9a], assistant: [0xc9, 0x64, 0x42], rest: [0x6f, 0x6e, 0x69] }
+
+function readPalette(): Palette {
+  return {
+    you: themeColour('--info', FALLBACK_PALETTE.you),
+    assistant: themeColour('--accent', FALLBACK_PALETTE.assistant),
+    rest: themeColour('--faint', FALLBACK_PALETTE.rest),
+  }
+}
+
+/** A theme colour as written when it is plain, else as the browser computes it (`color-mix()`), else `fallback`. */
+function themeColour(token: string, fallback: Rgb): Rgb {
+  const written = getComputedStyle(document.documentElement).getPropertyValue(token)
+  const colour = parseColour(written) ?? parseColour(computedColour(`var(${token})`))
+  if (colour) return colour
+  warnUnreadable(token, written)
+  return fallback
+}
+
+/** The colour the browser computes for `value`, read off a hidden element that holds it for a moment. */
+function computedColour(value: string): string {
+  const probe = document.createElement('span')
+  probe.style.display = 'none'
+  probe.style.color = value
+  document.body.appendChild(probe)
+  try {
+    return getComputedStyle(probe).color
+  } finally {
+    probe.remove()
+  }
+}
+
+const warnedUnreadable = new Set<string>()
+
+function warnUnreadable(token: string, written: string): void {
+  const what = `${token}: ${written.trim()}`
+  if (!import.meta.env.DEV || warnedUnreadable.has(what)) return
+  warnedUnreadable.add(what)
+  console.warn(`Voice orb: the theme colour ${what} cannot be read; drawing in its own colour.`)
 }
 
 const rgba = ([r, g, b]: Rgb, alpha: number): string => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`
@@ -162,7 +200,7 @@ class OrbScene {
   private readonly px: number
   private readonly large: boolean
   private readonly dpr: number
-  private palette: Palette | null = null
+  private palette: Palette
   private colour: Rgb | null = null
   private mic = 0
   private voice = 0
@@ -177,7 +215,12 @@ class OrbScene {
     canvas.width = Math.round(this.px * this.dpr)
     canvas.height = Math.round(this.px * this.dpr)
     this.ctx = canvas.getContext('2d')
-    this.readTheme()
+    this.palette = readPalette()
+  }
+
+  /** Whether the browser gave it a canvas to draw on (none: no frames are worth asking for). */
+  get canDraw(): boolean {
+    return this.ctx !== null
   }
 
   readTheme(): void {
@@ -187,7 +230,7 @@ class OrbScene {
 
   draw(now: number, input: FrameInput): void {
     const { ctx, palette } = this
-    if (!ctx || !palette) return
+    if (!ctx) return
     const elapsed = this.sinceLastFrame(now)
     this.mic = follow(this.mic, MIC_LABELS.has(input.label) ? this.micLevel(input.level()) : 0, elapsed)
     this.voice = follow(this.voice, input.label === 'speaking' ? input.envelope.sample(now) : 0, elapsed)
@@ -200,7 +243,7 @@ class OrbScene {
   /** One frame with nothing moving, for reduced motion. */
   drawStill(label: VoiceLabel): void {
     const { ctx, palette } = this
-    if (!ctx || !palette) return
+    if (!ctx) return
     this.mic = 0
     this.voice = 0
     this.ripples = []
