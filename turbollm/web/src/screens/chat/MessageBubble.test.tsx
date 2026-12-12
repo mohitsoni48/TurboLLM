@@ -442,6 +442,29 @@ describe('MessageBubble — an interrupted reply', () => {
     expect(screen.queryByText(/Generation failed or was stopped\./)).toBeNull()
   })
 
+  it('C-6: says nothing of it was heard even when its thinking was kept', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const message: Message = { ...assistantMessage([]), content: '', reasoning: 'Let me think about it.', stats: { aborted: true, interrupted: true, heardChars: 0 } }
+    render(
+      <QueryClientProvider client={qc}>
+        <MessageBubble message={message} isLast={false} editingId={null} onEditSave={() => {}} onEditCancel={() => {}} />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText(/Interrupted before any of this reply was heard./)).toBeInTheDocument()
+  })
+
+  it('C-6: a reply stopped another way, with its thinking kept, renders as before', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const message: Message = { ...assistantMessage([]), content: '', reasoning: 'Let me think about it.', stats: { aborted: true } }
+    render(
+      <QueryClientProvider client={qc}>
+        <MessageBubble message={message} isLast={false} editingId={null} onEditSave={() => {}} onEditCancel={() => {}} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByText(/Interrupted/)).toBeNull()
+    expect(screen.queryByText(/Generation failed or was stopped./)).toBeNull()
+  })
+
   it('a reply stopped any other way keeps the old words', () => {
     renderReply('', { aborted: true })
     expect(screen.getByText(/Generation failed or was stopped\./)).toBeInTheDocument()

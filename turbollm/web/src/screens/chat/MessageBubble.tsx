@@ -1028,6 +1028,9 @@ export function MessageBubble({
   // a red error card. See isAwaitingGeneration for why all three of its conditions are needed.
   const stillGenerating = isEmptyFinish && isAwaitingGeneration(message, isLast, daemonGenerating)
   const hasError = isEmptyFinish && !stillGenerating
+  // A reply the user interrupted before hearing any of it keeps its thinking and tool steps (only its text is cut): it
+  // still says none of it was heard (QA E-33), where a fully empty one says so in the card above.
+  const interruptedUnheard = !!message.stats.interrupted && !hasWords && !hasError && !stillGenerating
   const rm: ResearchMeta | undefined = message.researchMeta
   const verdicts = rm?.refereeVerdicts ?? []
   return (
@@ -1070,6 +1073,8 @@ export function MessageBubble({
           <Loader2 size={13} className="animate-spin" />
           Generating…
         </div>
+      ) : interruptedUnheard ? (
+        <p className="text-[13px] text-muted">{emptyReplyText(message.stats)}</p>
       ) : (hasWords || spokenClips.length === 0) && (
         <div ref={displayRef} className="prose-tllm text-[15px] leading-[1.7] text-ink">
           {verdicts.length > 0
