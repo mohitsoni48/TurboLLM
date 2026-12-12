@@ -168,6 +168,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const turnSentAs = useRef<'text' | 'audio' | null>(null)
   /** The user's echo profile as read when the reply's message was sent (E-53: a change applies to the next reply). */
   const replyEchoProfile = useRef<EchoProfile>('speakers')
+  /** A piece of the speaker's reading is being voiced now: what the worker learns the reply's echo from. */
+  const voicing = useRef(false)
   const [microphone] = useState(() => new ConversationMicrophone({
     degraded: (what) => overlay.detectionFellBack(stateRef.current, toolPending(), what),
     dispatch: (event) => dispatchRef.current(event),
@@ -187,6 +189,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       }),
     }),
     reading: () => speaker.activeId(),
+    voicing: () => voicing.current,
     claim: claimedReading,
     canHoldReading: () => replyVoice().duck !== undefined,
     saidBeforeTheDuck: () => recentSpeech.before(duckAt.current),
@@ -325,6 +328,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const level = useCallback(() => microphone.level(), [microphone])
 
   useRecorderPhases(microphone, options.voice.phase)
+  useVoicingFollowsPieces(microphone, voicing)
   useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
   useRecentBotSpeech(recentSpeech, state.on)
   useFillerOnToolStart(state.on, latest, stateRef, dispatch, replyVoice)
@@ -526,6 +530,16 @@ function useRecentBotSpeech(recent: RecentBotSpeech, on: boolean): void {
       if ('word' in progress) recent.noteWord(progress.word, performance.now())
     })
   }, [recent, on])
+}
+
+/** Whether a piece is being voiced, from the speaker's piece states: a reading begun before its first piece, or waiting
+ *  for more of the reply (a tool call, a think gap), or held, voices nothing the microphone could take for its echo. */
+function useVoicingFollowsPieces(microphone: ConversationMicrophone, voicing: { current: boolean }): void {
+  useEffect(() => speaker.onProgress((progress) => {
+    if (!('state' in progress)) return
+    voicing.current = progress.state === 'start' || progress.state === 'resume'
+    microphone.reconsider()
+  }), [microphone, voicing])
 }
 
 /** The dictation recorder's phase, followed for the microphone (it matters only once no speech worker can run). */

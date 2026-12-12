@@ -75,6 +75,7 @@ function harness(opts: { route?: ClipRoute; workerMissing?: boolean; canListen?:
     state: () => state,
     options: () => options,
     reading: () => host.reading,
+    voicing: () => host.reading !== null,
     claim: { current: null },
     canHoldReading: () => opts.canHold ?? true,
     saidBeforeTheDuck: () => host.said,

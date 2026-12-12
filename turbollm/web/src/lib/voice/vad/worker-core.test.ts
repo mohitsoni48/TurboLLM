@@ -510,6 +510,19 @@ describe('VoiceWorkerCore: barge-in over a reply', () => {
     expect(ofType('speech-start')).toHaveLength(2)
   })
 
+  it('F-2: room silence during a tool call, with the reading off, leaves the floor at the echo', async () => {
+    const { core, feed, ofType } = await overReply('B')
+    core.handle({ type: 'reading', on: true })
+    await feed(3000, at(QUIET, ECHO))
+    core.handle({ type: 'reading', on: false })
+    await feed(4000, QUIET)
+
+    core.handle({ type: 'reading', on: true })
+    await feed(1500, at(SPEECH, ECHO))
+
+    expect(ofType('speech-start')).toEqual([])
+  })
+
   it('back at the open gate, speech starts by the usual rule', async () => {
     const { core, feed, ofType } = await overReply('C')
     core.handle({ type: 'gate', gate: 'open' })

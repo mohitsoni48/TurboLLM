@@ -1855,13 +1855,39 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.session().gates.at(-1)).toBe('closed')
   })
 
-  it('tells the worker while the reply is heard, so it learns its echo', async () => {
-    const h = await overTheReply()
-    expect(h.session().reading).toHaveBeenLastCalledWith(true)
+  describe('F-2: the worker is told a reading only while a piece of it is voiced, so it learns only the reply\'s echo', () => {
+    const piece = (state: 'start' | 'pause' | 'resume' | 'end') =>
+      act(() => fakeSpeaker.progress({ readingId: 'reply-1', kind: 'reply', state }))
+
+    it('a reading begun with no piece voiced yet is not told', async () => {
+      const h = await overTheReply()
+      expect(h.session().reading).not.toHaveBeenCalledWith(true)
+    })
+
+    it('a piece starting is told', async () => {
+      const h = await overTheReply()
+      piece('start')
+      expect(h.session().reading).toHaveBeenLastCalledWith(true)
+    })
+
+    it('a piece ending with nothing more to voice (a tool call, a think gap) is told', async () => {
+      const h = await overTheReply()
+      piece('start')
+      piece('end')
+      expect(h.session().reading).toHaveBeenLastCalledWith(false)
+    })
+
+    it('the duck is told', async () => {
+      const h = await overTheReply()
+      piece('start')
+      act(() => h.session().events.speechStart(5000))
+      expect(h.session().reading).toHaveBeenLastCalledWith(false)
+    })
   })
 
   it('speech over the reply holds the reading at once and opens the gate to hear the user out', async () => {
     const h = await overTheReply()
+    act(() => fakeSpeaker.progress({ readingId: 'reply-1', kind: 'reply', state: 'start' }))
     act(() => h.session().events.speechStart(5000))
     expect(fakeSpeaker.duck).toHaveBeenCalledTimes(1)
     expect(h.phase()).toBe('ducked')

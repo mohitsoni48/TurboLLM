@@ -71,6 +71,9 @@ export interface ConversationMicrophoneHost {
   options: () => ConversationMicrophoneOptions
   /** What the speaker is reading now, if anything. */
   reading: () => string | null
+  /** A piece of that reading is being voiced now: started, and not yet paused or ended (arch §1.5: the only time the
+   *  microphone hears the reply's echo). */
+  voicing: () => boolean
   /** The reply reading the loop claimed for its turn (set at reply-done); released here once the turn moves on. */
   claim: { current: string | null }
   /** Speech detection fell back to something simpler (the overlay says so). */
@@ -173,7 +176,7 @@ export class ConversationMicrophone {
       this.host.dispatch({ type: 'clip-empty' })
     }
     this.applyGate()
-    this.worker.reading(on && (phase === 'generating' || phase === 'speaking') && reading !== null)
+    this.worker.reading(on && (phase === 'generating' || phase === 'speaking') && this.host.voicing())
   }
 
   /** A tap on the mic, before the machine hears of it: while capturing it ends the turn now; while a candidate heard
