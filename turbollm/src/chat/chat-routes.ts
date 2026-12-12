@@ -10,7 +10,7 @@ import { parseReasoningEffort, type ReasoningEffort } from './reasoning-effort'
 import type { EmitSink } from './emit-sink.js'
 import type { ChatRun, ChatRunMeta, TransientSink } from './chat-runs.js'
 import { emitInvalidation } from '../events/bus.js'
-import type { ChatTurns } from './chat-turns.js'
+import type { ChatTurns, HeardReport } from './chat-turns.js'
 import { downloadFileName, isAttachmentRef, isAudioAttachment, isCanonicalDataUrl, isDownloadAttachmentRef, isImageAttachmentRef } from './attachments.js'
 import { buildEngineMessages, maybeAutoCompact, compactConversation, setAsideFrozenCut, userTurnContent, VOICE_MESSAGE_PLACEHOLDER, type EngineMessage } from './chat-compaction.js'
 
@@ -29,7 +29,7 @@ import { servingEngineKind } from '../engines/serving'
 import { engineTakesReasoningAsField, engineWithholdsVision, VISION_UNAVAILABLE } from '../engines/compat'
 import { runGenerationCore } from './generation-core'
 import { applyHeardToSavedReply, prepareAudioReplyTurn, runAudioReply, type SpokenTurn } from './audio-reply-turn'
-import { cutReplyToHeard } from './heard-text-cut.js'
+import { applyHeardCharsToSavedReply, cutReplyToHeard } from './heard-text-cut.js'
 import { nonStringField } from '../util/string-fields'
 import { conversationBodyError, CREATE_FIELDS, PATCH_FIELDS, patchFields } from './conversation-body.js'
 import { isSandboxEnabled } from '../sandbox/gate'
@@ -913,27 +913,31 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     return c.json({ ok: true, stopped: !!target })
   })
 
-  // How much of a spoken reply its listener heard before interrupting it (arch 4.2, A4): the reply is cut to the last
-  // whole sentence heard and to the samples heard. While it is still generating the report is noted and the turn applies
-  // it as it saves (`pending`); once it is saved it is applied to the row (`saved`, announced so every open page
-  // refetches, AA-1), unless a cut as small was already applied (`unchanged`).
+  // How much of a reply its listener heard before interrupting it (arch 3.3, 4.1). A spoken reply reports the
+  // milliseconds of its clip heard (`heardMs`: cut to the last whole sentence heard and to the samples heard); a text
+  // reply read aloud reports the Markdown characters heard (`heardChars`, ADR-500). While it is still generating the
+  // report is noted and the turn applies it as it saves (`pending`); once it is saved it is applied to the row
+  // (`saved`, announced so every open page refetches, AA-1), unless a cut as small was already applied (`unchanged`).
   app.post('/api/v1/conversations/:id/messages/:msgId/heard', async (c) => {
     const { id: convId, msgId } = c.req.param()
     // The body is read before the message: the turn may save the reply while it arrives, and the row must be read
     // in the same synchronous stretch as the running check below.
-    const { heardMs } = await body<{ heardMs?: unknown }>(c)
-    if (typeof heardMs !== 'number' || !Number.isFinite(heardMs) || heardMs < 0) return err(c, 400, 'invalid_input', 'heardMs must be a number of milliseconds, 0 or more.')
+    const report = heardReportOf(await body<{ heardMs?: unknown; heardChars?: unknown }>(c))
+    if (!report) return err(c, 400, 'invalid_input', 'Send one of heardMs (milliseconds, 0 or more) or heardChars (a whole number of characters, 0 or more).')
     if (!db.getConversation(convId)) return err(c, 404, 'not_found', 'Conversation not found.')
     const msg = db.getMessage(msgId)
     if (!msg || msg.convId !== convId) return err(c, 404, 'not_found', 'Message not found.')
     if (msg.role !== 'assistant') return err(c, 400, 'invalid_input', 'Only a reply is heard.')
-    // Checked and noted with no await between: a report lands before the turn's save or after it, never in between.
+    // The kind is checked before anything is noted, so a report of the other kind is refused while the reply runs too
+    // (QG-6). Read, checked and noted with no await between: a report lands before the turn's save or after it.
+    const kind = d.chatTurns.runningReplyKind(msgId) ?? (msg.attachments.some(isAudioAttachment) ? 'spoken' : 'text')
+    if ('ms' in report && kind === 'text') return err(c, 409, 'not_spoken_reply', 'This reply was not spoken.')
+    if ('chars' in report && kind === 'spoken') return err(c, 409, 'spoken_reply', 'This reply was spoken: report heardMs.')
     if (d.chatTurns.isReplyRunning(msgId)) {
-      d.chatTurns.noteHeard(msgId, { ms: heardMs })
+      d.chatTurns.noteHeard(msgId, report)
       return c.json({ ok: true, applied: 'pending' })
     }
-    if (!msg.attachments.some(isAudioAttachment)) return err(c, 409, 'not_spoken_reply', 'This reply was not spoken.')
-    const applied = await applyHeardToSavedReply(d, msg, heardMs)
+    const applied = 'ms' in report ? await applyHeardToSavedReply(d, msg, report.ms) : applyHeardCharsToSavedReply(d, msg, report.chars)
     if (applied === 'saved') emitInvalidation(`conversation:${convId}`)
     return c.json({ ok: true, applied })
   })
@@ -1262,6 +1266,15 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 // Shared by both the bare-array and object-with-messages paths.
 // system messages are skipped (TurboLLM has no system-role message rows).
 // Array content (OpenAI vision format) is coerced to a plain string by joining text parts.
+
+/** A heard report's body: exactly one of `heardMs` (a number, 0 or more) and `heardChars` (a whole number, 0 or more);
+ *  undefined for anything else. */
+function heardReportOf(b: { heardMs?: unknown; heardChars?: unknown }): HeardReport | undefined {
+  if (b.heardMs !== undefined && b.heardChars !== undefined) return undefined
+  if (typeof b.heardMs === 'number' && Number.isFinite(b.heardMs) && b.heardMs >= 0) return { ms: b.heardMs }
+  if (typeof b.heardChars === 'number' && Number.isInteger(b.heardChars) && b.heardChars >= 0) return { chars: b.heardChars }
+  return undefined
+}
 
 function coerceContent(content: unknown): string {
   if (typeof content === 'string') return content

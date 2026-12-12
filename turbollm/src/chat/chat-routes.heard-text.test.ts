@@ -2,7 +2,7 @@
 // in the heard ledger while it runs, a stopped reply is saved cut to what its listener heard, and the ledger forgets it
 // once the turn has ended. The engine is a fetch double (nothing here listens on a port).
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
 import { registerChatRoutes } from './chat-routes.js'
 import { ConversationStore, IN_MEMORY_DATA_DIR } from './db.js'
@@ -12,6 +12,8 @@ import { chatRegistries } from '../test-support/chat-registries'
 
 const REPLY = 'First sentence. Second sentence. Third one.'
 const FIRST_SENTENCE_CHARS = 'First sentence.'.length + 1
+/** A stored voice clip's reference, as a spoken reply's attachments name it. */
+const SPOKEN_CLIP = `attachment:${'a'.repeat(64)}.wav`
 
 interface EngineRequest { stream?: boolean; messages: Array<{ role: string; content: unknown }> }
 interface EngineStream { say(text: string): void; finish(): void }
@@ -207,6 +209,131 @@ test('a regenerated reply is in the heard ledger as a text reply too', { timeout
     await sse.ended
     await h.d.chatTurns.turnsEnded()
     assert.equal(h.d.chatTurns.isReplyRunning(replyId), false)
+  } finally {
+    h.cleanup()
+  }
+})
+
+// ── POST …/heard with { heardChars } (arch 3.3, 4.1; QG-6) ──────────────────────────
+
+const heard = (h: Harness, convId: string, msgId: string, body: unknown) =>
+  h.app.request(`/api/v1/conversations/${convId}/messages/${msgId}/heard`, json(body))
+
+async function status(res: Response | Promise<Response>): Promise<[number, string | undefined]> {
+  const r = await res
+  const body = await r.json() as { applied?: string; error?: { code: string } }
+  return [r.status, body.error?.code ?? body.applied]
+}
+
+/** A chat with a question and a saved reply; with `spoken`, the reply carries a voice clip, as a spoken reply does. */
+function savedReply(h: Harness, opts: { spoken?: boolean } = {}) {
+  const conv = h.store.createConversation()
+  h.store.addMessage(conv.id, 'user', 'Tell me three things.')
+  const reply = h.store.addMessage(conv.id, 'assistant', REPLY, { stats: { aborted: false }, attachments: opts.spoken ? [SPOKEN_CLIP] : [] })
+  return { convId: conv.id, replyId: reply.id }
+}
+
+async function announcedDuring(t: TestContext, fn: () => Promise<unknown>): Promise<string[]> {
+  const { eventBus } = await import('../events/bus.js')
+  const emitted: string[] = []
+  const spy = t.mock.method(eventBus, 'emit', (key: string) => { emitted.push(key) })
+  try {
+    await fn()
+  } finally {
+    spy.mock.restore()
+  }
+  return emitted
+}
+
+test('heard: exactly one of heardMs and heardChars, and heardChars a whole number 0 or more', async () => {
+  const h = harness()
+  try {
+    const { convId, replyId } = savedReply(h)
+    const bad = [{}, { heardMs: 10, heardChars: 10 }, { heardChars: -1 }, { heardChars: 1.5 }, { heardChars: null }, { heardChars: '12' }, { heardChars: Number.NaN }]
+    for (const body of bad) assert.deepEqual(await status(heard(h, convId, replyId, body)), [400, 'invalid_input'], JSON.stringify(body))
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('heard while a text reply is still running: pending, noted in the ledger', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    h.engine.play(sayAndHold)
+    const turn = await sendAndStream(h, conv.id, 'Tell me three things.')
+    assert.deepEqual(await status(heard(h, conv.id, turn.replyId, { heardChars: FIRST_SENTENCE_CHARS })), [200, 'pending'])
+    assert.equal(h.d.chatTurns.pendingHeardChars(turn.replyId), FIRST_SENTENCE_CHARS)
+    await stop(h, conv.id)
+    await turn.ended
+    assert.equal(h.store.getMessage(turn.replyId)!.content, 'First sentence.')
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('heard after a text reply was saved: cut, saved and announced once', async (t) => {
+  const h = harness()
+  try {
+    const { convId, replyId } = savedReply(h)
+    let answer: [number, string | undefined] = [0, undefined]
+    const announced = await announcedDuring(t, async () => { answer = await status(heard(h, convId, replyId, { heardChars: FIRST_SENTENCE_CHARS })) })
+    assert.deepEqual(answer, [200, 'saved'])
+    assert.deepEqual(announced, [`conversation:${convId}`])
+    const saved = h.store.getMessage(replyId)!
+    assert.equal(saved.content, 'First sentence.')
+    assert.equal(saved.stats.interrupted, true)
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('heard on an edited reply changes nothing and announces nothing', async (t) => {
+  const h = harness()
+  try {
+    const { convId, replyId } = savedReply(h)
+    h.store.updateMessage(replyId, { edited: true })
+    let answer: [number, string | undefined] = [0, undefined]
+    const announced = await announcedDuring(t, async () => { answer = await status(heard(h, convId, replyId, { heardChars: FIRST_SENTENCE_CHARS })) })
+    assert.deepEqual(answer, [200, 'unchanged'])
+    assert.deepEqual(announced, [])
+    assert.equal(h.store.getMessage(replyId)!.content, REPLY)
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('heard of the wrong kind is refused, whether the reply is saved or still running (QG-6)', async () => {
+  const h = harness()
+  try {
+    const text = savedReply(h)
+    const spoken = savedReply(h, { spoken: true })
+    const refusals = async () => [
+      await status(heard(h, text.convId, text.replyId, { heardMs: 10 })),
+      await status(heard(h, spoken.convId, spoken.replyId, { heardChars: 10 })),
+    ]
+    assert.deepEqual(await refusals(), [[409, 'not_spoken_reply'], [409, 'spoken_reply']], 'saved')
+    h.d.chatTurns.beginReply(text.replyId, 'text')
+    h.d.chatTurns.beginReply(spoken.replyId, 'spoken')
+    assert.deepEqual(await refusals(), [[409, 'not_spoken_reply'], [409, 'spoken_reply']], 'running')
+    assert.deepEqual(h.d.chatTurns.finishReply(text.replyId), {}, 'nothing noted for the text reply')
+    assert.deepEqual(h.d.chatTurns.finishReply(spoken.replyId), {}, 'nothing noted for the spoken reply')
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('heard of the right kind is accepted while the reply runs: ms for a spoken reply, chars for a text one', async () => {
+  const h = harness()
+  try {
+    const text = savedReply(h)
+    const spoken = savedReply(h, { spoken: true })
+    h.d.chatTurns.beginReply(text.replyId, 'text')
+    h.d.chatTurns.beginReply(spoken.replyId, 'spoken')
+    assert.deepEqual(await status(heard(h, text.convId, text.replyId, { heardChars: 10 })), [200, 'pending'])
+    assert.deepEqual(await status(heard(h, spoken.convId, spoken.replyId, { heardMs: 10 })), [200, 'pending'])
+    assert.deepEqual(h.d.chatTurns.finishReply(text.replyId), { chars: 10 })
+    assert.deepEqual(h.d.chatTurns.finishReply(spoken.replyId), { ms: 10 })
   } finally {
     h.cleanup()
   }
