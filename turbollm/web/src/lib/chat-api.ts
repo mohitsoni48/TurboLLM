@@ -66,7 +66,17 @@ export function stopGeneration(conversationId: string, messageId?: string): Prom
 /** How much of a spoken reply was heard before its listener interrupted it: the daemon cuts the reply to the last
  *  whole sentence heard, now or as it saves the reply (`pending`). */
 export function reportHeard(convId: string, messageId: string, heardMs: number, signal?: AbortSignal): Promise<{ ok: true; applied: 'pending' | 'saved' | 'unchanged' }> {
-  return req(`/api/v1/conversations/${encodeURIComponent(convId)}/messages/${encodeURIComponent(messageId)}/heard`, { method: 'POST', json: { heardMs }, signal })
+  return req(heardRoute(convId, messageId), { method: 'POST', json: { heardMs }, signal })
+}
+
+/** How many Markdown characters of a text reply read aloud were heard before its listener interrupted it, snapped to a
+ *  sentence end (heardMarkdownChars): the daemon cuts the reply to that, now or as it saves the reply (`pending`). */
+export function reportHeardChars(convId: string, messageId: string, heardChars: number, signal?: AbortSignal): Promise<{ ok: true; applied: 'pending' | 'saved' | 'unchanged' }> {
+  return req(heardRoute(convId, messageId), { method: 'POST', json: { heardChars }, signal })
+}
+
+function heardRoute(convId: string, messageId: string): string {
+  return `/api/v1/conversations/${encodeURIComponent(convId)}/messages/${encodeURIComponent(messageId)}/heard`
 }
 
 // ── folders (v10) ─────────────────────────────────────────────────────────────
