@@ -10,8 +10,9 @@ import { TURN_PATIENCE_MAX_MS, TURN_PATIENCE_MIN_MS, useVoiceStore } from '../..
 import { Button } from '../../../components/ui/button'
 import { CopyButton } from '../../../components/ui/copy-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../components/ui/collapsible'
-import { formatSize } from './ListeningCard'
-import { APP_BUILT_WITHOUT_STT, CARD, CheckRow, ERR, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
+import {
+  APP_BUILT_WITHOUT_STT, CARD, CheckRow, ERR, Percent, formatSize, ProgressBar, SELECT, SelectRow, isAppServer, onError, useSpeechToTextSettings,
+} from './voice-card-parts'
 
 type SttServer = VoiceStatus['stt']['server']
 export type AdvancedRow = 'server'

@@ -8,7 +8,7 @@ import { SpeakingCard } from './voice/SpeakingCard'
 import { VoiceAdvanced, type VoiceAdvancedHandle } from './voice/VoiceAdvanced'
 import { VoiceConversationCard } from './voice/VoiceConversationCard'
 
-export { formatSize } from './voice/ListeningCard'
+export { formatSize } from './voice/voice-card-parts'
 
 export function VoiceSection() {
   const advanced = useRef<VoiceAdvancedHandle>(null)

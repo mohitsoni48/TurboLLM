@@ -7,7 +7,7 @@ import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { useVoiceStore } from '../../../stores/voice'
 import { Badge } from '../../../components/ui/badge'
 import {
-  AUDIO_MODE_LABEL, CARD, CheckRow, H2, READ_ALOUD_LABEL, SELECT, STT_UNAVAILABLE_HERE, SelectRow, VOICE_SETTING_TITLE, sttSetUpPath,
+  AUDIO_MODE_LABEL, CARD, CheckRow, DEVICE_LABEL, H2, READ_ALOUD_LABEL, SELECT, STT_UNAVAILABLE_HERE, SelectRow, VOICE_SETTING_TITLE, sttSetUpPath,
   useHandsFreeOverrides,
 } from './voice-card-parts'
 
@@ -109,8 +109,6 @@ function Readiness({ onShowListening }: { onShowListening: () => void }) {
   )
 }
 
-const DEVICE_NAME = { gpu: 'GPU', cpu: 'CPU' } as const
-
 /** "Set it up" is offered only where there is something to set up; otherwise the line says why not. Nothing is said
  *  until the voice status has been read once, so the first paint does not claim it is not set up. */
 function SpeechToTextReadiness({ onShowListening }: { onShowListening: () => void }) {
@@ -118,7 +116,7 @@ function SpeechToTextReadiness({ onShowListening }: { onShowListening: () => voi
   const stt = voiceQ.data?.stt
   if (voiceQ.isError) return <p>{STT_UNAVAILABLE_HERE}</p>
   if (!stt) return null
-  if (stt.available) return <p>{stt.runningOn ? `Speech-to-text is ready, on the ${DEVICE_NAME[stt.runningOn.device]}.` : 'Speech-to-text is ready.'}</p>
+  if (stt.available) return <p>{stt.runningOn ? `Speech-to-text is ready, on the ${DEVICE_LABEL[stt.runningOn.device]}.` : 'Speech-to-text is ready.'}</p>
   if (sttSetUpPath(stt.server) === null) return <p>{STT_UNAVAILABLE_HERE}</p>
   return (
     <p className="flex flex-wrap items-center gap-x-2">

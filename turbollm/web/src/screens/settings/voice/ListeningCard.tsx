@@ -8,7 +8,7 @@ import { useVoiceStore, type AudioMode } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { Badge } from '../../../components/ui/badge'
 import {
-  APP_BUILT_WITHOUT_STT, AUDIO_MODE_LABEL, CARD, CheckRow, ERR, H2, IN_CONVERSATION_ALWAYS_ON, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError,
+  APP_BUILT_WITHOUT_STT, AUDIO_MODE_LABEL, CARD, CheckRow, DEVICE_LABEL, ERR, formatSize, H2, IN_CONVERSATION_ALWAYS_ON, Percent, ProgressBar, SELECT, SelectRow, isAppServer, onError,
   STT_UNAVAILABLE_HERE, VOICE_SETTING_TITLE, sttSetUpPath, useHandsFreeOverrides, useSpeechToTextSettings,
 } from './voice-card-parts'
 
@@ -25,13 +25,6 @@ export function ListeningCard({ onSetUp }: { onSetUp: () => void }) {
       <VoiceMessages />
     </section>
   )
-}
-
-/** A download size: whole MB below 1 GB, GB with one decimal from there. */
-export function formatSize(bytes: number): string {
-  const GB = 1024 ** 3
-  if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`
-  return `${Math.round(bytes / 1024 ** 2)} MB`
 }
 
 function SpeechToText({ onSetUp }: { onSetUp: () => void }) {
@@ -186,7 +179,7 @@ function ConversationModelUse({ stt, automatic }: { stt: SttStatus; automatic: b
   if (!(label && stt.nextDevice) && !offerLight) return null
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-[12px] text-muted">
-      {label && stt.nextDevice && <span>Uses {label} on the {stt.nextDevice.device === 'gpu' ? 'GPU' : 'CPU'}</span>}
+      {label && stt.nextDevice && <span>Uses {label} on the {DEVICE_LABEL[stt.nextDevice.device]}</span>}
       {offerLight && (
         <Button
           size="sm"

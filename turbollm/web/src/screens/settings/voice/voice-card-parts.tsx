@@ -42,6 +42,16 @@ export const READ_ALOUD_LABEL: Record<ReadAloud, string> = {
   always: 'Every reply',
 }
 
+/** How the cards name where whisper runs. */
+export const DEVICE_LABEL: Record<'gpu' | 'cpu', string> = { gpu: 'GPU', cpu: 'CPU' }
+
+/** A download size: whole MB below 1 GB, GB with one decimal from there. */
+export function formatSize(bytes: number): string {
+  const GB = 1024 ** 3
+  if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`
+  return `${Math.round(bytes / 1024 ** 2)} MB`
+}
+
 export function onError(e: unknown) {
   toast.error(e instanceof ApiError ? e.message : 'That did not work.')
 }
