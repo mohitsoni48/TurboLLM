@@ -244,7 +244,7 @@ function GpuUse({ stt, gpuOn }: { stt: SttStatus; gpuOn: boolean }) {
 }
 
 function gpuUseSentence({ runningOn, nextDevice, server }: SttStatus): string | null {
-  if (runningOn?.device === 'gpu') return `Running on ${runningOn.name}`
+  if (runningOn?.device === 'gpu') return `Running on ${runningOn.name}${runningOn.memory === 'shared' ? ' (shares system memory)' : ''}`
   if (nextDevice?.reason === 'not_enough_vram' && nextDevice.freeVramMb !== null) {
     return `On, but there is not enough free GPU memory (${nextDevice.freeVramMb} MB free, ${nextDevice.needMb} MB needed). Using the CPU.`
   }

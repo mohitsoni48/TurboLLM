@@ -161,8 +161,8 @@ describe('ListeningCard speech-to-text', () => {
 })
 
 describe('ListeningCard: the model for voice conversations', () => {
-  const ON_CPU = { device: 'cpu', reason: 'not_enough_vram', freeVramMb: 300, needMb: 1300 } as const
-  const ON_GPU = { device: 'gpu', reason: 'ok', freeVramMb: 9000, needMb: 1300 } as const
+  const ON_CPU = { device: 'cpu', reason: 'not_enough_vram', freeVramMb: 300, needMb: 1300, memory: 'dedicated' } as const
+  const ON_GPU = { device: 'gpu', reason: 'ok', freeVramMb: 9000, needMb: 1300, memory: 'dedicated' } as const
   const LARGE = model('large', { label: 'Large', installed: true })
   const BASE_EN = model('base.en', { label: 'Base (English)' })
   const saveConversationModel = (conversationModel: string) => {
@@ -258,21 +258,35 @@ describe('ListeningCard: what the GPU switch really does', () => {
     settings.speechToText = { model: 'tiny', language: 'en', serverPath: '', gpu, conversationModel: '' }
   }
   const next = (reason: 'no_gpu_build' | 'not_enough_vram' | 'ok', freeVramMb: number | null = null, needMb = 556) =>
-    ({ device: reason === 'ok' ? 'gpu' : 'cpu', reason, freeVramMb, needMb } as const)
+    ({ device: reason === 'ok' ? 'gpu' : 'cpu', reason, freeVramMb, needMb, memory: 'dedicated' } as const)
   const gpuBuild = (state: 'installed' | 'available' | 'none') =>
     ({ state, backend: state === 'none' ? null : 'cuda', sizeBytes: null, installing: null, installError: null } as const)
   const anyGpuLine = () => screen.queryByText(/^(Running on |On, but |There is no GPU build)/)
 
   it('names the card whisper is running on', () => {
     gpuSwitch(true)
-    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti' }, nextDevice: next('ok') })
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated' }, nextDevice: next('ok') })
     renderCard()
     expect(screen.getByText('Running on NVIDIA GeForce RTX 5070 Ti')).toBeTruthy()
   })
 
+  it('says a GPU that shares system memory does so', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'Intel(R) Graphics', backend: 'vulkan', memory: 'shared' }, nextDevice: next('ok') })
+    renderCard()
+    expect(screen.getByText('Running on Intel(R) Graphics (shares system memory)')).toBeTruthy()
+  })
+
+  it('adds nothing to the card name when the memory kind is unknown', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'Vulkan0', backend: 'vulkan', memory: null }, nextDevice: next('ok') })
+    renderCard()
+    expect(screen.getByText('Running on Vulkan0')).toBeTruthy()
+  })
+
   it('says to install the GPU build when this build has no GPU support and one is available', () => {
     gpuSwitch(true)
-    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'cpu', name: 'CPU' }, nextDevice: next('no_gpu_build') })
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'cpu', name: 'CPU', backend: null, memory: null }, nextDevice: next('no_gpu_build') })
     renderCard()
     expect(screen.getByText('On, but this whisper build has no GPU support. Install the GPU build in Advanced.')).toBeTruthy()
   })
@@ -294,7 +308,7 @@ describe('ListeningCard: what the GPU switch really does', () => {
 
   it('says nothing about the GPU while the switch is off', () => {
     gpuSwitch(false)
-    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti' }, nextDevice: next('no_gpu_build') })
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated' }, nextDevice: next('no_gpu_build') })
     renderCard()
     expect(anyGpuLine()).toBeNull()
   })

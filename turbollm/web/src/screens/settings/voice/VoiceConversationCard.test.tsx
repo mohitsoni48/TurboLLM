@@ -5,7 +5,7 @@ import { useVoiceStore } from '../../../stores/voice'
 import { VoiceConversationCard } from './VoiceConversationCard'
 
 type Server = { source: string | null; installable: boolean; hint: string | null; customMissing: boolean }
-type RunningOn = { device: 'gpu' | 'cpu'; name: string } | null
+type RunningOn = { device: 'gpu' | 'cpu'; name: string; backend: 'cuda' | null; memory: 'dedicated' | null } | null
 const voice: { data: { stt: { available: boolean; server: Server; runningOn?: RunningOn } } | undefined; isError: boolean } = { data: undefined, isError: false }
 const noServer: Server = { source: null, installable: true, hint: null, customMissing: false }
 const sttStatus = (available: boolean, server: Partial<Server> = {}) => ({ stt: { available, server: { ...noServer, ...server } } })
@@ -145,10 +145,10 @@ describe('VoiceConversationCard readiness', () => {
   })
 
   it.each([
-    ['gpu', 'NVIDIA GeForce RTX 5070 Ti', 'Speech-to-text is ready, on the GPU.'],
-    ['cpu', 'CPU', 'Speech-to-text is ready, on the CPU.'],
-  ] as const)('names the device speech-to-text runs on (%s)', (device, name, line) => {
-    voice.data = { stt: { ...sttStatus(true, { source: 'managed' }).stt, runningOn: { device, name } } }
+    ['gpu', 'NVIDIA GeForce RTX 5070 Ti', 'cuda', 'dedicated', 'Speech-to-text is ready, on the GPU.'],
+    ['cpu', 'CPU', null, null, 'Speech-to-text is ready, on the CPU.'],
+  ] as const)('names the device speech-to-text runs on (%s)', (device, name, backend, memory, line) => {
+    voice.data = { stt: { ...sttStatus(true, { source: 'managed' }).stt, runningOn: { device, name, backend, memory } } }
     renderCard()
     expect(screen.getByText(line)).toBeTruthy()
   })
