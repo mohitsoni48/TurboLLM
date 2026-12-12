@@ -16,7 +16,7 @@ const FIRST_SENTENCE_CHARS = 'First sentence.'.length + 1
 const SPOKEN_CLIP = `attachment:${'a'.repeat(64)}.wav`
 
 interface EngineRequest { stream?: boolean; messages: Array<{ role: string; content: unknown }> }
-interface EngineStream { say(text: string): void; finish(): void; callTool(): void }
+interface EngineStream { say(text: string): void; finish(): void; callTool(): void; measurePrompt(tokens: number): void }
 type EngineScript = (stream: EngineStream) => void
 
 /** A llama-server double behind globalThis.fetch: each streaming request plays the next script queued (by default it
@@ -50,6 +50,7 @@ function scriptedBody(script: EngineScript, signal: AbortSignal | null | undefin
           controller.enqueue(enc.encode('data: [DONE]\n\n'))
           controller.close()
         },
+        measurePrompt: (tokens) => send({ choices: [], usage: { prompt_tokens: tokens, completion_tokens: 1 } }),
         callTool: () => {
           send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'run_code', arguments: '{"code": "6*7"}' } }] } }] })
           send({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })
@@ -396,6 +397,33 @@ test('a reply still unwinding after Stop reaches the next turn cut to what was h
     const history = lastRequestFor(h, 'And a fourth?').messages.map((m) => String(m.content)).join('\n')
     assert.match(history, /First sentence\./)
     assert.doesNotMatch(history, /Second sentence/, 'the unheard text never reaches the model')
+  } finally {
+    await h.cleanup()
+  }
+})
+
+// ── compaction never summarises unheard text (QG-2) ──────────────────────────
+
+/** A question long enough to fill the kept tail on its own, so the turns before it are summarised. */
+const LONG_QUESTION = `And a fourth? ${'x'.repeat(6000)}`
+
+/** Answers "Fine." and reports a prompt that fills most of the 8192-token window: the next turn auto-compacts. */
+const fineAndNearlyFull: EngineScript = (stream) => { stream.say('Fine.'); stream.measurePrompt(7000); stream.finish() }
+
+test('an auto-compaction while a stopped reply is still unwinding summarises only what was heard of it', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    await stoppedWhileUnwinding(h, conv.id)
+    h.engine.play(fineAndNearlyFull)
+    await sseFrames(await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: LONG_QUESTION }))).ended
+    await sseFrames(await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: 'And a fifth?' }))).ended
+
+    const summarisation = h.engine.requests.find((r) => !r.stream)
+    assert.ok(summarisation, 'the turn auto-compacted')
+    const summarised = summarisation.messages.map((m) => String(m.content)).join('\n')
+    assert.match(summarised, /First sentence\./)
+    assert.doesNotMatch(summarised, /Second sentence/, 'the unheard text is never summarised')
   } finally {
     await h.cleanup()
   }

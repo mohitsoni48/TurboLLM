@@ -24,6 +24,7 @@ import { estimateTokens } from '../ext/context-limit.js'
 import { flattenInstructions, SPOKEN_REPLY_PLACEHOLDER, VOICE_MESSAGE_PLACEHOLDER } from '../engines/audio-reply/instructions.js'
 import { callChatUpstream, resolveChatUpstream, type ChatUpstream } from './chat-upstream.js'
 import type { Deps } from '../deps.js'
+import { applyPendingHeard } from './heard-text-cut.js'
 
 // ── current-date injection (moved from chat-routes.ts, unchanged behavior) ─────────────
 // The date used to be baked into conv.systemPrompt once, client-side, at conversation
@@ -467,12 +468,15 @@ function buildSummarizationPrompt(priorSummary: string | null, toSummarize: Mess
 export async function compactConversation(
   d: Deps,
   convId: string,
-  opts?: { upstream?: ChatUpstream; signal?: AbortSignal; fetchImpl?: typeof fetch; activeMessages?: Message[] },
+  opts?: { upstream?: ChatUpstream; signal?: AbortSignal; fetchImpl?: typeof fetch; activeMessages?: Message[]; pendingHeard?: (id: string) => number | undefined },
 ): Promise<{ summary: string; upToMessageId: string; tokensBefore: number }> {
   const stored = d.db.getConversation(convId, !opts?.activeMessages)
   if (!stored) throw new Error('not_found')
   const conv = setAsideFrozenCut(d.db, stored)
-  const activeMessages = opts?.activeMessages ?? conv.messages ?? []
+  // A stopped reply still unwinding is summarised only as far as it was heard (QG-2): Stop frees the chat at once, so
+  // this can run before that reply's own save writes its cut.
+  const listed = opts?.activeMessages ?? conv.messages ?? []
+  const activeMessages = opts?.pendingHeard ? applyPendingHeard(listed, opts.pendingHeard) : listed
 
   const { summary: priorSummary, rest: pool } = resolveCompactionCut(conv, activeMessages)
 
@@ -554,6 +558,7 @@ export async function maybeAutoCompact(
   signal: AbortSignal,
   emitCompactionEvent: (phase: 'start' | 'end') => Promise<void>,
   fetchImpl?: typeof fetch,
+  pendingHeard?: (id: string) => number | undefined,
 ): Promise<void> {
   const messages = conv.messages ?? []
   const measured = lastMeasuredReply(messages)
@@ -581,7 +586,7 @@ export async function maybeAutoCompact(
   try { await emitCompactionEvent('start') } catch { /* a failing writer — same best-effort contract as the compaction call below */ }
   try {
     // The caller's snapshot, never a re-read — see compactConversation's `activeMessages`.
-    const result = await compactConversation(d, convId, { upstream, signal, activeMessages: messages, ...(fetchImpl ? { fetchImpl } : {}) })
+    const result = await compactConversation(d, convId, { upstream, signal, activeMessages: messages, pendingHeard, ...(fetchImpl ? { fetchImpl } : {}) })
     conv.compactionSummary = result.summary
     conv.compactionUpToMessageId = result.upToMessageId
     conv.compactionTokensBefore = result.tokensBefore

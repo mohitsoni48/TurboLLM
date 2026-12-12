@@ -263,6 +263,10 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
   const cutOff = db.abortUnfinishedReplies()
   if (cutOff > 0) console.log(`[chat] marked ${cutOff} ${cutOff === 1 ? 'reply' : 'replies'} cut off by the last daemon exit as stopped`)
 
+  // The heard length noted for a stopped reply still unwinding: a turn's history and its compaction read it cut
+  // (PG-15, QG-2), since Stop frees the chat before that reply's own save writes the cut.
+  const pendingHeard = (replyId: string) => d.chatTurns.pendingHeardChars(replyId)
+
   // ── folders CRUD (v10) ─────────────────────────────────────────────────────
   // Flat folders for grouping conversations in the sidebar. Grouping itself is done
   // client-side; these endpoints only manage folder records + membership moves.
@@ -730,7 +734,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // `upstream` is THIS turn's already-resolved upstream (local or linked host) and `ac`
       // is its abort — both are handed down rather than re-derived, so a Turbo Link chat
       // summarizes on the host it is actually talking to and Stop can interrupt the wait.
-      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }))
+      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }), undefined, pendingHeard)
 
       // A turn asked to be answered aloud runs its own path (audio-reply-turn.ts); everything below is the text turn.
       if (spoken) {
@@ -747,8 +751,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // Build messages array for engine (chat-compaction.ts — folds in the compaction
       // summary + cut when one is resolvable; a plain passthrough when not).
       // setAsideFrozenCut: a cut left behind on another branch is not this branch's summary.
-      // A stopped reply still unwinding (a tool call that ignores Stop) goes out cut to what was heard (PG-15).
-      const allMsgs = applyPendingHeard((conv.messages ?? []).filter(m => m.id !== assistantMsg.id), (id) => d.chatTurns.pendingHeardChars(id))
+      const allMsgs = applyPendingHeard((conv.messages ?? []).filter(m => m.id !== assistantMsg.id), pendingHeard)
       const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, undefined, { reasoningField: reasoningAsField(d, upstream), hearsAudio: upstream.hearsAudio })
       // Fold any attached document text into the prompt; attach images and voice clips as multimodal parts.
       engineMessages.push({ role: 'user', content: userTurnContent(content, b.docContext, media) })
@@ -874,14 +877,14 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // history as it stood before this turn's own user+placeholder rows were added —
       // exactly the "last completed turn's usage" the 80% threshold is meant to judge.
       // Same upstream/abort hand-down as the /messages route above — see its comment.
-      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }))
+      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }), undefined, pendingHeard)
 
       // Build messages array for engine from the existing (already-trimmed) history
       // (chat-compaction.ts — folds in the compaction summary + cut when one is
       // resolvable; a plain passthrough when not).
       // `lastUser` is the turn being answered: it goes out with its images and documents, as
       // POST /messages first sent it — the text alone is not what the user asked about.
-      const allMsgs = applyPendingHeard((conv.messages ?? []).filter((m) => m.id !== assistantMsg.id), (id) => d.chatTurns.pendingHeardChars(id))
+      const allMsgs = applyPendingHeard((conv.messages ?? []).filter((m) => m.id !== assistantMsg.id), pendingHeard)
       const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, lastUser.id, {
         reasoningField: reasoningAsField(d, upstream), withholdImages: localEngineWithholdsVision(d, upstream), hearsAudio: upstream.hearsAudio,
       })
@@ -1045,7 +1048,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const ac = new AbortController()
     d.chatTurns.claimForCompaction(convId, ac)
     try {
-      await compactConversation(d, convId, { upstream: resolved.upstream, signal: ac.signal })
+      await compactConversation(d, convId, { upstream: resolved.upstream, signal: ac.signal, pendingHeard })
     } catch (e) {
       const code = e instanceof Error ? e.message : 'compaction_failed'
       if (code === 'nothing_to_compact') return err(c, 400, 'nothing_to_compact', 'Not enough history yet to compact.')
