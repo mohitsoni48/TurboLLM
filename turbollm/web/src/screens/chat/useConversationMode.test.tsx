@@ -1901,6 +1901,17 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.sendText).toHaveBeenCalledTimes(1)
   })
 
+  it('F-1 / H-16: a held reply whose cut-in ends as a backchannel is judged, then let go on once', async () => {
+    const h = await overTheReply()
+    act(() => h.session().events.speechStart(5000))
+    expect(h.phase()).toBe('ducked')
+    act(() => h.session().events.turnEnd(CLIP, 224))
+    expect(h.phase()).toBe('confirming')
+    await h.transcribed('Yeah.')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('generating')
+  })
+
   it('words stop the reading and the reply, are reported, and go on as the next turn once, as transcribed', async () => {
     const h = await overTheReply()
     fakeSpeaker.heard = { id: 'reply-1', heardSpoken: 'The forecast' }

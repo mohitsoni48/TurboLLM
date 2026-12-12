@@ -9,6 +9,8 @@
 // The utterance clip starts PRE_ROLL_MS before the speech and grows until the turn ends. It is cleared only by
 // `commit` or `discard`: speech after an end (or `resumeCapture`) appends to it, so a turn that ended too early is
 // sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
+// A gate change drops the utterance under way, except the page's answer to a speech start over a reply (barge-in to
+// open), which hears that same utterance out.
 // While it is at barge-in (a reply is being read), speech starts only by the profile's rule (arch §1.5): outcome A
 // after duckMinMs, B also only on frames the margin over the echo floor learned while the reading plays, C never; the
 // energy detector cannot tell the reply's voice from the user's, so on it speech never starts either.
@@ -280,13 +282,20 @@ export class VoiceWorkerCore {
 
   private setGate(gate: MicGate): void {
     if (gate === this.gate) return
+    const hearingTheUserOut = this.gate === 'barge-in' && gate === 'open' && this.capturing
     this.gate = gate
+    if (!hearingTheUserOut) this.dropTheUtteranceInProgress()
+    this.turns?.setStartRule(this.startRule())
+  }
+
+  /** Any gate change but the duck's (barge-in to open while the user is heard): what was being heard belongs to the
+   *  phase that ended. The duck's keeps it, so the cut-in ends as one turn, its speech counted from its first start. */
+  private dropTheUtteranceInProgress(): void {
     this.capturing = false
     this.pending = new Float32Array(0)
     this.vad?.reset()
     this.energy.reset()
     this.turns?.reset()
-    this.turns?.setStartRule(this.startRule())
   }
 
   private setProfile(profile: BargeInProfile): void {

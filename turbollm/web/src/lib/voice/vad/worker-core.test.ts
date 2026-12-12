@@ -23,6 +23,8 @@ interface HarnessOptions {
   turnAnswer?: number
   turnMs?: number
   patienceMs?: number
+  /** What the page answers to a message the worker posts, as it does in the app. */
+  answer?: (message: FromWorker) => ToWorker[]
 }
 
 /** The core with a fake Silero whose probability is the frame's first sample, and a fake Smart Turn. */
@@ -30,8 +32,12 @@ async function harness(opts: HarnessOptions = {}) {
   const posted: FromWorker[] = []
   const turnInputs: number[] = []
   let clock = 0
+  let answerTo = (_message: FromWorker): void => {}
   const deps: VoiceWorkerDeps = {
-    post: (message) => posted.push(message),
+    post: (message) => {
+      posted.push(message)
+      answerTo(message)
+    },
     loadVad: async () => {
       if (opts.vadFails) throw new Error('no silero')
       let frames = 0
@@ -57,6 +63,7 @@ async function harness(opts: HarnessOptions = {}) {
   }
   const rate = opts.rate ?? RATE
   const core = new VoiceWorkerCore(deps)
+  answerTo = (message) => { for (const reply of opts.answer?.(message) ?? []) core.handle(reply) }
   core.handle({ type: 'init', assets: ASSETS, sampleRate: rate, patienceMs: opts.patienceMs ?? 3000 })
   await macrotask()
   const blockSamples = (FRAME * rate) / RATE
@@ -511,5 +518,73 @@ describe('VoiceWorkerCore: barge-in over a reply', () => {
     await feed(256, SPEECH)
 
     expect(ofType('speech-start')).toHaveLength(1)
+  })
+})
+
+// Review P3b F-1: the page opens the gate in answer to the first speech start over a reply (the duck). The utterance
+// under way goes on through that change and ends the usual way, so the held reply is never left held.
+describe('VoiceWorkerCore: the gate opening over a reply keeps the utterance', () => {
+  const ECHO = 0.05
+  const VOICE = 0.3
+  const at = (prob: number, level: number) => (i: number) => (i === 0 ? prob : level)
+  const SILENCE_AFTER = 6000
+  /** The page's answer to the duck: the gate opens to hear the user out, and the reading is held. */
+  const duckOnSpeechStart = (message: FromWorker): ToWorker[] =>
+    (message.type === 'speech-start' ? [{ type: 'gate', gate: 'open' }, { type: 'reading', on: false }] : [])
+
+  async function overReply(profile: 'headphones' | 'speakers', outcome: 'A' | 'B', duckMinMs: number) {
+    const h = await harness({ answer: duckOnSpeechStart })
+    h.core.handle({ type: 'profile', profile, outcome, marginDb: 9, duckMinMs })
+    h.core.handle({ type: 'gate', gate: 'barge-in' })
+    return h
+  }
+
+  it('headphones, outcome A: a short cut-in starts once and ends its turn', async () => {
+    const { feed, types } = await overReply('headphones', 'A', 120)
+
+    await feed(640, QUIET)
+    await feed(224, SPEECH)
+    await feed(SILENCE_AFTER, QUIET)
+
+    expect(types()).toEqual(['ready', 'speech-start', 'turn-end'])
+  })
+
+  it('speakers, outcome B: a short cut-in above the echo floor starts once and ends its turn', async () => {
+    const { core, feed, types } = await overReply('speakers', 'B', 250)
+    core.handle({ type: 'reading', on: true })
+
+    await feed(1000, at(QUIET, ECHO))
+    await feed(416, at(SPEECH, VOICE))
+    await feed(SILENCE_AFTER, QUIET)
+
+    expect(types()).toEqual(['ready', 'speech-start', 'turn-end'])
+  })
+
+  it('counts the speech of the turn from its first start', async () => {
+    const { feed, ofType } = await overReply('headphones', 'A', 250)
+
+    await feed(640, QUIET)
+    await feed(1504, SPEECH)
+    await feed(SILENCE_AFTER, QUIET)
+
+    expect(ofType('speech-start')).toHaveLength(1)
+    const [end] = ofType('turn-end')
+    expect(Math.abs(end.speechMs - 1504)).toBeLessThanOrEqual(FRAME_MS)
+  })
+
+  it('a gate closing mid-utterance still drops it', async () => {
+    const { core, feed, ofType } = await harness()
+    core.handle({ type: 'profile', profile: 'headphones', outcome: 'A', marginDb: 9, duckMinMs: 120 })
+    core.handle({ type: 'gate', gate: 'barge-in' })
+    await feed(640, QUIET)
+    await feed(224, SPEECH)
+    expect(ofType('speech-start')).toHaveLength(1)
+
+    core.handle({ type: 'gate', gate: 'closed' })
+    await feed(320, SPEECH)
+    core.handle({ type: 'gate', gate: 'open' })
+    await feed(SILENCE_AFTER, QUIET)
+
+    expect(ofType('turn-end')).toEqual([])
   })
 })
