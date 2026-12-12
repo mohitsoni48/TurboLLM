@@ -1428,3 +1428,18 @@ describe('every next turn waits for the interrupted reply to settle', () => {
     expect(send).not.toHaveBeenCalled()
   })
 })
+
+// Review P3a web F-4: what an interrupted reply leaves to wait for belongs to that run of the mode.
+describe('a new run of the mode starts with nothing to wait for', () => {
+  it('a stop that never settles does not hold the first turn after the mode is turned off and on', async () => {
+    const h = setup()
+    h.stopGeneration.mockImplementation(() => new Promise<void>(() => {}))
+    await h.toGenerating()
+    act(() => h.result.current.interrupt())
+    act(() => h.result.current.disable())
+    act(() => h.result.current.enable())
+    h.speakTurn()
+    await h.transcribed('a fresh start')
+    expect(h.sendText).toHaveBeenLastCalledWith('a fresh start')
+  })
+})

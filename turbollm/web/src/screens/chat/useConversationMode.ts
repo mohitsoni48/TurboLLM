@@ -210,6 +210,11 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
     const before = stateRef.current
     replyWasBeingWritten.current = before.phase === 'generating'
+    // A new run of the mode, or its end: what an earlier interrupted reply left to wait for is not this run's (F-4).
+    if (event.type === 'start' || event.type === 'stop') {
+      cut.current = null
+      beforeNextTurn.current = []
+    }
     const t = reduceConversation(before, event)
     stateRef.current = t.state
     setState(t.state)
