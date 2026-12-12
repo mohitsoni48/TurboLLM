@@ -1350,3 +1350,81 @@ describe('the heard report through the hook (C-2, C-5)', () => {
     expect(reportHeardChars).toHaveBeenCalledWith('chat-1', 'reply-1', heardMarkdownChars(REPLY, 'First sentence here. Second one follows.'))
   })
 })
+
+// Review P3a web C-7 (arch 4.5 rules 3 and 5): every next turn waits, not only one that goes through send-turn.
+describe('every next turn waits for the interrupted reply to settle', () => {
+  const REPLY = 'First sentence here. Second one follows.'
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+  it('an utterance sent as audio waits for the stopped reply to let go', async () => {
+    let settle: () => void = () => {}
+    const h = setup({ route: 'audio' })
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    act(() => h.result.current.enable())
+    h.speakTurn()
+    expect(h.sendClip).toHaveBeenCalledTimes(1)
+    h.update({ replyStreaming: true })
+    act(() => h.result.current.interrupt())
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    await flush()
+    expect(h.sendClip).toHaveBeenCalledTimes(1)
+    await act(async () => { settle() })
+    await flush()
+    expect(h.sendClip).toHaveBeenCalledTimes(2)
+  })
+
+  it('a turn the screen sends itself (the dictation recorder) waits too, through sendWhenSettled', async () => {
+    let settle: () => void = () => {}
+    const h = setup()
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    await h.toGenerating()
+    act(() => h.result.current.interrupt())
+    const send = vi.fn()
+    act(() => h.result.current.sendWhenSettled(send))
+    await flush()
+    expect(send).not.toHaveBeenCalled()
+    await act(async () => { settle() })
+    await flush()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('with a heard report that hangs, the turn goes after 1 s', async () => {
+    vi.useFakeTimers()
+    reportHeardChars.mockImplementation(() => new Promise(() => {}))
+    const h = setup()
+    await h.toGenerating()
+    h.reply.live = REPLY
+    fakeSpeaker.heard = { id: 'reply-1', heardSpoken: 'First sentence here.' }
+    act(() => h.result.current.interrupt())
+    const send = vi.fn()
+    act(() => h.result.current.sendWhenSettled(send))
+    await act(async () => { vi.advanceTimersByTime(999) })
+    expect(send).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(1) })
+    await flush()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('with nothing to wait for, sends at once', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(10))
+    const send = vi.fn()
+    act(() => h.result.current.sendWhenSettled(send))
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('a turn abandoned while it waited (the mode ended) is not sent late', async () => {
+    let settle: () => void = () => {}
+    const h = setup()
+    h.stopGeneration.mockImplementation(() => new Promise<void>((resolve) => { settle = resolve }))
+    await h.toGenerating()
+    act(() => h.result.current.interrupt())
+    const send = vi.fn()
+    act(() => h.result.current.sendWhenSettled(send))
+    act(() => h.result.current.disable())
+    await act(async () => { settle() })
+    await flush()
+    expect(send).not.toHaveBeenCalled()
+  })
+})

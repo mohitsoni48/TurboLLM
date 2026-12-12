@@ -1312,16 +1312,17 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // always goes straight out - hands-free means no look at the chat box - and the loop is told so.
   const conversationRef = useRef<ConversationMode | null>(null)
   const sttAvailable = useVoiceStatus().data?.stt.available === true
-  /** A spoken turn of the conversation, sent as the next message (what is in the chat box goes with it). */
+  /** A spoken turn of the conversation, sent as the next message (what is in the chat box goes with it), once a reply
+   *  the user interrupted has settled (arch §4.5). */
   const sendSpokenText = (conv: ConversationMode, text: string): void => {
     voiceUsed.current = true
     const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
-    void sendForConversation(conv, () => send(combined))
+    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(combined)))
   }
   /** A spoken turn sent as audio, to a model that hears it. */
   const sendSpokenClip = (conv: ConversationMode, clip: ComposerClip): void => {
     voiceUsed.current = true
-    void sendForConversation(conv, () => send(undefined, [...attachments, clip]))
+    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(undefined, [...attachments, clip])))
   }
   const voice = useVoiceInput({
     modelHears,

@@ -98,6 +98,9 @@ export interface ConversationMode {
   emit: (event: ConversationEvent) => void
   /** Whether the mode is on right now, for callers that must not wait for a render. */
   handsFree: () => boolean
+  /** Send the user's turn once an interrupted reply has settled (its heard report, at most 1 s, and its stop): for a turn
+   *  the screen sends itself (the dictation recorder). A turn abandoned meanwhile is not sent. */
+  sendWhenSettled: (send: () => void) => void
   /** The open microphone's analyser, for the overlay's waveform (null while it is closed). */
   level: () => AnalyserNode | null
 }
@@ -143,6 +146,8 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       ...latest.current,
       recorder: latest.current.voice,
       patienceMs: useVoiceStore.getState().turnPatienceMs,
+      sendText: (text) => sendWhenSettled(() => latest.current.sendText(text)),
+      sendClip: (clip) => sendWhenSettled(() => latest.current.sendClip(clip)),
     }),
     reading: () => speaker.activeId(),
     claim: claimedReading,
@@ -163,13 +168,23 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       case 'stop-reply':
         beforeNextTurn.current.push(latest.current.stopGeneration().catch((e: unknown) => console.warn('Stopping the reply failed.', e)))
         return
-      case 'send-turn':
-        sendWhenSettled(effect)
-        return
       default:
         microphone.run(effect)
     }
   }, [microphone, overlay, replyVoice])
+
+  /** Every next turn waits for the interrupted reply to settle: cut where it was heard, and let go by the chat (arch
+   *  §4.5 rules 3 and 5). Reads refs only: the microphone keeps the first render's copy. */
+  const sendWhenSettled = useCallback((send: () => void): void => {
+    const waits = beforeNextTurn.current
+    beforeNextTurn.current = []
+    if (waits.length === 0) { send(); return }
+    void Promise.all(waits).then(() => {
+      const { on, phase } = stateRef.current
+      // The user moved on while it waited (ended the mode, started another turn): this turn is no longer theirs to send.
+      if (on && (phase === 'capturing' || phase === 'transcribing')) send()
+    })
+  }, [])
 
   /** The heard length of the reply that was cut, sent to the daemon; a failure is logged, never shown (ADR-486). */
   const reportWhatWasHeard = (): void => {
@@ -190,16 +205,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     beforeNextTurn.current.push(Promise.race([sent, delay(HEARD_REPORT_WAIT_MS)]))
   }
 
-  /** The next turn goes once the interrupted reply is settled: cut where it was heard, and let go by the chat. */
-  const sendWhenSettled = (effect: Extract<ConversationEffect, { type: 'send-turn' }>): void => {
-    const waits = beforeNextTurn.current
-    beforeNextTurn.current = []
-    if (waits.length === 0) { microphone.run(effect); return }
-    void Promise.all(waits).then(() => {
-      const { on, phase } = stateRef.current
-      if (on && phase === 'transcribing') microphone.run(effect)
-    })
-  }
+
 
   dispatchRef.current = (event: ConversationEvent) => {
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
@@ -283,7 +289,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     microphone.dispose()
   }, [microphone, overlay, replyVoice])
 
-  return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree, level }
+  return { active: state.on, phase: state.phase, enable, disable, interrupt, emit: dispatch, handsFree, level, sendWhenSettled }
 }
 
 type StateRef = { readonly current: ConversationState }
