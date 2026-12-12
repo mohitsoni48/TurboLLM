@@ -1962,6 +1962,17 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(fakeSpeaker.duck).toHaveBeenCalledTimes(1)
   })
 
+  it('F-6 / QG-4: a Speak-button reading during the loop\'s claimed reply shuts the mic, and nothing it hears is sent', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    fakeSpeaker.queue = ['older-message']
+    act(() => fakeSpeaker.notify())
+    expect(h.session().gates.at(-1)).toBe('closed')
+    h.speakTurn()
+    expect(h.transcribe).toHaveBeenCalledTimes(1)
+    expect(h.sendText.mock.calls).toEqual([['hello']])
+  })
+
   it('F-1 / H-16: a held reply whose cut-in ends as a backchannel is judged, then let go on once', async () => {
     const h = await overTheReply()
     act(() => h.session().events.speechStart(5000))

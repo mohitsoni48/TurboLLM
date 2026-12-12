@@ -169,7 +169,7 @@ export class ConversationMicrophone {
     const reading = this.host.reading()
     this.releaseClaimOnceTheTurnMovedOn(phase, reading)
     const wasHeld = this.held
-    this.held = on && hearsTheUsersTurn(phase) && this.outsideReadingPlays()
+    this.held = on && this.outsideReadingHoldsTheMic(phase)
     if (this.held && !wasHeld && phase === 'listening') this.listener.discard() // what it caught of the reading
     if (this.held && phase === 'capturing') {
       this.listener.discard()
@@ -218,8 +218,8 @@ export class ConversationMicrophone {
   }
 
   /** The phase's gate (arch §1.3): open for the user's turn unless a reading the loop did not start plays; open while a
-   *  reply is held to hear the user out; past the reply's own voice while it may be interrupted and its voice can be
-   *  held; closed otherwise. */
+   *  reply is held to hear the user out; past the reply's own voice while it may be interrupted, its voice can be held
+   *  and no other reading plays over it; closed otherwise. */
   private gateNow(): MicGate {
     const state = this.host.state()
     if (!state.on) return 'closed'
@@ -233,10 +233,18 @@ export class ConversationMicrophone {
         return 'open'
       case 'generating':
       case 'speaking':
+        if (this.outsideReadingHoldsTheMic(state.phase)) return 'closed'
         return state.bargeIn && this.host.canHoldReading() ? 'barge-in' : 'closed'
       case 'idle':
         return 'closed'
     }
+  }
+
+  /** QG-4: a reading the loop did not start holds the mic shut during the user's turn, and during the loop's reply once
+   *  the loop has claimed its own reading (before that, the reply's reading cannot be told from another). */
+  private outsideReadingHoldsTheMic(phase: ConversationPhase): boolean {
+    const ownReadingKnown = (phase === 'generating' || phase === 'speaking') && this.host.claim.current !== null
+    return (hearsTheUsersTurn(phase) || ownReadingKnown) && this.outsideReadingPlays()
   }
 
   private outsideReadingPlays(): boolean {
