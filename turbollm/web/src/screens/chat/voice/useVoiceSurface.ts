@@ -3,7 +3,7 @@
 // (an approval, a routine Confirm card): for that reply the overlay steps aside by itself, without touching the saved
 // choice (QG-5), and the user can still expand it; the conversation says why (its notice). Also the speaking envelope
 // the orb's rings follow, fed from the speaker's words while the conversation is on.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Message } from '../../../lib/chat-types'
 import type { LiveBlock } from '../../../lib/live-timeline'
 import { liveReplyCalls, replyNeedsAnswer, savedReplyCalls } from '../../../lib/voice/reply-needs-answer'
@@ -53,6 +53,7 @@ export function useVoiceSurface({ active, answerNeeded, expandedByHand }: { acti
   const setCollapsed = useVoiceStore((s) => s.setOverlayCollapsed)
   const envelope = useSpeakingEnvelope(active)
   const shown = !active ? null : collapsed || answerNeeded ? 'pill' : 'overlay'
+  useFocusFollowsSurface(shown)
   const collapse = (): void => setCollapsed(true)
   const expand = (): void => {
     setCollapsed(false)
@@ -68,6 +69,27 @@ function useReplyAwaitsAnswer(live: AnswerStepAsideInput['live'], lastSaved: Ans
     if (timeline) return replyNeedsAnswer(liveReplyCalls(timeline))
     return replyNeedsAnswer(savedReplyCalls(lastSaved?.role === 'assistant' ? lastSaved.toolCalls ?? [] : []))
   }, [timeline, lastSaved])
+}
+
+/** A keyboard user on the surface that goes away lands on the other one's toggle (the pill's Expand, the overlay's
+ *  Collapse), not on <body> (review P4 B-7). Focus elsewhere is left where it is. */
+function useFocusFollowsSurface(shown: VoiceSurface['shown']): void {
+  const focusWasOnASurface = useRef(false)
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent): void => {
+      focusWasOnASurface.current = e.target instanceof Element && e.target.closest('[data-voice-surface]') !== null
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => document.removeEventListener('focusin', onFocusIn)
+  }, [])
+  const previous = useRef(shown)
+  useLayoutEffect(() => {
+    const was = previous.current
+    previous.current = shown
+    if (!was || !shown || was === shown || !focusWasOnASurface.current) return
+    if (document.activeElement && document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>(`[data-voice-surface="${shown}"] [data-voice-surface-toggle]`)?.focus()
+  }, [shown])
 }
 
 /** The assistant's rings follow the words the speaker reports, while the conversation is on. */

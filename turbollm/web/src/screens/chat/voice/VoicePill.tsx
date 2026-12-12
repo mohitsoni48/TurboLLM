@@ -22,6 +22,7 @@ export function VoicePill({ onExpand, onEnd, level, envelope }: VoicePillProps) 
     <div className="flex justify-center border-b border-border px-3 py-1.5">
       <div
         data-testid="voice-pill"
+        data-voice-surface="pill"
         role="group"
         aria-label="Voice conversation"
         className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-panel py-1 pl-1 pr-1 shadow-sm"
@@ -29,7 +30,7 @@ export function VoicePill({ onExpand, onEnd, level, envelope }: VoicePillProps) 
         <VoiceOrb size="small" label={view.label} level={level} envelope={envelope} />
         <span className="shrink-0 text-[13px] font-medium text-ink">{voiceLabelText(view.label)}</span>
         {view.notice && <span className="min-w-0 truncate text-[12px] text-muted">{view.notice}</span>}
-        <Button variant="ghost" size="iconSm" className="h-7 w-7 rounded-full" aria-label="Expand the voice view" title="Expand" onClick={onExpand}>
+        <Button variant="ghost" size="iconSm" className="h-7 w-7 rounded-full" data-voice-surface-toggle aria-label="Expand the voice view" title="Expand" onClick={onExpand}>
           <Maximize2 size={14} />
         </Button>
         <Button variant="ghost" size="iconSm" className="h-7 w-7 rounded-full" aria-label="End conversation" title="End conversation" onClick={onEnd}>

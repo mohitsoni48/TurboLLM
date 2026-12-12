@@ -37,10 +37,10 @@ export function VoiceOverlay({ onCollapse, onStopReply, onEnd, onResume, level, 
   const view = useVoiceView()
 
   return (
-    <section aria-label="Voice conversation" className="absolute inset-0 z-20 flex flex-col" style={LAYER_STYLE}>
+    <section aria-label="Voice conversation" data-voice-surface="overlay" className="absolute inset-0 z-20 flex flex-col" style={LAYER_STYLE}>
       <div aria-hidden className="pointer-events-none absolute inset-0" style={GLOW_STYLE} />
       <div className="relative flex justify-end p-2">
-        <Button variant="ghost" size="iconSm" aria-label="Collapse the voice view" title="Collapse" onClick={onCollapse}>
+        <Button variant="ghost" size="iconSm" data-voice-surface-toggle aria-label="Collapse the voice view" title="Collapse" onClick={onCollapse}>
           <Minimize2 size={16} />
         </Button>
       </div>

@@ -397,3 +397,42 @@ describe('ChatScreen: one status region for the voice conversation', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
+
+// Review P4 B-7: a keyboard user whose surface goes away lands on the other surface's matching control, not on <body>.
+describe('ChatScreen: focus follows the voice surface', () => {
+  it('Collapse puts focus on Expand, and Expand puts it back on Collapse', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    const collapse = screen.getByRole('button', { name: /collapse/i })
+    collapse.focus()
+    fireEvent.click(collapse)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /expand/i }))
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /collapse/i }))
+  })
+
+  it('when the overlay steps aside by itself, focus on its Stop moves to the pill\'s Expand', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    act(() => voiceView.patch({ phase: 'speaking', label: 'speaking' }))
+    const stop = overlay()!.querySelector<HTMLButtonElement>('button[title="Stop the reply"]')!
+    stop.focus()
+    expect(document.activeElement).toBe(stop)
+    lastReplyWaitsForConfirm()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'x' } }) // any render reads the chat again
+    await waitFor(() => expect(pill()).not.toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /expand/i }))
+  })
+
+  it('leaves focus alone when it was not on the surface that went away', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    const box = screen.getByRole('textbox')
+    box.focus()
+    act(() => useVoiceStore.setState({ overlayCollapsed: true }))
+    expect(document.activeElement).toBe(box)
+  })
+})
