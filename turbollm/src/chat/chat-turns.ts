@@ -60,6 +60,10 @@ export class ChatTurns {
    *  this, a reply running at Quit kept only what its last 10 s save had written. */
   private readonly runningReplySaves = new Set<() => void>()
 
+  /** Each turn's partial save, by its in-flight entry, so Stop can save the stopped reply (see stop). Keyed by the
+   *  entry, as `compactions` is, so it goes with it. */
+  private readonly turnReplySaves = new WeakMap<AbortController, () => void>()
+
   /** The replies still generating, by reply id, with their kind, and the least of each kind any listener reported
    *  hearing (arch 3.2): the turn applies it when it saves the reply. Apart from the chat slot: a stopped reply is still
    *  unwinding to its save after its slot is free. */
@@ -104,8 +108,11 @@ export class ChatTurns {
 
   /** Stops a turn as POST /chat/stop does: aborts it and frees the chat at once. The turn's own
    *  unwind (a tool call that ignores the abort runs to its end) then releases nothing of the next
-   *  turn's (release's identity check). */
+   *  turn's (release's identity check). The stopped reply's text so far is saved into its row first:
+   *  the next turn's history, its compaction and every open page read the row, and a reply stopped
+   *  in such a tool call would otherwise hold only its last 10 s partial save there until it ends. */
   stop(convId: string, ac: AbortController): void {
+    this.saveStoppedReply(ac)
     ac.abort()
     this.release(convId, ac)
   }
@@ -247,9 +254,16 @@ export class ChatTurns {
     })
   }
 
-  /** Registers a running reply's partial save (see runningReplySaves). */
-  addReplySave(save: () => void): void {
+  /** Registers a running reply's partial save (see runningReplySaves), and with `turn`, as the one Stop runs for it. */
+  addReplySave(save: () => void, turn?: AbortController): void {
     this.runningReplySaves.add(save)
+    if (turn) this.turnReplySaves.set(turn, save)
+  }
+
+  /** Saves a stopped turn's reply text so far, unless its turn has already ended (its save removed). */
+  private saveStoppedReply(turn: AbortController): void {
+    const save = this.turnReplySaves.get(turn)
+    if (save && this.runningReplySaves.has(save)) save()
   }
 
   /** Unregisters a reply's partial save: its turn is ending. */

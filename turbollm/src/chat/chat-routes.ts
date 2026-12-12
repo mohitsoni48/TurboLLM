@@ -1523,7 +1523,7 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
     persistence: {
       saveProgress: (reply) => { db.updateMessage(assistantMsg.id, withFiles(reply)) },
       trackProgressSave: (save) => {
-        d.chatTurns.addReplySave(save)
+        d.chatTurns.addReplySave(save, ac)
         return () => d.chatTurns.removeReplySave(save)
       },
       restoreUnproduced,

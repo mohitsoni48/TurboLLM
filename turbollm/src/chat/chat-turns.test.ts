@@ -121,6 +121,31 @@ test('saveRunningReplies runs each registered save until it is removed', () => {
   assert.equal(n, 1)
 })
 
+test('stop saves the stopped turn\'s reply first, and only that turn\'s (NF-1)', () => {
+  const turns = new ChatTurns()
+  const stopped = new AbortController()
+  const other = new AbortController()
+  const saved: string[] = []
+  turns.claim('c1', stopped, 'reply-1')
+  turns.claim('c2', other, 'reply-2')
+  turns.addReplySave(() => { saved.push(stopped.signal.aborted ? 'after abort' : 'reply-1') }, stopped)
+  turns.addReplySave(() => { saved.push('reply-2') }, other)
+  turns.stop('c1', stopped)
+  assert.deepEqual(saved, ['reply-1'])
+})
+
+test('stop saves nothing for a turn whose save is already removed', () => {
+  const turns = new ChatTurns()
+  const ac = new AbortController()
+  let n = 0
+  const save = () => { n++ }
+  turns.claim('c1', ac, 'reply-1')
+  turns.addReplySave(save, ac)
+  turns.removeReplySave(save)
+  turns.stop('c1', ac)
+  assert.equal(n, 0)
+})
+
 test('two instances share nothing', () => {
   const one = new ChatTurns()
   const two = new ChatTurns()

@@ -402,14 +402,13 @@ test('heard of the right kind is accepted while the reply runs: ms for a spoken 
 // ── the history race (PG-15, arch 3.3) ──────────────────────────
 
 /** Reply A says REPLY and is stopped inside a tool call that ignores the Stop, with FIRST_SENTENCE_CHARS heard: the
- *  chat's slot is free, A is still unwinding, and its text so far is in its row (as the 10 s partial save leaves it). */
+ *  chat's slot is free and A is still unwinding. Nothing saves A's text here: a real Stop must (NF-1). */
 async function stoppedWhileUnwinding(h: Harness, convId: string): Promise<string> {
   h.engine.play(sayAndCallTool)
   const sse = sseFrames(await h.app.request(`/api/v1/conversations/${convId}/messages`, json({ content: 'Tell me three things.' })))
   const replyId = h.store.getLastMessage(convId)!.id
   await waitFor(h.tool.started, 'the tool call to start')
   h.d.chatTurns.noteHeard(replyId, { chars: FIRST_SENTENCE_CHARS })
-  h.d.chatTurns.saveRunningReplies()
   await stop(h, convId)
   void sse.ended
   return replyId
