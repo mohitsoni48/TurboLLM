@@ -2,12 +2,18 @@
 // precedent, ADR-260). It knows nothing about chats or replies: it reports when speech starts, hands over each finished
 // utterance as a WAV clip, and takes the controller's gate and buffer commands.
 //
+// Over a reply being read the gate is `barge-in`: the worker is first told how speech is told from the reply's echo
+// for the user's profile on this browser (arch §1.5), and while the reply plays it learns that echo's level.
+//
 // Microphone blocks go from the audio thread straight to the worker through a MessageChannel; the page keeps only an
 // analyser for the level display. When no worker can be made, `degraded('worker')` tells the caller to use the
 // dictation recorder instead (arch §1.4 fallback 3), and the microphone is not opened here.
 import { MicSession, type MicSessionOptions } from './mic-session'
 import { micErrorFor, type MicError, type VoiceClip } from './recorder'
-import { parseFromWorker, type FromWorker, type MicGate, type ToWorker, type TurnKind, type VadKind, type VoiceAssets } from './vad/protocol'
+import {
+  parseFromWorker, type BargeInProfile, type EchoProfile, type FromWorker, type MicGate, type ToWorker, type TurnKind, type VadKind,
+  type VoiceAssets,
+} from './vad/protocol'
 
 export interface HandsFreeEvents {
   speechStart(at: number): void
@@ -33,11 +39,16 @@ export interface HandsFreeDeps {
   loadAssets?: () => Promise<VoiceAssets>
   /** How long a pause Smart Turn calls incomplete may last before the turn ends anyway. */
   patienceMs?: number
+  /** How speech over a reply is told from its echo, for a profile on this browser (echo-policy.ts). Absent: never
+   *  (outcome C, the conservative default of ADR-464). */
+  bargeInProfile?: (profile: EchoProfile) => BargeInProfile
 }
 
 export interface HandsFreeHealth {
   vad: VadKind
   turn: TurnKind
+  /** Speech can interrupt a reply: the worker runs, on Silero (the energy detector cannot tell the reply's voice). */
+  bargeIn: boolean
 }
 
 const DEFAULT_PATIENCE_MS = 3000
@@ -48,7 +59,11 @@ export class HandsFreeSession {
   private worker: Worker | null = null
   private mic: HandsFreeMic | null = null
   private stopped = false
-  private state: HandsFreeHealth = { vad: 'silero', turn: 'smart-turn' }
+  private state: Omit<HandsFreeHealth, 'bargeIn'> = { vad: 'silero', turn: 'smart-turn' }
+  /** The worker said it is ready, and has not been let go since. */
+  private ready = false
+  /** The profile whose barge-in rule the worker has; it keeps it, so it is sent again only when it changes. */
+  private sentProfile: EchoProfile | null = null
 
   constructor(
     private readonly events: HandsFreeEvents,
@@ -82,6 +97,7 @@ export class HandsFreeSession {
   stop(): void {
     if (this.stopped) return
     this.stopped = true
+    this.ready = false
     this.post({ type: 'dispose' })
     this.worker?.terminate()
     this.worker = null
@@ -89,8 +105,15 @@ export class HandsFreeSession {
     this.mic = null
   }
 
-  setGate(gate: MicGate): void {
+  /** [profile] is what the user chose (speakers, the default, or headphones); it matters only at `barge-in`. */
+  setGate(gate: MicGate, profile: EchoProfile = 'speakers'): void {
+    if (gate === 'barge-in') this.sendProfile(profile)
     this.post({ type: 'gate', gate })
+  }
+
+  /** A reply is being read aloud and not ducked: the worker learns its echo meanwhile. */
+  reading(on: boolean): void {
+    this.post({ type: 'reading', on })
   }
 
   commit(): void {
@@ -115,7 +138,14 @@ export class HandsFreeSession {
   }
 
   health(): HandsFreeHealth {
-    return { ...this.state }
+    return { ...this.state, bargeIn: this.ready && this.state.vad === 'silero' }
+  }
+
+  private sendProfile(profile: EchoProfile): void {
+    if (profile === this.sentProfile) return
+    this.sentProfile = profile
+    const rule = (this.deps.bargeInProfile ?? neverOverAReply)(profile)
+    this.post({ type: 'profile', ...rule })
   }
 
   /** The asset URLs, or null after falling back: a stale page's lazy chunk answers with the app's page and fails. */
@@ -154,6 +184,7 @@ export class HandsFreeSession {
     switch (message.type) {
       case 'ready':
         this.state = { vad: message.vad, turn: message.turn }
+        this.ready = true
         this.logHealth()
         return
       case 'degraded':
@@ -189,6 +220,10 @@ export class HandsFreeSession {
   private post(message: ToWorker, transfer: Transferable[] = []): void {
     this.worker?.postMessage(message, transfer)
   }
+}
+
+function neverOverAReply(profile: EchoProfile): BargeInProfile {
+  return { profile, outcome: 'C', marginDb: 0, duckMinMs: 0 }
 }
 
 async function bundledAssets(): Promise<VoiceAssets> {

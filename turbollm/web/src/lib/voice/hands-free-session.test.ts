@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { HandsFreeSession, type HandsFreeEvents } from './hands-free-session'
 import type { MicSessionOptions } from './mic-session'
 import { MicError } from './recorder'
-import type { VoiceAssets } from './vad/protocol'
+import type { BargeInProfile, EchoProfile, VoiceAssets } from './vad/protocol'
 
 const ASSETS: VoiceAssets = { sileroUrl: '/a/s.onnx', smartTurnUrl: '/a/t.onnx', ortWasmUrl: '/a/o.wasm', ortMjsUrl: '/a/o.mjs' }
 
@@ -144,10 +144,10 @@ describe('HandsFreeSession: worker messages', () => {
     const { session, worker, calls } = await started()
 
     worker.say({ type: 'ready', vad: 'silero', turn: 'smart-turn' })
-    expect(session.health()).toEqual({ vad: 'silero', turn: 'smart-turn' })
+    expect(session.health()).toEqual({ vad: 'silero', turn: 'smart-turn', bargeIn: true })
 
     worker.say({ type: 'degraded', what: 'turn-model' })
-    expect(session.health()).toEqual({ vad: 'silero', turn: 'silence' })
+    expect(session.health()).toEqual({ vad: 'silero', turn: 'silence', bargeIn: true })
     expect(calls).toEqual([['degraded', 'turn-model']])
   })
 
@@ -276,5 +276,87 @@ describe('HandsFreeSession: says what speech detection runs', () => {
     } finally {
       info.mockRestore()
     }
+  })
+})
+
+// Plan P3b-6 (arch §2.8): the gate goes with the echo profile; the reading flag feeds the worker's echo floor.
+describe('HandsFreeSession: barge-in', () => {
+  const policy = (profile: EchoProfile): BargeInProfile =>
+    ({ profile, outcome: profile === 'headphones' ? 'A' : 'B', marginDb: 9, duckMinMs: profile === 'headphones' ? 120 : 250 })
+
+  async function withPolicy() {
+    const worker = new FakeWorker()
+    const microphone = fakeMic()
+    const { events } = recordingEvents()
+    const session = new HandsFreeSession(events, {
+      createWorker: () => worker as unknown as Worker,
+      openMic: microphone.openMic,
+      assets: ASSETS,
+      bargeInProfile: policy,
+    })
+    await session.start()
+    return { session, worker }
+  }
+
+  it('sends the profile\'s barge-in rule before the barge-in gate', async () => {
+    const { session, worker } = await withPolicy()
+
+    session.setGate('barge-in', 'headphones')
+
+    expect(worker.posted.slice(1).map((p) => p.message)).toEqual([
+      { type: 'profile', profile: 'headphones', outcome: 'A', marginDb: 9, duckMinMs: 120 },
+      { type: 'gate', gate: 'barge-in' },
+    ])
+  })
+
+  it('sends the rule again only when the profile changes', async () => {
+    const { session, worker } = await withPolicy()
+
+    session.setGate('barge-in', 'speakers')
+    session.setGate('open', 'speakers')
+    session.setGate('barge-in', 'speakers')
+    session.setGate('barge-in', 'headphones')
+
+    expect(worker.types().slice(1)).toEqual(['profile', 'gate', 'gate', 'gate', 'profile', 'gate'])
+  })
+
+  it('without an echo policy, tells the worker never to start speech over a reply (outcome C)', async () => {
+    const { session, worker } = await started()
+
+    session.setGate('barge-in', 'speakers')
+
+    expect(worker.posted[1].message).toMatchObject({ type: 'profile', profile: 'speakers', outcome: 'C' })
+  })
+
+  it('forwards whether a reply is being read', async () => {
+    const { session, worker } = await started()
+
+    session.reading(true)
+    session.reading(false)
+
+    expect(worker.posted.slice(1).map((p) => p.message)).toEqual([
+      { type: 'reading', on: true },
+      { type: 'reading', on: false },
+    ])
+  })
+
+  it('health says barge-in can work only once the worker runs Silero', async () => {
+    const { session, worker } = await started()
+    expect(session.health().bargeIn).toBe(false)
+
+    worker.say({ type: 'ready', vad: 'silero', turn: 'smart-turn' })
+    expect(session.health()).toEqual({ vad: 'silero', turn: 'smart-turn', bargeIn: true })
+
+    worker.say({ type: 'degraded', what: 'vad' })
+    expect(session.health().bargeIn).toBe(false)
+  })
+
+  it('health says barge-in is off once the session stopped', async () => {
+    const { session, worker } = await started()
+    worker.say({ type: 'ready', vad: 'silero', turn: 'smart-turn' })
+
+    session.stop()
+
+    expect(session.health().bargeIn).toBe(false)
   })
 })
