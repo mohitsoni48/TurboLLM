@@ -306,8 +306,8 @@ export interface SpeechStream {
   end(finalMarkdown: string): void
 }
 
-/** What a piece of a reading is: part of the reply. */
-export type SpeechKind = 'reply'
+/** What a piece of a reading is: part of the reply, or a filler said while a tool runs (never heard as the reply). */
+export type SpeechKind = 'reply' | 'filler'
 
 /** One piece of a reading waiting for the engine. */
 export interface SpeechRecord {
@@ -462,6 +462,8 @@ class Speaker {
   private said: SaidPiece | null = null
   /** The reply pieces of the reading in progress said to the end, for what was heard of it. */
   private heardPieces: string[] = []
+  /** Counts the readings that are only a filler, for their ids. */
+  private fillerReadings = 0
   private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
@@ -568,6 +570,21 @@ class Speaker {
     }
   }
 
+  /** A short filler while a tool runs (plan P5-3): said after the piece being read, unless more of the reply arrives
+   *  first, which drops it. With nothing being read it is a reading of its own, `filler:<n>`. It is never heard as part
+   *  of a reply. */
+  interject(text: string): void {
+    const filler: SpeechRecord = { text, kind: 'filler', spokenFrom: 0 }
+    if (this.current !== null) {
+      this.queue.push(filler)
+      this.next()
+      return
+    }
+    this.begin(`filler:${++this.fillerReadings}`, this.options)
+    this.enqueue([filler])
+    this.finishIfIdle()
+  }
+
   /** Stop the reading, saying what of it was heard (null when nothing was being read). */
   interrupt(): HeardReading | null {
     if (this.current === null) return null
@@ -609,6 +626,8 @@ class Speaker {
   }
 
   private enqueue(records: SpeechRecord[]): void {
+    // The reply's own words came before the filler was said: it is no longer needed.
+    if (records.some((r) => r.kind === 'reply')) this.queue = this.queue.filter((r) => r.kind !== 'filler')
     this.queue.push(...records)
     this.next()
   }

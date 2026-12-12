@@ -1308,3 +1308,68 @@ describe('interrupt: what was heard of the reading', () => {
     expect(synth.cancel).toHaveBeenCalled()
   })
 })
+
+// Plan P5-3 (arch 2.5): a short filler spoken while a tool runs. It is not part of the reply: never heard as the reply,
+// and dropped when the reply's own words arrive before it is said.
+describe('interject: a filler while a tool runs', () => {
+  const FILLER = 'Let me check that.'
+  const fireStart = (u: FakeUtterance) => (u as unknown as { onstart?: () => void }).onstart?.()
+  const fireWord = (u: FakeUtterance, charIndex: number) =>
+    (u as unknown as { onboundary?: (e: unknown) => void }).onboundary?.({ name: 'word', charIndex })
+
+  it('is said after the piece being read, as part of the same reading', () => {
+    const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+    const stream = speaker.stream('m1', EN)
+    stream.update('First sentence here. Then')
+    expect(texts()).toEqual(['First sentence here.'])
+    speaker.interject(FILLER)
+    utterances[0].onend?.()
+    expect(texts()).toEqual(['First sentence here.', FILLER])
+    expect(speaker.activeId()).toBe('m1')
+  })
+
+  it('is dropped when more of the reply arrives before it is said', () => {
+    const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+    const stream = speaker.stream('m1', EN)
+    stream.update('First sentence here. Then')
+    speaker.interject(FILLER)
+    stream.update('First sentence here. Second one follows. And')
+    drain(utterances)
+    expect(texts()).not.toContain(FILLER)
+    expect(texts()).toContain('Second one follows.')
+  })
+
+  it('is never part of what was heard of the reply', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const stream = speaker.stream('m1', EN)
+    stream.update('First sentence here. Then')
+    speaker.interject(FILLER)
+    utterances[0].onend?.()
+    fireStart(utterances[1])
+    fireWord(utterances[1], 0)
+    utterances[1].onend?.()
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'First sentence here.' })
+  })
+
+  it('with nothing being read, is a reading of its own, filler:<n>, that ends when it is said', () => {
+    const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.interject(FILLER)
+    expect(texts()).toEqual([FILLER])
+    const id = speaker.activeId()
+    expect(id).toMatch(/^filler:\d+$/)
+    utterances[0].onend?.()
+    expect(speaker.activeId()).toBeNull()
+    expect(speaker.lastOutcome()).toEqual({ id, completed: true })
+  })
+
+  it('reports its words as filler, not reply', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const kinds: string[] = []
+    const off = speaker.onProgress((p) => { if ('word' in p) kinds.push(p.kind) })
+    speaker.interject(FILLER)
+    fireStart(utterances[0])
+    fireWord(utterances[0], 0)
+    off()
+    expect(kinds).toEqual(['filler'])
+  })
+})
