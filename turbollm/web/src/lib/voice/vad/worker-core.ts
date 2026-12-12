@@ -1,0 +1,288 @@
+// Everything the speech worker does, outside a Worker so it can be tested: microphone blocks in (at the device rate),
+// detection events and finished utterance clips out.
+//
+// Blocks are resampled to 16 kHz and cut into 32 ms frames. Each frame gets a speech probability from Silero, or from
+// the energy detector when Silero could not load; the TurnDetector turns those into speech start and end of turn, and
+// asks Smart Turn about each pause unless it could not load or has proved too slow (fallback 2). Frames are processed
+// strictly one after another.
+//
+// The utterance clip starts PRE_ROLL_MS before the speech and grows until the turn ends. It is cleared only by
+// `commit` or `discard`: speech after an end (or `resumeCapture`) appends to it, so a turn that ended too early is
+// sent whole the next time. While the gate is closed, frames are dropped before detection and nothing is captured.
+import { CLIP_SAMPLE_RATE, Downsampler, concatSamples, encodeWav } from '../pcm'
+import { ENERGY_START_MS, EnergyFallback } from './energy-fallback'
+import type { FromWorker, MicGate, ToWorker, TurnKind, VadKind, VoiceAssets } from './protocol'
+import { TurnDetector, type TurnEvent } from './turn-detector'
+
+/** A Smart Turn whose first answers take longer than this (median of three) is dropped for the silence rule. */
+export const SMART_TURN_MAX_MS = 400
+const SLOW_TURN_SAMPLE = 3
+const FRAME_SAMPLES = 512
+const SAMPLES_PER_MS = CLIP_SAMPLE_RATE / 1000
+/** How much audio is kept before a speech start, for the pre-roll: comfortably more than PRE_ROLL_MS + startMs. */
+const HISTORY_SAMPLES = 2 * CLIP_SAMPLE_RATE
+
+export interface SpeechModel {
+  speechProbability(frame: Float32Array): Promise<number>
+  reset(): void
+}
+
+export interface TurnModel {
+  completeProbability(utterance: Float32Array): Promise<number>
+}
+
+export interface VoiceWorkerDeps {
+  post(message: FromWorker, transfer?: Transferable[]): void
+  loadVad(assets: VoiceAssets): Promise<SpeechModel>
+  loadTurnModel(assets: VoiceAssets): Promise<TurnModel>
+  /** Milliseconds, for timing the models. */
+  now(): number
+}
+
+export class VoiceWorkerCore {
+  private queue: Promise<void> = Promise.resolve()
+  private downsampler: Downsampler | null = null
+  private pending: Float32Array = new Float32Array(0)
+  private vad: SpeechModel | null = null
+  private energy = new EnergyFallback(CLIP_SAMPLE_RATE)
+  private turnModel: TurnModel | null = null
+  private turns: TurnDetector | null = null
+  private patienceMs = 0
+  private gate: MicGate = 'open'
+  /** 16 kHz samples heard since init: the clock every `at` is measured on. */
+  private heard = 0
+  private readonly history = new AudioHistory(HISTORY_SAMPLES)
+  private utterance: Float32Array[] = []
+  private utteranceEnd = 0
+  private capturing = false
+  private readonly turnTimes: number[] = []
+  private lastTurnMs: number | null = null
+  private vadMsSinceStats = 0
+  private framesSinceStats = 0
+  private readonly degradedParts = new Set<string>()
+  private disposed = false
+
+  constructor(private readonly deps: VoiceWorkerDeps) {}
+
+  handle(message: ToWorker): void {
+    switch (message.type) {
+      case 'init':
+        this.queue = this.init(message.assets, message.sampleRate, message.patienceMs)
+        return
+      case 'gate':
+        this.enqueue(() => this.setGate(message.gate))
+        return
+      case 'commit':
+      case 'discard':
+        this.enqueue(() => this.clearUtterance())
+        return
+      case 'resumeCapture':
+        this.enqueue(() => this.resumeCapture())
+        return
+      case 'forceTurnEnd':
+        this.enqueue(() => this.forceTurnEnd())
+        return
+      case 'dispose':
+        this.disposed = true
+        return
+    }
+  }
+
+  /** A block of microphone samples at the device rate. */
+  pushBlock(block: Float32Array): void {
+    this.enqueue(() => this.hearBlock(block))
+  }
+
+  private enqueue(step: () => void | Promise<void>): void {
+    this.queue = this.queue.then(() => (this.disposed ? undefined : step()))
+  }
+
+  private async init(assets: VoiceAssets, sampleRate: number, patienceMs: number): Promise<void> {
+    this.downsampler = new Downsampler(sampleRate, CLIP_SAMPLE_RATE)
+    this.patienceMs = patienceMs
+    this.vad = await this.deps.loadVad(assets).catch(() => this.degrade('vad', null))
+    this.turnModel = await this.deps.loadTurnModel(assets).catch(() => this.degrade('turn-model', null))
+    this.turns = this.newTurnDetector()
+    this.deps.post({ type: 'ready', vad: this.vadKind(), turn: this.turnKind() })
+  }
+
+  private vadKind(): VadKind {
+    return this.vad ? 'silero' : 'energy'
+  }
+
+  private turnKind(): TurnKind {
+    return this.turnModel ? 'smart-turn' : 'silence'
+  }
+
+  private newTurnDetector(): TurnDetector {
+    return new TurnDetector({
+      onEvent: (event) => this.onTurnEvent(event),
+      askTurn: this.turnModel ? () => this.askTurnModel() : undefined,
+      startMs: this.vad ? undefined : ENERGY_START_MS,
+      patienceMs: this.patienceMs,
+    })
+  }
+
+  private async hearBlock(block: Float32Array): Promise<void> {
+    if (this.gate === 'closed' || !this.downsampler) return
+    this.pending = concatSamples([this.pending, this.downsampler.push(block)])
+    while (this.pending.length >= FRAME_SAMPLES) {
+      const frame = this.pending.slice(0, FRAME_SAMPLES)
+      this.pending = this.pending.slice(FRAME_SAMPLES)
+      await this.hearFrame(frame)
+    }
+  }
+
+  private async hearFrame(frame: Float32Array): Promise<void> {
+    this.history.append(frame, this.heard)
+    this.heard += frame.length
+    if (this.capturing) this.appendToUtterance(frame)
+    const { prob, rms, retracted } = await this.frameSpeech(frame)
+    if (retracted) this.retractSpeech()
+    this.turns?.push({ prob, rms, at: this.heard / SAMPLES_PER_MS })
+  }
+
+  private async frameSpeech(frame: Float32Array): Promise<{ prob: number; rms: number; retracted: boolean }> {
+    const energy = this.energy.push(frame)
+    if (!this.vad) return energy
+    const start = this.deps.now()
+    const prob = await this.vad.speechProbability(frame).catch(() => {
+      this.vad = this.degrade('vad', null)
+      this.turns = this.newTurnDetector()
+      return energy.prob
+    })
+    this.vadMsSinceStats += this.deps.now() - start
+    this.framesSinceStats++
+    return { prob, rms: energy.rms, retracted: false }
+  }
+
+  private onTurnEvent(event: TurnEvent): void {
+    if (event.type === 'speech-start') this.startOrResumeUtterance(event.at, event.clipFrom)
+    else if (event.type === 'turn-end') this.endTurn(event.at, event.speechMs)
+    else this.turnModel = this.degrade('turn-model', null)
+  }
+
+  private startOrResumeUtterance(at: number, clipFrom: number): void {
+    if (!this.capturing) {
+      const from = Math.max(clipFrom * SAMPLES_PER_MS, this.utterance.length ? this.utteranceEnd : 0)
+      for (const piece of this.history.since(from)) this.appendToUtterance(piece)
+      this.capturing = true
+    }
+    this.deps.post({ type: 'speech-start', at })
+  }
+
+  private endTurn(at: number, speechMs: number): void {
+    this.capturing = false
+    this.energy.reset()
+    const wav = encodeWav(concatSamples(this.utterance), CLIP_SAMPLE_RATE)
+    const clip = wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer
+    this.deps.post({ type: 'turn-end', clip, speechMs, at }, [clip])
+    this.postStats()
+  }
+
+  private async askTurnModel(): Promise<number> {
+    const model = this.turnModel
+    if (!model) throw new Error('no turn model')
+    const start = this.deps.now()
+    const probability = await model.completeProbability(concatSamples(this.utterance))
+    this.lastTurnMs = this.deps.now() - start
+    this.noteTurnTime(this.lastTurnMs)
+    return probability
+  }
+
+  /** Fallback 2: a Smart Turn whose first answers are too slow would hold every turn up; the silence rule is faster. */
+  private noteTurnTime(ms: number): void {
+    if (this.turnTimes.length >= SLOW_TURN_SAMPLE) return
+    this.turnTimes.push(ms)
+    if (this.turnTimes.length === SLOW_TURN_SAMPLE && median(this.turnTimes) > SMART_TURN_MAX_MS) {
+      this.turnModel = null
+      this.turns?.dropTurnModel()
+      this.degrade('turn-model', null)
+    }
+  }
+
+  private retractSpeech(): void {
+    const hadSpeech = this.capturing
+    this.capturing = false
+    this.utterance = []
+    this.turns?.reset()
+    if (hadSpeech) this.deps.post({ type: 'clip-empty' })
+  }
+
+  private forceTurnEnd(): void {
+    this.turns?.reset()
+    if (this.utterance.length === 0) {
+      this.deps.post({ type: 'clip-empty' })
+      return
+    }
+    this.endTurn(this.heard / SAMPLES_PER_MS, 0)
+  }
+
+  private resumeCapture(): void {
+    if (this.utterance.length > 0) this.capturing = true
+  }
+
+  private setGate(gate: MicGate): void {
+    if (gate === this.gate) return
+    this.gate = gate
+    this.capturing = false
+    this.pending = new Float32Array(0)
+    this.vad?.reset()
+    this.energy.reset()
+    this.turns?.reset()
+  }
+
+  private clearUtterance(): void {
+    this.utterance = []
+    this.capturing = false
+    this.vad?.reset()
+    this.energy.reset()
+    this.turns?.reset()
+  }
+
+  private appendToUtterance(samples: Float32Array): void {
+    this.utterance.push(samples)
+    this.utteranceEnd = this.heard
+  }
+
+  private postStats(): void {
+    const vadMs = this.framesSinceStats ? this.vadMsSinceStats / this.framesSinceStats : 0
+    this.deps.post({ type: 'stats', vadMs, turnMs: this.lastTurnMs })
+    this.vadMsSinceStats = 0
+    this.framesSinceStats = 0
+  }
+
+  /** Posts `degraded` once per part, and answers [value] so a failed load can be written as `.catch(...)`. */
+  private degrade<T>(what: 'vad' | 'turn-model', value: T): T {
+    if (!this.degradedParts.has(what)) {
+      this.degradedParts.add(what)
+      this.deps.post({ type: 'degraded', what })
+    }
+    return value
+  }
+}
+
+/** The last [capacity] samples heard, each frame stored with the sample index it started at. */
+class AudioHistory {
+  private frames: Array<{ start: number; samples: Float32Array }> = []
+
+  constructor(private readonly capacity: number) {}
+
+  append(samples: Float32Array, start: number): void {
+    this.frames.push({ start, samples })
+    const oldestKept = start + samples.length - this.capacity
+    while (this.frames.length > 0 && this.frames[0].start + this.frames[0].samples.length <= oldestKept) this.frames.shift()
+  }
+
+  /** The audio from sample index [from] on, as pieces. */
+  since(from: number): Float32Array[] {
+    return this.frames
+      .filter(({ start, samples }) => start + samples.length > from)
+      .map(({ start, samples }) => (start >= from ? samples : samples.subarray(from - start)))
+  }
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)]
+}

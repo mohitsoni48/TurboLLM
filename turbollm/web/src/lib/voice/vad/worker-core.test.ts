@@ -1,0 +1,308 @@
+import { describe, expect, it } from 'vitest'
+import type { FromWorker, VoiceAssets } from './protocol'
+import { PRE_ROLL_MS, VAD_STOP_MS, FALLBACK_SILENCE_MS } from './turn-detector'
+import { SMART_TURN_MAX_MS, VoiceWorkerCore, type VoiceWorkerDeps } from './worker-core'
+
+const RATE = 16_000
+const FRAME = 512
+const FRAME_MS = 32
+const SPEECH = 0.9
+const QUIET = 0
+const WAV_HEADER = 44
+const ASSETS: VoiceAssets = { sileroUrl: '/a/silero.onnx', smartTurnUrl: '/a/st.onnx', ortWasmUrl: '/a/o.wasm', ortMjsUrl: '/a/o.mjs' }
+
+const samples = (ms: number) => (ms * RATE) / 1000
+const macrotask = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+interface HarnessOptions {
+  rate?: number
+  vadFails?: boolean
+  vadBreaksAfter?: number
+  turnFails?: boolean
+  turnAnswer?: number
+  turnMs?: number
+}
+
+/** The core with a fake Silero whose probability is the frame's first sample, and a fake Smart Turn. */
+async function harness(opts: HarnessOptions = {}) {
+  const posted: FromWorker[] = []
+  const turnInputs: number[] = []
+  let clock = 0
+  const deps: VoiceWorkerDeps = {
+    post: (message) => posted.push(message),
+    loadVad: async () => {
+      if (opts.vadFails) throw new Error('no silero')
+      let frames = 0
+      return {
+        speechProbability: async (frame) => {
+          if (opts.vadBreaksAfter !== undefined && ++frames > opts.vadBreaksAfter) throw new Error('wasm trap')
+          return frame[0]
+        },
+        reset: () => {},
+      }
+    },
+    loadTurnModel: async () => {
+      if (opts.turnFails) throw new Error('no smart turn')
+      return {
+        completeProbability: async (utterance) => {
+          turnInputs.push(utterance.length)
+          clock += opts.turnMs ?? 100
+          return opts.turnAnswer ?? 0.8
+        },
+      }
+    },
+    now: () => clock,
+  }
+  const rate = opts.rate ?? RATE
+  const core = new VoiceWorkerCore(deps)
+  core.handle({ type: 'init', assets: ASSETS, sampleRate: rate, patienceMs: 3000 })
+  await macrotask()
+  const blockSamples = (FRAME * rate) / RATE
+  const feed = async (ms: number, value: number | ((i: number) => number)) => {
+    for (let fed = 0; fed < ms; fed += FRAME_MS) {
+      const block = Float32Array.from({ length: blockSamples }, (_, i) => (typeof value === 'number' ? value : value(i)))
+      core.pushBlock(block)
+      await macrotask()
+    }
+  }
+  const ofType = <T extends FromWorker['type']>(type: T) =>
+    posted.filter((m): m is Extract<FromWorker, { type: T }> => m.type === type)
+  const types = () => posted.map((m) => m.type).filter((t) => t !== 'stats')
+  return { core, posted, feed, ofType, types, turnInputs }
+}
+
+const wavSamples = (clip: ArrayBuffer) => (clip.byteLength - WAV_HEADER) / 2
+
+describe('VoiceWorkerCore: start-up', () => {
+  it('reports both models ready', async () => {
+    const { posted } = await harness()
+
+    expect(posted).toEqual([{ type: 'ready', vad: 'silero', turn: 'smart-turn' }])
+  })
+
+  it('degrades to the energy detector when Silero cannot load', async () => {
+    const { posted } = await harness({ vadFails: true })
+
+    expect(posted).toEqual([{ type: 'degraded', what: 'vad' }, { type: 'ready', vad: 'energy', turn: 'smart-turn' }])
+  })
+
+  it('degrades to the silence rule when Smart Turn cannot load', async () => {
+    const { posted } = await harness({ turnFails: true })
+
+    expect(posted).toEqual([{ type: 'degraded', what: 'turn-model' }, { type: 'ready', vad: 'silero', turn: 'silence' }])
+  })
+})
+
+describe('VoiceWorkerCore: one turn', () => {
+  it('reports speech-start once, dated to the start of the speech', async () => {
+    const { feed, ofType } = await harness()
+
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+
+    expect(ofType('speech-start')).toEqual([{ type: 'speech-start', at: 640 }])
+  })
+
+  it('ends the turn on a complete answer with a WAV of pre-roll + speech + pause', async () => {
+    const { feed, ofType } = await harness({ turnAnswer: 0.8 })
+
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(VAD_STOP_MS + FRAME_MS, QUIET)
+
+    const [end] = ofType('turn-end')
+    expect(end).toMatchObject({ speechMs: 1024 })
+    expect(wavSamples(end.clip)).toBe(samples(PRE_ROLL_MS + 1024 + 224))
+  })
+
+  it('posts stats after a turn ends', async () => {
+    const { feed, ofType } = await harness()
+
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(256, QUIET)
+
+    expect(ofType('stats')).toHaveLength(1)
+    expect(ofType('stats')[0].turnMs).toBe(100)
+  })
+
+  it('asks Smart Turn about the utterance so far', async () => {
+    const { feed, turnInputs } = await harness()
+
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(256, QUIET)
+
+    expect(turnInputs).toEqual([samples(PRE_ROLL_MS + 1024 + 224)])
+  })
+
+  it('resamples a 48 kHz microphone to the 16 kHz timeline', async () => {
+    const { feed, ofType } = await harness({ rate: 48_000 })
+
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+
+    expect(ofType('speech-start')).toEqual([{ type: 'speech-start', at: 640 }])
+  })
+})
+
+describe('VoiceWorkerCore: the utterance buffer', () => {
+  it('keeps growing one utterance after resumeCapture, so a second end sends both parts', async () => {
+    const { core, feed, ofType } = await harness()
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(256, QUIET)
+    const first = wavSamples(ofType('turn-end')[0].clip)
+
+    core.handle({ type: 'resumeCapture' })
+    await feed(512, SPEECH)
+    await feed(256, QUIET)
+
+    const ends = ofType('turn-end')
+    expect(ends).toHaveLength(2)
+    expect(wavSamples(ends[1].clip)).toBe(first + samples(512 + 224))
+    expect(ofType('speech-start')).toHaveLength(2)
+  })
+
+  it('starts afresh after discard', async () => {
+    const { core, feed, ofType } = await harness()
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(256, QUIET)
+
+    core.handle({ type: 'discard' })
+    await feed(640, QUIET)
+    await feed(512, SPEECH)
+    await feed(256, QUIET)
+
+    expect(wavSamples(ofType('turn-end')[1].clip)).toBe(samples(PRE_ROLL_MS + 512 + 224))
+  })
+
+  it('starts afresh after commit', async () => {
+    const { core, feed, ofType } = await harness()
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(256, QUIET)
+
+    core.handle({ type: 'commit' })
+    await feed(640, QUIET)
+    await feed(512, SPEECH)
+    await feed(256, QUIET)
+
+    expect(wavSamples(ofType('turn-end')[1].clip)).toBe(samples(PRE_ROLL_MS + 512 + 224))
+  })
+
+  it('forceTurnEnd sends what has been captured so far', async () => {
+    const { core, feed, ofType } = await harness()
+    await feed(640, QUIET)
+    await feed(512, SPEECH)
+
+    core.handle({ type: 'forceTurnEnd' })
+    await macrotask()
+
+    expect(wavSamples(ofType('turn-end')[0].clip)).toBe(samples(PRE_ROLL_MS + 512))
+  })
+
+  it('forceTurnEnd with nothing captured reports an empty clip', async () => {
+    const { core, types } = await harness()
+
+    core.handle({ type: 'forceTurnEnd' })
+    await macrotask()
+
+    expect(types()).toEqual(['ready', 'clip-empty'])
+  })
+})
+
+describe('VoiceWorkerCore: dispose', () => {
+  it('does nothing more once disposed', async () => {
+    const { core, feed, types } = await harness()
+
+    core.handle({ type: 'dispose' })
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(256, QUIET)
+
+    expect(types()).toEqual(['ready'])
+  })
+})
+
+describe('VoiceWorkerCore: the gate', () => {
+  it('hears nothing while the gate is closed', async () => {
+    const { core, feed, types } = await harness()
+
+    core.handle({ type: 'gate', gate: 'closed' })
+    await feed(640, QUIET)
+    await feed(1024, SPEECH)
+    await feed(1024, QUIET)
+
+    expect(types()).toEqual(['ready'])
+  })
+
+  it('hears again once the gate opens', async () => {
+    const { core, feed, ofType } = await harness()
+    core.handle({ type: 'gate', gate: 'closed' })
+    await feed(512, SPEECH)
+
+    core.handle({ type: 'gate', gate: 'open' })
+    await feed(640, QUIET)
+    await feed(512, SPEECH)
+
+    expect(ofType('speech-start')).toHaveLength(1)
+  })
+})
+
+describe('VoiceWorkerCore: fallbacks', () => {
+  /** Speech-like loudness for the energy detector: a 220 Hz tone that rises and falls four times a second. */
+  const syllables = (offset: number) => (i: number) => {
+    const t = (offset + i) / RATE
+    return 0.3 * (0.05 + 0.95 * Math.abs(Math.sin(Math.PI * 4 * t))) * Math.sin(2 * Math.PI * 220 * t)
+  }
+
+  it('still ends turns on the energy path when Silero is unavailable', async () => {
+    const { feed, types } = await harness({ vadFails: true, turnFails: true })
+
+    await feed(320, (i) => 0.001 * Math.sin(i))
+    for (let ms = 0; ms < 1200; ms += FRAME_MS) await feed(FRAME_MS, syllables(samples(ms)))
+    await feed(2000, (i) => 0.001 * Math.sin(i))
+
+    expect(types()).toEqual(['degraded', 'degraded', 'ready', 'speech-start', 'turn-end'])
+  })
+
+  it('switches to the energy detector, once, when Silero breaks mid-conversation', async () => {
+    const { feed, ofType } = await harness({ vadBreaksAfter: 5 })
+
+    await feed(640, QUIET)
+    await feed(640, QUIET)
+
+    expect(ofType('degraded')).toEqual([{ type: 'degraded', what: 'vad' }])
+  })
+
+  it('drops a slow Smart Turn after three answers and ends turns on silence', async () => {
+    const { feed, ofType, turnInputs } = await harness({ turnMs: SMART_TURN_MAX_MS + 100 })
+    for (let turn = 0; turn < 3; turn++) {
+      await feed(640, QUIET)
+      await feed(512, SPEECH)
+      await feed(256, QUIET)
+    }
+
+    await feed(640, QUIET)
+    await feed(512, SPEECH)
+    await feed(VAD_STOP_MS + FALLBACK_SILENCE_MS + FRAME_MS, QUIET)
+
+    expect(ofType('degraded')).toEqual([{ type: 'degraded', what: 'turn-model' }])
+    expect(turnInputs).toHaveLength(3)
+    expect(ofType('turn-end')).toHaveLength(4)
+  })
+
+  it('keeps a Smart Turn that answers in time', async () => {
+    const { feed, ofType, turnInputs } = await harness({ turnMs: SMART_TURN_MAX_MS - 100 })
+    for (let turn = 0; turn < 4; turn++) {
+      await feed(640, QUIET)
+      await feed(512, SPEECH)
+      await feed(256, QUIET)
+    }
+
+    expect(ofType('degraded')).toEqual([])
+    expect(turnInputs).toHaveLength(4)
+  })
+})
