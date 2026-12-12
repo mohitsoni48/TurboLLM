@@ -83,12 +83,18 @@ function harness(t: { after: (fn: () => unknown) => void }, opts: HarnessOptions
   return { app, store, d, engine, local }
 }
 
-/** Answers every chat request with one short reply, recording each request body. */
+const ENGINE_TITLE = 'Lisbon Weather Chat'
+const ENGINE_FACT = 'The user lives in Lisbon.'
+
+/** Answers every chat turn with one short streamed reply and every title or memory call with JSON, as the engine does,
+ *  recording each request body. */
 function fakeEngine() {
   const original = globalThis.fetch
   const requests: EngineRequest[] = []
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-    requests.push(JSON.parse(String(init?.body)) as EngineRequest)
+    const req = JSON.parse(String(init?.body)) as EngineRequest
+    requests.push(req)
+    if (req.stream === false) return Response.json({ choices: [{ message: { content: isTitleCall(req) ? ENGINE_TITLE : ENGINE_FACT } }] })
     const sse = [
       `data: ${JSON.stringify({ choices: [{ delta: { content: 'Paris.' } }] })}\n\n`,
       `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`,
@@ -257,7 +263,32 @@ test('a second voice turn within the window pushes the held calls to 90 s after 
   assert.deepEqual(sideCalls(h), [])
   t.mock.timers.tick(1_000)
   await settle()
-  assert.ok(sideCalls(h).length > 0)
+  assert.deepEqual(sideCalls(h).map(isTitleCall), [true, false, false], 'one title for the run, one memory call per turn')
+})
+
+test('a five-turn voice run makes one title call and five memory calls once it goes quiet', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  for (let turn = 1; turn <= 5; turn++) {
+    await sendTurn(h, conv.id, { content: `I live in Lisbon, question ${turn}`, voice: true })
+    t.mock.timers.tick(10_000)
+  }
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  assert.deepEqual(sideCalls(h).map(isTitleCall), [true, false, false, false, false, false])
+  assert.equal(h.store.getConversation(conv.id)!.title, ENGINE_TITLE)
+})
+
+test('a chat renamed during the hold gets no title call; its memory call still runs', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: 'I live in Lisbon. What is the weather like?', voice: true })
+  const renamed = await h.app.request(`/api/v1/conversations/${conv.id}`, { ...post({ title: 'My trip' }), method: 'PATCH' })
+  assert.equal(renamed.status, 200)
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  assert.deepEqual(sideCalls(h).map(isTitleCall), [false])
+  assert.equal(h.store.getConversation(conv.id)!.title, 'My trip')
 })
 
 test('a run that ends with a voice regenerate still gets its title 90 s later (OR-11)', async (t) => {
