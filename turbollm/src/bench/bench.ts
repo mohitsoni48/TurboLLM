@@ -13,7 +13,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { prunePresets, setModelProfile, getModelProfile, VRAM_HEADROOM_SPILL_MB, type BenchResult, type ConfigStore, type ModelPreset } from '../config/config'
-import type { Manager, StartOpts } from '../engines/manager'
+import { Manager, type StartOpts } from '../engines/manager'
 import type { Registry } from '../engines/registry'
 import type { Engine } from '../config/config'
 import { engineRequestHeaders } from '../engines/engine-headers'
@@ -1215,6 +1215,8 @@ export class BenchRunner {
       extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath),
     }
 
+    // Whatever holds VRAM beside the engines gives it back first, or the load's share is measured short by its size.
+    await Manager.runStartListeners()
     const cardsBefore = await readGpuVramPerCardMb(sys)
     const sharedBefore = await readGpuSharedMb(sys)
     phase('loading model…')

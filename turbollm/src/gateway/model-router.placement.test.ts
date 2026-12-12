@@ -3,9 +3,9 @@
 // card's use right before such a load (an injected reading here: no nvidia-smi) and places the default on the card that
 // has room, or evicts an idle LRU slot when none does. A profile the user set is untouched (ADR-060).
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { ModelRouter } from './model-router'
-import type { Manager, StartOpts, Status } from '../engines/manager'
+import { Manager, type StartOpts, type Status } from '../engines/manager'
 import type { ConfigStore, Engine } from '../config/config'
 import type { Registry } from '../engines/registry'
 import type { Scanner, ModelEntry } from '../models/scanner'
@@ -152,7 +152,8 @@ test('after the eviction the placement is recomputed from a fresh reading', asyn
   assert.equal(primary.loads.length, 1)
   assert.equal(flag(primary.loads[0], '--split-mode'), 'none')
   assert.equal(flag(primary.loads[0], '--main-gpu'), '1')
-  assert.deepEqual(freshReads(), [false, true], 'the second reading skips the cache')
+  // The first reading is fresh too: start listeners may just have freed VRAM (a GPU whisper-server, ADR-501).
+  assert.deepEqual(freshReads(), [true, true], 'the second reading skips the cache')
 })
 
 test('an eviction that did not make room loads the default profile and evicts nothing more', async () => {
@@ -171,4 +172,33 @@ test('requests alternating between two loaded models do not read the cards or ev
   for (const key of ['model-a', 'model-b', 'model-a', 'model-b']) await r.route(key)
   assert.equal(reads(), 0)
   assert.equal(primary.loads.length + slot.loads.length, 0)
+})
+
+const removeListeners: Array<() => void> = []
+afterEach(() => { while (removeListeners.length) removeListeners.pop()!() })
+
+/** Registers a start listener that records how many readings of the cards had been taken when it ran. */
+function recordListenerRuns(reads: () => number): number[] {
+  const readsSeen: number[] = []
+  removeListeners.push(Manager.addStartListener(async () => { readsSeen.push(reads()) }))
+  return readsSeen
+}
+
+test('start listeners run before the placement reads the cards, and that reading is a fresh one', async () => {
+  let readsNow = () => 0
+  const readsSeen = recordListenerRuns(() => readsNow())
+  const { r, fresh, reads, freshReads } = setup([21000, 500])
+  readsNow = reads
+  await r.route('model-c')
+  assert.deepEqual(readsSeen, [0], 'whisper gave its VRAM back before the only reading')
+  assert.deepEqual(freshReads(), [true])
+  assert.equal(flag(fresh.loads[0], '--main-gpu'), '1')
+})
+
+test('a placement that returns early runs no start listener: ComfyUI on, or a gpu block the user saved', async () => {
+  const readsSeen = recordListenerRuns(() => 0)
+  const saved = { profile: { gpu: { splitMode: 'none', tensorSplit: [], mainGpu: 0, tensorParallelSize: 1 }, userSetOnly: true }, updatedAt: '2026-01-01' }
+  await setup([23000, 23000], { comfyEnabled: true }).r.route('model-c')
+  await setup([21000, 500], { modelProfiles: { 'model-c': { eng1: saved } } }).r.route('model-c')
+  assert.deepEqual(readsSeen, [])
 })
