@@ -585,3 +585,34 @@ describe('ChatSession.onToolCall: running', () => {
     expect(heard).toEqual([['pending', undefined], ['pending', true]])
   })
 })
+
+// Review P5 F-3: a voice-side listener that throws must never turn into a broken text reply.
+describe('ChatSession listeners that throw', () => {
+  it('a tool-call listener that throws leaves the reply streaming to its end', async () => {
+    const { session, qc } = makeSession()
+    qc.setQueryData(chatKeys.detail('c1'), conversation())
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    session.onToolCall(() => { throw new Error('voice side broke') })
+    await session.follow('c1', new AbortController(), frames(META,
+      { event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending', running: true } } as ChatFrame,
+      { event: 'delta', data: { delta: 'The answer.' } },
+      { event: 'done', data: {} }))
+    expect(qc.getQueryData<Conversation>(chatKeys.detail('c1'))?.messages?.[0].content).toBe('The answer.')
+    expect(session.getSnapshot().liveByConv.c1).toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('an audio listener that throws leaves the reply streaming to its end too', async () => {
+    const { session, qc } = makeSession()
+    qc.setQueryData(chatKeys.detail('c1'), conversation())
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    session.onAudio(() => { throw new Error('player broke') })
+    await session.follow('c1', new AbortController(), frames(META,
+      { event: 'audio_chunk', data: { replyId: 'a1', index: 0, sampleRate: 24000, pcm16: 'AAAA' } },
+      { event: 'delta', data: { delta: 'Spoken.' } },
+      { event: 'done', data: {} }))
+    expect(qc.getQueryData<Conversation>(chatKeys.detail('c1'))?.messages?.[0].content).toBe('Spoken.')
+    warn.mockRestore()
+  })
+})

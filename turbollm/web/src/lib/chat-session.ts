@@ -78,6 +78,14 @@ export type AudioListener = (convId: string, replyId: string, frame: ChatFrame) 
 /** Hears a followed reply's tool calls as they arrive and change (see ChatSession.onToolCall). */
 export type ToolCallListener = (convId: string, replyId: string, call: LiveToolCall) => void
 
+/** Tell each listener; one that throws is reported and the rest still hear it. Listeners are the voice side (the
+ *  player, the filler): a fault there must never turn into a broken text reply. */
+function tellEach<L>(listeners: Iterable<L>, tell: (listener: L) => void): void {
+  for (const listener of listeners) {
+    try { tell(listener) } catch (e) { console.warn('A chat stream listener failed:', e) }
+  }
+}
+
 type FollowHooks = { start?: () => void; refused?: (e: unknown) => void; quiet?: boolean; gaveUp?: () => void }
 
 const EMPTY_IDS = new Set<string>()
@@ -141,13 +149,11 @@ export class ChatSession {
   }
 
   private handToolCall(convId: string, replyId: string | undefined, call: LiveToolCall) {
-    if (replyId === undefined) return
-    for (const listener of this.toolCallListeners) listener(convId, replyId, call)
+    if (replyId !== undefined) tellEach(this.toolCallListeners, (listener) => listener(convId, replyId, call))
   }
 
   private handToAudio(convId: string, replyId: string | undefined, frame: ChatFrame) {
-    if (replyId === undefined) return
-    for (const listener of this.audioListeners) listener(convId, replyId, frame)
+    if (replyId !== undefined) tellEach(this.audioListeners, (listener) => listener(convId, replyId, frame))
   }
 
   private setLiveByConv(next: Record<string, LiveState>) {
