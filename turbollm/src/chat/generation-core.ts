@@ -432,6 +432,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
    *  measured value from the engine, never an invented one: it stays 0 when the engine sends no
    *  progress at all (e.g. `return_progress` unsupported), which is exactly today's behavior. */
   let lastPromptTotal = 0
+  /** The prompt tokens reused from the KV cache, from the same `prompt_progress` chunk (llama-server's `cache`): what
+   *  `cachedTokens` reports for a turn stopped before its final usage (e2e F-D). 0 when the engine sends none. */
+  let lastPromptCached = 0
 
   /** The engine or a linked host can still refuse a turn after it started: an HTTP error (a 503 while a model
    *  loads, a host that unloaded it), a fetch that throws (a host asleep since its last probe, an engine that died), an
@@ -671,10 +674,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             }
 
             // Prompt progress
-            const pp = chunk.prompt_progress as { processed?: number; total?: number; tps?: number } | undefined
+            const pp = chunk.prompt_progress as { processed?: number; total?: number; cache?: number; tps?: number } | undefined
             if (pp && pp.total) {
               // #52 item 9: the only prompt-token number that exists before the round ends.
               lastPromptTotal = pp.total
+              lastPromptCached = pp.cache ?? 0
               const pct = Math.round((pp.processed ?? 0) / pp.total * 100)
               if (localAccounting) d.manager.setLiveGen({ phase: 'prompt', pct, outputTokens: 0 })
               await emit({ event: 'progress', data: { phase: 'prompt', processed: pp.processed, total: pp.total, pct, tps: pp.tps ?? 0 } })
@@ -1046,8 +1050,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             // #52 item 9: the extra pass re-sends the whole conversation, so ITS prompt is the
             // one occupying context when it is interrupted. Captured (not emitted — this pass
             // has never streamed progress to the client and this fix does not change that).
-            const pp2 = chunk.prompt_progress as { total?: number } | undefined
-            if (pp2?.total) lastPromptTotal = pp2.total
+            const pp2 = chunk.prompt_progress as { total?: number; cache?: number } | undefined
+            if (pp2?.total) {
+              lastPromptTotal = pp2.total
+              lastPromptCached = pp2.cache ?? 0
+            }
             const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
             if (!choices?.length) continue
             const delta = choices[0].delta ?? {}
@@ -1202,7 +1209,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
     stats.genTokens    = genTokensFallback
     stats.genMs        = totalMs - ttftMs
     stats.tps          = stats.genMs > 0 ? Math.round((stats.genTokens / stats.genMs) * 1000 * 10) / 10 : 0
-    stats.cachedTokens = cachedExplicit ?? 0
+    stats.cachedTokens = cachedExplicit ?? lastPromptCached
     // LiteRT-LM sends token counts but no timings, so derive prefill from TTFT. Only for a single-round turn: with tool
     // calls, `ttftMs` spans earlier rounds too and would understate the speed. Only for the LOCAL engine: a Turbo Link
     // host's engine is not this machine's, and its own stats stand.
