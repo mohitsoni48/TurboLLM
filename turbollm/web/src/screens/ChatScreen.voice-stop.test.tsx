@@ -222,8 +222,8 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
     conversationActive = true
     await renderScreen()
     await composerReady()
+    conversationPhase = 'generating' // the controller sent this turn: its reply streams
     await sendText('hello again')
-    conversationPhase = 'generating'
     await waitFor(() => expect(stopButton()).not.toBeNull())
     const mic = screen.getByRole('button', { name: 'Record a voice message' })
     expect(mic).toBeEnabled()
@@ -235,8 +235,8 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
     conversationActive = true
     await renderScreen()
     await composerReady()
+    conversationPhase = 'generating' // the controller sent this turn: its reply streams
     await sendText('hello again')
-    conversationPhase = 'generating'
     await waitFor(() => expect(stopButton()).not.toBeNull())
     fireEvent.click(stopButton()!)
     await pressEscape()
@@ -264,6 +264,44 @@ describe('ChatScreen: Stop, Esc and the mic in a voice conversation', () => {
     const overlayStop = screen.getByRole('region', { name: 'Voice conversation' }).querySelector('button[title="Stop the reply"]')
     fireEvent.click(overlayStop!)
     expect(emitConversation.mock.calls).toEqual([[{ type: 'stop-pressed' }]])
+  })
+
+  // C-1 (ADR-212): a stream the controller does not own (a typed reply in the mode, or one left after a failure) is stopped
+  // the normal way; the controller would throw the Stop away.
+  it('a typed reply while the mode listens: Stop stops the stream itself, not through the controller', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    await sendText('typed while listening')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    await act(async () => { fireEvent.click(stopButton()!) })
+    await waitFor(() => expect(streamSignal?.aborted).toBe(true))
+    expect(emitConversation).not.toHaveBeenCalledWith({ type: 'stop-pressed' })
+  })
+
+  it('a typed reply while the mode listens: Esc stops the stream itself too', async () => {
+    conversationActive = true
+    await renderScreen()
+    await composerReady()
+    await sendText('typed while listening')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    await pressEscape()
+    await waitFor(() => expect(streamSignal?.aborted).toBe(true))
+    expect(emitConversation).not.toHaveBeenCalledWith({ type: 'stop-pressed' })
+  })
+
+  it('a reply left running after the loop paused: the Stop of the overlay stops it the normal way', async () => {
+    conversationActive = true
+    conversationPhase = 'idle'
+    await renderScreen()
+    await composerReady()
+    await sendText('left running')
+    await waitFor(() => expect(stopButton()).not.toBeNull())
+    act(() => voiceView.patch({ phase: 'generating', label: 'thinking' }))
+    const overlayStop = screen.getByRole('region', { name: 'Voice conversation' }).querySelector('button[title="Stop the reply"]')
+    await act(async () => { fireEvent.click(overlayStop!) })
+    await waitFor(() => expect(streamSignal?.aborted).toBe(true))
+    expect(emitConversation).not.toHaveBeenCalledWith({ type: 'stop-pressed' })
   })
 
   it('while listening there is no Stop, and Esc does nothing', async () => {

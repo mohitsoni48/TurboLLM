@@ -120,7 +120,7 @@ export function reduceConversation(state: ConversationState, event: Conversation
     case 'interrupt':
       return interrupt(state)
     case 'stop-pressed':
-      return replyRuns(phase) ? to(state, 'listening', [...cutTheReply(phase), OPEN]) : stay(state)
+      return replyIsRunning(phase) ? to(state, 'listening', [...cutTheReply(phase), OPEN]) : stay(state)
     case 'speech-start':
       return phase === 'listening' || phase === 'transcribing' ? to(state, 'capturing') : stay(state)
     case 'turn-end':
@@ -142,7 +142,7 @@ export function reduceConversation(state: ConversationState, event: Conversation
     case 'speak-done':
       return phase === 'speaking' ? to(state, 'listening', [OPEN]) : stay(state)
     case 'speak-failed':
-      return phase === 'generating' || phase === 'speaking' ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
+      return replyIsRunning(phase) ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
     case 'failure':
       return to(state, 'idle', [{ type: 'close-mic' }])
   }
@@ -176,7 +176,8 @@ function interrupt(state: ConversationState): ConversationTransition {
   }
 }
 
-const replyRuns = (phase: ConversationPhase): boolean => phase === 'generating' || phase === 'speaking'
+/** The loop owns a reply that is still being written or read: Stop goes to the loop (and to nothing else). */
+export const replyIsRunning = (phase: ConversationPhase): boolean => phase === 'generating' || phase === 'speaking'
 
 /** A reply interrupted by the user: the reading is cut and what was heard is taken first, then reported; a reply still
  *  being written is stopped too. */

@@ -43,6 +43,7 @@ import { VoicePill } from './chat/voice/VoicePill'
 import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
+import { replyIsRunning } from '../lib/voice/conversation-mode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
 import { routeClip } from '../lib/voice/clip-route'
 import { formatClock } from '../lib/voice/pcm'
@@ -639,7 +640,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       // field still counts as "nothing": the composer is disabled while a reply is live, and
       // focus can stay on it after the Enter that sent the message.
       const inField = (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && !e.target.disabled
-      if (e.key === 'Escape' && !e.defaultPrevented && !inField && activeId && (liveByConv[activeId] || voiceReplyRuns)) stopReplyPressed()
+      if (e.key === 'Escape' && !e.defaultPrevented && !inField && activeId && (liveByConv[activeId] || voiceReplyRuns)) pressStop()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -848,6 +849,15 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // A pure-voice reply of this chat is cut where it was heard (its barge-in report), even before its first audio.
     if (armedFor.current === convId) playerRef.current?.stop('barge-in', replyId)
     await session.stop(convId, replyId, () => mut.stop.mutateAsync({ convId, messageId: replyId }))
+  }
+
+  /** Stop, wherever it is pressed (the composer, the overlay, Esc). A reply the voice conversation owns goes to it, which
+   *  cuts the reading and keeps what was heard (ADR-464); any other stream, a typed reply in the mode included, is stopped
+   *  here (ADR-212: a Stop is never swallowed). */
+  const pressStop = (): void => {
+    const conv = conversationRef.current
+    if (conv?.active && replyIsRunning(conv.phase)) conv.emit({ type: 'stop-pressed' })
+    else void handleStop()
   }
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1402,10 +1412,10 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     if (!conversationOn) return
     return speaker.onProgress((progress) => voiceEnvelope.feed(progress))
   }, [conversationOn, voiceEnvelope])
-  /** The overlay's Stop: like the composer's, through the controller (the overlay shows only while the mode is on). */
+  /** The overlay's Stop: the same as the composer's. */
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')
-    conversation.emit({ type: 'stop-pressed' })
+    pressStop()
   }
   // QG-5: a reply that waits for a click (an approval, a routine Confirm card) must not sit under the overlay. For that
   // reply the overlay steps aside to the pill by itself, without touching the saved choice; the user can still expand
@@ -1457,12 +1467,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }
   const micLabel = voice.phase === 'recording' ? 'Finish recording' : 'Record a voice message'
   // QG-1: in a voice conversation a reply runs until it has been read, not only while it streams: Stop and Esc stay
-  // reachable for all of it, and go through the controller, which cuts the reading and keeps what was heard (ADR-464).
-  const voiceReplyRuns = conversation.active && (conversation.phase === 'generating' || conversation.phase === 'speaking')
-  const stopReplyPressed = (): void => {
-    if (conversation.active) conversation.emit({ type: 'stop-pressed' })
-    else void handleStop()
-  }
+  // reachable for all of it (pressStop routes them).
+  const voiceReplyRuns = conversation.active && replyIsRunning(conversation.phase)
   const conversationLabel = conversation.active ? 'Stop voice conversation' : 'Start a voice conversation (hands-free)'
   const composerEmpty = !input.trim() && attachments.length === 0
 
@@ -2086,7 +2092,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                   }}
                 />
                 {live || voiceReplyRuns ? (
-                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); stopReplyPressed() }} title="Stop generation (Esc)">
+                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); pressStop() }} title="Stop generation (Esc)">
                     <Square size={15} />
                   </Button>
                 ) : (

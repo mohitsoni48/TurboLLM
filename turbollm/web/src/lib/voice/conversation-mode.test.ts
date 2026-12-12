@@ -6,6 +6,7 @@ import {
   CONVERSATION_OFF,
   applyConversation,
   reduceConversation,
+  replyIsRunning,
   type ConversationEvent,
   type ConversationPhase,
   type ConversationState,
@@ -253,4 +254,10 @@ describe('Stop (the composer button or Esc) over a reply (P3a)', () => {
       expect(effects.indexOf('interrupt-speech')).toBeLessThan(effects.indexOf('report-heard'))
     }
   })
+})
+
+describe('replyIsRunning', () => {
+  it.each([['generating', true], ['speaking', true], ['idle', false], ['listening', false], ['capturing', false], ['transcribing', false]] as const)(
+    '%s: %s', (phase, running) => { expect(replyIsRunning(phase)).toBe(running) },
+  )
 })
