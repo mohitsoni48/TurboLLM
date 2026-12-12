@@ -1,6 +1,6 @@
 // What the Settings → Voice cards share: their look, the rows they are made of, and how a speech-to-text choice is
 // saved. Moved out of VoiceSection.tsx when it was split into one file per card.
-import type { SttProgress } from '@contract/voice'
+import type { SttProgress, VoiceStatus } from '@contract/voice'
 import { ApiError } from '../../../lib/api'
 import { useSettings } from '../../../lib/queries'
 import { useVoiceStatus } from '../../../lib/voice/voice-queries'
@@ -13,6 +13,11 @@ export const ERR = { color: 'var(--err)' }
 
 export function onError(e: unknown) {
   toast.error(e instanceof ApiError ? e.message : 'That did not work.')
+}
+
+/** The Android app runs the whisper-server it was built with and no other (it may only execute its own files). */
+export function isAppServer(server: VoiceStatus['stt']['server']): boolean {
+  return server.source === 'bundled' || server.hint === 'android'
 }
 
 /** The daemon's saved speech-to-text settings, and a save that re-reads the voice status worked out from them. */

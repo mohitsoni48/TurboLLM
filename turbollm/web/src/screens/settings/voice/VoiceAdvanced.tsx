@@ -10,7 +10,7 @@ import { useVoiceStore } from '../../../stores/voice'
 import { Button } from '../../../components/ui/button'
 import { CopyButton } from '../../../components/ui/copy-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../components/ui/collapsible'
-import { CARD, CheckRow, ERR, Percent, ProgressBar, onError, useSpeechToTextSettings } from './voice-card-parts'
+import { CARD, CheckRow, ERR, Percent, ProgressBar, isAppServer, onError, useSpeechToTextSettings } from './voice-card-parts'
 
 type SttServer = VoiceStatus['stt']['server']
 export type AdvancedRow = 'server'
@@ -59,11 +59,6 @@ export function VoiceAdvanced({ ref }: { ref?: Ref<VoiceAdvancedHandle> }) {
 function useOnlineVoicesOffered(): boolean {
   const all = useAllTtsVoices()
   return all.some((v) => !v.local) && all.some((v) => v.local)
-}
-
-/** The Android app runs the whisper-server it was built with and no other (it may only execute its own files). */
-function isAppServer(server: SttServer): boolean {
-  return server.source === 'bundled' || server.hint === 'android'
 }
 
 function SpeechToTextServer({ server, ref }: { server: SttServer; ref: Ref<HTMLDivElement> }) {

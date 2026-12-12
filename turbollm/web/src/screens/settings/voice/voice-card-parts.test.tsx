@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { CheckRow, Percent, ProgressBar, SelectRow } from './voice-card-parts'
+import { CheckRow, Percent, ProgressBar, SelectRow, isAppServer } from './voice-card-parts'
 
 describe('CheckRow', () => {
   it('reports the new checked state, with its title as the checkbox name', async () => {
@@ -17,6 +17,17 @@ describe('SelectRow', () => {
     render(<SelectRow label="Language" hint="The language you speak."><select aria-label="L" /></SelectRow>)
     expect(screen.getByText('Language')).toBeTruthy()
     expect(screen.getByText('The language you speak.')).toBeTruthy()
+  })
+})
+
+describe('isAppServer', () => {
+  const server = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null }
+
+  it('is the app\'s own server when it is bundled or the app says it ships none', () => {
+    expect(isAppServer({ ...server, source: 'bundled' })).toBe(true)
+    expect(isAppServer({ ...server, hint: 'android' })).toBe(true)
+    expect(isAppServer({ ...server, source: 'managed' })).toBe(false)
+    expect(isAppServer({ ...server, hint: 'homebrew' })).toBe(false)
   })
 })
 
