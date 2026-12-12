@@ -54,6 +54,8 @@ import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
 import { TtsEnvelope } from '../lib/voice/tts-envelope'
+import { ANSWER_NEEDED_NOTICE, liveReplyCalls, replyNeedsAnswer, savedReplyCalls } from '../lib/voice/reply-needs-answer'
+import { voiceView } from '../lib/voice/voice-view'
 import { useVoiceStore } from '../stores/voice'
 import { ContextMeter } from './chat/ContextMeter'
 import { AgentSwitcher } from './chat/AgentSwitcher'
@@ -1402,6 +1404,21 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     track('chat', 'stop_generation')
     void handleStop()
   }
+  // QG-5: a reply that waits for a click (an approval, a routine Confirm card) must not sit under the overlay. For that
+  // reply the overlay steps aside to the pill by itself, without touching the saved choice; the user can still expand
+  // it, and the next reply goes back to the saved choice.
+  const lastSaved = renderedMessages[renderedMessages.length - 1]
+  const answerReplyId = live?.assistantId ?? lastSaved?.id ?? null
+  const replyAwaitsAnswer = conversation.active && replyNeedsAnswer(
+    live ? liveReplyCalls(live.timeline) : savedReplyCalls(lastSaved?.role === 'assistant' ? lastSaved.toolCalls ?? [] : []),
+  )
+  const [expandedByHandFor, setExpandedByHandFor] = useState<string | null>(null)
+  const overlaySteppedAside = replyAwaitsAnswer && expandedByHandFor !== answerReplyId
+  const showVoicePill = overlayCollapsed || overlaySteppedAside
+  useEffect(() => {
+    if (overlaySteppedAside) voiceView.patch({ notice: ANSWER_NEEDED_NOTICE })
+    else if (voiceView.get().notice === ANSWER_NEEDED_NOTICE) voiceView.patch({ notice: null })
+  }, [overlaySteppedAside])
   // In a pure-voice conversation the clips are heard live, so the messages show only their words.
   const hideAudioPlayers = conversation.active && speaksAndHears(status?.model, !!activeRemoteId)
   // A followed reply's live audio goes to the player, for as long as the screen is open.
@@ -1843,7 +1860,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             <div ref={bottomRef} />
           </div>
         </div>
-        {conversation.active && !overlayCollapsed && (
+        {conversation.active && !showVoicePill && (
           <VoiceOverlay
             onCollapse={() => {}}
             onStopReply={stopVoiceReply}
@@ -1960,7 +1977,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               )}
 
               {conversation.active
-                ? overlayCollapsed && <VoicePill onExpand={() => {}} onEnd={conversation.disable} level={voiceMicLevel} envelope={voiceEnvelope} />
+                ? showVoicePill && <VoicePill onExpand={() => setExpandedByHandFor(answerReplyId)} onEnd={conversation.disable} level={voiceMicLevel} envelope={voiceEnvelope} />
                 : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 

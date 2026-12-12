@@ -32,6 +32,11 @@ vi.mock('./chat/useConversationMode', async (importOriginal) => {
   }
 })
 vi.mock('./chat/VoiceBar', () => ({ VoiceBar: () => <div data-testid="voice-bar" /> }))
+// The routine card itself is tested where it lives; here it only has to be reachable, not covered.
+vi.mock('../components/routines/RoutineConfirmToolCard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../components/routines/RoutineConfirmToolCard')>()),
+  RoutineConfirmToolCard: () => <button type="button">Confirm routine</button>,
+}))
 
 /** A reply that starts and then runs until it is aborted. */
 async function* hangingStream(signal: AbortSignal) {
@@ -271,5 +276,63 @@ describe('ChatScreen: the voice overlay', () => {
     await composerReady()
     await sendText('hello again')
     await waitFor(() => expect(screen.getByText('Thinking…')).toBeInTheDocument())
+  })
+})
+
+/** The reply before this turn asked the user to confirm a routine it created. */
+function lastReplyWaitsForConfirm() {
+  conv = {
+    ...BASE_CONV,
+    messages: [
+      (BASE_CONV.messages as unknown[])[0],
+      { id: 'm2', role: 'assistant', content: 'Here it is.', createdAt: '2026-11-15T00:00:01Z', stats: { ctxUsed: 10, ctxMax: 8192 },
+        toolCalls: [{ id: 'tc1', name: 'create_routine', args: {}, result: 'Created routine "r1"' }] },
+    ],
+  }
+}
+
+describe('ChatScreen: the overlay never hides a card waiting for the user (QG-5)', () => {
+  it('steps aside to the pill by itself, without saving that as the choice, and says why', async () => {
+    conversationActive = true
+    lastReplyWaitsForConfirm()
+    await renderScreen()
+    await composerReady()
+    expect(overlay()).toBeNull()
+    expect(pill()).toHaveTextContent('Your answer is needed below.')
+    expect(useVoiceStore.getState().overlayCollapsed).toBe(false)
+    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Confirm routine' })).toBeInTheDocument()
+  })
+
+  it('can still be expanded by hand', async () => {
+    conversationActive = true
+    lastReplyWaitsForConfirm()
+    await renderScreen()
+    await composerReady()
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }))
+    expect(overlay()).not.toBeNull()
+  })
+
+  it('lets the saved choice apply again once the next reply starts', async () => {
+    conversationActive = true
+    lastReplyWaitsForConfirm()
+    await renderScreen()
+    await composerReady()
+    expect(overlay()).toBeNull()
+    await sendText('thanks')
+    await waitFor(() => expect(overlay()).not.toBeNull())
+    expect(pill()).toBeNull()
+  })
+
+  it('keeps a saved collapse once the next reply starts', async () => {
+    conversationActive = true
+    lastReplyWaitsForConfirm()
+    act(() => useVoiceStore.setState({ overlayCollapsed: true }))
+    await renderScreen()
+    await composerReady()
+    await sendText('thanks')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(overlay()).toBeNull()
+    expect(pill()).not.toHaveTextContent('Your answer is needed below.')
   })
 })
