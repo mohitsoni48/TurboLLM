@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import { sendForConversation, type ConversationSendResult } from './sendForConversation'
-import { useConversationMode } from './useConversationMode'
+import { useConversationMode, type ConversationSession } from './useConversationMode'
 
 vi.mock('../../lib/voice/tts', () => ({
   speaker: { stop: vi.fn(), activeId: () => null, subscribe: () => () => {} },
@@ -13,18 +14,30 @@ function deferred() {
   return { promise, resolve }
 }
 
+/** The loop on a fake open microphone, already capturing the user's turn. */
 function setup() {
   const start = vi.fn()
   const stopReply = vi.fn()
+  let events!: HandsFreeEvents
+  const session: ConversationSession = {
+    start: vi.fn(async () => {}), stop: vi.fn(), setGate: vi.fn(), commit: vi.fn(), discard: vi.fn(),
+    resumeCapture: vi.fn(), forceTurnEnd: vi.fn(),
+  }
   const hook = renderHook(() => useConversationMode({
-    voice: { phase: 'recording', start, cancel: vi.fn() },
+    voice: { phase: 'idle', start, cancel: vi.fn() },
     replyStreaming: false,
     canListen: true,
     chatKey: 'chat-1',
     stopReply,
     enabled: true,
+    transcribe: vi.fn(async () => ''),
+    clipRoute: () => 'text',
+    sendText: vi.fn(),
+    sendClip: vi.fn(),
+    createSession: (e) => { events = e; return session },
   }))
   act(() => hook.result.current.enable())
+  act(() => events.speechStart(0))
   return { ...hook, start, stopReply }
 }
 
@@ -37,12 +50,12 @@ describe('hands-free send completion', () => {
     expect(h.result.current.phase).toBe('generating')
     act(() => h.result.current.interrupt())
     expect(h.stopReply).toHaveBeenCalledOnce()
-    expect(h.result.current.phase).toBe('recording')
+    expect(h.result.current.phase).toBe('capturing')
     await act(async () => {
       old.resolve({ started: false, aborted: true })
       await pending
     })
-    expect(h.result.current.phase).toBe('recording')
+    expect(h.result.current.phase).toBe('capturing')
     expect(h.result.current.active).toBe(true)
   })
 

@@ -5,9 +5,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatFrame, Message } from '../../lib/chat-types'
+import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import { StreamPlayer, type AudioContextLike } from '../../lib/voice/stream-player'
-import { useConversationMode } from './useConversationMode'
-import type { VoicePhase } from './useVoiceInput'
+import { useConversationMode, type ConversationSession } from './useConversationMode'
 
 const RATE = 24_000
 /** Longer than the loop's claim grace (SPEAK_CLAIM_MS), so a speak-failed would have landed by then. */
@@ -67,24 +67,38 @@ function done(attachments: string[]): ChatFrame {
   return { event: 'done', data: { message: { id: 'r1', attachments } as unknown as Message } }
 }
 
-interface Props { voicePhase: VoicePhase; replyStreaming: boolean }
+interface Props { replyStreaming: boolean }
 
 let audio: ReturnType<typeof fakeAudioContext>
 let player: StreamPlayer
 
 function setup() {
-  const props: Props = { voicePhase: 'idle', replyStreaming: false }
-  const start = vi.fn(async () => {})
+  const props: Props = { replyStreaming: false }
+  const gates: string[] = []
+  let events!: HandsFreeEvents
+  const session: ConversationSession = {
+    start: vi.fn(async () => {}), stop: vi.fn(), setGate: vi.fn((gate: string) => { gates.push(gate) }), commit: vi.fn(),
+    discard: vi.fn(), resumeCapture: vi.fn(), forceTurnEnd: vi.fn(),
+  }
   const phases: string[] = []
   const hook = renderHook((p: Props) => {
     const mode = useConversationMode({
-      voice: { phase: p.voicePhase, start, cancel: vi.fn() },
+      voice: { phase: 'idle', start: vi.fn(), cancel: vi.fn() },
       replyStreaming: p.replyStreaming,
       canListen: true,
       chatKey: 'c1',
       stopReply: vi.fn(),
       enabled: true,
       replyVoice: () => player,
+      transcribe: async () => 'what I said',
+      clipRoute: () => 'text',
+      // The screen arms the player as it sends.
+      sendText: () => {
+        player.arm('c1', vi.fn())
+        hook.result.current.emit({ type: 'message-sent', cascade: true })
+      },
+      sendClip: vi.fn(),
+      createSession: (e) => { events = e; return session },
     })
     if (phases[phases.length - 1] !== mode.phase) phases.push(mode.phase)
     return mode
@@ -93,17 +107,20 @@ function setup() {
     Object.assign(props, change)
     act(() => hook.rerender({ ...props }))
   }
-  /** One spoken turn up to the reply starting to stream; the screen arms the player as it sends. */
-  const sendOneClipAndStartReply = (): void => {
+  /** The worker hears one utterance, which is transcribed and sent. */
+  const speakOneTurn = async (): Promise<void> => {
+    act(() => events.speechStart(0))
+    act(() => events.turnEnd({ blob: new Blob(['RIFF']), durationMs: 900 }, 800))
+    await act(async () => {}) // the transcription answers
+  }
+  /** One spoken turn up to the reply starting to stream. */
+  const sendOneClipAndStartReply = async (): Promise<void> => {
     act(() => hook.result.current.enable())
-    for (const phase of ['starting', 'recording', 'transcribing'] as const) update({ voicePhase: phase })
-    player.arm('c1', vi.fn())
-    act(() => hook.result.current.emit({ type: 'message-sent' }))
-    update({ voicePhase: 'idle' })
+    await speakOneTurn()
     update({ replyStreaming: true })
   }
   const deliver = (frame: ChatFrame): void => act(() => player.accept('c1', 'r1', frame))
-  return { ...hook, update, sendOneClipAndStartReply, deliver, phases, start }
+  return { ...hook, update, sendOneClipAndStartReply, speakOneTurn, deliver, phases, gates, session }
 }
 
 beforeEach(() => {
@@ -118,9 +135,9 @@ afterEach(() => {
 })
 
 describe('QA-PG-2: a short reply that plays out before the stream ends', () => {
-  it('still reopens the mic after the daemon takes 2 s more to save the clip', () => {
+  it('still reopens the mic after the daemon takes 2 s more to save the clip', async () => {
     const h = setup()
-    h.sendOneClipAndStartReply()
+    await h.sendOneClipAndStartReply()
     h.deliver(audioChunk(200))
     h.deliver(audioEnd(200))
     act(() => audio.advanceTo(1))
@@ -129,15 +146,15 @@ describe('QA-PG-2: a short reply that plays out before the stream ends', () => {
     h.update({ replyStreaming: false })
     h.deliver(done(['attachment:clip.wav']))
     act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
-    expect(h.phases).toEqual(['idle', 'recording', 'transcribing', 'generating', 'speaking', 'recording'])
-    expect(h.start).toHaveBeenCalledTimes(2)
+    expect(h.phases).toEqual(['idle', 'listening', 'capturing', 'transcribing', 'generating', 'speaking', 'listening'])
+    expect(h.gates).toEqual(['open', 'closed', 'open'])
   })
 })
 
 describe('the real order: the player hears done before the page sees the stream end', () => {
-  it('a one-chunk reply drained before done still counts as spoken, and the mic reopens', () => {
+  it('a one-chunk reply drained before done still counts as spoken, and the mic reopens', async () => {
     const h = setup()
-    h.sendOneClipAndStartReply()
+    await h.sendOneClipAndStartReply()
     h.deliver(audioChunk(200))
     h.deliver(audioEnd(200))
     act(() => audio.advanceTo(1))
@@ -145,46 +162,43 @@ describe('the real order: the player hears done before the page sees the stream 
     expect(player.activeId()).toBeNull()
     h.update({ replyStreaming: false })
     act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
-    expect(h.phases).toEqual(['idle', 'recording', 'transcribing', 'generating', 'speaking', 'recording'])
-    expect(h.start).toHaveBeenCalledTimes(2)
+    expect(h.phases).toEqual(['idle', 'listening', 'capturing', 'transcribing', 'generating', 'speaking', 'listening'])
+    expect(h.gates).toEqual(['open', 'closed', 'open'])
   })
 })
 
 describe('a reading from the player\'s previous turn', () => {
-  it('is not taken as the next turn\'s: a reply that brings the player nothing still fails to be heard', () => {
+  it('is not taken as the next turn\'s: a reply that brings the player nothing still fails to be heard', async () => {
     const h = setup()
-    h.sendOneClipAndStartReply()
+    await h.sendOneClipAndStartReply()
     h.deliver(audioChunk(200))
     h.deliver(audioEnd(200))
     act(() => audio.advanceTo(1))
     h.deliver(done(['attachment:clip.wav']))
     h.update({ replyStreaming: false })
     act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
-    expect(h.result.current.phase).toBe('recording')
+    expect(h.result.current.phase).toBe('listening')
     expect(player.lastOutcome()).toEqual({ id: 'r1', completed: true })
 
-    for (const phase of ['transcribing'] as const) h.update({ voicePhase: phase })
-    player.arm('c1', vi.fn())
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.update({ voicePhase: 'idle' })
+    await h.speakOneTurn()
     h.update({ replyStreaming: true })
     h.update({ replyStreaming: false })
     act(() => { vi.advanceTimersByTime(SPEAK_GRACE_CHECK_MS) })
     expect(h.result.current.phase).toBe('idle')
-    expect(h.start).toHaveBeenCalledTimes(2)
+    expect(h.gates).toEqual(['open', 'closed', 'open', 'closed'])
   })
 })
 
 describe('a reply with no audio and no clip', () => {
-  it('ends the turn through speak-failed, with the mode still on', () => {
+  it('ends the turn through speak-failed, with the mode still on', async () => {
     const h = setup()
-    h.sendOneClipAndStartReply()
+    await h.sendOneClipAndStartReply()
     h.deliver(done([]))
     h.update({ replyStreaming: false })
     act(() => { vi.advanceTimersByTime(2000) })
     expect(h.result.current.phase).toBe('idle')
     expect(h.result.current.active).toBe(true)
-    expect(h.start).toHaveBeenCalledTimes(1)
+    expect(h.gates).toEqual(['open', 'closed'])
   })
 })
 

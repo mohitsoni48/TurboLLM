@@ -42,7 +42,11 @@ import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
+import { routeClip } from '../lib/voice/clip-route'
 import { formatClock } from '../lib/voice/pcm'
+import { clipDataUrl, type VoiceClip } from '../lib/voice/recorder'
+import { transcribeClip } from '../lib/voice/voice-api'
+import { useVoiceStatus } from '../lib/voice/voice-queries'
 import { speaker, ttsAvailable, type SpeechStream } from '../lib/voice/tts'
 import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
@@ -1292,18 +1296,30 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Full voice mode (useConversationMode, below useVoiceInput): when it is on, a spoken message
   // always goes straight out - hands-free means no look at the chat box - and the loop is told so.
   const conversationRef = useRef<ConversationMode | null>(null)
+  const sttAvailable = useVoiceStatus().data?.stt.available === true
+  /** A spoken turn of the conversation, sent as the next message (what is in the chat box goes with it). */
+  const sendSpokenText = (conv: ConversationMode, text: string): void => {
+    voiceUsed.current = true
+    const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
+    void sendForConversation(conv, () => send(combined))
+  }
+  /** A spoken turn sent as audio, to a model that hears it. */
+  const sendSpokenClip = (conv: ConversationMode, clip: ComposerClip): void => {
+    voiceUsed.current = true
+    void sendForConversation(conv, () => send(undefined, [...attachments, clip]))
+  }
   const voice = useVoiceInput({
     modelHears,
     modelSpeaks: modelAnswersAloud,
     handsFree: () => !!conversationRef.current?.active,
     onText: (text) => {
-      voiceUsed.current = true
-      const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
       const conv = conversationRef.current
       if (conv?.active) {
-        void sendForConversation(conv, () => send(combined))
+        sendSpokenText(conv, text)
         return
       }
+      voiceUsed.current = true
+      const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
       if (autoSendNow()) {
         void send(combined)
         return
@@ -1312,12 +1328,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       setTimeout(() => { autoResize(); inputRef.current?.focus() }, 0)
     },
     onClip: (clip: ComposerClip) => {
-      voiceUsed.current = true
       const conv = conversationRef.current
       if (conv?.active) {
-        void sendForConversation(conv, () => send(undefined, [...attachments, clip]))
+        sendSpokenClip(conv, clip)
         return
       }
+      voiceUsed.current = true
       if (autoSendNow()) {
         void send(undefined, [...attachments, clip])
         return
@@ -1343,6 +1359,29 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       playerRef.current?.stop('mode-off')
     },
     replyVoice: () => turnVoice.current,
+    transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal })).text,
+    clipRoute: () => routeClip({
+      modelHears,
+      modelSpeaks: modelAnswersAloud,
+      sttAvailable,
+      handsFree: true,
+      audioMode: useVoiceStore.getState().audioMode,
+    }),
+    sendText: (text) => { if (conversationRef.current) sendSpokenText(conversationRef.current, text) },
+    sendClip: (clip) => {
+      void clipDataUrl(clip.blob).then(
+        (dataUrl) => {
+          const conv = conversationRef.current
+          const file = new File([clip.blob], 'voice-message.wav', { type: 'audio/wav' })
+          if (conv?.active) sendSpokenClip(conv, { file, dataUrl, durationMs: clip.durationMs })
+        },
+        () => {
+          toast.error('The recording could not be read.')
+          conversationRef.current?.emit({ type: 'clip-empty' })
+        },
+      )
+    },
+    notify: (message) => toast.error(message),
   })
   conversationRef.current = conversation
   // In a pure-voice conversation the clips are heard live, so the messages show only their words.

@@ -115,6 +115,20 @@ vi.mock('../lib/voice/tts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/voice/tts')>()
   return { ...actual, ttsAvailable: () => true, speaker: { stream: speechStream, stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, lastOutcome: () => null } }
 })
+/** The open microphone the conversation loop makes, faked: a test drives the speech worker's events. */
+const handsFree = vi.hoisted(() => ({ events: null as null | import('../lib/voice/hands-free-session').HandsFreeEvents }))
+vi.mock('../lib/voice/hands-free-session', () => ({
+  HandsFreeSession: class {
+    constructor(events: import('../lib/voice/hands-free-session').HandsFreeEvents) { handsFree.events = events }
+    start = async () => {}
+    stop = () => {}
+    setGate = () => {}
+    commit = () => {}
+    discard = () => {}
+    resumeCapture = () => {}
+    forceTurnEnd = () => {}
+  },
+}))
 vi.mock('./chat/useConversationMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./chat/useConversationMode')>()
   return { ...actual, useConversationMode: (options: Parameters<typeof actual.useConversationMode>[0]) => {
@@ -981,7 +995,9 @@ async function pureVoiceTurn() {
   useVoiceStore.setState({ conversation: true, readAloud: 'off' })
   const view = await renderScreen('/chat/c1')
   act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
-  await act(async () => { voiceOptions.onClip(clip()) })
+  // The speech worker hears one utterance; a model that hears and speaks takes it as audio.
+  act(() => handsFree.events?.speechStart(0))
+  await act(async () => { handsFree.events?.turnEnd({ blob: clip().file, durationMs: 2000 }, 1500) })
   await waitFor(() => expect(sendCalls).toHaveLength(1))
   await feed.push(meta)
   await feed.push(audioChunk)

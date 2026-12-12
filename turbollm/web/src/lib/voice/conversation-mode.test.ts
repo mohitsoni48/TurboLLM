@@ -1,3 +1,6 @@
+// The hands-free loop's machine, P2 slice (plan P2-17, arch §1.3): the microphone stays open between turns and a gate
+// decides whether the speech worker listens. Each describe block is rows of that table; the rules kept from the first
+// version (the mic never hears the reply, late events change nothing, stop leaves a streaming reply alone) keep tests.
 import { describe, expect, it } from 'vitest'
 import {
   CONVERSATION_OFF,
@@ -8,36 +11,37 @@ import {
   type ConversationState,
 } from './conversation-mode'
 
-const on = (phase: ConversationPhase): ConversationState => ({ on: true, phase })
+const on = (phase: ConversationPhase, cascade = true): ConversationState => ({ on: true, phase, cascade })
 
-/** Run one event and return [next state, effect types in order]. */
-function step(state: ConversationState, event: ConversationEvent): [ConversationState, string[]] {
+/** One event: [next state, effects]. */
+function step(state: ConversationState, event: ConversationEvent) {
   const t = reduceConversation(state, event)
-  return [t.state, t.effects.map((e) => e.type)]
+  return [t.state, t.effects] as const
 }
 
-/** Drive a whole turn as a script of events, collecting every effect. */
-function run(script: ConversationEvent[], from: ConversationState = CONVERSATION_OFF): { state: ConversationState; effects: string[] } {
+function run(script: ConversationEvent[], from: ConversationState = CONVERSATION_OFF) {
   let state = from
   const effects: string[] = []
   for (const event of script) {
     const t = reduceConversation(state, event)
     state = t.state
-    effects.push(...t.effects.map((e) => e.type))
+    effects.push(...t.effects.map((e) => (e.type === 'set-gate' ? `set-gate ${e.gate}` : e.type)))
   }
   return { state, effects }
 }
 
 const TURN: ConversationEvent[] = [
   { type: 'start' },
-  { type: 'clip-ended' },
-  { type: 'message-sent' },
+  { type: 'speech-start' },
+  { type: 'turn-end' },
+  { type: 'transcribed', text: 'hello there' },
+  { type: 'message-sent', cascade: true },
   { type: 'reply-done' },
   { type: 'speak-done' },
 ]
 
-describe('the hands-free turn', () => {
-  it('walks record -> transcribe -> generate -> speak -> record again, with the mode on throughout', () => {
+describe('a hands-free turn on the open microphone', () => {
+  it('walks listening -> capturing -> transcribing -> generating -> speaking -> listening, the mode on throughout', () => {
     const phases: ConversationPhase[] = []
     let state = CONVERSATION_OFF
     for (const event of TURN) {
@@ -45,82 +49,70 @@ describe('the hands-free turn', () => {
       expect(state.on).toBe(true)
       phases.push(state.phase)
     }
-    expect(phases).toEqual(['recording', 'transcribing', 'generating', 'speaking', 'recording'])
+    expect(phases).toEqual(['listening', 'capturing', 'transcribing', 'transcribing', 'generating', 'speaking', 'listening'])
   })
 
-  it('opens the mic on start and again only after the reply has been read to the end', () => {
-    expect(run(TURN).effects).toEqual(['start-recording', 'start-recording'])
+  it('opens the mic once, closes the gate while the reply runs and reopens it only after the reply was read', () => {
+    expect(run(TURN).effects).toEqual([
+      'open-mic', 'set-gate open',
+      'transcribe',
+      'send-turn',
+      'set-gate closed', 'commit-utterance',
+      'set-gate open',
+    ])
   })
 
-  it('keeps the mic shut while the reply is still speaking, so it cannot record TurboLLM itself', () => {
-    // During speaking, no start-recording effect may come from any event other than speak-done, an explicit tap or start.
+  it('sends the transcribed text', () => {
+    const [, effects] = step(on('transcribing'), { type: 'transcribed', text: 'hello there' })
+
+    expect(effects).toEqual([{ type: 'send-turn', text: 'hello there' }])
+  })
+
+  it('remembers whether the turn in flight is a cascade turn', () => {
+    expect(step(on('transcribing'), { type: 'message-sent', cascade: false })[0]).toEqual(on('generating', false))
+  })
+
+  it('never reopens the gate while the reply is still being read, so the mic cannot hear TurboLLM itself', () => {
     for (const event of TURN) {
-      const [, effects] = step(on('speaking'), event)
       if (event.type === 'speak-done' || event.type === 'start') continue
-      expect(effects).not.toContain('start-recording')
+      const [, effects] = step(on('speaking'), event)
+      expect(effects).not.toContainEqual({ type: 'set-gate', gate: 'open' })
     }
   })
 })
 
-describe('barge-in: a tap on the mic', () => {
-  it('while the reply is speaking stops the speech and starts listening at once', () => {
-    const [state, effects] = step(on('speaking'), { type: 'interrupt' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['stop-speaking', 'start-recording'])
+describe('start, from anywhere', () => {
+  it('from off listens with the gate open', () => {
+    expect(step(CONVERSATION_OFF, { type: 'start' })).toEqual([on('listening'), [{ type: 'open-mic' }, { type: 'set-gate', gate: 'open' }]])
   })
 
-  it('while the reply is still being written stops that reply, then listens (the mode stays on)', () => {
-    const [state, effects] = step(on('generating'), { type: 'interrupt' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['stop-reply', 'start-recording'])
+  it('while speaking stops the speech first', () => {
+    expect(run([{ type: 'start' }], on('speaking')).effects).toEqual(['stop-speaking', 'open-mic', 'set-gate open'])
   })
 
-  it('while a clip is being transcribed drops the transcription and listens again', () => {
-    const [state, effects] = step(on('transcribing'), { type: 'interrupt' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['cancel-recording', 'start-recording'])
+  it('while a reply is being written stops it first', () => {
+    expect(run([{ type: 'start' }], on('generating')).effects).toEqual(['stop-reply', 'open-mic', 'set-gate open'])
   })
 
-  it('between turns (idle, mode on) starts the next turn', () => {
-    const [state, effects] = step(on('idle'), { type: 'interrupt' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['start-recording'])
-  })
-
-  it('while already recording changes nothing (the screen finishes the live clip)', () => {
-    const [state, effects] = step(on('recording'), { type: 'interrupt' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual([])
-  })
-
-  it('with the mode off does nothing', () => {
-    expect(step(CONVERSATION_OFF, { type: 'interrupt' })).toEqual([CONVERSATION_OFF, []])
+  it('while capturing or transcribing drops that utterance first, so it is never sent twice', () => {
+    for (const phase of ['capturing', 'transcribing'] as const) {
+      expect(run([{ type: 'start' }], on(phase)).effects).toEqual(['discard-utterance', 'open-mic', 'set-gate open'])
+    }
   })
 })
 
 describe('turning the mode off', () => {
-  it('cancels an open recording', () => {
-    const [state, effects] = step(on('recording'), { type: 'stop' })
-    expect(state).toEqual(CONVERSATION_OFF)
-    expect(effects).toEqual(['cancel-recording'])
-  })
-
-  it('cancels a transcription in progress', () => {
-    const [state, effects] = step(on('transcribing'), { type: 'stop' })
-    expect(state).toEqual(CONVERSATION_OFF)
-    expect(effects).toEqual(['cancel-recording'])
-  })
-
-  it('stops the speech when off arrives mid-read-aloud', () => {
-    const [state, effects] = step(on('speaking'), { type: 'stop' })
-    expect(state).toEqual(CONVERSATION_OFF)
-    expect(effects).toEqual(['stop-speaking'])
+  it('drops the utterance, stops the speech and closes the mic', () => {
+    for (const phase of ['listening', 'capturing', 'transcribing', 'speaking', 'idle'] as const) {
+      expect(step(on(phase), { type: 'stop' })).toEqual([
+        CONVERSATION_OFF,
+        [{ type: 'discard-utterance' }, { type: 'stop-speaking' }, { type: 'close-mic' }],
+      ])
+    }
   })
 
   it('leaves a reply that is still being written to finish: it is the normal chat again', () => {
-    const [state, effects] = step(on('generating'), { type: 'stop' })
-    expect(state).toEqual(CONVERSATION_OFF)
-    expect(effects).toEqual([])
+    expect(run([{ type: 'stop' }], on('generating')).effects).not.toContain('stop-reply')
   })
 
   it('is a no-op when already off', () => {
@@ -128,108 +120,107 @@ describe('turning the mode off', () => {
   })
 })
 
-describe('restart from anywhere', () => {
-  it('start while speaking stops the old speech before opening the mic', () => {
-    const [state, effects] = step(on('speaking'), { type: 'start' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['stop-speaking', 'start-recording'])
+describe('the tap on the mic', () => {
+  it('while listening starts capturing now', () => {
+    expect(step(on('listening'), { type: 'interrupt' })).toEqual([on('capturing'), [{ type: 'begin-capture' }]])
   })
 
-  it('start while a reply is being written stops it first', () => {
-    expect(step(on('generating'), { type: 'start' })[1]).toEqual(['stop-reply', 'start-recording'])
+  it('from idle opens the mic and starts capturing', () => {
+    expect(step(on('idle'), { type: 'interrupt' })).toEqual([on('capturing'), [{ type: 'open-mic' }, { type: 'begin-capture' }]])
   })
 
-  it('start while already recording ends that clip first, so it is never sent twice', () => {
-    const [state, effects] = step(on('recording'), { type: 'start' })
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['cancel-recording', 'start-recording'])
+  it('while capturing changes nothing here (the wiring ends the turn)', () => {
+    expect(step(on('capturing'), { type: 'interrupt' })).toEqual([on('capturing'), []])
+  })
+
+  it('while the reply is speaking stops the speech and listens to the user at once', () => {
+    expect(run([{ type: 'interrupt' }], on('speaking')).effects).toEqual(['stop-speaking', 'set-gate open', 'begin-capture'])
+  })
+
+  it('while the reply is being written stops that reply, then listens (the mode stays on)', () => {
+    const { state, effects } = run([{ type: 'interrupt' }], on('generating'))
+    expect(state).toEqual(on('capturing'))
+    expect(effects).toEqual(['stop-reply', 'set-gate open', 'begin-capture'])
+  })
+
+  it('with the mode off does nothing', () => {
+    expect(step(CONVERSATION_OFF, { type: 'interrupt' })).toEqual([CONVERSATION_OFF, []])
   })
 })
 
-describe('a failure ends the turn, never the mode', () => {
-  // The review's first finding: every failure path used to return to the same idle that "mode off" is.
-  const FAILURES: Array<[string, ConversationEvent[]]> = [
-    ['a clip with no speech in it', [{ type: 'start' }, { type: 'clip-empty' }]],
-    ['a transcription that came back empty or failed', [{ type: 'start' }, { type: 'clip-ended' }, { type: 'clip-empty' }]],
-    ['a send refused after the message was handed over', [{ type: 'start' }, { type: 'clip-ended' }, { type: 'message-sent' }, { type: 'send-failed' }]],
-    ['a reply that never started or failed', [{ type: 'start' }, { type: 'clip-ended' }, { type: 'message-sent' }, { type: 'reply-failed' }]],
-    ['a reply that cannot be read aloud', [...TURN.slice(0, 3), { type: 'speak-failed' }]],
-    ['speech that broke off', [...TURN.slice(0, 4), { type: 'speak-failed' }]],
+describe('the utterance', () => {
+  it('a turn-end, or the fallback recorder ending a clip, sends it to transcription', () => {
+    for (const event of [{ type: 'turn-end' }, { type: 'clip-ended' }] as const) {
+      expect(step(on('capturing'), event)).toEqual([on('transcribing'), [{ type: 'transcribe' }]])
+    }
+  })
+
+  it('speech while transcribing goes back to capturing the same utterance', () => {
+    expect(step(on('transcribing'), { type: 'speech-start' })).toEqual([on('capturing'), []])
+  })
+
+  it('an empty clip goes back to listening with the mic still open', () => {
+    for (const phase of ['capturing', 'transcribing'] as const) {
+      expect(step(on(phase), { type: 'clip-empty' })).toEqual([on('listening'), [{ type: 'discard-utterance' }]])
+    }
+  })
+
+  it('a message sent from capturing (the audio route) or transcribing closes the gate and commits the utterance', () => {
+    for (const phase of ['capturing', 'transcribing'] as const) {
+      expect(step(on(phase), { type: 'message-sent', cascade: true })).toEqual([
+        on('generating'),
+        [{ type: 'set-gate', gate: 'closed' }, { type: 'commit-utterance' }],
+      ])
+    }
+  })
+})
+
+describe('a failure ends the turn and closes the mic, never the mode', () => {
+  const FAILURES: Array<[string, ConversationState, ConversationEvent]> = [
+    ['a send refused after the message was handed over', on('generating'), { type: 'send-failed' }],
+    ['a reply that never started or failed', on('generating'), { type: 'reply-failed' }],
+    ['a reply that cannot be read aloud', on('generating'), { type: 'speak-failed' }],
+    ['speech that broke off', on('speaking'), { type: 'speak-failed' }],
+    ['the microphone', on('listening'), { type: 'failure', reason: 'mic' }],
+    ['speech-to-text', on('transcribing'), { type: 'failure', reason: 'stt' }],
+    ['the worker', on('capturing'), { type: 'failure', reason: 'worker' }],
   ]
-  for (const [what, script] of FAILURES) {
-    it(`${what}: phase idle, mode still on`, () => {
-      const { state } = run(script)
-      expect(state).toEqual(on('idle'))
+  for (const [what, from, event] of FAILURES) {
+    it(`${what}: phase idle, mode still on, mic closed`, () => {
+      expect(step(from, event)).toEqual([on('idle'), [{ type: 'close-mic' }]])
     })
   }
 
-  it('the next tap after a failed turn starts a fresh one', () => {
-    const { state, effects } = run([{ type: 'start' }, { type: 'clip-empty' }, { type: 'interrupt' }])
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['start-recording', 'start-recording'])
-  })
-
-  it('a failed reply returns to idle without touching the speaker', () => {
-    const { effects } = run([{ type: 'start' }, { type: 'clip-ended' }, { type: 'message-sent' }, { type: 'reply-failed' }])
-    expect(effects).not.toContain('stop-speaking')
-  })
-})
-
-describe('the audio route (a model that hears the clip itself)', () => {
-  // useVoiceInput's attach() hands the clip over and only then lets the recorder go: the message is sent while the loop is
-  // still in recording. That used to be ignored, and the recorder's release then read as an empty clip that killed the loop.
-  it('hands the clip over straight from recording, and the recorder letting go afterwards changes nothing', () => {
-    const { state } = run([{ type: 'start' }, { type: 'message-sent' }, { type: 'clip-empty' }])
-    expect(state).toEqual(on('generating'))
-  })
-
-  it('the reply then speaks and the loop goes on', () => {
-    const { state, effects } = run([{ type: 'start' }, { type: 'message-sent' }, { type: 'clip-empty' }, { type: 'reply-done' }, { type: 'speak-done' }])
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['start-recording', 'start-recording'])
+  it('the next tap after a failed turn opens the mic for a fresh one', () => {
+    const { state, effects } = run([{ type: 'failure', reason: 'mic' }, { type: 'interrupt' }], on('listening'))
+    expect(state).toEqual(on('capturing'))
+    expect(effects).toEqual(['close-mic', 'open-mic', 'begin-capture'])
   })
 })
 
 describe('stray events are ignored', () => {
-  it('late events from a finished turn do not move an idle machine', () => {
-    for (const event of TURN.slice(1)) {
-      const [state, effects] = step(on('idle'), event)
-      expect(state).toEqual(on('idle'))
-      expect(effects).toEqual([])
-    }
+  it('events for a phase that has moved on change nothing', () => {
+    const late: Array<[ConversationPhase, ConversationEvent]> = [
+      ['generating', { type: 'clip-empty' }],
+      ['speaking', { type: 'clip-empty' }],
+      ['generating', { type: 'speech-start' }],
+      ['speaking', { type: 'turn-end' }],
+      ['listening', { type: 'transcribed', text: 'late' }],
+      ['capturing', { type: 'send-failed' }],
+      ['transcribing', { type: 'send-failed' }],
+      ['capturing', { type: 'reply-done' }],
+      ['listening', { type: 'speak-done' }],
+      ['idle', { type: 'message-sent', cascade: true }],
+    ]
+    for (const [phase, event] of late) expect(step(on(phase), event)).toEqual([on(phase), []])
   })
 
   it('nothing but start wakes a machine that is off', () => {
-    for (const event of [...TURN.slice(1), { type: 'send-failed' } as ConversationEvent, { type: 'reply-failed' } as ConversationEvent]) {
-      expect(step(CONVERSATION_OFF, event)).toEqual([CONVERSATION_OFF, []])
-    }
+    for (const event of TURN.slice(1)) expect(step(CONVERSATION_OFF, event)).toEqual([CONVERSATION_OFF, []])
   })
 
-  it('a reply-done for a reply the user already barged into does not re-open the speaker', () => {
-    // generating -> tap -> recording; the old reply then finishes anyway.
-    const { state, effects } = run([
-      { type: 'start' },
-      { type: 'clip-ended' },
-      { type: 'message-sent' },
-      { type: 'interrupt' },
-      { type: 'reply-done' },
-    ])
-    expect(state).toEqual(on('recording'))
-    expect(effects).toEqual(['start-recording', 'stop-reply', 'start-recording'])
-  })
-
-  it('a clip-empty that arrives after the message was handed over does not end the turn', () => {
-    expect(step(on('generating'), { type: 'clip-empty' })).toEqual([on('generating'), []])
-    expect(step(on('speaking'), { type: 'clip-empty' })).toEqual([on('speaking'), []])
-  })
-})
-
-
-describe('late send refusal after barge-in', () => {
-  it('does not drop a fresh recording or transcription', () => {
-    for (const phase of ['recording', 'transcribing'] as const) {
-      expect(step(on(phase), { type: 'send-failed' })).toEqual([on(phase), []])
-    }
-    expect(step(on('generating'), { type: 'send-failed' })).toEqual([on('idle'), []])
+  it('a reply-done for a reply the user already barged into does not change the capture', () => {
+    const { state } = run([{ type: 'interrupt' }, { type: 'reply-done' }], on('generating'))
+    expect(state).toEqual(on('capturing'))
   })
 })

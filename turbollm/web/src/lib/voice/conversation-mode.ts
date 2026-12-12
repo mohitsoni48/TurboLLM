@@ -1,59 +1,57 @@
-// Full voice mode (GitHub #311, maintainer's stated next step): one toggle turns the chat into a
-// hands-free conversation - record, hear the reply spoken, record again - instead of three separate
-// switches (auto-stop, auto-send, read-aloud) that still need a tap between turns.
+// Full voice mode (GitHub #311): one toggle turns the chat into a hands-free conversation.
 //
-// This module is the loop's state machine and nothing else: no DOM, no recorder, no network. The
-// wiring hook (useConversationMode) feeds it events and performs its effects, so every transition
-// is testable in node. The state is two things, kept apart on purpose:
+// This module is the loop's state machine and nothing else: no DOM, no microphone, no network. The wiring hook
+// (useConversationMode) feeds it events and performs its effects, so every transition is testable in node. The state:
 //
-//   on     whether the mode is on: only the toggle, leaving the chat or hiding the tab change it.
-//   phase  where the current turn is: idle -> recording -> transcribing -> generating -> speaking -> recording -> ...
+//   on       whether the mode is on: only the toggle, leaving the chat or hiding the tab change it.
+//   phase    where the current turn is: listening -> capturing -> transcribing -> generating -> speaking -> listening.
+//   cascade  the turn in flight is a cascade turn (transcribed text), not a pure-voice one; read once barge-in exists.
 //
-// Rules it encodes:
+// P2 slice of arch §1.3 (plan P2-17): the microphone opens once when the mode starts and stays open between turns. A
+// speech worker hears it; the gate decides whether it listens. Rules it encodes:
 //
-// - The mic only reopens AFTER the reply has been read to the end: opening it while the reply is
-//   still speaking would record TurboLLM's own voice and send it back as the user's next turn.
-// - A failure anywhere (no speech heard, transcription failed or came back empty, the microphone
-//   would not open, the send was refused, the model errored, TTS missing) ends the TURN: the phase
-//   goes to idle and `on` stays true. The next tap on the mic starts a fresh turn.
-// - A tap on the mic is barge-in from every phase but recording (where it finishes the clip, which
-//   the screen handles): it stops the speech, aborts a reply that is still being written, or drops
-//   a transcription, and goes straight back to recording. From idle it starts the next turn.
-// - Turning the mode off cancels whatever is mid-flight: recording, transcription or speech. A
-//   reply that is still being written is left to finish: it belongs to the normal chat again.
+// - The gate is closed from the moment a message is sent until the reply has been read to the end: an open gate
+//   while the reply is spoken would hear TurboLLM's own voice and send it back as the user's next turn.
+// - An empty utterance (nothing heard, an empty transcription) goes back to listening with the mic still open.
+// - A failure (the mic, speech-to-text, the worker, a refused send, a reply that failed or could not be read) ends the
+//   turn and closes the mic: the phase goes to idle and `on` stays true. The next tap opens the mic again.
+// - A tap on the mic captures now, from listening, idle, or over a reply (stopping it first). While capturing, the
+//   wiring ends the turn on the tap.
+// - Turning the mode off drops the utterance, stops the speech and closes the mic. A reply that is still being
+//   written is left to finish: it belongs to the normal chat again.
 // - Events that arrive while the mode is off, or for a phase that has moved on, change nothing.
 
-/** Where one hands-free turn is. */
-export type ConversationPhase =
-  | 'idle'
-  | 'recording'
-  | 'transcribing'
-  | 'generating'
-  | 'speaking'
+export type ConversationPhase = 'idle' | 'listening' | 'capturing' | 'transcribing' | 'generating' | 'speaking'
 
-/** The one record the machine keeps. All other context lives in the events. */
 export interface ConversationState {
   readonly on: boolean
   readonly phase: ConversationPhase
+  readonly cascade: boolean
 }
 
-export const CONVERSATION_OFF: ConversationState = { on: false, phase: 'idle' }
+export const CONVERSATION_OFF: ConversationState = { on: false, phase: 'idle', cascade: true }
 
-/** Events the wiring reports to the machine. */
+/** What the speech worker does with the microphone: listen (`open`) or drop every frame (`closed`). */
+export type MicGate = 'open' | 'closed'
+
 export type ConversationEvent =
   /** The mode toggle turned on (a fresh turn starts, from any phase). */
   | { type: 'start' }
   /** The mode toggle turned off, the chat was left, or the tab was hidden. */
   | { type: 'stop' }
-  /** One tap on the mic while the mode is on: barge-in, or the start of the next turn from idle. */
+  /** One tap on the mic while the mode is on. */
   | { type: 'interrupt' }
-  /** The recorder ended a clip (silence auto-stop, its time cap, or Done) and it is being transcribed. */
+  /** The speech worker heard the user start to speak. */
+  | { type: 'speech-start' }
+  /** The speech worker decided the user's turn is over; the utterance clip is waiting. */
+  | { type: 'turn-end' }
+  /** The fallback recorder (no worker) ended a clip and is transcribing it itself. */
   | { type: 'clip-ended' }
-  /** The turn produced no message: no speech, a cancelled clip, an empty or failed transcription, a microphone that
-   *  would not open. */
+  /** The utterance held nothing to send: no speech, an empty transcription. */
   | { type: 'clip-empty' }
-  /** The clip became a user message handed to the chat (transcribed then sent, or attached as audio then sent). */
-  | { type: 'message-sent' }
+  | { type: 'transcribed'; text: string }
+  /** The user's turn became a message handed to the chat. `cascade` is false for a pure-voice turn. */
+  | { type: 'message-sent'; cascade?: boolean }
   /** The message could not be sent (a reply still running, no model ready, the daemon refused it). */
   | { type: 'send-failed' }
   /** The reply finished streaming and is being read aloud. */
@@ -62,18 +60,28 @@ export type ConversationEvent =
   | { type: 'reply-failed' }
   /** The reply's read-aloud reached its end. */
   | { type: 'speak-done' }
-  /** Reading the reply aloud could not start or broke off (no voice, audio denied). */
+  /** Reading the reply aloud could not start or broke off. */
   | { type: 'speak-failed' }
+  /** The microphone, speech-to-text or the speech worker failed. */
+  | { type: 'failure'; reason: 'mic' | 'stt' | 'worker' }
 
 /** Side effects the machine asks the wiring to perform, in the order they must happen. */
 export type ConversationEffect =
-  /** Open the mic for a fresh turn. */
-  | { type: 'start-recording' }
-  /** Drop the recording or the transcription in progress, without using it. */
-  | { type: 'cancel-recording' }
+  | { type: 'open-mic' }
+  | { type: 'close-mic' }
+  | { type: 'set-gate'; gate: MicGate }
+  /** The user tapped to speak: capture now. */
+  | { type: 'begin-capture' }
+  /** Throw the utterance away (and any transcription of it). */
+  | { type: 'discard-utterance' }
+  /** Turn the finished utterance into text, or send it as audio. */
+  | { type: 'transcribe' }
+  | { type: 'send-turn'; text: string }
+  /** The utterance became a message: the worker may clear it. */
+  | { type: 'commit-utterance' }
   /** The reply is being read aloud and should stop now. */
   | { type: 'stop-speaking' }
-  /** The reply is still being written and should be stopped now (barge-in). */
+  /** The reply is still being written and should be stopped now. */
   | { type: 'stop-reply' }
 
 export interface ConversationTransition {
@@ -81,82 +89,79 @@ export interface ConversationTransition {
   readonly effects: readonly ConversationEffect[]
 }
 
+const OPEN: ConversationEffect = { type: 'set-gate', gate: 'open' }
+const CLOSED: ConversationEffect = { type: 'set-gate', gate: 'closed' }
+
 const stay = (state: ConversationState): ConversationTransition => ({ state, effects: [] })
-const turn = (state: ConversationState, phase: ConversationPhase, effects: readonly ConversationEffect[] = []): ConversationTransition =>
-  ({ state: { on: state.on, phase }, effects })
+const to = (state: ConversationState, phase: ConversationPhase, effects: readonly ConversationEffect[] = []): ConversationTransition =>
+  ({ state: { ...state, phase }, effects })
+const when = (condition: boolean, effect: ConversationEffect): ConversationEffect[] => (condition ? [effect] : [])
 
 export function reduceConversation(state: ConversationState, event: ConversationEvent): ConversationTransition {
-  const { phase } = state
-
-  if (event.type === 'start') {
-    // From anywhere, including mid-turn: a fresh turn begins with the mic open. Speech stops so it is not recorded, a reply
-    // still being written is stopped, and a recording or transcription already open is dropped so it is not sent twice.
-    return {
-      state: { on: true, phase: 'recording' },
-      effects: [
-        ...(phase === 'speaking' ? [{ type: 'stop-speaking' } as const] : []),
-        ...(phase === 'generating' ? [{ type: 'stop-reply' } as const] : []),
-        ...(phase === 'recording' || phase === 'transcribing' ? [{ type: 'cancel-recording' } as const] : []),
-        { type: 'start-recording' },
-      ],
-    }
-  }
-
-  // Off: nothing but `start` does anything.
+  if (event.type === 'start') return start(state.phase)
   if (!state.on) return stay(CONVERSATION_OFF)
+  const { phase } = state
+  const capturingOrTranscribing = phase === 'capturing' || phase === 'transcribing'
 
   switch (event.type) {
     case 'stop':
       return {
         state: CONVERSATION_OFF,
-        effects: [
-          ...(phase === 'recording' || phase === 'transcribing' ? [{ type: 'cancel-recording' } as const] : []),
-          ...(phase === 'speaking' ? [{ type: 'stop-speaking' } as const] : []),
-        ],
+        effects: [{ type: 'discard-utterance' }, { type: 'stop-speaking' }, { type: 'close-mic' }],
       }
-
     case 'interrupt':
-      switch (phase) {
-        case 'idle': return turn(state, 'recording', [{ type: 'start-recording' }])
-        case 'speaking': return turn(state, 'recording', [{ type: 'stop-speaking' }, { type: 'start-recording' }])
-        case 'generating': return turn(state, 'recording', [{ type: 'stop-reply' }, { type: 'start-recording' }])
-        case 'transcribing': return turn(state, 'recording', [{ type: 'cancel-recording' }, { type: 'start-recording' }])
-        // The clip is already live: the screen finishes it on this tap.
-        case 'recording': return stay(state)
-      }
-      return stay(state)
-
+      return interrupt(state)
+    case 'speech-start':
+      return phase === 'listening' || phase === 'transcribing' ? to(state, 'capturing') : stay(state)
+    case 'turn-end':
     case 'clip-ended':
-      return phase === 'recording' ? turn(state, 'transcribing') : stay(state)
-
+      return phase === 'capturing' ? to(state, 'transcribing', [{ type: 'transcribe' }]) : stay(state)
     case 'clip-empty':
-      // Nothing was said, or the clip was cancelled, or transcription gave nothing: the turn is over, the mode is not. A
-      // late clip-empty for a turn that has moved on (the audio route sends before the recorder lets go) is ignored.
-      return phase === 'recording' || phase === 'transcribing' ? turn(state, 'idle') : stay(state)
-
+      return capturingOrTranscribing ? to(state, 'listening', [{ type: 'discard-utterance' }]) : stay(state)
+    case 'transcribed':
+      return phase === 'transcribing' ? to(state, 'transcribing', [{ type: 'send-turn', text: event.text }]) : stay(state)
     case 'message-sent':
-      // The audio route hands the clip over straight from recording; the text route from transcribing.
-      return phase === 'recording' || phase === 'transcribing' ? turn(state, 'generating') : stay(state)
-
+      return capturingOrTranscribing
+        ? { state: { ...state, phase: 'generating', cascade: event.cascade ?? true }, effects: [CLOSED, { type: 'commit-utterance' }] }
+        : stay(state)
     case 'send-failed':
-      // A send always emits message-sent first. A late refusal belongs to the
-      // old turn and must not drop a fresh recording after barge-in.
-      return phase === 'generating' ? turn(state, 'idle') : stay(state)
-
-    case 'reply-done':
-      return phase === 'generating' ? turn(state, 'speaking') : stay(state)
-
     case 'reply-failed':
-      // A reply that never started speaking has nothing to wait out.
-      return phase === 'generating' ? turn(state, 'idle') : stay(state)
-
+      return phase === 'generating' ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
+    case 'reply-done':
+      return phase === 'generating' ? to(state, 'speaking') : stay(state)
     case 'speak-done':
-      return phase === 'speaking' ? turn(state, 'recording', [{ type: 'start-recording' }]) : stay(state)
-
+      return phase === 'speaking' ? to(state, 'listening', [OPEN]) : stay(state)
     case 'speak-failed':
-      // The reply is on screen unread; the loop cannot hear its cue to continue. Back to idle so the next turn starts on the
-      // user's tap instead of never, or over the unread reply.
-      return phase === 'generating' || phase === 'speaking' ? turn(state, 'idle') : stay(state)
+      return phase === 'generating' || phase === 'speaking' ? to(state, 'idle', [{ type: 'close-mic' }]) : stay(state)
+    case 'failure':
+      return to(state, 'idle', [{ type: 'close-mic' }])
+  }
+}
+
+/** From anywhere, including mid-turn: a fresh turn begins, listening. Speech stops so it is not heard, a reply still
+ *  being written is stopped, and an utterance already in hand is dropped so it is not sent twice. */
+function start(phase: ConversationPhase): ConversationTransition {
+  return {
+    state: { on: true, phase: 'listening', cascade: true },
+    effects: [
+      ...when(phase === 'speaking', { type: 'stop-speaking' }),
+      ...when(phase === 'generating', { type: 'stop-reply' }),
+      ...when(phase === 'capturing' || phase === 'transcribing', { type: 'discard-utterance' }),
+      { type: 'open-mic' },
+      OPEN,
+    ],
+  }
+}
+
+function interrupt(state: ConversationState): ConversationTransition {
+  switch (state.phase) {
+    case 'listening': return to(state, 'capturing', [{ type: 'begin-capture' }])
+    case 'idle': return to(state, 'capturing', [{ type: 'open-mic' }, { type: 'begin-capture' }])
+    case 'speaking': return to(state, 'capturing', [{ type: 'stop-speaking' }, OPEN, { type: 'begin-capture' }])
+    case 'generating': return to(state, 'capturing', [{ type: 'stop-reply' }, OPEN, { type: 'begin-capture' }])
+    case 'capturing':
+    case 'transcribing':
+      return stay(state)
   }
 }
 

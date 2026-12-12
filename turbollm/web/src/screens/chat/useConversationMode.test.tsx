@@ -1,11 +1,14 @@
-// useConversationMode against a fake recorder and a fake speaker. Each case below is one finding of the review of the first
-// version of this hook: the machine is tested on its own in lib/voice/conversation-mode.test.ts, and these prove the wiring
-// around it feeds it the right events (and never the wrong ones).
+// useConversationMode against a fake open-microphone session (HandsFreeSession), a fake recorder (the no-worker
+// fallback) and a fake speaker. The machine is tested on its own in lib/voice/conversation-mode.test.ts; these prove
+// the wiring feeds it the right events, performs its effects on the session, and keeps the privacy rules.
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useVoiceStore } from '../../stores/voice'
+import type { ClipRoute } from '../../lib/voice/clip-route'
+import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
+import { MicError, type VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
-import { REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode } from './useConversationMode'
+import { REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
 
 // The speaker singleton, faked: a test decides what it is reading and when it goes silent.
@@ -26,16 +29,45 @@ const fakeSpeaker = vi.hoisted(() => {
 })
 vi.mock('../../lib/voice/tts', () => ({ speaker: fakeSpeaker }))
 
+/** The open microphone, faked: the test fires the worker's events through `events`. */
+class FakeSession implements ConversationSession {
+  gates: string[] = []
+  start = vi.fn(async () => { if (this.workerMissing) this.events.degraded('worker') })
+  stop = vi.fn()
+  setGate = vi.fn((gate: string) => { this.gates.push(gate) })
+  commit = vi.fn()
+  discard = vi.fn()
+  resumeCapture = vi.fn()
+  forceTurnEnd = vi.fn()
+  constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
+}
+
 interface Props { voicePhase: VoicePhase; replyStreaming: boolean; canListen: boolean; chatKey: string | null; enabled: boolean }
+
+interface SetupOptions {
+  props?: Partial<Props>
+  replyVoice?: () => ReplyVoice
+  route?: ClipRoute
+  workerMissing?: boolean
+}
 
 let visibility: DocumentVisibilityState = 'visible'
 
-function setup(initial: Partial<Props> = {}, replyVoice?: () => ReplyVoice) {
+const CLIP: VoiceClip = { blob: new Blob(['RIFF'], { type: 'audio/wav' }), durationMs: 1200 }
+
+function setup(opts: SetupOptions = {}) {
+  const sessions: FakeSession[] = []
   const start = vi.fn(async () => {})
   const cancel = vi.fn()
   const stopReply = vi.fn()
   const onStop = vi.fn()
-  const props: Props = { voicePhase: 'idle', replyStreaming: false, canListen: true, chatKey: 'chat-1', enabled: true, ...initial }
+  const notify = vi.fn()
+  const transcriptions: Array<{ resolve: (text: string) => void; reject: (e: Error) => void; signal: AbortSignal }> = []
+  const transcribe = vi.fn((_clip: VoiceClip, signal: AbortSignal) =>
+    new Promise<string>((resolve, reject) => transcriptions.push({ resolve, reject, signal })))
+  const props: Props = { voicePhase: 'idle', replyStreaming: false, canListen: true, chatKey: 'chat-1', enabled: true, ...opts.props }
+  const sendText = vi.fn()
+  const sendClip = vi.fn()
   const hook = renderHook((p: Props) => useConversationMode({
     voice: { phase: p.voicePhase, start, cancel },
     replyStreaming: p.replyStreaming,
@@ -44,15 +76,54 @@ function setup(initial: Partial<Props> = {}, replyVoice?: () => ReplyVoice) {
     stopReply,
     onStop,
     enabled: p.enabled,
-    ...(replyVoice ? { replyVoice } : {}),
+    transcribe,
+    clipRoute: () => opts.route ?? 'text',
+    sendText,
+    sendClip,
+    notify,
+    createSession: (events) => {
+      const session = new FakeSession(events, opts.workerMissing === true)
+      sessions.push(session)
+      return session
+    },
+    ...(opts.replyVoice ? { replyVoice: opts.replyVoice } : {}),
   }), { initialProps: props })
+  // The screen sends through sendForConversation, which tells the loop at once.
+  sendText.mockImplementation(() => hook.result.current.emit({ type: 'message-sent', cascade: true }))
+  sendClip.mockImplementation(() => hook.result.current.emit({ type: 'message-sent', cascade: false }))
   const update = (change: Partial<Props>) => {
     Object.assign(props, change)
     act(() => hook.rerender({ ...props }))
   }
-  /** The recorder moves through phases as it really does. */
+  /** The fallback recorder moves through phases as it really does. */
   const voice = (...phases: VoicePhase[]) => { for (const phase of phases) update({ voicePhase: phase }) }
-  return { ...hook, start, cancel, stopReply, onStop, update, voice }
+  const session = () => sessions[sessions.length - 1]
+  const phase = () => hook.result.current.phase
+  /** The worker hears speech, then ends the turn with a clip. */
+  const speakTurn = () => {
+    act(() => session().events.speechStart(640))
+    act(() => session().events.turnEnd(CLIP, 900))
+  }
+  const transcribed = async (text: string) => {
+    await act(async () => { transcriptions[transcriptions.length - 1].resolve(text) })
+  }
+  /** A turn up to the reply streaming. */
+  const toGenerating = async () => {
+    act(() => hook.result.current.enable())
+    speakTurn()
+    await transcribed('hello')
+    update({ replyStreaming: true })
+  }
+  /** A turn up to the reply being read by the fake speaker. */
+  const toSpeaking = async () => {
+    await toGenerating()
+    fakeSpeaker.queue = ['reply-1']
+    update({ replyStreaming: false })
+  }
+  return {
+    ...hook, sessions, session, phase, start, cancel, stopReply, onStop, notify, transcribe, transcriptions,
+    sendText, sendClip, update, voice, speakTurn, transcribed, toGenerating, toSpeaking,
+  }
 }
 
 beforeEach(() => {
@@ -69,217 +140,398 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('a hands-free turn', () => {
-  it('records, sends, waits for the reply, hears it read out, and listens again', () => {
-    vi.useFakeTimers()
+describe('a hands-free turn on the open microphone', () => {
+  it('the tap opens the session once and listens with the gate open', () => {
+    const h = setup()
+
+    act(() => h.result.current.enable())
+
+    expect(h.sessions).toHaveLength(1)
+    expect(h.session().start).toHaveBeenCalledTimes(1)
+    expect(h.session().gates).toEqual(['open'])
+    expect(h.phase()).toBe('listening')
+  })
+
+  it('hears the user, transcribes the turn and sends the text', async () => {
     const h = setup()
     act(() => h.result.current.enable())
+
+    act(() => h.session().events.speechStart(640))
+    expect(h.phase()).toBe('capturing')
+    act(() => h.session().events.turnEnd(CLIP, 900))
+    expect(h.phase()).toBe('transcribing')
+    expect(h.transcribe).toHaveBeenCalledWith(CLIP, expect.any(AbortSignal))
+    await h.transcribed('hello there')
+
+    expect(h.sendText).toHaveBeenCalledWith('hello there')
+    expect(h.phase()).toBe('generating')
+    expect(h.session().commit).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the microphone open through the reply with the gate closed, and opens the gate once it was read', async () => {
+    vi.useFakeTimers()
+    const h = setup()
+    await h.toSpeaking()
+    expect(h.phase()).toBe('speaking')
+    expect(h.session().gates).toEqual(['open', 'closed'])
+    expect(h.session().stop).not.toHaveBeenCalled()
+
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+
+    expect(h.phase()).toBe('listening')
+    expect(h.session().gates).toEqual(['open', 'closed', 'open'])
+    expect(h.sessions).toHaveLength(1)
+  })
+
+  it('an empty transcript goes back to listening with the mic still open, no second session', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    await h.transcribed('   ')
+
+    expect(h.phase()).toBe('listening')
+    expect(h.session().discard).toHaveBeenCalled()
+    expect(h.session().stop).not.toHaveBeenCalled()
+    expect(h.sessions).toHaveLength(1)
+    expect(h.sendText).not.toHaveBeenCalled()
+  })
+
+  it('a transcription that fails says so and goes back to listening', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    await act(async () => { h.transcriptions[0].reject(new Error('whisper down')) })
+
+    expect(h.phase()).toBe('listening')
+    expect(h.notify).toHaveBeenCalled()
+  })
+
+  it('sends the utterance as audio when the route says so, without transcribing it', () => {
+    const h = setup({ route: 'audio' })
+    act(() => h.result.current.enable())
+
+    h.speakTurn()
+
+    expect(h.sendClip).toHaveBeenCalledWith(CLIP)
+    expect(h.transcribe).not.toHaveBeenCalled()
+    expect(h.phase()).toBe('generating')
+  })
+
+  it('with nothing to take the utterance, says what to set up and closes the mic', () => {
+    const h = setup({ route: 'setup' })
+    act(() => h.result.current.enable())
+
+    h.speakTurn()
+
+    expect(h.phase()).toBe('idle')
     expect(h.result.current.active).toBe(true)
+    expect(h.session().stop).toHaveBeenCalled()
+    expect(h.notify).toHaveBeenCalled()
+  })
+
+  it('speech that resumes during transcription keeps the utterance growing and drops that transcription', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    act(() => h.session().events.speechStart(3000))
+
+    expect(h.phase()).toBe('capturing')
+    expect(h.session().resumeCapture).toHaveBeenCalledTimes(1)
+    expect(h.transcriptions[0].signal.aborted).toBe(true)
+    await h.transcribed('a late result')
+    expect(h.sendText).not.toHaveBeenCalled()
+  })
+
+  it('a tap while capturing ends the turn now', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.speechStart(640))
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.session().forceTurnEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tap while it is transcribing drops that utterance and captures again', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.transcriptions[0].signal.aborted).toBe(true)
+    expect(h.session().discard).toHaveBeenCalled()
+    expect(h.phase()).toBe('capturing')
+  })
+
+  it('ignores events from a session that has already been stopped', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    const old = h.session()
+    act(() => h.result.current.disable())
+
+    act(() => old.events.speechStart(1))
+    act(() => old.events.turnEnd(CLIP, 1))
+
+    expect(h.result.current.active).toBe(false)
+    expect(h.transcribe).not.toHaveBeenCalled()
+  })
+})
+
+describe('when the speech worker cannot run (arch §1.4 fallback 3)', () => {
+  it('records with the dictation recorder instead', () => {
+    const h = setup({ workerMissing: true })
+
+    act(() => h.result.current.enable())
+
     expect(h.start).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('listening')
+  })
+
+  it('walks a turn on the recorder and listens again after the reply', () => {
+    vi.useFakeTimers()
+    const h = setup({ workerMissing: true })
+    act(() => h.result.current.enable())
     h.voice('starting', 'recording')
+    expect(h.phase()).toBe('capturing')
     h.voice('transcribing')
-    expect(h.result.current.phase).toBe('transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
+    expect(h.phase()).toBe('transcribing')
+    expect(h.transcribe).not.toHaveBeenCalled() // the recorder transcribes its own clip
+    act(() => h.result.current.emit({ type: 'message-sent', cascade: true }))
     h.voice('idle')
-    expect(h.result.current.phase).toBe('generating')
+    expect(h.phase()).toBe('generating')
     h.update({ replyStreaming: true })
     fakeSpeaker.queue = ['reply-1']
     h.update({ replyStreaming: false })
-    expect(h.result.current.phase).toBe('speaking')
     expect(h.start).toHaveBeenCalledTimes(1) // the mic stays shut while the reply is read out
     fakeSpeaker.queue = [null]
     act(() => fakeSpeaker.notify())
-    expect(h.result.current.phase).toBe('recording')
+    expect(h.phase()).toBe('listening')
     expect(h.start).toHaveBeenCalledTimes(2)
   })
-})
 
-describe('review finding 1: a failed turn ends the turn, not the mode', () => {
-  it('a recording that held no speech (auto-stop dropped it) leaves the mode on and idle', () => {
-    const h = setup()
+  it('a recording that held no speech goes back to listening and records again', () => {
+    const h = setup({ workerMissing: true })
     act(() => h.result.current.enable())
+
     h.voice('starting', 'recording', 'idle')
-    expect(h.result.current.active).toBe(true)
-    expect(h.result.current.phase).toBe('idle')
-  })
 
-  it('the next tap on the mic then starts a fresh turn', () => {
-    const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'idle')
-    act(() => h.result.current.interrupt())
-    expect(h.result.current.phase).toBe('recording')
+    expect(h.phase()).toBe('listening')
     expect(h.start).toHaveBeenCalledTimes(2)
   })
-})
 
-describe('review finding 2: the audio route', () => {
-  it('a clip attached as audio hands the message over from recording, and the recorder letting go does not end the loop', () => {
-    const h = setup()
+  it('a denied microphone (starting, then idle) fails the turn instead of retrying', () => {
+    const h = setup({ workerMissing: true })
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
-    act(() => h.result.current.emit({ type: 'message-sent' })) // attach() calls onClip first ...
-    h.voice('idle') // ... and only then lets the recorder go
-    expect(h.result.current.active).toBe(true)
-    expect(h.result.current.phase).toBe('generating')
-  })
-})
 
-describe('review finding 3: a transcription that gives nothing', () => {
-  it('whisper returning no text (or failing) does not leave the loop stuck in transcribing', () => {
-    const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    expect(h.result.current.phase).toBe('transcribing')
-    h.voice('idle') // no onText: nothing was recognised
-    expect(h.result.current.phase).toBe('idle')
-    expect(h.result.current.active).toBe(true)
-  })
-
-  it('a tap while it is transcribing drops that clip and records again', () => {
-    const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.interrupt())
-    expect(h.cancel).toHaveBeenCalled()
-    h.voice('idle') // the cancelled transcription lets go: that is not an empty clip
-    expect(h.result.current.phase).toBe('recording')
-    expect(h.start).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('review finding 4: barge-in while the reply is being written', () => {
-  it('stops that reply and listens, with the mode still on', () => {
-    const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
-    act(() => h.result.current.interrupt())
-    expect(h.stopReply).toHaveBeenCalledTimes(1)
-    expect(h.result.current.active).toBe(true)
-    expect(h.result.current.phase).toBe('recording')
-    expect(h.start).toHaveBeenCalledTimes(2) // the stopped reply was still streaming, and that did not fail the turn
-  })
-})
-
-describe('review finding 5: a microphone that would not open', () => {
-  it('denied permission (starting, then idle) fails the turn instead of leaving a dead recording state', () => {
-    const h = setup()
-    act(() => h.result.current.enable())
     h.voice('starting', 'idle')
-    expect(h.result.current.phase).toBe('idle')
-    expect(h.result.current.active).toBe(true)
-  })
 
-  it('no model ready: the mic is not opened for the turn', () => {
-    const h = setup({ canListen: true })
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'idle')
-    h.update({ canListen: false })
-    act(() => h.result.current.interrupt())
-    expect(h.result.current.phase).toBe('idle')
+    expect(h.phase()).toBe('idle')
+    expect(h.result.current.active).toBe(true)
     expect(h.start).toHaveBeenCalledTimes(1)
   })
 
-  it('cannot be turned on without a model ready', () => {
-    const h = setup({ canListen: false })
+  it('a clip that lands on the "audio or text?" choice is dropped (nobody is there to answer)', () => {
+    const h = setup({ workerMissing: true })
     act(() => h.result.current.enable())
+
+    h.voice('starting', 'recording', 'choosing')
+
+    expect(h.cancel).toHaveBeenCalled()
+    expect(h.phase()).toBe('listening')
+  })
+
+  it('a clip attached as audio hands the message over from capturing, and the recorder letting go does not end the loop', () => {
+    const h = setup({ workerMissing: true })
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording')
+    act(() => h.result.current.emit({ type: 'message-sent', cascade: false })) // attach() calls onClip first ...
+    h.voice('idle') // ... and only then lets the recorder go
+    expect(h.result.current.active).toBe(true)
+    expect(h.phase()).toBe('generating')
+  })
+
+  it('turning the mode off cancels the clip being recorded', () => {
+    const h = setup({ workerMissing: true })
+    act(() => h.result.current.enable())
+    h.voice('starting', 'recording')
+    act(() => h.result.current.disable())
+    expect(h.cancel).toHaveBeenCalled()
     expect(h.result.current.active).toBe(false)
-    expect(h.start).not.toHaveBeenCalled()
+    h.voice('idle') // the cancelled recording lets go: nothing wakes the machine
+    expect(h.phase()).toBe('idle')
   })
 })
 
-describe('review finding 6: privacy', () => {
+describe('barge-in while the reply is being written', () => {
+  it('stops that reply and listens with the gate open, the mode still on', async () => {
+    const h = setup()
+    await h.toGenerating()
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.stopReply).toHaveBeenCalledTimes(1)
+    expect(h.result.current.active).toBe(true)
+    expect(h.phase()).toBe('capturing')
+    expect(h.session().gates).toEqual(['open', 'closed', 'open'])
+    expect(h.sessions).toHaveLength(1)
+  })
+
+  it('ignores a send refusal that lands after the barge-in started a fresh capture', async () => {
+    const h = setup()
+    await h.toGenerating()
+    act(() => h.result.current.interrupt())
+    act(() => h.result.current.emit({ type: 'send-failed' }))
+    expect(h.phase()).toBe('capturing')
+    expect(h.result.current.active).toBe(true)
+  })
+
+  it('a barge-in while a reply voice speaks stops it, not the browser speaker', async () => {
+    const voice = fakeVoice()
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating()
+    voice.reading = 'reply-1'
+    h.update({ replyStreaming: false })
+    act(() => h.result.current.interrupt())
+    expect(voice.stop).toHaveBeenCalled()
+    expect(fakeSpeaker.stop).not.toHaveBeenCalled()
+  })
+})
+
+describe('a microphone that would not open', () => {
+  it('a denied microphone fails the turn with its message and closes the session', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+
+    act(() => h.session().events.failure(new MicError('denied', 'Microphone access was denied.')))
+
+    expect(h.phase()).toBe('idle')
+    expect(h.result.current.active).toBe(true)
+    expect(h.session().stop).toHaveBeenCalled()
+    expect(h.notify).toHaveBeenCalledWith('Microphone access was denied.')
+  })
+
+  it('the next tap after a failed turn opens the microphone again', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.failure(new MicError('busy', 'busy')))
+
+    act(() => h.result.current.interrupt())
+
+    expect(h.sessions).toHaveLength(2)
+    expect(h.phase()).toBe('capturing')
+  })
+
+  it('no model ready: the mic is not opened for the turn', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.failure(new MicError('busy', 'busy')))
+    h.update({ canListen: false })
+    act(() => h.result.current.interrupt())
+    expect(h.phase()).toBe('idle')
+    expect(h.sessions).toHaveLength(1)
+  })
+
+  it('cannot be turned on without a model ready', () => {
+    const h = setup({ props: { canListen: false } })
+    act(() => h.result.current.enable())
+    expect(h.result.current.active).toBe(false)
+    expect(h.sessions).toHaveLength(0)
+  })
+})
+
+describe('privacy', () => {
   it('never opens the mic while the tab is hidden', () => {
     visibility = 'hidden'
     const h = setup()
     act(() => h.result.current.enable())
-    expect(h.start).not.toHaveBeenCalled()
-    expect(h.result.current.phase).toBe('idle')
+    expect(h.sessions).toHaveLength(0)
+    expect(h.phase()).toBe('idle')
   })
 
-  it('hiding the tab mid-clip ends the mode and drops the clip, instead of sending it and looping on', () => {
+  it('hiding the tab mid-utterance ends the mode, drops the utterance and closes the mic', () => {
     const h = setup()
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
+    act(() => h.session().events.speechStart(640))
     visibility = 'hidden'
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     expect(h.result.current.active).toBe(false)
-    expect(h.cancel).toHaveBeenCalled()
+    expect(h.session().discard).toHaveBeenCalled()
+    expect(h.session().stop).toHaveBeenCalled()
   })
 
-  it('does not reopen the mic after a reply once the tab is hidden', () => {
+  it('does not reopen the gate after a reply once the tab is hidden', async () => {
     vi.useFakeTimers()
     const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
-    fakeSpeaker.queue = ['reply-1']
-    h.update({ replyStreaming: false })
-    expect(h.result.current.phase).toBe('speaking')
+    await h.toSpeaking()
+    expect(h.phase()).toBe('speaking')
     visibility = 'hidden'
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     expect(h.result.current.active).toBe(false)
-    expect(h.start).toHaveBeenCalledTimes(1)
+    expect(h.session().gates).toEqual(['open', 'closed'])
+    expect(h.session().stop).toHaveBeenCalled()
   })
 })
 
-describe('review finding 7: a message the chat refused', () => {
-  it('stops waiting for a reply that never starts', () => {
+describe('a message the chat refused', () => {
+  it('stops waiting for a reply that never starts, and closes the mic', async () => {
     vi.useFakeTimers()
     const h = setup()
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    expect(h.result.current.phase).toBe('generating')
+    h.speakTurn()
+    await h.transcribed('hello')
+    expect(h.phase()).toBe('generating')
     act(() => { vi.advanceTimersByTime(REPLY_START_MS + 10) })
-    expect(h.result.current.phase).toBe('idle')
+    expect(h.phase()).toBe('idle')
     expect(h.result.current.active).toBe(true)
+    expect(h.session().stop).toHaveBeenCalled()
   })
 
-  it('does not give up on a reply that did start', () => {
+  it('does not give up on a reply that did start', async () => {
     vi.useFakeTimers()
     const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
+    await h.toGenerating()
     act(() => { vi.advanceTimersByTime(REPLY_START_MS * 3) })
-    expect(h.result.current.phase).toBe('generating')
+    expect(h.phase()).toBe('generating')
   })
 
-  it('a send that comes back refused ends the turn at once', () => {
+  it('a send that comes back refused ends the turn at once', async () => {
     const h = setup()
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
+    h.speakTurn()
+    await h.transcribed('hello')
     act(() => h.result.current.emit({ type: 'send-failed' }))
-    expect(h.result.current.phase).toBe('idle')
+    expect(h.phase()).toBe('idle')
     expect(h.result.current.active).toBe(true)
   })
 
-  it('a reply that ends without being read aloud leaves the turn at idle after the grace', () => {
+  it('a reply that ends without being read aloud leaves the turn at idle after the grace', async () => {
     vi.useFakeTimers()
     const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
+    await h.toGenerating()
     h.update({ replyStreaming: false }) // the speaker never picked the reply up
     act(() => { vi.advanceTimersByTime(SPEAK_CLAIM_MS + 200) })
-    expect(h.result.current.phase).toBe('idle')
+    expect(h.phase()).toBe('idle')
+    expect(h.result.current.active).toBe(true)
+  })
+
+  it('losing the model before stream metadata ends the turn without waiting for the watchdog', async () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    h.speakTurn()
+    await h.transcribed('hello')
+    expect(h.phase()).toBe('generating')
+    h.update({ canListen: false })
+    expect(h.phase()).toBe('idle')
     expect(h.result.current.active).toBe(true)
   })
 })
 
-describe('review finding 8: the user’s voice settings are not rewritten', () => {
+describe('the user’s voice settings are not rewritten', () => {
   it('turning the mode on leaves audioMode, readAloud and autoStop as they were, and says it is hands-free', () => {
     const h = setup()
     act(() => h.result.current.enable())
@@ -292,86 +544,76 @@ describe('review finding 8: the user’s voice settings are not rewritten', () =
   })
 })
 
-describe('the low findings', () => {
+describe('the chat and the screen', () => {
   it('moving to another chat ends the mode, but the chat this loop’s first message creates does not', () => {
-    const h = setup({ chatKey: null })
+    const h = setup({ props: { chatKey: null } })
     act(() => h.result.current.enable())
     h.update({ chatKey: 'created-by-the-first-message' })
     expect(h.result.current.active).toBe(true)
     h.update({ chatKey: 'another-chat' })
     expect(h.result.current.active).toBe(false)
+    expect(h.session().stop).toHaveBeenCalled()
   })
 
   it('a chat that is left for a new one (null) ends the mode too', () => {
-    const h = setup({ chatKey: 'chat-1' })
+    const h = setup({ props: { chatKey: 'chat-1' } })
     act(() => h.result.current.enable())
     h.update({ chatKey: null })
     expect(h.result.current.active).toBe(false)
   })
 
-  it('a reply the speaker finished before the hook subscribed still lets the loop go on', () => {
+  it('a reply the speaker finished before the hook subscribed still lets the loop go on', async () => {
     vi.useFakeTimers()
     const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
+    await h.toGenerating()
     fakeSpeaker.queue = ['reply-1', null] // reading when the stream ends, silent by the time speaking is subscribed to
     h.update({ replyStreaming: false })
-    expect(h.result.current.phase).toBe('recording')
-    expect(h.start).toHaveBeenCalledTimes(2)
+    expect(h.phase()).toBe('listening')
+    expect(h.session().gates.at(-1)).toBe('open')
   })
 
-  it('leaving the screen with the mode on stops whatever the speaker is reading', () => {
+  it('leaving the screen with the mode on stops whatever the speaker is reading and closes the mic', () => {
     const h = setup()
     act(() => h.result.current.enable())
     fakeSpeaker.stop.mockClear()
+    const session = h.session()
     h.unmount()
     expect(fakeSpeaker.stop).toHaveBeenCalled()
+    expect(session.stop).toHaveBeenCalled()
   })
 
-  it('turning the mode off cancels the clip being recorded', () => {
+  it('turning the mode off closes the mic', () => {
     const h = setup()
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
     act(() => h.result.current.disable())
-    expect(h.cancel).toHaveBeenCalled()
+    expect(h.session().stop).toHaveBeenCalled()
     expect(h.result.current.active).toBe(false)
-    h.voice('idle') // the cancelled recording lets go: nothing wakes the machine
-    expect(h.result.current.phase).toBe('idle')
   })
 })
 
 // #329's review: nothing checked that the opt-in actually gates the loop. Deleting the gate failed no test.
 describe('the Settings opt-in is the master switch', () => {
   it('cannot be turned on while the opt-in is off', () => {
-    const h = setup({ enabled: false })
+    const h = setup({ props: { enabled: false } })
     act(() => h.result.current.enable())
     expect(h.result.current.active).toBe(false)
-    expect(h.start).not.toHaveBeenCalled()
+    expect(h.sessions).toHaveLength(0)
   })
 
-  it('turning the opt-in off while the mode is on ends it and drops the clip in progress', () => {
+  it('turning the opt-in off while the mode is on ends it and drops the utterance in progress', () => {
     const h = setup()
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
+    act(() => h.session().events.speechStart(640))
     h.update({ enabled: false })
     expect(h.result.current.active).toBe(false)
-    expect(h.cancel).toHaveBeenCalled()
+    expect(h.session().discard).toHaveBeenCalled()
   })
 
-  it('turning it off mid-reply stops the speech', () => {
+  it('turning it off mid-reply stops the speech', async () => {
     vi.useFakeTimers()
     const h = setup()
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
-    fakeSpeaker.queue = ['reply-1']
-    h.update({ replyStreaming: false })
-    expect(h.result.current.phase).toBe('speaking')
+    await h.toSpeaking()
+    expect(h.phase()).toBe('speaking')
     fakeSpeaker.stop.mockClear()
     h.update({ enabled: false })
     expect(h.result.current.active).toBe(false)
@@ -379,61 +621,47 @@ describe('the Settings opt-in is the master switch', () => {
   })
 
   it('turning it off while the mode is off changes nothing, and it can be turned on again afterwards', () => {
-    const h = setup({ enabled: false })
+    const h = setup({ props: { enabled: false } })
     h.update({ enabled: true })
     act(() => h.result.current.enable())
     expect(h.result.current.active).toBe(true)
   })
 })
 
-
 describe('reading completion safety', () => {
-it('does not reopen the mic when reading was stopped or failed', () => {
-  const h = setup()
-  act(() => h.result.current.enable())
-  h.voice('starting', 'recording', 'transcribing')
-  act(() => h.result.current.emit({ type: 'message-sent' }))
-  h.voice('idle')
-  h.update({ replyStreaming: true })
-  fakeSpeaker.queue = ['reply-1']
-  h.update({ replyStreaming: false })
-  expect(h.result.current.phase).toBe('speaking')
-  fakeSpeaker.outcome = { id: 'reply-1', completed: false }
-  fakeSpeaker.queue = [null]
-  act(() => fakeSpeaker.notify())
-  expect(h.result.current.phase).toBe('idle')
-  expect(h.start).toHaveBeenCalledTimes(1)
-})
+  it('does not reopen the gate when reading was stopped or failed', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    expect(h.phase()).toBe('speaking')
+    fakeSpeaker.outcome = { id: 'reply-1', completed: false }
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+    expect(h.phase()).toBe('idle')
+    expect(h.session().gates).toEqual(['open', 'closed'])
+  })
 
-it('does not reopen the mic after another reading replaces the claimed reply', () => {
-  const h = setup()
-  act(() => h.result.current.enable())
-  h.voice('starting', 'recording', 'transcribing')
-  act(() => h.result.current.emit({ type: 'message-sent' }))
-  h.voice('idle')
-  h.update({ replyStreaming: true })
-  fakeSpeaker.queue = ['reply-1']
-  h.update({ replyStreaming: false })
-  fakeSpeaker.queue = ['manual-old-message']
-  act(() => fakeSpeaker.notify())
-  expect(h.result.current.phase).toBe('speaking')
-  fakeSpeaker.outcome = { id: 'manual-old-message', completed: true }
-  fakeSpeaker.queue = [null]
-  act(() => fakeSpeaker.notify())
-  expect(h.result.current.phase).toBe('idle')
-  expect(h.result.current.active).toBe(true)
-  expect(h.start).toHaveBeenCalledTimes(1)
-})
+  it('does not reopen the gate after another reading replaces the claimed reply', async () => {
+    const h = setup()
+    await h.toSpeaking()
+    fakeSpeaker.queue = ['manual-old-message']
+    act(() => fakeSpeaker.notify())
+    expect(h.phase()).toBe('speaking')
+    fakeSpeaker.outcome = { id: 'manual-old-message', completed: true }
+    fakeSpeaker.queue = [null]
+    act(() => fakeSpeaker.notify())
+    expect(h.phase()).toBe('idle')
+    expect(h.result.current.active).toBe(true)
+    expect(h.session().gates).toEqual(['open', 'closed'])
+  })
 })
 
 describe('pending read-aloud when the mode stops', () => {
-  it('drops queued speech when the beta is turned off during generation', () => {
+  it('drops queued speech when the beta is turned off during generation', async () => {
     const h = setup()
     act(() => h.result.current.enable())
-    h.voice('starting', 'recording', 'transcribing')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    expect(h.result.current.phase).toBe('generating')
+    h.speakTurn()
+    await h.transcribed('hello')
+    expect(h.phase()).toBe('generating')
     h.update({ enabled: false })
     expect(h.onStop).toHaveBeenCalledOnce()
     expect(h.stopReply).not.toHaveBeenCalled()
@@ -450,112 +678,70 @@ describe('pending read-aloud when the mode stops', () => {
   })
 })
 
-
-it('losing the model before stream metadata ends the turn without waiting for the watchdog', () => {
-  const h = setup()
-  act(() => h.result.current.enable())
-  act(() => h.result.current.emit({ type: 'message-sent' }))
-  expect(h.result.current.phase).toBe('generating')
-  h.update({ canListen: false })
-  expect(h.result.current.phase).toBe('idle')
-  expect(h.result.current.active).toBe(true)
-})
-
-it('ignores a server-first stop refusal after barge-in starts a fresh recording', () => {
-  const h = setup()
-  act(() => h.result.current.enable())
-  act(() => h.result.current.emit({ type: 'message-sent' }))
-  act(() => h.result.current.interrupt())
-  act(() => h.result.current.emit({ type: 'send-failed' }))
-  expect(h.result.current.phase).toBe('recording')
-  expect(h.result.current.active).toBe(true)
-})
+/** A reply voice the test drives: what it is reading, how its last reading ended, and its stop. */
+function fakeVoice() {
+  const listeners = new Set<() => void>()
+  const voice = {
+    reading: null as string | null,
+    outcome: null as { id: string; completed: boolean } | null,
+    stop: vi.fn(),
+    activeId: () => voice.reading,
+    lastOutcome: () => voice.outcome,
+    subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+    finish: (completed: boolean) => {
+      voice.outcome = { id: voice.reading!, completed }
+      voice.reading = null
+      for (const l of [...listeners]) l()
+    },
+  }
+  return voice
+}
 
 describe('the reply\'s voice is whatever replyVoice names (arch 3.4)', () => {
-  /** A voice the test drives: what it is reading, how its last reading ended, and its stop. */
-  function fakeVoice() {
-    const listeners = new Set<() => void>()
-    const voice = {
-      reading: null as string | null,
-      outcome: null as { id: string; completed: boolean } | null,
-      stop: vi.fn(),
-      activeId: () => voice.reading,
-      lastOutcome: () => voice.outcome,
-      subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
-      finish: (completed: boolean) => {
-        voice.outcome = { id: voice.reading!, completed }
-        voice.reading = null
-        for (const l of [...listeners]) l()
-      },
-    }
-    return voice
-  }
-
-  /** Takes a turn to the reply being read by `voice`. */
-  function toSpeaking(voice: ReturnType<typeof fakeVoice>) {
-    const h = setup({}, () => voice)
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
+  async function toSpeakingThrough(voice: ReturnType<typeof fakeVoice>) {
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating()
     voice.reading = 'reply-1'
     h.update({ replyStreaming: false })
     return h
   }
 
-  it('hears the reply out through it and listens again, never asking the browser speaker', () => {
+  it('hears the reply out through it and listens again, never asking the browser speaker', async () => {
     const voice = fakeVoice()
-    const h = toSpeaking(voice)
-    expect(h.result.current.phase).toBe('speaking')
+    const h = await toSpeakingThrough(voice)
+    expect(h.phase()).toBe('speaking')
     act(() => voice.finish(true))
-    expect(h.result.current.phase).toBe('recording')
-    expect(h.start).toHaveBeenCalledTimes(2)
+    expect(h.phase()).toBe('listening')
+    expect(h.session().gates.at(-1)).toBe('open')
   })
 
-  it('a reading it did not finish ends the turn without opening the mic', () => {
+  it('a reading it did not finish ends the turn without opening the gate', async () => {
     const voice = fakeVoice()
-    const h = toSpeaking(voice)
+    const h = await toSpeakingThrough(voice)
     act(() => voice.finish(false))
-    expect(h.result.current.phase).toBe('idle')
-    expect(h.start).toHaveBeenCalledTimes(1)
+    expect(h.phase()).toBe('idle')
+    expect(h.session().gates).toEqual(['open', 'closed'])
   })
 
-  it('a reading it finished before the stream ended counts as heard: the mic reopens', () => {
+  it('a reading it finished before the stream ended counts as heard: the gate reopens', async () => {
     const voice = fakeVoice()
-    const h = setup({}, () => voice)
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
+    const h = setup({ replyVoice: () => voice })
+    await h.toGenerating()
     voice.reading = 'reply-1'
     act(() => voice.finish(true))
     h.update({ replyStreaming: false })
-    expect(h.result.current.phase).toBe('recording')
-    expect(h.start).toHaveBeenCalledTimes(2)
+    expect(h.phase()).toBe('listening')
+    expect(h.session().gates.at(-1)).toBe('open')
   })
 
-  it('a hands-free browser-voice turn: another message\'s read-aloud completing during generating does not reopen the mic', () => {
+  it('a hands-free browser-voice turn: another message\'s read-aloud completing during generating does not reopen the gate', async () => {
     vi.useFakeTimers()
-    const h = setup({}, () => fakeSpeaker as unknown as ReplyVoice)
-    act(() => h.result.current.enable())
-    h.voice('starting', 'recording')
-    act(() => h.result.current.emit({ type: 'message-sent' }))
-    h.voice('idle')
-    h.update({ replyStreaming: true })
+    const h = setup({ replyVoice: () => fakeSpeaker as unknown as ReplyVoice })
+    await h.toGenerating()
     fakeSpeaker.outcome = { id: 'another-message', completed: true }
     h.update({ replyStreaming: false })
     act(() => { vi.advanceTimersByTime(SPEAK_CLAIM_MS + 200) })
-    expect(h.result.current.phase).toBe('idle')
-    expect(h.start).toHaveBeenCalledTimes(1)
-  })
-
-  it('a barge-in while it speaks stops it, not the browser speaker', () => {
-    const voice = fakeVoice()
-    const h = toSpeaking(voice)
-    act(() => h.result.current.interrupt())
-    expect(voice.stop).toHaveBeenCalled()
-    expect(fakeSpeaker.stop).not.toHaveBeenCalled()
+    expect(h.phase()).toBe('idle')
+    expect(h.session().gates).toEqual(['open', 'closed'])
   })
 })
