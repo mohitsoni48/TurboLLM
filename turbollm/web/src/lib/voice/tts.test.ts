@@ -1235,3 +1235,76 @@ describe('speechRecords', () => {
     expect(records[0].spokenFrom).toBe(0)
   })
 })
+
+describe('interrupt: what was heard of the reading', () => {
+  const fireStart = (u: FakeUtterance) => (u as unknown as { onstart?: () => void }).onstart?.()
+  const fireWord = (u: FakeUtterance, charIndex: number) =>
+    (u as unknown as { onboundary?: (e: unknown) => void }).onboundary?.({ name: 'word', charIndex })
+
+  it('is null when nothing is being read', () => {
+    installSpeechSynthesis([voice('en', 'en-US')])
+    expect(speaker.interrupt()).toBeNull()
+  })
+
+  it('heard nothing when it is stopped before any piece ended or any word was reported', () => {
+    installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'Hello there.', EN)
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: '' })
+  })
+
+  it('heard every piece said to the end, and the current one up to its last sentence end before the word being said', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.\nThree four. Five six.', EN)
+    utterances[0].onend?.()
+    utterances[1].onend?.()
+    fireStart(utterances[2])
+    fireWord(utterances[2], 0)
+    fireWord(utterances[2], 6)
+    fireWord(utterances[2], 12) // "Five": "Three four." was said
+    expect(utterances[2].text).toBe('Three four. Five six.')
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'One. Two. Three four.' })
+  })
+
+  it('heard nothing of the current piece while its first sentence is still being said', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nThree four. Five six.', EN)
+    utterances[0].onend?.()
+    fireStart(utterances[1])
+    fireWord(utterances[1], 6)
+    expect(speaker.interrupt()?.heardSpoken).toBe('One.')
+  })
+
+  it('without word boundaries, heard only the pieces said to the end', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nThree four. Five six.', EN)
+    utterances[0].onend?.()
+    fireStart(utterances[1])
+    vi.advanceTimersByTime(5_000) // estimated words are not heard words
+    expect(speaker.interrupt()?.heardSpoken).toBe('One.')
+  })
+
+  it('a piece that failed is not heard', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    utterances[0].onerror?.()
+    expect(speaker.interrupt()?.heardSpoken).toBe('')
+  })
+
+  it('starts over with each reading', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    utterances[0].onend?.()
+    speaker.speak('m2', 'Three.', EN)
+    expect(speaker.interrupt()).toEqual({ id: 'm2', heardSpoken: '' })
+  })
+
+  it('then stops like stop(): nothing active, the reading not completed', () => {
+    const { synth, utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    utterances[0].onend?.()
+    speaker.interrupt()
+    expect(speaker.activeId()).toBeNull()
+    expect(speaker.lastOutcome()).toEqual({ id: 'm1', completed: false })
+    expect(synth.cancel).toHaveBeenCalled()
+  })
+})

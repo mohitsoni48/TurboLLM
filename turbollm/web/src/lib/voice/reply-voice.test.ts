@@ -14,4 +14,10 @@ describe('ReplyVoice', () => {
     unsubscribe()
     expect(() => voice.stop()).not.toThrow()
   })
+
+  it('can be interrupted, saying what of the reading was heard', () => {
+    const voice: ReplyVoice = speaker
+    expect(typeof voice.interrupt).toBe('function')
+    expect(voice.interrupt?.()).toBeNull()
+  })
 })

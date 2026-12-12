@@ -12,7 +12,7 @@
 // Only voices that work offline are used by default: Chrome and Android's speech engine also list network voices,
 // and reading a local model's answer aloud should not send it to a server unless the user has said it may.
 import { detectLanguage, languageScript } from './language'
-import { completeLength, speakableText, speechPieces } from './speakable'
+import { completeLength, SENTENCE_END, speakableText, speechPieces } from './speakable'
 import { chooseVoice, usableVoices, voiceLanguage, type TtsVoice } from './voice-choice'
 
 export type { TtsVoice }
@@ -358,6 +358,25 @@ export function speechRecords(text: string, from: number): SpeechRecord[] {
   })
 }
 
+/** What of the reading so far was heard, when it is cut short. */
+export interface HeardReading {
+  id: string
+  /** The spoken text heard: whole pieces said to the end, and the current one up to its last finished sentence. */
+  heardSpoken: string
+}
+
+/** PURE: how much of a piece was heard when the engine was last at the word starting at `lastBoundary`: up to the last
+ *  sentence end at or before it. Without a reported word, nothing of it: an estimate is not something heard. */
+export function heardOfPiece(piece: string, lastBoundary: number | null): string {
+  if (lastBoundary === null) return ''
+  let heard = 0
+  for (const m of piece.matchAll(new RegExp(SENTENCE_END.source, SENTENCE_END.flags))) {
+    const end = m.index + m[0].length
+    if (end <= lastBoundary) heard = end
+  }
+  return piece.slice(0, heard).trim()
+}
+
 /** One piece being said: where it has got to, by the engine's word boundaries or, from an engine without them, by an
  *  estimate that the first real boundary replaces. */
 class SaidPiece {
@@ -368,7 +387,7 @@ class SaidPiece {
 
   constructor(
     private readonly readingId: string,
-    private readonly record: SpeechRecord,
+    readonly record: SpeechRecord,
     private readonly rate: number,
     private readonly tell: (progress: SpeechProgress) => void,
   ) {}
@@ -445,6 +464,8 @@ class Speaker {
   private queue: SpeechRecord[] = []
   /** The piece the engine is saying now, for word progress. */
   private said: SaidPiece | null = null
+  /** The reply pieces of the reading in progress said to the end, for what was heard of it. */
+  private heardPieces: string[] = []
   private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
@@ -551,6 +572,14 @@ class Speaker {
     }
   }
 
+  /** Stop the reading, saying what of it was heard (null when nothing was being read). */
+  interrupt(): HeardReading | null {
+    if (this.current === null) return null
+    const heard = { id: this.current, heardSpoken: this.heardSoFar() }
+    this.stop()
+    return heard
+  }
+
   stop(): void {
     if (this.current === null && !this.speaking) return
     this.generation++
@@ -568,6 +597,7 @@ class Speaker {
     this.readingFailed = false
     this.generation++
     this.queue = []
+    this.heardPieces = []
     this.endPiece()
     if (this.speaking) {
       backend()?.cancel()
@@ -622,6 +652,7 @@ class Speaker {
     b.speak({ text: record.text, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
       if (generation !== this.generation) return
       if (!completed) this.readingFailed = true
+      else if (said.record.kind === 'reply') this.heardPieces.push(said.record.text)
       this.speaking = false
       this.endPiece()
       this.next()
@@ -645,6 +676,11 @@ class Speaker {
       paused: ifCurrent(() => said.pause()),
       resumed: ifCurrent(() => said.resume()),
     }
+  }
+
+  private heardSoFar(): string {
+    const current = this.said ? heardOfPiece(this.said.record.text, this.said.lastBoundary) : ''
+    return [...this.heardPieces, current].filter(Boolean).join(' ')
   }
 
   private endPiece(): void {
