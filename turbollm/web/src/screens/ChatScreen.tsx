@@ -40,6 +40,7 @@ import { VoiceBar } from './chat/VoiceBar'
 import { PureVoiceNote } from './chat/PureVoiceNote'
 import { VoiceOverlay } from './chat/voice/VoiceOverlay'
 import { VoicePill } from './chat/voice/VoicePill'
+import { useVoiceSurface } from './chat/voice/useVoiceSurface'
 import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
@@ -54,9 +55,6 @@ import { speaker, ttsAvailable, type SpeechStream } from '../lib/voice/tts'
 import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
-import { TtsEnvelope } from '../lib/voice/tts-envelope'
-import { ANSWER_NEEDED_NOTICE, liveReplyCalls, replyNeedsAnswer, savedReplyCalls } from '../lib/voice/reply-needs-answer'
-import { voiceView } from '../lib/voice/voice-view'
 import { useVoiceStore } from '../stores/voice'
 import { ContextMeter } from './chat/ContextMeter'
 import { AgentSwitcher } from './chat/AgentSwitcher'
@@ -1404,35 +1402,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     notify: (message) => toast.error(message),
   })
   conversationRef.current = conversation
-  // The voice overlay (plan P4-10): it is the activity indicator while the conversation is on, collapsed to a pill
-  // above the composer when the user asks; the assistant's rings follow the words the speaker reports.
-  const overlayCollapsed = useVoiceStore((s) => s.overlayCollapsed)
-  const [voiceEnvelope] = useState(() => new TtsEnvelope())
-  const conversationOn = conversation.active
-  useEffect(() => {
-    if (!conversationOn) return
-    return speaker.onProgress((progress) => voiceEnvelope.feed(progress))
-  }, [conversationOn, voiceEnvelope])
+  // The voice overlay (plan P4-10, P4-11): the overlay over the messages or the pill above the composer.
+  const voiceSurface = useVoiceSurface({ active: conversation.active, live: live ?? null, lastSaved: renderedMessages[renderedMessages.length - 1] })
   /** The overlay's Stop: the same as the composer's. */
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')
     pressStop()
   }
-  // QG-5: a reply that waits for a click (an approval, a routine Confirm card) must not sit under the overlay. For that
-  // reply the overlay steps aside to the pill by itself, without touching the saved choice; the user can still expand
-  // it, and the next reply goes back to the saved choice.
-  const lastSaved = renderedMessages[renderedMessages.length - 1]
-  const answerReplyId = live?.assistantId ?? lastSaved?.id ?? null
-  const replyAwaitsAnswer = conversation.active && replyNeedsAnswer(
-    live ? liveReplyCalls(live.timeline) : savedReplyCalls(lastSaved?.role === 'assistant' ? lastSaved.toolCalls ?? [] : []),
-  )
-  const [expandedByHandFor, setExpandedByHandFor] = useState<string | null>(null)
-  const overlaySteppedAside = replyAwaitsAnswer && expandedByHandFor !== answerReplyId
-  const showVoicePill = overlayCollapsed || overlaySteppedAside
-  useEffect(() => {
-    if (overlaySteppedAside) voiceView.patch({ notice: ANSWER_NEEDED_NOTICE })
-    else if (voiceView.get().notice === ANSWER_NEEDED_NOTICE) voiceView.patch({ notice: null })
-  }, [overlaySteppedAside])
   // In a pure-voice conversation the clips are heard live, so the messages show only their words.
   const hideAudioPlayers = conversation.active && speaksAndHears(status?.model, !!activeRemoteId)
   // A followed reply's live audio goes to the player, for as long as the screen is open.
@@ -1759,134 +1735,134 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
         {/* Message list — always visible; empty state shown only when no messages */}
         <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          {/* 768px thread measure (spec 11 §2) — must match the composer wrapper below */}
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 md:px-8 md:py-6">
-            {/* Hidden import file input (F-024) */}
-            <input
-              ref={importFileRef}
-              type="file"
-              accept=".json,.turbollm-chat.json"
-              hidden
-              onChange={(e) => void handleImportFile(e)}
-            />
+          <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+            {/* 768px thread measure (spec 11 §2) — must match the composer wrapper below */}
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 md:px-8 md:py-6">
+              {/* Hidden import file input (F-024) */}
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,.turbollm-chat.json"
+                hidden
+                onChange={(e) => void handleImportFile(e)}
+              />
 
-            {/* Model mismatch banner (F-024): shown after a successful import when the
-                exported model isn't available on this machine. Inline, not a toast. */}
-            {importModelMismatch && (
-              <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
-                <span className="flex-1">
-                  <span className="font-medium">Model not found:</span>{' '}
-                  <span className="font-mono">{importModelMismatch}</span> is not available on this machine.
-                  The chat was imported — select a different model to continue.
-                </span>
-                <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportModelMismatch(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
-              </div>
-            )}
+              {/* Model mismatch banner (F-024): shown after a successful import when the
+                  exported model isn't available on this machine. Inline, not a toast. */}
+              {importModelMismatch && (
+                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
+                  <span className="flex-1">
+                    <span className="font-medium">Model not found:</span>{' '}
+                    <span className="font-mono">{importModelMismatch}</span> is not available on this machine.
+                    The chat was imported — select a different model to continue.
+                  </span>
+                  <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportModelMismatch(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
+                </div>
+              )}
 
-            {/* Import error (F-024): inline, not toast */}
-            {importError && (
-              <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--err)] bg-[color-mix(in_srgb,var(--err)_8%,transparent)] px-3 py-2 text-[13px]">
-                <span className="flex-1 text-[color:var(--err)]">{importError}</span>
-                <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportError(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
-              </div>
-            )}
+              {/* Import error (F-024): inline, not toast */}
+              {importError && (
+                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--err)] bg-[color-mix(in_srgb,var(--err)_8%,transparent)] px-3 py-2 text-[13px]">
+                  <span className="flex-1 text-[color:var(--err)]">{importError}</span>
+                  <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportError(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
+                </div>
+              )}
 
-            {/* Empty state */}
-            {messages.length === 0 && !live && (
-              <div className="flex flex-col items-center gap-4 py-16">
-                {loadedChatModel ? (
-                  <>
-                    <p className="text-[15px] font-medium text-ink">{loadedChatModel.name}</p>
-                    <AgentPicker selected={selectedPersonaId} onChange={handlePersonaChange} agents={allAgents} />
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {['Explain something to me', 'Help me write', 'Review this code'].map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => { track('chat', 'use_suggested_prompt'); setInput(s); setTimeout(() => inputRef.current?.focus(), 0) }}
-                          className="rounded-full border border-border px-4 py-1.5 text-[13px] text-muted hover:border-accent hover:text-ink transition-colors"
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-[14px] text-muted">{scopedTokenLimited ? 'Load a model on the host to begin' : 'Select a model above to begin'}</p>
-                )}
-              </div>
-            )}
-
-            {/* Messages — skip the in-flight assistant placeholder while it's still live
-                below. The backend inserts that row the moment generation starts
-                (chat-routes.ts: `db.addMessage(convId, 'assistant', '', ...)`, before any
-                token has streamed), and the 'meta' event's optimistic refetch can pull it
-                into this list before the StreamingBubble below has caught up — a real empty
-                message bubble momentarily rendering above the answer that's still typing in. */}
-            {renderedMessages
-              .map((m, i, arr) => (
-                <Fragment key={m.id}>
-                  {/* Dimmed above the cut: these messages are no longer sent to the model —
-                      the summary stands in for them. Nothing is hidden or collapsed (the
-                      "messages are never deleted" invariant is a UI promise too, and chat's
-                      branching relies on being able to scroll real history), but rendering
-                      them identically to live context is what made the divider read as a
-                      line dropped at random mid-conversation. Hover restores full contrast
-                      so the text stays readable on demand. */}
-                  <div className={cn(compactedThroughIdx >= 0 && i <= compactedThroughIdx && 'opacity-40 transition-opacity duration-150 hover:opacity-100')}>
-                    <MessageBubble
-                      message={m}
-                      convId={readonly ? undefined : activeId ?? undefined}
-                      isLast={i === arr.length - 1 && !live && !compactingHere}
-                      daemonGenerating={daemonGenerating}
-                      compacting={compactingHere}
-                      hideAudioPlayers={hideAudioPlayers}
-                      onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
-                      onDelete={readonly ? undefined : handleDelete}
-                      onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
-                      onFork={readonly ? undefined : handleFork}
-                      editingId={editingId}
-                      onEditSave={(content) => handleEditSave(m.id, content)}
-                      onEditCancel={() => setEditingId(null)}
-                    />
-                  </div>
-                  {/* The divider marks WHEN compaction happened, so it sits after the last
-                      message that existed at that moment — for a just-compacted chat that's
-                      the bottom of the transcript, which is where the user actually pressed
-                      Compact. Anchoring it to the CUT instead (its first shape) dropped a
-                      line into the middle of old history, where it read as random: the cut is
-                      a boundary in what the model still sees, and that's what the dimming
-                      above already shows. As new turns arrive it stays put rather than
-                      trailing them, since they postdate compactionAppliedAt. */}
-                  {i === dividerAfterIdx && conv?.compactionSummary && (
-                    <CompactionDivider
-                      summary={conv.compactionSummary}
-                      tokensBefore={conv.compactionTokensBefore ?? 0}
-                      onUndo={readonly ? undefined : () => { track('chat', 'undo_compaction'); mut.undoCompaction.mutate(activeId!, { onError: () => toast.error('Could not undo compaction.') }) }}
-                    />
+              {/* Empty state */}
+              {messages.length === 0 && !live && (
+                <div className="flex flex-col items-center gap-4 py-16">
+                  {loadedChatModel ? (
+                    <>
+                      <p className="text-[15px] font-medium text-ink">{loadedChatModel.name}</p>
+                      <AgentPicker selected={selectedPersonaId} onChange={handlePersonaChange} agents={allAgents} />
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {['Explain something to me', 'Help me write', 'Review this code'].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => { track('chat', 'use_suggested_prompt'); setInput(s); setTimeout(() => inputRef.current?.focus(), 0) }}
+                            className="rounded-full border border-border px-4 py-1.5 text-[13px] text-muted hover:border-accent hover:text-ink transition-colors"
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[14px] text-muted">{scopedTokenLimited ? 'Load a model on the host to begin' : 'Select a model above to begin'}</p>
                   )}
-                </Fragment>
-              ))}
+                </div>
+              )}
 
-            {/* Streaming bubble */}
-            {live && (
-              <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} voiceMode={conversation.active} />
-            )}
+              {/* Messages — skip the in-flight assistant placeholder while it's still live
+                  below. The backend inserts that row the moment generation starts
+                  (chat-routes.ts: `db.addMessage(convId, 'assistant', '', ...)`, before any
+                  token has streamed), and the 'meta' event's optimistic refetch can pull it
+                  into this list before the StreamingBubble below has caught up — a real empty
+                  message bubble momentarily rendering above the answer that's still typing in. */}
+              {renderedMessages
+                .map((m, i, arr) => (
+                  <Fragment key={m.id}>
+                    {/* Dimmed above the cut: these messages are no longer sent to the model —
+                        the summary stands in for them. Nothing is hidden or collapsed (the
+                        "messages are never deleted" invariant is a UI promise too, and chat's
+                        branching relies on being able to scroll real history), but rendering
+                        them identically to live context is what made the divider read as a
+                        line dropped at random mid-conversation. Hover restores full contrast
+                        so the text stays readable on demand. */}
+                    <div className={cn(compactedThroughIdx >= 0 && i <= compactedThroughIdx && 'opacity-40 transition-opacity duration-150 hover:opacity-100')}>
+                      <MessageBubble
+                        message={m}
+                        convId={readonly ? undefined : activeId ?? undefined}
+                        isLast={i === arr.length - 1 && !live && !compactingHere}
+                        daemonGenerating={daemonGenerating}
+                        compacting={compactingHere}
+                        hideAudioPlayers={hideAudioPlayers}
+                        onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
+                        onDelete={readonly ? undefined : handleDelete}
+                        onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
+                        onFork={readonly ? undefined : handleFork}
+                        editingId={editingId}
+                        onEditSave={(content) => handleEditSave(m.id, content)}
+                        onEditCancel={() => setEditingId(null)}
+                      />
+                    </div>
+                    {/* The divider marks WHEN compaction happened, so it sits after the last
+                        message that existed at that moment — for a just-compacted chat that's
+                        the bottom of the transcript, which is where the user actually pressed
+                        Compact. Anchoring it to the CUT instead (its first shape) dropped a
+                        line into the middle of old history, where it read as random: the cut is
+                        a boundary in what the model still sees, and that's what the dimming
+                        above already shows. As new turns arrive it stays put rather than
+                        trailing them, since they postdate compactionAppliedAt. */}
+                    {i === dividerAfterIdx && conv?.compactionSummary && (
+                      <CompactionDivider
+                        summary={conv.compactionSummary}
+                        tokensBefore={conv.compactionTokensBefore ?? 0}
+                        onUndo={readonly ? undefined : () => { track('chat', 'undo_compaction'); mut.undoCompaction.mutate(activeId!, { onError: () => toast.error('Could not undo compaction.') }) }}
+                      />
+                    )}
+                  </Fragment>
+                ))}
 
-            <div ref={bottomRef} />
+              {/* Streaming bubble */}
+              {live && (
+                <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} voiceMode={conversation.active} />
+              )}
+
+              <div ref={bottomRef} />
+            </div>
           </div>
-        </div>
-        {conversation.active && !showVoicePill && (
-          <VoiceOverlay
-            onCollapse={() => {}}
-            onStopReply={stopVoiceReply}
-            onEnd={conversation.disable}
-            onResume={conversation.enable}
-            level={conversation.level}
-            envelope={voiceEnvelope}
-          />
-        )}
+          {voiceSurface.shown === 'overlay' && (
+            <VoiceOverlay
+              onCollapse={() => {}}
+              onStopReply={stopVoiceReply}
+              onEnd={conversation.disable}
+              onResume={conversation.enable}
+              level={conversation.level}
+              envelope={voiceSurface.envelope}
+            />
+          )}
         </div>
 
         {/* Scroll-to-bottom pill (spec 07 §7) — fades in over 150ms via the shared
@@ -1994,7 +1970,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               )}
 
               {conversation.active
-                ? showVoicePill && <VoicePill onExpand={() => setExpandedByHandFor(answerReplyId)} onEnd={conversation.disable} level={conversation.level} envelope={voiceEnvelope} />
+                ? voiceSurface.shown === 'pill' && <VoicePill onExpand={voiceSurface.expandedByHand} onEnd={conversation.disable} level={conversation.level} envelope={voiceSurface.envelope} />
                 : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 

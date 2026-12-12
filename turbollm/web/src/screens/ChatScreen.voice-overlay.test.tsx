@@ -72,6 +72,7 @@ afterEach(() => {
   act(() => voiceView.patch(VOICE_VIEW_OFF))
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  document.documentElement.removeAttribute('style')
 })
 
 /** What useStatus gives a remote-access token: the daemon's 403 for config:read, no data. */
@@ -340,7 +341,7 @@ describe('ChatScreen: the overlay never hides a card waiting for the user (QG-5)
 })
 
 describe('ChatScreen: the orb hears the microphone of the conversation', () => {
-  it('draws the waveform from the microphone level of the conversation', async () => {
+  it('reads the microphone level of the conversation for the orb', async () => {
     conversationActive = true
     const frames: FrameRequestCallback[] = []
     vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => { frames.push(cb); return frames.length }))
@@ -351,7 +352,6 @@ describe('ChatScreen: the orb hears the microphone of the conversation', () => {
     await composerReady()
     act(() => voiceView.patch({ phase: 'listening', label: 'listening' }))
     act(() => { for (const frame of frames.splice(0)) frame(16) })
-    document.documentElement.removeAttribute('style')
     expect(conversationLevel).toHaveBeenCalled()
   })
 })
