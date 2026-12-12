@@ -57,6 +57,10 @@ export interface WhisperServerOptions {
   /** The log file's name in `<dataDir>/logs`: a second server (the GPU warm-up) keeps its own. */
   logName?: string
   spawn?: typeof spawnTethered
+  /** A loopback port nothing listens on; the OS picks one when absent. */
+  freePort?: () => Promise<number>
+  /** Asked right before each spawn: false refuses the start (a GPU launch an engine start has overtaken). */
+  mayStart?: (launch: WhisperLaunch) => boolean
 }
 
 const DEFAULT_IDLE_MS = 10 * 60_000
@@ -76,6 +80,13 @@ export class WhisperStartError extends Error {
   }
 }
 
+/** A start that stop() ended, or that the start gate refused: no failure of whisper's, so nothing to give up on. */
+export class WhisperStartCancelled extends WhisperStartError {
+  constructor() {
+    super('whisper-server was stopped while it was starting.', [])
+  }
+}
+
 interface Running {
   child: ChildProcess
   launch: WhisperLaunch
@@ -92,6 +103,8 @@ export class WhisperServer {
   private running: Running | null = null
   /** The start in flight, so callers that want the same server share it and the rest wait their turn. */
   private pending: { launch: WhisperLaunch; port: Promise<number> } | null = null
+  /** The start waiting for its port, not spawned yet: stop() cancels it. */
+  private unspawned: { cancelled: boolean } | null = null
   private current: WhisperState = 'stopped'
   private errorMessage: string | null = null
   private inFlight = 0
@@ -186,6 +199,7 @@ export class WhisperServer {
   /** Stop the server, if one is up. Resolves once its process has gone. */
   async stop(): Promise<void> {
     this.clearIdle()
+    if (this.unspawned) this.unspawned.cancelled = true
     const running = this.running
     if (!running) return
     this.running = null
@@ -212,11 +226,7 @@ export class WhisperServer {
   private async start(launch: WhisperLaunch): Promise<number> {
     if (this.closed) throw new WhisperStartError('TurboLLM is shutting down.', [])
     this.set('starting', null)
-    const port = await freePort()
-    if (this.closed) {
-      this.set('stopped', null)
-      throw new WhisperStartError('TurboLLM is shutting down.', [])
-    }
+    const port = await this.portToSpawnOn(launch)
     mkdirSync(dirname(this.logPath), { recursive: true })
     const log = new RotatingLogStream(this.logPath, LOG_MAX_BYTES)
     // Best-effort, like the engine log: an unlistened write error (a full disk) would take the daemon down.
@@ -295,11 +305,32 @@ export class WhisperServer {
       killTetheredTree(child, 'SIGKILL')
       throw e
     }
-    if (running.stopping) throw new WhisperStartError('whisper-server was stopped while it was starting.', [])
+    if (running.stopping) throw new WhisperStartCancelled()
     running.port = port
     this.set('ready', null)
     this.armIdle()
     return port
+  }
+
+  /** A free port for `launch`, unless the daemon began shutting down, a stop() came while it was found, or the start
+   *  gate refuses it now: then the start ends here, before anything is spawned. */
+  private async portToSpawnOn(launch: WhisperLaunch): Promise<number> {
+    const unspawned = { cancelled: false }
+    this.unspawned = unspawned
+    try {
+      const port = await (this.opts.freePort ?? freePort)()
+      if (this.closed) {
+        this.set('stopped', null)
+        throw new WhisperStartError('TurboLLM is shutting down.', [])
+      }
+      if (unspawned.cancelled || this.opts.mayStart?.(launch) === false) {
+        this.set('stopped', null)
+        throw new WhisperStartCancelled()
+      }
+      return port
+    } finally {
+      if (this.unspawned === unspawned) this.unspawned = null
+    }
   }
 
   /** whisper-server loads its model before it opens its port, so "not ready" is a refused connection, and only a 200

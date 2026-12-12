@@ -12,7 +12,9 @@ import {
   ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, WHISPER_BUILD, whisperGpuServerDir, whisperModelsDir, whisperServerDir, type ResolvedWhisperServer,
 } from './whisper-binary'
 import { WHISPER_MODELS } from './whisper-catalog'
-import { WhisperStartError, parseWhisperDevice, whisperServerArgs, type WhisperLaunch, type WhisperServer } from './whisper-server'
+import {
+  WhisperStartCancelled, WhisperStartError, parseWhisperDevice, sameLaunch, whisperServerArgs, type WhisperLaunch, type WhisperServer,
+} from './whisper-server'
 
 const BIN = '/opt/whisper/whisper-server'
 const NO_GPU: SysInfo = { os: 'linux/x64', cpu: 'test', cores: 8, ramMB: 32000, gpus: [] }
@@ -1847,4 +1849,61 @@ test('a GPU build that fails to swap in at the next start leaves the transcripti
   const r = windowsRig({ withGpu: true, promote: async () => { throw new Error('EBUSY: resource busy or locked') } })
   assert.equal((await r.service.transcribeText(AUDIO)).text, 'hi')
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+/** Makes a liveServer start a different launch as WhisperServer.ensure does: after what it answers has finished, once
+ *  `beforeSpawn` settles (its free port being found), and only if the service's start gate allows it. */
+function gateStarts(live: ReturnType<typeof liveServer>, service: () => VoiceService, beforeSpawn: () => Promise<void> = async () => {}) {
+  type Use = <T>(l: WhisperLaunch, w: (port: number) => Promise<T>) => Promise<T>
+  const server = live.server as unknown as { use: Use; launch(): WhisperLaunch | null; whenIdle(): Promise<void> }
+  const use = server.use.bind(server)
+  server.use = async (l, work) => {
+    const running = server.launch()
+    if (!running || !sameLaunch(running, l)) {
+      await server.whenIdle()
+      await beforeSpawn()
+      if (!service().mayStartWhisper(l)) throw new WhisperStartCancelled()
+    }
+    return use(l, work)
+  }
+}
+
+test('a GPU start decided before an engine start began is not spawned after it: the clip is done on the CPU, no GPU failure', async () => {
+  let starting = true
+  const dictation = deferred<Response>()
+  let answers = 0
+  const r = windowsRig({ withGpu: true, engineStarting: () => starting,
+    answer: async () => (++answers === 1 ? dictation.promise : Response.json({ text: 'spoken' })) })
+  gateStarts(r.live, () => r.service)
+  const first = r.service.transcribeText(AUDIO)
+  await waitFor('the CPU dictation', () => r.live.launches.length === 1)
+  assert.equal(r.live.launches[0].gpu, false)
+
+  starting = false
+  const conversationClip = r.service.transcribeText(AUDIO, conversation)
+  await new Promise((resolve) => setImmediate(resolve))
+  starting = true
+  await r.service.releaseGpu()
+  starting = false
+  dictation.resolve(Response.json({ text: 'dictated' }))
+  assert.equal((await first).text, 'dictated')
+  assert.equal((await conversationClip).text, 'spoken')
+  assert.deepEqual(r.live.launches.map((l) => l.gpu), [false, false])
+  assert.equal(r.service.status().stt.server.gpuError, null)
+})
+
+test('a warm-up whose start an engine start overtook before its spawn is not spawned, and counts as a cut', async () => {
+  const port = deferred<void>()
+  const r = warmRig()
+  gateStarts(r.warm, () => r.service, () => port.promise)
+  r.changeSettings()
+  await waitFor('the warm-up to start', () => r.service.status().stt.gpuWarmup !== null)
+  await r.service.releaseGpu()
+  port.resolve()
+  await waitFor('the warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  assert.deepEqual(r.warmed(), [], 'nothing was spawned')
+
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.live.launches.at(-1)?.gpu, false, 'the cut model is warmed again on its next use, on the CPU meanwhile')
+  await waitFor('the retried warm-up', () => r.warm.launches.length === 1)
 })
