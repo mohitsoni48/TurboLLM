@@ -28,7 +28,7 @@ import { warmVoice } from './voice-api'
 export type ConversationSession = Pick<
   HandsFreeSession,
   | 'start' | 'stop' | 'setGate' | 'reading' | 'health' | 'commit' | 'discard'
-  | 'resumeCapture' | 'ownTurn' | 'forceTurnEnd'
+  | 'resumeCapture' | 'ownTurn' | 'continueTurn' | 'forceTurnEnd'
 > & Partial<Pick<HandsFreeSession, 'level'>>
 
 /** How a session is made: the patience, and how speech over a reply is told from its echo on this browser. */
@@ -161,6 +161,9 @@ export class ConversationMicrophone {
         return
       case 'commit-utterance':
         this.listener.commit()
+        return
+      case 'continue-turn':
+        this.worker.continueTurn()
         return
     }
   }
@@ -346,7 +349,8 @@ export class ConversationMicrophone {
   }
 
   /** What the user said over the held reply, transcribed and judged against what the reading said before the duck
-   *  (arch §1.2 step 8). The transcript is kept with the verdict: words go on as the next turn as they are. */
+   *  (arch §1.2 step 8). Words are not sent as they are: the candidate ended on a short silence, so its utterance goes on
+   *  to its judged end and is transcribed whole (review CR-2). */
   private async judgeTheCandidate(): Promise<void> {
     const utterance = this.takeUtterance()
     const { dispatch, saidBeforeTheDuck } = this.host
@@ -493,6 +497,10 @@ class WorkerTurns implements TurnListener {
 
   ownTurn(): void {
     this.session?.ownTurn()
+  }
+
+  continueTurn(): void {
+    this.session?.continueTurn()
   }
 
   level(): AnalyserNode | null {

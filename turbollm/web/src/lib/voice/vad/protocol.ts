@@ -39,6 +39,9 @@ export type ToWorker =
   /** The user tapped over a held reply: what was heard over it is their own turn now, its end judged as usual again
    *  (Smart Turn and the patience), no longer on a short silence. */
   | { type: 'ownTurn' }
+  /** Words were heard over the held reply in a cut-in its short end sent to be judged: that same utterance is the
+   *  user's own turn and goes on from the pause it ended in, its end judged as usual, so it is sent whole, once. */
+  | { type: 'continueTurn' }
   /** End the turn now (the user tapped). */
   | { type: 'forceTurnEnd' }
   | { type: 'dispose' }

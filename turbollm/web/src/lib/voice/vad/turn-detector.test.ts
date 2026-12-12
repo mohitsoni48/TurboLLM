@@ -200,6 +200,64 @@ describe('TurnDetector: end of turn while a reply is held for the user (e2e F-C)
   })
 })
 
+describe('TurnDetector: a short end taken back, its words the user\'s turn (review CR-2)', () => {
+  const SHORT_SILENCE_MS = VAD_STOP_MS + HELD_REPLY_TURN_END_MS
+  const turnEnds = (events: TurnEvent[]) => events.filter((e) => e.type === 'turn-end')
+
+  function endedShort(opts: Partial<TurnDetectorOptions>) {
+    const h = harness(opts)
+    h.detector.setEndRule('short-silence')
+    h.feed(SPEECH, 512)
+    h.feed(SILENCE, SHORT_SILENCE_MS)
+    expect(turnEnds(h.events)).toHaveLength(1)
+    h.detector.setEndRule('judged')
+    return h
+  }
+
+  it('goes on from the pause it ended in, judged: the patience counts from where the voice stopped', async () => {
+    const model = manualTurnModel()
+    const { detector, feed, events, now } = endedShort({ askTurn: model.askTurn, patienceMs: 3000 })
+
+    expect(detector.resumeEndedUtterance()).toBe(true)
+    feed(SILENCE, FRAME_MS)
+    expect(model.pending).toHaveLength(1)
+    model.pending[0].resolve(0.2)
+    await flush()
+    const silenceSoFar = now() - 512
+    feed(SILENCE, 3000 - silenceSoFar - FRAME_MS)
+    expect(turnEnds(events)).toHaveLength(1)
+
+    feed(SILENCE, 2 * FRAME_MS)
+    const [, end] = turnEnds(events)
+    expect(end).toMatchObject({ reason: 'patience', speechMs: 512 })
+    expect((end as { at: number }).at - 512).toBeLessThanOrEqual(3000 + FRAME_MS)
+  })
+
+  it('speech after it grows the same utterance, with no new speech start, its speech counted whole', async () => {
+    const model = manualTurnModel()
+    const { detector, feed, events, types } = endedShort({ askTurn: model.askTurn, patienceMs: 3000 })
+
+    detector.resumeEndedUtterance()
+    feed(SPEECH, 512)
+    feed(SILENCE, 320)
+    model.pending.at(-1)?.resolve(0.9)
+    await flush()
+
+    expect(types()).toEqual(['speech-start', 'turn-end', 'turn-end'])
+    expect(turnEnds(events)[1]).toMatchObject({ reason: 'turn-model', speechMs: 1024 })
+  })
+
+  it('has nothing to take back after a reset, or once new speech has started', () => {
+    const reset = endedShort({})
+    reset.detector.reset()
+    expect(reset.detector.resumeEndedUtterance()).toBe(false)
+
+    const spokeAgain = endedShort({})
+    spokeAgain.feed(SPEECH, 256)
+    expect(spokeAgain.detector.resumeEndedUtterance()).toBe(false)
+  })
+})
+
 describe('TurnDetector: end of turn without a turn model', () => {
   it('ends at VAD_STOP_MS + FALLBACK_SILENCE_MS of silence', () => {
     const { feed, types, turnEnd } = harness()

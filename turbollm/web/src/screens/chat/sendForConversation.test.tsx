@@ -22,7 +22,7 @@ function setup() {
   let events!: HandsFreeEvents
   const session: ConversationSession = {
     start: vi.fn(async () => {}), stop: vi.fn(), setGate: vi.fn(), commit: vi.fn(), discard: vi.fn(),
-    resumeCapture: vi.fn(), ownTurn: vi.fn(), forceTurnEnd: vi.fn(), reading: vi.fn(),
+    resumeCapture: vi.fn(), ownTurn: vi.fn(), continueTurn: vi.fn(), forceTurnEnd: vi.fn(), reading: vi.fn(),
     health: () => ({ vad: 'silero', turn: 'smart-turn', bargeIn: true }),
   }
   const hook = renderHook(() => useConversationMode({

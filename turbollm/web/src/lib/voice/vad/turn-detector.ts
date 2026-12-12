@@ -83,6 +83,8 @@ export class TurnDetector {
   private askedThisPause = false
   /** Bumped whenever a pause ends, so a turn-model answer about an earlier pause is ignored. */
   private pause = 0
+  /** The utterance whose turn last ended, as it stood in the pause that ended it: what resumeEndedUtterance takes back. */
+  private lastEnded: EndedUtterance | null = null
 
   constructor(opts: TurnDetectorOptions) {
     this.onEvent = opts.onEvent
@@ -105,7 +107,22 @@ export class TurnDetector {
     this.runStart = null
     this.utteranceStart = null
     this.speechMs = 0
+    this.lastEnded = null
     this.endPause()
+  }
+
+  /** Take the last turn end back: its words over a held reply are the user's own turn (review CR-2), so that utterance
+   *  goes on from the pause it ended in. False when there is nothing to take back: a reset since, or speech that has
+   *  already started a new utterance. */
+  resumeEndedUtterance(): boolean {
+    const ended = this.lastEnded
+    if (ended === null) return false
+    this.lastEnded = null
+    this.runStart = null
+    this.utteranceStart = ended.utteranceStart
+    this.speechMs = ended.speechMs
+    this.silenceStart = ended.silenceStart
+    return true
   }
 
   /** How speech may start from now on; an utterance already under way goes on. */
@@ -134,6 +151,7 @@ export class TurnDetector {
     if (at - this.runStart < rule.startMs) return
     this.utteranceStart = this.runStart
     this.speechMs = at - this.runStart
+    this.lastEnded = null
     this.onEvent({ type: 'speech-start', at: this.runStart, clipFrom: Math.max(0, this.runStart - PRE_ROLL_MS) })
   }
 
@@ -181,9 +199,14 @@ export class TurnDetector {
   }
 
   private endTurn(at: number, reason: TurnEndReason): void {
-    const speechMs = this.speechMs
+    const ended = this.endedHere(at)
     this.reset()
-    this.onEvent({ type: 'turn-end', at, speechMs, reason })
+    this.lastEnded = ended
+    this.onEvent({ type: 'turn-end', at, speechMs: ended.speechMs, reason })
+  }
+
+  private endedHere(at: number): EndedUtterance {
+    return { utteranceStart: this.utteranceStart ?? at, speechMs: this.speechMs, silenceStart: this.silenceStart ?? at }
   }
 
   private endPause(): void {
@@ -191,6 +214,12 @@ export class TurnDetector {
     this.askedThisPause = false
     this.pause++
   }
+}
+
+interface EndedUtterance {
+  utteranceStart: number
+  speechMs: number
+  silenceStart: number
 }
 
 function passesEchoGate(gate: EchoGate | undefined, rms: number): boolean {

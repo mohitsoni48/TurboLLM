@@ -12,7 +12,8 @@
 // A gate change drops the utterance under way, except the page's answer to a speech start over a reply (barge-in to
 // open), which hears that same utterance out: the reply is held for it until the page commits or discards it, moves
 // the gate again, or makes it the user's own turn (a tap, `ownTurn`), and meanwhile its turn ends on a short silence,
-// unjudged (the page judges the words).
+// unjudged (the page judges the words). Words in it take that end back (`continueTurn`): the same utterance goes on
+// from its pause, its end judged, and is sent whole.
 // While it is at barge-in (a reply is being read), speech starts only by the profile's rule (arch §1.5): outcome A
 // after duckMinMs, B also only on frames the margin over the echo floor learned while the reading plays, C never; the
 // energy detector cannot tell the reply's voice from the user's, so on it speech never starts either.
@@ -107,6 +108,9 @@ export class VoiceWorkerCore {
         return
       case 'ownTurn':
         this.enqueue(() => this.releaseReply())
+        return
+      case 'continueTurn':
+        this.enqueue(() => this.continueTurn())
         return
       case 'forceTurnEnd':
         this.enqueue(() => this.forceTurnEnd())
@@ -290,6 +294,26 @@ export class VoiceWorkerCore {
 
   private resumeCapture(): void {
     if (this.utterance.length > 0 && !this.utteranceFull()) this.capturing = true
+  }
+
+  /** Words were heard in the cut-in a short end sent to the page (review CR-2): it goes on as the user's own turn, from
+   *  the pause it ended in and with the audio heard since, its end judged. Speech that already started again is that
+   *  same utterance growing. A detector that cannot take the end back (rebuilt since, or the clip is full) leaves the
+   *  clip so far as the turn. */
+  private continueTurn(): void {
+    this.releaseReply()
+    if (this.capturing || this.utterance.length === 0) return
+    if (!this.utteranceFull()) this.catchUpUtterance()
+    if (this.utteranceFull() || !this.turns?.resumeEndedUtterance()) {
+      this.endTurn(this.heard / SAMPLES_PER_MS, this.ended?.speechMs ?? 0)
+      return
+    }
+    this.capturing = true
+  }
+
+  /** The audio heard since the utterance last grew. */
+  private catchUpUtterance(): void {
+    for (const piece of this.history.since(this.utteranceEnd)) this.appendToUtterance(piece)
   }
 
   private setGate(gate: MicGate): void {

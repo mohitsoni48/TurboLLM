@@ -356,25 +356,38 @@ describe('the held reply (ducked, confirming)', () => {
     ])
   })
 
-  it('words over a reply still being written cut the reading, report it, stop the reply and send the words', () => {
-    const { state, effects } = run([{ type: 'cut-in', verdict: 'words', text: 'wait, what about Tuesday?' }], held('confirming', 'generating'))
-    expect(effects).toEqual(['interrupt-speech', 'report-heard', 'stop-reply', 'send-turn'])
-    expect(state).toEqual(on('transcribing'))
+  // Review CR-2: a candidate ends on a short silence (the worker's held rule), so words in it may be only the start of
+  // the user's turn ("Wait, um" ... "what about Tokyo?"). They interrupt, but are not sent: the same utterance goes on to
+  // its judged end and is transcribed and sent whole, once.
+  it('words over a reply still being written cut the reading, report it, stop the reply, and the turn goes on unsent', () => {
+    const { state, effects } = run([{ type: 'cut-in', verdict: 'words', text: 'wait, um' }], held('confirming', 'generating'))
+    expect(effects).toEqual(['interrupt-speech', 'report-heard', 'stop-reply', 'continue-turn'])
+    expect(state).toEqual(on('capturing'))
   })
 
-  it('words over a reply only being read do not stop a reply, and send exactly the confirmed text', () => {
-    expect(step(held('confirming', 'speaking'), { type: 'cut-in', verdict: 'words', text: 'stop there' })[1]).toEqual([
-      { type: 'interrupt-speech' }, { type: 'report-heard' }, { type: 'send-turn', text: 'stop there' },
+  it('words over a reply only being read do not stop a reply, and the turn goes on unsent', () => {
+    expect(step(held('confirming', 'speaking'), { type: 'cut-in', verdict: 'words', text: 'stop there' })).toEqual([
+      on('capturing'),
+      [{ type: 'interrupt-speech' }, { type: 'report-heard' }, { type: 'continue-turn' }],
     ])
   })
 
-  it('the confirmed words go on as the next turn through message-sent, with the gate decided afresh', () => {
+  it('the words go on as one turn: its judged end is transcribed whole and sent once through message-sent', () => {
     const { state, effects } = run([
-      { type: 'cut-in', verdict: 'words', text: 'wait' },
+      { type: 'cut-in', verdict: 'words', text: 'wait, um' },
+      { type: 'speech-start' },
+      { type: 'turn-end' },
+      { type: 'transcribed', text: 'wait, um, what about Tokyo?' },
       { type: 'message-sent', cascade: true, bargeInAllowed: false },
     ], held('confirming', 'generating'))
     expect(state).toEqual(on('generating'))
-    expect(effects.slice(-2)).toEqual(['set-gate closed', 'commit-utterance'])
+    expect(effects.filter((e) => e === 'send-turn')).toHaveLength(1)
+    expect(effects.slice(-4)).toEqual(['transcribe', 'send-turn', 'set-gate closed', 'commit-utterance'])
+  })
+
+  it('a second verdict once the words moved the turn on changes nothing (arch 4.5 rule 6)', () => {
+    const after = step(held('confirming', 'speaking'), { type: 'cut-in', verdict: 'words', text: 'wait' })[0]
+    expect(step(after, { type: 'cut-in', verdict: 'words', text: 'wait' })).toEqual([after, []])
   })
 
   it.each([['ducked', 'generating'], ['confirming', 'speaking']] as const)(
@@ -494,13 +507,13 @@ describe('arch 4.5 ordering', () => {
     }
   })
 
-  it('rule 2: the heard text is taken before it is reported, and the words are sent last', () => {
+  it('rule 2: the heard text is taken before it is reported, and the words go on as the turn last', () => {
     for (const event of [{ type: 'cut-in', verdict: 'words', text: 'wait' }, { type: 'stop-pressed' }, { type: 'interrupt' }] as const) {
       const { effects } = run([event], held('confirming', 'generating'))
       expect(effects.indexOf('interrupt-speech')).toBeLessThan(effects.indexOf('report-heard'))
     }
     const { effects } = run([{ type: 'cut-in', verdict: 'words', text: 'wait' }], held('confirming', 'generating'))
-    expect(effects.at(-1)).toBe('send-turn')
+    expect(effects.at(-1)).toBe('continue-turn')
   })
 
   it('rule 6: a cut-in verdict for a candidate the loop already let go of changes nothing', () => {

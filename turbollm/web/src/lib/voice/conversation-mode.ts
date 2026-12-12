@@ -23,8 +23,10 @@
 //   keeps only that, ADR-464), and stops a reply still being written. The heard text is taken before it is reported.
 // - P3b: on a reply the user may interrupt by speaking (a cascade turn sent with barge-in allowed), speech holds the
 //   reading at once (ducked); the candidate turn is transcribed while the reading stays held (confirming). An echo of the
-//   reply, a backchannel, noise or nothing resumes the reading; words cut it, are reported like a tap, and are sent as
-//   the next turn through the usual message-sent. A verdict for a candidate already let go of changes nothing. Speech
+//   reply, a backchannel, noise or nothing resumes the reading; words cut it and are reported like a tap. The candidate
+//   ended on a short silence (the worker's held rule), so its words may be only the start of what the user says: they
+//   are not sent, the same utterance goes on as the user's turn to its judged end, and is then transcribed and sent
+//   whole through the usual message-sent (review CR-2). A verdict for a candidate already let go of changes nothing. Speech
 //   again while the candidate is judged drops that judgement and goes back to ducked: the utterance grows on and is
 //   judged once, whole, at its next turn end (E-1, option a).
 // - Turning the mode off drops the utterance, stops the speech and closes the mic. A reply that is still being
@@ -112,6 +114,8 @@ export type ConversationEffect =
   /** Go on reading the held reply. */
   | { type: 'unduck' }
   | { type: 'send-turn'; text: string }
+  /** Words were heard in the candidate: the same utterance goes on as the user's turn, its end judged as usual. */
+  | { type: 'continue-turn' }
   /** The utterance became a message: the worker may clear it. */
   | { type: 'commit-utterance' }
   /** The reply is being read aloud and should stop now. */
@@ -286,10 +290,11 @@ function whileTheReplyIsHeld(state: ConversationState, event: HeldReplyEvent): C
   }
 }
 
-/** Only words interrupt; they cut the reply and go on as the next turn through the usual send. */
-function judgeTheCutIn(state: ConversationState, reply: ReplyPhase, cutIn: { verdict: CutInVerdict; text: string }): ConversationTransition {
+/** Only words interrupt: they cut the reply, and the utterance they began is captured on as the user's turn, to be sent
+ *  whole at its judged end (a short end cannot tell "Wait, um" from a finished sentence). */
+function judgeTheCutIn(state: ConversationState, reply: ReplyPhase, cutIn: { verdict: CutInVerdict }): ConversationTransition {
   if (cutIn.verdict !== 'words') return resumeTheReply(state, reply)
-  return to(state, 'transcribing', [...cutTheReply(reply), { type: 'send-turn', text: cutIn.text }])
+  return to(state, 'capturing', [...cutTheReply(reply), { type: 'continue-turn' }])
 }
 
 /** Nothing that interrupts was said: the candidate goes, the reading goes on, the reply listens past its own voice. */

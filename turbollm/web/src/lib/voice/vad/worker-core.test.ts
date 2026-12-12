@@ -645,6 +645,81 @@ describe('VoiceWorkerCore: the gate opening over a reply keeps the utterance', (
       expect(turnInputs).toHaveLength(1)
     })
 
+    describe('words heard before the short end go on as the user\'s own turn, judged and sent whole (review CR-2)', () => {
+      const WAIT_UM_MS = 800
+      const HESITATION_MS = 704
+      const WHAT_ABOUT_TOKYO_MS = 1024
+      const CUT_IN_FROM = CUT_IN_STARTS - PRE_ROLL_MS
+
+      /** "Wait, um", then silence until the short end; the page then hears words in it and sends continueTurn. */
+      async function waitUmEndedShort(turnAnswer = UNFINISHED, vadBreaksAfter?: number) {
+        const h = await harness({ answer: duckOnSpeechStart, turnAnswer, patienceMs: PATIENCE, vadBreaksAfter })
+        h.core.handle({ type: 'profile', profile: 'headphones', outcome: 'A', marginDb: 9, duckMinMs: 120 })
+        h.core.handle({ type: 'gate', gate: 'barge-in' })
+        await h.feed(CUT_IN_STARTS, QUIET)
+        await h.feed(WAIT_UM_MS, SPEECH)
+        await h.feed(SHORT_SILENCE_MS + FRAME_MS, QUIET)
+        expect(h.ofType('turn-end')).toHaveLength(1)
+        return h
+      }
+
+      it('a 700 ms hesitation then "what about Tokyo?" ends once more, judged, in one clip holding both parts', async () => {
+        const { core, feed, ofType, turnInputs } = await waitUmEndedShort()
+
+        core.handle({ type: 'continueTurn' })
+        await feed(HESITATION_MS - SHORT_SILENCE_MS - FRAME_MS, QUIET)
+        await feed(WHAT_ABOUT_TOKYO_MS, SPEECH)
+        await feed(SHORT_SILENCE_MS + FRAME_MS, QUIET)
+        expect(ofType('turn-end')).toHaveLength(1)
+
+        await feed(PATIENCE, QUIET)
+        const ends = ofType('turn-end')
+        expect(ends).toHaveLength(2)
+        expect(Math.abs(wavSamples(ends[1].clip) - samples(ends[1].at - CUT_IN_FROM))).toBeLessThanOrEqual(FRAME)
+        expect(ends[1].speechMs).toBeGreaterThanOrEqual(WAIT_UM_MS + WHAT_ABOUT_TOKYO_MS - FRAME_MS)
+        expect(turnInputs.length).toBeGreaterThan(0)
+      })
+
+      it('words said whole end on that same pause once Smart Turn finds them complete', async () => {
+        const { core, feed, ofType } = await waitUmEndedShort(0.8)
+
+        core.handle({ type: 'continueTurn' })
+        await feed(2 * FRAME_MS, QUIET)
+
+        const ends = ofType('turn-end')
+        expect(ends).toHaveLength(2)
+        expect(Math.abs(wavSamples(ends[1].clip) - samples(ends[1].at - CUT_IN_FROM))).toBeLessThanOrEqual(FRAME)
+      })
+
+      it('speech that started again before the page answered grows the same utterance, now judged', async () => {
+        const { core, feed, ofType } = await waitUmEndedShort()
+        await feed(WHAT_ABOUT_TOKYO_MS / 2, SPEECH)
+
+        core.handle({ type: 'continueTurn' })
+        await feed(WHAT_ABOUT_TOKYO_MS / 2, SPEECH)
+        await feed(SHORT_SILENCE_MS + 3 * FRAME_MS, QUIET)
+        expect(ofType('turn-end')).toHaveLength(1)
+
+        await feed(PATIENCE, QUIET)
+        const ends = ofType('turn-end')
+        expect(ends).toHaveLength(2)
+        expect(wavSamples(ends[1].clip)).toBeGreaterThan(wavSamples(ends[0].clip) + samples(WHAT_ABOUT_TOKYO_MS))
+      })
+
+      it('a detector rebuilt since the short end (Silero failed) cannot take it back: the clip so far is the turn', async () => {
+        const framesToTheShortEnd = (CUT_IN_STARTS + WAIT_UM_MS + SHORT_SILENCE_MS + FRAME_MS) / FRAME_MS
+        const { core, feed, ofType } = await waitUmEndedShort(UNFINISHED, framesToTheShortEnd)
+        await feed(FRAME_MS, QUIET)
+
+        core.handle({ type: 'continueTurn' })
+        await macrotask()
+
+        const ends = ofType('turn-end')
+        expect(ends).toHaveLength(2)
+        expect(wavSamples(ends[1].clip)).toBeGreaterThanOrEqual(wavSamples(ends[0].clip))
+      })
+    })
+
     describe('a tap that makes the cut-in the user\'s own turn ends it as judged again', () => {
       const MID_THOUGHT_PAUSE_MS = 600
 

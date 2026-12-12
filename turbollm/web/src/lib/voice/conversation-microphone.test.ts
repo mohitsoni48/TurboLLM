@@ -29,6 +29,7 @@ class FakeSession implements ConversationSession {
   discard = vi.fn()
   resumeCapture = vi.fn()
   ownTurn = vi.fn()
+  continueTurn = vi.fn()
   forceTurnEnd = vi.fn()
   level = vi.fn((): AnalyserNode | null => LEVEL)
   constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
@@ -439,6 +440,18 @@ describe('ConversationMicrophone: the candidate heard over a held reply', () => 
     h.session().events.speechStart(3000)
     expect(h.session().resumeCapture).toHaveBeenCalledTimes(1)
     expect(h.session().ownTurn).not.toHaveBeenCalled()
+  })
+
+  it("words in the candidate go on as the user's turn in the worker, and nothing is sent yet (review CR-2)", async () => {
+    const h = harness()
+    toConfirming(h)
+    await h.answer('wait, um')
+    h.state.phase = 'capturing'
+
+    h.microphone.run({ type: 'continue-turn' })
+
+    expect(h.session().continueTurn).toHaveBeenCalledTimes(1)
+    expect(h.options.sendText).not.toHaveBeenCalled()
   })
 
   it('a discard (Stop, a resumed reading) drops the candidate and its late verdict', async () => {

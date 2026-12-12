@@ -70,6 +70,7 @@ class FakeSession implements ConversationSession {
   discard = vi.fn()
   resumeCapture = vi.fn()
   ownTurn = vi.fn()
+  continueTurn = vi.fn()
   forceTurnEnd = vi.fn()
   level = vi.fn((): AnalyserNode | null => MIC_LEVEL)
   constructor(readonly events: HandsFreeEvents, private readonly workerMissing: boolean) {}
@@ -1976,6 +1977,7 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
 
   describe('F-3 / E-1 (a): the user goes on talking while the cut-in is judged', () => {
     const CLIP2: VoiceClip = { blob: new Blob(['RIFF2'], { type: 'audio/wav' }), durationMs: 2100 }
+    const CLIP3: VoiceClip = { blob: new Blob(['RIFF3'], { type: 'audio/wav' }), durationMs: 2600 }
 
     /** A first candidate is at speech-to-text, then the user speaks on and the worker ends the whole utterance. */
     async function speakOnWhileJudged() {
@@ -1994,6 +1996,13 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
       expect(first.signal.aborted).toBe(true)
       expect(h.session().resumeCapture).toHaveBeenCalled()
       expect(h.transcribe).toHaveBeenLastCalledWith(CLIP2, expect.anything())
+      fakeSpeaker.queue = [null] // the words' interrupt ends the reading
+      await h.transcribed('wait, what about Wednesday')
+      await act(async () => {})
+      expect(h.sendText.mock.calls).toEqual([['hello']])
+      expect(h.session().continueTurn).toHaveBeenCalledTimes(1)
+
+      act(() => h.session().events.turnEnd(CLIP3, 1900)) // its judged end (review CR-2)
       await h.transcribed('wait, what about Wednesday instead?')
       await act(async () => {})
       expect(h.sendText.mock.calls).toEqual([['hello'], ['wait, what about Wednesday instead?']])
@@ -2035,21 +2044,56 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.session().discard).not.toHaveBeenCalled()
   })
 
-  it('words stop the reading and the reply, are reported, and go on as the next turn once, as transcribed', async () => {
-    const h = await overTheReply()
-    fakeSpeaker.heard = { id: 'reply-1', heardSpoken: 'The forecast' }
-    h.reply.live = 'The forecast for Tuesday is rain.'
-    speakOver(h)
-    await h.transcribed('wait, what about Wednesday?')
-    await act(async () => {})
-    expect(fakeSpeaker.interrupt).toHaveBeenCalledTimes(1)
-    expect(fakeSpeaker.unduck).not.toHaveBeenCalled()
-    expect(h.stopGeneration).toHaveBeenCalledTimes(1)
-    expect(reportHeardChars).toHaveBeenCalledTimes(1)
-    expect(h.sendText).toHaveBeenCalledTimes(2)
-    expect(h.sendText).toHaveBeenLastCalledWith('wait, what about Wednesday?')
-    expect(h.transcribe).toHaveBeenCalledTimes(2) // the turn, then the candidate: never the candidate again
-    expect(h.phase()).toBe('generating')
+  describe('words in the cut-in stop the reply, and the same utterance goes on to its judged end, sent once (review CR-2)', () => {
+    const WHOLE: VoiceClip = { blob: new Blob(['RIFF-whole'], { type: 'audio/wav' }), durationMs: 2500 }
+
+    /** The candidate ended on the held reply's short silence and whisper read words in it. */
+    async function wordsHeard(h: ReturnType<typeof setup>, text: string) {
+      fakeSpeaker.queue = [null] // the words' interrupt ends the reading
+      speakOver(h, 800)
+      await h.transcribed(text)
+      await act(async () => {})
+    }
+
+    it('words stop the reading and the reply and are reported, but nothing is sent before the turn ends', async () => {
+      const h = await overTheReply()
+      fakeSpeaker.heard = { id: 'reply-1', heardSpoken: 'The forecast' }
+      h.reply.live = 'The forecast for Tuesday is rain.'
+      await wordsHeard(h, 'wait, what about Wednesday?')
+      expect(fakeSpeaker.interrupt).toHaveBeenCalledTimes(1)
+      expect(fakeSpeaker.unduck).not.toHaveBeenCalled()
+      expect(h.stopGeneration).toHaveBeenCalledTimes(1)
+      expect(reportHeardChars).toHaveBeenCalledTimes(1)
+      expect(h.sendText.mock.calls).toEqual([['hello']])
+      expect(h.session().continueTurn).toHaveBeenCalledTimes(1)
+      expect(h.session().discard).not.toHaveBeenCalled()
+      expect(h.phase()).toBe('capturing')
+    })
+
+    it('"Wait, um", a 700 ms pause, then "what about Tokyo?" with fast speech-to-text is one message holding both parts', async () => {
+      const h = await overTheReply()
+      await wordsHeard(h, 'Wait, um')
+
+      act(() => h.session().events.speechStart(6500))
+      act(() => h.session().events.turnEnd(WHOLE, 1800))
+      expect(h.transcribe).toHaveBeenLastCalledWith(WHOLE, expect.anything())
+      await h.transcribed('Wait, um, what about Tokyo?')
+      await act(async () => {})
+
+      expect(h.sendText.mock.calls).toEqual([['hello'], ['Wait, um, what about Tokyo?']])
+      expect(h.transcribe).toHaveBeenCalledTimes(3) // the turn, the candidate, then the whole utterance once
+      expect(h.phase()).toBe('generating')
+      expect(h.session().commit).toHaveBeenCalledTimes(2)
+    })
+
+    it('a backchannel still lets the reading go on at once (C07)', async () => {
+      const h = await overTheReply()
+      speakOver(h, 300)
+      await h.transcribed('Mm-hmm.')
+      expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+      expect(h.session().continueTurn).not.toHaveBeenCalled()
+      expect(h.phase()).toBe('generating')
+    })
   })
 
   it('E-49: Stop while confirming cuts the reply, never sends the candidate, and listens', async () => {

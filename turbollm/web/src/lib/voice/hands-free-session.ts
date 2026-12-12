@@ -134,6 +134,11 @@ export class HandsFreeSession {
     this.post({ type: 'ownTurn' })
   }
 
+  /** Words were heard in the cut-in over a held reply: the same utterance goes on as the user's turn, to its judged end. */
+  continueTurn(): void {
+    this.post({ type: 'continueTurn' })
+  }
+
   forceTurnEnd(): void {
     this.post({ type: 'forceTurnEnd' })
   }
