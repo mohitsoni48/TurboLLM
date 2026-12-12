@@ -442,6 +442,10 @@ export function installVllm(): Promise<{ accepted: true; engine: 'vllm' }> {
   return request('/api/v1/engines/vllm', { method: 'POST', json: {} })
 }
 
+export function installOneCatVllm(): Promise<{ accepted: true; engine: '1cat-vllm' }> {
+  return request('/api/v1/engines/vllm?variant=1cat', { method: 'POST', json: {} })
+}
+
 export function installSglang(): Promise<{ accepted: true; engine: 'sglang' }> {
   return request('/api/v1/engines/sglang', { method: 'POST', json: {} })
 }

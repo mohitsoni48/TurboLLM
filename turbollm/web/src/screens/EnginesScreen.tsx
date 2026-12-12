@@ -110,6 +110,8 @@ import {
   bundledTitles,
   customSourceKey,
   groupEngines,
+  engineGroupKey,
+  isOneCatVllm,
   isSdkLitertRow,
   isSdkRow,
   memberToActivate,
@@ -138,7 +140,7 @@ export function catalogIdFor(e: Engine, catalog?: Pick<CatalogEngine, 'id' | 're
   if (isSdkRow(e)) return isSdkLitertRow(e) ? 'litert-lm' : 'llama.cpp'
   if (e.kind === 'mlx') return 'mlx'
   if (e.kind === 'mlx-vlm') return 'mlx-vlm'
-  if (e.kind === 'vllm') return 'vllm'
+  if (e.kind === 'vllm') return engineGroupKey(e)
   if (e.kind === 'koboldcpp') return 'koboldcpp'
   if (e.kind === 'llamafile') return 'llamafile'
   if (e.kind === 'litert-lm') return 'litert-lm'
@@ -160,7 +162,7 @@ function buildContextFor(e: Engine, backends: EngineBackends | undefined): strin
   if (e.kind === 'mlx') return 'MLX · Apple Metal'
   if (e.kind === 'rapid-mlx') return 'Rapid-MLX · Apple Metal'
   if (e.kind === 'mlx-vlm') return 'MLX-VLM · Apple Metal'
-  if (e.kind === 'vllm') return 'vLLM'
+  if (e.kind === 'vllm') return isOneCatVllm(e) ? '1Cat-vLLM' : 'vLLM'
   if (e.kind === 'koboldcpp') return 'KoboldCpp'
   if (e.kind === 'llamafile') return 'llamafile'
   if (e.kind === 'laya') return 'Laya'
@@ -212,6 +214,13 @@ const ENGINE_META: Record<string, EngineMeta> = {
       'Keeps GGUF models + the llama-server API',
     ],
     cons: ['KV quant can slightly affect quality', 'Speculative gains are model-specific', 'Single-maintainer fork; upstream lag'],
+  },
+  '1cat-vllm': {
+    icon: Server,
+    tagline: 'Modern model inference on Tesla V100',
+    format: 'safetensors',
+    pros: ['Optimized CUDA kernels for Volta (SM70)', 'OpenAI-compatible server'],
+    cons: ['Requires Linux x86-64 and a CUDA 12.8-compatible NVIDIA driver'],
   },
   vllm: {
     icon: Server,
@@ -922,6 +931,7 @@ function EngineGallery({
 
   const anyPending =
     provisioning ||
+    install.oneCatVllm?.isPending ||
     install.vllm.isPending ||
     install.sglang.isPending ||
     install.litertLm.isPending ||
@@ -955,6 +965,7 @@ function EngineGallery({
 
   // ── lifecycle (unchanged behavior; mirrors ManagedEngines.DiscoverEngines) ──
   const installFor = (e: CatalogEngine) => {
+    if (e.id === '1cat-vllm') return install.oneCatVllm
     if (e.installEndpoint === '/api/v1/engines/vllm') return install.vllm
     if (e.installEndpoint === '/api/v1/engines/sglang') return install.sglang
     if (e.installEndpoint === '/api/v1/engines/litert-lm') return install.litertLm
@@ -984,6 +995,7 @@ function EngineGallery({
     const eng = registry?.engines ?? []
     if (e.sourceEngineId) return e.sourceEngineId
     if (e.releaseEngineId) return e.releaseEngineId
+    if (e.kind === 'vllm') return eng.find((x) => x.kind === 'vllm' && engineGroupKey(x) === e.id)?.id
     if (e.provision === 'pip') return eng.find((x) => x.kind === e.kind)?.id
     if (e.id === 'turboquant') return eng.find((x) => /[\\/]engines[\\/]turboquant[\\/]/.test(x.binPath))?.id
     if (e.id === 'koboldcpp' || e.id === 'llamafile') return eng.find((x) => x.kind === e.kind)?.id
