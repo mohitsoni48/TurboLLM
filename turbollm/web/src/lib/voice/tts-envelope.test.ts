@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { loudness } from './loudness'
 import { TtsEnvelope } from './tts-envelope'
 import type { SpeechProgress } from './tts'
 
@@ -100,5 +101,39 @@ describe('TtsEnvelope', () => {
       expect(v).toBeGreaterThanOrEqual(0)
       expect(v).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('TtsEnvelope following a real voice (ADR-500 X-5)', () => {
+  it('gives the loudness of the voice it follows, not the syllable pace', () => {
+    const { env, at } = envelope()
+    at(0, state('start'))
+    env.followVoice(() => 0.25)
+    expect(env.sample(0)).toBeCloseTo(loudness(0.25), 5)
+  })
+
+  it('is as quiet as the voice is, even mid-syllable', () => {
+    const { env, at } = envelope()
+    at(0, state('start'))
+    env.followVoice(() => 0)
+    expect(env.sample(125)).toBe(0)
+  })
+
+  it('falls back to its own pace while the voice has no level (another voice reads)', () => {
+    const { env, at } = envelope()
+    at(0, state('start'))
+    env.followVoice(() => null)
+    expect(env.sample(125)).toBeCloseTo(1, 5)
+  })
+
+  it('stops following once told to, and a later voice is not undone by an earlier stop', () => {
+    const { env, at } = envelope()
+    at(0, state('start'))
+    const stopFirst = env.followVoice(() => 0)
+    const stopSecond = env.followVoice(() => 0.04)
+    stopFirst()
+    expect(env.sample(125)).toBeCloseTo(loudness(0.04), 5)
+    stopSecond()
+    expect(env.sample(125)).toBeCloseTo(1, 5)
   })
 })

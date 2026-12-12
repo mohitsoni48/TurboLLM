@@ -14,4 +14,7 @@ export interface ReplyVoice {
   stop(): void
   /** Stop, saying what of the reading was heard (null when nothing was being read). */
   interrupt?(): HeardReading | null
+  /** How loud the reading sounds now (the RMS of its samples), null while it reads nothing. Only a voice that plays
+   *  the audio itself can tell (the stream player; not the speaker, whose audio the page never sees). */
+  level?(): number | null
 }
