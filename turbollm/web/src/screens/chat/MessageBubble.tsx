@@ -567,12 +567,15 @@ export function StreamingBubble({
   progress,
   liveGenTps,
   genTokens,
+  voiceMode = false,
 }: {
   timeline: LiveBlock[]
   reasoning: string
   progress: { phase: string; pct: number; tps: number } | null
   liveGenTps: number
   genTokens: number
+  /** A voice conversation is on: its overlay shows the activity, so this bubble shows no spinner or prefill bar. */
+  voiceMode?: boolean
 }) {
   const isPrefill = !!progress && progress.phase === 'prompt'
   const hasTool = timeline.some((b) => b.kind === 'tool')
@@ -601,7 +604,7 @@ export function StreamingBubble({
       )}
 
       {/* Prefill progress bar */}
-      {isPrefill && (
+      {isPrefill && !voiceMode && (
         <div className="mt-2 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] text-faint">
             <Loader2 size={11} className="animate-spin" style={{ color: 'var(--accent)' }} />
@@ -621,7 +624,7 @@ export function StreamingBubble({
       {/* Always-on activity line — guarantees the bubble never looks hung.
           While a tool is running its inline step shows the spinner, so we only
           need a foot line for active generation and the gaps between steps. */}
-      {!isPrefill && !pendingTool && (
+      {!isPrefill && !pendingTool && !voiceMode && (
         generating ? (
           <div className="mt-1 flex items-center gap-1.5 text-[11px] text-faint">
             <span className="tllm-pulse">·</span>
