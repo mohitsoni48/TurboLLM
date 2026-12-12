@@ -9,7 +9,14 @@
 // - Words that are only estimated (an engine that reports none) say nothing about when a syllable lands, so the
 //   level moves at an even 4 Hz, the pace of syllables, for as long as the piece is being said.
 // - A pause or an end lets the level fall to 0 within 150 ms, from wherever it was.
+//
+// A reply the stream player plays (a pure-voice reply, ADR-500 X-5) is real audio the page holds, so the envelope can
+// follow that voice's own level instead: whenever the followed voice has a level, that is the envelope's level.
+import { loudness } from './loudness'
 import type { SpeechProgress } from './tts'
+
+/** A voice's level now (the RMS of what it plays), or null when it is not the voice reading. */
+export type VoiceLevel = () => number | null
 
 const ATTACK_MS = 30
 const MIN_DECAY_MS = 120
@@ -30,8 +37,18 @@ export class TtsEnvelope {
   private wordsReported = false
   /** The level is falling to 0 from `from` since `at` (a pause or an end). */
   private release: { at: number; from: number } | null = null
+  /** The real voice followed, if any. */
+  private voice: VoiceLevel | null = null
 
   constructor(private readonly clock: () => number = () => performance.now()) {}
+
+  /** Follow a voice that can tell its own level; returns the function that stops following it. */
+  followVoice(level: VoiceLevel): () => void {
+    this.voice = level
+    return () => {
+      if (this.voice === level) this.voice = null
+    }
+  }
 
   /** Give it the speaker's progress: `speaker.onProgress(p => envelope.feed(p))`. */
   feed(progress: SpeechProgress): void {
@@ -44,6 +61,8 @@ export class TtsEnvelope {
 
   /** The level at `now` (the same clock as the constructor's), between 0 and 1. */
   sample(now: number): number {
+    const heard = this.voice?.() ?? null
+    if (heard !== null) return loudness(heard)
     if (this.release) return this.release.from * Math.max(0, 1 - (now - this.release.at) / RELEASE_MS)
     return clamp(Math.max(this.pulseLevel(now), this.syllableLevel(now)))
   }
