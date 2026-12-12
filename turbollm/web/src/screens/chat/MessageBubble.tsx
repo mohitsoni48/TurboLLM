@@ -106,22 +106,35 @@ function StatsRow({ stats, errorShown }: { stats: Partial<MessageStats>; errorSh
   // A reply cut off by a daemon kill after one of its partial saves is reconciled to exactly `{"aborted":true}` with
   // its text kept (db.ts abortUnfinishedReplies): no numbers to list, so the row showed nothing and the reply read as
   // finished. It shows the stopped mark alone, unless the error card above already says it was stopped.
-  if (!parts.length && !(stats.aborted && !errorShown)) return null
+  const stopped = stats.aborted || stats.interrupted
+  if (!parts.length && !(stopped && !errorShown)) return null
 
   const tooltip = [
     stats.model       ? `Model: ${stats.model}` : '',
     stats.promptMs    ? `Prefill: ${stats.promptMs.toFixed(0)}ms` : '',
     stats.genMs       ? `Gen: ${stats.genMs.toFixed(0)}ms` : '',
     stats.ctxUsed != null ? `Context: ${stats.ctxUsed} / ${stats.ctxMax}` : '',
-    stats.aborted     ? 'Aborted' : '',
+    stats.interrupted ? 'Interrupted by the user: only what they heard was kept' : stats.aborted ? 'Aborted' : '',
   ].filter(Boolean).join('\n')
 
   return (
     <div className="mt-2 text-[11px] text-faint" title={tooltip}>
       {parts.join(' · ')}
-      {stats.aborted && <span className={parts.length ? 'ml-2' : ''} style={{ color: 'var(--warn)' }}>{parts.length ? '· aborted' : 'Stopped'}</span>}
+      {stopped && <span className={parts.length ? 'ml-2' : ''} style={{ color: 'var(--warn)' }}>{stoppedMark(stats, parts.length > 0)}</span>}
     </div>
   )
+}
+
+/** Why a reply with nothing in it is empty. */
+function emptyReplyText(stats: Partial<MessageStats>): string {
+  if (stats.interrupted) return 'Interrupted before any of this reply was heard.'
+  return stats.aborted ? 'Generation failed or was stopped.' : 'This message is empty.'
+}
+
+/** A reply the user interrupted in a voice conversation (ADR-464) says so; any other stopped reply says it stopped. */
+function stoppedMark(stats: Partial<MessageStats>, afterStats: boolean): string {
+  if (stats.interrupted) return afterStats ? '· interrupted' : 'Interrupted'
+  return afterStats ? '· aborted' : 'Stopped'
 }
 
 // ── Markdown renderer ─────────────────────────────────────────────────────────
@@ -1046,7 +1059,7 @@ export function MessageBubble({
         </div>
       ) : hasError ? (
         <div className="rounded-lg border px-4 py-3 text-[13px]" style={{ borderColor: 'var(--err)', color: 'var(--err)', background: 'color-mix(in srgb, var(--err) 10%, transparent)' }}>
-          {message.stats.aborted ? 'Generation failed or was stopped.' : 'This message is empty.'}
+          {emptyReplyText(message.stats)}
           {isLast && onRegenerate && <button type="button" className="ml-3 underline" onClick={() => { track('chat', 'regenerate_message'); onRegenerate() }}>Regenerate</button>}
         </div>
       ) : stillGenerating ? (
