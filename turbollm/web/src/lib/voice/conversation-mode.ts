@@ -30,6 +30,7 @@
 // - Events that arrive while the mode is off, or for a phase that has moved on, change nothing.
 
 import type { CutInVerdict } from './cut-in'
+import type { MicGate } from './vad/protocol'
 
 export type ConversationPhase =
   | 'idle' | 'listening' | 'capturing' | 'transcribing' | 'generating' | 'speaking' | 'ducked' | 'confirming'
@@ -51,9 +52,7 @@ export interface ConversationState {
 
 export const CONVERSATION_OFF: ConversationState = { on: false, phase: 'idle', cascade: true, resumeTo: null, bargeIn: false }
 
-/** What the speech worker does with the microphone: listen (`open`), listen past the reply's own voice (`barge-in`),
- *  or drop every frame (`closed`). */
-export type MicGate = 'open' | 'barge-in' | 'closed'
+export type { MicGate }
 
 export type ConversationEvent =
   /** The mode toggle turned on (a fresh turn starts, from any phase). */
