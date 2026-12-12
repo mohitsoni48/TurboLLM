@@ -38,6 +38,7 @@ const KEYS = {
   ttsRate: 'tllm.voice.ttsRate',
   onlineVoices: 'tllm.voice.onlineVoices',
   turnPatienceMs: 'tllm.voice.turnPatienceMs',
+  overlayCollapsed: 'tllm.voice.overlayCollapsed',
 } as const
 
 // localStorage can throw (a private window with storage blocked): a preference that cannot be read is its default,
@@ -107,6 +108,9 @@ type VoiceState = {
   /** In a voice conversation, how long a pause that sounds unfinished may last before the turn ends anyway. */
   turnPatienceMs: number
   setTurnPatienceMs: (ms: number) => void
+  /** The voice conversation overlay is shrunk to the pill above the composer, so the chat can be read. */
+  overlayCollapsed: boolean
+  setOverlayCollapsed: (collapsed: boolean) => void
 }
 
 export const useVoiceStore = create<VoiceState>((set) => ({
@@ -156,6 +160,11 @@ export const useVoiceStore = create<VoiceState>((set) => ({
     const clamped = Math.min(TURN_PATIENCE_MAX_MS, Math.max(TURN_PATIENCE_MIN_MS, ms))
     write(KEYS.turnPatienceMs, String(clamped))
     set({ turnPatienceMs: clamped })
+  },
+  overlayCollapsed: read(KEYS.overlayCollapsed) === 'true',
+  setOverlayCollapsed: (overlayCollapsed) => {
+    write(KEYS.overlayCollapsed, String(overlayCollapsed))
+    set({ overlayCollapsed })
   },
 }))
 

@@ -224,3 +224,30 @@ describe('useVoiceStore turnPatienceMs', () => {
     expect((await loadStore()).getState().turnPatienceMs).toBe(5000)
   })
 })
+
+describe('useVoiceStore overlayCollapsed', () => {
+  it('shows the overlay expanded by default', async () => {
+    expect((await loadStore()).getState().overlayCollapsed).toBe(false)
+  })
+
+  it('keeps the collapse for the next visit, and the expand too', async () => {
+    ;(await loadStore()).getState().setOverlayCollapsed(true)
+    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBe('true')
+    const next = await loadStore()
+    expect(next.getState().overlayCollapsed).toBe(true)
+    next.getState().setOverlayCollapsed(false)
+    expect((await loadStore()).getState().overlayCollapsed).toBe(false)
+  })
+
+  it('is expanded when storage cannot be read, and still collapses for this visit', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('blocked') },
+      setItem: () => { throw new Error('blocked') },
+      clear: () => {},
+    })
+    const store = await loadStore()
+    expect(store.getState().overlayCollapsed).toBe(false)
+    store.getState().setOverlayCollapsed(true)
+    expect(store.getState().overlayCollapsed).toBe(true)
+  })
+})
