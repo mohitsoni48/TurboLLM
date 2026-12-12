@@ -88,13 +88,19 @@ function setup(opts: SetupOptions = {}) {
   const cancel = vi.fn()
   const stopGeneration = vi.fn(async () => {})
   /** The reply the loop is on: its id, its text while it streams, and its saved text. */
+  const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null, savedById: {} as Record<string, string> }
   /** The chat session's tool-call frames, as the screen subscribes the loop to them. */
   const toolCallListeners = new Set<ToolCallListener>()
-  /** A tool-call frame; a pending one is the run-time frame of a call that runs without asking unless told otherwise. */
-  const toolCall = (status: LiveToolCall['status'], replyId = 'reply-1', convId = 'chat-1', running = status === 'pending') => act(() => {
-    for (const l of [...toolCallListeners]) l(convId, replyId, { id: 't1', name: 'web_search', args: {}, status, ...(running ? { running } : {}) })
+  /** One tool-call frame. A pending one is the run-time frame of a call that runs without asking, unless running is
+   *  false (the announce). */
+  const toolCall = (
+    status: LiveToolCall['status'],
+    frame: { id?: string; replyId?: string; convId?: string; running?: boolean } = {},
+  ) => act(() => {
+    const { id = 't1', replyId = 'reply-1', convId = 'chat-1', running = status === 'pending' } = frame
+    const call: LiveToolCall = { id, name: 'web_search', args: {}, status, ...(running ? { running } : {}) }
+    for (const listener of [...toolCallListeners]) listener(convId, replyId, call)
   })
-  const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null, savedById: {} as Record<string, string> }
   const onStop = vi.fn()
   const notify = vi.fn()
   const transcriptions: Array<{ resolve: (text: string) => void; reject: (e: Error) => void; signal: AbortSignal }> = []
@@ -1510,8 +1516,8 @@ describe('paused with no model ready', () => {
   })
 })
 
-// Plan P5-5 (founder decision 4): one short filler when a tool of the reply starts, at most once per reply, never for
-// thinking, never into a conversation that is not in English, never for a spoken (pure-voice) reply.
+// Plan P5-5 (founder decision 4): one short filler when a tool of the reply starts, at most once per reply, never into
+// a conversation that is not in English, never for a spoken (pure-voice) reply.
 describe('a filler while a tool runs', () => {
   async function replyBeingWritten(h: ReturnType<typeof setup>) {
     await h.toGenerating()
@@ -1527,12 +1533,20 @@ describe('a filler while a tool runs', () => {
     expect(ENGLISH_FILLERS).toContain(fakeSpeaker.interject.mock.calls[0][0])
   })
 
-  it('a second tool of the same reply, or a replayed frame, says nothing more', async () => {
+  it('a second tool of the same reply says nothing more', async () => {
     const h = setup()
     await replyBeingWritten(h)
-    h.toolCall('pending')
-    h.toolCall('done')
-    h.toolCall('pending')
+    h.toolCall('pending', { id: 't1' })
+    h.toolCall('done', { id: 't1' })
+    h.toolCall('pending', { id: 't2' })
+    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
+  })
+
+  it('a replayed frame (a reattach) says nothing more', async () => {
+    const h = setup()
+    await replyBeingWritten(h)
+    h.toolCall('pending', { id: 't1' })
+    h.toolCall('pending', { id: 't1' })
     expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
   })
 
@@ -1554,8 +1568,8 @@ describe('a filler while a tool runs', () => {
   it('a reply the loop does not follow (another chat, another reply) says nothing', async () => {
     const h = setup()
     await replyBeingWritten(h)
-    h.toolCall('pending', 'other-reply')
-    h.toolCall('pending', 'reply-1', 'other-chat')
+    h.toolCall('pending', { replyId: 'other-reply' })
+    h.toolCall('pending', { convId: 'other-chat' })
     expect(fakeSpeaker.interject).not.toHaveBeenCalled()
   })
 
@@ -1669,7 +1683,7 @@ describe('no filler over an approval prompt', () => {
     await h.toGenerating()
     h.reply.live = ''
     h.update({})
-    h.toolCall('pending', 'reply-1', 'chat-1', false) // the announce: no policy known yet
+    h.toolCall('pending', { running: false }) // the announce: no policy known yet
     h.toolCall('awaiting_approval')
     expect(fakeSpeaker.interject).not.toHaveBeenCalled()
   })
@@ -1679,9 +1693,9 @@ describe('no filler over an approval prompt', () => {
     await h.toGenerating()
     h.reply.live = ''
     h.update({})
-    h.toolCall('pending') // call 1 runs without asking: its filler
+    h.toolCall('pending', { id: 't1' }) // call 1 runs without asking: its filler
     expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
-    h.toolCall('awaiting_approval') // call 2 asks
+    h.toolCall('awaiting_approval', { id: 't2' }) // call 2 asks
     expect(fakeSpeaker.dropFillers).toHaveBeenCalledTimes(1)
   })
 
@@ -1690,7 +1704,7 @@ describe('no filler over an approval prompt', () => {
     await h.toGenerating()
     h.reply.live = ''
     h.update({})
-    h.toolCall('awaiting_approval', 'other-reply')
+    h.toolCall('awaiting_approval', { replyId: 'other-reply' })
     expect(fakeSpeaker.dropFillers).not.toHaveBeenCalled()
   })
 })
