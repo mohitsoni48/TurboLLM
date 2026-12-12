@@ -206,6 +206,27 @@ test('a stopped reply with a heard note is saved cut to what was heard and marke
   }
 })
 
+test('a reply stopped before any of it was heard is saved empty and marked interrupted', { timeout: GUARD_MS }, async () => {
+  const h = harness()
+  try {
+    const conv = h.store.createConversation()
+    h.engine.play(() => {})
+    const sse = sseFrames(await h.app.request(`/api/v1/conversations/${conv.id}/messages`, json({ content: 'Tell me three things.' })))
+    await waitFor(() => h.engine.requests.length === 1, 'the engine to be asked')
+    const replyId = h.store.getLastMessage(conv.id)!.id
+    h.d.chatTurns.noteHeard(replyId, { chars: 0 })
+    await stop(h, conv.id)
+    await sse.ended
+
+    const saved = h.store.getMessage(replyId)!
+    assert.equal(saved.content, '')
+    assert.equal(saved.stats.interrupted, true)
+    assert.equal(saved.stats.heardChars, 0)
+  } finally {
+    await h.cleanup()
+  }
+})
+
 test('a stopped reply nobody reported on is saved whole and not marked', { timeout: GUARD_MS }, async () => {
   const h = harness()
   try {
