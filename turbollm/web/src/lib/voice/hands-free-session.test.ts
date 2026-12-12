@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { HandsFreeSession, type HandsFreeEvents } from './hands-free-session'
 import type { MicSessionOptions } from './mic-session'
 import { MicError } from './recorder'
-import type { BargeInProfile, EchoProfile, VoiceAssets } from './vad/protocol'
+import type { EchoProfile } from './echo-policy'
+import type { BargeInProfile, VoiceAssets } from './vad/protocol'
 
 const ASSETS: VoiceAssets = { sileroUrl: '/a/s.onnx', smartTurnUrl: '/a/t.onnx', ortWasmUrl: '/a/o.wasm', ortMjsUrl: '/a/o.mjs' }
 

@@ -8,10 +8,11 @@
 // Microphone blocks go from the audio thread straight to the worker through a MessageChannel; the page keeps only an
 // analyser for the level display. When no worker can be made, `degraded('worker')` tells the caller to use the
 // dictation recorder instead (arch §1.4 fallback 3), and the microphone is not opened here.
+import type { EchoProfile } from './echo-policy'
 import { MicSession, type MicSessionOptions } from './mic-session'
 import { micErrorFor, type MicError, type VoiceClip } from './recorder'
 import {
-  parseFromWorker, type BargeInProfile, type EchoProfile, type FromWorker, type MicGate, type ToWorker, type TurnKind, type VadKind,
+  parseFromWorker, type BargeInProfile, type FromWorker, type MicGate, type ToWorker, type TurnKind, type VadKind,
   type VoiceAssets,
 } from './vad/protocol'
 

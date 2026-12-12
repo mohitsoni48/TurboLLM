@@ -28,6 +28,8 @@
 //   written is left to finish: it belongs to the normal chat again.
 // - Events that arrive while the mode is off, or for a phase that has moved on, change nothing.
 
+import type { CutInVerdict } from './cut-in'
+
 export type ConversationPhase =
   | 'idle' | 'listening' | 'capturing' | 'transcribing' | 'generating' | 'speaking' | 'ducked' | 'confirming'
 
@@ -51,9 +53,6 @@ export const CONVERSATION_OFF: ConversationState = { on: false, phase: 'idle', c
 /** What the speech worker does with the microphone: listen (`open`), listen past the reply's own voice (`barge-in`),
  *  or drop every frame (`closed`). */
 export type MicGate = 'open' | 'barge-in' | 'closed'
-
-/** What the user said over the reply turned out to be (cut-in.ts decides). Only `words` interrupts. */
-export type CutInVerdict = 'echo' | 'backchannel' | 'non-speech' | 'words'
 
 export type ConversationEvent =
   /** The mode toggle turned on (a fresh turn starts, from any phase). */

@@ -1,5 +1,6 @@
 // The messages between the page and the speech worker (voice-worker.ts). Times are milliseconds on the worker's own
 // audio clock: samples received since `init`, so they never depend on when a message is delivered.
+import type { EchoOutcome, EchoProfile } from '../echo-policy'
 
 /** Where the worker loads its runtime and models from: same-origin URLs only (assets.ts). A model is null when its
  *  file was never fetched into this build (a dev server without prebuild); the worker then degrades as if it failed. */
@@ -13,10 +14,6 @@ export interface VoiceAssets {
 /** `open`: speech is detected and captured. `barge-in`: the assistant is speaking; speech starts only by the
  *  profile's rule (arch §1.5). `closed`: frames are dropped (the assistant is speaking, no barge-in). */
 export type MicGate = 'open' | 'barge-in' | 'closed'
-
-/** The same unions as echo-policy.ts's (plan P3b-1), kept here until the two are joined at integration. */
-export type EchoProfile = 'speakers' | 'headphones'
-export type EchoOutcome = 'A' | 'B' | 'C'
 
 /** How speech over a reply is told from the reply's own sound (arch §1.5): outcome A starts on speech of
  *  [duckMinMs]; B also needs it [marginDb] over the echo floor; C never starts. */
