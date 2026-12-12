@@ -7,7 +7,7 @@
 import { Mic, Minimize2, PhoneOff, Square } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
-import { voiceLabelText, type VoiceLabel, type VoiceView } from '../../../lib/voice/voice-view'
+import { labelRole, voiceLabelText, type LabelRole, type VoiceLabel, type VoiceView } from '../../../lib/voice/voice-view'
 import { VoiceCaptions } from './VoiceCaptions'
 import { VoiceOrb } from './VoiceOrb'
 import { useVoiceView } from './useVoiceView'
@@ -67,9 +67,15 @@ function StateLine({ label, notice }: { label: VoiceLabel; notice: string | null
   )
 }
 
+const ROLE_COLOUR: Record<LabelRole, string> = {
+  you: 'var(--info)',
+  assistant: 'var(--accent)',
+  working: 'var(--voice-working)',
+  rest: 'var(--faint)',
+}
+
 function labelColour(label: VoiceLabel): string {
-  if (label === 'listening' || label === 'hearing') return 'var(--info)'
-  return label === 'paused' ? 'var(--faint)' : 'var(--accent)'
+  return ROLE_COLOUR[labelRole(label)]
 }
 
 function Controls({ view, onStopReply, onEnd, onResume }: { view: VoiceView } & Pick<VoiceOverlayProps, 'onStopReply' | 'onEnd' | 'onResume'>) {

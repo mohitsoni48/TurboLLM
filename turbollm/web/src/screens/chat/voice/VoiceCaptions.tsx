@@ -25,7 +25,7 @@ function AssistantLine({ caption }: { caption: AssistantCaption }) {
   const said = Math.min(caption.text.length, Math.max(0, caption.spokenTo))
   return (
     <p data-testid="caption-assistant" className="line-clamp-3 text-base leading-relaxed">
-      <span data-testid="caption-spoken" className="text-ink transition-colors duration-150">{caption.text.slice(0, said)}</span>
+      <span data-testid="caption-spoken" className="text-ink">{caption.text.slice(0, said)}</span>
       <span data-testid="caption-unspoken" className="text-faint">{caption.text.slice(said)}</span>
     </p>
   )

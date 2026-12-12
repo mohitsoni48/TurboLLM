@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ConversationPhase } from './conversation-mode'
-import { createVoiceView, VOICE_VIEW_OFF, voiceLabel, voiceLabelText, voiceView, type VoiceLabel } from './voice-view'
+import { createVoiceView, labelRole, VOICE_VIEW_OFF, voiceLabel, voiceLabelText, voiceView, type VoiceLabel } from './voice-view'
 
 const NONE = { toolPending: false, speaking: false }
 
@@ -86,4 +86,12 @@ describe('the voice view store', () => {
   it('is one store for the page', () => {
     expect(voiceView.get()).toEqual(VOICE_VIEW_OFF)
   })
+})
+
+// Review P4 Q-10: whose turn each state word is, one answer for the orb and the state dot.
+describe('labelRole', () => {
+  it.each([
+    ['listening', 'you'], ['hearing', 'you'], ['speaking', 'assistant'], ['thinking', 'working'], ['tool', 'working'],
+    ['interrupted', 'rest'], ['paused', 'rest'],
+  ] as const)('%s is %s', (label, role) => { expect(labelRole(label)).toBe(role) })
 })

@@ -60,6 +60,24 @@ function unmapped(phase: never): never {
   throw new Error(`No voice label for phase ${String(phase)}`)
 }
 
+/** Whose turn a state word is: the user's, TurboLLM speaking, TurboLLM working the reply out, or nobody's. The orb's
+ *  colour and the state dot both follow it, so they always agree. */
+export type LabelRole = 'you' | 'assistant' | 'working' | 'rest'
+
+const LABEL_ROLE: Record<VoiceLabel, LabelRole> = {
+  listening: 'you',
+  hearing: 'you',
+  speaking: 'assistant',
+  thinking: 'working',
+  tool: 'working',
+  interrupted: 'rest',
+  paused: 'rest',
+}
+
+export function labelRole(label: VoiceLabel): LabelRole {
+  return LABEL_ROLE[label]
+}
+
 const LABEL_TEXT: Record<VoiceLabel, string> = {
   listening: 'Listening',
   hearing: 'Hearing you',

@@ -119,3 +119,16 @@ describe('collapsing to the pill', () => {
     expect(onExpand).toHaveBeenCalledTimes(1)
   })
 })
+
+// Review P4 Q-10: the state dot takes its colour from the same role as the orb.
+describe('the state dot', () => {
+  it.each([
+    ['listening', 'var(--info)'], ['speaking', 'var(--accent)'], ['thinking', 'var(--voice-working)'],
+    ['tool', 'var(--voice-working)'], ['interrupted', 'var(--faint)'], ['paused', 'var(--faint)'],
+  ] as const)('for %s is %s', (label, colour) => {
+    render(<VoiceOverlay {...handlers()} level={level} envelope={envelope} />)
+    act(() => voiceView.patch({ label }))
+    const dot = screen.getByTestId('voice-state').querySelector('[aria-hidden]') as HTMLElement
+    expect(dot.style.background).toBe(colour)
+  })
+})
