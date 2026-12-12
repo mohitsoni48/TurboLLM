@@ -118,17 +118,23 @@ function SpeechToTextServer({ server, ref }: { server: SttServer; ref: Ref<HTMLD
       )}
       {server.installError && <div className="mt-1 text-[12px]" style={ERR}>{server.installError}</div>}
       {server.customMissing && <div className="mt-1 text-[12px]" style={ERR}>There is no file at the path set below.</div>}
-      {server.source === 'managed' && <GpuBuildRow gpuBuild={server.gpuBuild} />}
+      {showsGpuBuild(server) && <GpuBuildRow gpuBuild={server.gpuBuild} />}
     </div>
   )
+}
+
+/** TurboLLM's own GPU build: beside the managed CPU build, or left installed after that was removed (it can then only
+ *  be removed: installing one needs the CPU build to fall back to). One inside the app or of the user's own is not
+ *  TurboLLM's to install or remove. */
+function showsGpuBuild(server: SttServer): boolean {
+  return server.source === 'managed' || (server.source === null && server.gpuBuild.state === 'installed')
 }
 
 const GPU_BACKEND_LABEL: Record<SttGpuBackend, string> = {
   cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', opencl: 'OpenCL', rocm: 'ROCm', sycl: 'SYCL',
 }
 
-/** The GPU build beside the managed CPU one, named by the backend the daemon offers or installed (ADR-503). A build
- *  inside the app or of the user's own is not TurboLLM's to install or remove, so the caller shows this for managed only. */
+/** The GPU build TurboLLM manages, named by the backend the daemon offers or installed (ADR-503). */
 function GpuBuildRow({ gpuBuild }: { gpuBuild: SttServer['gpuBuild'] }) {
   if (gpuBuild.state === 'none' || gpuBuild.backend === null) return null
   return (

@@ -188,6 +188,21 @@ describe('VoiceAdvanced: the GPU build row', () => {
     expect(mutations.removeServer.mutate).toHaveBeenCalledWith('gpu', expect.anything())
   })
 
+  it('still offers to remove a GPU build left installed after the CPU build was removed', async () => {
+    voice.data = status({ source: null, gpuBuild: gpuBuild({ state: 'installed' }) })
+    await renderOpen()
+    expect(screen.getByText('GPU build (CUDA)')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Install the GPU build' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the GPU build' }))
+    expect(mutations.removeServer.mutate).toHaveBeenCalledWith('gpu', expect.anything())
+  })
+
+  it('offers no GPU build to install without the managed CPU build beside it', async () => {
+    voice.data = status({ source: null, gpuBuild: gpuBuild({}) })
+    await renderOpen()
+    expect(gpuRowLabel()).toBeNull()
+  })
+
   it('shows why the GPU build install failed', async () => {
     voice.data = managedWith({ installError: 'The download was cut off.' })
     await renderOpen()
