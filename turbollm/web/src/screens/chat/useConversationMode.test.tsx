@@ -1942,6 +1942,26 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.phase()).toBe('generating')
   })
 
+  it('F-5: the speech worker dying while the reply is held lets the reply go on', async () => {
+    const h = await overTheReply()
+    act(() => h.session().events.speechStart(5000))
+    act(() => h.session().events.degraded('worker'))
+    expect(h.phase()).toBe('generating')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+  })
+
+  it('F-5: Silero failing while the reply is held lets the reply go on, and speech no longer holds it', async () => {
+    const h = await overTheReply()
+    act(() => h.session().events.speechStart(5000))
+    h.session().detection = { vad: 'energy', turn: 'smart-turn', bargeIn: false }
+    act(() => h.session().events.degraded('vad'))
+    expect(h.phase()).toBe('generating')
+    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
+    act(() => h.session().events.speechStart(9000))
+    expect(h.phase()).toBe('generating')
+    expect(fakeSpeaker.duck).toHaveBeenCalledTimes(1)
+  })
+
   it('F-1 / H-16: a held reply whose cut-in ends as a backchannel is judged, then let go on once', async () => {
     const h = await overTheReply()
     act(() => h.session().events.speechStart(5000))

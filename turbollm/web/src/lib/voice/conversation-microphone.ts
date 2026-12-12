@@ -265,7 +265,7 @@ export class ConversationMicrophone {
   private workerEvents(isCurrent: () => boolean): HandsFreeEvents {
     return {
       speechStart: () => {
-        if (!isCurrent() || this.held) return
+        if (!isCurrent() || this.held || this.cannotBargeIn()) return
         if (this.host.state().phase === 'transcribing') {
           this.abortTranscription()
           this.worker.resumeCapture()
@@ -281,7 +281,7 @@ export class ConversationMicrophone {
       degraded: (what) => {
         if (!isCurrent()) return
         if (what === 'worker') this.useRecorder()
-        else this.host.degraded?.(what)
+        else this.detectionFellBack(what)
       },
       failure: (e) => {
         if (!isCurrent()) return
@@ -291,13 +291,29 @@ export class ConversationMicrophone {
     }
   }
 
+  /** Over a reply, speech counts only while the worker can tell the user from the reply (Silero, arch §1.4): its
+   *  loudness fallback never starts speech there, and a start that raced the fallback is not a cut-in. */
+  private cannotBargeIn(): boolean {
+    const { phase } = this.host.state()
+    return (phase === 'generating' || phase === 'speaking') && this.worker.health()?.bargeIn === false
+  }
+
+  /** Speech detection fell back to something simpler. Without Silero a candidate heard over a held reply may never end
+   *  (and barge-in is off for the session), so the reply is let go on. */
+  private detectionFellBack(what: 'vad' | 'turn-model'): void {
+    this.host.degraded?.(what)
+    if (what === 'vad' && this.host.state().phase === 'ducked') this.host.dispatch({ type: 'clip-empty' })
+  }
+
   /** No speech worker can run: the dictation recorder hears the turns from now on. */
   private useRecorder(): void {
     this.worker.forget()
     this.listener = this.recorder
-    // The worker's utterance went with it: a turn being captured there is gone, so listen afresh. A turn already at
-    // speech-to-text is this module's own copy and goes on to be sent.
-    if (this.host.state().phase === 'capturing') this.host.dispatch({ type: 'clip-empty' })
+    // The worker's utterance went with it: a turn being captured there, or a candidate heard over a held reply, is
+    // gone, so listen afresh (and the reply goes on). A turn already at speech-to-text, or a candidate being judged, is
+    // this module's own copy and goes on.
+    const { phase } = this.host.state()
+    if (phase === 'capturing' || phase === 'ducked') this.host.dispatch({ type: 'clip-empty' })
     this.reconsider()
   }
 
