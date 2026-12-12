@@ -8,7 +8,7 @@
 //
 // PURE: strings in, a number out.
 
-import { SENTENCE_END, speakableText } from './speakable'
+import { sentenceEnds, speakableText } from './speakable'
 
 /** The number of characters of `markdown`, from its start, that were heard; 0 when not even its first sentence was. */
 export function heardMarkdownChars(markdown: string, heardSpoken: string): number {
@@ -22,9 +22,8 @@ export function heardMarkdownChars(markdown: string, heardSpoken: string): numbe
 
 /** Where the Markdown may be cut: after each sentence end (and the space after it), each line end, and at its end. */
 function cutPoints(markdown: string): number[] {
-  const sentenceEnds = [...markdown.matchAll(new RegExp(SENTENCE_END.source, SENTENCE_END.flags))].map((m) => m.index + m[0].length)
   const lineEnds = [...markdown.matchAll(/\n/g)].map((m) => m.index + 1)
-  return [...sentenceEnds, ...lineEnds, markdown.length]
+  return [...sentenceEnds(markdown), ...lineEnds, markdown.length]
 }
 
 function wordCount(text: string): number {
