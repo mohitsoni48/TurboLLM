@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
+import { mkdirSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { defaultConfig, type ConfigStore } from '../config/config'
 import type { SttModel, SttStatus } from '../contract/voice'
+import type { SttGpuMemoryReading } from '../sysinfo/gpu-memory'
+import type { SysInfo } from '../sysinfo/sysinfo'
 import { tmpDir } from '../test-support/tmp'
 import { VoiceError, VoiceService, activeModel, type VoiceServiceDeps } from './voice-service'
 import { ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, whisperModelsDir, type ResolvedWhisperServer } from './whisper-binary'
@@ -11,7 +13,11 @@ import { WHISPER_MODELS } from './whisper-catalog'
 import { WhisperStartError, whisperServerArgs, type WhisperLaunch, type WhisperServer } from './whisper-server'
 
 const BIN = '/opt/whisper/whisper-server'
+const NO_GPU: SysInfo = { os: 'linux/x64', cpu: 'test', cores: 8, ramMB: 32000, gpus: [] }
+const UNKNOWN_MEMORY: SttGpuMemoryReading = { memory: null, freeVramMb: null }
 const FOUND: ResolvedWhisperServer = { ok: true, path: BIN, source: 'system', version: '' }
+const GPU_BIN = '/data/whisper/server-gpu/whisper-server'
+const MANAGED_PAIR: ResolvedWhisperServer = { ok: true, path: BIN, source: 'managed', version: 'b1', gpuPath: GPU_BIN }
 const PORT = 5555
 
 function deferred<T = void>() {
@@ -67,8 +73,8 @@ function rig(deps: Partial<VoiceServiceDeps> = {}, server = fakeServer()): Rig {
     dir: () => dir,
   } as unknown as ConfigStore
   const service = new VoiceService({ store, server: server.server, resolve: () => FOUND, platform: 'linux', arch: 'x64', env: {},
-    // Not this machine's CPU: the launches asserted below must not depend on whether it has fast and slow cores.
-    perfCores: () => undefined, ...deps })
+    // Not this machine's CPU or GPU: the launches asserted below must not depend on its cores or its VRAM.
+    perfCores: () => undefined, sys: () => NO_GPU, readMemory: async () => UNKNOWN_MEMORY, ...deps })
   return { service, cfg, dir, modelsDir: whisperModelsDir(dir), calls: server.calls, launches: server.launches }
 }
 
@@ -114,14 +120,14 @@ test('status on an empty data dir: not available, no server, no model, every cat
   assert.equal(stt.state, 'stopped')
 })
 
-test('status carries the speech-to-text device fields, neutral until the device decision exists', () => {
+test('status carries the speech-to-text device fields', () => {
   const r = rig()
   installModel(r, 'ggml-base.bin')
   r.cfg.speechToText.model = 'base'
   const { stt } = r.service.status()
   assert.deepEqual(stt.modelFor, { dictation: 'base', conversation: 'base' })
   assert.equal(stt.runningOn, null)
-  assert.equal(stt.nextDevice, null)
+  assert.deepEqual(stt.nextDevice, { device: 'cpu', reason: 'gpu_off', freeVramMb: null, needMb: 650 + 256, memory: null })
   assert.deepEqual(stt.server.gpuBuild, { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null })
   assert.equal(typeof stt.conversationLightModel, 'string')
   assert.ok(stt.models.every((m) => typeof m.vramMb === 'number'))
@@ -753,8 +759,8 @@ test('the thread count is capped at 8', async () => {
   assert.equal(r.launches[0].threads, 8)
 })
 
-test('a server that is not the bundled one follows the GPU option', async () => {
-  for (const source of ['system', 'managed', 'custom'] as const) {
+test('a system or custom server follows the GPU option: its GPU support is known only once it runs', async () => {
+  for (const source of ['system', 'custom'] as const) {
     const r = rig({
       resolve: () => ({ ok: true, path: BIN, source, version: '' }),
       perfCores: () => undefined,
@@ -769,6 +775,21 @@ test('a server that is not the bundled one follows the GPU option', async () => 
     r.cfg.speechToText.gpu = false
     await r.service.transcribe(AUDIO)
     assert.equal(r.launches[1].gpu, false, source)
+  }
+})
+
+test('a managed server without a GPU build runs on the CPU whatever the option says, and with one the option runs the GPU build', async () => {
+  for (const gpuPath of [undefined, GPU_BIN]) {
+    const r = rig({
+      resolve: () => ({ ok: true, path: BIN, source: 'managed', version: 'b1', ...(gpuPath ? { gpuPath } : {}) }),
+      fetch: (async () => Response.json({ text: 'hi' })) as unknown as typeof fetch,
+    })
+    installModel(r, 'ggml-base.bin')
+    r.cfg.speechToText.model = 'base'
+    r.cfg.speechToText.gpu = true
+    await r.service.transcribe(AUDIO)
+    assert.deepEqual([r.launches[0].binPath, r.launches[0].gpu], gpuPath ? [GPU_BIN, true] : [BIN, false], String(gpuPath))
+    assert.equal(whisperServerArgs(r.launches[0], PORT).includes('-ng'), !gpuPath)
   }
 })
 
@@ -1038,4 +1059,164 @@ test('on desktop a start failure is not retried: it propagates as before', async
   await assert.rejects(r.service.transcribe(AUDIO), (e: unknown) => e instanceof VoiceError && e.code === 'stt_start_failed')
   assert.equal(scripted.launches.length, 1)
   assert.equal(r.service.status().stt.server.gpuError, null)
+})
+
+// ── the model and device for each purpose (ADR-501, ADR-503) ──
+
+/** A server that stays up with whatever it was last asked to run, as the real one does between transcriptions. */
+function stickyServer() {
+  let last: WhisperLaunch | null = null
+  const launches: WhisperLaunch[] = []
+  const server = {
+    state: () => (last ? 'ready' as const : 'stopped' as const),
+    error: () => null,
+    launch: () => last,
+    device: () => null,
+    async use<T>(launch: WhisperLaunch, work: (port: number) => Promise<T>): Promise<T> {
+      launches.push(launch)
+      last = launch
+      return work(PORT)
+    },
+    async stop() { last = null },
+    async shutdown() { last = null },
+  }
+  return { server: server as unknown as WhisperServer, launches, calls: [] as string[] }
+}
+
+/** Desktop, managed CPU build with the GPU build beside it, the GPU option on, turbo for dictation and base.en installed,
+ *  language English, and a card reading `memory` (counted). */
+function purposeRig(memory: SttGpuMemoryReading, over: Partial<VoiceServiceDeps> = {}) {
+  let reads = 0
+  const sticky = stickyServer()
+  const r = rig({
+    resolve: () => MANAGED_PAIR,
+    readMemory: async () => { reads++; return memory },
+    fetch: (async () => Response.json({ text: 'hi' })) as unknown as typeof fetch,
+    ...over,
+  }, sticky)
+  installModel(r, 'ggml-large-v3-turbo-q5_0.bin')
+  installModel(r, 'ggml-base.en.bin')
+  r.cfg.speechToText.model = 'large-v3-turbo-q5_0'
+  r.cfg.speechToText.language = 'en'
+  r.cfg.speechToText.gpu = true
+  const launched = (i = -1) => {
+    const l = sticky.launches.at(i)!
+    return { model: l.modelPath.slice(r.modelsDir.length + 1), binPath: l.binPath, gpu: l.gpu }
+  }
+  return { ...r, launches: sticky.launches, reads: () => reads, launched, stopServer: () => sticky.server.stop() }
+}
+
+const roomy: SttGpuMemoryReading = { memory: 'dedicated', freeVramMb: 8000 }
+const full: SttGpuMemoryReading = { memory: 'dedicated', freeVramMb: 30 }
+const conversation = { purpose: 'conversation' } as const
+
+test('a voice conversation on a full card transcribes with the light English model on the CPU', async () => {
+  const r = purposeRig(full)
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false })
+})
+
+test('a voice conversation uses the dictation model on the GPU when the card has room for it', async () => {
+  const r = purposeRig(roomy)
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true })
+})
+
+test('on a GPU that shares system memory the conversation runs on the GPU with no free-memory check', async () => {
+  const r = purposeRig({ memory: 'shared', freeVramMb: null })
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true })
+  await new Promise((resolve) => setImmediate(resolve))
+  const next = r.service.status().stt.nextDevice
+  assert.deepEqual(next && { device: next.device, reason: next.reason, freeVramMb: next.freeVramMb, memory: next.memory }, { device: 'gpu', reason: 'ok', freeVramMb: null, memory: 'shared' })
+})
+
+test('without the light model installed, a conversation on a full card keeps the dictation model, on the CPU', async () => {
+  const r = purposeRig(full)
+  rmSync(join(r.modelsDir, 'ggml-base.en.bin'))
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: BIN, gpu: false })
+})
+
+test('a conversation model chosen in Settings wins over Automatic', async () => {
+  const r = purposeRig(roomy)
+  installModel(r, 'ggml-small.bin')
+  r.cfg.speechToText.conversationModel = 'small'
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.equal(r.launched().model, 'ggml-small.bin')
+})
+
+test('dictation keeps the dictation model whatever the card holds', async () => {
+  for (const memory of [full, roomy]) {
+    const r = purposeRig(memory)
+    await r.service.transcribeText(AUDIO)
+    assert.equal(r.launched().model, 'ggml-large-v3-turbo-q5_0.bin')
+  }
+})
+
+test('a second conversation transcription on the server already running reads the GPU memory no more', async () => {
+  const r = purposeRig(full)
+  await r.service.transcribeText(AUDIO, conversation)
+  const reads = r.reads()
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.equal(r.reads(), reads)
+  assert.equal(r.launches.length, 2)
+  assert.deepEqual(r.launches[1], r.launches[0])
+})
+
+test('status says why the next conversation start would run on the CPU: 30 MB free is not enough for the model', async () => {
+  const r = purposeRig(full)
+  r.service.status()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(r.service.status().stt.nextDevice, { device: 'cpu', reason: 'not_enough_vram', freeVramMb: 30, needMb: 650 + 256, memory: 'dedicated' })
+  assert.deepEqual(r.service.status().stt.modelFor, { dictation: 'large-v3-turbo-q5_0', conversation: 'base.en' })
+})
+
+test('status says the memory is unknown for one poll before the first reading', () => {
+  const r = purposeRig(full)
+  assert.equal(r.service.status().stt.nextDevice?.reason, 'vram_unknown')
+})
+
+test('while an engine is starting a new whisper start goes to the CPU however much room the card shows, and to the GPU after', async () => {
+  let starting = true
+  const r = purposeRig(roomy, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false })
+  starting = false
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.equal(r.launched().gpu, false, 'the CPU whisper already running is kept: no new start, no new reading')
+  await r.stopServer()
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true })
+})
+
+test('a desktop GPU build that fails to start falls back to the CPU build and says why', async () => {
+  const scripted = scriptedServer(<T,>(launch: WhisperLaunch, work: (port: number) => Promise<T>) =>
+    launch.binPath === GPU_BIN ? Promise.reject(new WhisperStartError('cuda init failed', [])) : work(PORT))
+  const r = rig({
+    resolve: () => MANAGED_PAIR, readMemory: async () => roomy,
+    fetch: (async () => Response.json({ text: 'hi' })) as unknown as typeof fetch,
+  }, { ...scripted, calls: [] })
+  installModel(r, 'ggml-base.bin')
+  r.cfg.speechToText.model = 'base'
+  r.cfg.speechToText.gpu = true
+  assert.equal((await r.service.transcribeText(AUDIO, conversation)).text, 'hi')
+  assert.deepEqual(scripted.launches.map((l) => [l.binPath, l.gpu]), [[GPU_BIN, true], [BIN, false]])
+  assert.match(r.service.status().stt.server.gpuError ?? '', /cuda init failed/)
+})
+
+test('status reads the GPU memory only where a reading can change the device, and at most once per 2 seconds', async () => {
+  const noBuild = purposeRig(roomy, { resolve: () => ({ ok: true, path: BIN, source: 'managed', version: 'b1' }) })
+  noBuild.service.status()
+  noBuild.cfg.speechToText.gpu = false
+  noBuild.service.status()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(noBuild.reads(), 0, 'no GPU build, or the option off: nothing to read')
+
+  const polled = purposeRig(roomy)
+  for (let i = 0; i < 5; i++) {
+    polled.service.status()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(polled.reads(), 1)
 })

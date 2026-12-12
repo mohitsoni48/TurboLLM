@@ -10,12 +10,13 @@
 import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ConfigStore } from '../config/config'
-import type { SttModel, SttProgress, SttStatus, TranscribeResult, VoiceStatus } from '../contract/voice'
+import type { ConfigStore, SpeechToText } from '../config/config'
+import type { SttModel, SttProgress, SttPurpose, SttStatus, TranscribeResult, VoiceStatus } from '../contract/voice'
 import { downloadFile, type ProvisionProgress } from '../engines/download'
 import { packagedAndroidApp } from '../engines/zip-install'
 import { emitInvalidation } from '../events/bus'
-import { getSysInfo } from '../sysinfo/sysinfo'
+import { readSttGpuMemory, type SttGpuMemoryReading } from '../sysinfo/gpu-memory'
+import { getSysInfo, type SysInfo } from '../sysinfo/sysinfo'
 import { withTimeout } from '../util/fetch-timeout'
 import {
   installHint, installWhisperServer, removeWhisperServer, resolveWhisperServer, whisperModelsDir, whisperReleaseAsset,
@@ -25,7 +26,8 @@ import {
   AUTO_LANGUAGE, WHISPER_MODEL_FILE, WHISPER_MODEL_REPO, WHISPER_MODELS, conversationModelDefault, isEnglishOnlyFile,
   normalizeLanguage, tidyTranscript, uncataloguedVramMb, whisperCatalog, whisperCatalogModel,
 } from './whisper-catalog'
-import { WhisperServer, WhisperStartError, whisperThreads, type WhisperLaunch } from './whisper-server'
+import { chooseSttDevice, type DeviceChoice } from './whisper-device'
+import { WhisperServer, WhisperStartError, sameLaunch, whisperThreads, type WhisperLaunch } from './whisper-server'
 
 /** A refusal a route answers with as it is: `status`, and `{ code, message }`. */
 export class VoiceError extends Error {
@@ -47,6 +49,8 @@ export interface TranscribeOptions {
   format?: TranscriptFormat
   /** Translate to English instead of transcribing. */
   translate?: boolean
+  /** Why it is transcribed, which picks the model: 'dictation' (the default) or a hands-free 'conversation'. */
+  purpose?: SttPurpose
 }
 
 export interface RawTranscript {
@@ -66,6 +70,12 @@ export interface VoiceServiceDeps {
   env?: NodeJS.ProcessEnv
   /** The CPU's fast cores, when it has fast and slow ones (sysinfo's perfCores). */
   perfCores?: () => number | undefined
+  sys?: () => SysInfo
+  /** The GPU's memory kind and free VRAM (sysinfo/gpu-memory.ts). */
+  readMemory?: (sys: SysInfo) => Promise<SttGpuMemoryReading>
+  /** Whether an engine load is under way (boot wires Manager.anyStarting): its weights have not landed yet, so the free
+   *  VRAM a reading shows is about to be taken. */
+  engineStarting?: () => boolean
 }
 
 /** How long one transcription may take. whisper-server's own read and write timeouts are ten minutes; a recording
@@ -75,6 +85,11 @@ const TRANSCRIBE_TIMEOUT_MS = 10 * 60_000
 /** How long a resolved whisper-server is reused before the disk is asked again. status() is polled while the Voice
  *  settings are open, and resolving walks the install folder and the PATH. */
 const RESOLVE_TTL_MS = 3000
+
+/** How long a GPU memory reading is reused: status() is polled, and nvidia-smi is not free. */
+const MEMORY_TTL_MS = 2000
+
+const NO_READING: SttGpuMemoryReading = { memory: null, freeVramMb: null }
 
 const CONTENT_TYPES: Record<TranscriptFormat, string> = {
   json: 'application/json',
@@ -89,6 +104,14 @@ const NO_GPU_BUILD: SttStatus['server']['gpuBuild'] = { state: 'none', backend: 
 
 interface Job extends SttProgress {
   abort: AbortController
+}
+
+/** What a model or device decision is made from. `server` is null when no whisper-server was found. */
+interface LaunchContext {
+  cfg: SpeechToText
+  server: Extract<ResolvedWhisperServer, { ok: true }> | null
+  models: SttModel[]
+  reading: SttGpuMemoryReading
 }
 
 export class VoiceService {
@@ -106,6 +129,11 @@ export class VoiceService {
    *  server is used from then on, until the daemon restarts or the GPU option is switched off (and on again): a
    *  driver that crashed once would crash on every recording. */
   private gpuFailure: string | null = null
+  private memory: { at: number; reading: SttGpuMemoryReading } | null = null
+  private memoryRead: Promise<SttGpuMemoryReading> | null = null
+  /** The launch last decided, and what it was decided from: while the server still runs it, the same inputs reuse it
+   *  without reading the GPU again. */
+  private lastLaunch: { inputs: string; launch: WhisperLaunch } | null = null
 
   constructor(deps: VoiceServiceDeps) {
     this.deps = deps
@@ -122,6 +150,9 @@ export class VoiceService {
     const models = this.models()
     const model = activeModel(models, cfg.model)
     const hint = installHint(this.deps.platform, this.deps.arch, this.deps.env)
+    const ctx: LaunchContext = { cfg, server: server.ok ? server : null, models, reading: NO_READING }
+    ctx.reading = this.cachedMemory(ctx)
+    const conversationModel = this.modelForPurpose('conversation', ctx)
     const stt: SttStatus = {
       available: server.ok && model !== '',
       state: this.server.state(),
@@ -140,9 +171,9 @@ export class VoiceService {
         gpuBuild: NO_GPU_BUILD,
       },
       runningOn: null,
-      nextDevice: null,
+      nextDevice: conversationModel ? this.deviceFor(conversationModel, ctx) : null,
       gpuWarmup: null,
-      modelFor: { dictation: model, conversation: model },
+      modelFor: { dictation: model, conversation: conversationModel },
       conversationLightModel: conversationModelDefault(cfg.language),
       model,
       models,
@@ -161,18 +192,12 @@ export class VoiceService {
 
   /** Start whisper-server now, so it has its model loaded by the time a recording ends. Nothing to report: a failed
    *  start is in status(), and the transcription that follows fails with the same reason. */
-  warm(): void {
-    let launch: WhisperLaunch
-    try {
-      launch = this.launch()
-    } catch {
-      return
-    }
-    this.useServer(launch, async () => {}).catch(() => {})
+  warm(purpose: SttPurpose = 'dictation'): void {
+    this.launch(purpose).then((launch) => this.useServer(launch, purpose, async () => {})).catch(() => {})
   }
 
   /** The transcript of `audio` as text, for the chat box. */
-  async transcribeText(audio: Blob, opts: Pick<TranscribeOptions, 'language' | 'prompt'> = {}, signal?: AbortSignal): Promise<TranscribeResult> {
+  async transcribeText(audio: Blob, opts: Pick<TranscribeOptions, 'language' | 'prompt' | 'purpose'> = {}, signal?: AbortSignal): Promise<TranscribeResult> {
     const started = Date.now()
     const raw = await this.transcribe(audio, { ...opts, format: 'json' }, signal)
     return { text: (JSON.parse(raw.body) as { text: string }).text, tookMs: Date.now() - started }
@@ -181,7 +206,8 @@ export class VoiceService {
   /** The transcript of `audio` in `opts.format`, as whisper-server wrote it (the `json` form with its text tidied).
    *  `audio` is a WAV, MP3, FLAC or Ogg Vorbis file at any sample rate: whisper-server decodes and resamples it. */
   async transcribe(audio: Blob, opts: TranscribeOptions = {}, signal?: AbortSignal): Promise<RawTranscript> {
-    const launch = this.launch()
+    const purpose = opts.purpose ?? 'dictation'
+    const launch = await this.launch(purpose)
     const format = opts.format ?? 'json'
     const language = opts.language === undefined ? this.store.read().speechToText.language : normalizeLanguage(opts.language)
     if (language === null) throw new VoiceError(400, 'invalid_language', `whisper does not know the language "${opts.language}". Use a code such as en, de or pt, or auto.`)
@@ -197,7 +223,7 @@ export class VoiceService {
     if (format === 'verbose_json') form.append('no_language_probabilities', 'true')
 
     try {
-      const answer = await this.useServer(launch, async (port) => {
+      const answer = await this.useServer(launch, purpose, async (port) => {
         const res = await (this.deps.fetch ?? fetch)(`http://127.0.0.1:${port}/inference`, {
           method: 'POST', body: form, signal: withTimeout(signal, TRANSCRIBE_TIMEOUT_MS),
         })
@@ -215,36 +241,122 @@ export class VoiceService {
     }
   }
 
-  /** What to start whisper-server with, or the refusal that says what is missing. */
-  private launch(): WhisperLaunch {
+  /** What to start whisper-server with for `purpose`, or the refusal that says what is missing. The GPU memory is read
+   *  only when this would start a new process. */
+  private async launch(purpose: SttPurpose): Promise<WhisperLaunch> {
     const cfg = this.store.read().speechToText
-    const server = this.resolveServer()
-    if (!server.ok) {
-      throw server.reason === 'custom_missing'
-        ? new VoiceError(503, 'stt_unavailable', 'The whisper-server path saved in Settings → Voice does not exist.')
-        : new VoiceError(503, 'stt_unavailable', 'Speech-to-text is not set up: no whisper-server was found. Set it up in Settings → Voice.')
-    }
-    const model = activeModel(this.models(), cfg.model)
-    if (!model) throw new VoiceError(503, 'stt_unavailable', 'Speech-to-text has no model yet. Download one in Settings → Voice.')
-    const threads = whisperThreads({ perfCores: (this.deps.perfCores ?? (() => getSysInfo().perfCores))() })
+    const server = this.requireServer()
     if (!cfg.gpu) this.gpuFailure = null
-    // The Android app's server is a pair: a CPU build, and where the app was built with one a Vulkan build to run
-    // instead when the GPU is asked for. Without the second (or once it has failed) the option changes nothing, so it
-    // must not make a different launch either.
-    const pair = server.source === 'bundled'
-    const gpuBuild = pair && cfg.gpu && this.gpuFailure === null ? server.gpuPath : undefined
+    const models = this.models()
+    if (!activeModel(models, cfg.model)) throw new VoiceError(503, 'stt_unavailable', 'Speech-to-text has no model yet. Download one in Settings → Voice.')
+    const inputs = JSON.stringify([purpose, cfg, server, this.gpuFailure, models.filter((m) => m.installed).map((m) => m.id)])
+    const running = this.runningLaunch(inputs)
+    if (running) return running
+    const ctx: LaunchContext = { cfg, server, models, reading: NO_READING }
+    ctx.reading = await this.memoryForLaunch(ctx)
+    const launch = this.launchFor(this.modelForPurpose(purpose, ctx), ctx, server)
+    this.lastLaunch = { inputs, launch }
+    return launch
+  }
+
+  private requireServer(): Extract<ResolvedWhisperServer, { ok: true }> {
+    const server = this.resolveServer()
+    if (server.ok) return server
+    throw server.reason === 'custom_missing'
+      ? new VoiceError(503, 'stt_unavailable', 'The whisper-server path saved in Settings → Voice does not exist.')
+      : new VoiceError(503, 'stt_unavailable', 'Speech-to-text is not set up: no whisper-server was found. Set it up in Settings → Voice.')
+  }
+
+  /** The last launch, when the server still runs it and nothing it was decided from has changed. */
+  private runningLaunch(inputs: string): WhisperLaunch | null {
+    const last = this.lastLaunch
+    const current = this.server.launch()
+    const up = this.server.state() === 'ready' || this.server.state() === 'starting'
+    return last && last.inputs === inputs && up && current && sameLaunch(current, last.launch) ? last.launch : null
+  }
+
+  /** A server with a GPU build runs it on the GPU and its CPU build otherwise (the Android pair, the desktop CUDA
+   *  build); a custom or system binary is one build that is told whether to use the GPU. */
+  private launchFor(model: string, ctx: LaunchContext, server: Extract<ResolvedWhisperServer, { ok: true }>): WhisperLaunch {
+    const gpu = this.deviceFor(model, ctx)?.device === 'gpu'
+    const threads = whisperThreads({ perfCores: (this.deps.perfCores ?? (() => getSysInfo().perfCores))() })
     return {
-      binPath: gpuBuild ?? server.path,
+      binPath: gpu ? server.gpuPath ?? server.path : server.path,
       modelPath: this.modelPath(model),
-      gpu: pair ? gpuBuild !== undefined : cfg.gpu,
+      gpu,
       ...(threads ? { threads } : {}),
     }
   }
 
-  /** Run `work` on the server for `launch`. When that is the Android app's GPU build and it cannot start, or stops
-   *  answering mid-way, the work is done on the CPU build instead, and so is everything after it: Vulkan on phones is
-   *  a driver lottery, and a recording must not be lost to it. */
-  private async useServer<T>(launch: WhisperLaunch, work: (port: number) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  /** The model `purpose` transcribes with ('' when none is installed). A conversation uses the model chosen for it,
+   *  else (Automatic) the dictation model when that runs on the GPU, else the light model for the language when it is
+   *  installed, else the dictation model. */
+  private modelForPurpose(purpose: SttPurpose, ctx: LaunchContext): string {
+    const dictation = activeModel(ctx.models, ctx.cfg.model)
+    if (purpose === 'dictation' || !dictation) return dictation
+    const installed = (id: string): boolean => ctx.models.some((m) => m.installed && m.id === id)
+    if (ctx.cfg.conversationModel && installed(ctx.cfg.conversationModel)) return ctx.cfg.conversationModel
+    if (this.deviceFor(dictation, ctx)?.device === 'gpu') return dictation
+    const light = conversationModelDefault(ctx.cfg.language)
+    return installed(light) ? light : dictation
+  }
+
+  /** Where `model` would run, and why; null with no whisper-server. While an engine is starting, a dedicated card's
+   *  free VRAM counts as none: its weights have not landed yet. */
+  private deviceFor(model: string, ctx: LaunchContext): DeviceChoice | null {
+    if (!ctx.server) return null
+    const loading = (this.deps.engineStarting ?? (() => false))() && ctx.reading.memory !== 'shared'
+    return chooseSttDevice({
+      gpuSetting: ctx.cfg.gpu,
+      server: { source: ctx.server.source, gpuPath: ctx.server.gpuPath },
+      gpuFailure: this.gpuFailure,
+      memory: ctx.reading.memory,
+      freeVramMb: loading ? 0 : ctx.reading.freeVramMb,
+      modelVramMb: ctx.models.find((m) => m.id === model)?.vramMb ?? 0,
+    })
+  }
+
+  /** The GPU memory a launch decides from, read only when it can change the answer. */
+  private async memoryForLaunch(ctx: LaunchContext): Promise<SttGpuMemoryReading> {
+    if (!this.gpuPossible(ctx)) return NO_READING
+    return this.isMemoryFresh() ? this.memory!.reading : this.readMemory()
+  }
+
+  /** The last reading, for status(), which must not wait: a stale one is refreshed in the background. */
+  private cachedMemory(ctx: LaunchContext): SttGpuMemoryReading {
+    if (!this.gpuPossible(ctx)) return NO_READING
+    if (!this.isMemoryFresh()) void this.readMemory()
+    return this.memory?.reading ?? NO_READING
+  }
+
+  /** Whether whisper could run on the GPU at all, whatever the memory: not with the option off, no GPU build, or a
+   *  GPU build that failed. Shared memory is the reading that never says no. */
+  private gpuPossible(ctx: LaunchContext): boolean {
+    if (!ctx.server) return false
+    return chooseSttDevice({
+      gpuSetting: ctx.cfg.gpu, server: { source: ctx.server.source, gpuPath: ctx.server.gpuPath }, gpuFailure: this.gpuFailure,
+      memory: 'shared', freeVramMb: null, modelVramMb: 0,
+    }).device === 'gpu'
+  }
+
+  private isMemoryFresh(): boolean {
+    return this.memory !== null && Date.now() - this.memory.at < MEMORY_TTL_MS
+  }
+
+  private readMemory(): Promise<SttGpuMemoryReading> {
+    this.memoryRead ??= (async () => {
+      const sys = (this.deps.sys ?? getSysInfo)()
+      const reading = await (this.deps.readMemory ?? readSttGpuMemory)(sys).catch(() => NO_READING)
+      this.memory = { at: Date.now(), reading }
+      return reading
+    })().finally(() => { this.memoryRead = null })
+    return this.memoryRead
+  }
+
+  /** Run `work` on the server for `launch`. When that is a GPU build (the Android app's Vulkan one, the desktop CUDA
+   *  one) and it cannot start, or stops answering mid-way, the work is done on the CPU build instead, and so is
+   *  everything after it: a GPU driver can fail in ways no reading predicts, and a recording must not be lost to it. */
+  private async useServer<T>(launch: WhisperLaunch, purpose: SttPurpose, work: (port: number) => Promise<T>, signal?: AbortSignal): Promise<T> {
     try {
       return await this.server.use(launch, work)
     } catch (e) {
@@ -258,7 +370,7 @@ export class VoiceService {
       if (!onGpuBuild || !serverFailed) throw e
       this.gpuFailure = `whisper could not run on this device's GPU (${messageOf(e)}). Speech-to-text is using the CPU.`
       announce()
-      return await this.server.use(this.launch(), work)
+      return await this.server.use(await this.launch(purpose), work)
     }
   }
 
