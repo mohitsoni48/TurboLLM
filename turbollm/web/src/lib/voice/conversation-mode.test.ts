@@ -6,6 +6,7 @@ import {
   CONVERSATION_OFF,
   applyConversation,
   reduceConversation,
+  replyBeingWritten,
   replyIsRunning,
   type ConversationEvent,
   type ConversationPhase,
@@ -262,6 +263,14 @@ describe('Stop (the composer button or Esc) over a reply (P3a)', () => {
   })
 })
 
+describe('replyBeingWritten', () => {
+  it.each([
+    [on('generating'), true], [held('ducked', 'generating'), true], [held('confirming', 'generating'), true],
+    [on('speaking'), false], [held('ducked', 'speaking'), false], [held('confirming', 'speaking'), false],
+    [on('listening'), false], [on('capturing'), false], [CONVERSATION_OFF, false],
+  ] as const)('%j: %s', (state, writing) => { expect(replyBeingWritten(state)).toBe(writing) })
+})
+
 describe('replyIsRunning', () => {
   it.each([
     ['generating', true], ['speaking', true], ['ducked', true], ['confirming', true],
@@ -422,8 +431,26 @@ describe('the held reply (ducked, confirming)', () => {
     ])
   })
 
-  it.each(['ducked', 'confirming'] as const)('a failure while %s pauses the loop with the mic closed', (phase) => {
-    expect(step(held(phase, 'generating'), { type: 'failure', reason: 'mic' })).toEqual([on('idle'), [{ type: 'close-mic' }]])
+  it.each(['ducked', 'confirming'] as const)('a failure while %s pauses the loop with the mic closed, the reading let go on', (phase) => {
+    expect(step(held(phase, 'generating'), { type: 'failure', reason: 'mic' }))
+      .toEqual([on('idle'), [{ type: 'unduck' }, { type: 'close-mic' }]])
+  })
+
+  it.each([
+    ['ducked', { type: 'send-failed' }], ['confirming', { type: 'send-failed' }],
+    ['ducked', { type: 'reply-failed' }], ['confirming', { type: 'reply-failed' }],
+  ] as const)('a reply still being written that fails while %s (%j) pauses the loop instead of resuming a dead reply', (phase, event) => {
+    expect(step(held(phase, 'generating'), event)).toEqual([on('idle'), [{ type: 'unduck' }, { type: 'close-mic' }]])
+  })
+
+  it.each([{ type: 'send-failed' }, { type: 'reply-failed' }, { type: 'speak-failed' }] as const)(
+    'a late %j for a reply already written changes nothing while it is held', (event) => {
+      expect(step(held('confirming', 'speaking'), event)).toEqual([held('confirming', 'speaking'), []])
+    },
+  )
+
+  it('a reading that breaks off while held is not a failure yet: a requeue duck cancels the engine on purpose', () => {
+    expect(step(held('ducked', 'generating'), { type: 'speak-failed' })).toEqual([held('ducked', 'generating'), []])
   })
 
   it('a held reply asks for no filler, and a stray event while held changes nothing', () => {
