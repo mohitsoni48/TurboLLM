@@ -18,7 +18,7 @@ export function getVoiceStatus(): Promise<VoiceStatus> {
  *  caller: a start that cannot happen is reported by the transcription that follows. `purpose` picks the model the
  *  start loads (dictation when absent). */
 export function warmVoice(opts?: { purpose?: SttPurpose; conversationId?: string }): void {
-  void request('/api/v1/voice/warm', { method: 'POST', ...jsonBody(opts) }).catch(() => {})
+  void request('/api/v1/voice/warm', { method: 'POST', json: opts }).catch(() => {})
 }
 
 /** The text of a recorded clip. `language` overrides the saved one for this clip; `purpose` picks the model
@@ -36,7 +36,7 @@ export function transcribeClip(
 
 /** Install a whisper build: the CPU one when `build` is absent. */
 export function installWhisperServer(build?: WhisperBuild): Promise<VoiceStatus> {
-  return request<VoiceStatus>('/api/v1/voice/server/install', { method: 'POST', ...jsonBody(build && { build }) })
+  return request<VoiceStatus>('/api/v1/voice/server/install', { method: 'POST', json: build ? { build } : undefined })
 }
 
 export function cancelWhisperServerInstall(): Promise<VoiceStatus> {
@@ -61,9 +61,14 @@ export function deleteWhisperModel(id: string): Promise<VoiceStatus> {
   return request<VoiceStatus>(`/api/v1/voice/models/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // No Content-Type: for a FormData body the browser writes it, boundary included.
-  const res = await fetch(path, { ...init, headers: { Accept: 'application/json', ...init?.headers, ...authHeaders() } })
+/** `json` is sent as a JSON body with its Content-Type; absent, nothing is (for a FormData body the browser writes the
+ *  Content-Type, boundary included). The headers are always these: no caller adds its own. */
+async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, ...rest } = init
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() }
+  if (json !== undefined) headers['Content-Type'] = 'application/json'
+  const body = json !== undefined ? JSON.stringify(json) : rest.body
+  const res = await fetch(path, { ...rest, headers, body })
   const text = await res.text()
   const data = text ? safeJson(text) : undefined
   if (!res.ok) {
@@ -71,12 +76,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(env?.error?.code ?? 'http_error', env?.error?.message ?? `Request failed with status ${res.status}.`, res.status)
   }
   return data as T
-}
-
-/** A JSON body and its Content-Type, or nothing at all when there is nothing to send. */
-function jsonBody(payload: object | undefined): Pick<RequestInit, 'body' | 'headers'> {
-  if (!payload) return {}
-  return { body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } }
 }
 
 function safeJson(text: string): unknown {

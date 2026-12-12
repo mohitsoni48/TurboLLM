@@ -174,6 +174,14 @@ describe('the status and setup calls', () => {
     expect(lastRequest().init.body).toBeUndefined()
   })
 
+  it('a request with a JSON body still sends the saved key and asks for JSON', async () => {
+    localStorage.setItem('tllm.authToken', 'k')
+    await installWhisperServer('gpu')
+    expect(header(lastRequest().init, 'X-TurboLLM-Auth')).toBe('k')
+    expect(header(lastRequest().init, 'Accept')).toBe('application/json')
+    expect(header(lastRequest().init, 'Content-Type')).toBe('application/json')
+  })
+
   it('removes the GPU build only when asked for it by name', async () => {
     await removeWhisperServer('gpu')
     expect(lastRequest().url).toBe('/api/v1/voice/server?build=gpu')
