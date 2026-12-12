@@ -146,6 +146,16 @@ jobs:
         run: ./gradlew :turbollm-sdk:testDebugUnitTest :composeApp:testDebugUnitTest --stacktrace
         working-directory: android
 
+      # bundleRelease merges the app's assets, which runs stageDaemonAssets, which builds the web app; its prebuild
+      # fetches the speech-detection models into web/.voice-models, and its SHA-256 check is what makes a restored copy
+      # safe, so a cache hit is not trusted blindly.
+      - name: Restore the voice models
+        uses: actions/cache@v6
+        with:
+          path: turbollm/web/.voice-models
+          key: voice-models-${{ hashFiles('turbollm/web/voice-models.json') }}
+          enableCrossOsArchive: true
+
       - name: Build the bundle
         shell: bash
         env:
