@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { defaultConfig, type ConfigStore } from '../config/config'
-import type { SttModel } from '../contract/voice'
+import type { SttModel, SttStatus } from '../contract/voice'
 import { tmpDir } from '../test-support/tmp'
 import { VoiceError, VoiceService, activeModel, type VoiceServiceDeps } from './voice-service'
 import { ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, whisperModelsDir, type ResolvedWhisperServer } from './whisper-binary'
@@ -125,6 +125,17 @@ test('status carries the speech-to-text device fields, neutral until the device 
   assert.deepEqual(stt.server.gpuBuild, { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null })
   assert.equal(typeof stt.conversationLightModel, 'string')
   assert.ok(stt.models.every((m) => typeof m.vramMb === 'number'))
+})
+
+test('the status can name any GPU backend and whether the GPU shares system memory, and stays neutral before a start', () => {
+  const sharedVulkan = { device: 'gpu', name: 'Vulkan0', backend: 'vulkan', memory: 'shared' } satisfies NonNullable<SttStatus['runningOn']>
+  const nextOnShared = { device: 'gpu', reason: 'ok', freeVramMb: null, needMb: 906, memory: 'shared' } satisfies NonNullable<SttStatus['nextDevice']>
+  const builtFor: SttStatus['server']['gpuBuild']['backend'] = 'metal'
+  assert.deepEqual([sharedVulkan.backend, nextOnShared.memory, builtFor], ['vulkan', 'shared', 'metal'])
+  const { stt } = rig().service.status()
+  assert.equal(stt.runningOn, null)
+  assert.equal(stt.nextDevice, null)
+  assert.equal(stt.server.gpuBuild.backend, null)
 })
 
 test('status installable and hint follow the platform', () => {

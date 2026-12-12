@@ -38,9 +38,18 @@ export type SttDeviceReason =
   | 'gpu_failed'
   /** Free VRAM is below the model's need plus the reserve. */
   | 'not_enough_vram'
-  /** No VRAM reading: the GPU is tried, and a crash falls back to the CPU. */
+  /** No reading for a dedicated GPU (no reader for this vendor or OS, or it failed): the GPU is tried, and a crash
+   *  falls back to the CPU. */
   | 'vram_unknown'
   | 'ok'
+
+/** A ggml GPU backend a whisper-server build can use. The names match the engines' BackendId
+ *  (src/engines/download.ts) where they overlap. TurboLLM installs or bundles only some of them (the GPU build table);
+ *  the rest are here so a user's own build (custom path, Homebrew, a distro package) is reported as what it is. */
+export type SttGpuBackend = 'cuda' | 'rocm' | 'vulkan' | 'sycl' | 'metal' | 'opencl'
+
+/** Whether the GPU whisper runs on has its own VRAM or shares system memory (an iGPU, an APU, Apple Silicon, a phone). */
+export type SttGpuMemory = 'dedicated' | 'shared'
 
 /** Where the whisper-server binary a transcription runs on comes from. */
 export type SttServerSource =
@@ -95,17 +104,27 @@ export type SttStatus = {
     gpuBuild: {
       /** 'installed': the GPU build is beside the CPU one; 'available': one can be installed here; 'none'. */
       state: 'installed' | 'available' | 'none'
-      backend: 'cuda' | null
+      /** The installed build's backend, else the offered one. */
+      backend: SttGpuBackend | null
       /** Download size where one is available or installed. */
       sizeBytes: number | null
       installing: SttProgress | null
       installError: string | null
     }
   }
-  /** What the running (or last started) whisper-server used, read from its own output; null before a start. */
-  runningOn: { device: 'gpu' | 'cpu'; name: string } | null
-  /** The device the next start would pick for a conversation, and why. */
-  nextDevice: { device: 'gpu' | 'cpu'; reason: SttDeviceReason; freeVramMb: number | null; needMb: number } | null
+  /** What the running (or last started) whisper-server used, read from its own output; null before a start. `name`:
+   *  the adapter's own name when the backend printed one ("NVIDIA GeForce RTX 5070 Ti"), else ggml's device name
+   *  ("CUDA0", "Vulkan0"). `backend` and `memory` are null on the CPU or when the output did not say. */
+  runningOn: { device: 'gpu' | 'cpu'; name: string; backend: SttGpuBackend | null; memory: SttGpuMemory | null } | null
+  /** The device the next start would pick for a conversation, and why. `freeVramMb`: the dedicated card's free VRAM;
+   *  null for shared memory and when unreadable. */
+  nextDevice: {
+    device: 'gpu' | 'cpu'
+    reason: SttDeviceReason
+    freeVramMb: number | null
+    needMb: number
+    memory: SttGpuMemory | null
+  } | null
   /** The model each purpose uses now ('' when none is installed). */
   modelFor: Record<SttPurpose, string>
   /** The light model Automatic uses for a voice conversation when the dictation model would not run on the GPU:
