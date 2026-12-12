@@ -192,6 +192,18 @@ describe('ListeningCard: the model for voice conversations', () => {
     expect((picker() as HTMLSelectElement).value).toBe('large')
   })
 
+  it('shows a saved model that is no longer installed as such, treats it as Automatic, and Automatic is one change away', async () => {
+    voice.data = ready({ models: [LARGE, BASE_EN, model('small.en', { label: 'Small (English)' })] })
+    saveConversationModel('small.en')
+    renderCard()
+    const select = picker() as HTMLSelectElement
+    expect(select.value).toBe('small.en')
+    expect(select.selectedOptions[0].textContent).toBe('Small (English) (not installed, using Automatic)')
+    expect(lightDownload()).toBeTruthy()
+    await userEvent.selectOptions(select, '')
+    expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { conversationModel: '' } })
+  })
+
   it('saves the choice to speechToText.conversationModel', async () => {
     voice.data = ready()
     renderCard()

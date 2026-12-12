@@ -151,6 +151,7 @@ function ConversationModel({ stt }: { stt: SttStatus }) {
   const { saved, patch } = useSpeechToTextSettings()
   const choice = saved?.conversationModel ?? ''
   const installed = stt.models.filter((m) => m.installed)
+  const missing = choice !== '' && !installed.some((m) => m.id === choice)
   return (
     <>
       <SelectRow label="For voice conversations" hint="A lighter model answers sooner when whisper cannot use the GPU.">
@@ -161,12 +162,19 @@ function ConversationModel({ stt }: { stt: SttStatus }) {
           className={SELECT}
         >
           <option value="">Automatic (recommended)</option>
+          {missing && <option value={choice}>{missingModelLabel(stt, choice)}</option>}
           {installed.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
       </SelectRow>
-      <ConversationModelUse stt={stt} automatic={choice === ''} />
+      <ConversationModelUse stt={stt} automatic={choice === '' || missing} />
     </>
   )
+}
+
+/** A saved model whose file is gone: the daemon uses Automatic instead, and the row says so (ADR-175). */
+function missingModelLabel(stt: SttStatus, id: string): string {
+  const label = stt.models.find((m) => m.id === id)?.label ?? id
+  return `${label} (not installed, using Automatic)`
 }
 
 /** "Uses <model> on the CPU/GPU", and the light model to download when Automatic wants one that is not installed. */
