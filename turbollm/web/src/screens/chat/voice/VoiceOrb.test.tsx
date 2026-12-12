@@ -363,3 +363,26 @@ describe('parseColour', () => {
     expect(parseColour('color-mix(in srgb, red, blue)')).toBeNull()
   })
 })
+
+// Review P4 Q-10: the orb's colour follows labelRole, as the overlay's state dot does, for every label.
+describe('the orb follows whose turn it is (labelRole)', () => {
+  function coreRedFor(label: 'interrupted' | 'paused' | 'thinking' | 'tool' | 'speaking' | 'listening' | 'hearing') {
+    installReducedMotion(true)
+    installFrames()
+    const { colours } = installCanvas()
+    const { unmount } = render(<VoiceOrb size="large" label={label} level={() => null} envelope={new TtsEnvelope(() => 0)} />)
+    const red = lastCoreRed(colours)
+    unmount()
+    return red
+  }
+
+  it('interrupted is drawn as rest, like paused', () => {
+    expect(coreRedFor('interrupted')).toBe(coreRedFor('paused'))
+  })
+
+  it('the labels of one role share one colour', () => {
+    expect(coreRedFor('thinking')).toBe(coreRedFor('tool'))
+    expect(coreRedFor('listening')).toBe(coreRedFor('hearing'))
+    expect(coreRedFor('speaking')).not.toBe(coreRedFor('thinking'))
+  })
+})

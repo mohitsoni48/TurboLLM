@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { cn } from '../../../lib/utils'
 import { loudness } from '../../../lib/voice/loudness'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
-import type { VoiceLabel } from '../../../lib/voice/voice-view'
+import { labelRole, type VoiceLabel } from '../../../lib/voice/voice-view'
 
 export interface VoiceOrbProps {
   size: 'large' | 'small'
@@ -358,20 +358,13 @@ interface Geometry {
   core: number
 }
 
+/** The core takes the colour of whose turn it is (labelRole), as the overlay's state dot does. */
 function coreColour(label: VoiceLabel, palette: Palette): Rgb {
-  switch (label) {
-    case 'listening':
-    case 'hearing':
-      return palette.you
-    case 'speaking':
-      return palette.assistant
-    case 'thinking':
-    case 'tool':
-      return mix(palette.assistant, palette.rest, 0.35)
-    case 'paused':
-      return palette.rest
-    case 'interrupted':
-      return mix(palette.assistant, palette.rest, 0.6)
+  switch (labelRole(label)) {
+    case 'you': return palette.you
+    case 'assistant': return palette.assistant
+    case 'working': return mix(palette.assistant, palette.rest, 0.35)
+    case 'rest': return palette.rest
   }
 }
 
