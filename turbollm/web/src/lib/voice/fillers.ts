@@ -3,6 +3,7 @@
 // the same phrase twice in a row.
 //
 // PURE: no timers, no speech; `random` is injected so a test can fix the order.
+import type { LiveToolCall } from '../chat-types'
 
 export const ENGLISH_FILLERS = [
   'Let me check that.',
@@ -15,6 +16,43 @@ export const ENGLISH_FILLERS = [
 
 /** The phrases in shuffled rounds: each said once per round, and a round never opens on the phrase the last one
  *  ended on. */
+/** The language the fillers are written in: they are said only into a conversation read in it, or not known yet. */
+export const FILLER_LANGUAGE = 'en'
+
+/** Where the conversation is when a tool call arrives, for whether it gets a filler. */
+export interface FillerLoop {
+  chatKey: string | null
+  /** The reply the loop follows (streaming in its chat). */
+  followedReply: string | null
+  cascade: boolean
+  /** The browser speaker reads the reply (not a spoken reply's own voice). */
+  browserSpeaksReply: boolean
+  /** What the browser speaker is reading now, if anything. */
+  reading: string | null
+  /** The language the conversation is read in, null while not known. */
+  language: string | null
+}
+
+/** PURE: whether a tool call asks for a filler. It must be running without anyone being asked: the daemon's run-time
+ *  pending frame (running: true), never the announce (it comes before the policy is known), and never a call that asked
+ *  ("let me check" while the user is asked to click would mislead; none after Allow either, founder ruling X-1). It
+ *  must be in the reply this loop follows, of a turn read aloud by the browser speaker (a spoken reply has its own
+ *  voice), with no other message being read, in a conversation read in English or not known yet (the fillers are
+ *  English). Once per reply is the machine's gate. */
+export function toolCallAsksForFiller(
+  call: Pick<LiveToolCall, 'status' | 'running'>,
+  where: { convId: string; replyId: string },
+  loop: FillerLoop,
+): boolean {
+  // The filler is said by the browser speaker (speaker.interject): only a reply that speaker reads may get one. The
+  // cascade flag alone does not say so (nothing marks a turn non-cascade yet, review P5 B-2).
+  if (call.status !== 'pending' || call.running !== true || !loop.cascade || !loop.browserSpeaksReply) return false
+  if (where.convId !== loop.chatKey || where.replyId !== loop.followedReply) return false
+  // A reading of another message (a Speak button) is the user's: the loop adds nothing to it (arch §2.6).
+  if (loop.reading !== null && loop.reading !== loop.followedReply) return false
+  return loop.language === null || loop.language === FILLER_LANGUAGE
+}
+
 export class RotatingFillers {
   private round: string[] = []
   private last: string | undefined

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENGLISH_FILLERS, FillerGate, RotatingFillers } from './fillers'
+import { ENGLISH_FILLERS, FillerGate, RotatingFillers, FILLER_LANGUAGE, toolCallAsksForFiller, type FillerLoop } from './fillers'
 
 /** A repeatable stand-in for Math.random (a small linear congruential generator). */
 function seededRandom(seed: number): () => number {
@@ -66,5 +66,29 @@ describe('FillerGate', () => {
     const gate = new FillerGate()
     expect(gate.shouldSpeak('reply-1')).toBe(true)
     expect(gate.shouldSpeak('reply-2')).toBe(true)
+  })
+})
+
+// Review P5 F-1: every condition of the filler rule, in one table (founder decision 4, review P5 B-1, B-2, B-6).
+describe('toolCallAsksForFiller', () => {
+  const where = { convId: 'c1', replyId: 'r1' }
+  const loop: FillerLoop = { chatKey: 'c1', followedReply: 'r1', cascade: true, browserSpeaksReply: true, reading: null, language: null }
+  const running = { status: 'pending' as const, running: true }
+
+  it.each([
+    ['a call running without asking, in the followed reply', running, where, loop, true],
+    ['the announce (pending, not yet running)', { status: 'pending' as const }, where, loop, false],
+    ['a call waiting for approval', { status: 'awaiting_approval' as const }, where, loop, false],
+    ['a call that finished', { status: 'done' as const }, where, loop, false],
+    ['a turn not counted as cascade', running, where, { ...loop, cascade: false }, false],
+    ['a reply heard through its own voice', running, where, { ...loop, browserSpeaksReply: false }, false],
+    ['another chat', running, { ...where, convId: 'c2' }, loop, false],
+    ['another reply', running, { ...where, replyId: 'r2' }, loop, false],
+    ['a conversation read in English', running, where, { ...loop, language: FILLER_LANGUAGE }, true],
+    ['a conversation read in Spanish', running, where, { ...loop, language: 'es' }, false],
+    ['the reply itself being read', running, where, { ...loop, reading: 'r1' }, true],
+    ['another message being read (a Speak button)', running, where, { ...loop, reading: 'm2' }, false],
+  ] as const)('%s → %s', (_what, call, at, state, asks) => {
+    expect(toolCallAsksForFiller(call, at, state)).toBe(asks)
   })
 })

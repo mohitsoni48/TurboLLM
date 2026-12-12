@@ -18,7 +18,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportHeardChars } from '../../lib/chat-api'
 import type { ToolCallListener } from '../../lib/chat-session'
-import type { LiveToolCall } from '../../lib/chat-types'
 import type { ClipRoute } from '../../lib/voice/clip-route'
 import {
   CONVERSATION_OFF,
@@ -30,7 +29,7 @@ import {
   type ConversationState,
 } from '../../lib/voice/conversation-mode'
 import { ConversationMicrophone, type ConversationSession } from '../../lib/voice/conversation-microphone'
-import { ENGLISH_FILLERS, FillerGate, RotatingFillers } from '../../lib/voice/fillers'
+import { ENGLISH_FILLERS, FillerGate, RotatingFillers, toolCallAsksForFiller } from '../../lib/voice/fillers'
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
@@ -426,40 +425,6 @@ function useFillerOnToolStart(
       else if (call.status === 'awaiting_approval' && convId === chatKey && replyId === loop.followedReply) speaker.dropFillers()
     })
   }, [on, latest, stateRef, dispatch, replyVoice])
-}
-
-/** Where the conversation is when a tool call arrives, for whether it gets a filler. */
-export interface FillerLoop {
-  chatKey: string | null
-  /** The reply the loop follows (streaming in its chat). */
-  followedReply: string | null
-  cascade: boolean
-  /** The browser speaker reads the reply (not a spoken reply's own voice). */
-  browserSpeaksReply: boolean
-  /** What the browser speaker is reading now, if anything. */
-  reading: string | null
-  /** The language the conversation is read in, null while not known. */
-  language: string | null
-}
-
-/** PURE: whether a tool call asks for a filler. It must be running without anyone being asked: the daemon's run-time
- *  pending frame (running: true), never the announce (it comes before the policy is known), and never a call that asked
- *  ("let me check" while the user is asked to click would mislead; none after Allow either, founder ruling X-1). It
- *  must be in the reply this loop follows, of a turn read aloud by the browser speaker (a spoken reply has its own
- *  voice), with no other message being read, in a conversation read in English or not known yet (the fillers are
- *  English). Once per reply is the machine's gate. */
-export function toolCallAsksForFiller(
-  call: Pick<LiveToolCall, 'status' | 'running'>,
-  where: { convId: string; replyId: string },
-  loop: FillerLoop,
-): boolean {
-  // The filler is said by the browser speaker (speaker.interject): only a reply that speaker reads may get one. The
-  // cascade flag alone does not say so (nothing marks a turn non-cascade yet, review P5 B-2).
-  if (call.status !== 'pending' || call.running !== true || !loop.cascade || !loop.browserSpeaksReply) return false
-  if (where.convId !== loop.chatKey || where.replyId !== loop.followedReply) return false
-  // A reading of another message (a Speak button) is the user's: the loop adds nothing to it (arch §2.6).
-  if (loop.reading !== null && loop.reading !== loop.followedReply) return false
-  return loop.language === null || loop.language === 'en'
 }
 
 /** A spoken reply's own audio (the stream player, which reports no words): it playing is the reply being heard, so the
