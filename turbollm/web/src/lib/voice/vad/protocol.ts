@@ -1,10 +1,11 @@
 // The messages between the page and the speech worker (voice-worker.ts). Times are milliseconds on the worker's own
 // audio clock: samples received since `init`, so they never depend on when a message is delivered.
 
-/** Where the worker loads its runtime and models from: same-origin URLs only (assets.ts). */
+/** Where the worker loads its runtime and models from: same-origin URLs only (assets.ts). A model is null when its
+ *  file was never fetched into this build (a dev server without prebuild); the worker then degrades as if it failed. */
 export interface VoiceAssets {
-  sileroUrl: string
-  smartTurnUrl: string
+  sileroUrl: string | null
+  smartTurnUrl: string | null
   ortWasmUrl: string
   ortMjsUrl: string
 }
