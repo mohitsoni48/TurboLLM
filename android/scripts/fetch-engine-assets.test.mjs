@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { assertPinReady, destinationFor, parsePin, run, sha256Matches } from './fetch-engine-assets.mjs'
 
 const COMMIT = '9dcf84e5ae2718947188b539aab8b9c2b15d3ba1'
-const FORK_COMMIT = '72d4bcd102d3b823c2bb1260fdc0e5da1af1f4b1'
+const FORK_COMMIT = 'be51313fd97abf088805d267d345424a03095a9b'
 const sha = (buffer) => createHash('sha256').update(buffer).digest('hex')
 const BYTES = Buffer.from('engine bytes')
 
