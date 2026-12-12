@@ -4,6 +4,8 @@ import type { LiveToolCall, Message } from '../../../lib/chat-types'
 import type { SpeechProgress } from '../../../lib/voice/tts'
 import { VOICE_VIEW_OFF, voiceView } from '../../../lib/voice/voice-view'
 import { useVoiceStore } from '../../../stores/voice'
+import { loudness } from '../../../lib/voice/loudness'
+import { waitingCards } from '../../../lib/waiting-cards'
 import { useAnswerStepAside, useVoiceSurface, type AnswerStepAsideInput } from './useVoiceSurface'
 
 const progress = vi.hoisted(() => {
@@ -21,13 +23,15 @@ const savedReply = (id: string, toolCalls: Message['toolCalls'] = []): AnswerSte
 
 /** The two hooks the way the chat screen uses them: the step-aside first (the conversation hook needs it), then the
  *  surface. */
-function surface(initial: Partial<AnswerStepAsideInput & { active: boolean }> = {}) {
-  const input = { active: true, live: null, lastSaved: undefined, ...initial } as AnswerStepAsideInput & { active: boolean }
-  const hook = renderHook((p: AnswerStepAsideInput & { active: boolean }) => {
+type SurfaceProps = AnswerStepAsideInput & { active: boolean; voiceLevel: () => number | null }
+
+function surface(initial: Partial<SurfaceProps> = {}) {
+  const input: SurfaceProps = { active: true, live: null, lastSaved: undefined, voiceLevel: () => null, ...initial }
+  const hook = renderHook((p: SurfaceProps) => {
     const stepAside = useAnswerStepAside(p)
-    return { ...useVoiceSurface({ active: p.active, ...stepAside }), ...stepAside }
+    return { ...useVoiceSurface({ active: p.active, voiceLevel: p.voiceLevel, ...stepAside }), ...stepAside }
   }, { initialProps: input })
-  const update = (change: Partial<AnswerStepAsideInput & { active: boolean }>) => { Object.assign(input, change); hook.rerender({ ...input }) }
+  const update = (change: Partial<SurfaceProps>) => { Object.assign(input, change); hook.rerender({ ...input }) }
   return { ...hook, update }
 }
 
@@ -101,5 +105,38 @@ describe('useVoiceSurface: collapse and expand', () => {
     expect(s.result.current.shown).toBe('pill')
     act(() => s.result.current.expand())
     expect(s.result.current.shown).toBe('overlay')
+  })
+})
+
+// X-5: a spoken reply's rings follow its real voice (the stream player's level); the browser speaker keeps the
+// envelope it builds from words.
+describe('useVoiceSurface: the rings follow a real voice', () => {
+  it('follows the own level of the reply voice while it has one', () => {
+    let level: number | null = 0.25
+    const s = surface({ voiceLevel: () => level })
+    expect(s.result.current.envelope.sample(performance.now())).toBeCloseTo(loudness(0.25), 5)
+    level = 0.04
+    expect(s.result.current.envelope.sample(performance.now())).toBeCloseTo(loudness(0.04), 5)
+  })
+
+  it('keeps the envelope built from words while the voice has no level (the browser speaker)', () => {
+    const s = surface({ voiceLevel: () => null })
+    act(() => progress.emit({ readingId: 'r', state: 'start' }))
+    act(() => progress.emit({ readingId: 'r', kind: 'reply', word: 'Hello', at: 0, piece: 'Hello.', rate: 1, estimated: false }))
+    expect(s.result.current.envelope.sample(performance.now() + 30)).toBeGreaterThan(0.9)
+  })
+})
+
+// X-4: the step-aside (and its notice) ends the moment the user answers the card, not at the next turn.
+describe('useAnswerStepAside: a card the user answered', () => {
+  it('stops asking the moment the routine card says it no longer waits', () => {
+    const s = surface({ lastSaved: savedReply('m2', [{ id: 't1', name: 'create_routine', args: {}, result: 'Created routine "r1"' }]) })
+    let withdraw: () => void = () => {}
+    act(() => { withdraw = waitingCards.report('create:r1', true) })
+    expect(s.result.current.answerNeeded).toBe(true)
+    act(() => { withdraw(); withdraw = waitingCards.report('create:r1', false) })
+    expect(s.result.current.answerNeeded).toBe(false)
+    expect(s.result.current.shown).toBe('overlay')
+    act(() => withdraw())
   })
 })

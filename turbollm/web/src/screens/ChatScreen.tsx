@@ -1407,7 +1407,11 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   })
   conversationRef.current = conversation
   // The voice overlay (plan P4-10, P4-11): the overlay over the messages or the pill above the composer.
-  const voiceSurface = useVoiceSurface({ active: conversation.active, ...answerStepAside })
+  const voiceSurface = useVoiceSurface({
+    active: conversation.active,
+    ...answerStepAside,
+    voiceLevel: () => turnVoice.current.level?.() ?? null, // a spoken reply's own audio; null for the browser speaker
+  })
   /** The overlay's Stop: the same as the composer's. */
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')

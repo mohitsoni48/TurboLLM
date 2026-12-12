@@ -3,12 +3,13 @@
 // (an approval, a routine Confirm card): for that reply the overlay steps aside by itself, without touching the saved
 // choice (QG-5), and the user can still expand it; the conversation says why (its notice). Also the speaking envelope
 // the orb's rings follow, fed from the speaker's words while the conversation is on.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Message } from '../../../lib/chat-types'
 import type { LiveBlock } from '../../../lib/live-timeline'
 import { liveReplyCalls, replyNeedsAnswer, savedReplyCalls } from '../../../lib/voice/reply-needs-answer'
-import { TtsEnvelope } from '../../../lib/voice/tts-envelope'
+import { TtsEnvelope, type VoiceLevel } from '../../../lib/voice/tts-envelope'
 import { speaker } from '../../../lib/voice/tts'
+import { waitingCards } from '../../../lib/waiting-cards'
 import { useVoiceStore } from '../../../stores/voice'
 
 export interface AnswerStepAsideInput {
@@ -48,10 +49,16 @@ export interface VoiceSurface {
 
 /** Which surface shows: none while the conversation is off, the pill when the user collapsed it or a reply waits on
  *  them, else the overlay. */
-export function useVoiceSurface({ active, answerNeeded, expandedByHand }: { active: boolean } & AnswerStepAside): VoiceSurface {
+export interface VoiceSurfaceInput extends AnswerStepAside {
+  active: boolean
+  /** How loud the reply's voice sounds now, when it can tell (the stream player); null otherwise. */
+  voiceLevel: VoiceLevel
+}
+
+export function useVoiceSurface({ active, answerNeeded, expandedByHand, voiceLevel }: VoiceSurfaceInput): VoiceSurface {
   const collapsed = useVoiceStore((s) => s.overlayCollapsed)
   const setCollapsed = useVoiceStore((s) => s.setOverlayCollapsed)
-  const envelope = useSpeakingEnvelope(active)
+  const envelope = useSpeakingEnvelope(active, voiceLevel)
   const shown = !active ? null : collapsed || answerNeeded ? 'pill' : 'overlay'
   useFocusFollowsSurface(shown)
   const collapse = (): void => setCollapsed(true)
@@ -62,13 +69,15 @@ export function useVoiceSurface({ active, answerNeeded, expandedByHand }: { acti
   return { shown, envelope, collapse, expand }
 }
 
-/** The latest reply holds a card that waits for the user: the live one while it streams, else the last saved one. */
+/** The latest reply holds a card that waits for the user: the live one while it streams, else the last saved one. A
+ *  card the user answered stops waiting at once (the cards on screen say so, X-4). */
 function useReplyAwaitsAnswer(live: AnswerStepAsideInput['live'], lastSaved: AnswerStepAsideInput['lastSaved']): boolean {
   const timeline = live?.timeline
+  const cards = useSyncExternalStore(waitingCards.subscribe, waitingCards.get)
   return useMemo(() => {
-    if (timeline) return replyNeedsAnswer(liveReplyCalls(timeline))
-    return replyNeedsAnswer(savedReplyCalls(lastSaved?.role === 'assistant' ? lastSaved.toolCalls ?? [] : []))
-  }, [timeline, lastSaved])
+    if (timeline) return replyNeedsAnswer(liveReplyCalls(timeline), cards)
+    return replyNeedsAnswer(savedReplyCalls(lastSaved?.role === 'assistant' ? lastSaved.toolCalls ?? [] : []), cards)
+  }, [timeline, lastSaved, cards])
 }
 
 /** A keyboard user on the surface that goes away lands on the other one's toggle (the pill's Expand, the overlay's
@@ -92,9 +101,13 @@ function useFocusFollowsSurface(shown: VoiceSurface['shown']): void {
   }, [shown])
 }
 
-/** The assistant's rings follow the words the speaker reports, while the conversation is on. */
-function useSpeakingEnvelope(active: boolean): TtsEnvelope {
+/** The assistant's rings: the reply voice's real level when it can tell (a spoken reply's own audio, X-5), else the
+ *  words the speaker reports, while the conversation is on. */
+function useSpeakingEnvelope(active: boolean, voiceLevel: VoiceLevel): TtsEnvelope {
   const [envelope] = useState(() => new TtsEnvelope())
+  const level = useRef(voiceLevel)
+  level.current = voiceLevel
+  useEffect(() => envelope.followVoice(() => level.current()), [envelope])
   useEffect(() => {
     if (!active) return
     return speaker.onProgress((progress) => envelope.feed(progress))
