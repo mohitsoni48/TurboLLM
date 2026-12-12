@@ -7,6 +7,8 @@ export const VOICE_QUIET_MS = 90_000
 
 export interface SideWork {
   convId: string
+  /** Typed work only: how long after `add()` the call runs. Held voice work ignores it; it is due `quietMs` after
+   *  `add()` or after the chat's last `noteVoiceTurn`, whichever is later. */
   delayMs: number
   /** Held until the chat's voice run has gone quiet. */
   voice: boolean
