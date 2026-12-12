@@ -1,0 +1,97 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useVoiceStore } from '../../../stores/voice'
+import { VoiceConversationCard } from './VoiceConversationCard'
+
+const voice: { data: { stt: { available: boolean } } | undefined; isError: boolean } = { data: undefined, isError: false }
+const tts = { available: true }
+const loaded: { model: { audio?: boolean; audioOut?: boolean } | null } = { model: null }
+
+vi.mock('../../../lib/voice/voice-queries', () => ({ useVoiceStatus: () => voice }))
+vi.mock('../../../lib/voice/use-tts', () => ({ useTtsAvailable: () => tts.available }))
+vi.mock('../../../lib/queries', () => ({ useStatus: () => ({ data: { model: loaded.model } }) }))
+
+const onShowListening = vi.fn()
+const renderCard = () => render(<VoiceConversationCard onShowListening={onShowListening} />)
+const overridesList = () => screen.queryByRole('list', { name: 'While a conversation is on' })
+const overrideTexts = () => within(overridesList() as HTMLElement).getAllByRole('listitem').map((li) => li.textContent)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  voice.data = { stt: { available: true } }
+  voice.isError = false
+  tts.available = true
+  loaded.model = null
+  useVoiceStore.setState({ audioMode: 'text', autoStop: true, autoSend: true, readAloud: 'always', conversation: false })
+})
+
+describe('VoiceConversationCard switch', () => {
+  it('is labelled Beta, off by default, and toggles the conversation key', async () => {
+    renderCard()
+    expect(screen.getByText('Beta')).toBeTruthy()
+    const toggle = screen.getByRole('checkbox', { name: /Hands-free voice conversation/ }) as HTMLInputElement
+    expect(toggle.checked).toBe(false)
+    await userEvent.click(toggle)
+    expect(useVoiceStore.getState().conversation).toBe(true)
+    expect(localStorage.getItem('tllm.voice.conversation')).toBe('true')
+    await userEvent.click(toggle)
+    expect(useVoiceStore.getState().conversation).toBe(false)
+  })
+
+  it('offers no interrupt-by-speaking or sensitivity row', () => {
+    renderCard()
+    expect(screen.queryByText(/interrupt by speaking/i)).toBeNull()
+    expect(screen.queryByText(/Sensitivity/)).toBeNull()
+  })
+})
+
+describe('VoiceConversationCard overrides', () => {
+  it('lists nothing when the settings already match a conversation', () => {
+    renderCard()
+    expect(overridesList()).toBeNull()
+  })
+
+  it('lists exactly the settings a conversation overrides, with both values', () => {
+    useVoiceStore.setState({ audioMode: 'ask', autoStop: false, autoSend: true, readAloud: 'off' })
+    renderCard()
+    expect(overrideTexts()).toEqual([
+      'When the model can hear audio: Convert it to text (yours: Ask each time)',
+      'Stop recording when I stop talking: always on (yours: off)',
+      'Read typed replies aloud: Every reply (yours: Only when I ask)',
+    ])
+  })
+
+  it('sends recordings as audio to a loaded model that hears and speaks', () => {
+    loaded.model = { audio: true, audioOut: true }
+    useVoiceStore.setState({ autoSend: false })
+    renderCard()
+    expect(overrideTexts()).toEqual([
+      'When the model can hear audio: Send the recording as audio (yours: Convert it to text)',
+      'Send as soon as I finish: always on (yours: off)',
+    ])
+  })
+})
+
+describe('VoiceConversationCard readiness', () => {
+  it.each([
+    [true, true, 'Speech-to-text is ready.', 'A voice can read the replies.'],
+    [true, false, 'Speech-to-text is ready.', 'This device has no voice to read the replies.'],
+    [false, true, 'Speech-to-text is not set up.', 'A voice can read the replies.'],
+    [false, false, 'Speech-to-text is not set up.', 'This device has no voice to read the replies.'],
+  ])('speech-to-text ready %s, a voice available %s', (sttReady, voiceReady, sttLine, voiceLine) => {
+    voice.data = { stt: { available: sttReady } }
+    tts.available = voiceReady
+    renderCard()
+    expect(screen.getByText(sttLine)).toBeTruthy()
+    expect(screen.getByText(voiceLine)).toBeTruthy()
+    expect(!!screen.queryByRole('button', { name: 'Set it up' })).toBe(!sttReady)
+  })
+
+  it('leads to the Listening card when speech-to-text is not set up', async () => {
+    voice.data = { stt: { available: false } }
+    renderCard()
+    await userEvent.click(screen.getByRole('button', { name: 'Set it up' }))
+    expect(onShowListening).toHaveBeenCalledTimes(1)
+  })
+})

@@ -1,6 +1,7 @@
 // What the Settings → Voice cards share: their look, the rows they are made of, and how a speech-to-text choice is
 // saved. Moved out of VoiceSection.tsx when it was split into one file per card.
 import type { SttProgress, VoiceStatus } from '@contract/voice'
+import type { AudioMode, ReadAloud } from '../../../stores/voice'
 import { ApiError } from '../../../lib/api'
 import { useSettings } from '../../../lib/queries'
 import { useVoiceStatus } from '../../../lib/voice/voice-queries'
@@ -10,6 +11,18 @@ export const CARD = 'rounded-lg border border-border bg-panel p-4'
 export const H2 = 'mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint'
 export const SELECT = 'max-w-full rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-ink outline-none disabled:opacity-60'
 export const ERR = { color: 'var(--err)' }
+
+export const AUDIO_MODE_LABEL: Record<AudioMode, string> = {
+  ask: 'Ask each time',
+  audio: 'Send the recording as audio',
+  text: 'Convert it to text',
+}
+
+export const READ_ALOUD_LABEL: Record<ReadAloud, string> = {
+  off: 'Only when I ask',
+  voice: 'Replies to my voice messages',
+  always: 'Every reply',
+}
 
 export function onError(e: unknown) {
   toast.error(e instanceof ApiError ? e.message : 'That did not work.')
