@@ -100,6 +100,29 @@ describe('VoiceSection layout', () => {
   })
 })
 
+describe('VoiceSection links between cards', () => {
+  it('opens Advanced at the whisper.cpp row from Listening\'s Set up', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    voice.data = status({ server: { installable: true } })
+    render(<VoiceSection />)
+    await userEvent.click(screen.getByRole('button', { name: 'Set up' }))
+    expect(screen.getByRole('button', { name: 'Advanced' }).getAttribute('aria-expanded')).toBe('true')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect((scroll.mock.contexts[0] as Element).textContent).toContain('whisper.cpp')
+    scroll.mockRestore()
+  })
+
+  it('scrolls to the Listening card from the conversation card\'s Set it up', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    voice.data = status({ server: { installable: true } })
+    render(<VoiceSection />)
+    await userEvent.click(screen.getByRole('button', { name: 'Set it up' }))
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect((scroll.mock.contexts[0] as Element).contains(card('Listening'))).toBe(true)
+    scroll.mockRestore()
+  })
+})
+
 describe('formatSize', () => {
   it('uses whole MB below 1 GB and one-decimal GB above', () => {
     expect(formatSize(148 * MB)).toBe('148 MB')
