@@ -128,8 +128,9 @@ export class ConversationMicrophone {
           return
         }
         this.listener.open()
-        // whisper loads the conversation's model while the user is still talking, as dictation's recorder does.
-        if (this.host.options().clipRoute() === 'text') warmVoice({ purpose: 'conversation' })
+        // whisper loads the conversation's model while the user is still talking, as dictation's recorder does. The
+        // recorder standing in warms (and transcribes with) the dictation model itself.
+        if (!this.usesRecorder() && this.host.options().clipRoute() === 'text') warmVoice({ purpose: 'conversation' })
         return
       case 'close-mic':
         this.dropUtterance()

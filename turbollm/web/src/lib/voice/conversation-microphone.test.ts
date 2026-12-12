@@ -434,6 +434,16 @@ describe('ConversationMicrophone: the recorder when no worker can run', () => {
     expect(h.recorder.start).toHaveBeenCalledTimes(1)
   })
 
+  it('does not warm the conversation model: the recorder warms, and transcribes with, the dictation model', () => {
+    const h = harness({ workerMissing: true })
+    h.microphone.run({ type: 'open-mic' })
+    vi.mocked(warmVoice).mockClear()
+
+    h.microphone.run({ type: 'open-mic' })
+
+    expect(warmVoice).not.toHaveBeenCalled()
+  })
+
   it('turns the recorder\'s phases into the machine\'s events', () => {
     const h = harness({ workerMissing: true })
     h.microphone.run({ type: 'open-mic' })
