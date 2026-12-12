@@ -93,6 +93,8 @@ function followTheme(onChange: () => void): () => void {
 }
 
 type Rgb = readonly [number, number, number]
+/** A colour the frame loop writes into, frame after frame. */
+type Channels = [number, number, number]
 
 interface Palette {
   you: Rgb
@@ -167,7 +169,14 @@ function warnUnreadable(token: string, written: string): void {
 }
 
 const rgba = ([r, g, b]: Rgb, alpha: number): string => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+/** `a` moved `t` of the way to `b`, written into `out` (the frame loop allocates nothing for its colours). */
+function mixInto(out: Channels, a: Rgb, b: Rgb, t: number): Channels {
+  out[0] = a[0] + (b[0] - a[0]) * t
+  out[1] = a[1] + (b[1] - a[1]) * t
+  out[2] = a[2] + (b[2] - a[2]) * t
+  return out
+}
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => mixInto([0, 0, 0], a, b, t)
 
 /** Rise fast, fall slowly: how a level meter reads as alive rather than jittery. Time constants, so a 144 Hz display
  *  moves as a 60 Hz one does (these are the old per-frame 0.45 and 0.1 at 60 Hz). */
@@ -201,12 +210,17 @@ class OrbScene {
   private readonly large: boolean
   private readonly dpr: number
   private palette: Palette
-  private colour: Rgb | null = null
+  /** The core's colour as shown, easing towards the turn's colour; not shown yet after a theme change. */
+  private readonly colour: Channels = [0, 0, 0]
+  private colourShown = false
+  private readonly shape: Geometry = { centre: 0, base: 0, core: 0 }
   private mic = 0
   private voice = 0
   private lastFrameAt: number | null = null
-  private ripples: Ripple[] = []
+  private readonly ripples: Ripple[] = []
   private samples: Float32Array<ArrayBuffer> = new Float32Array(0)
+  /** The waveform ring's points, x then y (64-bit, so the points are exactly what they were as tuples). */
+  private readonly wave = new Float64Array(WAVE_POINTS * 2)
 
   constructor(canvas: HTMLCanvasElement, size: 'large' | 'small') {
     this.px = SIZE_PX[size]
@@ -225,7 +239,7 @@ class OrbScene {
 
   readTheme(): void {
     this.palette = readPalette()
-    this.colour = null
+    this.colourShown = false
   }
 
   draw(now: number, input: FrameInput): void {
@@ -234,8 +248,7 @@ class OrbScene {
     const elapsed = this.sinceLastFrame(now)
     this.mic = follow(this.mic, MIC_LABELS.has(input.label) ? this.micLevel(input.level()) : 0, elapsed)
     this.voice = follow(this.voice, input.label === 'speaking' ? input.envelope.sample(now) : 0, elapsed)
-    const target = coreColour(input.label, palette)
-    this.colour = mix(this.colour ?? target, target, shareOfWay(elapsed, COLOUR_FADE_MS))
+    this.easeColourTo(coreColour(input.label, palette), elapsed)
     this.spawnRipple(now)
     this.paint(ctx, palette, now, input.label)
   }
@@ -246,32 +259,55 @@ class OrbScene {
     if (!ctx) return
     this.mic = 0
     this.voice = 0
-    this.ripples = []
-    this.colour = coreColour(label, palette)
+    this.ripples.length = 0
+    this.colourShown = false
+    this.easeColourTo(coreColour(label, palette), 0)
     this.paint(ctx, palette, 0, label)
   }
 
+  private easeColourTo(target: Rgb, elapsed: number): void {
+    mixInto(this.colour, this.colourShown ? this.colour : target, target, shareOfWay(elapsed, COLOUR_FADE_MS))
+    this.colourShown = true
+  }
+
   private paint(ctx: CanvasRenderingContext2D, palette: Palette, now: number, label: VoiceLabel): void {
-    const colour = this.colour ?? coreColour(label, palette)
-    const geometry = this.geometry(now)
+    const { colour } = this
+    const geometry = this.measure(now)
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.clearRect(0, 0, this.px, this.px)
     drawHalo(ctx, geometry, colour, Math.max(this.mic, this.voice))
     this.drawRipples(ctx, geometry, palette.assistant, now)
     drawSpeechRings(ctx, geometry, palette.assistant, this.voice, this.large ? 3 : 1)
-    if (this.large && MIC_LABELS.has(label) && this.samples.length) drawWaveform(ctx, geometry, palette.you, this.samples, this.mic)
+    if (this.large && MIC_LABELS.has(label) && this.samples.length) drawWaveform(ctx, palette.you, this.traceWaveform(geometry), this.mic)
     if (label === 'thinking' || label === 'tool') drawOrbit(ctx, geometry, palette, now, label, this.large)
     drawCore(ctx, geometry, colour)
     if (!this.large && MIC_LABELS.has(label)) drawLevelRing(ctx, geometry, palette.you, this.mic)
   }
 
   /** The orb breathes slowly at rest and swells with whoever is speaking. */
-  private geometry(now: number): Geometry {
-    const centre = this.px / 2
-    const base = this.px * (this.large ? 0.2 : 0.3)
+  private measure(now: number): Geometry {
+    const { shape } = this
+    shape.centre = this.px / 2
+    shape.base = this.px * (this.large ? 0.2 : 0.3)
     const breath = Math.sin((now / 1000) * Math.PI * 0.5)
-    const core = base * (1 + 0.035 * breath + 0.2 * this.mic + 0.14 * this.voice)
-    return { centre, base, core }
+    shape.core = shape.base * (1 + 0.035 * breath + 0.2 * this.mic + 0.14 * this.voice)
+    return shape
+  }
+
+  /** The user's own waveform wrapped round the orb, mirrored left to right so the ring has no seam. */
+  private traceWaveform(g: Geometry): Float64Array {
+    const { samples, wave } = this
+    const radius = g.core + g.base * 0.22
+    const gain = g.base * (0.25 + 1.6 * this.mic)
+    for (let i = 0; i < WAVE_POINTS; i++) {
+      const mirrored = Math.min(i, WAVE_POINTS - i) / (WAVE_POINTS / 2)
+      const sample = samples[Math.min(samples.length - 1, Math.floor(mirrored * (samples.length - 1)))]
+      const r = radius + Math.max(-g.base * 0.4, Math.min(g.base * 0.6, sample * gain))
+      const angle = (i / WAVE_POINTS) * Math.PI * 2 - Math.PI / 2
+      wave[2 * i] = g.centre + r * Math.cos(angle)
+      wave[2 * i + 1] = g.centre + r * Math.sin(angle)
+    }
+    return wave
   }
 
   /** Milliseconds since the frame before, at most MAX_FRAME_GAP_MS; 0 for the first frame. */
@@ -292,9 +328,16 @@ class OrbScene {
   }
 
   private spawnRipple(now: number): void {
-    this.ripples = this.ripples.filter((r) => now - r.born < RIPPLE_MS)
+    this.forgetSpentRipples(now)
     const last = this.ripples[this.ripples.length - 1]
     if (this.voice > RIPPLE_AT && (!last || now - last.born > RIPPLE_EVERY_MS)) this.ripples.push({ born: now, strength: this.voice })
+  }
+
+  /** Drops the ripples that have finished opening out, in place. */
+  private forgetSpentRipples(now: number): void {
+    let kept = 0
+    for (const ripple of this.ripples) if (now - ripple.born < RIPPLE_MS) this.ripples[kept++] = ripple
+    this.ripples.length = kept
   }
 
   private drawRipples(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, now: number): void {
@@ -358,38 +401,32 @@ function drawSpeechRings(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb
 }
 
 /** The user's own waveform wrapped round the orb, mirrored left to right so the ring has no seam. */
-function drawWaveform(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, samples: Float32Array, mic: number): void {
-  const radius = g.core + g.base * 0.22
-  const gain = g.base * (0.25 + 1.6 * mic)
-  const points = Array.from({ length: WAVE_POINTS }, (_, i) => {
-    const mirrored = Math.min(i, WAVE_POINTS - i) / (WAVE_POINTS / 2)
-    const sample = samples[Math.min(samples.length - 1, Math.floor(mirrored * (samples.length - 1)))]
-    const r = radius + Math.max(-g.base * 0.4, Math.min(g.base * 0.6, sample * gain))
-    const angle = (i / WAVE_POINTS) * Math.PI * 2 - Math.PI / 2
-    return [g.centre + r * Math.cos(angle), g.centre + r * Math.sin(angle)] as const
-  })
+function drawWaveform(ctx: CanvasRenderingContext2D, colour: Rgb, wave: Float64Array, mic: number): void {
   ctx.save()
   ctx.shadowColor = rgba(colour, 0.7)
   ctx.shadowBlur = 6 + 14 * mic
-  smoothLoop(ctx, points)
+  smoothLoop(ctx, wave)
   ctx.strokeStyle = rgba(colour, 0.55 + 0.4 * mic)
   ctx.lineWidth = 1.75
   ctx.stroke()
   ctx.restore()
 }
 
-/** A closed curve through the points' midpoints. */
-function smoothLoop(ctx: CanvasRenderingContext2D, points: readonly (readonly [number, number])[]): void {
-  const mid = (a: readonly [number, number], b: readonly [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const
-  const start = mid(points[points.length - 1], points[0])
+/** A closed curve through the midpoints of `wave`'s points (x then y, point after point). */
+function smoothLoop(ctx: CanvasRenderingContext2D, wave: Float64Array): void {
+  const points = wave.length / 2
   ctx.beginPath()
-  ctx.moveTo(start[0], start[1])
-  points.forEach((point, i) => {
-    const after = mid(point, points[(i + 1) % points.length])
-    ctx.quadraticCurveTo(point[0], point[1], after[0], after[1])
-  })
+  ctx.moveTo(midpoint(wave, points - 1, 0, X), midpoint(wave, points - 1, 0, Y))
+  for (let i = 0; i < points; i++) {
+    const after = (i + 1) % points
+    ctx.quadraticCurveTo(wave[2 * i + X], wave[2 * i + Y], midpoint(wave, i, after, X), midpoint(wave, i, after, Y))
+  }
   ctx.closePath()
 }
+
+const X = 0
+const Y = 1
+const midpoint = (wave: Float64Array, a: number, b: number, axis: number): number => (wave[2 * a + axis] + wave[2 * b + axis]) / 2
 
 /** Arcs circling the orb while the reply is being worked out; quicker, and in TurboLLM's colour, while a tool runs. */
 function drawOrbit(ctx: CanvasRenderingContext2D, g: Geometry, palette: Palette, now: number, label: VoiceLabel, large: boolean): void {

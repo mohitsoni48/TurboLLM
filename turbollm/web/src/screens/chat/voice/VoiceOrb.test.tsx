@@ -64,6 +64,7 @@ function installCanvas() {
       }
     },
     set: (target, key: string, value) => {
+      drawn.push({ name: `=` + key, args: [typeof value === 'object' ? 'gradient' : value] })
       if ((key === 'fillStyle' || key === 'strokeStyle') && typeof value === 'string') colours.push(value)
       target[key] = value
       return true
@@ -89,6 +90,13 @@ function lastCoreRadius(drawn: readonly { name: string; args: unknown[] }[]): nu
 function lastCoreRed(colours: readonly string[]): number {
   const opaque = colours.filter((colour) => colour.endsWith(', 1)'))
   return Number(/rgba\((\d+)/.exec(opaque[opaque.length - 1])?.[1])
+}
+
+/** Everything drawn in the last frame (from its setTransform), numbers rounded so only a visible change shows. */
+function lastFrame(drawn: readonly { name: string; args: unknown[] }[]): string[] {
+  const start = drawn.map((call) => call.name).lastIndexOf('setTransform')
+  const round = (arg: unknown): unknown => (typeof arg === 'number' ? Math.round(arg * 1000) / 1000 : arg)
+  return drawn.slice(start).map((call) => `${call.name}(${call.args.map(round).join(', ')})`)
 }
 
 /** Frame times from `after` (exclusive) to `until` (inclusive), one every `frameMs`. */
@@ -263,6 +271,23 @@ describe('VoiceOrb', () => {
     await Promise.resolve()
     expect(paintedWith(colours, '#112233')).toBe(true)
     expect(window.matchMedia).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['large', 'listening'],
+    ['small', 'listening'],
+    ['large', 'speaking'],
+    ['large', 'thinking'],
+  ] as const)('draws the same picture, call for call: %s orb, %s', (size, label) => {
+    installReducedMotion(false)
+    const frames = installFrames()
+    const { drawn } = installCanvas()
+    const speech = new TtsEnvelope(() => 0)
+    speech.feed({ readingId: 'r1', state: 'start' })
+    const voice = () => analyser([0.3, -0.1, 0.25, -0.4, 0.05, 0.2, -0.3, 0.1])
+    render(<VoiceOrb size={size} label={label} level={voice} envelope={speech} />)
+    for (const now of everyFrame(16, 0, 400)) act(() => frames.frame(now))
+    expect(lastFrame(drawn)).toMatchSnapshot()
   })
 
   it('with reduced motion, runs no animation and shows a static orb', () => {
