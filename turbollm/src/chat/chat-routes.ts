@@ -1615,13 +1615,13 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
 /** A reply's title or memory call. A typed turn's runs on the turn's own upstream, as always. A voice turn's is held
  *  until the run goes quiet, and the engine may have been stopped or swapped meanwhile, since held work never holds
  *  it (OR-12): it runs against the upstream the turn's model resolves to then, or is skipped when that fails. It is
- *  skipped too when the chat no longer wants it by then (`stillWanted`): a run of N voice turns queues N titles, and
- *  only the first is needed. */
+ *  skipped too when the chat was deleted during the hold (nothing to title, and no fact may come from a deleted chat),
+ *  or no longer wants it (`stillWanted`): a run of N voice turns queues N titles, and only the first is needed. */
 function sideWorkCall(d: Deps, ctx: GenerationCtx, call: (upstream: ChatUpstream) => Promise<void>, stillWanted: StillWanted = () => true): () => Promise<void> {
   if (!ctx.voiceTurn) return () => call(ctx.upstream)
   return async () => {
     const conv = d.db.getConversation(ctx.convId)
-    if (conv && !stillWanted(conv)) return
+    if (!conv || !stillWanted(conv)) return
     const now = resolveChatUpstream(d, ctx.requestedModel)
     if (now.ok) await call(now.upstream)
   }

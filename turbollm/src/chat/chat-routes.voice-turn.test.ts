@@ -303,6 +303,32 @@ test('a run that ends with a voice regenerate still gets its title 90 s later (O
   assert.equal(h.d.chatTurns.holdsEngine(), false)
 })
 
+const MEMORABLE = 'I live in Lisbon and I work as a nurse there.'
+
+test('a chat deleted during the hold gets no title or memory call and no memory fact (P7-E-28)', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: MEMORABLE, voice: true })
+  const deleted = await h.app.request(`/api/v1/conversations/${conv.id}`, { method: 'DELETE' })
+  assert.equal(deleted.status, 200)
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  assert.deepEqual(sideCalls(h), [])
+  assert.deepEqual(h.store.listMemoryFacts(), [])
+  assert.equal(h.store.getConversation(conv.id), null, 'no row is recreated')
+  assert.equal(h.d.chatTurns.holdsEngine(), false)
+  assert.deepEqual(h.d.chatTurns.afterReplyChatIds(), [])
+})
+
+test('the same voice run without the delete saves its memory fact', async (t) => {
+  const h = sideWorkHarness(t)
+  const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
+  await sendTurn(h, conv.id, { content: MEMORABLE, voice: true })
+  t.mock.timers.tick(VOICE_QUIET_MS)
+  await settle()
+  assert.deepEqual(h.store.listMemoryFacts().map((fact) => fact.factText), [ENGINE_FACT])
+})
+
 test('a held title whose engine was stopped meanwhile is skipped without a call or an error', async (t) => {
   const h = sideWorkHarness(t)
   const conv = h.store.createConversation({ systemPrompt: STORED_PROMPT })
