@@ -17,6 +17,8 @@
 //   turn and closes the mic: the phase goes to idle and `on` stays true. The next tap opens the mic again.
 // - A tap on the mic captures now, from listening, idle, or over a reply (stopping it first). While capturing, the
 //   wiring ends the turn on the tap.
+// - P3a: a tap or Stop over a reply (written or still read) cuts the reading, reports what of it was heard (the daemon
+//   keeps only that, ADR-464), and stops a reply still being written. The heard text is taken before it is reported.
 // - Turning the mode off drops the utterance, stops the speech and closes the mic. A reply that is still being
 //   written is left to finish: it belongs to the normal chat again.
 // - Events that arrive while the mode is off, or for a phase that has moved on, change nothing.
@@ -41,6 +43,8 @@ export type ConversationEvent =
   | { type: 'stop' }
   /** One tap on the mic while the mode is on. */
   | { type: 'interrupt' }
+  /** The composer's Stop button, or Esc, while the mode is on. */
+  | { type: 'stop-pressed' }
   /** The speech worker heard the user start to speak. */
   | { type: 'speech-start' }
   /** The speech worker decided the user's turn is over; the utterance clip is waiting. */
@@ -81,6 +85,10 @@ export type ConversationEffect =
   | { type: 'commit-utterance' }
   /** The reply is being read aloud and should stop now. */
   | { type: 'stop-speaking' }
+  /** Cut the reading short and keep what of it was heard. */
+  | { type: 'interrupt-speech' }
+  /** Tell the daemon how much of the interrupted reply was heard. */
+  | { type: 'report-heard' }
   /** The reply is still being written and should be stopped now. */
   | { type: 'stop-reply' }
 
@@ -111,6 +119,8 @@ export function reduceConversation(state: ConversationState, event: Conversation
       }
     case 'interrupt':
       return interrupt(state)
+    case 'stop-pressed':
+      return replyRuns(phase) ? to(state, 'listening', [...cutTheReply(phase), OPEN]) : stay(state)
     case 'speech-start':
       return phase === 'listening' || phase === 'transcribing' ? to(state, 'capturing') : stay(state)
     case 'turn-end':
@@ -157,12 +167,21 @@ function interrupt(state: ConversationState): ConversationTransition {
   switch (state.phase) {
     case 'listening': return to(state, 'capturing', [{ type: 'begin-capture' }])
     case 'idle': return to(state, 'capturing', [{ type: 'open-mic' }, { type: 'begin-capture' }])
-    case 'speaking': return to(state, 'capturing', [{ type: 'stop-speaking' }, OPEN, { type: 'begin-capture' }])
-    case 'generating': return to(state, 'capturing', [{ type: 'stop-reply' }, OPEN, { type: 'begin-capture' }])
+    case 'speaking':
+    case 'generating':
+      return to(state, 'capturing', [...cutTheReply(state.phase), OPEN, { type: 'begin-capture' }])
     case 'capturing':
     case 'transcribing':
       return stay(state)
   }
+}
+
+const replyRuns = (phase: ConversationPhase): boolean => phase === 'generating' || phase === 'speaking'
+
+/** A reply interrupted by the user: the reading is cut and what was heard is taken first, then reported; a reply still
+ *  being written is stopped too. */
+function cutTheReply(phase: ConversationPhase): ConversationEffect[] {
+  return [{ type: 'interrupt-speech' }, { type: 'report-heard' }, ...when(phase === 'generating', { type: 'stop-reply' })]
 }
 
 /** Every effect of a transition has fired; adopt its state. */

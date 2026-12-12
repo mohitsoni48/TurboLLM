@@ -130,9 +130,19 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   }))
 
   const runEffect = useCallback((effect: ConversationEffect) => {
-    if (effect.type === 'stop-speaking') replyVoice().stop()
-    else if (effect.type === 'stop-reply') latest.current.stopReply()
-    else microphone.run(effect)
+    switch (effect.type) {
+      case 'stop-speaking':
+      case 'interrupt-speech':
+        replyVoice().stop()
+        return
+      case 'report-heard':
+        return
+      case 'stop-reply':
+        latest.current.stopReply()
+        return
+      default:
+        microphone.run(effect)
+    }
   }, [microphone, replyVoice])
 
   dispatchRef.current = (event: ConversationEvent) => {

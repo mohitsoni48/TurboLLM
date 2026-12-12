@@ -133,14 +133,15 @@ describe('the tap on the mic', () => {
     expect(step(on('capturing'), { type: 'interrupt' })).toEqual([on('capturing'), []])
   })
 
-  it('while the reply is speaking stops the speech and listens to the user at once', () => {
-    expect(run([{ type: 'interrupt' }], on('speaking')).effects).toEqual(['stop-speaking', 'set-gate open', 'begin-capture'])
+  it('while the reply is being read cuts the reading, reports what was heard, and listens to the user at once', () => {
+    expect(run([{ type: 'interrupt' }], on('speaking')).effects)
+      .toEqual(['interrupt-speech', 'report-heard', 'set-gate open', 'begin-capture'])
   })
 
-  it('while the reply is being written stops that reply, then listens (the mode stays on)', () => {
+  it('while the reply is being written also stops it, then listens (the mode stays on)', () => {
     const { state, effects } = run([{ type: 'interrupt' }], on('generating'))
     expect(state).toEqual(on('capturing'))
-    expect(effects).toEqual(['stop-reply', 'set-gate open', 'begin-capture'])
+    expect(effects).toEqual(['interrupt-speech', 'report-heard', 'stop-reply', 'set-gate open', 'begin-capture'])
   })
 
   it('with the mode off does nothing', () => {
@@ -222,5 +223,34 @@ describe('stray events are ignored', () => {
   it('a reply-done for a reply the user already barged into does not change the capture', () => {
     const { state } = run([{ type: 'interrupt' }, { type: 'reply-done' }], on('generating'))
     expect(state).toEqual(on('capturing'))
+  })
+})
+
+describe('Stop (the composer button or Esc) over a reply (P3a)', () => {
+  it('while it is being written: cuts the reading, reports what was heard, stops the reply, listens', () => {
+    const { state, effects } = run([{ type: 'stop-pressed' }], on('generating'))
+    expect(state).toEqual(on('listening'))
+    expect(effects).toEqual(['interrupt-speech', 'report-heard', 'stop-reply', 'set-gate open'])
+  })
+
+  it('while it is only being read: cuts the reading, reports what was heard, listens', () => {
+    const { state, effects } = run([{ type: 'stop-pressed' }], on('speaking'))
+    expect(state).toEqual(on('listening'))
+    expect(effects).toEqual(['interrupt-speech', 'report-heard', 'set-gate open'])
+  })
+
+  it.each(['idle', 'listening', 'capturing', 'transcribing'] as const)('with no reply running (%s) changes nothing', (phase) => {
+    expect(step(on(phase), { type: 'stop-pressed' })).toEqual([on(phase), []])
+  })
+
+  it('with the mode off changes nothing', () => {
+    expect(step(CONVERSATION_OFF, { type: 'stop-pressed' })).toEqual([CONVERSATION_OFF, []])
+  })
+
+  it('takes the heard text before reporting it (arch 4.5 rule 2)', () => {
+    for (const event of [{ type: 'stop-pressed' }, { type: 'interrupt' }] as const) {
+      const { effects } = run([event], on('generating'))
+      expect(effects.indexOf('interrupt-speech')).toBeLessThan(effects.indexOf('report-heard'))
+    }
   })
 })
