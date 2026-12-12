@@ -57,6 +57,7 @@ export default defineConfig({
       'src/lib/personas.test.ts',
       'src/lib/tool-explain.test.ts',
       'src/lib/vram.test.ts',
+      'scripts/fetch-voice-models.test.ts',
     ],
   },
   build: {

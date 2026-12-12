@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/fetch-voice-models.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
