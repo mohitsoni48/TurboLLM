@@ -247,6 +247,7 @@ describe('ChatScreen: the voice overlay', () => {
     fireEvent.click(screen.getByRole('button', { name: /collapse/i }))
     expect(pill()).not.toBeNull()
     expect(overlay()).toBeNull()
+    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: /expand/i }))
     expect(overlay()).not.toBeNull()
   })

@@ -3,19 +3,18 @@
 // activity indicator in voice mode: the streaming bubble's spinner is not shown while it is up (P4-8).
 //
 // It reads the voice view (lib/voice/voice-view.ts) and nothing else: captions and states change it without the chat
-// screen re-rendering. Collapse shrinks it to the pill above the composer and remembers that.
-import { useSyncExternalStore } from 'react'
+// screen re-rendering. Collapse asks the screen for the pill above the composer.
 import { Mic, Minimize2, PhoneOff, Square } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
-import { voiceLabelText, voiceView, type VoiceLabel, type VoiceView } from '../../../lib/voice/voice-view'
-import { useVoiceStore } from '../../../stores/voice'
+import { voiceLabelText, type VoiceLabel, type VoiceView } from '../../../lib/voice/voice-view'
 import { VoiceCaptions } from './VoiceCaptions'
 import { VoiceOrb } from './VoiceOrb'
+import { useVoiceView } from './useVoiceView'
 import { VoiceStatusAnnouncer } from './VoiceStatusAnnouncer'
 
 export interface VoiceOverlayProps {
-  /** Collapsed by hand (the choice is already saved). */
+  /** Collapse was pressed: the screen saves the choice and shows the pill. */
   onCollapse: () => void
   /** Stop the reply: still being written, or still being read. */
   onStopReply: () => void
@@ -24,11 +23,6 @@ export interface VoiceOverlayProps {
   onResume: () => void
   level: () => AnalyserNode | null
   envelope: TtsEnvelope
-}
-
-/** The voice view, re-rendering only the component that reads it. */
-export function useVoiceView(): VoiceView {
-  return useSyncExternalStore(voiceView.subscribe, voiceView.get)
 }
 
 const LAYER_STYLE = {
@@ -42,17 +36,12 @@ const GLOW_STYLE = {
 
 export function VoiceOverlay({ onCollapse, onStopReply, onEnd, onResume, level, envelope }: VoiceOverlayProps) {
   const view = useVoiceView()
-  const setCollapsed = useVoiceStore((s) => s.setOverlayCollapsed)
-  const collapse = (): void => {
-    setCollapsed(true)
-    onCollapse()
-  }
 
   return (
     <section aria-label="Voice conversation" className="absolute inset-0 z-20 flex flex-col" style={LAYER_STYLE}>
       <div aria-hidden className="pointer-events-none absolute inset-0" style={GLOW_STYLE} />
       <div className="relative flex justify-end p-2">
-        <Button variant="ghost" size="iconSm" aria-label="Collapse the voice view" title="Collapse" onClick={collapse}>
+        <Button variant="ghost" size="iconSm" aria-label="Collapse the voice view" title="Collapse" onClick={onCollapse}>
           <Minimize2 size={16} />
         </Button>
       </div>

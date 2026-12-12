@@ -4,13 +4,12 @@ import { Maximize2, X } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
 import { voiceLabelText } from '../../../lib/voice/voice-view'
-import { useVoiceStore } from '../../../stores/voice'
-import { useVoiceView } from './VoiceOverlay'
+import { useVoiceView } from './useVoiceView'
 import { VoiceOrb } from './VoiceOrb'
 import { VoiceStatusAnnouncer } from './VoiceStatusAnnouncer'
 
 export interface VoicePillProps {
-  /** Expanded by hand (the choice is already saved). */
+  /** Expand was pressed: the screen saves the choice and shows the overlay. */
   onExpand: () => void
   onEnd: () => void
   level: () => AnalyserNode | null
@@ -19,11 +18,6 @@ export interface VoicePillProps {
 
 export function VoicePill({ onExpand, onEnd, level, envelope }: VoicePillProps) {
   const view = useVoiceView()
-  const setCollapsed = useVoiceStore((s) => s.setOverlayCollapsed)
-  const expand = (): void => {
-    setCollapsed(false)
-    onExpand()
-  }
 
   return (
     <div className="flex justify-center border-b border-border px-3 py-1.5">
@@ -36,7 +30,7 @@ export function VoicePill({ onExpand, onEnd, level, envelope }: VoicePillProps) 
         <VoiceOrb size="small" label={view.label} level={level} envelope={envelope} />
         <span className="shrink-0 text-[13px] font-medium text-ink">{voiceLabelText(view.label)}</span>
         {view.notice && <span className="min-w-0 truncate text-[12px] text-muted">{view.notice}</span>}
-        <Button variant="ghost" size="iconSm" className="h-7 w-7 rounded-full" aria-label="Expand the voice view" title="Expand" onClick={expand}>
+        <Button variant="ghost" size="iconSm" className="h-7 w-7 rounded-full" aria-label="Expand the voice view" title="Expand" onClick={onExpand}>
           <Maximize2 size={14} />
         </Button>
         <Button variant="ghost" size="iconSm" className="h-7 w-7 rounded-full" aria-label="End conversation" title="End conversation" onClick={onEnd}>

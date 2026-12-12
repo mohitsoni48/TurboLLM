@@ -25,7 +25,7 @@ function surface(initial: Partial<AnswerStepAsideInput & { active: boolean }> = 
   const input = { active: true, live: null, lastSaved: undefined, ...initial } as AnswerStepAsideInput & { active: boolean }
   const hook = renderHook((p: AnswerStepAsideInput & { active: boolean }) => {
     const stepAside = useAnswerStepAside(p)
-    return { ...useVoiceSurface({ active: p.active, answerNeeded: stepAside.answerNeeded }), ...stepAside }
+    return { ...useVoiceSurface({ active: p.active, ...stepAside }), ...stepAside }
   }, { initialProps: input })
   const update = (change: Partial<AnswerStepAsideInput & { active: boolean }>) => { Object.assign(input, change); hook.rerender({ ...input }) }
   return { ...hook, update }
@@ -80,5 +80,26 @@ describe('useVoiceSurface', () => {
     expect(s.result.current.envelope.sample(performance.now() + 30)).toBeGreaterThan(0)
     s.update({ active: false })
     expect(progress.listeners.size).toBe(0)
+  })
+})
+
+// Review P4 Q-8: the surface hook is where the collapse choice is written, in one place.
+describe('useVoiceSurface: collapse and expand', () => {
+  it('collapse saves the choice and shows the pill; expand saves the other choice', () => {
+    const s = surface()
+    act(() => s.result.current.collapse())
+    expect(useVoiceStore.getState().overlayCollapsed).toBe(true)
+    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBe('true')
+    expect(s.result.current.shown).toBe('pill')
+    act(() => s.result.current.expand())
+    expect(useVoiceStore.getState().overlayCollapsed).toBe(false)
+    expect(s.result.current.shown).toBe('overlay')
+  })
+
+  it('expand over a reply waiting on the user brings the overlay back for that reply', () => {
+    const s = surface({ live: { assistantId: 'a1', timeline: [{ kind: 'tool', call: routineConfirm() }] } })
+    expect(s.result.current.shown).toBe('pill')
+    act(() => s.result.current.expand())
+    expect(s.result.current.shown).toBe('overlay')
   })
 })

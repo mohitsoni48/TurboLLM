@@ -1406,7 +1406,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   })
   conversationRef.current = conversation
   // The voice overlay (plan P4-10, P4-11): the overlay over the messages or the pill above the composer.
-  const voiceSurface = useVoiceSurface({ active: conversation.active, answerNeeded: answerStepAside.answerNeeded })
+  const voiceSurface = useVoiceSurface({ active: conversation.active, ...answerStepAside })
   /** The overlay's Stop: the same as the composer's. */
   const stopVoiceReply = (): void => {
     track('chat', 'stop_generation')
@@ -1858,7 +1858,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
           </div>
           {voiceSurface.shown === 'overlay' && (
             <VoiceOverlay
-              onCollapse={() => {}}
+              onCollapse={voiceSurface.collapse}
               onStopReply={stopVoiceReply}
               onEnd={conversation.disable}
               onResume={conversation.enable}
@@ -1973,7 +1973,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               )}
 
               {conversation.active
-                ? voiceSurface.shown === 'pill' && <VoicePill onExpand={answerStepAside.expandedByHand} onEnd={conversation.disable} level={conversation.level} envelope={voiceSurface.envelope} />
+                ? voiceSurface.shown === 'pill' && <VoicePill onExpand={voiceSurface.expand} onEnd={conversation.disable} level={conversation.level} envelope={voiceSurface.envelope} />
                 : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 

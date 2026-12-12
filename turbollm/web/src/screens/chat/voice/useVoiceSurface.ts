@@ -40,15 +40,25 @@ export function useAnswerStepAside({ live, lastSaved }: AnswerStepAsideInput): A
 export interface VoiceSurface {
   shown: 'overlay' | 'pill' | null
   envelope: TtsEnvelope
+  /** Collapse pressed: the pill, saved as the user's choice. */
+  collapse: () => void
+  /** Expand pressed: the overlay, saved as the user's choice, also over a reply that waits on them. */
+  expand: () => void
 }
 
 /** Which surface shows: none while the conversation is off, the pill when the user collapsed it or a reply waits on
  *  them, else the overlay. */
-export function useVoiceSurface({ active, answerNeeded }: { active: boolean; answerNeeded: boolean }): VoiceSurface {
+export function useVoiceSurface({ active, answerNeeded, expandedByHand }: { active: boolean } & AnswerStepAside): VoiceSurface {
   const collapsed = useVoiceStore((s) => s.overlayCollapsed)
+  const setCollapsed = useVoiceStore((s) => s.setOverlayCollapsed)
   const envelope = useSpeakingEnvelope(active)
   const shown = !active ? null : collapsed || answerNeeded ? 'pill' : 'overlay'
-  return { shown, envelope }
+  const collapse = (): void => setCollapsed(true)
+  const expand = (): void => {
+    setCollapsed(false)
+    expandedByHand()
+  }
+  return { shown, envelope, collapse, expand }
 }
 
 /** The latest reply holds a card that waits for the user: the live one while it streams, else the last saved one. */

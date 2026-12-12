@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConversationPhase } from '../../../lib/voice/conversation-mode'
@@ -45,7 +45,7 @@ describe('VoiceOverlay', () => {
       const h = handlers()
       render(<VoiceOverlay {...h} level={level} envelope={envelope} />)
       showPhase(phase, label)
-      button(/^stop/i)?.click()
+      fireEvent.click(screen.getByRole('button', { name: /^stop/i }))
       expect(h.onStopReply).toHaveBeenCalledTimes(1)
     },
   )
@@ -56,7 +56,7 @@ describe('VoiceOverlay', () => {
     showPhase('idle', 'paused', 'The microphone could not be opened.')
     expect(screen.getAllByText('The microphone could not be opened.').length).toBeGreaterThan(0)
     expect(button(/^stop/i)).toBeNull()
-    button(/resume/i)?.click()
+    fireEvent.click(screen.getByRole('button', { name: /resume/i }))
     expect(h.onResume).toHaveBeenCalledTimes(1)
   })
 
@@ -72,7 +72,7 @@ describe('VoiceOverlay', () => {
     const h = handlers()
     render(<VoiceOverlay {...h} level={level} envelope={envelope} />)
     showPhase('listening', 'listening')
-    button(/end conversation/i)?.click()
+    fireEvent.click(screen.getByRole('button', { name: /end conversation/i }))
     expect(h.onEnd).toHaveBeenCalledTimes(1)
   })
 
@@ -96,37 +96,26 @@ describe('VoiceOverlay', () => {
   })
 })
 
-/** The two the way the chat screen shows them: the pill while collapsed, the overlay otherwise. */
-function Shown() {
-  const collapsed = useVoiceStore((s) => s.overlayCollapsed)
-  const h = handlers()
-  return collapsed
-    ? <VoicePill onExpand={vi.fn()} onEnd={h.onEnd} level={level} envelope={envelope} />
-    : <VoiceOverlay {...h} level={level} envelope={envelope} />
-}
-
 describe('collapsing to the pill', () => {
-  it('Collapse saves the choice and the pill takes the overlay\'s place; Expand undoes both', () => {
-    render(<Shown />)
-    showPhase('listening', 'listening')
-    act(() => button(/collapse/i)?.click())
-    expect(useVoiceStore.getState().overlayCollapsed).toBe(true)
-    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBe('true')
-    expect(screen.getByTestId('voice-pill')).toBeInTheDocument()
-    expect(button(/collapse/i)).toBeNull()
-    act(() => button(/expand/i)?.click())
+  it('Collapse and Expand only tell the screen: they save nothing themselves', () => {
+    const h = handlers()
+    const onExpand = vi.fn()
+    const { rerender } = render(<VoiceOverlay {...h} level={level} envelope={envelope} />)
+    fireEvent.click(screen.getByRole('button', { name: /collapse/i }))
+    rerender(<VoicePill onExpand={onExpand} onEnd={h.onEnd} level={level} envelope={envelope} />)
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }))
     expect(useVoiceStore.getState().overlayCollapsed).toBe(false)
-    expect(screen.queryByTestId('voice-pill')).toBeNull()
+    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBeNull()
   })
 
   it('tells the screen it was collapsed or expanded by hand', () => {
     const h = handlers()
     const onExpand = vi.fn()
     const { rerender } = render(<VoiceOverlay {...h} level={level} envelope={envelope} />)
-    button(/collapse/i)?.click()
+    fireEvent.click(screen.getByRole('button', { name: /collapse/i }))
     expect(h.onCollapse).toHaveBeenCalledTimes(1)
     rerender(<VoicePill onExpand={onExpand} onEnd={h.onEnd} level={level} envelope={envelope} />)
-    button(/expand/i)?.click()
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }))
     expect(onExpand).toHaveBeenCalledTimes(1)
   })
 })
