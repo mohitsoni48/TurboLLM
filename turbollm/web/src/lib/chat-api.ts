@@ -200,8 +200,8 @@ export async function* sendMessage(
   /** Ask for the spoken reply's speech as it is generated (`audio_chunk` frames), for a page that plays it as it
    *  arrives. Sent only when true, so every other send's body is what it always was. */
   streamAudio?: boolean,
-  /** A spoken turn of a hands-free conversation (ADR-501): the daemon answers it with the slim voice prompt and tools.
-   *  Sent only when true, so every other send's body is what it always was. */
+  /** A spoken turn of a hands-free conversation (ADR-501, ADR-502): the daemon holds the chat's title and memory work
+   *  while the voice run goes on. Sent only when true, so every other send's body is what it always was. */
   voice?: boolean,
 ): AsyncGenerator<ChatFrame> {
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/messages`, {

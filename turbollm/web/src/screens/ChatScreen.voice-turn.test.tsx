@@ -1,5 +1,5 @@
 // Which turns are voice turns (ADR-501, founder ruling OR-14): only the transcribed text of the hands-free loop is sent
-// with `voice: true`, so the daemon answers it with the slim voice prompt. A typed message or an attachment sent with
+// with `voice: true`, so the daemon holds title and memory work during the run (ADR-502). A typed message or an attachment sent with
 // Send, a clip sent as audio, and a pure-voice turn never are. The hands-free loop also transcribes for a conversation.
 // Regenerate of a voice reply during a cascade run is a voice turn too; Save & Resend is typed, so never (OR-1, OR-14).
 // The conversation hook is a stand-in: what is tested is what the screen hands it and what the screen sends.

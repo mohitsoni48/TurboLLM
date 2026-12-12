@@ -19,7 +19,7 @@ export interface MessageStats {
   interrupted?: boolean
   /** How many Markdown characters of that reply were heard. */
   heardChars?: number
-  /** The reply answered a voice turn (ADR-501): the slim voice prompt and tools, so its context reading is small. */
+  /** The reply answered a spoken turn of a hands-free conversation (ADR-501, ADR-502). */
   voice?: boolean
 }
 

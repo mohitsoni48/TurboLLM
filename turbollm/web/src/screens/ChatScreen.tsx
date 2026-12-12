@@ -1004,8 +1004,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // the reply's audio streams to this page's player as it is generated, and the loop hears the reply through it.
     const replyAudio = asksForSpokenReply(status?.model, !!activeRemoteId, audio, images, audioAttachments.reduce((ms, a) => ms + (a.durationMs ?? 0), 0))
     const pureVoice = handsFree && replyAudio
-    // Only a spoken turn of a cascade run is a voice turn (ADR-501, OR-14): the daemon answers it with the slim voice
-    // prompt. A message typed or attached and sent with Send while the mode is on is a typed turn.
+    // Only a spoken turn of a cascade run is a voice turn (ADR-501, OR-14): the daemon holds title and memory work for
+    // it (ADR-502). A message typed or attached and sent with Send while the mode is on is a typed turn.
     const voiceTurn = !!opts?.spokenText && handsFree && !replyAudio
     const speakReply = (readAloud === 'always' || (readAloud === 'voice' && spoken) || handsFree) && ttsAvailable() && !replyAudio
 
