@@ -8,12 +8,16 @@ import type { SttGpuMemoryReading } from '../sysinfo/gpu-memory'
 import type { SysInfo } from '../sysinfo/sysinfo'
 import { tmpDir } from '../test-support/tmp'
 import { VoiceError, VoiceService, activeModel, type VoiceServiceDeps } from './voice-service'
-import { ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, whisperModelsDir, type ResolvedWhisperServer } from './whisper-binary'
+import {
+  ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, WHISPER_BUILD, whisperGpuServerDir, whisperModelsDir, whisperServerDir, type ResolvedWhisperServer,
+} from './whisper-binary'
 import { WHISPER_MODELS } from './whisper-catalog'
-import { WhisperStartError, whisperServerArgs, type WhisperLaunch, type WhisperServer } from './whisper-server'
+import { WhisperStartError, parseWhisperDevice, whisperServerArgs, type WhisperLaunch, type WhisperServer } from './whisper-server'
 
 const BIN = '/opt/whisper/whisper-server'
 const NO_GPU: SysInfo = { os: 'linux/x64', cpu: 'test', cores: 8, ramMB: 32000, gpus: [] }
+const NVIDIA: SysInfo = { ...NO_GPU, os: 'win32/x64', gpus: [{ name: 'NVIDIA GeForce RTX 5070 Ti', vramMb: 16303, vendor: 'nvidia' }] }
+const AMD: SysInfo = { ...NO_GPU, os: 'win32/x64', gpus: [{ name: 'Radeon', vramMb: 16000, vendor: 'amd' }] }
 const UNKNOWN_MEMORY: SttGpuMemoryReading = { memory: null, freeVramMb: null }
 const FOUND: ResolvedWhisperServer = { ok: true, path: BIN, source: 'system', version: '' }
 const GPU_BIN = '/data/whisper/server-gpu/whisper-server'
@@ -43,6 +47,8 @@ function fakeServer(over: { launch?: WhisperLaunch | null; useError?: Error } = 
     state: () => 'stopped' as const,
     error: () => null,
     launch: () => over.launch ?? null,
+    device: () => null,
+    whenIdle: async () => {},
     async use<T>(launch: WhisperLaunch, work: (port: number) => Promise<T>): Promise<T> {
       calls.push('use')
       launches.push(launch)
@@ -895,6 +901,8 @@ function scriptedServer(handler: <T>(launch: WhisperLaunch, work: (port: number)
     state: () => 'stopped' as const,
     error: () => null,
     launch: () => null,
+    device: () => null,
+    whenIdle: async () => {},
     async use<T>(launch: WhisperLaunch, work: (port: number) => Promise<T>): Promise<T> {
       launches.push(launch)
       return handler(launch, work)
@@ -931,11 +939,16 @@ test('status gpu: Android bundled is true only with the Vulkan build, no bundled
   assert.equal(none.service.status().stt.server.source, null)
   assert.equal(none.service.status().stt.server.gpu, false)
 
-  for (const source of ['managed', 'system', 'custom'] as const) {
+  for (const source of ['system', 'custom'] as const) {
     const r = rig({ resolve: () => ({ ok: true, path: BIN, source, version: '' }) })
     assert.equal(r.service.status().stt.server.gpu, true, source)
   }
-  assert.equal(rig({ resolve: () => ({ ok: false, reason: 'none' }) }).service.status().stt.server.gpu, true)
+  // A managed CPU build, or none at all, can use the GPU only where a GPU build is offered: Windows x64 with NVIDIA.
+  for (const resolved of [{ ok: true, path: BIN, source: 'managed', version: '' }, { ok: false, reason: 'none' }] as const) {
+    assert.equal(rig({ resolve: () => resolved }).service.status().stt.server.gpu, false, `linux ${resolved.ok}`)
+    const windows = rig({ resolve: () => resolved, platform: 'win32', arch: 'x64', sys: () => NVIDIA })
+    assert.equal(windows.service.status().stt.server.gpu, true, `windows nvidia ${resolved.ok}`)
+  }
   assert.equal(gpuRig(true).service.status().stt.server.gpuError, null)
 })
 
@@ -1256,4 +1269,274 @@ test('status reads the GPU memory only where a reading can change the device, an
     await new Promise((resolve) => setImmediate(resolve))
   }
   assert.equal(polled.reads(), 1)
+})
+
+// ── what whisper really ran on, the GPU build, and giving the GPU back (ADR-501, ADR-503) ──
+
+/** whisper.cpp's CUDA build starting on the RTX 5070 Ti, and the same build finding no GPU (spike S-W1, verbatim). */
+const CUDA_FOUND = [
+  '  Device 0: NVIDIA GeForce RTX 5070 Ti, compute capability 12.0, VMM: yes, VRAM: 16275 MiB',
+  'whisper_backend_init_gpu: device 0: CUDA0 (type: 1)',
+  'whisper_backend_init_gpu: using CUDA0 backend',
+]
+const CUDA_NONE = ['whisper_backend_init_gpu: device 0: CPU (type: 0)', 'whisper_backend_init_gpu: no GPU found']
+
+/** A server that runs one launch at a time, says what its start printed (`printed`), counts what it is answering, and
+ *  cuts it off when stopped, as the real one does. */
+function liveServer(printed: (launch: WhisperLaunch) => string[] = (l) => (l.gpu ? CUDA_FOUND : CUDA_NONE)) {
+  let running: WhisperLaunch | null = null
+  let answering = 0
+  let idle: Array<() => void> = []
+  let cut: Array<() => void> = []
+  const calls: string[] = []
+  const launches: WhisperLaunch[] = []
+  const server = {
+    state: () => (running ? 'ready' as const : 'stopped' as const),
+    error: () => null,
+    launch: () => running,
+    device: () => (running ? parseWhisperDevice(printed(running)) : null),
+    whenIdle: () => (answering === 0 ? Promise.resolve() : new Promise<void>((resolve) => idle.push(resolve))),
+    async use<T>(launch: WhisperLaunch, work: (port: number) => Promise<T>): Promise<T> {
+      launches.push(launch)
+      running = launch
+      answering++
+      try {
+        return await Promise.race([work(PORT), new Promise<never>((_, reject) => cut.push(() => reject(new TypeError('fetch failed'))))])
+      } finally {
+        if (--answering === 0) { for (const resume of idle) resume(); idle = [] }
+      }
+    },
+    async stop() {
+      calls.push('stop')
+      running = null
+      for (const c of cut) c()
+      cut = []
+    },
+    async shutdown() { running = null },
+  }
+  return { server: server as unknown as WhisperServer, calls, launches }
+}
+
+/** Windows x64 with an NVIDIA card: the managed CPU build, and (`withGpu`) the CUDA build installed beside it. */
+function windowsRig(opts: { withGpu?: boolean; card?: SysInfo; answer?: () => Promise<Response> } & Partial<VoiceServiceDeps> = {}) {
+  const live = liveServer()
+  const r = rig({
+    resolve: undefined, platform: 'win32', arch: 'x64', env: { PATH: '' }, sys: () => opts.card ?? NVIDIA,
+    readMemory: async () => roomy,
+    fetch: (async () => (opts.answer ? opts.answer() : Response.json({ text: 'hi' }))) as unknown as typeof fetch,
+    ...opts,
+  }, live)
+  const cpu = placeManagedBuild(r.dir, 'cpu')
+  const gpu = opts.withGpu ? placeManagedBuild(r.dir, 'gpu') : null
+  installModel(r, 'ggml-base.bin')
+  r.cfg.speechToText.model = 'base'
+  r.cfg.speechToText.gpu = true
+  return { ...r, live, cpu, gpu }
+}
+
+/** A finished managed install of `build` on Windows, as installWhisperServer leaves it. */
+function placeManagedBuild(dataDir: string, build: 'cpu' | 'gpu', folder = build === 'gpu' ? whisperGpuServerDir(dataDir) : whisperServerDir(dataDir)): string {
+  mkdirSync(join(folder, 'Release'), { recursive: true })
+  writeFileSync(join(folder, 'Release', 'whisper-server.exe'), 'exe')
+  writeFileSync(join(folder, '.turbollm-provisioned'), build === 'gpu' ? `${WHISPER_BUILD} cuda\n` : `${WHISPER_BUILD}\n`)
+  return join(folder, 'Release', 'whisper-server.exe')
+}
+
+const CUDA_SIZE = 684913404
+
+test('status says what the running whisper used, from its own start output: the adapter, the backend, its own memory', async () => {
+  const r = windowsRig({ withGpu: true })
+  assert.equal(r.service.status().stt.runningOn, null)
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.service.status().stt.runningOn, { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated' })
+})
+
+test('a GPU build whose start says it found no GPU is a GPU failure, and the next start is the CPU build', async () => {
+  const live = liveServer(() => CUDA_NONE)
+  const r = rig({
+    resolve: undefined, platform: 'win32', arch: 'x64', env: { PATH: '' }, sys: () => NVIDIA, readMemory: async () => roomy,
+    fetch: (async () => Response.json({ text: 'hi' })) as unknown as typeof fetch,
+  }, live)
+  const cpu = placeManagedBuild(r.dir, 'cpu')
+  const gpu = placeManagedBuild(r.dir, 'gpu')
+  installModel(r, 'ggml-base.bin')
+  r.cfg.speechToText.gpu = true
+  assert.equal((await r.service.transcribeText(AUDIO)).text, 'hi')
+  assert.equal(r.service.status().stt.server.gpuError,
+    'The GPU build could not use the GPU (whisper_backend_init_gpu: no GPU found). Speech-to-text is using the CPU.')
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(live.launches.map((l) => [l.binPath, l.gpu]), [[gpu, true], [cpu, false]])
+})
+
+test('gpuBuild: installed with the backend its marker names, available where the table offers one, none elsewhere', () => {
+  const installed = windowsRig({ withGpu: true }).service.status().stt.server
+  assert.deepEqual(installed.gpuBuild, { state: 'installed', backend: 'cuda', sizeBytes: CUDA_SIZE, installing: null, installError: null })
+  assert.equal(installed.gpu, true)
+
+  const available = windowsRig().service.status().stt.server
+  assert.deepEqual(available.gpuBuild, { state: 'available', backend: 'cuda', sizeBytes: CUDA_SIZE, installing: null, installError: null })
+  assert.equal(available.gpu, true)
+
+  const amd = windowsRig({ card: AMD }).service.status().stt.server
+  assert.deepEqual(amd.gpuBuild, { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null })
+  assert.equal(amd.gpu, false, 'a managed CPU-only install on a box with no GPU build to offer')
+
+  assert.equal(rig().service.status().stt.server.gpuBuild.state, 'none', 'linux')
+})
+
+test('the Android app\'s Vulkan pair is an installed GPU build of no download size', () => {
+  assert.deepEqual(gpuRig(true).service.status().stt.server.gpuBuild, { state: 'installed', backend: 'vulkan', sizeBytes: null, installing: null, installError: null })
+  assert.equal(gpuRig(false).service.status().stt.server.gpuBuild.state, 'none')
+})
+
+test('a system whisper-server has no GPU build to install, and the GPU option still applies to it', () => {
+  const { server } = rig({ resolve: () => FOUND, platform: 'darwin', arch: 'arm64' }).service.status().stt
+  assert.equal(server.gpuBuild.state, 'none')
+  assert.equal(server.gpu, true)
+})
+
+test('installing the GPU build is refused where none is offered, and without the managed CPU build beside it', () => {
+  let installs = 0
+  const install: VoiceServiceDeps['install'] = async () => { installs++; return { path: BIN, version: '' } }
+  assert.throws(() => rig({ install }).service.startServerInstall('gpu'),
+    (e: unknown) => e instanceof VoiceError && e.status === 400 && e.code === 'not_installable')
+  const noCpu = rig({ install, platform: 'win32', arch: 'x64', sys: () => NVIDIA })
+  assert.throws(() => noCpu.service.startServerInstall('gpu'), (e: unknown) => e instanceof VoiceError && e.status === 409
+    && e.code === 'cpu_build_required' && e.message === 'Install whisper-server first (Settings → Voice → Advanced). The GPU build runs beside it and falls back to it.')
+  assert.equal(noCpu.service.status().stt.server.gpuBuild.installing, null)
+  assert.equal(installs, 0)
+})
+
+test('the GPU build installs beside the CPU one without stopping it, shows its own progress, and a cancel stops it', async () => {
+  const gate = deferred()
+  const seen: { build?: string; vendor?: string; inUse?: boolean }[] = []
+  const r = windowsRig({
+    install: (async (_dir, onProgress, signal, deps, build) => {
+      seen.push({ build, vendor: deps?.vendor, inUse: deps?.inUse?.() })
+      onProgress?.({ phase: 'downloading', pct: 0.25 })
+      signal?.addEventListener('abort', () => gate.reject(new DOMException('aborted', 'AbortError')))
+      await gate.promise
+      return { path: BIN, version: WHISPER_BUILD }
+    }) as VoiceServiceDeps['install'],
+  })
+  r.service.startServerInstall('gpu')
+  await waitFor('the install to start', () => seen.length === 1)
+  assert.deepEqual(seen, [{ build: 'gpu', vendor: 'nvidia', inUse: false }])
+  const { server } = r.service.status().stt
+  assert.deepEqual(server.gpuBuild.installing, { phase: 'downloading', pct: 0.25 })
+  assert.equal(server.installing, null, 'the CPU build is not being installed')
+  assert.deepEqual(r.live.calls, [], 'nothing was stopped')
+  assert.equal(r.service.cancelServerInstall(), true)
+  await waitFor('the install to end', () => r.service.status().stt.server.gpuBuild.installing === null)
+  assert.equal(r.service.status().stt.server.gpuBuild.installError, null)
+})
+
+test('a GPU install while a CPU transcription runs leaves the transcription to finish', async () => {
+  const answer = deferred<Response>()
+  const r = windowsRig({ answer: () => answer.promise, install: async () => ({ path: BIN, version: WHISPER_BUILD }) })
+  r.cfg.speechToText.gpu = false
+  const transcription = r.service.transcribeText(AUDIO)
+  await waitFor('the transcription to start', () => r.live.launches.length === 1)
+  r.service.startServerInstall('gpu')
+  await waitFor('the install to end', () => r.service.status().stt.server.gpuBuild.installing === null)
+  answer.resolve(Response.json({ text: 'kept' }))
+  assert.equal((await transcription).text, 'kept')
+  assert.deepEqual(r.live.calls, [])
+})
+
+test('a GPU install while the GPU build runs waits beside it, and the next GPU start runs the new build', async () => {
+  let inUse: boolean | undefined
+  const r = windowsRig({
+    withGpu: true,
+    install: (async (dir, _p, _s, deps) => {
+      inUse = deps?.inUse?.()
+      placeManagedBuild(dir, 'gpu', `${whisperGpuServerDir(dir)}.pending`)
+      writeFileSync(join(`${whisperGpuServerDir(dir)}.pending`, 'Release', 'new-build'), 'x')
+      return { path: BIN, version: WHISPER_BUILD }
+    }) as VoiceServiceDeps['install'],
+  })
+  await r.service.transcribeText(AUDIO)
+  r.service.startServerInstall('gpu')
+  await waitFor('the install to end', () => r.service.status().stt.server.gpuBuild.installing === null)
+  assert.equal(inUse, true)
+  assert.deepEqual(r.live.calls, [], 'the running GPU build was not stopped')
+  assert.equal(existsSync(join(whisperGpuServerDir(r.dir), 'Release', 'new-build')), false)
+
+  await r.service.releaseGpu()
+  await r.service.transcribeText(AUDIO)
+  assert.ok(existsSync(join(whisperGpuServerDir(r.dir), 'Release', 'new-build')), 'swapped in before the GPU build started again')
+  assert.equal(r.live.launches.at(-1)?.binPath, r.gpu)
+})
+
+test('removing the GPU build deletes only its folder, stopping it first if it runs', async () => {
+  const r = windowsRig({ withGpu: true })
+  await r.service.transcribeText(AUDIO)
+  await r.service.removeServer('gpu')
+  assert.deepEqual(r.live.calls, ['stop'])
+  assert.equal(existsSync(whisperGpuServerDir(r.dir)), false)
+  assert.ok(existsSync(r.cpu))
+})
+
+test('releaseGpu stops a GPU whisper and leaves a CPU one running', async () => {
+  const onGpu = windowsRig({ withGpu: true })
+  await onGpu.service.transcribeText(AUDIO)
+  await onGpu.service.releaseGpu()
+  assert.deepEqual(onGpu.live.calls, ['stop'])
+
+  const onCpu = windowsRig({ withGpu: true })
+  onCpu.cfg.speechToText.gpu = false
+  await onCpu.service.transcribeText(AUDIO)
+  await onCpu.service.releaseGpu()
+  assert.deepEqual(onCpu.live.calls, [])
+})
+
+test('releaseGpu lets a GPU transcription in flight finish before it stops whisper', async () => {
+  const answer = deferred<Response>()
+  const r = windowsRig({ withGpu: true, answer: () => answer.promise })
+  const transcription = r.service.transcribeText(AUDIO)
+  await waitFor('the transcription to start', () => r.live.launches.length === 1)
+  let released = false
+  const release = r.service.releaseGpu().then(() => { released = true })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(released, false)
+  assert.deepEqual(r.live.calls, [])
+  answer.resolve(Response.json({ text: 'finished' }))
+  assert.equal((await transcription).text, 'finished')
+  await release
+  assert.deepEqual(r.live.calls, ['stop'])
+})
+
+test('releaseGpu stops a GPU whisper that never answers after 5 seconds; the clip is done on the CPU and is no GPU failure', async (t) => {
+  const r = windowsRig({ withGpu: true, answer: async () => {
+    if (r.live.launches.length === 1) return new Promise<never>(() => {})
+    return Response.json({ text: 'on the cpu' })
+  } })
+  const transcription = r.service.transcribeText(AUDIO)
+  await waitFor('the transcription to start', () => r.live.launches.length === 1)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const release = r.service.releaseGpu()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(r.live.calls, [], 'still waiting')
+  t.mock.timers.tick(5000)
+  await release
+  t.mock.timers.reset()
+  assert.equal((await transcription).text, 'on the cpu')
+  assert.deepEqual(r.live.calls, ['stop'])
+  assert.deepEqual(r.live.launches.map((l) => [l.binPath, l.gpu]), [[r.gpu, true], [r.cpu, false]])
+  assert.equal(r.service.status().stt.server.gpuError, null)
+})
+
+test('a first GPU transcription that takes 46 seconds (the GPU compiling its kernels) succeeds and is no GPU failure', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const r = windowsRig({ withGpu: true, answer: () => new Promise((resolve) => setTimeout(() => resolve(Response.json({ text: 'compiled' })), 46_000)) })
+  const first = r.service.transcribeText(AUDIO)
+  for (let i = 0; i < 20 && r.live.launches.length === 0; i++) await new Promise((resolve) => setImmediate(resolve))
+  t.mock.timers.tick(46_000)
+  assert.equal((await first).text, 'compiled')
+  assert.equal(r.service.status().stt.server.gpuError, null)
+  const second = r.service.transcribeText(AUDIO)
+  for (let i = 0; i < 20 && r.live.launches.length === 1; i++) await new Promise((resolve) => setImmediate(resolve))
+  t.mock.timers.tick(46_000)
+  assert.equal((await second).text, 'compiled')
+  assert.deepEqual(r.live.launches.map((l) => l.binPath), [r.gpu, r.gpu])
 })

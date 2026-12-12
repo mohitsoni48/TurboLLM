@@ -111,13 +111,14 @@ const CUDA_NO_DEVICE = [
 test('parseWhisperDevice reads the CUDA build\'s start: the adapter name, the backend, dedicated memory and the device', () => {
   assert.deepEqual(parseWhisperDevice(CUDA_START), {
     kind: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated', index: 0,
-    devices: [{ index: 0, name: 'CUDA0', type: 1 }],
+    devices: [{ index: 0, name: 'CUDA0', type: 1 }], line: 'whisper_backend_init_gpu: using CUDA0 backend',
   })
 })
 
 test('parseWhisperDevice reads a GPU build that found no GPU as the CPU', () => {
   assert.deepEqual(parseWhisperDevice(CUDA_NO_DEVICE), {
     kind: 'cpu', name: 'CPU', backend: null, memory: null, index: null, devices: [{ index: 0, name: 'CPU', type: 0 }],
+    line: 'whisper_backend_init_gpu: no GPU found',
   })
 })
 
@@ -125,6 +126,7 @@ test('parseWhisperDevice reads a GPU that failed to initialise as the CPU', () =
   const parsed = parseWhisperDevice(['whisper_backend_init_gpu: Vulkan0 failed to initialize the backend'])
   assert.equal(parsed?.kind, 'cpu')
   assert.equal(parsed?.name, 'CPU')
+  assert.equal(parsed?.line, 'whisper_backend_init_gpu: Vulkan0 failed to initialize the backend')
 })
 
 test('parseWhisperDevice names the backend from ggml\'s device name, and the device name when no adapter line says more', () => {
@@ -157,6 +159,11 @@ test('parseWhisperDevice is null with no device line, and the last device line w
   assert.equal(parseWhisperDevice(['whisper_init_with_params_no_state: use gpu    = 1', 'whisper_backend_init_gpu: device 0: CUDA0 (type: 1)']), null)
   assert.equal(parseWhisperDevice([...CUDA_START, ...CUDA_NO_DEVICE])?.kind, 'cpu')
   assert.equal(parseWhisperDevice([...CUDA_NO_DEVICE, ...CUDA_START])?.kind, 'gpu')
+})
+
+test('whenIdle resolves at once while nothing is being answered', async () => {
+  const server = new WhisperServer({ dataDir: tmpDir('tllm-whisper-server-') })
+  await server.whenIdle()
 })
 
 test('whisperThreads is the fast-core count capped at 8, and undefined when the CPU does not say', () => {
@@ -668,5 +675,21 @@ test('device() of a start that printed no device line stays null', async () => {
   const { server } = fakeRig()
   await server.ensure(launch)
   assert.equal(server.device(), null)
+  await server.shutdown()
+})
+
+test('whenIdle waits for the request being answered, CI-only (the fake listens)', async () => {
+  const { server } = fakeRig()
+  let finish!: () => void
+  const work = server.use(launch, () => new Promise<void>((resolve) => { finish = resolve }))
+  await waitFor('the request to be answered', () => finish !== undefined)
+  let idle = false
+  const waited = server.whenIdle().then(() => { idle = true })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(idle, false)
+  finish()
+  await work
+  await waited
+  assert.equal(idle, true)
   await server.shutdown()
 })

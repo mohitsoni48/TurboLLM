@@ -9,25 +9,26 @@
 // on the next transcription, which restarts whisper-server because its launch no longer matches.
 import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import type { ConfigStore, SpeechToText } from '../config/config'
 import type { SttModel, SttProgress, SttPurpose, SttStatus, TranscribeResult, VoiceStatus } from '../contract/voice'
 import { downloadFile, type ProvisionProgress } from '../engines/download'
 import { packagedAndroidApp } from '../engines/zip-install'
 import { emitInvalidation } from '../events/bus'
 import { readSttGpuMemory, type SttGpuMemoryReading } from '../sysinfo/gpu-memory'
-import { getSysInfo, type SysInfo } from '../sysinfo/sysinfo'
+import { getSysInfo, primaryVendor, type SysInfo } from '../sysinfo/sysinfo'
 import { withTimeout } from '../util/fetch-timeout'
 import {
-  installHint, installWhisperServer, removeWhisperServer, resolveWhisperServer, whisperModelsDir, whisperReleaseAsset,
-  type ResolvedWhisperServer,
+  installHint, installWhisperServer, managedWhisperServer, promotePendingGpuBuild, removeWhisperServer, resolveWhisperServer,
+  whisperGpuServerDir, whisperModelsDir, whisperReleaseAsset, type ResolvedWhisperServer, type WhisperBuildKind,
 } from './whisper-binary'
+import { gpuBuildFor, type GpuBuild } from './whisper-gpu-builds'
 import {
   AUTO_LANGUAGE, WHISPER_MODEL_FILE, WHISPER_MODEL_REPO, WHISPER_MODELS, conversationModelDefault, isEnglishOnlyFile,
   normalizeLanguage, tidyTranscript, uncataloguedVramMb, whisperCatalog, whisperCatalogModel,
 } from './whisper-catalog'
 import { chooseSttDevice, type DeviceChoice } from './whisper-device'
-import { WhisperServer, WhisperStartError, sameLaunch, whisperThreads, type WhisperLaunch } from './whisper-server'
+import { WhisperServer, WhisperStartError, sameLaunch, whisperThreads, type ParsedDevice, type WhisperLaunch } from './whisper-server'
 
 /** A refusal a route answers with as it is: `status`, and `{ code, message }`. */
 export class VoiceError extends Error {
@@ -86,6 +87,10 @@ const TRANSCRIBE_TIMEOUT_MS = 10 * 60_000
  *  settings are open, and resolving walks the install folder and the PATH. */
 const RESOLVE_TTL_MS = 3000
 
+/** How long releaseGpu lets a GPU transcription in flight finish before it stops whisper anyway: it runs under the
+ *  engines' load lock, and a recording cut there is done again on the CPU. */
+const RELEASE_GPU_WAIT_MS = 5_000
+
 /** How long a GPU memory reading is reused: status() is polled, and nvidia-smi is not free. */
 const MEMORY_TTL_MS = 2000
 
@@ -101,9 +106,15 @@ const CONTENT_TYPES: Record<TranscriptFormat, string> = {
 }
 
 const NO_GPU_BUILD: SttStatus['server']['gpuBuild'] = { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null }
+/** The Android app's GPU twin: a Vulkan build shipped inside the app, so nothing to download. */
+const ANDROID_VULKAN_BUILD: SttStatus['server']['gpuBuild'] = { state: 'installed', backend: 'vulkan', sizeBytes: null, installing: null, installError: null }
 
 interface Job extends SttProgress {
   abort: AbortController
+}
+
+interface InstallJob extends Job {
+  build: WhisperBuildKind
 }
 
 /** What a model or device decision is made from. `server` is null when no whisper-server was found. */
@@ -119,8 +130,10 @@ export class VoiceService {
   private readonly server: WhisperServer
   private readonly deps: VoiceServiceDeps
   private resolved: { at: number; customPath: string; value: ResolvedWhisperServer } | null = null
-  private installJob: Job | null = null
-  private installError: string | null = null
+  private installJob: InstallJob | null = null
+  private installErrors: Record<WhisperBuildKind, string | null> = { cpu: null, gpu: null }
+  /** How many times releaseGpu has stopped whisper: a request that fails across one was cut, not failed. */
+  private releases = 0
   private downloadJob: (Job & { model: string }) | null = null
   private downloadError: { model: string; message: string } | null = null
   /** The last transcription's failure, shown until one succeeds. A failed start is the server's own error(). */
@@ -153,6 +166,7 @@ export class VoiceService {
     const ctx: LaunchContext = { cfg, server: server.ok ? server : null, models, reading: NO_READING }
     ctx.reading = this.cachedMemory(ctx)
     const conversationModel = this.modelForPurpose('conversation', ctx)
+    const gpuBuild = this.gpuBuildStatus(server, hint)
     const stt: SttStatus = {
       available: server.ok && model !== '',
       state: this.server.state(),
@@ -163,14 +177,13 @@ export class VoiceService {
         installable: hint === null,
         hint,
         customMissing: !server.ok && server.reason === 'custom_missing',
-        // The app's own build is CPU-only unless its GPU twin was built in; any other whisper-server is asked.
-        gpu: server.ok ? server.source !== 'bundled' || server.gpuPath !== undefined : hint !== 'android',
+        gpu: gpuOptionApplies(server, gpuBuild),
         gpuError: this.gpuFailure,
-        installing: this.installJob ? { phase: this.installJob.phase, pct: this.installJob.pct } : null,
-        installError: this.installError,
-        gpuBuild: NO_GPU_BUILD,
+        installing: this.installProgress('cpu'),
+        installError: this.installErrors.cpu,
+        gpuBuild,
       },
-      runningOn: null,
+      runningOn: runningOnOf(this.server.device()),
       nextDevice: conversationModel ? this.deviceFor(conversationModel, ctx) : null,
       gpuWarmup: null,
       modelFor: { dictation: model, conversation: conversationModel },
@@ -255,8 +268,26 @@ export class VoiceService {
     const ctx: LaunchContext = { cfg, server, models, reading: NO_READING }
     ctx.reading = await this.memoryForLaunch(ctx)
     const launch = this.launchFor(this.modelForPurpose(purpose, ctx), ctx, server)
+    if (launch.gpu && server.source === 'managed' && launch.binPath === server.gpuPath) await this.promoteWaitingGpuBuild()
     this.lastLaunch = { inputs, launch }
     return launch
+  }
+
+  /** A GPU build installed while the previous one ran replaces it now, before it is started again. */
+  private async promoteWaitingGpuBuild(): Promise<void> {
+    if (this.runsGpuBuild()) return
+    if (await promotePendingGpuBuild(this.store.dir())) {
+      this.resolved = null
+      announce()
+    }
+  }
+
+  /** Whether the running whisper-server is TurboLLM's managed GPU build. */
+  private runsGpuBuild(): boolean {
+    const binPath = this.server.launch()?.binPath
+    if (!binPath) return false
+    const inside = relative(whisperGpuServerDir(this.store.dir()), binPath)
+    return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
   }
 
   private requireServer(): Extract<ResolvedWhisperServer, { ok: true }> {
@@ -345,7 +376,7 @@ export class VoiceService {
 
   private readMemory(): Promise<SttGpuMemoryReading> {
     this.memoryRead ??= (async () => {
-      const sys = (this.deps.sys ?? getSysInfo)()
+      const sys = this.sys()
       const reading = await (this.deps.readMemory ?? readSttGpuMemory)(sys).catch(() => NO_READING)
       this.memory = { at: Date.now(), reading }
       return reading
@@ -357,10 +388,17 @@ export class VoiceService {
    *  one) and it cannot start, or stops answering mid-way, the work is done on the CPU build instead, and so is
    *  everything after it: a GPU driver can fail in ways no reading predicts, and a recording must not be lost to it. */
   private async useServer<T>(launch: WhisperLaunch, purpose: SttPurpose, work: (port: number) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const releasesBefore = this.releases
     try {
-      return await this.server.use(launch, work)
+      const answer = await this.server.use(launch, work)
+      this.noteGpuThatFoundNone(launch)
+      return answer
     } catch (e) {
       const server = this.resolveServer()
+      // releaseGpu stopped it to give an engine its VRAM: not a GPU failure, and the recording is done on the CPU.
+      if (launch.gpu && this.releases !== releasesBefore && server.ok && !signal?.aborted) {
+        return await this.server.use({ ...launch, binPath: server.path, gpu: false }, work)
+      }
       const onGpuBuild = server.ok && server.gpuPath !== undefined && launch.binPath === server.gpuPath
       // A start that failed, a connection that broke (the process died), or no answer in the time a transcription is
       // given: a driver that hangs is as lost as one that crashes, and left on the GPU build every later recording
@@ -374,6 +412,25 @@ export class VoiceService {
     }
   }
 
+  /** A GPU launch whose start said it found no usable GPU (an old driver, a CUDA init failure) ran on the CPU: the next
+   *  launch is the CPU build. */
+  private noteGpuThatFoundNone(launch: WhisperLaunch): void {
+    const device = this.server.device()
+    if (!launch.gpu || device?.kind !== 'cpu' || this.gpuFailure !== null) return
+    this.gpuFailure = `The GPU build could not use the GPU (${device.line}). Speech-to-text is using the CPU.`
+    announce()
+  }
+
+  /** Give the GPU back before an engine starts (boot registers it with Manager.addStartListener): stop whisper when it
+   *  runs on the GPU, once what it is answering is done or RELEASE_GPU_WAIT_MS has passed. A CPU whisper is left. */
+  async releaseGpu(): Promise<void> {
+    if (!this.server.launch()?.gpu) return
+    await settledWithin(this.server.whenIdle(), RELEASE_GPU_WAIT_MS)
+    if (!this.server.launch()?.gpu) return
+    this.releases++
+    await this.server.stop()
+  }
+
   /** The model download in progress, as a download the Android app's poll counts as work (api/active-work.ts): a
    *  speech model takes minutes on a phone's connection, and the app is left meanwhile. */
   liveDownload(): { name: string; received: number; total: number } | null {
@@ -385,23 +442,23 @@ export class VoiceService {
 
   // ── the whisper-server install ──
 
-  /** Install whisper.cpp's release build. Returns at once; status().stt.server.installing follows it. */
-  startServerInstall(): void {
+  /** Install whisper.cpp's CPU build, or the GPU build this machine gets (the table's choice, never the caller's).
+   *  Returns at once; status() follows it. One install at a time, of either build. */
+  startServerInstall(build: WhisperBuildKind = 'cpu'): void {
     if (this.installJob) return
-    if (installHint(this.deps.platform, this.deps.arch, this.deps.env) !== null || !whisperReleaseAsset(this.deps.platform, this.deps.arch)) {
+    if (build === 'gpu') this.checkGpuInstallable()
+    else if (installHint(this.deps.platform, this.deps.arch, this.deps.env) !== null || !whisperReleaseAsset(this.deps.platform, this.deps.arch)) {
       throw new VoiceError(400, 'not_installable', 'whisper.cpp publishes no whisper-server build that can be installed on this machine.')
     }
-    const job: Job = { phase: 'downloading', pct: 0, abort: new AbortController() }
+    const job: InstallJob = { build, phase: 'downloading', pct: 0, abort: new AbortController() }
     this.installJob = job
-    this.installError = null
+    this.installErrors[build] = null
     announce()
     void (async () => {
       try {
-        // The install replaces the folder a managed whisper-server runs from, which Windows refuses while it runs.
-        await this.server.stop()
-        await (this.deps.install ?? installWhisperServer)(this.store.dir(), (p) => this.progress(job, p), job.abort.signal)
+        await this.runInstall(job)
       } catch (e) {
-        if (!job.abort.signal.aborted) this.installError = messageOf(e)
+        if (!job.abort.signal.aborted) this.installErrors[build] = messageOf(e)
       } finally {
         this.installJob = null
         this.resolved = null
@@ -410,17 +467,81 @@ export class VoiceService {
     })()
   }
 
+  private async runInstall(job: InstallJob): Promise<void> {
+    const install = this.deps.install ?? installWhisperServer
+    const progress = (p: ProvisionProgress): void => this.progress(job, p)
+    if (job.build === 'cpu') {
+      // The install replaces the folder a managed whisper-server runs from, which Windows refuses while it runs.
+      await this.server.stop()
+      await install(this.store.dir(), progress, job.abort.signal)
+      return
+    }
+    // Its own folder: a CPU whisper and its transcription carry on, and a running GPU build is replaced at its next start.
+    await install(this.store.dir(), progress, job.abort.signal, {
+      platform: this.deps.platform, arch: this.deps.arch, vendor: primaryVendor(this.sys()), inUse: () => this.runsGpuBuild(),
+    }, 'gpu')
+  }
+
+  private checkGpuInstallable(): void {
+    if (!this.offeredGpuBuild(installHint(this.deps.platform, this.deps.arch, this.deps.env))) {
+      throw new VoiceError(400, 'not_installable', 'There is no GPU build of whisper.cpp for this computer.')
+    }
+    if (!managedWhisperServer(this.store.dir(), this.platform(), 'cpu')) {
+      throw new VoiceError(409, 'cpu_build_required', 'Install whisper-server first (Settings → Voice → Advanced). The GPU build runs beside it and falls back to it.')
+    }
+  }
+
+  /** The GPU build this machine can install, or null. */
+  private offeredGpuBuild(hint: ReturnType<typeof installHint>): GpuBuild | null {
+    return hint === null ? gpuBuildFor(this.platform(), this.deps.arch ?? process.arch, primaryVendor(this.sys())) : null
+  }
+
+  /** What Settings shows about the GPU build: TurboLLM's managed one beside a managed (or no) CPU build, or the Android
+   *  app's Vulkan twin. A custom or system whisper-server has none: it is one binary, and its run says what it used. */
+  private gpuBuildStatus(server: ResolvedWhisperServer, hint: ReturnType<typeof installHint>): SttStatus['server']['gpuBuild'] {
+    if (server.ok && server.source === 'bundled') return server.gpuPath ? ANDROID_VULKAN_BUILD : NO_GPU_BUILD
+    if (server.ok && server.source !== 'managed') return NO_GPU_BUILD
+    const offered = this.offeredGpuBuild(hint)
+    const job = { installing: this.installProgress('gpu'), installError: this.installErrors.gpu }
+    const installed = managedWhisperServer(this.store.dir(), this.platform(), 'gpu')
+    if (installed) {
+      const backend = installed.backend ?? null
+      return { state: 'installed', backend, sizeBytes: offered?.backend === backend ? offered.asset.sizeBytes : null, ...job }
+    }
+    if (offered) return { state: 'available', backend: offered.backend, sizeBytes: offered.asset.sizeBytes, ...job }
+    return NO_GPU_BUILD
+  }
+
+  private installProgress(build: WhisperBuildKind): SttProgress | null {
+    const job = this.installJob
+    return job?.build === build ? { phase: job.phase, pct: job.pct } : null
+  }
+
+  private platform(): NodeJS.Platform {
+    return this.deps.platform ?? process.platform
+  }
+
+  private sys(): SysInfo {
+    return (this.deps.sys ?? getSysInfo)()
+  }
+
   cancelServerInstall(): boolean {
     if (!this.installJob) return false
     this.installJob.abort.abort()
     return true
   }
 
-  /** Remove the managed install. A whisper-server found elsewhere is not TurboLLM's to delete. */
-  async removeServer(): Promise<void> {
+  /** Remove a managed install: the CPU build, or the GPU build beside it. A whisper-server found elsewhere is not
+   *  TurboLLM's to delete. */
+  async removeServer(build: WhisperBuildKind = 'cpu'): Promise<void> {
     if (this.installJob) throw new VoiceError(409, 'install_in_progress', 'whisper-server is being installed.')
-    if (this.server.launch()) await this.server.stop()
-    await removeWhisperServer(this.store.dir())
+    if (build === 'gpu') {
+      if (this.runsGpuBuild()) await this.server.stop()
+      await removeWhisperServer(this.store.dir(), 'gpu')
+    } else {
+      if (this.server.launch()) await this.server.stop()
+      await removeWhisperServer(this.store.dir())
+    }
     this.resolved = null
     announce()
   }
@@ -557,6 +678,28 @@ export class VoiceService {
 export function activeModel(models: readonly SttModel[], saved: string): string {
   const installed = models.filter((m) => m.installed)
   return (installed.find((m) => m.id === saved) ?? installed[0])?.id ?? ''
+}
+
+/** Whether the GPU option can do anything here: a server with its GPU build beside it, a custom or system binary (it
+ *  says what it used once it runs), or a GPU build that can be installed. */
+function gpuOptionApplies(server: ResolvedWhisperServer, gpuBuild: SttStatus['server']['gpuBuild']): boolean {
+  if (server.ok && (server.gpuPath !== undefined || server.source === 'custom' || server.source === 'system')) return true
+  return gpuBuild.state === 'available'
+}
+
+function runningOnOf(device: ParsedDevice | null): SttStatus['runningOn'] {
+  return device ? { device: device.kind, name: device.name, backend: device.backend, memory: device.memory } : null
+}
+
+/** Resolves when `work` settles or `ms` has passed, whichever is first. */
+async function settledWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  const deadline = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) })
+  try {
+    await Promise.race([work.catch(() => {}), deadline])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** whisper-server's `json` answer with its text as one tidy line. */

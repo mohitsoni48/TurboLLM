@@ -40,6 +40,8 @@ export interface ParsedDevice {
   index: number | null
   /** Every device whisper listed, with ggml's type (1 a GPU with its own memory, 2 one that shares system memory). */
   devices: { index: number; name: string; type: number }[]
+  /** The line the verdict came from, as whisper printed it. */
+  line: string
 }
 
 export type WhisperState = 'stopped' | 'starting' | 'ready' | 'error'
@@ -154,6 +156,11 @@ export class WhisperServer {
       port.then(settle, settle)
       return port
     }
+  }
+
+  /** Resolves once nothing is being answered: at once when nothing is. */
+  async whenIdle(): Promise<void> {
+    if (this.answering > 0) await new Promise<void>((resolve) => this.drained.push(resolve))
   }
 
   /** Run `work` against the server's port, holding the idle stop off until it settles. */
@@ -380,15 +387,15 @@ const BACKEND_OF_DEVICE: readonly [RegExp, SttGpuBackend][] = [
  *  verdict wins. */
 export function parseWhisperDevice(lines: readonly string[]): ParsedDevice | null {
   const devices = listedDevices(lines)
-  let verdict: { gpu: string } | 'cpu' | null = null
+  let verdict: { gpu: string | null; line: string } | null = null
   for (const line of lines) {
     const using = USING_LINE.exec(line)
-    if (using) verdict = { gpu: using[1] }
-    else if (NO_GPU_LINE.test(line)) verdict = 'cpu'
+    if (using) verdict = { gpu: using[1], line: line.trim() }
+    else if (NO_GPU_LINE.test(line)) verdict = { gpu: null, line: line.trim() }
   }
   if (verdict === null) return null
-  if (verdict === 'cpu') return { kind: 'cpu', name: 'CPU', backend: null, memory: null, index: null, devices }
-  return chosenGpu(verdict.gpu, devices, lines)
+  if (verdict.gpu === null) return { kind: 'cpu', name: 'CPU', backend: null, memory: null, index: null, devices, line: verdict.line }
+  return chosenGpu(verdict.gpu, devices, lines, verdict.line)
 }
 
 function listedDevices(lines: readonly string[]): ParsedDevice['devices'] {
@@ -398,7 +405,7 @@ function listedDevices(lines: readonly string[]): ParsedDevice['devices'] {
   })
 }
 
-function chosenGpu(deviceName: string, devices: ParsedDevice['devices'], lines: readonly string[]): ParsedDevice {
+function chosenGpu(deviceName: string, devices: ParsedDevice['devices'], lines: readonly string[], line: string): ParsedDevice {
   const chosen = devices.findLast((d) => d.name === deviceName)
   const backend = BACKEND_OF_DEVICE.find(([pattern]) => pattern.test(deviceName))?.[1] ?? null
   return {
@@ -408,6 +415,7 @@ function chosenGpu(deviceName: string, devices: ParsedDevice['devices'], lines: 
     memory: memoryOfType(chosen?.type),
     index: chosen?.index ?? null,
     devices,
+    line,
   }
 }
 
