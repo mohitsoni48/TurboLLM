@@ -1,0 +1,361 @@
+// The orb at the centre of a voice conversation (arch §2.10): it shows both sides of the talk. While the user may be
+// speaking, a ring of their own waveform (the microphone's AnalyserNode) runs around it; while TurboLLM speaks, rings
+// pulse out of it with the speaking envelope (speechSynthesis gives the page no audio to measure, tts-envelope.ts).
+// While a reply is being thought out or a tool runs, arcs orbit it.
+//
+// Drawn on a 2D canvas, one requestAnimationFrame per frame and nothing else: no React state changes per frame, no
+// layout reads in the loop. Colours come from the theme's CSS variables (--info for the user, --accent for TurboLLM,
+// --faint at rest), read again when the theme changes. With reduced motion there is no loop at all: the orb is drawn
+// once per state, its colour saying whose turn it is.
+import { useEffect, useRef, useState } from 'react'
+import { cn } from '../../../lib/utils'
+import type { TtsEnvelope } from '../../../lib/voice/tts-envelope'
+import type { VoiceLabel } from '../../../lib/voice/voice-view'
+
+export interface VoiceOrbProps {
+  size: 'large' | 'small'
+  label: VoiceLabel
+  /** The microphone's analyser while it is open. */
+  level: () => AnalyserNode | null
+  envelope: TtsEnvelope
+}
+
+const SIZE_PX = { large: 224, small: 28 } as const
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+export function VoiceOrb({ size, label, level, envelope }: VoiceOrbProps) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const scene = useRef<OrbScene | null>(null)
+  const input = useRef<FrameInput>({ label, level, envelope })
+  input.current = { label, level, envelope }
+  const reduced = usePrefersReducedMotion()
+  const px = SIZE_PX[size]
+
+  useEffect(() => {
+    if (!canvas.current) return
+    const made = new OrbScene(canvas.current, size)
+    scene.current = made
+    return followTheme(() => {
+      made.readTheme()
+      if (window.matchMedia(REDUCED_MOTION).matches) made.drawStill(input.current.label)
+    })
+  }, [size])
+
+  useEffect(() => {
+    if (reduced) return
+    return runFrames((now) => scene.current?.draw(now, input.current))
+  }, [reduced, size])
+
+  useEffect(() => {
+    if (reduced) scene.current?.drawStill(label)
+  }, [reduced, label, size])
+
+  return (
+    <div
+      className={cn('voice-orb relative shrink-0', reduced && 'voice-orb--static')}
+      data-label={label}
+      style={{ width: px, height: px }}
+    >
+      <canvas ref={canvas} aria-hidden="true" className="block" style={{ width: px, height: px }} />
+    </div>
+  )
+}
+
+/** Whether the user asked for less motion, followed live. */
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_MOTION).matches)
+  useEffect(() => {
+    const query = window.matchMedia(REDUCED_MOTION)
+    const onChange = (): void => setReduced(query.matches)
+    query.addEventListener('change', onChange)
+    onChange()
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+  return reduced
+}
+
+function runFrames(draw: (now: number) => void): () => void {
+  let id = requestAnimationFrame(function frame(now) {
+    draw(now)
+    id = requestAnimationFrame(frame)
+  })
+  return () => cancelAnimationFrame(id)
+}
+
+/** The theme is a class (and sometimes a style) on <html>: a change there may change every colour. */
+function followTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
+  return () => observer.disconnect()
+}
+
+type Rgb = readonly [number, number, number]
+
+interface Palette {
+  you: Rgb
+  assistant: Rgb
+  rest: Rgb
+}
+
+interface FrameInput {
+  label: VoiceLabel
+  level: () => AnalyserNode | null
+  envelope: TtsEnvelope
+}
+
+/** PURE: a theme colour as red, green and blue, from `#rgb`, `#rrggbb`, `rgb()` or `rgba()`; null otherwise. */
+export function parseColour(value: string): Rgb | null {
+  const text = value.trim()
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text)
+  if (hex) return hexColour(hex[1])
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(text)
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null
+}
+
+function hexColour(digits: string): Rgb {
+  const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits
+  return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)) as unknown as Rgb
+}
+
+function readPalette(): Palette | null {
+  const style = getComputedStyle(document.documentElement)
+  const colour = (name: string): Rgb | null => parseColour(style.getPropertyValue(name))
+  const you = colour('--info')
+  const assistant = colour('--accent')
+  const rest = colour('--faint')
+  return you && assistant && rest ? { you, assistant, rest } : null
+}
+
+const rgba = ([r, g, b]: Rgb, alpha: number): string => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
+/** Rise fast, fall slowly: how a level meter reads as alive rather than jittery. */
+const follow = (current: number, target: number): number => current + (target - current) * (target > current ? 0.45 : 0.1)
+
+const MIC_LABELS: ReadonlySet<VoiceLabel> = new Set(['listening', 'hearing'])
+const WAVE_POINTS = 72
+const RIPPLE_MS = 1300
+const RIPPLE_EVERY_MS = 220
+const RIPPLE_AT = 0.55
+
+interface Ripple {
+  born: number
+  strength: number
+}
+
+/** Everything the orb remembers between frames, and how one frame is drawn. */
+class OrbScene {
+  private readonly ctx: CanvasRenderingContext2D | null
+  private readonly px: number
+  private readonly large: boolean
+  private readonly dpr: number
+  private palette: Palette | null = null
+  private colour: Rgb | null = null
+  private mic = 0
+  private voice = 0
+  private ripples: Ripple[] = []
+  private samples: Float32Array<ArrayBuffer> = new Float32Array(0)
+
+  constructor(canvas: HTMLCanvasElement, size: 'large' | 'small') {
+    this.px = SIZE_PX[size]
+    this.large = size === 'large'
+    this.dpr = Math.min(2, window.devicePixelRatio || 1)
+    canvas.width = Math.round(this.px * this.dpr)
+    canvas.height = Math.round(this.px * this.dpr)
+    this.ctx = canvas.getContext('2d')
+    this.readTheme()
+  }
+
+  readTheme(): void {
+    this.palette = readPalette()
+    this.colour = null
+  }
+
+  draw(now: number, input: FrameInput): void {
+    const { ctx, palette } = this
+    if (!ctx || !palette) return
+    this.mic = follow(this.mic, MIC_LABELS.has(input.label) ? this.micLevel(input.level()) : 0)
+    this.voice = follow(this.voice, input.label === 'speaking' ? input.envelope.sample(now) : 0)
+    this.colour = mix(this.colour ?? coreColour(input.label, palette), coreColour(input.label, palette), 0.08)
+    this.spawnRipple(now)
+    this.paint(ctx, palette, now, input.label)
+  }
+
+  /** One frame with nothing moving, for reduced motion. */
+  drawStill(label: VoiceLabel): void {
+    const { ctx, palette } = this
+    if (!ctx || !palette) return
+    this.mic = 0
+    this.voice = 0
+    this.ripples = []
+    this.colour = coreColour(label, palette)
+    this.paint(ctx, palette, 0, label)
+  }
+
+  private paint(ctx: CanvasRenderingContext2D, palette: Palette, now: number, label: VoiceLabel): void {
+    const colour = this.colour ?? coreColour(label, palette)
+    const geometry = this.geometry(now)
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+    ctx.clearRect(0, 0, this.px, this.px)
+    drawHalo(ctx, geometry, colour, Math.max(this.mic, this.voice))
+    this.drawRipples(ctx, geometry, palette.assistant, now)
+    drawSpeechRings(ctx, geometry, palette.assistant, this.voice, this.large ? 3 : 1)
+    if (this.large && MIC_LABELS.has(label) && this.samples.length) drawWaveform(ctx, geometry, palette.you, this.samples, this.mic)
+    if (label === 'thinking' || label === 'tool') drawOrbit(ctx, geometry, palette, now, label, this.large)
+    drawCore(ctx, geometry, colour)
+    if (!this.large && MIC_LABELS.has(label)) drawLevelRing(ctx, geometry, palette.you, this.mic)
+  }
+
+  /** The orb breathes slowly at rest and swells with whoever is speaking. */
+  private geometry(now: number): Geometry {
+    const centre = this.px / 2
+    const base = this.px * (this.large ? 0.2 : 0.3)
+    const breath = Math.sin((now / 1000) * Math.PI * 0.5)
+    const core = base * (1 + 0.035 * breath + 0.2 * this.mic + 0.14 * this.voice)
+    return { centre, base, core }
+  }
+
+  /** The microphone's loudness, 0..1, from its waveform's root mean square; the waveform is kept for the ring. */
+  private micLevel(analyser: AnalyserNode | null): number {
+    if (!analyser) return 0
+    if (this.samples.length !== analyser.fftSize) this.samples = new Float32Array(analyser.fftSize)
+    analyser.getFloatTimeDomainData(this.samples)
+    let sum = 0
+    for (const s of this.samples) sum += s * s
+    return clamp01(Math.sqrt(Math.sqrt(sum / (this.samples.length || 1))) * 1.8)
+  }
+
+  private spawnRipple(now: number): void {
+    this.ripples = this.ripples.filter((r) => now - r.born < RIPPLE_MS)
+    const last = this.ripples[this.ripples.length - 1]
+    if (this.voice > RIPPLE_AT && (!last || now - last.born > RIPPLE_EVERY_MS)) this.ripples.push({ born: now, strength: this.voice })
+  }
+
+  private drawRipples(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, now: number): void {
+    const reach = g.base * (this.large ? 2.45 : 1.6)
+    for (const ripple of this.ripples) {
+      const age = (now - ripple.born) / RIPPLE_MS
+      const eased = 1 - (1 - age) ** 3
+      ring(ctx, g.centre, g.core + (reach - g.core) * eased, rgba(colour, (1 - age) ** 2 * 0.45 * ripple.strength), this.large ? 1.5 : 1)
+    }
+  }
+}
+
+interface Geometry {
+  centre: number
+  /** The orb's radius at rest. */
+  base: number
+  /** Its radius this frame. */
+  core: number
+}
+
+function coreColour(label: VoiceLabel, palette: Palette): Rgb {
+  switch (label) {
+    case 'listening':
+    case 'hearing':
+      return palette.you
+    case 'speaking':
+      return palette.assistant
+    case 'thinking':
+    case 'tool':
+      return mix(palette.assistant, palette.rest, 0.35)
+    case 'paused':
+      return palette.rest
+  }
+}
+
+function ring(ctx: CanvasRenderingContext2D, centre: number, radius: number, stroke: string, width: number): void {
+  ctx.beginPath()
+  ctx.arc(centre, centre, Math.max(0, radius), 0, Math.PI * 2)
+  ctx.strokeStyle = stroke
+  ctx.lineWidth = width
+  ctx.stroke()
+}
+
+function drawHalo(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, activity: number): void {
+  const halo = ctx.createRadialGradient(g.centre, g.centre, g.core * 0.8, g.centre, g.centre, g.base * 2.4)
+  halo.addColorStop(0, rgba(colour, 0.16 + 0.3 * activity))
+  halo.addColorStop(1, rgba(colour, 0))
+  ctx.fillStyle = halo
+  ctx.fillRect(0, 0, g.centre * 2, g.centre * 2)
+}
+
+/** Concentric rings that open out with the assistant's voice. */
+function drawSpeechRings(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, voice: number, count: number): void {
+  if (voice < 0.02) return
+  for (let i = 0; i < count; i++) {
+    const radius = g.core + g.base * (0.16 + 0.14 * i) + voice * g.base * 0.22 * (1 + i * 0.5)
+    ring(ctx, g.centre, radius, rgba(colour, voice * (0.6 - i * 0.16)), 2 - i * 0.45)
+  }
+}
+
+/** The user's own waveform wrapped round the orb, mirrored left to right so the ring has no seam. */
+function drawWaveform(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, samples: Float32Array, mic: number): void {
+  const radius = g.core + g.base * 0.22
+  const gain = g.base * (0.25 + 1.6 * mic)
+  const points = Array.from({ length: WAVE_POINTS }, (_, i) => {
+    const mirrored = Math.min(i, WAVE_POINTS - i) / (WAVE_POINTS / 2)
+    const sample = samples[Math.min(samples.length - 1, Math.floor(mirrored * (samples.length - 1)))]
+    const r = radius + Math.max(-g.base * 0.4, Math.min(g.base * 0.6, sample * gain))
+    const angle = (i / WAVE_POINTS) * Math.PI * 2 - Math.PI / 2
+    return [g.centre + r * Math.cos(angle), g.centre + r * Math.sin(angle)] as const
+  })
+  ctx.save()
+  ctx.shadowColor = rgba(colour, 0.7)
+  ctx.shadowBlur = 6 + 14 * mic
+  smoothLoop(ctx, points)
+  ctx.strokeStyle = rgba(colour, 0.55 + 0.4 * mic)
+  ctx.lineWidth = 1.75
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** A closed curve through the points' midpoints. */
+function smoothLoop(ctx: CanvasRenderingContext2D, points: readonly (readonly [number, number])[]): void {
+  const mid = (a: readonly [number, number], b: readonly [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const
+  const start = mid(points[points.length - 1], points[0])
+  ctx.beginPath()
+  ctx.moveTo(start[0], start[1])
+  points.forEach((point, i) => {
+    const after = mid(point, points[(i + 1) % points.length])
+    ctx.quadraticCurveTo(point[0], point[1], after[0], after[1])
+  })
+  ctx.closePath()
+}
+
+/** Arcs circling the orb while the reply is being worked out; quicker, and in TurboLLM's colour, while a tool runs. */
+function drawOrbit(ctx: CanvasRenderingContext2D, g: Geometry, palette: Palette, now: number, label: VoiceLabel, large: boolean): void {
+  const tool = label === 'tool'
+  const arcs = large ? 3 : 1
+  const radius = g.base * (large ? 1.42 : 1.45)
+  const turn = (now / 1000) * (tool ? 2.4 : 1.1)
+  const colour = tool ? palette.assistant : mix(palette.assistant, palette.rest, 0.5)
+  for (let i = 0; i < arcs; i++) {
+    const start = turn * (i % 2 ? -1 : 1) + (i * Math.PI * 2) / arcs
+    ctx.beginPath()
+    ctx.arc(g.centre, g.centre, radius + i * g.base * 0.12, start, start + (tool ? 0.9 : 0.6))
+    ctx.strokeStyle = rgba(colour, 0.75 - i * 0.18)
+    ctx.lineWidth = large ? 2 : 1.5
+    ctx.lineCap = 'round'
+    ctx.stroke()
+  }
+}
+
+function drawCore(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb): void {
+  const light = g.centre - g.core * 0.35
+  const body = ctx.createRadialGradient(light, light, g.core * 0.1, g.centre, g.centre, g.core)
+  body.addColorStop(0, rgba(colour, 1))
+  body.addColorStop(0.7, rgba(colour, 0.85))
+  body.addColorStop(1, rgba(colour, 0.55))
+  ctx.beginPath()
+  ctx.arc(g.centre, g.centre, g.core, 0, Math.PI * 2)
+  ctx.fillStyle = body
+  ctx.fill()
+  ring(ctx, g.centre, g.core, rgba(colour, 0.9), 1)
+}
+
+/** The pill's orb is too small for a waveform: one ring opens with the user's level instead. */
+function drawLevelRing(ctx: CanvasRenderingContext2D, g: Geometry, colour: Rgb, mic: number): void {
+  if (mic < 0.02) return
+  ring(ctx, g.centre, g.core + g.base * 0.5 * mic, rgba(colour, 0.35 + 0.5 * mic), 1.25)
+}
