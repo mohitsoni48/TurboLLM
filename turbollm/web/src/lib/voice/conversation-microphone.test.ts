@@ -106,7 +106,7 @@ describe('ConversationMicrophone: the open microphone', () => {
     h.microphone.run({ type: 'open-mic' })
 
     expect(h.sessions).toHaveLength(0)
-    expect(h.events).toEqual([{ type: 'failure', reason: 'mic' }])
+    expect(h.events).toEqual([{ type: 'failure', reason: 'unavailable' }])
   })
 
   it('forwards the gate, commit and discard to the session, and closes it', () => {

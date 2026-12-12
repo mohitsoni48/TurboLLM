@@ -1459,3 +1459,35 @@ describe('the notice has one writer', () => {
     expect(voiceView.get().notice).toBe('Your answer is needed below.')
   })
 })
+
+// Review P4 B-5 (E-26): the overlay gives the real reason when nothing can take the turn, and Resume says why it cannot.
+describe('paused with no model ready', () => {
+  it('the pause says no model is ready, not that the microphone stopped', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.failure(new MicError('busy', 'busy')))
+    h.update({ canListen: false })
+    act(() => h.result.current.interrupt())
+    expect(h.phase()).toBe('idle')
+    expect(voiceView.get().notice).toMatch(/model/i)
+    expect(voiceView.get().notice).not.toBe('The microphone stopped.')
+  })
+
+  it('Resume with no model ready says so, and stays paused', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.failure(new MicError('busy', 'busy')))
+    expect(voiceView.get().notice).toBe('The microphone stopped.')
+    h.update({ canListen: false })
+    act(() => h.result.current.enable())
+    expect(h.phase()).toBe('idle')
+    expect(voiceView.get().notice).toMatch(/model/i)
+  })
+
+  it('a real microphone failure keeps its own reason', () => {
+    const h = setup()
+    act(() => h.result.current.enable())
+    act(() => h.session().events.failure(new MicError('denied', 'Microphone access was denied.')))
+    expect(voiceView.get().notice).toBe('The microphone stopped.')
+  })
+})

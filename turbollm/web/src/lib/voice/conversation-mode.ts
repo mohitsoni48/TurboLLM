@@ -66,8 +66,8 @@ export type ConversationEvent =
   | { type: 'speak-done' }
   /** Reading the reply aloud could not start or broke off. */
   | { type: 'speak-failed' }
-  /** The microphone, speech-to-text or the speech worker failed. */
-  | { type: 'failure'; reason: 'mic' | 'stt' | 'worker' }
+  /** The microphone, speech-to-text or the speech worker failed, or nothing can take a turn (no model ready). */
+  | { type: 'failure'; reason: 'mic' | 'stt' | 'worker' | 'unavailable' }
 
 /** Side effects the machine asks the wiring to perform, in the order they must happen. */
 export type ConversationEffect =

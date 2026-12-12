@@ -7,18 +7,24 @@ import type { SpeechProgress } from './tts'
 import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceLabel, type VoiceView, type VoiceViewStore } from './voice-view'
 
 const BASIC_TURN_DETECTION = 'Using basic end-of-turn detection'
+const NO_MODEL_READY = 'No model is ready to answer. Load one to go on.'
 const INTERRUPTED_SHOWN_MS = 500
 
 /** PURE: why the loop paused, in a few words (the toast that came with it has the detail). */
 function pausedBecause(event: ConversationEvent): string {
   switch (event.type) {
     case 'failure':
-      return event.reason === 'stt' ? 'Speech-to-text did not work.' : 'The microphone stopped.'
+      return failedBecause(event.reason)
     case 'send-failed': return 'The message could not be sent.'
     case 'reply-failed': return 'The reply did not come through.'
     case 'speak-failed': return 'The reply could not be read aloud.'
     default: return 'The conversation paused.'
   }
+}
+
+function failedBecause(reason: Extract<ConversationEvent, { type: 'failure' }>['reason']): string {
+  if (reason === 'stt') return 'Speech-to-text did not work.'
+  return reason === 'unavailable' ? NO_MODEL_READY : 'The microphone stopped.'
 }
 
 /** PURE: what one transition does to the captions. The user's words show once transcribed; a new turn being heard
@@ -83,6 +89,13 @@ export class OverlayPublisher {
       over()
     }, INTERRUPTED_SHOWN_MS)
     this.store.patch({ label: 'interrupted' })
+  }
+
+  /** The user asked to go on (Resume) and nothing can take the turn: the loop stays paused and says why. */
+  cannotListen(state: ConversationState): void {
+    if (!state.on) return
+    this.pausedNotice = NO_MODEL_READY
+    this.publishNotice()
   }
 
   answerNeededIs(needed: boolean, state: ConversationState): void {

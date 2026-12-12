@@ -230,9 +230,13 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   }
 
   const enable = useCallback(() => {
-    if (!latest.current.canListen || !latest.current.enabled) return
+    if (!latest.current.enabled) return
+    if (!latest.current.canListen) {
+      overlay.cannotListen(stateRef.current) // a refused Resume says why (E-26); with the mode off, nothing to say
+      return
+    }
     dispatch({ type: 'start' })
-  }, [dispatch])
+  }, [dispatch, overlay])
   const disable = useCallback(() => dispatch({ type: 'stop' }), [dispatch])
   const interrupt = useCallback(() => {
     microphone.beforeInterrupt()

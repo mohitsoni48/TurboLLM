@@ -115,3 +115,22 @@ describe('OverlayPublisher: the answer-needed notice', () => {
     expect(view().notice).toBe('Your answer is needed below.')
   })
 })
+
+// Review P4 B-5: with nothing to take the turn, the pause says so; it is not the microphone.
+describe('OverlayPublisher: no model ready', () => {
+  it('a pause for that says no model is ready, not that the microphone stopped', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'failure', reason: 'unavailable' }, on('listening'), on('idle'), false)
+    expect(view().notice).toMatch(/model/i)
+    expect(view().notice).not.toBe('The microphone stopped.')
+  })
+
+  it('a refused Resume says the same, and the loop stays paused', () => {
+    const { overlay, view } = publisher()
+    overlay.transition({ type: 'failure', reason: 'mic' }, on('listening'), on('idle'), false)
+    expect(view().notice).toBe('The microphone stopped.')
+    overlay.cannotListen(on('idle'))
+    expect(view().notice).toMatch(/model/i)
+    expect(view().phase).toBe('idle')
+  })
+})

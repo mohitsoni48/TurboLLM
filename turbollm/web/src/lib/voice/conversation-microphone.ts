@@ -105,7 +105,7 @@ export class ConversationMicrophone {
     switch (effect.type) {
       case 'open-mic':
         if (!mayListen(this.host.options().canListen)) {
-          this.host.dispatch({ type: 'failure', reason: 'mic' })
+          this.host.dispatch({ type: 'failure', reason: 'unavailable' })
           return
         }
         this.listener.open()
@@ -431,7 +431,7 @@ class RecorderTurns implements TurnListener {
     if (!this.wantMic || !this.active()) return
     if (this.recorder().phase !== 'idle' || this.starting) return // tried again when the recorder settles
     this.wantMic = false
-    if (!mayListen(this.host.options().canListen)) { this.host.dispatch({ type: 'failure', reason: 'mic' }); return }
+    if (!mayListen(this.host.options().canListen)) { this.host.dispatch({ type: 'failure', reason: 'unavailable' }); return }
     this.starting = true
     void this.recorder().start()
   }
