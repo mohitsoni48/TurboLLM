@@ -10,12 +10,29 @@ export interface VoiceAssets {
   ortMjsUrl: string
 }
 
-/** `open`: speech is detected and captured. `closed`: frames are dropped (the assistant is speaking, no barge-in). */
-export type MicGate = 'open' | 'closed'
+/** `open`: speech is detected and captured. `barge-in`: the assistant is speaking; speech starts only by the
+ *  profile's rule (arch §1.5). `closed`: frames are dropped (the assistant is speaking, no barge-in). */
+export type MicGate = 'open' | 'barge-in' | 'closed'
+
+/** The same unions as echo-policy.ts's (plan P3b-1), kept here until the two are joined at integration. */
+export type EchoProfile = 'speakers' | 'headphones'
+export type EchoOutcome = 'A' | 'B' | 'C'
+
+/** How speech over a reply is told from the reply's own sound (arch §1.5): outcome A starts on speech of
+ *  [duckMinMs]; B also needs it [marginDb] over the echo floor; C never starts. */
+export interface BargeInProfile {
+  profile: EchoProfile
+  outcome: EchoOutcome
+  marginDb: number
+  duckMinMs: number
+}
 
 export type ToWorker =
   | { type: 'init'; assets: VoiceAssets; sampleRate: number; patienceMs: number }
   | { type: 'gate'; gate: MicGate }
+  | ({ type: 'profile' } & BargeInProfile)
+  /** A reply is being read aloud (and is not ducked): its echo floor is learned from what the mic hears meanwhile. */
+  | { type: 'reading'; on: boolean }
   /** The utterance was used: clear it. */
   | { type: 'commit' }
   /** The utterance is thrown away: clear it. */

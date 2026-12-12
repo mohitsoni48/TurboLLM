@@ -20,4 +20,11 @@ describe('ReplyVoice', () => {
     expect(typeof voice.interrupt).toBe('function')
     expect(voice.interrupt?.()).toBeNull()
   })
+
+  it('can be ducked and unducked (plan P3b-4)', () => {
+    const voice: ReplyVoice = speaker
+    expect(typeof voice.duck).toBe('function')
+    expect(typeof voice.unduck).toBe('function')
+    expect(() => { voice.duck?.(); voice.unduck?.() }).not.toThrow()
+  })
 })

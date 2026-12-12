@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { FromWorker, VoiceAssets } from './protocol'
+import type { FromWorker, ToWorker, VoiceAssets } from './protocol'
 import { MAX_RECORDING_MS } from '../recorder'
 import { PRE_ROLL_MS, VAD_STOP_MS, FALLBACK_SILENCE_MS } from './turn-detector'
 import { SMART_TURN_MAX_MS, VoiceWorkerCore, type VoiceWorkerDeps } from './worker-core'
@@ -397,5 +397,119 @@ describe('VoiceWorkerCore: the energy path waits as long as the patience setting
 
     expect(waited).toBeGreaterThanOrEqual(1600 - 100)
     expect(waited).toBeLessThanOrEqual(1600 + 100)
+  })
+})
+
+// Plan P3b-5 (arch §1.5, §2.3): with the gate at barge-in, speech over a reply starts by the profile's rule.
+describe('VoiceWorkerCore: barge-in over a reply', () => {
+  const ECHO = 0.05
+  const VOICE = 0.3
+  /** A frame whose fake-Silero probability is [prob] and whose level is about [level]. */
+  const at = (prob: number, level: number) => (i: number) => (i === 0 ? prob : level)
+  const profile = (outcome: 'A' | 'B' | 'C', duckMinMs = 250): ToWorker =>
+    ({ type: 'profile', profile: 'speakers', outcome, marginDb: 9, duckMinMs })
+
+  async function overReply(outcome: 'A' | 'B' | 'C', duckMinMs = 250, opts: HarnessOptions = {}) {
+    const h = await harness(opts)
+    h.core.handle(profile(outcome, duckMinMs))
+    h.core.handle({ type: 'gate', gate: 'barge-in' })
+    return h
+  }
+
+  it('outcome A: speech starts once it has lasted duckMinMs', async () => {
+    const { feed, ofType } = await overReply('A', 120)
+
+    await feed(640, QUIET)
+    await feed(160, SPEECH)
+
+    expect(ofType('speech-start')).toHaveLength(1)
+  })
+
+  it('outcome A: speech shorter than duckMinMs starts nothing', async () => {
+    const { feed, ofType } = await overReply('A', 250)
+
+    await feed(640, QUIET)
+    await feed(160, SPEECH)
+    await feed(640, QUIET)
+
+    expect(ofType('speech-start')).toEqual([])
+  })
+
+  it('outcome C: speech never starts', async () => {
+    const { feed, ofType } = await overReply('C')
+
+    await feed(640, QUIET)
+    await feed(2000, SPEECH)
+
+    expect(ofType('speech-start')).toEqual([])
+  })
+
+  it('before any profile, speech never starts', async () => {
+    const { core, feed, ofType } = await harness()
+    core.handle({ type: 'gate', gate: 'barge-in' })
+
+    await feed(640, QUIET)
+    await feed(2000, SPEECH)
+
+    expect(ofType('speech-start')).toEqual([])
+  })
+
+  it('on the energy detector, speech never starts', async () => {
+    const { feed, ofType } = await overReply('A', 120, { vadFails: true })
+
+    await feed(320, (i) => 0.001 * Math.sin(i))
+    await feed(2000, (i) => 0.3 * Math.sin((2 * Math.PI * 220 * i) / RATE))
+
+    expect(ofType('speech-start')).toEqual([])
+  })
+
+  it('outcome B: the reply\'s echo starts nothing; a voice the margin above it does', async () => {
+    const { core, feed, ofType } = await overReply('B')
+    core.handle({ type: 'reading', on: true })
+
+    await feed(1000, at(SPEECH, ECHO))
+    expect(ofType('speech-start')).toEqual([])
+
+    await feed(320, at(SPEECH, VOICE))
+    expect(ofType('speech-start')).toHaveLength(1)
+  })
+
+  it('outcome B: the echo floor learns only while the reading is flagged', async () => {
+    const learning = await overReply('B')
+    learning.core.handle({ type: 'reading', on: true })
+    await learning.feed(1000, at(QUIET, VOICE))
+    learning.core.handle({ type: 'reading', on: false })
+    await learning.feed(320, at(SPEECH, VOICE))
+
+    const notLearning = await overReply('B')
+    await notLearning.feed(1000, at(QUIET, VOICE))
+    await notLearning.feed(320, at(SPEECH, VOICE))
+
+    expect(learning.ofType('speech-start')).toEqual([])
+    expect(notLearning.ofType('speech-start')).toHaveLength(1)
+  })
+
+  it('outcome B: the user\'s own speech, once captured, does not raise the floor', async () => {
+    const { core, feed, ofType } = await overReply('B')
+    core.handle({ type: 'reading', on: true })
+    await feed(1000, at(SPEECH, ECHO))
+    await feed(2000, at(SPEECH, VOICE))
+    await feed(256, at(QUIET, ECHO))
+    expect(ofType('turn-end')).toHaveLength(1)
+
+    core.handle({ type: 'discard' })
+    await feed(320, at(SPEECH, VOICE))
+
+    expect(ofType('speech-start')).toHaveLength(2)
+  })
+
+  it('back at the open gate, speech starts by the usual rule', async () => {
+    const { core, feed, ofType } = await overReply('C')
+    core.handle({ type: 'gate', gate: 'open' })
+
+    await feed(640, QUIET)
+    await feed(256, SPEECH)
+
+    expect(ofType('speech-start')).toHaveLength(1)
   })
 })

@@ -14,6 +14,10 @@ export interface ReplyVoice {
   stop(): void
   /** Stop, saying what of the reading was heard (null when nothing was being read). */
   interrupt?(): HeardReading | null
+  /** Hold the reading while speech heard over it is confirmed (arch §1.3 `duck`); unduck goes on from where it was
+   *  held. Only the speaker offers them: a voice without them keeps the mic gate closed during a reply (arch A12). */
+  duck?(): void
+  unduck?(): void
   /** How loud the reading sounds now (the RMS of its samples), null while it reads nothing. Only a voice that plays
    *  the audio itself can tell (the stream player; not the speaker, whose audio the page never sees). */
   level?(): number | null

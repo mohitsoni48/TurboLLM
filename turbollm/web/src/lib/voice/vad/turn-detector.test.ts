@@ -3,6 +3,7 @@ import { MAX_RECORDING_MS } from '../recorder'
 import {
   FALLBACK_SILENCE_MS,
   PRE_ROLL_MS,
+  EchoFloor,
   TurnDetector,
   VAD_STOP_MS,
   type TurnDetectorOptions,
@@ -224,5 +225,83 @@ describe('TurnDetector: after a turn', () => {
     feed(SILENCE, 5000)
 
     expect(types()).toEqual(['speech-start'])
+  })
+})
+
+// Plan P3b-5 (arch §1.5, §2.3): over a reply being read, speech starts by the barge-in rule.
+describe('TurnDetector: the start rule over a reply', () => {
+  const ECHO = 0.05
+  const VOICE = 0.3
+  const MARGIN_DB = 9
+
+  function ruled() {
+    const events: TurnEvent[] = []
+    const detector = new TurnDetector({ onEvent: (e) => events.push(e) })
+    let clock = 0
+    const feed = (prob: number, rms: number, ms: number) => {
+      for (let fed = 0; fed < ms; fed += FRAME_MS) {
+        clock += FRAME_MS
+        detector.push({ prob, rms, at: clock })
+      }
+    }
+    const starts = () => events.filter((e) => e.type === 'speech-start')
+    return { detector, feed, starts }
+  }
+
+  it('never starts speech under the never rule', () => {
+    const { detector, feed, starts } = ruled()
+    detector.setStartRule('never')
+
+    feed(SPEECH, VOICE, 2000)
+
+    expect(starts()).toEqual([])
+  })
+
+  it('starts after the rule\'s startMs', () => {
+    const short = ruled()
+    short.detector.setStartRule({ startMs: 120 })
+    short.feed(SPEECH, VOICE, 160)
+
+    const usual = ruled()
+    usual.feed(SPEECH, VOICE, 160)
+
+    expect(short.starts()).toHaveLength(1)
+    expect(usual.starts()).toEqual([])
+  })
+
+  it('with an echo gate, counts only frames the margin above the echo floor', () => {
+    const { detector, feed, starts } = ruled()
+    const floor = new EchoFloor()
+    for (let i = 0; i < 20; i++) floor.hear(ECHO)
+    detector.setStartRule({ startMs: 250, echoGate: { floor, marginDb: MARGIN_DB } })
+
+    feed(SPEECH, ECHO * 2, 1000) // 6 dB over the echo: under the 9 dB margin
+    expect(starts()).toEqual([])
+
+    feed(SPEECH, VOICE, 320) // 15.6 dB over it
+    expect(starts()).toHaveLength(1)
+  })
+})
+
+describe('EchoFloor', () => {
+  it('lets every frame through before it has heard the reading', () => {
+    expect(new EchoFloor().passes(0.001, 9)).toBe(true)
+  })
+
+  it('is the median of the levels heard, so a few loud frames do not raise it', () => {
+    const floor = new EchoFloor()
+    for (let i = 0; i < 9; i++) floor.hear(0.05)
+    for (let i = 0; i < 4; i++) floor.hear(0.9)
+
+    expect(floor.passes(0.05 * 2.9, 9)).toBe(true)
+    expect(floor.passes(0.05 * 2.7, 9)).toBe(false)
+  })
+
+  it('keeps only the latest window of levels', () => {
+    const floor = new EchoFloor(4)
+    for (let i = 0; i < 4; i++) floor.hear(0.5)
+    for (let i = 0; i < 4; i++) floor.hear(0.01)
+
+    expect(floor.passes(0.03, 9)).toBe(true)
   })
 })
