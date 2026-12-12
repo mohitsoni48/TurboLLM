@@ -11,7 +11,7 @@ import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import type { ConfigStore, SpeechToText } from '../config/config'
-import type { SttModel, SttProgress, SttPurpose, SttStatus, TranscribeResult, VoiceStatus } from '../contract/voice'
+import type { SttGpuBackend, SttModel, SttProgress, SttPurpose, SttStatus, TranscribeResult, VoiceStatus } from '../contract/voice'
 import { downloadFile, type ProvisionProgress } from '../engines/download'
 import { packagedAndroidApp } from '../engines/zip-install'
 import { emitInvalidation } from '../events/bus'
@@ -27,6 +27,7 @@ import {
   AUTO_LANGUAGE, WHISPER_MODEL_FILE, WHISPER_MODEL_REPO, WHISPER_MODELS, conversationModelDefault, isEnglishOnlyFile,
   normalizeLanguage, tidyTranscript, uncataloguedVramMb, whisperCatalog, whisperCatalogModel,
 } from './whisper-catalog'
+import { silentWav } from './silent-wav'
 import { chooseSttDevice, type DeviceChoice } from './whisper-device'
 import { WhisperServer, WhisperStartError, sameLaunch, whisperThreads, type ParsedDevice, type WhisperLaunch } from './whisper-server'
 
@@ -77,6 +78,10 @@ export interface VoiceServiceDeps {
   /** Whether an engine load is under way (boot wires Manager.anyStarting): its weights have not landed yet, so the free
    *  VRAM a reading shows is about to be taken. */
   engineStarting?: () => boolean
+  /** The second whisper-server the GPU warm-up runs on. */
+  warmupServer?: WhisperServer
+  /** Call `onChange` whenever the settings change; returns the unsubscribe. Boot wires it to the settings writes. */
+  watchSettings?: (onChange: () => void) => () => void
 }
 
 /** How long one transcription may take. whisper-server's own read and write timeouts are ten minutes; a recording
@@ -95,6 +100,13 @@ const RELEASE_GPU_WAIT_MS = 5_000
 const MEMORY_TTL_MS = 2000
 
 const NO_READING: SttGpuMemoryReading = { memory: null, freeVramMb: null }
+
+/** A warm-up cut this many times (stopped for an engine, failed to start, no answer) is not tried again: the first real
+ *  request then compiles the kernels itself. */
+const MAX_WARMUP_CUTS = 2
+
+/** The purposes warmed, in order: a voice conversation is the one waiting on an answer. */
+const WARMUP_ORDER: readonly SttPurpose[] = ['conversation', 'dictation']
 
 const CONTENT_TYPES: Record<TranscriptFormat, string> = {
   json: 'application/json',
@@ -117,6 +129,13 @@ interface InstallJob extends Job {
   build: WhisperBuildKind
 }
 
+/** A model to warm on the GPU, and the launch (binary and model: `key`) that compiles its kernels. */
+interface Warmup {
+  model: string
+  key: string
+  launch: WhisperLaunch
+}
+
 /** What a model or device decision is made from. `server` is null when no whisper-server was found. */
 interface LaunchContext {
   cfg: SpeechToText
@@ -134,6 +153,17 @@ export class VoiceService {
   private installErrors: Record<WhisperBuildKind, string | null> = { cpu: null, gpu: null }
   /** How many times releaseGpu has stopped whisper: a request that fails across one was cut, not failed. */
   private releases = 0
+  private readonly warmupServer: WhisperServer
+  private readonly unwatchSettings: () => void
+  /** GPU launches (binary and model) that have answered in this process: their GPU kernels are compiled. */
+  private readonly gpuAnswered = new Set<string>()
+  private readonly warmupCuts = new Map<string, number>()
+  private readonly warmupQueue: Warmup[] = []
+  private warmup: (Warmup & { backend: SttGpuBackend | null }) | null = null
+  /** Moves whenever a warm-up starts or ends, so a launch decided around it is decided again. */
+  private warmupEpoch = 0
+  /** What the models in use were decided from, when last looked at. */
+  private seenModels: string
   private downloadJob: (Job & { model: string }) | null = null
   private downloadError: { model: string; message: string } | null = null
   /** The last transcription's failure, shown until one succeeds. A failed start is the server's own error(). */
@@ -152,6 +182,9 @@ export class VoiceService {
     this.deps = deps
     this.store = deps.store
     this.server = deps.server ?? new WhisperServer({ dataDir: deps.store.dir(), onChange: announce })
+    this.warmupServer = deps.warmupServer ?? new WhisperServer({ dataDir: deps.store.dir(), onChange: announce, logName: 'whisper-warmup.log' })
+    this.seenModels = this.modelsInUse()
+    this.unwatchSettings = deps.watchSettings?.(() => this.noteModelsInUse()) ?? (() => {})
   }
 
   // ── what the page reads ──
@@ -185,7 +218,7 @@ export class VoiceService {
       },
       runningOn: runningOnOf(this.server.device()),
       nextDevice: conversationModel ? this.deviceFor(conversationModel, ctx) : null,
-      gpuWarmup: null,
+      gpuWarmup: this.warmup ? { model: this.warmup.model, backend: this.warmup.backend } : null,
       modelFor: { dictation: model, conversation: conversationModel },
       conversationLightModel: conversationModelDefault(cfg.language),
       model,
@@ -262,24 +295,43 @@ export class VoiceService {
     if (!cfg.gpu) this.gpuFailure = null
     const models = this.models()
     if (!activeModel(models, cfg.model)) throw new VoiceError(503, 'stt_unavailable', 'Speech-to-text has no model yet. Download one in Settings → Voice.')
-    const inputs = JSON.stringify([purpose, cfg, server, this.gpuFailure, models.filter((m) => m.installed).map((m) => m.id)])
+    const inputs = JSON.stringify([purpose, cfg, server, this.gpuFailure, models.filter((m) => m.installed).map((m) => m.id), this.warmupEpoch])
     const running = this.runningLaunch(inputs)
     if (running) return running
     const ctx: LaunchContext = { cfg, server, models, reading: NO_READING }
     ctx.reading = await this.memoryForLaunch(ctx)
-    const launch = this.launchFor(this.modelForPurpose(purpose, ctx), ctx, server)
-    if (launch.gpu && server.source === 'managed' && launch.binPath === server.gpuPath) await this.promoteWaitingGpuBuild()
+    const model = this.modelForPurpose(purpose, ctx)
+    const planned = this.launchFor(model, ctx, server)
+    if (planned.gpu && server.source === 'managed' && planned.binPath === server.gpuPath && await this.promoteWaitingGpuBuild()) {
+      await this.queueWarmups()
+      void this.pumpWarmups()
+    }
+    const launch = this.routeAroundWarmup(planned, model, ctx, server)
     this.lastLaunch = { inputs, launch }
     return launch
   }
 
-  /** A GPU build installed while the previous one ran replaces it now, before it is started again. */
-  private async promoteWaitingGpuBuild(): Promise<void> {
-    if (this.runsGpuBuild()) return
-    if (await promotePendingGpuBuild(this.store.dir())) {
-      this.resolved = null
-      announce()
+  /** A GPU build installed while the previous one ran replaces it now, before it is started again. True when it did. */
+  private async promoteWaitingGpuBuild(): Promise<boolean> {
+    if (this.runsGpuBuild()) return false
+    if (!(await promotePendingGpuBuild(this.store.dir()))) return false
+    this.resolved = null
+    this.forgetCompiledKernels()
+    announce()
+    return true
+  }
+
+  /** A GPU launch whose model is being warmed (or is about to be) runs on the CPU meanwhile, so the user's turn never
+   *  waits for the GPU to compile. A model whose warm-up was cut once is warmed again on this use. */
+  private routeAroundWarmup(launch: WhisperLaunch, model: string, ctx: LaunchContext, server: Extract<ResolvedWhisperServer, { ok: true }>): WhisperLaunch {
+    if (!launch.gpu) return launch
+    const key = kernelKey(launch)
+    if (this.warmupCuts.get(key) === 1 && !this.gpuAnswered.has(key)) {
+      this.queueWarmup(model, ctx)
+      void this.pumpWarmups()
     }
+    const warming = this.warmup?.key === key || this.warmupQueue.some((w) => w.key === key)
+    return warming ? { ...launch, binPath: server.path, gpu: false } : launch
   }
 
   /** Whether the running whisper-server is TurboLLM's managed GPU build. */
@@ -336,7 +388,7 @@ export class VoiceService {
    *  free VRAM counts as none: its weights have not landed yet. */
   private deviceFor(model: string, ctx: LaunchContext): DeviceChoice | null {
     if (!ctx.server) return null
-    const loading = (this.deps.engineStarting ?? (() => false))() && ctx.reading.memory !== 'shared'
+    const loading = this.engineStarting() && ctx.reading.memory !== 'shared'
     return chooseSttDevice({
       gpuSetting: ctx.cfg.gpu,
       server: { source: ctx.server.source, gpuPath: ctx.server.gpuPath },
@@ -391,7 +443,8 @@ export class VoiceService {
     const releasesBefore = this.releases
     try {
       const answer = await this.server.use(launch, work)
-      this.noteGpuThatFoundNone(launch)
+      this.noteGpuThatFoundNone(launch, this.server.device())
+      if (launch.gpu) this.gpuAnswered.add(kernelKey(launch))
       return answer
     } catch (e) {
       const server = this.resolveServer()
@@ -414,8 +467,7 @@ export class VoiceService {
 
   /** A GPU launch whose start said it found no usable GPU (an old driver, a CUDA init failure) ran on the CPU: the next
    *  launch is the CPU build. */
-  private noteGpuThatFoundNone(launch: WhisperLaunch): void {
-    const device = this.server.device()
+  private noteGpuThatFoundNone(launch: WhisperLaunch, device: ParsedDevice | null): void {
     if (!launch.gpu || device?.kind !== 'cpu' || this.gpuFailure !== null) return
     this.gpuFailure = `The GPU build could not use the GPU (${device.line}). Speech-to-text is using the CPU.`
     announce()
@@ -424,6 +476,8 @@ export class VoiceService {
   /** Give the GPU back before an engine starts (boot registers it with Manager.addStartListener): stop whisper when it
    *  runs on the GPU, once what it is answering is done or RELEASE_GPU_WAIT_MS has passed. A CPU whisper is left. */
   async releaseGpu(): Promise<void> {
+    // A warm-up loses nothing by stopping: it is tried again on the model's next use.
+    if (this.warmup) await this.warmupServer.stop()
     if (!this.server.launch()?.gpu) return
     await settledWithin(this.server.whenIdle(), RELEASE_GPU_WAIT_MS)
     if (!this.server.launch()?.gpu) return
@@ -480,6 +534,120 @@ export class VoiceService {
     await install(this.store.dir(), progress, job.abort.signal, {
       platform: this.deps.platform, arch: this.deps.arch, vendor: primaryVendor(this.sys()), inUse: () => this.runsGpuBuild(),
     }, 'gpu')
+    // In place, unless the GPU build was running: then it is swapped in, and warmed, at its next start.
+    if (this.runsGpuBuild()) return
+    this.resolved = null
+    this.forgetCompiledKernels()
+    await this.queueWarmups()
+    void this.pumpWarmups()
+  }
+
+  /** A new GPU build compiles its kernels afresh. */
+  private forgetCompiledKernels(): void {
+    this.gpuAnswered.clear()
+    this.warmupCuts.clear()
+  }
+
+  // ── the GPU warm-up: the GPU compiles its kernels for a model on a silent clip before the user speaks ──
+
+  /** What the models in use for each purpose are decided from (the settings and the installed models), as one
+   *  comparable value. Neither the disk's whisper-server nor the GPU is read for it. */
+  private modelsInUse(): string {
+    const { gpu, model, conversationModel, language } = this.store.read().speechToText
+    const installed = this.models().filter((m) => m.installed).map((m) => m.id)
+    return JSON.stringify([gpu, model, conversationModel, language, installed])
+  }
+
+  /** The settings changed, or a model arrived or went: warm what is now in use, if that changed. */
+  private noteModelsInUse(): void {
+    const now = this.modelsInUse()
+    if (now === this.seenModels) return
+    this.seenModels = now
+    void this.queueWarmups().then(() => this.pumpWarmups())
+  }
+
+  /** Queue a warm-up of each purpose's model that would run on the GPU and has not compiled its kernels. */
+  private async queueWarmups(): Promise<void> {
+    const server = this.resolveServer()
+    if (!server.ok) return
+    const ctx: LaunchContext = { cfg: this.store.read().speechToText, server, models: this.models(), reading: NO_READING }
+    ctx.reading = await this.memoryForLaunch(ctx)
+    for (const purpose of WARMUP_ORDER) this.queueWarmup(this.modelForPurpose(purpose, ctx), ctx)
+  }
+
+  private queueWarmup(model: string, ctx: LaunchContext): void {
+    const launch = this.warmupLaunch(model, ctx)
+    if (!launch) return
+    const key = kernelKey(launch)
+    if (this.warmup?.key === key || this.warmupQueue.some((w) => w.key === key)) return
+    this.warmupQueue.push({ model, key, launch })
+  }
+
+  /** The GPU launch that would warm `model`, or null: not while an engine starts, nor where it would not run on the
+   *  GPU, nor once its kernels are compiled or its warm-up was cut too often. Never a CPU warm-up. */
+  private warmupLaunch(model: string, ctx: LaunchContext): WhisperLaunch | null {
+    if (!model || !ctx.server || this.engineStarting()) return null
+    const launch = this.launchFor(model, ctx, ctx.server)
+    if (!launch.gpu) return null
+    const key = kernelKey(launch)
+    return this.gpuAnswered.has(key) || (this.warmupCuts.get(key) ?? 0) >= MAX_WARMUP_CUTS ? null : launch
+  }
+
+  /** Run the queued warm-ups, one at a time. */
+  private async pumpWarmups(): Promise<void> {
+    while (!this.warmup) {
+      const next = this.warmupQueue.shift()
+      if (!next) return
+      if (this.warmupStillNeeded(next)) await this.runWarmup(next)
+    }
+  }
+
+  /** A queued warm-up is dropped when what queued it no longer holds: the option was turned off, the GPU failed, an
+   *  engine started, or its kernels were compiled meanwhile. */
+  private warmupStillNeeded(next: Warmup): boolean {
+    return this.store.read().speechToText.gpu && this.gpuFailure === null && !this.engineStarting() && !this.gpuAnswered.has(next.key)
+  }
+
+  private async runWarmup(next: Warmup): Promise<void> {
+    this.warmup = { ...next, backend: this.gpuBuildStatus(this.resolveServer(), installHint(this.deps.platform, this.deps.arch, this.deps.env)).backend }
+    this.warmupEpoch++
+    announce()
+    try {
+      await this.warmupServer.use(next.launch, (port) => this.transcribeSilence(port))
+      this.settleWarmup(next)
+    } catch {
+      this.warmupCuts.set(next.key, (this.warmupCuts.get(next.key) ?? 0) + 1)
+    } finally {
+      await this.warmupServer.stop()
+      this.warmup = null
+      this.warmupEpoch++
+      announce()
+    }
+  }
+
+  /** A warm-up that answered compiled its model's kernels, unless its start found no GPU: that is a GPU failure, as on
+   *  the main server, and it is not tried again. */
+  private settleWarmup(done: Warmup): void {
+    const device = this.warmupServer.device()
+    this.noteGpuThatFoundNone(done.launch, device)
+    if (device?.kind === 'cpu') this.warmupCuts.set(done.key, MAX_WARMUP_CUTS)
+    else this.gpuAnswered.add(done.key)
+  }
+
+  private async transcribeSilence(port: number): Promise<void> {
+    const form = new FormData()
+    form.append('file', silentWav(), 'silence.wav')
+    form.append('response_format', 'json')
+    form.append('language', this.store.read().speechToText.language || AUTO_LANGUAGE)
+    const res = await (this.deps.fetch ?? fetch)(`http://127.0.0.1:${port}/inference`, {
+      method: 'POST', body: form, signal: withTimeout(undefined, TRANSCRIBE_TIMEOUT_MS),
+    })
+    await res.body?.cancel()
+    if (!res.ok) throw new Error(`whisper answered the warm-up with ${res.status}`)
+  }
+
+  private engineStarting(): boolean {
+    return (this.deps.engineStarting ?? (() => false))()
   }
 
   private checkGpuInstallable(): void {
@@ -572,6 +740,7 @@ export class VoiceService {
         if (!job.abort.signal.aborted) this.downloadError = { model: id, message: messageOf(e) }
       } finally {
         this.downloadJob = null
+        this.noteModelsInUse()
         announce()
       }
     })()
@@ -601,6 +770,7 @@ export class VoiceService {
     if (this.server.launch()?.modelPath === path) await this.server.stop()
     await rm(path, { force: true })
     if (this.store.read().speechToText.model === id) this.store.update((c) => { c.speechToText.model = '' })
+    this.noteModelsInUse()
     announce()
   }
 
@@ -608,7 +778,8 @@ export class VoiceService {
   async stop(): Promise<void> {
     this.installJob?.abort.abort()
     this.downloadJob?.abort.abort()
-    await this.server.shutdown()
+    this.unwatchSettings()
+    await Promise.all([this.server.shutdown(), this.warmupServer.shutdown()])
   }
 
   // ── internals ──
@@ -685,6 +856,11 @@ export function activeModel(models: readonly SttModel[], saved: string): string 
 function gpuOptionApplies(server: ResolvedWhisperServer, gpuBuild: SttStatus['server']['gpuBuild']): boolean {
   if (server.ok && (server.gpuPath !== undefined || server.source === 'custom' || server.source === 'system')) return true
   return gpuBuild.state === 'available'
+}
+
+/** A GPU launch's binary and model: what the GPU compiles kernels for. */
+function kernelKey(launch: WhisperLaunch): string {
+  return JSON.stringify([launch.binPath, launch.modelPath])
 }
 
 function runningOnOf(device: ParsedDevice | null): SttStatus['runningOn'] {

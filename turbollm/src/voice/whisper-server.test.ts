@@ -693,3 +693,16 @@ test('whenIdle waits for the request being answered, CI-only (the fake listens)'
   assert.equal(idle, true)
   await server.shutdown()
 })
+
+test('the log goes to whisper-server.log, or to the logName a second server is given, CI-only (the fake listens)', async () => {
+  const main = fakeRig()
+  await main.server.ensure(launch)
+  await main.server.shutdown()
+  assert.ok(existsSync(join(main.dir, 'logs', 'whisper-server.log')))
+
+  const warmup = fakeRig({}, { logName: 'whisper-warmup.log' })
+  await warmup.server.ensure(launch)
+  await warmup.server.shutdown()
+  assert.ok(existsSync(join(warmup.dir, 'logs', 'whisper-warmup.log')))
+  assert.equal(existsSync(join(warmup.dir, 'logs', 'whisper-server.log')), false)
+})

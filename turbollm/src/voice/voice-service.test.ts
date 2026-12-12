@@ -80,7 +80,7 @@ function rig(deps: Partial<VoiceServiceDeps> = {}, server = fakeServer()): Rig {
   } as unknown as ConfigStore
   const service = new VoiceService({ store, server: server.server, resolve: () => FOUND, platform: 'linux', arch: 'x64', env: {},
     // Not this machine's CPU or GPU: the launches asserted below must not depend on its cores or its VRAM.
-    perfCores: () => undefined, sys: () => NO_GPU, readMemory: async () => UNKNOWN_MEMORY, ...deps })
+    perfCores: () => undefined, sys: () => NO_GPU, readMemory: async () => UNKNOWN_MEMORY, warmupServer: fakeServer().server, ...deps })
   return { service, cfg, dir, modelsDir: whisperModelsDir(dir), calls: server.calls, launches: server.launches }
 }
 
@@ -1444,7 +1444,7 @@ test('a GPU install while a CPU transcription runs leaves the transcription to f
   assert.deepEqual(r.live.calls, [])
 })
 
-test('a GPU install while the GPU build runs waits beside it, and the next GPU start runs the new build', async () => {
+test('a GPU install while the GPU build runs waits beside it, and is swapped in, warmed and run at the next GPU start', async () => {
   let inUse: boolean | undefined
   const r = windowsRig({
     withGpu: true,
@@ -1465,6 +1465,9 @@ test('a GPU install while the GPU build runs waits beside it, and the next GPU s
   await r.service.releaseGpu()
   await r.service.transcribeText(AUDIO)
   assert.ok(existsSync(join(whisperGpuServerDir(r.dir), 'Release', 'new-build')), 'swapped in before the GPU build started again')
+  assert.equal(r.live.launches.at(-1)?.gpu, false, 'the new build is warmed first; the request meanwhile runs on the CPU')
+  await waitFor('the warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  await r.service.transcribeText(AUDIO)
   assert.equal(r.live.launches.at(-1)?.binPath, r.gpu)
 })
 
@@ -1539,4 +1542,172 @@ test('a first GPU transcription that takes 46 seconds (the GPU compiling its ker
   t.mock.timers.tick(46_000)
   assert.equal((await second).text, 'compiled')
   assert.deepEqual(r.live.launches.map((l) => l.binPath), [r.gpu, r.gpu])
+})
+
+// ── the GPU warm-up (OR-24: "Warm it in the background") ──
+
+const WARMUP_PORT = 7777
+
+/** The warm-up's own server: answers on WARMUP_PORT; `gate` holds each warm-up until the test lets it answer. */
+function warmupServer(printed: string[] = CUDA_FOUND) {
+  const live = liveServer(() => printed)
+  const server = live.server as unknown as { use: <T>(l: WhisperLaunch, w: (port: number) => Promise<T>) => Promise<T> }
+  const use = server.use.bind(server)
+  server.use = (l, work) => use(l, () => work(WARMUP_PORT))
+  return live
+}
+
+/** Windows + NVIDIA with the CPU and CUDA builds, turbo for dictation and base.en installed, English, the GPU option on,
+ *  a card with `memory`, a warm-up server whose answers wait for `release()`, and a settings watcher to fire. */
+function warmRig(memory: SttGpuMemoryReading = roomy, over: Partial<VoiceServiceDeps> & { warmupPrinted?: string[] } = {}) {
+  const warm = warmupServer(over.warmupPrinted)
+  let pending: Array<() => void> = []
+  let settingsChanged = () => {}
+  const r = windowsRig({
+    withGpu: true,
+    readMemory: async () => memory,
+    warmupServer: warm.server,
+    watchSettings: (onChange) => { settingsChanged = onChange; return () => {} },
+    fetch: (async (url: string) => {
+      if (!url.includes(`:${WARMUP_PORT}/`)) return Response.json({ text: 'spoken' })
+      await new Promise<void>((resolve) => pending.push(resolve))
+      return Response.json({ text: '' })
+    }) as unknown as typeof fetch,
+    ...over,
+  })
+  installModel(r, 'ggml-large-v3-turbo-q5_0.bin')
+  installModel(r, 'ggml-base.en.bin')
+  r.cfg.speechToText.model = 'large-v3-turbo-q5_0'
+  r.cfg.speechToText.language = 'en'
+  const warmed = () => warm.launches.map((l) => l.modelPath.slice(r.modelsDir.length + 1))
+  const answerWarmups = async () => {
+    await waitFor('a warm-up to be asked', () => pending.length > 0)
+    for (const resolve of pending.splice(0)) resolve()
+  }
+  const settled = () => waitFor('the warm-ups to end', () => r.service.status().stt.gpuWarmup === null && pending.length === 0)
+  /** What a daemon started with this setup would have seen and warmed: the tests count from here. */
+  const baseline = async () => {
+    settingsChanged()
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      for (const resolve of pending.splice(0)) resolve()
+    }
+    await settled()
+    warm.launches.length = 0
+    warm.calls.length = 0
+  }
+  return { ...r, warm, warmed, answerWarmups, settled, baseline, changeSettings: () => settingsChanged() }
+}
+
+/** A finished GPU-build install, as the install job reports it. */
+const gpuInstalled: VoiceServiceDeps['install'] = async () => ({ path: BIN, version: WHISPER_BUILD })
+
+async function installGpuBuild(r: ReturnType<typeof warmRig>): Promise<void> {
+  r.service.startServerInstall('gpu')
+  await waitFor('the install to end', () => r.service.status().stt.server.gpuBuild.installing === null)
+}
+
+test('a finished GPU install warms the conversation model then the dictation model on the GPU, one at a time', async () => {
+  const r = warmRig(roomy, { install: gpuInstalled })
+  r.cfg.speechToText.conversationModel = 'base.en'
+  await installGpuBuild(r)
+  await waitFor('the first warm-up', () => r.warm.launches.length === 1)
+  assert.deepEqual(r.service.status().stt.gpuWarmup, { model: 'base.en', backend: 'cuda' })
+  assert.deepEqual(r.warm.launches.map((l) => [l.binPath, l.gpu]), [[r.gpu, true]])
+  await r.answerWarmups()
+  await waitFor('the second warm-up', () => r.warm.launches.length === 2)
+  assert.deepEqual(r.service.status().stt.gpuWarmup, { model: 'large-v3-turbo-q5_0', backend: 'cuda' })
+  await r.answerWarmups()
+  await r.settled()
+  assert.deepEqual(r.warmed(), ['ggml-base.en.bin', 'ggml-large-v3-turbo-q5_0.bin'])
+  assert.ok(r.warm.calls.includes('stop'), 'the warm-up process does not outlive its answer')
+})
+
+test('a conversation transcribed while its model warms runs on the CPU, and on the GPU once the warm-up has answered', async () => {
+  const r = warmRig(roomy, { install: gpuInstalled })
+  await installGpuBuild(r)
+  await waitFor('the warm-up', () => r.warm.launches.length === 1)
+  assert.equal((await r.service.transcribeText(AUDIO, conversation)).text, 'spoken')
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
+  assert.equal(r.service.status().stt.server.gpuError, null)
+  await r.answerWarmups()
+  await r.settled()
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+test('changing the conversation model to another installed one warms it once; saving the same model again does not', async () => {
+  const r = warmRig()
+  await r.baseline()
+  installModel(r, 'ggml-small.en.bin')
+  r.cfg.speechToText.conversationModel = 'small.en'
+  r.changeSettings()
+  await r.answerWarmups()
+  await r.settled()
+  r.changeSettings()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.deepEqual(r.warmed(), ['ggml-small.en.bin'])
+})
+
+test('a GPU that shares system memory is warmed too', async () => {
+  const r = warmRig({ memory: 'shared', freeVramMb: null })
+  await r.baseline()
+  installModel(r, 'ggml-small.en.bin')
+  r.cfg.speechToText.conversationModel = 'small.en'
+  r.changeSettings()
+  await r.answerWarmups()
+  await r.settled()
+  assert.deepEqual(r.warmed(), ['ggml-small.en.bin'])
+})
+
+test('no warm-up where the model would not run on the GPU: a full card, an engine starting, the option off, no GPU build', async () => {
+  const cases: Array<[string, () => ReturnType<typeof warmRig>]> = [
+    ['full card', () => warmRig(full)],
+    ['engine starting', () => warmRig(roomy, { engineStarting: () => true })],
+    ['option off', () => { const r = warmRig(); r.cfg.speechToText.gpu = false; return r }],
+    ['no GPU build', () => { const r = warmRig(); rmSync(whisperGpuServerDir(r.dir), { recursive: true }); return r }],
+  ]
+  for (const [why, make] of cases) {
+    const r = make()
+    await r.baseline()
+    installModel(r, 'ggml-small.en.bin')
+    r.cfg.speechToText.conversationModel = 'small.en'
+    r.changeSettings()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.deepEqual(r.warmed(), [], why)
+    assert.equal(r.service.status().stt.gpuWarmup, null, why)
+  }
+})
+
+test('releaseGpu stops a running warm-up at once; the model is warmed again on its next use, and not a second time', async () => {
+  const r = warmRig()
+  await r.baseline()
+  installModel(r, 'ggml-small.en.bin')
+  r.cfg.speechToText.conversationModel = 'small.en'
+  r.changeSettings()
+  await waitFor('the warm-up', () => r.warm.launches.length === 1)
+  await r.service.releaseGpu()
+  await waitFor('the warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  assert.ok(r.warm.calls.includes('stop'))
+
+  await r.service.transcribeText(AUDIO, conversation)
+  await waitFor('the retry', () => r.warm.launches.length === 2)
+  assert.equal(r.live.launches.at(-1)?.gpu, false, 'the use that retried it runs on the CPU while it warms')
+  await r.service.releaseGpu()
+  await waitFor('the retry to end', () => r.service.status().stt.gpuWarmup === null)
+
+  await r.service.transcribeText(AUDIO, conversation)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(r.warm.launches.length, 2, 'cut twice: not warmed again')
+  assert.equal(r.live.launches.at(-1)?.gpu, true, 'the first real request takes the GPU, as D8 allows')
+})
+
+test('a warm-up whose start found no GPU is a GPU failure and is not tried again', async () => {
+  const r = warmRig(roomy, { warmupPrinted: CUDA_NONE })
+  installModel(r, 'ggml-small.en.bin')
+  r.cfg.speechToText.conversationModel = 'small.en'
+  r.changeSettings()
+  await r.answerWarmups()
+  await r.settled()
+  assert.match(r.service.status().stt.server.gpuError ?? '', /could not use the GPU/)
 })

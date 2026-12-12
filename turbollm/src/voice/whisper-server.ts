@@ -54,6 +54,8 @@ export interface WhisperServerOptions {
   startTimeoutMs?: number
   /** Called whenever {@link WhisperServer.state} changes. */
   onChange?: () => void
+  /** The log file's name in `<dataDir>/logs`: a second server (the GPU warm-up) keeps its own. */
+  logName?: string
   spawn?: typeof spawnTethered
 }
 
@@ -105,7 +107,7 @@ export class WhisperServer {
   constructor(private readonly opts: WhisperServerOptions) {
     this.idleMs = opts.idleMs ?? DEFAULT_IDLE_MS
     this.startTimeoutMs = opts.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
-    this.logPath = join(opts.dataDir, 'logs', 'whisper-server.log')
+    this.logPath = join(opts.dataDir, 'logs', opts.logName ?? 'whisper-server.log')
   }
 
   state(): WhisperState {
