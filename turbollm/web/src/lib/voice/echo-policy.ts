@@ -9,6 +9,7 @@
 // the phone (plan PG-6).
 //
 // PURE except currentEngineFamily, which reads this page's user agent and the Android app's bridge.
+import type { BargeInProfile } from './vad/protocol'
 
 export type EngineFamily = 'chromium' | 'gecko' | 'webkit' | 'android-webview'
 export type EchoProfile = 'speakers' | 'headphones'
@@ -60,6 +61,16 @@ export function bargeInAllowed(
   health: { vad: 'silero' | 'energy' },
 ): boolean {
   return ECHO_POLICY[family][profile] !== 'C' && health.vad === 'silero'
+}
+
+/** What the speech worker needs to tell the user's speech from the reply's echo, on this family and profile. */
+export function bargeInRule(family: EngineFamily, profile: EchoProfile): BargeInProfile {
+  return { profile, outcome: ECHO_POLICY[family][profile], marginDb: ECHO_MARGIN_DB, duckMinMs: DUCK_MIN_MS[profile] }
+}
+
+/** Speaking cannot interrupt a reply on this family's speakers, and the user chose speakers: headphones would help. */
+export function headphonesNeededToInterrupt(family: EngineFamily, profile: EchoProfile): boolean {
+  return profile === 'speakers' && ECHO_POLICY[family].speakers === 'C'
 }
 
 function isAndroidWebView(userAgent: string): boolean {

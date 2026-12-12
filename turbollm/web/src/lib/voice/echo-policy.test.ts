@@ -5,8 +5,10 @@ import {
   ECHO_POLICY,
   PAUSE_RELIABLE,
   bargeInAllowed,
+  bargeInRule,
   currentEngineFamily,
   engineFamily,
+  headphonesNeededToInterrupt,
   type EchoOutcome,
   type EchoProfile,
   type EngineFamily,
@@ -116,5 +118,24 @@ describe('currentEngineFamily', () => {
     vi.stubGlobal('navigator', { userAgent: CHROME_WINDOWS })
     ;(globalThis as { TurboLLMNative?: unknown }).TurboLLMNative = {}
     expect(currentEngineFamily()).toBe('chromium')
+  })
+})
+
+describe('bargeInRule', () => {
+  it.each(FAMILIES.flatMap((family) => PROFILES.map((profile) => [family, profile] as const)))(
+    '%s on %s: the policy outcome with the margin and the speech a duck needs on that profile', (family, profile) => {
+      expect(bargeInRule(family, profile)).toEqual({
+        profile, outcome: ECHO_POLICY[family][profile], marginDb: ECHO_MARGIN_DB, duckMinMs: DUCK_MIN_MS[profile],
+      })
+    },
+  )
+})
+
+describe('headphonesNeededToInterrupt', () => {
+  it('is true only where speakers are half-duplex (C) and the user chose speakers', () => {
+    expect(headphonesNeededToInterrupt('android-webview', 'speakers')).toBe(true)
+    expect(headphonesNeededToInterrupt('android-webview', 'headphones')).toBe(false)
+    expect(headphonesNeededToInterrupt('chromium', 'speakers')).toBe(false)
+    expect(headphonesNeededToInterrupt('gecko', 'headphones')).toBe(false)
   })
 })
