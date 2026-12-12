@@ -1594,7 +1594,7 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   const { aborted, content: fullContent } = outcome
 
   if (!aborted && conv.title === 'New chat' && d.store.snapshot().daemon.autoGenerateTitles) {
-    const titleCall = sideWorkCall(d, ctx, (now) => autoTitle(d, convId, ctx.engineMessages, fullContent, now), stillUntitled)
+    const titleCall = sideWorkCall(d, ctx, (upstream) => autoTitle(d, convId, ctx.engineMessages, fullContent, upstream), stillUntitled)
     d.chatTurns.afterReplyCall(convId, 1000, titleCall, { voice: ctx.voiceTurn })
   }
 
@@ -1609,7 +1609,7 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   // hide its settings UI while extraction keeps running underneath.
   const daemonCfg = d.store.snapshot().daemon
   if (!aborted && ctx.userText && daemonCfg.experimental.memory && daemonCfg.autoMemoryEnabled) {
-    d.chatTurns.afterReplyCall(convId, 1500, sideWorkCall(d, ctx, (now) => extractMemoryFacts(d, convId, ctx.userText!, now)), { voice: ctx.voiceTurn })
+    d.chatTurns.afterReplyCall(convId, 1500, sideWorkCall(d, ctx, (upstream) => extractMemoryFacts(d, convId, ctx.userText!, upstream)), { voice: ctx.voiceTurn })
   }}
 
 /** A reply's title or memory call. A typed turn's runs on the turn's own upstream, as always. A voice turn's is held
@@ -1622,8 +1622,8 @@ function sideWorkCall(d: Deps, ctx: GenerationCtx, call: (upstream: ChatUpstream
   return async () => {
     const conv = d.db.getConversation(ctx.convId)
     if (!conv || !stillWanted(conv)) return
-    const now = resolveChatUpstream(d, ctx.requestedModel)
-    if (now.ok) await call(now.upstream)
+    const resolved = resolveChatUpstream(d, ctx.requestedModel)
+    if (resolved.ok) await call(resolved.upstream)
   }
 }
 
