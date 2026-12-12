@@ -14,6 +14,7 @@
 //  - what the voice overlay shows (plan P4-9): the state word, the captions and the notice, published to the voice
 //    view store on every transition, word and tool change, never through React state (arch A9).
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { reportHeardChars } from '../../lib/chat-api'
 import type { ClipRoute } from '../../lib/voice/clip-route'
 import {
   CONVERSATION_OFF,
@@ -27,7 +28,6 @@ import { ConversationMicrophone, type ConversationSession } from '../../lib/voic
 import type { HandsFreeEvents } from '../../lib/voice/hands-free-session'
 import type { VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
-import { reportHeardChars } from '../../lib/chat-api'
 import { heardMarkdownChars } from '../../lib/voice/heard-text'
 import { speaker, type HeardReading, type SpeechProgress } from '../../lib/voice/tts'
 import { VOICE_VIEW_OFF, voiceLabel, voiceView, type VoiceView } from '../../lib/voice/voice-view'
@@ -153,6 +153,26 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
     claim: claimedReading,
   }))
 
+  /** The heard length of the reply that was cut, sent to the daemon; a failure is logged, never shown (ADR-486).
+   *  Reads refs only, like everything runEffect calls. */
+  const reportWhatWasHeard = useCallback((): void => {
+    const reading = cut.current
+    cut.current = null
+    const { chatKey, liveReplyId, liveContent, replyMarkdown } = latest.current
+    const reply: ReplyTexts = {
+      liveId: liveReplyId?.() ?? null,
+      liveContent: liveContent?.() ?? null,
+      lastLive: lastLive.current,
+      claimed: claimedReading.current,
+      saved: (id: string) => replyMarkdown?.(id) ?? null,
+    }
+    const report = reading && stateRef.current.cascade ? heardReport(reading, reply) : null
+    if (!report || !chatKey) return
+    const sent = reportHeardChars(chatKey, report.replyId, report.heardChars)
+      .then(() => {}, (e: unknown) => console.warn('The heard part of an interrupted reply could not be saved.', e))
+    beforeNextTurn.current.push(Promise.race([sent, delay(HEARD_REPORT_WAIT_MS)]))
+  }, [])
+
   const runEffect = useCallback((effect: ConversationEffect) => {
     switch (effect.type) {
       case 'stop-speaking':
@@ -171,7 +191,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       default:
         microphone.run(effect)
     }
-  }, [microphone, overlay, replyVoice])
+  }, [microphone, overlay, replyVoice, reportWhatWasHeard])
 
   /** Every next turn waits for the interrupted reply to settle: cut where it was heard, and let go by the chat (arch
    *  §4.5 rules 3 and 5). Reads refs only: the microphone keeps the first render's copy. */
@@ -185,27 +205,6 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       if (on && (phase === 'capturing' || phase === 'transcribing')) send()
     })
   }, [])
-
-  /** The heard length of the reply that was cut, sent to the daemon; a failure is logged, never shown (ADR-486). */
-  const reportWhatWasHeard = (): void => {
-    const reading = cut.current
-    cut.current = null
-    const { chatKey, liveReplyId, liveContent, replyMarkdown } = latest.current
-    const reply: ReplyTexts = {
-      liveId: liveReplyId?.() ?? null,
-      liveContent: liveContent?.() ?? null,
-      lastLive: lastLive.current,
-      claimed: claimedReading.current,
-      saved: (id: string) => replyMarkdown?.(id) ?? null,
-    }
-    const report = reading && stateRef.current.cascade ? heardReport(reading, reply) : null
-    if (!report || !chatKey) return
-    const sent = reportHeardChars(chatKey, report.replyId, report.heardChars)
-      .then(() => {}, (e: unknown) => console.warn('The heard part of an interrupted reply could not be saved.', e))
-    beforeNextTurn.current.push(Promise.race([sent, delay(HEARD_REPORT_WAIT_MS)]))
-  }
-
-
 
   dispatchRef.current = (event: ConversationEvent) => {
     if (event.type === 'stop' && stateRef.current.on) latest.current.onStop?.()
@@ -293,6 +292,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
 }
 
 type StateRef = { readonly current: ConversationState }
+type Dispatch = (event: ConversationEvent) => void
 
 /** The next turn waits this long at most for the heard report (arch 4.5 rule 3). */
 const HEARD_REPORT_WAIT_MS = 1000
@@ -348,7 +348,6 @@ function longestKnownText(replyId: string, reply: ReplyTexts): string | null {
   ].filter((text): text is string => text !== null)
   return known.length ? known.reduce((longest, text) => (text.length > longest.length ? text : longest)) : null
 }
-type Dispatch = (event: ConversationEvent) => void
 
 /** The reply's words and its tools, told to the overlay while the mode is on. */
 function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, toolPending: boolean, stateRef: StateRef): void {
