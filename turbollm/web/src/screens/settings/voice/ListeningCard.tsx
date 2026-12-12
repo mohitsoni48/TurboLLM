@@ -243,7 +243,9 @@ function GpuUse({ stt, gpuOn }: { stt: SttStatus; gpuOn: boolean }) {
   return <div className="pb-3 text-[12px] text-muted">{sentence}</div>
 }
 
-function gpuUseSentence({ runningOn, nextDevice, server }: SttStatus): string | null {
+/** While the daemon warms the GPU in the background (OR-24) that work is what is happening, whatever ran last. */
+function gpuUseSentence({ runningOn, nextDevice, server, gpuWarmup }: SttStatus): string | null {
+  if (gpuWarmup) return 'Preparing the GPU…'
   if (runningOn?.device === 'gpu') return `Running on ${runningOn.name}${runningOn.memory === 'shared' ? ' (shares system memory)' : ''}`
   if (nextDevice?.reason === 'not_enough_vram' && nextDevice.freeVramMb !== null) {
     return `On, but there is not enough free GPU memory (${nextDevice.freeVramMb} MB free, ${nextDevice.needMb} MB needed). Using the CPU.`

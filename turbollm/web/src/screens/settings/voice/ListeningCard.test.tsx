@@ -313,6 +313,38 @@ describe('ListeningCard: what the GPU switch really does', () => {
     expect(anyGpuLine()).toBeNull()
   })
 
+  it('says the GPU is being prepared while the daemon warms it, instead of where whisper runs', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'cpu', name: 'CPU', backend: null, memory: null }, nextDevice: next('ok'), gpuWarmup: { model: 'base.en', backend: 'cuda' } })
+    renderCard()
+    expect(screen.getByText('Preparing the GPU…')).toBeTruthy()
+    expect(screen.queryByText(/^Running on /)).toBeNull()
+  })
+
+  it('replaces even a running-on line with the notice while a warm-up runs', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated' }, nextDevice: next('ok'), gpuWarmup: { model: 'large-v3-turbo-q5_0', backend: 'cuda' } })
+    renderCard()
+    expect(screen.getByText('Preparing the GPU…')).toBeTruthy()
+    expect(screen.queryByText('Running on NVIDIA GeForce RTX 5070 Ti')).toBeNull()
+  })
+
+  it('shows neither the notice nor a GPU line while the switch is off', () => {
+    gpuSwitch(false)
+    voice.data = status({ server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated' }, nextDevice: next('ok'), gpuWarmup: { model: 'base.en', backend: 'cuda' } })
+    renderCard()
+    expect(screen.queryByText('Preparing the GPU…')).toBeNull()
+    expect(anyGpuLine()).toBeNull()
+  })
+
+  it('keeps showing why the GPU was given up on beside the notice', () => {
+    gpuSwitch(true)
+    voice.data = status({ server: { source: 'managed', gpuError: 'whisper could not use the GPU.', gpuBuild: gpuBuild('installed') }, nextDevice: next('ok'), gpuWarmup: { model: 'base.en', backend: 'cuda' } })
+    renderCard()
+    expect(screen.getByText('Preparing the GPU…')).toBeTruthy()
+    expect(screen.getByText('whisper could not use the GPU.')).toBeTruthy()
+  })
+
   it('keeps showing why the GPU was given up on beside the line', () => {
     gpuSwitch(true)
     voice.data = status({ server: { source: 'managed', gpuError: 'whisper could not use the GPU.', gpuBuild: gpuBuild('installed') }, nextDevice: next('not_enough_vram', 30, 556) })
