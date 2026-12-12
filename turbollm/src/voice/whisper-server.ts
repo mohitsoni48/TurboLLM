@@ -247,10 +247,13 @@ export class WhisperServer {
     // said why, and the log file may not have those lines yet when its exit is seen (and is emptied by the next
     // start, which for the Android app's GPU server follows at once, on the CPU one).
     const recent: string[] = []
+    let deviceLines: string[] = []
     const remember = (chunk: Buffer): void => {
-      recent.push(...chunk.toString('utf8').split(/\r?\n/).filter((line) => line.trim() !== ''))
+      const lines = chunk.toString('utf8').split(/\r?\n/).filter((line) => line.trim() !== '')
+      recent.push(...lines)
       if (recent.length > RECENT_LINES) recent.splice(0, recent.length - RECENT_LINES)
-      running.device = parseWhisperDevice(recent) ?? running.device
+      deviceLines = keepDeviceLines(deviceLines, lines)
+      running.device = parseWhisperDevice(deviceLines) ?? running.device
     }
     child.stdout?.on('data', remember)
     child.stderr?.on('data', remember)
@@ -410,6 +413,17 @@ const USING_LINE = /whisper_backend_init_gpu: using (.+) backend$/
 const NO_GPU_LINE = /whisper_backend_init_gpu: (?:no GPU found|.*failed to initialize)/
 /** CUDA's own line naming each card: `Device 0: NVIDIA GeForce RTX 5070 Ti, compute capability 12.0, …`. */
 const CUDA_ADAPTER_LINE = /^\s*Device (\d+): (.+?), compute capability/
+
+/** PURE: the lines of whisper-server's output that say which device it uses: `collected` so far and those in `chunk`,
+ *  the newest RECENT_LINES of them. The verdict is parsed from these, so the output that follows it (a line or more per
+ *  request) never pushes the adapter's name or its memory kind out. */
+export function keepDeviceLines(collected: readonly string[], chunk: readonly string[]): string[] {
+  return [...collected, ...chunk.filter(saysWhichDevice)].slice(-RECENT_LINES)
+}
+
+function saysWhichDevice(line: string): boolean {
+  return [DEVICE_LINE, USING_LINE, NO_GPU_LINE, CUDA_ADAPTER_LINE].some((pattern) => pattern.test(line))
+}
 
 const BACKEND_OF_DEVICE: readonly [RegExp, SttGpuBackend][] = [
   [/^CUDA\d+$/, 'cuda'], [/^ROCm\d+$/, 'rocm'], [/^Vulkan\d+$/, 'vulkan'], [/^SYCL\d+$/, 'sycl'],
