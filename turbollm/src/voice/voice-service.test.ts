@@ -1394,15 +1394,16 @@ test('a GPU build whose start says it found no GPU is a GPU failure, and the nex
 
 /** Windows + NVIDIA with the CUDA build and the GPU option on, a card reading `card.now` (each reading counted), and the
  *  test's own clock: a reading is reused for 2 s, and `later()` moves past that. */
-function vramRig(t: TestContext) {
+function vramRig(t: TestContext, over: Partial<VoiceServiceDeps> = {}) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-  const card = { now: roomy, reads: 0 }
-  const r = windowsRig({ withGpu: true, readMemory: async () => { card.reads++; return card.now } })
+  /** `reading`, when set, is what nvidia-smi answers with instead of `now`: a test holds it to keep a read in flight. */
+  const card = { now: roomy, reads: 0, reading: null as Promise<SttGpuMemoryReading> | null }
+  const r = windowsRig({ withGpu: true, readMemory: async () => { card.reads++; return card.reading ?? card.now }, ...over })
   const ranOn = () => r.live.launches.map((l) => [l.binPath, l.gpu])
   return { ...r, card, ranOn, later: () => t.mock.timers.tick(2001) }
 }
 
-test('a CPU whisper started while an engine held the card moves to the GPU build at the next transcription once the VRAM is free', async (t) => {
+test('a CPU whisper started while an engine held the card moves to the GPU build once a reading shows the VRAM free', async (t) => {
   const r = vramRig(t)
   await r.service.transcribeText(AUDIO)
   await r.service.releaseGpu()
@@ -1413,8 +1414,39 @@ test('a CPU whisper started while an engine held the card moves to the GPU build
   r.card.now = roomy
   r.later()
   await r.service.transcribeText(AUDIO)
-  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.gpu, true]])
+  assert.equal(r.service.status().stt.runningOn?.device, 'cpu', 'this turn kept the CPU, reading the card in the background')
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.cpu, false], [r.gpu, true]])
   assert.equal(r.service.status().stt.runningOn?.device, 'gpu')
+})
+
+test('a running CPU whisper is reused without waiting on a GPU reading: a stale one is refreshed in the background', async (t) => {
+  const r = vramRig(t)
+  r.card.now = full
+  await r.service.transcribeText(AUDIO)
+  r.later()
+  r.card.reading = new Promise(() => {})
+  const clip = r.service.transcribeText(AUDIO).then(() => 'answered')
+  const outcome = await Promise.race([clip, new Promise((resolve) => setTimeout(() => resolve('waited on nvidia-smi'), 1000))])
+  assert.equal(outcome, 'answered')
+  assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false]])
+})
+
+test('an engine start that begins while the card is read does not move a running CPU whisper onto it', async (t) => {
+  let starting = false
+  const r = vramRig(t, { engineStarting: () => starting })
+  r.card.now = full
+  await r.service.transcribeText(AUDIO)
+  r.later()
+  const reading = deferred<SttGpuMemoryReading>()
+  r.card.reading = reading.promise
+  const clip = r.service.transcribeText(AUDIO)
+  await new Promise((resolve) => setImmediate(resolve))
+  starting = true
+  await r.service.releaseGpu()
+  reading.resolve(roomy)
+  await clip
+  assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false]])
 })
 
 test('a CPU whisper started for want of VRAM is reused, not restarted, while the card is still full', async (t) => {

@@ -311,7 +311,8 @@ export class VoiceService {
   }
 
   /** What to start whisper-server with for `purpose`, or the refusal that says what is missing. The GPU memory is read
-   *  only when this would start a new process, or when a CPU whisper with a GPU build beside it may move to the GPU.
+   *  only when this would start a new process; a CPU whisper with a GPU build beside it is weighed against the last
+   *  reading, a stale one being refreshed in the background.
    *
    *  Not a pure query: a GPU build installed while the previous one ran is promoted here, and its models queued for a
    *  warm-up; a fresh GPU memory reading can queue warm-ups of the models it moved onto the GPU (warmWhatMovedToGpu);
@@ -327,8 +328,8 @@ export class VoiceService {
       cfg, server, models, reading: NO_READING, engineStarting: this.engineStarting(), engineStarts: this.engineStarts,
     }
     const running = this.runningLaunch(inputs)
-    if (running && !(await this.gpuNowHasRoomFor(running, purpose, ctx))) return running
-    ctx.reading = await this.memoryForLaunch(ctx)
+    ctx.reading = running ? this.readingToMoveBy(running, ctx) : await this.memoryForLaunch(ctx)
+    if (running && !this.movesToGpu(running, purpose, ctx)) return running
     const model = this.modelForPurpose(purpose, ctx)
     const planned = this.launchFor(model, ctx, server)
     if (planned.gpu && server.source === 'managed' && planned.binPath === server.gpuPath && await this.promoteWaitingGpuBuild()) {
@@ -392,13 +393,21 @@ export class VoiceService {
     return last && last.inputs === inputs && up && current && sameLaunch(current, last.launch) ? last.launch : null
   }
 
-  /** Whether a running CPU launch should give way to its GPU build: it was decided from a card that had no room then (a
-   *  chat model loading or loaded, an engine starting), which says nothing of the card now. Reads the GPU memory (at
-   *  most once per MEMORY_TTL_MS) only for a server with a GPU build to move to; a running GPU launch reads nothing. */
-  private async gpuNowHasRoomFor(running: WhisperLaunch, purpose: SttPurpose, ctx: LaunchContext): Promise<boolean> {
-    if (running.gpu || ctx.server?.gpuPath === undefined || !this.gpuPossible(ctx)) return false
-    const now: LaunchContext = { ...ctx, reading: await this.memoryForLaunch(ctx) }
-    return this.runsOnGpu(this.modelForPurpose(purpose, now), now)
+  /** The reading a running launch is weighed against: the last one, a stale one refreshed in the background, so the turn
+   *  never waits on the GPU being read (it moves a turn later) and no engine start can begin between the reading and the
+   *  decision. None for a launch with nowhere to move to: a running GPU launch, or a server with no GPU build. */
+  private readingToMoveBy(running: WhisperLaunch, ctx: LaunchContext): SttGpuMemoryReading {
+    return this.mayMoveToGpu(running, ctx) ? this.cachedMemory(ctx) : NO_READING
+  }
+
+  /** Whether a running CPU launch gives way to its GPU build: it was decided from a card that had no room then (a chat
+   *  model loading or loaded, an engine starting), which says nothing of the card now. */
+  private movesToGpu(running: WhisperLaunch, purpose: SttPurpose, ctx: LaunchContext): boolean {
+    return this.mayMoveToGpu(running, ctx) && this.runsOnGpu(this.modelForPurpose(purpose, ctx), ctx)
+  }
+
+  private mayMoveToGpu(running: WhisperLaunch, ctx: LaunchContext): boolean {
+    return !running.gpu && ctx.server?.gpuPath !== undefined
   }
 
   /** A server with a GPU build runs it on the GPU and its CPU build otherwise (the Android pair, the desktop CUDA
