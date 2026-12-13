@@ -555,9 +555,9 @@ export class VoiceService {
   private async takeReading(asked: EngineStartsAsked): Promise<SttGpuMemoryReading> {
     const reading = await (this.deps.readMemory ?? readSttGpuMemory)(this.sys()).catch(() => NO_READING)
     if (this.memoryRead?.asked !== asked) return reading
-    const before = this.memory?.reading
+    const before = this.memory
     this.memory = { at: Date.now(), reading, ...asked }
-    if (before) this.warmWhatMovedToGpu(before, reading)
+    if (before && comparableReadings(before, this.memory)) this.warmWhatMovedToGpu(before.reading, reading)
     return reading
   }
 
@@ -1119,6 +1119,12 @@ function kernelKey(launch: WhisperLaunch): string {
 
 function runningOnOf(device: ParsedDevice | null): SttStatus['runningOn'] {
   return device ? { device: device.kind, name: device.name, backend: device.backend, memory: device.memory } : null
+}
+
+/** Whether `after` says VRAM was freed since `before`: not when an engine start ran while it was asked for (its weights
+ *  had not landed), nor across an engine start (the card's use changed for another reason). */
+function comparableReadings(before: MemorySample, after: MemorySample): boolean {
+  return !after.engineStarting && after.engineStarts === before.engineStarts
 }
 
 function sameEngineStarts(a: EngineStartsAsked, b: EngineStartsAsked): boolean {

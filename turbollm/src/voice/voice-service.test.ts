@@ -2050,6 +2050,24 @@ test('a running CPU whisper whose model cannot be warmed any more (cut twice) mo
   assert.equal(r.warm.launches.length, 2, 'not warmed a third time')
 })
 
+test('a reading asked for while an engine started warms nothing, though it shows room the last reading did not', async () => {
+  let starting = false
+  let reading: Promise<SttGpuMemoryReading> = Promise.resolve(full)
+  const r = warmRig(full, { engineStarting: () => starting, readMemory: () => reading })
+  r.changeSettings()
+  await waitFor('the baseline reading', () => r.service.status().stt.nextDevice?.freeVramMb === 30)
+  starting = true
+  await r.service.releaseGpu()
+  const duringStart = deferred<SttGpuMemoryReading>()
+  reading = duringStart.promise
+  const clip = r.service.transcribeText(AUDIO)
+  starting = false
+  duringStart.resolve(roomy)
+  await clip
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.deepEqual(r.warmed(), [])
+})
+
 test('the first reading after a start is the baseline: a roomy card sends the first dictation to the GPU with no warm-up', async () => {
   const r = warmRig(roomy)
   await r.service.transcribeText(AUDIO)
