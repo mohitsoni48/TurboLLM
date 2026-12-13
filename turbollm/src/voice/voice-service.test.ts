@@ -1432,6 +1432,18 @@ test('a running CPU whisper is reused without waiting on a GPU reading: a stale 
   assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false]])
 })
 
+test('a GPU reading that fails keeps a running CPU whisper where it is: only a reading that shows room moves it', async (t) => {
+  const r = vramRig(t)
+  r.card.now = full
+  await r.service.transcribeText(AUDIO)
+  r.card.now = UNKNOWN_MEMORY
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false], [r.cpu, false]])
+  assert.deepEqual(r.live.calls, [], 'never stopped')
+})
+
 test('an engine start that begins while the card is read does not move a running CPU whisper onto it', async (t) => {
   let starting = false
   const r = vramRig(t, { engineStarting: () => starting })

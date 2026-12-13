@@ -401,9 +401,15 @@ export class VoiceService {
   }
 
   /** Whether a running CPU launch gives way to its GPU build: it was decided from a card that had no room then (a chat
-   *  model loading or loaded, an engine starting), which says nothing of the card now. */
+   *  model loading or loaded, an engine starting), which says nothing of the card now. Only on a reading that shows
+   *  room: a working whisper is not moved onto a card a failed reading says nothing about. */
   private movesToGpu(running: WhisperLaunch, purpose: SttPurpose, ctx: LaunchContext): boolean {
-    return this.mayMoveToGpu(running, ctx) && this.runsOnGpu(this.modelForPurpose(purpose, ctx), ctx)
+    return this.mayMoveToGpu(running, ctx) && this.gpuShowsRoomFor(this.modelForPurpose(purpose, ctx), ctx)
+  }
+
+  private gpuShowsRoomFor(model: string, ctx: LaunchContext): boolean {
+    const choice = model === '' ? null : this.deviceFor(model, ctx)
+    return choice?.device === 'gpu' && choice.reason === 'ok'
   }
 
   private mayMoveToGpu(running: WhisperLaunch, ctx: LaunchContext): boolean {
@@ -663,7 +669,8 @@ export class VoiceService {
 
   /** A fresh GPU memory reading that moves a purpose's model from the CPU onto the GPU (the chat model was unloaded)
    *  warms it, as a settings change would. Called with the reading before it: the daemon's first reading is the
-   *  baseline and warms nothing by itself, so a restart never sends the first transcription to the CPU. */
+   *  baseline and warms nothing by itself, so a restart never sends the first transcription to the CPU. A failed
+   *  reading moves nothing: it says nothing of VRAM having been freed. */
   private warmWhatMovedToGpu(before: SttGpuMemoryReading, after: SttGpuMemoryReading): void {
     const server = this.resolveServer()
     if (!server.ok) return
@@ -672,7 +679,7 @@ export class VoiceService {
     }
     const now: LaunchContext = { ...was, reading: after }
     const moved = WARMUP_ORDER.map((purpose) => this.modelForPurpose(purpose, now)).filter((model, i) =>
-      this.runsOnGpu(model, now) && !this.runsOnGpu(this.modelForPurpose(WARMUP_ORDER[i], was), was))
+      this.gpuShowsRoomFor(model, now) && !this.runsOnGpu(this.modelForPurpose(WARMUP_ORDER[i], was), was))
     for (const model of moved) this.queueWarmup(model, now)
     if (moved.length > 0) void this.pumpWarmups()
   }
