@@ -188,8 +188,9 @@ export class VoiceService {
   private readonly gpuAnswered = new Set<string>()
   private readonly warmupCuts = new Map<string, number>()
   private readonly warmupQueue: Warmup[] = []
-  /** The running warm-up. `abandoned`: stopped because its model went out of use, which is not a cut. */
-  private warmup: (Warmup & { backend: SttGpuBackend | null; abandoned?: boolean }) | null = null
+  /** The running warm-up. `stoppedBecause`: why it was stopped on purpose, a cut logged as a stop, not a failure;
+   *  null when it is dropped without a cut or a word (its model went out of use, the daemon is shutting down). */
+  private warmup: (Warmup & { backend: SttGpuBackend | null; stoppedBecause?: string | null }) | null = null
   /** Settles once the running warm-up has ended and been cleared. */
   private warmupEnded: Promise<void> = Promise.resolve()
   /** Moves whenever a warm-up starts or ends, so a launch decided around it is decided again. */
@@ -615,6 +616,7 @@ export class VoiceService {
   /** A warm-up loses nothing by stopping: it is tried again on the model's next use. */
   private async stopWarmup(): Promise<boolean> {
     if (!this.warmup) return false
+    this.warmup.stoppedBecause = 'an engine is starting'
     await this.warmupServer.stop()
     return true
   }
@@ -808,17 +810,16 @@ export class VoiceService {
 
   /** Stop the warm-ups `which` picks before what they run from is removed or replaced: the running one at once (as
    *  releaseGpu does, a cut), and the queued ones too, each counted as a cut. Resolves once the running one has ended. */
-  private async stopWarmups(which: (warmup: Warmup) => boolean): Promise<void> {
+  private async stopWarmups(which: (warmup: Warmup) => boolean, because: string): Promise<void> {
     for (const dropped of this.dropQueuedWarmups(which)) this.countWarmupCut(dropped.key)
-    await this.stopRunningWarmup(which)
+    await this.stopRunningWarmup(which, because)
   }
 
   /** Stop the warm-ups of models no purpose uses any more. Not a cut: nothing failed, and a model back in use later
    *  keeps both of its tries. Resolves once the running one has ended. */
   private async abandonWarmups(outOfUse: (warmup: Warmup) => boolean): Promise<void> {
     this.dropQueuedWarmups(outOfUse)
-    if (this.warmup && outOfUse(this.warmup)) this.warmup.abandoned = true
-    await this.stopRunningWarmup(outOfUse)
+    await this.stopRunningWarmup(outOfUse, null)
   }
 
   private dropQueuedWarmups(which: (warmup: Warmup) => boolean): Warmup[] {
@@ -827,14 +828,15 @@ export class VoiceService {
     return dropped
   }
 
-  private async stopRunningWarmup(which: (warmup: Warmup) => boolean): Promise<void> {
+  private async stopRunningWarmup(which: (warmup: Warmup) => boolean, because: string | null): Promise<void> {
     if (!this.warmup || !which(this.warmup)) return
+    this.warmup.stoppedBecause = because
     await this.warmupServer.stop()
     await this.warmupEnded
   }
 
   private stopGpuBuildWarmups(): Promise<void> {
-    return this.stopWarmups((w) => this.isGpuBuild(w.launch.binPath))
+    return this.stopWarmups((w) => this.isGpuBuild(w.launch.binPath), 'the GPU build is being replaced or removed')
   }
 
   private runWarmup(next: Warmup): Promise<void> {
@@ -850,7 +852,7 @@ export class VoiceService {
       await this.warmupServer.use(next.launch, (port) => this.transcribeSilence(port))
       this.settleWarmup(next)
     } catch (e) {
-      if (!this.warmup?.abandoned) this.noteWarmupCut(next, e)
+      this.noteWarmupCut(next, e)
     } finally {
       await this.warmupServer.stop()
       this.warmup = null
@@ -859,11 +861,16 @@ export class VoiceService {
     }
   }
 
-  /** A cut warm-up counts toward MAX_WARMUP_CUTS, and says why in the daemon log: whisper-warmup.log holds only what
-   *  whisper printed, never that the daemon gave up on it. */
+  /** A warm-up that did not answer is a cut, counted toward MAX_WARMUP_CUTS, unless it was dropped without one. The
+   *  daemon log says why, as a stop when it was stopped on purpose (an engine start refusing its spawn included):
+   *  whisper-warmup.log holds only what whisper printed, never that the daemon gave up on it. */
   private noteWarmupCut(cut: Warmup, e: unknown): void {
+    const because = this.warmup?.stoppedBecause
+    if (because === null) return
     this.countWarmupCut(cut.key)
-    console.warn(`[voice] the GPU warm-up of ${cut.model} failed: ${messageOf(e)}`)
+    const stopped = because ?? (e instanceof WhisperStartCancelled ? 'an engine start overtook its start' : undefined)
+    if (stopped === undefined) console.warn(`[voice] the GPU warm-up of ${cut.model} failed: ${messageOf(e)}`)
+    else console.info(`[voice] the GPU warm-up of ${cut.model} was stopped: ${stopped}`)
   }
 
   /** A warm-up that answered compiled its model's kernels, unless its start found no GPU: that is a GPU failure, as on
@@ -1014,7 +1021,7 @@ export class VoiceService {
     const model = this.models().find((m) => m.id === id)
     if (!model?.installed) throw new VoiceError(404, 'not_found', `The whisper model "${id}" is not installed.`)
     const path = this.modelPath(id)
-    await this.stopWarmups((w) => w.launch.modelPath === path)
+    await this.stopWarmups((w) => w.launch.modelPath === path, 'its model is being deleted')
     if (this.server.launch()?.modelPath === path) await this.server.stop()
     await rm(path, { force: true })
     if (this.store.read().speechToText.model === id) this.store.update((c) => { c.speechToText.model = '' })
@@ -1027,6 +1034,8 @@ export class VoiceService {
     this.installJob?.abort.abort()
     this.downloadJob?.abort.abort()
     this.unwatchSettings()
+    this.warmupQueue.length = 0
+    if (this.warmup) this.warmup.stoppedBecause = null
     await Promise.all([this.server.shutdown(), this.warmupServer.shutdown()])
   }
 

@@ -1339,7 +1339,11 @@ function liveServer(printed: (launch: WhisperLaunch) => string[] = (l) => (l.gpu
       for (const c of cut) c()
       cut = []
     },
-    async shutdown() { running = null },
+    async shutdown() {
+      running = null
+      for (const c of cut) c()
+      cut = []
+    },
   }
   return { server: server as unknown as WhisperServer, calls, launches }
 }
@@ -2218,6 +2222,30 @@ test('a warm-up that fails says why in the daemon log: a hung one, that it did n
   await flushUntil('the hung warm-up to end', () => r.service.status().stt.gpuWarmup === null)
   const logged = warn.mock.calls.map((call) => String(call.arguments[0]))
   assert.ok(logged.some((line) => /warm-up of large-v3-turbo-q5_0 failed: .*did not answer .*within 180 s/.test(line)), logged.join('\n'))
+})
+
+test('a warm-up stopped on purpose is logged as stopped and why, never as a failure', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const info = t.mock.method(console, 'info', () => {})
+  const r = warmRig()
+  r.changeSettings()
+  await waitFor('the warm-up', () => r.service.status().stt.gpuWarmup !== null)
+  await r.service.releaseGpu()
+  await waitFor('the warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [])
+  assert.match(String(info.mock.calls.at(-1)?.arguments[0]), /warm-up of large-v3-turbo-q5_0 was stopped: an engine is starting/)
+})
+
+test('shutting down stops the running warm-up and starts no queued one, and logs nothing about them', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const info = t.mock.method(console, 'info', () => {})
+  const r = warmRig()
+  await warmingBaseEn(r)
+  await r.service.stop()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.deepEqual(r.warmed(), ['ggml-base.en.bin'], 'the queued turbo warm-up never started')
+  assert.equal(r.service.status().stt.gpuWarmup, null)
+  assert.deepEqual([...warn.mock.calls, ...info.mock.calls].map((call) => call.arguments[0]), [])
 })
 
 test('a GPU build that fails to swap in at the next start leaves the transcription on the current build', async () => {
