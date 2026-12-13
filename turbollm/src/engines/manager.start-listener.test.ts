@@ -6,12 +6,12 @@ import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
 import { ConfigStore } from '../config/config'
 import { tmpDir } from '../test-support/tmp'
-import { Manager, type StartOpts } from './manager'
+import { Manager, type StartListener, type StartOpts } from './manager'
 
 const removals: Array<() => void> = []
 afterEach(() => { while (removals.length) removals.pop()!() })
 
-function listen(fn: () => Promise<void>): () => void {
+function listen(fn: StartListener): () => void {
   const remove = Manager.addStartListener(fn)
   removals.push(remove)
   return remove
@@ -83,6 +83,21 @@ test('runStartListeners on its own runs them', async () => {
   listen(async () => { ran++ })
   await Manager.runStartListeners()
   assert.equal(ran, 1)
+})
+
+test('runStartListeners reports VRAM freed when any listener freed some, and none when every listener freed nothing', async () => {
+  const nothingFreed = listen(async () => false)
+  listen(async () => {})
+  assert.equal(await Manager.runStartListeners(), false)
+  nothingFreed()
+  listen(async () => true)
+  assert.equal(await Manager.runStartListeners(), true)
+})
+
+test('a listener that throws may have freed part of what it held, so runStartListeners reports VRAM freed', async (t) => {
+  t.mock.method(console, 'warn', () => {})
+  listen(async () => { throw new Error('whisper would not stop') })
+  assert.equal(await Manager.runStartListeners(), true)
 })
 
 test('anyStarting is true while a load on any Manager is under way and false once it has settled', async () => {

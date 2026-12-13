@@ -507,16 +507,28 @@ export class VoiceService {
   }
 
   /** Give the GPU back before an engine starts (boot registers it with Manager.addStartListener): stop whisper when it
-   *  runs on the GPU, once what it is answering is done or RELEASE_GPU_WAIT_MS has passed. A CPU whisper is left. */
-  async releaseGpu(): Promise<void> {
+   *  runs on the GPU, once what it is answering is done or RELEASE_GPU_WAIT_MS has passed. A CPU whisper is left.
+   *  Resolves true when it stopped a GPU warm-up or a GPU whisper, so the caller knows the cards' use has changed. */
+  async releaseGpu(): Promise<boolean> {
     this.engineStarts++
-    // A warm-up loses nothing by stopping: it is tried again on the model's next use.
-    if (this.warmup) await this.warmupServer.stop()
-    if (!this.server.launch()?.gpu) return
+    const warmupStopped = await this.stopWarmup()
+    return await this.stopGpuServer() || warmupStopped
+  }
+
+  /** A warm-up loses nothing by stopping: it is tried again on the model's next use. */
+  private async stopWarmup(): Promise<boolean> {
+    if (!this.warmup) return false
+    await this.warmupServer.stop()
+    return true
+  }
+
+  private async stopGpuServer(): Promise<boolean> {
+    if (!this.server.launch()?.gpu) return false
     await settledWithin(this.server.whenIdle(), RELEASE_GPU_WAIT_MS)
-    if (!this.server.launch()?.gpu) return
+    if (!this.server.launch()?.gpu) return false
     this.releases++
     await this.server.stop()
+    return true
   }
 
   /** Whether whisper may spawn `launch` now; both of this service's servers ask right before each spawn. A GPU launch

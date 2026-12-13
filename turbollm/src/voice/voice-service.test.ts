@@ -1482,17 +1482,23 @@ test('removing the GPU build deletes only its folder, stopping it first if it ru
   assert.ok(existsSync(r.cpu))
 })
 
-test('releaseGpu stops a GPU whisper and leaves a CPU one running', async () => {
+test('releaseGpu stops a GPU whisper and says it freed VRAM; it leaves a CPU one running and says it freed none', async () => {
   const onGpu = windowsRig({ withGpu: true })
   await onGpu.service.transcribeText(AUDIO)
-  await onGpu.service.releaseGpu()
+  assert.equal(await onGpu.service.releaseGpu(), true)
   assert.deepEqual(onGpu.live.calls, ['stop'])
 
   const onCpu = windowsRig({ withGpu: true })
   onCpu.cfg.speechToText.gpu = false
   await onCpu.service.transcribeText(AUDIO)
-  await onCpu.service.releaseGpu()
+  assert.equal(await onCpu.service.releaseGpu(), false)
   assert.deepEqual(onCpu.live.calls, [])
+})
+
+test('releaseGpu with no whisper running frees nothing and says so', async () => {
+  const r = windowsRig({ withGpu: true })
+  assert.equal(await r.service.releaseGpu(), false)
+  assert.deepEqual(r.live.calls, [])
 })
 
 test('releaseGpu lets a GPU transcription in flight finish before it stops whisper', async () => {
@@ -1688,7 +1694,7 @@ test('releaseGpu stops a running warm-up at once; the model is warmed again on i
   r.cfg.speechToText.conversationModel = 'small.en'
   r.changeSettings()
   await waitFor('the warm-up', () => r.warm.launches.length === 1)
-  await r.service.releaseGpu()
+  assert.equal(await r.service.releaseGpu(), true, 'a stopped GPU warm-up freed VRAM')
   await waitFor('the warm-up to end', () => r.service.status().stt.gpuWarmup === null)
   assert.ok(r.warm.calls.includes('stop'))
 

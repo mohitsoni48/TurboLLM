@@ -747,15 +747,16 @@ export class ModelRouter {
    *  failed or untrustworthy reading leaves today's behaviour. Never with ComfyUI's integration on: its resident models
    *  would read as used (they are freed only by the load's own hook, after this), so an idle model would be evicted for
    *  memory the load frees anyway, and two models could evict each other in turn. Whatever else holds VRAM beside the
-   *  engines (a GPU whisper-server, ADR-501) gives it back first, so the reading is always a fresh one: a cached one
-   *  would predate that and could evict an idle engine for memory that is already free. `_afterEviction`: the second
-   *  placement, once an evicted engine has stopped; it reads fresh as every placement does. */
-  private async placeOnFreeVram(entry: ModelEntry, engine: Engine, opts: StartOpts, overrides?: Partial<LoadProfile>, _afterEviction = false): Promise<StartOpts | 'nofit' | undefined> {
+   *  engines (a GPU whisper-server, ADR-501) gives it back first; when it did, the reading is a fresh one, since a
+   *  cached one would predate that and could evict an idle engine for memory that is already free. Otherwise the cached
+   *  reading serves, so a load spawns no nvidia-smi for a user who never runs whisper on the GPU. `afterEviction`: the
+   *  second placement, once an evicted engine has stopped; it always reads fresh. */
+  private async placeOnFreeVram(entry: ModelEntry, engine: Engine, opts: StartOpts, overrides?: Partial<LoadProfile>, afterEviction = false): Promise<StartOpts | 'nofit' | undefined> {
     if (entry.format !== 'gguf' || engine.kind !== 'llama-server' || !opts.profile) return undefined
     if (this.store.snapshot().comfyui.enabled) return undefined
     if (gpuBlockUserSet({ entry, engine, cfg: this.store.snapshot(), sys: this.sysInfo(), overrides })) return undefined
-    await Manager.runStartListeners()
-    const use = await this.gpuUse(engine, true).catch(() => null)
+    const freedVram = await Manager.runStartListeners()
+    const use = await this.gpuUse(engine, afterEviction || freedVram).catch(() => null)
     if (!use) return undefined
     const fit = placeOnFreeVram(opts.profile, entry, use.sys, use.usedMb)
     if (fit.kind === 'nofit') return 'nofit'

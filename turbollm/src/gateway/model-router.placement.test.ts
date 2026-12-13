@@ -152,8 +152,8 @@ test('after the eviction the placement is recomputed from a fresh reading', asyn
   assert.equal(primary.loads.length, 1)
   assert.equal(flag(primary.loads[0], '--split-mode'), 'none')
   assert.equal(flag(primary.loads[0], '--main-gpu'), '1')
-  // The first reading is fresh too: start listeners may just have freed VRAM (a GPU whisper-server, ADR-501).
-  assert.deepEqual(freshReads(), [true, true], 'the second reading skips the cache')
+  // No start listener freed anything, so the first reading may come from the cache; the evicted engine's VRAM may not.
+  assert.deepEqual(freshReads(), [false, true], 'the second reading skips the cache')
 })
 
 test('an eviction that did not make room loads the default profile and evicts nothing more', async () => {
@@ -177,21 +177,30 @@ test('requests alternating between two loaded models do not read the cards or ev
 const removeListeners: Array<() => void> = []
 afterEach(() => { while (removeListeners.length) removeListeners.pop()!() })
 
-/** Registers a start listener that records how many readings of the cards had been taken when it ran. */
-function recordListenerRuns(reads: () => number): number[] {
+/** Registers a start listener that records how many readings of the cards had been taken when it ran, and reports
+ *  `freed` as whether it gave VRAM back. */
+function recordListenerRuns(reads: () => number, freed = false): number[] {
   const readsSeen: number[] = []
-  removeListeners.push(Manager.addStartListener(async () => { readsSeen.push(reads()) }))
+  removeListeners.push(Manager.addStartListener(async () => { readsSeen.push(reads()); return freed }))
   return readsSeen
 }
 
-test('start listeners run before the placement reads the cards, and that reading is a fresh one', async () => {
+test('start listeners run before the placement reads the cards, and a listener that freed VRAM makes that reading fresh', async () => {
   let readsNow = () => 0
-  const readsSeen = recordListenerRuns(() => readsNow())
+  const readsSeen = recordListenerRuns(() => readsNow(), true)
   const { r, fresh, reads, freshReads } = setup([21000, 500])
   readsNow = reads
   await r.route('model-c')
   assert.deepEqual(readsSeen, [0], 'whisper gave its VRAM back before the only reading')
   assert.deepEqual(freshReads(), [true])
+  assert.equal(flag(fresh.loads[0], '--main-gpu'), '1')
+})
+
+test('start listeners that freed nothing leave the placement on the cached reading, so no nvidia-smi is spawned for it', async () => {
+  recordListenerRuns(() => 0, false)
+  const { r, fresh, freshReads } = setup([21000, 500])
+  await r.route('model-c')
+  assert.deepEqual(freshReads(), [false])
   assert.equal(flag(fresh.loads[0], '--main-gpu'), '1')
 })
 

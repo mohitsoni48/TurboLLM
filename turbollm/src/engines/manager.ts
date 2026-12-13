@@ -180,6 +180,10 @@ export interface LoadHooks {
   beforeSpawn?: () => void
 }
 
+/** Run before every engine start (Manager.addStartListener). Resolves true when it gave VRAM back; nothing (or false)
+ *  when it freed none, so the cards' cached reading still holds. */
+export type StartListener = () => Promise<boolean | void>
+
 /** A hook's refusal that is a pause, not the load failing: the ComfyUI guard's while a render holds the GPU, whose
  *  release resumes the load. load() keeps it as the engine's error, as any throw (the guard recognises its message
  *  there), but does not report it to onLoadSettled: telemetry's model_load counted every load a render paused as a
@@ -224,26 +228,30 @@ export class Manager {
 
   /** Run before every engine start on every Manager, in turn: whatever holds VRAM beside the engines (a GPU
    *  whisper-server, ADR-501) gives it back first, so the engine gets the VRAM it was fitted to. */
-  private static readonly startListeners = new Set<() => Promise<void>>()
+  private static readonly startListeners = new Set<StartListener>()
   /** Loads and starts asked for on any Manager that have not settled yet, readiness included. */
   private static startsInFlight = 0
 
   /** Register `fn` to run before every engine start; the returned function removes it. */
-  static addStartListener(fn: () => Promise<void>): () => void {
+  static addStartListener(fn: StartListener): () => void {
     Manager.startListeners.add(fn)
     return () => { Manager.startListeners.delete(fn) }
   }
 
-  /** Await every start listener in turn. One that throws is logged and the start goes on: freeing VRAM is a courtesy
-   *  to the engine, never a reason to refuse it. */
-  static async runStartListeners(): Promise<void> {
+  /** Await every start listener in turn; resolves true when any of them gave VRAM back, so a reading of the cards taken
+   *  before is stale. One that throws is logged and the start goes on: freeing VRAM is a courtesy to the engine, never a
+   *  reason to refuse it. It may have freed part of what it held before it threw, so it counts as having freed some. */
+  static async runStartListeners(): Promise<boolean> {
+    let freedVram = false
     for (const listener of [...Manager.startListeners]) {
       try {
-        await listener()
+        if (await listener() === true) freedVram = true
       } catch (e) {
+        freedVram = true
         console.warn(`[engine] a start listener failed: ${e instanceof Error ? e.message : String(e)}`)
       }
     }
+    return freedVram
   }
 
   /** Whether any engine load or start is asked for and not settled: until the model's weights land, a free-VRAM
