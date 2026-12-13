@@ -16,14 +16,16 @@ type SttStatus = VoiceStatus['stt']
 
 export function SpeechRecognitionCard({ onSetUp }: { onSetUp: () => void }) {
   const voiceQ = useVoiceStatus()
-  const stt = voiceQ.isError ? undefined : voiceQ.data?.stt
+  // A failed poll keeps the last good status (a daemon restart must not close an open Manage models… dialog).
+  const stt = voiceQ.data?.stt
+  const unreadable = voiceQ.isError && !stt
   return (
     <section className={CARD}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className={H2_TEXT}>Speech recognition</h2>
-        <SpeechStatus stt={stt} unreadable={voiceQ.isError} onSetUp={onSetUp} />
+        <SpeechStatus stt={stt} unreadable={unreadable} onSetUp={onSetUp} />
       </div>
-      {voiceQ.isError && <p className="text-[13px] text-muted">{STT_UNAVAILABLE_HERE}</p>}
+      {unreadable && <p className="text-[13px] text-muted">{STT_UNAVAILABLE_HERE}</p>}
       {stt && <SpeechRecognitionRows stt={stt} />}
     </section>
   )
@@ -159,7 +161,7 @@ function ConversationModel({ stt }: { stt: SttStatus }) {
         <select aria-label={CONVERSATION_MODEL_TITLE} value={choice} onChange={(e) => patch({ conversationModel: e.target.value })} className={SELECT}>
           <option value="">{automaticLabel(stt, automatic)}</option>
           {missing && <option value={choice}>{`${modelLabel(stt, choice)} (not installed, using Automatic)`}</option>}
-          {installed.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          {installed.map((m) => <option key={m.id} value={m.id}>{m.id === choice ? `${m.label}${nextDeviceText(stt)}` : m.label}</option>)}
         </select>
       </SelectRow>
       {automatic && <LightModelOffer stt={stt} />}
@@ -172,8 +174,12 @@ function ConversationModel({ stt }: { stt: SttStatus }) {
 function automaticLabel(stt: SttStatus, automatic: boolean): string {
   const label = stt.models.find((m) => m.id === stt.modelFor.conversation)?.label
   if (!automatic || !label) return 'Automatic'
-  const device = stt.nextDevice ? ` on the ${DEVICE_LABEL[stt.nextDevice.device]}` : ''
-  return `Automatic · ${label}${device}`
+  return `Automatic · ${label}${nextDeviceText(stt)}`
+}
+
+/** " on the CPU/GPU": where the next conversation start runs, said beside the model it runs. */
+function nextDeviceText({ nextDevice }: SttStatus): string {
+  return nextDevice ? ` on the ${DEVICE_LABEL[nextDevice.device]}` : ''
 }
 
 /** The light model to download when Automatic wants one on the CPU that is not installed. */
@@ -238,8 +244,11 @@ function GpuChoice({ stt }: { stt: SttStatus }) {
   )
 }
 
-/** Why whisper will use the CPU with the switch on (ADR-175). Where it did run is the header's status line. */
-function gpuFallbackSentence({ nextDevice, server }: SttStatus): string | null {
+/** Why whisper will use the CPU with the switch on (ADR-175). Where it did run is the header's status line. Not said
+ *  while whisper runs on the GPU (the free memory then counts its own as used, and the running process is reused) nor
+ *  while a warm-up holds the GPU: the header's "Preparing the GPU…" is then the only GPU line. */
+function gpuFallbackSentence({ nextDevice, server, runningOn, gpuWarmup }: SttStatus): string | null {
+  if (gpuWarmup || runningOn?.device === 'gpu') return null
   if (nextDevice?.reason === 'not_enough_vram' && nextDevice.freeVramMb !== null) {
     return `On, but there is not enough free GPU memory (${nextDevice.freeVramMb} MB free, ${nextDevice.needMb} MB needed). Using the CPU.`
   }

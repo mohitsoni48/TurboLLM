@@ -249,6 +249,20 @@ describe('SpeechRecognitionCard: the model for voice conversations', () => {
     expect(picker()!.options[0].textContent).toBe('Automatic · Base (English) on the CPU')
   })
 
+  it('says where a conversation runs on the model the user picked', () => {
+    voice.data = ready({ nextDevice: ON_GPU, modelFor: { dictation: 'large', conversation: 'large' } })
+    saveConversationModel('large')
+    renderCard()
+    expect(optionTexts(picker()!)).toEqual([['', 'Automatic'], ['large', 'Large on the GPU']])
+  })
+
+  it('says the picked model runs on the CPU when the next start is there', () => {
+    voice.data = ready({ models: [LARGE, { ...BASE_EN, installed: true }], modelFor: { dictation: 'large', conversation: 'base.en' } })
+    saveConversationModel('base.en')
+    renderCard()
+    expect(picker()!.selectedOptions[0].textContent).toBe('Base (English) on the CPU')
+  })
+
   it('says only Automatic while a model of the user\'s own is chosen', () => {
     voice.data = ready()
     saveConversationModel('large')
@@ -372,6 +386,31 @@ describe('SpeechRecognitionCard language and GPU', () => {
     expect(anyGpuLine()).toBeNull()
   })
 
+  it('says nothing about too little GPU memory while whisper is running on the GPU (its own memory counts as used)', () => {
+    saveSettings({ gpu: true })
+    voice.data = status({ available: true, server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'gpu', name: 'NVIDIA GeForce RTX 5070 Ti', backend: 'cuda', memory: 'dedicated' }, nextDevice: next('not_enough_vram', 300, 812) })
+    renderCard()
+    expect(statusLine()).toBe('Ready · GPU (NVIDIA GeForce RTX 5070 Ti)')
+    expect(anyGpuLine()).toBeNull()
+    expect(screen.queryByText(/Using the CPU/)).toBeNull()
+  })
+
+  it('says nothing about a missing GPU build while whisper is running on the GPU', () => {
+    saveSettings({ gpu: true })
+    voice.data = status({ available: true, server: { source: 'managed', gpuBuild: gpuBuild('available') }, runningOn: { device: 'gpu', name: 'RTX', backend: 'cuda', memory: 'dedicated' }, nextDevice: next('no_gpu_build') })
+    renderCard()
+    expect(anyGpuLine()).toBeNull()
+  })
+
+  it('says exactly "Preparing the GPU…", and no CPU fallback, while a warm-up holds the GPU memory', () => {
+    saveSettings({ gpu: true })
+    voice.data = status({ available: true, server: { source: 'managed', gpuBuild: gpuBuild('installed') }, runningOn: { device: 'cpu', name: 'CPU', backend: null, memory: null }, nextDevice: next('not_enough_vram', 300, 812), gpuWarmup: { model: 'base.en', backend: 'cuda' } })
+    renderCard()
+    expect(screen.getAllByText('Preparing the GPU…')).toHaveLength(1)
+    expect(anyGpuLine()).toBeNull()
+    expect(screen.queryByText(/Using the CPU/)).toBeNull()
+  })
+
   it('keeps showing why the GPU was given up on beside the memory line', () => {
     saveSettings({ gpu: true })
     voice.data = status({ server: { source: 'managed', gpuError: 'whisper could not use the GPU.', gpuBuild: gpuBuild('installed') }, nextDevice: next('not_enough_vram', 30, 556) })
@@ -405,6 +444,18 @@ describe('SpeechRecognitionCard: Manage models', () => {
     await userEvent.click(within(dialog()!).getByRole('button', { name: 'Close' }))
     expect(dialog()).toBeNull()
     expect(document.activeElement).toBe(manage)
+  })
+
+  it('stays open, with focus inside, when one status poll fails after a good one', async () => {
+    const { rerender } = renderCard()
+    await userEvent.click(screen.getByRole('button', { name: 'Manage models…' }))
+    const download = within(dialog()!).getByRole('button', { name: 'Download BASE' })
+    download.focus()
+    voice.isError = true
+    rerender(<SpeechRecognitionCard onSetUp={onSetUp} />)
+    expect(dialog()).toBeTruthy()
+    expect(dialog()!.contains(document.activeElement)).toBe(true)
+    expect(screen.queryByText('Speech-to-text cannot be set up from this device.')).toBeNull()
   })
 
   it('downloads and deletes from the dialog', async () => {
