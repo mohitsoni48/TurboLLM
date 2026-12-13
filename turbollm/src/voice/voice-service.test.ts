@@ -2141,6 +2141,18 @@ test('a warm-up that never answers is given up after three minutes, and its mode
   await flushUntil('the retried warm-up', () => r.warm.launches.length === 2)
 })
 
+test('a warm-up that fails says why in the daemon log: a hung one, that it did not answer in time', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const warn = t.mock.method(console, 'warn', () => {})
+  const r = warmRig()
+  r.changeSettings()
+  await flushUntil('the turbo warm-up', () => r.service.status().stt.gpuWarmup !== null)
+  t.mock.timers.tick(3 * 60_000)
+  await flushUntil('the hung warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  const logged = warn.mock.calls.map((call) => String(call.arguments[0]))
+  assert.ok(logged.some((line) => /warm-up of large-v3-turbo-q5_0 failed: .*did not answer .*within 180 s/.test(line)), logged.join('\n'))
+})
+
 test('a GPU build that fails to swap in at the next start leaves the transcription on the current build', async () => {
   const r = windowsRig({ withGpu: true, promote: async () => { throw new Error('EBUSY: resource busy or locked') } })
   assert.equal((await r.service.transcribeText(AUDIO)).text, 'hi')

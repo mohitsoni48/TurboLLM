@@ -17,7 +17,7 @@ import { packagedAndroidApp } from '../engines/zip-install'
 import { emitInvalidation } from '../events/bus'
 import { readSttGpuMemory, type SttGpuMemoryReading } from '../sysinfo/gpu-memory'
 import { getSysInfo, primaryVendor, type SysInfo } from '../sysinfo/sysinfo'
-import { createIdleAbort, withTimeout } from '../util/fetch-timeout'
+import { withTimeout } from '../util/fetch-timeout'
 import {
   installHint, installWhisperServer, managedWhisperServer, promotePendingGpuBuild, removeWhisperServer, resolveWhisperServer,
   whisperGpuServerDir, whisperModelsDir, whisperReleaseAsset, type ResolvedWhisperServer, type WhisperBuildKind,
@@ -835,14 +835,21 @@ export class VoiceService {
     try {
       await this.warmupServer.use(next.launch, (port) => this.transcribeSilence(port))
       this.settleWarmup(next)
-    } catch {
-      if (!this.warmup?.abandoned) this.countWarmupCut(next.key)
+    } catch (e) {
+      if (!this.warmup?.abandoned) this.noteWarmupCut(next, e)
     } finally {
       await this.warmupServer.stop()
       this.warmup = null
       this.warmupEpoch++
       announce()
     }
+  }
+
+  /** A cut warm-up counts toward MAX_WARMUP_CUTS, and says why in the daemon log: whisper-warmup.log holds only what
+   *  whisper printed, never that the daemon gave up on it. */
+  private noteWarmupCut(cut: Warmup, e: unknown): void {
+    this.countWarmupCut(cut.key)
+    console.warn(`[voice] the GPU warm-up of ${cut.model} failed: ${messageOf(e)}`)
   }
 
   /** A warm-up that answered compiled its model's kernels, unless its start found no GPU: that is a GPU failure, as on
@@ -859,13 +866,15 @@ export class VoiceService {
     form.append('file', silentWav(), 'silence.wav')
     form.append('response_format', 'json')
     form.append('language', this.store.read().speechToText.language || AUTO_LANGUAGE)
-    const hung = createIdleAbort(undefined, WARMUP_TIMEOUT_MS)
+    const deadline = new AbortController()
+    const hung = setTimeout(() => deadline.abort(new Error(`whisper did not answer the warm-up within ${WARMUP_TIMEOUT_MS / 1000} s`)), WARMUP_TIMEOUT_MS)
+    hung.unref()
     try {
-      const res = await (this.deps.fetch ?? fetch)(`http://127.0.0.1:${port}/inference`, { method: 'POST', body: form, signal: hung.signal })
+      const res = await (this.deps.fetch ?? fetch)(`http://127.0.0.1:${port}/inference`, { method: 'POST', body: form, signal: deadline.signal })
       await res.body?.cancel()
       if (!res.ok) throw new Error(`whisper answered the warm-up with ${res.status}`)
     } finally {
-      hung.stop()
+      clearTimeout(hung)
     }
   }
 
