@@ -280,21 +280,6 @@ describe('replyIsRunning', () => {
   )
 })
 
-// Plan P5-4 (arch 1.3): a tool starting while the reply is written asks for one short filler.
-describe('a tool starting during the reply', () => {
-  it('while the reply is written asks for a filler for that reply, and stays generating', () => {
-    expect(step(on('generating'), { type: 'tool-start', replyId: 'a1' })).toEqual([on('generating'), [{ type: 'say-filler', replyId: 'a1' }]])
-  })
-
-  it.each(['idle', 'listening', 'capturing', 'transcribing', 'speaking'] as const)('changes nothing in %s', (phase) => {
-    expect(step(on(phase), { type: 'tool-start', replyId: 'a1' })).toEqual([on(phase), []])
-  })
-
-  it('changes nothing with the mode off', () => {
-    expect(step(CONVERSATION_OFF, { type: 'tool-start', replyId: 'a1' })).toEqual([CONVERSATION_OFF, []])
-  })
-})
-
 // Plan P3b-7 (arch 1.3, 4.5): the user speaking over a reply holds it (duck), the candidate is transcribed (confirming),
 // and the verdict either resumes the reading or makes the words the next turn.
 describe('whether the next reply may be interrupted by speaking (decided at message-sent)', () => {
@@ -466,9 +451,8 @@ describe('the held reply (ducked, confirming)', () => {
     expect(step(held('ducked', 'generating'), { type: 'speak-failed' })).toEqual([held('ducked', 'generating'), []])
   })
 
-  it('a held reply asks for no filler, and a stray event while held changes nothing', () => {
+  it('a stray event while held changes nothing', () => {
     const strays: Array<[ConversationState, ConversationEvent]> = [
-      [held('ducked', 'generating'), { type: 'tool-start', replyId: 'a1' }],
       [held('ducked', 'generating'), { type: 'speech-start' }],
       [held('confirming', 'generating'), { type: 'turn-end' }],
       [held('ducked', 'speaking'), { type: 'speak-done' }],

@@ -322,17 +322,15 @@ const LANGUAGE_SETTLED_CHARS = 2000
 /** A reply being read as it is written: give it the Markdown so far each time more arrives, then end it. */
 export interface SpeechStream {
   update(markdownSoFar: string): void
+  /** What has arrived is final for now (the reply stopped for a tool call): speak all of it, sentence end or not. */
+  settle(markdownSoFar: string): void
   /** The reply is complete: speak what is left of it. */
   end(finalMarkdown: string): void
 }
 
-/** What a piece of a reading is: part of the reply, or a filler said while a tool runs (never heard as the reply). */
-export type SpeechKind = 'reply' | 'filler'
-
 /** One piece of a reading waiting for the engine. */
 export interface SpeechRecord {
   text: string
-  kind: SpeechKind
   /** Where the piece starts in the reading's spoken text. */
   spokenFrom: number
 }
@@ -340,7 +338,6 @@ export interface SpeechRecord {
 /** The engine reached a word. */
 export interface WordProgress {
   readingId: string
-  kind: SpeechKind
   word: string
   /** Where the word starts in `piece`. */
   at: number
@@ -354,8 +351,6 @@ export interface WordProgress {
 /** A piece of a reading started, was paused or resumed, or ended (spoken out, failed or stopped). */
 export interface PieceStateProgress {
   readingId: string
-  /** What the piece is: a filler is sound, never the reply being heard. */
-  kind: SpeechKind
   state: 'start' | 'pause' | 'resume' | 'end'
 }
 
@@ -376,7 +371,7 @@ export function speechRecords(text: string, from: number): SpeechRecord[] {
     const found = text.indexOf(piece, cursor)
     const at = found < 0 ? cursor : found
     cursor = at + piece.length
-    return { text: piece, kind: 'reply', spokenFrom: from + at }
+    return { text: piece, spokenFrom: from + at }
   })
 }
 
@@ -391,6 +386,17 @@ export interface HeardReading {
  *  sentence end at or before it. Without a reported word, nothing of it: an estimate is not something heard. */
 export function heardOfPiece(piece: string, lastBoundary: number | null): string {
   return piece.slice(0, sentenceStartAt(piece, lastBoundary)).trim()
+}
+
+/** PURE: the pieces heard, in order, joined as `readingText` has them: a piece written right after the one before it
+ *  (a stretch read before a tool call and the text after it, "that.Here") follows it with no space; any other with one. */
+function joinedAsWritten(pieces: readonly SpeechRecord[], readingText: string): string {
+  return pieces.map((piece, i) => spaceBefore(pieces[i - 1], piece, readingText) + piece.text).join('')
+}
+
+/** No space before the first piece, nor before one written right after the piece before it. */
+function spaceBefore(before: SpeechRecord | undefined, piece: SpeechRecord, readingText: string): string {
+  return before === undefined || readingText.startsWith(before.text + piece.text, before.spokenFrom) ? '' : ' '
 }
 
 /** PURE: what is left to say of a piece cut while the engine was at the word starting at `lastBoundary`: from the start
@@ -469,12 +475,12 @@ class SaidPiece {
     const word = wordFrom(this.record.text, charIndex)
     if (!word || word.at <= this.lastWordAt) return
     this.lastWordAt = word.at
-    const { kind, text: piece } = this.record
-    this.tell({ readingId: this.readingId, kind, word: word.word, at: word.at, piece, rate: this.rate, estimated })
+    const piece = this.record.text
+    this.tell({ readingId: this.readingId, word: word.word, at: word.at, piece, rate: this.rate, estimated })
   }
 
   private tellState(state: PieceStateProgress['state']): void {
-    this.tell({ readingId: this.readingId, kind: this.record.kind, state })
+    this.tell({ readingId: this.readingId, state })
   }
 }
 
@@ -496,11 +502,9 @@ class Speaker {
   /** The piece the engine is saying now, for word progress. */
   private said: SaidPiece | null = null
   /** The reply pieces of the reading in progress said to the end, for what was heard of it. */
-  private heardPieces: string[] = []
-  /** Counts the readings that are only a filler, for their ids. */
-  private fillerReadings = 0
-  /** A filler piece cut on purpose (dropFillers): its ending unspoken is not the reading failing. */
-  private droppedFiller: SaidPiece | null = null
+  private heardPieces: SpeechRecord[] = []
+  /** The reading's spoken text as last known, so what was heard of it is said back as it is written. */
+  private readingText = ''
   private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
@@ -537,9 +541,6 @@ class Speaker {
   /** The id of what is being read, for the button that shows "stop". */
   activeId = (): string | null => this.current
 
-  /** The language being read in, else the one last told from a reading; null while none could be told. */
-  readingLanguage = (): string | null => (this.current !== null ? this.language ?? this.recent : this.recent)
-
   /** Why the most recently ended reading stopped, scoped to that reading. */
   lastOutcome = (): { id: string; completed: boolean } | null => this.ended
 
@@ -572,6 +573,7 @@ class Speaker {
     this.asked = true
     const text = speakableText(markdown)
     if (!opts.language) this.heard(detectLanguage(text))
+    this.readingText = text
     this.enqueue(speechRecords(text, 0))
     this.streaming = false
     this.finishIfIdle()
@@ -594,8 +596,14 @@ class Speaker {
     const say = (text: string, upTo: number) => {
       // What was said is never said twice, even if the text ahead of it was reshaped as more of the reply arrived.
       const from = Math.min(spoken, upTo)
+      this.readingText = text
       if (upTo > from) this.enqueue(speechRecords(text.slice(from, upTo), from))
       spoken = Math.max(spoken, upTo)
+    }
+    const sayAll = (markdown: string) => {
+      const text = speakableText(markdown)
+      listen(text, true)
+      say(text, text.length)
     }
     return {
       update: (markdownSoFar) => {
@@ -605,44 +613,16 @@ class Speaker {
         if (this.language === null && text.length < LANGUAGE_WAIT_CHARS) return
         say(text, completeLength(text))
       },
+      settle: (markdownSoFar) => {
+        if (generation === this.generation) sayAll(markdownSoFar)
+      },
       end: (finalMarkdown) => {
         if (generation !== this.generation) return
-        const text = speakableText(finalMarkdown)
-        listen(text, true)
-        say(text, text.length)
+        sayAll(finalMarkdown)
         this.streaming = false
         this.finishIfIdle()
       },
     }
-  }
-
-  /** A short filler while a tool runs (plan P5-3): said after the piece being read, unless more of the reply arrives
-   *  first, which drops it. With nothing being read it is a reading of its own, `filler:<n>`. It is never heard as part
-   *  of a reply. */
-  interject(text: string): void {
-    const filler: SpeechRecord = { text, kind: 'filler', spokenFrom: 0 }
-    if (this.current !== null) {
-      this.queue.push(filler)
-      this.next()
-      return
-    }
-    this.begin(`filler:${++this.fillerReadings}`, this.options)
-    this.enqueue([filler])
-    this.finishIfIdle()
-  }
-
-  /** A call of the reply asks for approval: no filler may be said over the prompt. Queued fillers go, a filler being said
-   *  is cut (the reading it is in reads on), and a reading that is only a filler ends. The reply's own pieces stay. */
-  dropFillers(): void {
-    if (this.current?.startsWith('filler:')) {
-      this.stop()
-      return
-    }
-    this.queue = this.queue.filter((r) => r.kind !== 'filler')
-    if (this.said?.record.kind !== 'filler' || !this.speaking) return
-    this.droppedFiller = this.said
-    this.holdUntil = Date.now() + CANCEL_SETTLE_MS
-    backend()?.cancel()
   }
 
   /** Speech was heard over the reading (arch §1.3 `duck`): hold it. The piece being said is paused, or cut to be said
@@ -702,6 +682,7 @@ class Speaker {
     this.generation++
     this.queue = []
     this.heardPieces = []
+    this.readingText = ''
     this.endPiece()
     if (this.speaking) {
       backend()?.cancel()
@@ -724,8 +705,6 @@ class Speaker {
   }
 
   private enqueue(records: SpeechRecord[]): void {
-    // The reply's own words came before the filler was said: it is no longer needed.
-    if (records.some((r) => r.kind === 'reply')) this.queue = this.queue.filter((r) => r.kind !== 'filler')
     this.queue.push(...records)
     this.next()
   }
@@ -765,8 +744,8 @@ class Speaker {
     b.speak({ text: record.text, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
       // A piece cut by a duck ends late, after it was put back in the queue: that ending is not the reading's.
       if (generation !== this.generation || said !== this.said) return
-      if (!completed && said !== this.droppedFiller) this.readingFailed = true
-      else if (completed && said.record.kind === 'reply') this.heardPieces.push(said.record.text)
+      if (!completed) this.readingFailed = true
+      else this.heardPieces.push(said.record)
       this.speaking = false
       this.endPiece()
       this.next()
@@ -798,7 +777,7 @@ class Speaker {
     const said = this.said
     if (said === null) return
     const heard = heardOfPiece(said.record.text, said.lastBoundary)
-    if (heard && said.record.kind === 'reply') this.heardPieces.push(heard)
+    if (heard) this.heardPieces.push({ text: heard, spokenFrom: said.record.spokenFrom })
     const rest = restOfPiece(said.record, said.lastBoundary)
     if (rest.text) this.queue.unshift(rest)
     this.speaking = false
@@ -815,10 +794,13 @@ class Speaker {
   }
 
   private heardSoFar(): string {
-    // A filler being said is never heard reply (arch §2.5), only a reply piece counts.
-    const said = this.said?.record.kind === 'reply' ? this.said : null
-    const current = said ? heardOfPiece(said.record.text, said.lastBoundary) : ''
-    return [...this.heardPieces, current].filter(Boolean).join(' ')
+    const heard = [...this.heardPieces, ...this.heardOfPieceBeingSaid()].filter((piece) => piece.text)
+    return joinedAsWritten(heard, this.readingText)
+  }
+
+  private heardOfPieceBeingSaid(): SpeechRecord[] {
+    const said = this.said
+    return said ? [{ text: heardOfPiece(said.record.text, said.lastBoundary), spokenFrom: said.record.spokenFrom }] : []
   }
 
   private endPiece(): void {

@@ -1,5 +1,5 @@
 // The words the reading said lately, so a cut-in that only repeats them can be recognised as the reply's own echo
-// (ADR-500 decision 5, arch 2.4). Fed every spoken word, fillers included: the mic hears those too.
+// (ADR-500 decision 5, arch 2.4). Fed every spoken word.
 //
 // PURE apart from the injected clock.
 import { normalisedWords } from './cut-in'

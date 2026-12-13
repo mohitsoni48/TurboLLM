@@ -52,7 +52,8 @@ import { formatClock } from '../lib/voice/pcm'
 import { clipDataUrl, type VoiceClip } from '../lib/voice/recorder'
 import { transcribeClip } from '../lib/voice/voice-api'
 import { useVoiceStatus } from '../lib/voice/voice-queries'
-import { speaker, ttsAvailable, type SpeechStream } from '../lib/voice/tts'
+import { speaker, ttsAvailable } from '../lib/voice/tts'
+import { ReplyFeed } from '../lib/voice/reply-feed'
 import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
@@ -1397,7 +1398,6 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     liveReplyId: () => live?.assistantId ?? null,
     liveContent: () => live?.content ?? null,
     replyMarkdown: (replyId) => messages.find((m) => m.id === replyId)?.content ?? null,
-    onToolCall: session.onToolCall,
     enabled: conversationEnabled,
     onStop: () => {
       speakNextReplyIn.current = null
@@ -1476,36 +1476,30 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const composerEmpty = !input.trim() && attachments.length === 0
 
   // Reading the reply aloud while it is written. A turn that asked for it (send) is spoken from its first complete
-  // sentence; when the stream ends, what is left is spoken from the saved message.
-  const replySpeech = useRef<{ assistantId: string; stream: SpeechStream; fedChars: number; lastContent: string } | null>(null)
+  // sentence, and all of what it wrote so far when it stops for a tool call; when the stream ends, what is left is
+  // spoken from the saved message.
+  const replySpeech = useRef<ReplyFeed | null>(null)
   const liveReplyId = live?.assistantId
   const liveContent = live?.content
+  const liveToolCalls = live?.timeline.filter((b) => b.kind === 'tool').length ?? 0
   useEffect(() => {
     const speech = replySpeech.current
     if (liveReplyId !== undefined && liveContent !== undefined) {
       if (!speech) {
         if (!activeId || speakNextReplyIn.current !== activeId) return
         speakNextReplyIn.current = null
-        replySpeech.current = { assistantId: liveReplyId, stream: speaker.stream(liveReplyId, readAloudOptions()), fedChars: 0, lastContent: '' }
+        replySpeech.current = new ReplyFeed(liveReplyId, speaker.stream(liveReplyId, readAloudOptions()))
         return
       }
-      if (speech.assistantId !== liveReplyId) return
-      speech.lastContent = liveContent
-      // Not on every token: preparing the text is a pass over the whole reply. Often enough is each sentence end,
-      // or a few dozen characters.
-      const grown = liveContent.length - speech.fedChars
-      if (grown >= 48 || grown < 0 || (grown > 0 && /[.!?…。！？\n]\s*$/.test(liveContent))) {
-        speech.fedChars = liveContent.length
-        speech.stream.update(liveContent)
-      }
+      if (speech.assistantId === liveReplyId) speech.grew(liveContent, liveToolCalls)
       return
     }
     if (speech) {
       replySpeech.current = null
-      speech.stream.end(messages.find((m) => m.id === speech.assistantId)?.content || speech.lastContent)
+      speech.end(messages.find((m) => m.id === speech.assistantId)?.content)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveReplyId, liveContent, activeId])
+  }, [liveReplyId, liveContent, liveToolCalls, activeId])
   // Another chat, or leaving the screen: its reply is not read out over this one. A reply still awaited in the chat
   // now open keeps its claim: a first message creates its chat (and so changes the open one) just before it is sent.
   useEffect(() => {

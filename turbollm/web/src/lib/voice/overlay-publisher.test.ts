@@ -28,7 +28,7 @@ describe('OverlayPublisher', () => {
     const { overlay, view } = publisher()
     overlay.transition({ type: 'transcribed', text: 'hello' }, on('transcribing'), on('transcribing'), false)
     expect(view().userCaption).toBe('hello')
-    overlay.speech({ readingId: 'r', kind: 'reply', word: 'Hi', at: 0, piece: 'Hi there.', rate: 1, estimated: false }, on('speaking'), false)
+    overlay.speech({ readingId: 'r', word: 'Hi', at: 0, piece: 'Hi there.', rate: 1, estimated: false }, on('speaking'), false)
     expect(view().assistantCaption).toEqual({ text: 'Hi there.', spokenTo: 2 })
     overlay.transition({ type: 'speech-start' }, on('listening'), on('capturing'), false)
     expect(view()).toMatchObject({ userCaption: '', assistantCaption: null, label: 'hearing' })
@@ -47,7 +47,7 @@ describe('OverlayPublisher', () => {
     const { overlay, view } = publisher()
     overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
     expect(view().label).toBe('thinking')
-    overlay.speech({ readingId: 'r', kind: 'reply', state: 'start' }, on('generating'), false)
+    overlay.speech({ readingId: 'r', state: 'start' }, on('generating'), false)
     expect(view().label).toBe('speaking')
     overlay.relabel(on('generating'), true)
     expect(view().label).toBe('tool')
@@ -56,7 +56,7 @@ describe('OverlayPublisher', () => {
   it('keeps saying Speaking when a held reply resumes while still being written (not Thinking until its next word)', () => {
     const { overlay, view } = publisher()
     overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
-    overlay.speech({ readingId: 'r', kind: 'reply', state: 'start' }, on('generating'), false)
+    overlay.speech({ readingId: 'r', state: 'start' }, on('generating'), false)
     overlay.transition({ type: 'speech-start' }, on('generating'), held('ducked'), false)
     expect(view().label).toBe('paused-listening')
     overlay.transition({ type: 'cut-in', verdict: 'echo', text: 'the' }, held('confirming'), on('generating'), false)
@@ -66,7 +66,7 @@ describe('OverlayPublisher', () => {
   it('says Thinking again for the reply of the next turn', () => {
     const { overlay, view } = publisher()
     overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
-    overlay.speech({ readingId: 'r', kind: 'reply', state: 'start' }, on('generating'), false)
+    overlay.speech({ readingId: 'r', state: 'start' }, on('generating'), false)
     overlay.transition({ type: 'cut-in', verdict: 'words', text: 'wait' }, held('confirming'), on('transcribing'), false)
     overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
     expect(view().label).toBe('thinking')
@@ -199,17 +199,3 @@ describe('OverlayPublisher: no model ready', () => {
   })
 })
 
-// Review P5 B-3: a filler is sound, not the reply being heard: no caption, and the label does not turn to Speaking.
-describe('OverlayPublisher: a filler', () => {
-  it('is not the reply being heard: no caption, and Thinking once the tool is done', () => {
-    const { overlay, view } = publisher()
-    overlay.transition({ type: 'message-sent' }, on('transcribing'), on('generating'), false)
-    overlay.relabel(on('generating'), true)
-    expect(view().label).toBe('tool')
-    overlay.speech({ readingId: 'r', kind: 'filler', state: 'start' }, on('generating'), true)
-    overlay.speech({ readingId: 'r', kind: 'filler', word: 'Let', at: 0, piece: 'Let me check that.', rate: 1, estimated: false }, on('generating'), true)
-    expect(view().assistantCaption).toBeNull()
-    overlay.relabel(on('generating'), false)
-    expect(view().label).toBe('thinking')
-  })
-})

@@ -571,75 +571,9 @@ describe('ChatSession.onAudio', () => {
   })
 })
 
-// Plan P5-2 (arch 2.7): a followed reply's tool calls are told to listeners as they arrive, for the voice loop's filler.
-describe('ChatSession.onToolCall', () => {
-  const toolCall = (status: 'pending' | 'done' | 'awaiting_approval'): ChatFrame =>
-    ({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: { query: 'x' }, status } }) as ChatFrame
-
-  it('hands each tool call frame to its listeners with the reply it belongs to, next to the timeline update', async () => {
-    const { session } = makeSession()
-    const heard: Array<{ convId: string; replyId: string; status: string; inTimeline: boolean }> = []
-    session.onToolCall((convId, replyId, call) => {
-      const timeline = session.getSnapshot().liveByConv[convId]?.timeline ?? []
-      heard.push({ convId, replyId, status: call.status, inTimeline: timeline.some((b) => b.kind === 'tool' && b.call.id === call.id) })
-    })
-    await session.follow('c1', new AbortController(), frames(META, toolCall('pending'), toolCall('done'), { event: 'done', data: {} }))
-    expect(heard).toEqual([
-      { convId: 'c1', replyId: 'a1', status: 'pending', inTimeline: true },
-      { convId: 'c1', replyId: 'a1', status: 'done', inTimeline: true },
-    ])
-  })
-
-  it('stops telling a listener once it unsubscribes', async () => {
-    const { session } = makeSession()
-    const heard: string[] = []
-    session.onToolCall((_c, _r, call) => heard.push(call.status))()
-    await session.follow('c1', new AbortController(), frames(META, toolCall('pending'), { event: 'done', data: {} }))
-    expect(heard).toEqual([])
-  })
-
-  it('tells the frames of a replay again (a reattach): listeners decide what they already handled', async () => {
-    const { session } = makeSession()
-    const heard: string[] = []
-    session.onToolCall((_c, replyId, call) => heard.push(`${replyId}:${call.status}`))
-    await session.follow('c1', new AbortController(), frames(META, toolCall('pending')))
-    await session.follow('c1', new AbortController(), frames(META, toolCall('pending'), { event: 'done', data: {} }))
-    expect(heard).toEqual(['a1:pending', 'a1:pending'])
-  })
-})
-
-// Review P5 B-1: the run-time pending frame's `running` mark reaches the listeners (the voice filler fires only on it).
-describe('ChatSession.onToolCall: running', () => {
-  it('passes the running mark of a call that runs without asking, and none on the announce', async () => {
-    const { session } = makeSession()
-    const heard: Array<[string, boolean | undefined]> = []
-    session.onToolCall((_c, _r, call) => heard.push([call.status, call.running]))
-    await session.follow('c1', new AbortController(), frames(META,
-      { event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatFrame,
-      { event: 'tool_call', data: { id: 't1', name: 'web_search', args: { query: 'x' }, status: 'pending', running: true } } as ChatFrame,
-      { event: 'done', data: {} }))
-    expect(heard).toEqual([['pending', undefined], ['pending', true]])
-  })
-})
-
 // Review P5 F-3: a voice-side listener that throws must never turn into a broken text reply.
 describe('ChatSession listeners that throw', () => {
-  it('a tool-call listener that throws leaves the reply streaming to its end', async () => {
-    const { session, qc } = makeSession()
-    qc.setQueryData(chatKeys.detail('c1'), conversation())
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    session.onToolCall(() => { throw new Error('voice side broke') })
-    await session.follow('c1', new AbortController(), frames(META,
-      { event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending', running: true } } as ChatFrame,
-      { event: 'delta', data: { delta: 'The answer.' } },
-      { event: 'done', data: {} }))
-    expect(qc.getQueryData<Conversation>(chatKeys.detail('c1'))?.messages?.[0].content).toBe('The answer.')
-    expect(session.getSnapshot().liveByConv.c1).toBeUndefined()
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
-  })
-
-  it('an audio listener that throws leaves the reply streaming to its end too', async () => {
+  it('an audio listener that throws leaves the reply streaming to its end', async () => {
     const { session, qc } = makeSession()
     qc.setQueryData(chatKeys.detail('c1'), conversation())
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

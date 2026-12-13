@@ -89,7 +89,7 @@ export interface ConversationMicrophoneHost {
 export type MicrophoneEffect = Exclude<
   ConversationEffect,
   | { type: 'stop-speaking' } | { type: 'stop-reply' } | { type: 'interrupt-speech' } | { type: 'report-heard' }
-  | { type: 'say-filler' } | { type: 'duck' } | { type: 'unduck' }
+  | { type: 'duck' } | { type: 'unduck' }
 >
 
 const TRANSCRIBE_FAILED = 'The recording could not be converted to text.'

@@ -649,9 +649,8 @@ test("effort 'off' sets enable_thinking false and a zero thinking budget", () =>
   assert.equal(body.thinking_budget_tokens, 0)
 })
 
-// Review P5 B-1: the skill-tool branch runs without asking, so its pending frame says running; the announce of a
-// streamed call (before any policy is known) never does.
-test('B-1: a skill tool runs with a running pending frame; the announce never carries running', async () => {
+// Founder decision 2026-12-13: no filler is spoken while a tool runs, so no tool_call frame carries a voice-only mark.
+test('the frames of a skill tool carry no voice-only mark', async () => {
   const events: Array<{ event: string; data: unknown }> = []
   const engine = fakeEngine((n) => n === 1
     ? sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'save_skill', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] })
@@ -663,6 +662,6 @@ test('B-1: a skill tool runs with a running pending frame; the announce never ca
       onSaveSkill: () => 'tid',
     })
   } finally { engine.restore() }
-  const calls = events.filter((e) => e.event === 'tool_call').map((e) => e.data as { status: string; running?: boolean })
-  assert.deepEqual(calls.map((c) => [c.status, c.running]), [['pending', undefined], ['pending', true], ['done', undefined]])
+  const calls = events.filter((e) => e.event === 'tool_call').map((e) => e.data as { status: string })
+  assert.deepEqual(calls.map((c) => [c.status, 'running' in c]), [['pending', false], ['pending', false], ['done', false]])
 })

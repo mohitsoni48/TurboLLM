@@ -20,7 +20,6 @@
 //    repeats them (the reply's own echo) is judged against.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportHeardChars } from '../../lib/chat-api'
-import type { ToolCallListener } from '../../lib/chat-session'
 import type { ClipRoute } from '../../lib/voice/clip-route'
 import {
   CONVERSATION_OFF,
@@ -36,7 +35,6 @@ import { ConversationMicrophone, type ConversationSession, type SessionOptions }
 import {
   PAUSE_RELIABLE, bargeInAllowed, currentEngineFamily, headphonesNeededToInterrupt, type EchoProfile,
 } from '../../lib/voice/echo-policy'
-import { ENGLISH_FILLERS, FillerGate, RotatingFillers, toolCallAsksForFiller } from '../../lib/voice/fillers'
 import type { HandsFreeEvents, HandsFreeHealth } from '../../lib/voice/hands-free-session'
 import { RecentBotSpeech } from '../../lib/voice/recent-bot-speech'
 import type { VoiceClip } from '../../lib/voice/recorder'
@@ -79,8 +77,6 @@ export interface ConversationModeOptions {
   liveContent: () => string | null
   /** A saved reply's Markdown, if the chat has it. */
   replyMarkdown: (replyId: string) => string | null
-  /** Hear the chat's tool calls as they arrive (ChatSession.onToolCall): a tool starting gets a short filler. */
-  onToolCall: (listener: ToolCallListener) => () => void
   /** The Settings → Voice opt-in for the beta. The master switch: the mode cannot be turned on without it, and turning it off
    *  while the mode is on ends the mode (so a composer that no longer offers it cannot keep a live loop running). */
   enabled: boolean
@@ -144,7 +140,6 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   /** The reply reading this loop claimed for its turn (useReplyWatch); any other reading is someone else's. */
   const claimedReading = useRef<string | null>(null)
   const [overlay] = useState(() => new OverlayPublisher())
-  const [fillers] = useState(() => ({ phrases: new RotatingFillers(ENGLISH_FILLERS), gate: new FillerGate() }))
   const toolPending = useCallback((): boolean => latest.current.toolPending ?? false, [])
   /** What the last tap or Stop cut of the reply, and what was known of the reply as it was cut, until its report is
    *  sent. */
@@ -163,7 +158,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   const lastLive = useRef<{ id: string; content: string } | null>(null)
   const streamingReplyId = options.liveReplyId()
   if (streamingReplyId !== null) lastLive.current = { id: streamingReplyId, content: options.liveContent() ?? '' }
-  /** The words the reading said lately (fillers too), and when it was last held over the user's speech. */
+  /** The words the reading said lately, and when it was last held over the user's speech. */
   const [recentSpeech] = useState(() => new RecentBotSpeech())
   const duckAt = useRef(0)
   /** How the turn being sent went out: as text (a cascade turn, which speaking may interrupt) or as audio. */
@@ -237,11 +232,6 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       case 'report-heard':
         reportWhatWasHeard()
         return
-      case 'say-filler':
-        // At most once per reply: a second tool, or a replayed frame after a reattach, says nothing more. The browser
-        // speaker says it: tool-start is only dispatched for a reply that speaker reads (browserSpeaksReply).
-        if (fillers.gate.shouldSpeak(effect.replyId)) speaker.interject(fillers.phrases.next())
-        return
       case 'stop-reply':
         beforeNextTurn.current.push(latest.current.stopGeneration().catch((e: unknown) => console.warn('Stopping the reply failed.', e)))
         return
@@ -255,7 +245,7 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
       default:
         microphone.run(effect)
     }
-  }, [microphone, overlay, replyVoice, knownOfTheReply, reportWhatWasHeard, fillers])
+  }, [microphone, overlay, replyVoice, knownOfTheReply, reportWhatWasHeard])
 
   /** Every next turn waits for the interrupted reply to settle: cut where it was heard, and let go by the chat (arch
    *  §4.5 rules 3 and 5). Reads refs only: the microphone keeps the first render's copy. */
@@ -342,7 +332,6 @@ export function useConversationMode(options: ConversationModeOptions): Conversat
   useVoicingFollowsPieces(microphone, voicing)
   useOverlayFollowsReply(overlay, state.on, stateRef, toolPending)
   useRecentBotSpeech(recentSpeech, state.on)
-  useFillerOnToolStart(state.on, latest, stateRef, dispatch, replyVoice)
   useOverlayFollowsReplyVoice(overlay, state, replyVoice, stateRef, toolPending)
   const answerNeeded = options.answerNeeded ?? false
   useEffect(() => { overlay.answerNeededIs(answerNeeded, stateRef.current) }, [overlay, answerNeeded])
@@ -480,33 +469,6 @@ function longestKnownText(replyId: string, reply: ReplyTexts): string | null {
   return known.length ? known.reduce((longest, text) => (text.length > longest.length ? text : longest)) : null
 }
 
-/** While the mode is on, a tool of the loop's reply starting asks the machine for a filler (founder decision 4). */
-function useFillerOnToolStart(
-  on: boolean,
-  latest: { readonly current: ConversationModeOptions },
-  stateRef: StateRef,
-  dispatch: Dispatch,
-  replyVoice: () => ReplyVoice,
-): void {
-  useEffect(() => {
-    if (!on) return
-    return latest.current.onToolCall((convId, replyId, call) => {
-      const { chatKey, liveReplyId } = latest.current
-      const loop = {
-        chatKey,
-        followedReply: liveReplyId(),
-        cascade: stateRef.current.cascade,
-        browserSpeaksReply: replyVoice() === speaker,
-        reading: speaker.activeId(),
-        language: speaker.readingLanguage(),
-      }
-      if (toolCallAsksForFiller(call, { convId, replyId }, loop)) dispatch({ type: 'tool-start', replyId })
-      // Never a filler over an approval prompt: one still queued or being said for this reply goes (P5 B-1).
-      else if (call.status === 'awaiting_approval' && convId === chatKey && replyId === loop.followedReply) speaker.dropFillers()
-    })
-  }, [on, latest, stateRef, dispatch, replyVoice])
-}
-
 /** A spoken reply's own audio (the stream player, which reports no words): it playing is the reply being heard, so the
  *  overlay says Speaking (review P4 B-1). Followed while a reply runs, and read again at each phase: the screen arms the
  *  player for each turn. The browser speaker is followed through its words instead. */
@@ -538,8 +500,8 @@ function useOverlayFollowsReply(overlay: OverlayPublisher, on: boolean, stateRef
   useEffect(() => { overlay.relabel(stateRef.current, toolPendingNow) }, [overlay, toolPendingNow, stateRef])
 }
 
-/** Every word the speaker says while the mode is on, fillers included (the mic hears those too), so a candidate that only
- *  repeats them is known for the reply's own echo. */
+/** Every word the speaker says while the mode is on, so a candidate that only repeats them is known for the reply's own
+ *  echo. */
 function useRecentBotSpeech(recent: RecentBotSpeech, on: boolean): void {
   useEffect(() => {
     if (!on) return

@@ -93,7 +93,6 @@ function setup() {
       liveReplyId: () => null,
       liveContent: () => null,
       replyMarkdown: () => null,
-      onToolCall: () => () => {},
       enabled: true,
       replyVoice: () => player,
       transcribe: async () => 'what I said',

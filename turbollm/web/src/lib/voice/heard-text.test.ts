@@ -84,6 +84,14 @@ describe('heardMarkdownChars', () => {
     expect(heardMarkdownChars(streaming, "Here's the code:")).toBe(heardMarkdownChars(finished, "Here's the code:"))
   })
 
+  // The text before a tool call and the text after it meet with no space between them ("that.Here"): a stretch heard up
+  // to the tool call is cut there, not at the end of the next stretch's first sentence.
+  it('cuts where a stretch before a tool call ends, when the next one follows with no space', () => {
+    const reply = 'Let me check that.Here it is. And more.'
+    expect(heardMarkdownChars(reply, 'Let me check that.')).toBe('Let me check that.'.length)
+    expect(heardMarkdownChars(reply, 'Let me check that.Here it is.')).toBe(before(reply, 'And'))
+  })
+
   it('keeps a skipped code block between two heard sentences', () => {
     const reply = 'Run this:\n```\nnpm i\n```\nThen restart it. Done.'
     expect(heardMarkdownChars(reply, 'Run this:\nThen restart it.')).toBe(before(reply, 'Done'))

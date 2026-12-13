@@ -26,14 +26,21 @@ function firstCutReaching(markdown: string, points: number[], wordsHeard: number
   return points.find((point) => spokenWords(markdown.slice(0, point)) >= wordsHeard) ?? points.at(-1) ?? 0
 }
 
-/** Where the Markdown may be cut, ascending: after each sentence end (and the space after it) and each line end where
- *  no code block or reasoning is still open, and at the end of the text when that is a clean end. */
+/** Where the Markdown may be cut, ascending: after each sentence end (and the space after it), each line end and each
+ *  join of two stretches around a tool call where no code block or reasoning is still open, and at the end of the text
+ *  when that is a clean end. */
 function cutPoints(markdown: string): number[] {
   const lineEnds = [...markdown.matchAll(/\n/g)].map((m) => m.index + 1)
-  const inside = [...new Set([...sentenceEnds(markdown), ...lineEnds])]
+  const inside = [...new Set([...sentenceEnds(markdown), ...lineEnds, ...stretchJoins(markdown)])]
     .filter((point) => point < markdown.length && !leavesBlockOpen(markdown.slice(0, point)))
     .sort((a, b) => a - b)
   return endIsCleanCut(markdown, inside) ? [...inside, markdown.length] : inside
+}
+
+/** Where a stretch the reply wrote before a tool call ends and the text after the tool follows it with no space: a
+ *  sentence mark right before a capitalised word ("that.Here"). */
+function stretchJoins(markdown: string): number[] {
+  return [...markdown.matchAll(/[.!?]["'”’)\]]*(?=\p{Lu}\p{Ll})/gu)].map((m) => m.index + m[0].length)
 }
 
 /** The end of the text is a cut where nothing is open there, and it ends a sentence, a line or a code block, or what
