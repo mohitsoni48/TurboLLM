@@ -71,15 +71,29 @@ export function publishWithRetry({
   }
 }
 
-/** The real npm: stderr is captured for classification and echoed so the job log keeps npm's reason. */
+/** The real npm: its output is captured for classification and echoed so the job log keeps the build log and npm's
+ *  reason. */
 export function spawnNpm(args, cwd) {
-  const options = { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  const options = npmSpawnOptions(cwd)
   const run =
     process.platform === 'win32'
       ? spawnSync(`npm ${args.join(' ')}`, { ...options, shell: true })
       : spawnSync('npm', args, options)
-  if (run.stderr) process.stderr.write(run.stderr)
+  echoNpmOutput(run)
   return { status: run.status ?? 1, stdout: run.stdout ?? '', stderr: run.stderr ?? '' }
+}
+
+/** A publish runs the package's build, whose log can pass spawnSync's 1 MiB default buffer: npm would then be killed
+ *  with ENOBUFS, which reads as a permanent failure. */
+const NPM_MAX_BUFFER_BYTES = 64 * 1024 * 1024
+
+export function npmSpawnOptions(cwd) {
+  return { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: NPM_MAX_BUFFER_BYTES }
+}
+
+export function echoNpmOutput(run, streams = process) {
+  if (run.stdout) streams.stdout.write(run.stdout)
+  if (run.stderr) streams.stderr.write(run.stderr)
 }
 
 /** True when the registry reports exactly this version for the package. */
