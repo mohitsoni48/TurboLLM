@@ -1368,6 +1368,16 @@ describe('interrupt: what was heard of the reading', () => {
     expect(speaker.interrupt()?.heardSpoken).toBe('Let me check that.Here it is.')
   })
 
+  // Review B-2: where the reply stopped for a tool call, in its Markdown, is the one place a heard cut may land between
+  // two sentences that run together.
+  it('tells where the reading settled, as offsets in the reply\'s Markdown', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const s = speaker.stream('m1', EN)
+    s.settle('Let me **check** that.')
+    utterances[0].onend?.()
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'Let me check that.', stretchEnds: ['Let me **check** that.'.length] })
+  })
+
   it('a piece that failed is not heard', () => {
     const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
     speaker.speak('m1', 'One.\nTwo.', EN)

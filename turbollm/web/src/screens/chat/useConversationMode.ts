@@ -451,7 +451,7 @@ export function heardReport(cut: ReadingCut, reply: ReplyTexts): { replyId: stri
   const own = cut.heard !== null && isTheLoopsReply(cut.heard.id, reply) ? cut.heard : null
   if (own === null) return reply.liveId === null ? null : { replyId: reply.liveId, heardChars: 0 }
   const markdown = longestKnownText(own.id, reply)
-  return markdown === null ? null : { replyId: own.id, heardChars: heardMarkdownChars(markdown, own.heardSpoken) }
+  return markdown === null ? null : { replyId: own.id, heardChars: heardMarkdownChars(markdown, own.heardSpoken, own.stretchEnds) }
 }
 
 /** Once the page shows its stream ended, the reply is neither live nor yet claimed while the daemon still says it is

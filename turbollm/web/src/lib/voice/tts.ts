@@ -380,6 +380,9 @@ export interface HeardReading {
   id: string
   /** The spoken text heard: whole pieces said to the end, and the current one up to its last finished sentence. */
   heardSpoken: string
+  /** Where the reading settled because the reply stopped for a tool call, as offsets in the reply's Markdown: there the
+   *  text after the call may follow with no space. Absent when it never settled. */
+  stretchEnds?: readonly number[]
 }
 
 /** PURE: how much of a piece was heard when the engine was last at the word starting at `lastBoundary`: up to the last
@@ -505,6 +508,8 @@ class Speaker {
   private heardPieces: SpeechRecord[] = []
   /** The reading's spoken text as last known, so what was heard of it is said back as it is written. */
   private readingText = ''
+  /** Where the reading settled (the reply stopped for a tool call), as offsets in the reply's Markdown. */
+  private stretchEnds: number[] = []
   private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
@@ -614,7 +619,9 @@ class Speaker {
         say(text, completeLength(text))
       },
       settle: (markdownSoFar) => {
-        if (generation === this.generation) sayAll(markdownSoFar)
+        if (generation !== this.generation) return
+        sayAll(markdownSoFar)
+        this.noteStretchEnd(markdownSoFar.length)
       },
       end: (finalMarkdown) => {
         if (generation !== this.generation) return
@@ -657,7 +664,7 @@ class Speaker {
       this.holdNextStream = false
       return null
     }
-    const heard = { id: this.current, heardSpoken: this.heardSoFar() }
+    const heard = { id: this.current, heardSpoken: this.heardSoFar(), ...this.stretchEndsSoFar() }
     this.stop()
     return heard
   }
@@ -683,6 +690,7 @@ class Speaker {
     this.queue = []
     this.heardPieces = []
     this.readingText = ''
+    this.stretchEnds = []
     this.endPiece()
     if (this.speaking) {
       backend()?.cancel()
@@ -791,6 +799,14 @@ class Speaker {
     const paused = this.ducked?.paused ?? false
     this.ducked = null
     if (paused) backend()?.resume?.()
+  }
+
+  private noteStretchEnd(markdownOffset: number): void {
+    if (markdownOffset > 0 && this.stretchEnds.at(-1) !== markdownOffset) this.stretchEnds.push(markdownOffset)
+  }
+
+  private stretchEndsSoFar(): Pick<HeardReading, 'stretchEnds'> {
+    return this.stretchEnds.length > 0 ? { stretchEnds: [...this.stretchEnds] } : {}
   }
 
   private heardSoFar(): string {
