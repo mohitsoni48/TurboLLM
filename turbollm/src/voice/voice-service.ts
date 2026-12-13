@@ -144,6 +144,15 @@ interface Warmup {
   launch: WhisperLaunch
 }
 
+/** A GPU memory reading, and the engine starts as they stood when it was asked for: one taken before or during an
+ *  engine start shows VRAM that engine's weights have since taken. */
+interface MemorySample {
+  at: number
+  reading: SttGpuMemoryReading
+  engineStarts: number
+  engineStarting: boolean
+}
+
 /** What a model or device decision is made from. `server` is null when no whisper-server was found. */
 interface LaunchContext {
   cfg: SpeechToText
@@ -191,7 +200,7 @@ export class VoiceService {
    *  to start, finds no GPU, or dies mid-transcription; the CPU build is used from then on, until the daemon restarts
    *  or the GPU option is switched off (and on again): a driver that crashed once would crash on every recording. */
   private gpuFailure: string | null = null
-  private memory: { at: number; reading: SttGpuMemoryReading } | null = null
+  private memory: MemorySample | null = null
   private memoryRead: Promise<SttGpuMemoryReading> | null = null
   /** The launch last decided, and what it was decided from: while the server still runs it, the same inputs reuse it
    *  without reading the GPU again. */
@@ -220,7 +229,7 @@ export class VoiceService {
     const ctx: LaunchContext = {
       cfg, server: server.ok ? server : null, models, reading: NO_READING, engineStarting: this.engineStarting(), engineStarts: this.engineStarts,
     }
-    ctx.reading = this.cachedMemory(ctx)
+    ctx.reading = this.settledMemory(ctx)
     const conversationModel = this.modelForPurpose('conversation', ctx)
     const gpuBuild = this.gpuBuildStatus(server, hint)
     const stt: SttStatus = {
@@ -397,11 +406,12 @@ export class VoiceService {
     return last && last.inputs === inputs && up && current && sameLaunch(current, last.launch) ? last.launch : null
   }
 
-  /** The reading a running launch is weighed against: the last one, a stale one refreshed in the background, so the turn
-   *  never waits on the GPU being read (it moves a turn later) and no engine start can begin between the reading and the
-   *  decision. None for a launch with nowhere to move to: a running GPU launch, or a server with no GPU build. */
+  /** The reading a running launch is weighed against: the last settled one (settledMemory), a stale one refreshed in
+   *  the background, so the turn never waits on the GPU being read (it moves a turn later) and no engine start can begin
+   *  between the reading and the decision. None for a launch with nowhere to move to: a running GPU launch, or a server
+   *  with no GPU build. */
   private readingToMoveBy(running: WhisperLaunch, ctx: LaunchContext): SttGpuMemoryReading {
-    return this.mayMoveToGpu(running, ctx) ? this.cachedMemory(ctx) : NO_READING
+    return this.mayMoveToGpu(running, ctx) ? this.settledMemory(ctx) : NO_READING
   }
 
   /** Whether a running CPU launch gives way to its GPU build: it was decided from a card that had no room then (a chat
@@ -487,6 +497,20 @@ export class VoiceService {
     return this.memory?.reading ?? NO_READING
   }
 
+  /** The last reading, as cachedMemory, unless it was asked for before or during an engine start: that one shows room
+   *  the engine has since taken, so none is shown (unknown) until a reading asked for after the start has landed. */
+  private settledMemory(ctx: LaunchContext): SttGpuMemoryReading {
+    const reading = this.cachedMemory(ctx)
+    if (this.readingSettled()) return reading
+    if (!this.engineStarting() && this.gpuPossible(ctx)) void this.readMemory()
+    return NO_READING
+  }
+
+  private readingSettled(): boolean {
+    const sample = this.memory
+    return sample !== null && sample.engineStarts === this.engineStarts && !sample.engineStarting
+  }
+
   /** Whether whisper could run on the GPU at all, whatever the memory: not with the option off, no GPU build, or a
    *  GPU build that failed. Shared memory is the reading that never says no. */
   private gpuPossible(ctx: LaunchContext): boolean {
@@ -497,16 +521,18 @@ export class VoiceService {
     }).device === 'gpu'
   }
 
+  /** Younger than MEMORY_TTL_MS, and asked for since the last engine start began. */
   private isMemoryFresh(): boolean {
-    return this.memory !== null && Date.now() - this.memory.at < MEMORY_TTL_MS
+    return this.memory !== null && Date.now() - this.memory.at < MEMORY_TTL_MS && this.memory.engineStarts === this.engineStarts
   }
 
   private readMemory(): Promise<SttGpuMemoryReading> {
     this.memoryRead ??= (async () => {
       const sys = this.sys()
+      const asked = { engineStarts: this.engineStarts, engineStarting: this.engineStarting() }
       const reading = await (this.deps.readMemory ?? readSttGpuMemory)(sys).catch(() => NO_READING)
       const before = this.memory?.reading
-      this.memory = { at: Date.now(), reading }
+      this.memory = { at: Date.now(), reading, ...asked }
       if (before) this.warmWhatMovedToGpu(before, reading)
       return reading
     })().finally(() => { this.memoryRead = null })

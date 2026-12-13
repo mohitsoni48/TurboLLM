@@ -1259,7 +1259,9 @@ test('while an engine is starting a new whisper start goes to the CPU however mu
   assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'still starting: the CPU whisper is kept')
   starting = false
   await r.service.transcribeText(AUDIO, conversation)
-  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'the start is over: turbo is warmed first')
+  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'the start is over: the card is read again')
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'the card has room: turbo is warmed first')
   await waitFor('the turbo warm-up to end', () => r.service.status().stt.gpuWarmup === null)
   await r.service.transcribeText(AUDIO, conversation)
   assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true }, 'warmed, and the card has room')
@@ -1433,6 +1435,23 @@ test('a running CPU whisper is reused without waiting on a GPU reading: a stale 
   const outcome = await Promise.race([clip, new Promise((resolve) => setTimeout(() => resolve('waited on nvidia-smi'), 1000))])
   assert.equal(outcome, 'answered')
   assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false]])
+})
+
+test('a reading taken before an engine start ended does not move a CPU whisper onto the card that engine has since filled', async (t) => {
+  let starting = false
+  const r = vramRig(t, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO)
+  starting = true
+  await r.service.releaseGpu()
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  starting = false
+  r.card.now = full
+  r.later()
+  assert.notEqual(r.service.status().stt.nextDevice?.reason, 'ok', 'the room read while the engine loaded is not shown as room now')
+  await r.service.transcribeText(AUDIO)
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.cpu, false], [r.cpu, false]])
 })
 
 test('a GPU reading that fails keeps a running CPU whisper where it is: only a reading that shows room moves it', async (t) => {
@@ -1926,6 +1945,8 @@ test('a running CPU whisper whose model has never answered on the GPU is warmed 
   const r = warmRig(roomy, { engineStarting: () => starting })
   await r.service.transcribeText(AUDIO)
   starting = false
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.service.status().stt.gpuWarmup, null, 'the reading taken while the engine started is not trusted')
   await r.service.transcribeText(AUDIO)
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false], 'no JIT in this turn')
   assert.deepEqual(r.service.status().stt.gpuWarmup, { model: 'large-v3-turbo-q5_0', backend: 'cuda' })
