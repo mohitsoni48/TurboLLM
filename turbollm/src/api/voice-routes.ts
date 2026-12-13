@@ -27,6 +27,9 @@ import { err } from './http'
  *  whole upload in memory and has no limit of its own. */
 export const MAX_VOICE_CLIP_BYTES = 64 * 1024 * 1024
 
+/** The warm-up body is a purpose and nothing else; a few KB leaves room for a client that adds a field or two. */
+const MAX_WARM_BODY_BYTES = 4 * 1024
+
 const NOT_RUNNING = 'Speech-to-text is not available in this daemon.'
 
 export function registerVoiceRoutes(app: Hono, d: Deps): void {
@@ -39,13 +42,20 @@ export function registerVoiceRoutes(app: Hono, d: Deps): void {
     return c.json(v.status() satisfies VoiceStatus)
   })
 
-  // Called as a recording starts, so whisper-server is loading its model while the user is still speaking. Never
-  // fails: a body it cannot read warms dictation.
-  app.post('/api/v1/voice/warm', async (c) => {
-    const body = await jsonBody(c)
-    voice()?.warm(body && isPurpose(body.purpose) ? body.purpose : 'dictation')
-    return c.json({ ok: true }, 202)
-  })
+  // Called as a recording starts, so whisper-server is loading its model while the user is still speaking. A body it
+  // cannot read warms dictation; only an oversized one is refused, so a LAN caller cannot make the daemon buffer it.
+  app.post(
+    '/api/v1/voice/warm',
+    bodyLimit({
+      maxSize: MAX_WARM_BODY_BYTES,
+      onError: (c) => err(c, 413, 'payload_too_large', `A warm-up body can be at most ${MAX_WARM_BODY_BYTES / 1024} KB.`),
+    }),
+    async (c) => {
+      const body = await jsonBody(c)
+      voice()?.warm(body && isPurpose(body.purpose) ? body.purpose : 'dictation')
+      return c.json({ ok: true }, 202)
+    },
+  )
 
   app.post(
     '/api/v1/voice/transcribe',

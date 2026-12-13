@@ -312,6 +312,19 @@ test('POST /voice/warm always answers 202: a valid purpose is warmed, a missing,
   assert.deepEqual(f.calls.map((c) => c.args[0]), ['dictation', 'dictation', 'dictation', 'dictation', 'dictation', 'conversation'])
 })
 
+test('POST /voice/warm refuses a body over its small limit with 413 payload_too_large and warms nothing; a normal body still warms', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  const json = (body: string) => app.request('/api/v1/voice/warm', { method: 'POST', body, headers: { 'content-type': 'application/json' } })
+  const oversized = await json(JSON.stringify({ purpose: 'conversation', padding: 'x'.repeat(8 * 1024) }))
+  assert.equal(oversized.status, 413)
+  assert.equal((await errorOf(oversized)).code, 'payload_too_large')
+  assert.equal(f.calls.length, 0, 'an oversized body warms nothing')
+  const normal = await json('{"purpose":"conversation"}')
+  assert.equal(normal.status, 202)
+  assert.deepEqual(f.calls.map((c) => c.args[0]), ['conversation'])
+})
+
 test('POST /voice/server/install installs the CPU build by default and the GPU build with { build: "gpu" }; a backend in the body is ignored', async () => {
   const f = fakeVoice()
   const app = mk({ voice: f.voice })
