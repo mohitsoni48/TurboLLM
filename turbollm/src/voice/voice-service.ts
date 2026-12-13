@@ -306,7 +306,7 @@ export class VoiceService {
   }
 
   /** What to start whisper-server with for `purpose`, or the refusal that says what is missing. The GPU memory is read
-   *  only when this would start a new process.
+   *  only when this would start a new process, or when a CPU whisper with a GPU build beside it may move to the GPU.
    *
    *  Not a pure query: a GPU build installed while the previous one ran is promoted here, and its models queued for a
    *  warm-up; a fresh GPU memory reading can queue warm-ups of the models it moved onto the GPU (warmWhatMovedToGpu);
@@ -318,11 +318,11 @@ export class VoiceService {
     const models = this.models()
     if (!activeModel(models, cfg.model)) throw new VoiceError(503, 'stt_unavailable', 'Speech-to-text has no model yet. Download one in Settings → Voice.')
     const inputs = JSON.stringify([purpose, cfg, server, this.gpuFailure, models.filter((m) => m.installed).map((m) => m.id), this.warmupEpoch])
-    const running = this.runningLaunch(inputs)
-    if (running) return running
     const ctx: LaunchContext = {
       cfg, server, models, reading: NO_READING, engineStarting: this.engineStarting(), engineStarts: this.engineStarts,
     }
+    const running = this.runningLaunch(inputs)
+    if (running && !(await this.gpuNowHasRoomFor(running, purpose, ctx))) return running
     ctx.reading = await this.memoryForLaunch(ctx)
     const model = this.modelForPurpose(purpose, ctx)
     const planned = this.launchFor(model, ctx, server)
@@ -385,6 +385,15 @@ export class VoiceService {
     const current = this.server.launch()
     const up = this.server.state() === 'ready' || this.server.state() === 'starting'
     return last && last.inputs === inputs && up && current && sameLaunch(current, last.launch) ? last.launch : null
+  }
+
+  /** Whether a running CPU launch should give way to its GPU build: it was decided from a card that had no room then (a
+   *  chat model loading or loaded, an engine starting), which says nothing of the card now. Reads the GPU memory (at
+   *  most once per MEMORY_TTL_MS) only for a server with a GPU build to move to; a running GPU launch reads nothing. */
+  private async gpuNowHasRoomFor(running: WhisperLaunch, purpose: SttPurpose, ctx: LaunchContext): Promise<boolean> {
+    if (running.gpu || ctx.server?.gpuPath === undefined || !this.gpuPossible(ctx)) return false
+    const now: LaunchContext = { ...ctx, reading: await this.memoryForLaunch(ctx) }
+    return this.runsOnGpu(this.modelForPurpose(purpose, now), now)
   }
 
   /** A server with a GPU build runs it on the GPU and its CPU build otherwise (the Android pair, the desktop CUDA

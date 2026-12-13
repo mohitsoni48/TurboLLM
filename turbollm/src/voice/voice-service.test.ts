@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { defaultConfig, type ConfigStore } from '../config/config'
 import type { SttModel, SttStatus } from '../contract/voice'
 import type { SttGpuMemoryReading } from '../sysinfo/gpu-memory'
@@ -1255,12 +1255,11 @@ test('while an engine is starting a new whisper start goes to the CPU however mu
   const r = purposeRig(roomy, { engineStarting: () => starting })
   await r.service.transcribeText(AUDIO, conversation)
   assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false })
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'still starting: the CPU whisper is kept')
   starting = false
   await r.service.transcribeText(AUDIO, conversation)
-  assert.equal(r.launched().gpu, false, 'the CPU whisper already running is kept: no new start, no new reading')
-  await r.stopServer()
-  await r.service.transcribeText(AUDIO, conversation)
-  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true })
+  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true }, 'the start is over and the card has room')
 })
 
 test('a desktop GPU build that fails to start falls back to the CPU build and says why', async () => {
@@ -1389,6 +1388,74 @@ test('a GPU build whose start says it found no GPU is a GPU failure, and the nex
     'The GPU build could not use the GPU (whisper_backend_init_gpu: no GPU found). Speech-to-text is using the CPU.')
   await r.service.transcribeText(AUDIO)
   assert.deepEqual(live.launches.map((l) => [l.binPath, l.gpu]), [[gpu, true], [cpu, false]])
+})
+
+// ── a CPU whisper started for want of VRAM is not kept once the VRAM is free ──
+
+/** Windows + NVIDIA with the CUDA build and the GPU option on, a card reading `card.now` (each reading counted), and the
+ *  test's own clock: a reading is reused for 2 s, and `later()` moves past that. */
+function vramRig(t: TestContext) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const card = { now: roomy, reads: 0 }
+  const r = windowsRig({ withGpu: true, readMemory: async () => { card.reads++; return card.now } })
+  const ranOn = () => r.live.launches.map((l) => [l.binPath, l.gpu])
+  return { ...r, card, ranOn, later: () => t.mock.timers.tick(2001) }
+}
+
+test('a CPU whisper started while an engine held the card moves to the GPU build at the next transcription once the VRAM is free', async (t) => {
+  const r = vramRig(t)
+  await r.service.transcribeText(AUDIO)
+  await r.service.releaseGpu()
+  r.card.now = full
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.service.status().stt.runningOn?.device, 'cpu')
+  r.card.now = roomy
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.gpu, true]])
+  assert.equal(r.service.status().stt.runningOn?.device, 'gpu')
+})
+
+test('a CPU whisper started for want of VRAM is reused, not restarted, while the card is still full', async (t) => {
+  const r = vramRig(t)
+  r.card.now = full
+  await r.service.transcribeText(AUDIO)
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false]])
+  assert.deepEqual(r.live.calls, [], 'never stopped')
+})
+
+test('a running GPU whisper is reused without reading the GPU again', async (t) => {
+  const r = vramRig(t)
+  await r.service.transcribeText(AUDIO)
+  const reads = r.card.reads
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.card.reads, reads)
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.gpu, true]])
+})
+
+test('with the GPU option off a running CPU whisper is reused without reading the GPU', async (t) => {
+  const r = vramRig(t)
+  r.cfg.speechToText.gpu = false
+  await r.service.transcribeText(AUDIO)
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.card.reads, 0)
+  assert.deepEqual(r.ranOn(), [[r.cpu, false], [r.cpu, false]])
+})
+
+test('a system whisper-server told to keep off a full card is reused without reading the GPU again: it has no GPU build to move to', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const r = purposeRig(full, { resolve: () => FOUND })
+  await r.service.transcribeText(AUDIO)
+  const reads = r.reads()
+  t.mock.timers.tick(2001)
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.reads(), reads)
+  assert.deepEqual(r.launches.map((l) => [l.binPath, l.gpu]), [[BIN, false], [BIN, false]])
 })
 
 test('gpuBuild: installed with the backend its marker names, available where the table offers one, none elsewhere', () => {
@@ -1659,10 +1726,12 @@ test('a conversation transcribed while its model warms runs on the CPU, and on t
   assert.equal((await r.service.transcribeText(AUDIO, conversation)).text, 'spoken')
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
   assert.equal(r.service.status().stt.server.gpuError, null)
+  assert.equal(r.service.status().stt.runningOn?.device, 'cpu')
   await r.answerWarmups()
   await r.settled()
   await r.service.transcribeText(AUDIO, conversation)
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+  assert.equal(r.service.status().stt.runningOn?.device, 'gpu')
 })
 
 test('changing the conversation model to another installed one warms it once; saving the same model again does not', async () => {
