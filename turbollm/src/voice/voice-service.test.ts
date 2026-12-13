@@ -2100,6 +2100,25 @@ test('changing the conversation model away from one still warming stops that war
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
 })
 
+test('a warm-up stopped because its model went out of use is not a cut: back in use, it keeps both of its tries', async () => {
+  const r = warmRig()
+  await warmingBaseEn(r)
+  r.cfg.speechToText.conversationModel = 'large-v3-turbo-q5_0'
+  r.changeSettings()
+  await waitFor('the turbo warm-up', () => r.service.status().stt.gpuWarmup?.model === 'large-v3-turbo-q5_0')
+  await r.answerWarmups()
+  await r.settled()
+  r.cfg.speechToText.conversationModel = 'base.en'
+  r.changeSettings()
+  await waitFor('base.en warmed again', () => r.service.status().stt.gpuWarmup?.model === 'base.en')
+  await r.service.releaseGpu()
+  await waitFor('the cut warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.equal(r.live.launches.at(-1)?.gpu, false, 'cut once: warmed again on this use, on the CPU meanwhile')
+  assert.deepEqual(r.warmed(), ['ggml-base.en.bin', 'ggml-large-v3-turbo-q5_0.bin', 'ggml-base.en.bin', 'ggml-base.en.bin'])
+})
+
 /** Lets the service's promises run while `setTimeout` is mocked (waitFor sleeps on it), until `cond` holds. */
 async function flushUntil(what: string, cond: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise((resolve) => setImmediate(resolve))

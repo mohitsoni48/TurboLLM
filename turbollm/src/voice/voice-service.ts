@@ -185,7 +185,8 @@ export class VoiceService {
   private readonly gpuAnswered = new Set<string>()
   private readonly warmupCuts = new Map<string, number>()
   private readonly warmupQueue: Warmup[] = []
-  private warmup: (Warmup & { backend: SttGpuBackend | null }) | null = null
+  /** The running warm-up. `abandoned`: stopped because its model went out of use, which is not a cut. */
+  private warmup: (Warmup & { backend: SttGpuBackend | null; abandoned?: boolean }) | null = null
   /** Settles once the running warm-up has ended and been cleared. */
   private warmupEnded: Promise<void> = Promise.resolve()
   /** Moves whenever a warm-up starts or ends, so a launch decided around it is decided again. */
@@ -713,7 +714,7 @@ export class VoiceService {
     }
     ctx.reading = await this.memoryForLaunch(ctx)
     const inUse = WARMUP_ORDER.map((purpose) => this.modelForPurpose(purpose, ctx))
-    await this.stopWarmups((warmup) => !inUse.includes(warmup.model))
+    await this.abandonWarmups((warmup) => !inUse.includes(warmup.model))
     for (const model of inUse) this.queueWarmup(model, ctx)
     void this.pumpWarmups()
   }
@@ -794,10 +795,25 @@ export class VoiceService {
   /** Stop the warm-ups `which` picks before what they run from is removed or replaced: the running one at once (as
    *  releaseGpu does, a cut), and the queued ones too, each counted as a cut. Resolves once the running one has ended. */
   private async stopWarmups(which: (warmup: Warmup) => boolean): Promise<void> {
-    for (const queued of this.warmupQueue.filter(which)) {
-      this.warmupQueue.splice(this.warmupQueue.indexOf(queued), 1)
-      this.countWarmupCut(queued.key)
-    }
+    for (const dropped of this.dropQueuedWarmups(which)) this.countWarmupCut(dropped.key)
+    await this.stopRunningWarmup(which)
+  }
+
+  /** Stop the warm-ups of models no purpose uses any more. Not a cut: nothing failed, and a model back in use later
+   *  keeps both of its tries. Resolves once the running one has ended. */
+  private async abandonWarmups(outOfUse: (warmup: Warmup) => boolean): Promise<void> {
+    this.dropQueuedWarmups(outOfUse)
+    if (this.warmup && outOfUse(this.warmup)) this.warmup.abandoned = true
+    await this.stopRunningWarmup(outOfUse)
+  }
+
+  private dropQueuedWarmups(which: (warmup: Warmup) => boolean): Warmup[] {
+    const dropped = this.warmupQueue.filter(which)
+    for (const warmup of dropped) this.warmupQueue.splice(this.warmupQueue.indexOf(warmup), 1)
+    return dropped
+  }
+
+  private async stopRunningWarmup(which: (warmup: Warmup) => boolean): Promise<void> {
     if (!this.warmup || !which(this.warmup)) return
     await this.warmupServer.stop()
     await this.warmupEnded
@@ -820,7 +836,7 @@ export class VoiceService {
       await this.warmupServer.use(next.launch, (port) => this.transcribeSilence(port))
       this.settleWarmup(next)
     } catch {
-      this.countWarmupCut(next.key)
+      if (!this.warmup?.abandoned) this.countWarmupCut(next.key)
     } finally {
       await this.warmupServer.stop()
       this.warmup = null
