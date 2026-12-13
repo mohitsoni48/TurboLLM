@@ -1957,6 +1957,26 @@ test('a model the freed VRAM moves onto the GPU is warmed, its transcription run
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
 })
 
+test('while a warm-up holds VRAM, a model that has never answered on the GPU runs on the CPU: no JIT in the turn, no restart after', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  let warming = (): boolean => false
+  const r = warmRig(roomy, {
+    readMemory: async () => ({ memory: 'dedicated', freeVramMb: warming() ? 1000 : 2200 }),
+  })
+  warming = () => r.warm.server.launch() !== null
+  r.changeSettings()
+  await waitFor('the turbo warm-up', () => r.service.status().stt.gpuWarmup?.model === 'large-v3-turbo-q5_0')
+  t.mock.timers.tick(2001)
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false], 'base.en fits beside the warm-up, unwarmed')
+  await r.answerWarmups()
+  await r.settled()
+  t.mock.timers.tick(2001)
+  await r.service.transcribeText(AUDIO, conversation)
+  const last = r.live.launches.at(-1)
+  assert.deepEqual([last?.binPath, last?.gpu, last?.modelPath.endsWith('ggml-large-v3-turbo-q5_0.bin')], [r.gpu, true, true])
+})
+
 test('a running CPU whisper whose model has never answered on the GPU is warmed before it moves, its turns on the CPU until then', async () => {
   let starting = true
   const r = warmRig(roomy, { engineStarting: () => starting })

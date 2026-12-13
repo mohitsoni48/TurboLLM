@@ -363,7 +363,9 @@ export class VoiceService {
   }
 
   /** A GPU launch whose model is being warmed (or is about to be) runs on the CPU meanwhile, so the user's turn never
-   *  waits for the GPU to compile. A model whose warm-up was cut once, or is owed, is warmed again on this use. */
+   *  waits for the GPU to compile. So does one never answered on the GPU while any warm-up runs: the free VRAM read
+   *  then is short by the warm-up's own, which can pick a lighter model the warm-up's end would replace. A model whose
+   *  warm-up was cut once, or is owed, is warmed again on this use. */
   private routeAroundWarmup(launch: WhisperLaunch, model: string, ctx: LaunchContext, server: Extract<ResolvedWhisperServer, { ok: true }>): WhisperLaunch {
     if (!launch.gpu) return launch
     const key = kernelKey(launch)
@@ -371,7 +373,11 @@ export class VoiceService {
       this.queueWarmup(model, ctx)
       void this.pumpWarmups()
     }
-    return this.isWarming(key) ? { ...launch, binPath: server.path, gpu: false } : launch
+    return this.waitsForWarmup(key) ? { ...launch, binPath: server.path, gpu: false } : launch
+  }
+
+  private waitsForWarmup(key: string): boolean {
+    return this.isWarming(key) || (this.warmup !== null && !this.gpuAnswered.has(key))
   }
 
   /** Whether the GPU launch `key` names is being warmed, or queued to be. */
