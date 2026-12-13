@@ -137,3 +137,10 @@ export function flushState(state: ParseState): ParseEvent[] {
   const held = closeReplyOpening(read.opening)
   return held ? [...events, { type: 'delta', text: held }] : events
 }
+
+/** Release everything held mid-stream, where the round's text has ended for now (a tool call begins): the events
+ *  flushState gives, and a state that holds nothing, so nothing is released twice. Text after it streams as content. */
+export function releaseHeld(state: ParseState): { state: ParseState; events: ParseEvent[] } {
+  const phase = state.phase === 'initial' ? 'content' : state.phase
+  return { state: { ...state, phase, buf: '', opening: { ...UNREAD_OPENING, settled: true } }, events: flushState(state) }
+}

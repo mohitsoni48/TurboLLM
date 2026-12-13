@@ -665,3 +665,20 @@ test('the frames of a skill tool carry no voice-only mark', async () => {
   const calls = events.filter((e) => e.event === 'tool_call').map((e) => e.data as { status: string })
   assert.deepEqual(calls.map((c) => [c.status, 'running' in c]), [['pending', false], ['pending', false], ['done', false]])
 })
+
+// Founder decision 2026-12-13 (review B-1): the line a model writes before it calls a tool reaches the page before the
+// tool call does, so it is read aloud before the tool runs. A line under the parser's 30-character lookahead used to be
+// held until the round ended, after the announce.
+test('the text written before a tool call is sent before the call is announced, however short', async () => {
+  const deps = fakeDeps()
+  const events: Array<{ event: string; data: unknown }> = []
+  const engine = fakeEngine((n) => n === 1 ? sse(content('Let me check that.'), lookupCall) : sse(content('Here it is.'), stop))
+  try {
+    await run(deps, fakePersistence(), approval(), (ev) => { events.push(ev) })
+  } finally { engine.restore() }
+  const order = events
+    .filter((e) => e.event === 'delta' || e.event === 'tool_call')
+    .map((e) => e.event === 'delta' ? (e.data as { delta: string }).delta : `tool_call:${(e.data as { status: string }).status}`)
+  assert.deepEqual(order.slice(0, 2), ['Let me check that.', 'tool_call:pending'])
+  assert.equal(order.filter((o) => o === 'Let me check that.').length, 1)
+})

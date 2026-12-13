@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import {
   CHAN_ANALYSIS_OPEN, CHAN_CLOSE, CHAN_FINAL_SKIP,
   THINK_CLOSE, THINK_OPEN,
-  feedChunk, flushState, initParseState,
+  feedChunk, flushState, initParseState, releaseHeld,
 } from './parser'
 import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './interruption-marks'
 
@@ -317,4 +317,25 @@ test('marks: a reply that only starts like a note is kept whole', () => {
 test('marks: a note quoted later in a reply is not touched', () => {
   const text = `You said ${INTERRUPTED_MARK} earlier.`
   assert.equal(run([text]).delta, text)
+})
+
+// Review B-1: a tool call ends the round's text for now. What the lookahead held is released then, once.
+test('releaseHeld: a short line held by the lookahead is released at once, and not again at the end', () => {
+  const fed = feedChunk(initParseState(), 'Let me check that.')
+  assert.deepEqual(fed.events, [])
+  const released = releaseHeld(fed.state)
+  assert.deepEqual(released.events, [{ type: 'delta', text: 'Let me check that.' }])
+  assert.deepEqual(flushState(released.state), [])
+})
+
+test('releaseHeld: text after the release streams on as content', () => {
+  const released = releaseHeld(feedChunk(initParseState(), 'Hi.').state)
+  assert.deepEqual(feedChunk(released.state, ' More.').events, [{ type: 'delta', text: ' More.' }])
+})
+
+test('releaseHeld: reasoning still open is released as reasoning', () => {
+  const fed = feedChunk(initParseState(), `${THINK_OPEN}weighing it`)
+  const released = releaseHeld(fed.state)
+  assert.deepEqual(released.events.map((e) => e.type), ['reasoning'])
+  assert.equal(fed.events.map((e) => e.text).join('') + released.events[0].text, 'weighing it')
 })
