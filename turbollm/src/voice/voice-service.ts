@@ -416,10 +416,12 @@ export class VoiceService {
 
   /** Whether a running CPU launch gives way to its GPU build: it was decided from a card that had no room then (a chat
    *  model loading or loaded, an engine starting), which says nothing of the card now. Only on a reading that shows
-   *  room: a working whisper is not moved onto a card a failed reading says nothing about. */
+   *  room (a working whisper is not moved onto a card a failed reading says nothing about), and never while an engine
+   *  starts: the GPU start would be refused, and the CPU whisper it stopped started again cold. */
   private movesToGpu(running: WhisperLaunch, purpose: SttPurpose, ctx: LaunchContext): boolean {
+    if (!this.mayMoveToGpu(running, ctx) || ctx.engineStarting) return false
     const model = this.modelForPurpose(purpose, ctx)
-    return this.mayMoveToGpu(running, ctx) && this.gpuShowsRoomFor(model, ctx) && !this.warmsBeforeMoving(model, ctx)
+    return this.gpuShowsRoomFor(model, ctx) && !this.warmsBeforeMoving(model, ctx)
   }
 
   /** A model that has never answered on the GPU here would compile its kernels in the user's turn: it is warmed first,

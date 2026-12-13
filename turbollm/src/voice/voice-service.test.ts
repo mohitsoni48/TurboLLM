@@ -1454,6 +1454,23 @@ test('a reading taken before an engine start ended does not move a CPU whisper o
   assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.cpu, false], [r.cpu, false]])
 })
 
+test('a running CPU whisper is not moved while an engine starts, even on a GPU that shares system memory', async (t) => {
+  let starting = false
+  const r = vramRig(t, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO)
+  await r.service.releaseGpu()
+  r.card.now = full
+  r.later()
+  await r.service.transcribeText(AUDIO)
+  r.card.now = { memory: 'shared', freeVramMb: null }
+  r.later()
+  await waitFor('the shared-memory reading', () => r.service.status().stt.nextDevice?.memory === 'shared')
+  starting = true
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.cpu, false]])
+  assert.deepEqual(r.live.calls, ['stop'], 'stopped once, by the engine start, and not again')
+})
+
 test('a GPU reading that fails keeps a running CPU whisper where it is: only a reading that shows room moves it', async (t) => {
   const r = vramRig(t)
   r.card.now = full
