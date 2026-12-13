@@ -12,9 +12,6 @@ import { MicError, type VoiceClip } from '../../lib/voice/recorder'
 import type { ReplyVoice } from '../../lib/voice/reply-voice'
 import type { HeardReading, SpeechProgress } from '../../lib/voice/tts'
 import { heardMarkdownChars } from '../../lib/voice/heard-text'
-import type { ToolCallListener } from '../../lib/chat-session'
-import type { LiveToolCall } from '../../lib/chat-types'
-import { ENGLISH_FILLERS } from '../../lib/voice/fillers'
 import { VOICE_VIEW_OFF, voiceView } from '../../lib/voice/voice-view'
 import { heardReport, REPLY_START_MS, SPEAK_CLAIM_MS, useConversationMode, type ConversationSession, type ReplyTexts } from './useConversationMode'
 import type { VoicePhase } from './useVoiceInput'
@@ -26,11 +23,6 @@ const fakeSpeaker = vi.hoisted(() => {
   const state = {
     /** What interrupt() answers: what of the reading was heard. */
     heard: null as HeardReading | null,
-    /** The language the speaker says the conversation is read in. */
-    language: null as string | null,
-    readingLanguage: () => state.language,
-    interject: vi.fn(),
-    dropFillers: vi.fn(),
     duck: vi.fn(),
     unduck: vi.fn(),
     interrupt: vi.fn((): HeardReading | null => state.heard),
@@ -99,18 +91,6 @@ function setup(opts: SetupOptions = {}) {
   const stopGeneration = vi.fn(async () => {})
   /** The reply the loop is on: its id, its text while it streams, and its saved text. */
   const reply = { id: 'reply-1', live: null as string | null, saved: null as string | null, savedById: {} as Record<string, string> }
-  /** The chat session's tool-call frames, as the screen subscribes the loop to them. */
-  const toolCallListeners = new Set<ToolCallListener>()
-  /** One tool-call frame. A pending one is the run-time frame of a call that runs without asking, unless running is
-   *  false (the announce). */
-  const toolCall = (
-    status: LiveToolCall['status'],
-    frame: { id?: string; replyId?: string; convId?: string; running?: boolean } = {},
-  ) => act(() => {
-    const { id = 't1', replyId = 'reply-1', convId = 'chat-1', running = status === 'pending' } = frame
-    const call: LiveToolCall = { id, name: 'web_search', args: {}, status, ...(running ? { running } : {}) }
-    for (const listener of [...toolCallListeners]) listener(convId, replyId, call)
-  })
   const onStop = vi.fn()
   const notify = vi.fn()
   const transcriptions: Array<{ resolve: (text: string) => void; reject: (e: Error) => void; signal: AbortSignal }> = []
@@ -129,7 +109,6 @@ function setup(opts: SetupOptions = {}) {
     stopGeneration,
     liveReplyId: () => (reply.live !== null ? reply.id : null),
     liveContent: () => reply.live,
-    onToolCall: (l: ToolCallListener) => { toolCallListeners.add(l); return () => { toolCallListeners.delete(l) } },
     replyMarkdown: (id: string) => reply.savedById[id] ?? (id === reply.id ? reply.saved : null),
     onStop,
     enabled: p.enabled,
@@ -179,7 +158,7 @@ function setup(opts: SetupOptions = {}) {
     update({ replyStreaming: false })
   }
   return {
-    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopGeneration, reply, toolCall, toolCallListeners, onStop, notify, transcribe, transcriptions,
+    ...hook, sessions, sessionOptions, session, phase, start, cancel, stopGeneration, reply, onStop, notify, transcribe, transcriptions,
     sendText, sendClip, update, voice, speakTurn, transcribed, toGenerating, toSpeaking,
   }
 }
@@ -193,9 +172,6 @@ beforeEach(() => {
   fakeSpeaker.listeners.clear()
   fakeSpeaker.progressListeners.clear()
   fakeSpeaker.heard = null
-  fakeSpeaker.language = null
-  fakeSpeaker.interject.mockClear()
-  fakeSpeaker.dropFillers.mockClear()
   fakeSpeaker.interrupt.mockClear()
   fakeSpeaker.duck.mockClear()
   fakeSpeaker.unduck.mockClear()
@@ -1074,7 +1050,7 @@ describe('a worker that fails during transcription', () => {
 describe('what the overlay is told', () => {
   const view = () => voiceView.get()
   const word = (piece: string, at: number, w: string): SpeechProgress =>
-    ({ readingId: 'reply-1', kind: 'reply', word: w, at, piece, rate: 1, estimated: false })
+    ({ readingId: 'reply-1', word: w, at, piece, rate: 1, estimated: false })
 
   it('follows each phase with its state word', async () => {
     const h = setup()
@@ -1091,7 +1067,7 @@ describe('what the overlay is told', () => {
   it('says Speaking once the reply is being read, even while it is still written', async () => {
     const h = setup()
     await h.toGenerating()
-    act(() => fakeSpeaker.progress({ readingId: 'reply-1', kind: 'reply', state: 'start' }))
+    act(() => fakeSpeaker.progress({ readingId: 'reply-1', state: 'start' }))
     expect(view().label).toBe('speaking')
   })
 
@@ -1547,103 +1523,19 @@ describe('paused with no model ready', () => {
   })
 })
 
-// Plan P5-5 (founder decision 4): one short filler when a tool of the reply starts, at most once per reply, never into
-// a conversation that is not in English, never for a spoken (pure-voice) reply.
-describe('a filler while a tool runs', () => {
-  async function replyBeingWritten(h: ReturnType<typeof setup>) {
+// Founder decision 2026-12-13: the model says its own "let me check" before it calls a tool, and that text is read as it
+// streams. The app adds no speech of its own while a tool runs.
+describe('a tool call in the reply', () => {
+  it('speaks nothing the model did not write, and asks nothing of the speaker', async () => {
+    const h = setup()
     await h.toGenerating()
-    h.reply.live = ''
-    h.update({})
-  }
-
-  it('a tool starting says one filler from the rotation', async () => {
-    const h = setup()
-    await replyBeingWritten(h)
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
-    expect(ENGLISH_FILLERS).toContain(fakeSpeaker.interject.mock.calls[0][0])
-  })
-
-  it('a second tool of the same reply says nothing more', async () => {
-    const h = setup()
-    await replyBeingWritten(h)
-    h.toolCall('pending', { id: 't1' })
-    h.toolCall('done', { id: 't1' })
-    h.toolCall('pending', { id: 't2' })
-    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
-  })
-
-  it('a replayed frame (a reattach) says nothing more', async () => {
-    const h = setup()
-    await replyBeingWritten(h)
-    h.toolCall('pending', { id: 't1' })
-    h.toolCall('pending', { id: 't1' })
-    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
-  })
-
-  it('a tool waiting for approval says nothing (a "let me check" while waiting for a click would mislead)', async () => {
-    const h = setup()
-    await replyBeingWritten(h)
-    h.toolCall('awaiting_approval')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-
-  it('a conversation read in another language gets no English filler', async () => {
-    const h = setup()
-    await replyBeingWritten(h)
-    fakeSpeaker.language = 'es'
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-
-  it('a reply the loop does not follow (another chat, another reply) says nothing', async () => {
-    const h = setup()
-    await replyBeingWritten(h)
-    h.toolCall('pending', { replyId: 'other-reply' })
-    h.toolCall('pending', { convId: 'other-chat' })
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-
-  it('a spoken (pure-voice) reply gets no filler', async () => {
-    const h = setup({ route: 'audio' })
-    act(() => h.result.current.enable())
-    h.speakTurn()
-    h.update({ replyStreaming: true })
-    h.reply.live = ''
-    h.update({})
+    h.reply.live = 'Let me check what is new today!'
+    const asked = () => [fakeSpeaker.stop, fakeSpeaker.duck, fakeSpeaker.unduck, fakeSpeaker.interrupt].map((f) => f.mock.calls.length)
+    const before = asked()
+    h.update({ toolPending: true })
+    h.update({ toolPending: false })
+    expect(asked()).toEqual(before)
     expect(h.phase()).toBe('generating')
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-
-  it('nothing is said with the mode off', () => {
-    const h = setup()
-    h.reply.live = ''
-    h.update({})
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-    expect(h.toolCallListeners.size).toBe(0)
-  })
-})
-
-// Founder rule (P5): a filler is never heard back as the user's turn. A filler reading of its own (filler:<n>) is not the
-// loop's claimed reply, so the microphone is held shut while it plays (the QG-4 rule) and opens once it ends.
-describe('a filler is never heard as the user', () => {
-  it('a filler still playing after the reply was read keeps the microphone shut until it ends', async () => {
-    const h = setup()
-    await h.toSpeaking()
-    fakeSpeaker.queue = [null]
-    act(() => fakeSpeaker.notify())
-    expect(h.phase()).toBe('listening')
-    const gates = h.session().gates.length
-    fakeSpeaker.queue = ['filler:1']
-    act(() => fakeSpeaker.notify())
-    expect(h.session().gates.slice(gates)).toEqual(['closed'])
-    act(() => h.session().events.speechStart(10))
-    expect(h.phase()).toBe('listening')
-    fakeSpeaker.queue = [null]
-    act(() => fakeSpeaker.notify())
-    expect(h.session().gates[h.session().gates.length - 1]).toBe('open')
   })
 })
 
@@ -1707,53 +1599,6 @@ describe('a turn waiting for the interrupted reply is not lost', () => {
   })
 })
 
-// Review P5 B-1 (founder ruling X-1): never a filler over an approval prompt.
-describe('no filler over an approval prompt', () => {
-  it('the announce of a call that then asks for approval gets no filler', async () => {
-    const h = setup()
-    await h.toGenerating()
-    h.reply.live = ''
-    h.update({})
-    h.toolCall('pending', { running: false }) // the announce: no policy known yet
-    h.toolCall('awaiting_approval')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-
-  it('a filler of a call that ran is dropped when another call of the reply asks for approval', async () => {
-    const h = setup()
-    await h.toGenerating()
-    h.reply.live = ''
-    h.update({})
-    h.toolCall('pending', { id: 't1' }) // call 1 runs without asking: its filler
-    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
-    h.toolCall('awaiting_approval', { id: 't2' }) // call 2 asks
-    expect(fakeSpeaker.dropFillers).toHaveBeenCalledTimes(1)
-  })
-
-  it('an approval in a reply the loop does not follow drops nothing', async () => {
-    const h = setup()
-    await h.toGenerating()
-    h.reply.live = ''
-    h.update({})
-    h.toolCall('awaiting_approval', { replyId: 'other-reply' })
-    expect(fakeSpeaker.dropFillers).not.toHaveBeenCalled()
-  })
-})
-
-// Review P5 B-2: production never marks a turn non-cascade (sendForConversation sends no cascade). What says a reply is
-// a spoken one is its voice: the stream player, not the browser speaker. Such a reply gets no browser-voice filler.
-describe('no filler over a spoken reply', () => {
-  it('a reply heard through its own voice (the stream player) gets no filler, even on a turn counted as cascade', async () => {
-    const voice = fakeVoice()
-    const h = setup({ replyVoice: () => voice })
-    await h.toGenerating() // message-sent as the screen sends it: counted as cascade
-    h.reply.live = ''
-    h.update({})
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-})
-
 // Review P5 B-4: a turn abandoned while it waited hands its waits back: the next turn still waits for the stop.
 describe('a waiting turn the user spoke over gives its waits to the next turn', () => {
   it('turn B, spoken over waiting turn A, waits for the stop A was waiting for, and is sent once after it', async () => {
@@ -1774,34 +1619,11 @@ describe('a waiting turn the user spoke over gives its waits to the next turn', 
   })
 })
 
-// Review P5 B-6: a filler is never said into a reading of another message (a Speak button's).
-describe('no filler into another reading', () => {
-  it('while a Speak button reads an older message, a tool of the reply gets no filler', async () => {
-    const h = setup()
-    await h.toGenerating()
-    h.reply.live = ''
-    h.update({})
-    fakeSpeaker.queue = ['m2']
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).not.toHaveBeenCalled()
-  })
-
-  it('while the reply itself is being read, a tool of it still gets its filler', async () => {
-    const h = setup()
-    await h.toGenerating()
-    h.reply.live = ''
-    h.update({})
-    fakeSpeaker.queue = ['reply-1']
-    h.toolCall('pending')
-    expect(fakeSpeaker.interject).toHaveBeenCalledTimes(1)
-  })
-})
-
 // Plan P3b-8 (arch §1.2 steps 6-8): speaking over a reply holds it at once, the candidate is transcribed and judged,
 // and only words stop the reply and become the next turn (sent as transcribed, never transcribed twice).
 describe('interrupting the reply by speaking (P3b-8)', () => {
   const spoken = (w: string): SpeechProgress =>
-    ({ readingId: 'reply-1', kind: 'reply', word: w, at: 0, piece: w, rate: 1, estimated: false })
+    ({ readingId: 'reply-1', word: w, at: 0, piece: w, rate: 1, estimated: false })
 
   beforeEach(() => {
     useVoiceStore.setState({ bargeIn: true, echoProfile: 'headphones' })
@@ -1864,7 +1686,7 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
 
   describe('F-2: the worker is told a reading only while a piece of it is voiced, so it learns only the reply\'s echo', () => {
     const piece = (state: 'start' | 'pause' | 'resume' | 'end') =>
-      act(() => fakeSpeaker.progress({ readingId: 'reply-1', kind: 'reply', state }))
+      act(() => fakeSpeaker.progress({ readingId: 'reply-1', state }))
 
     it('a reading begun with no piece voiced yet is not told', async () => {
       const h = await overTheReply()
@@ -1894,7 +1716,7 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
 
   it('speech over the reply holds the reading at once and opens the gate to hear the user out', async () => {
     const h = await overTheReply()
-    act(() => fakeSpeaker.progress({ readingId: 'reply-1', kind: 'reply', state: 'start' }))
+    act(() => fakeSpeaker.progress({ readingId: 'reply-1', state: 'start' }))
     act(() => h.session().events.speechStart(5000))
     expect(fakeSpeaker.duck).toHaveBeenCalledTimes(1)
     expect(h.phase()).toBe('ducked')
@@ -1913,16 +1735,6 @@ describe('interrupting the reply by speaking (P3b-8)', () => {
     expect(h.session().discard).toHaveBeenCalled()
     expect(h.sendText).toHaveBeenCalledTimes(1)
     expect(h.session().gates.at(-1)).toBe('barge-in')
-  })
-
-  it('a filler the reading said counts as its own speech too', async () => {
-    const h = await overTheReply()
-    act(() => fakeSpeaker.progress({ ...spoken('let'), kind: 'filler' }))
-    act(() => fakeSpeaker.progress({ ...spoken('me'), kind: 'filler' }))
-    act(() => fakeSpeaker.progress({ ...spoken('check'), kind: 'filler' }))
-    speakOver(h)
-    await h.transcribed('let me check')
-    expect(fakeSpeaker.unduck).toHaveBeenCalledTimes(1)
   })
 
   it('a backchannel resumes the reading and sends nothing', async () => {

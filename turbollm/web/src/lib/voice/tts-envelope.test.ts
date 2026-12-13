@@ -15,9 +15,9 @@ function envelope() {
 }
 
 const word = (text: string, over: Partial<{ rate: number; estimated: boolean }> = {}): SpeechProgress => ({
-  readingId: 'r', kind: 'reply', word: text, at: 0, piece: text, rate: over.rate ?? 1, estimated: over.estimated ?? false,
+  readingId: 'r', word: text, at: 0, piece: text, rate: over.rate ?? 1, estimated: over.estimated ?? false,
 })
-const state = (s: 'start' | 'pause' | 'resume' | 'end'): SpeechProgress => ({ readingId: 'r', kind: 'reply', state: s })
+const state = (s: 'start' | 'pause' | 'resume' | 'end'): SpeechProgress => ({ readingId: 'r', state: s })
 
 describe('TtsEnvelope', () => {
   it('is silent before anything is said', () => {

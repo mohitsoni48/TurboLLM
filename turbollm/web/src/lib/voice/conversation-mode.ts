@@ -91,8 +91,6 @@ export type ConversationEvent =
   | { type: 'speak-failed' }
   /** The candidate heard over a held reply was transcribed and judged. */
   | { type: 'cut-in'; verdict: CutInVerdict; text: string }
-  /** A tool call of the reply being written started (its first fragment arrived). */
-  | { type: 'tool-start'; replyId: string }
   /** The microphone, speech-to-text or the speech worker failed, or nothing can take a turn (no model ready). */
   | { type: 'failure'; reason: 'mic' | 'stt' | 'worker' | 'unavailable' }
 
@@ -124,8 +122,6 @@ export type ConversationEffect =
   | { type: 'interrupt-speech' }
   /** Tell the daemon how much of the interrupted reply was heard. */
   | { type: 'report-heard' }
-  /** Say one short filler while a tool of the reply runs (at most once per reply: the wiring's gate). */
-  | { type: 'say-filler'; replyId: string }
   /** The reply is still being written and should be stopped now. */
   | { type: 'stop-reply' }
 
@@ -180,8 +176,6 @@ export function reduceConversation(state: ConversationState, event: Conversation
       return phase === 'speaking' ? to(state, 'listening', [OPEN]) : stay(state)
     case 'speak-failed':
       return isReplyPhase(phase) ? pause(state) : stay(state)
-    case 'tool-start':
-      return phase === 'generating' ? to(state, 'generating', [{ type: 'say-filler', replyId: event.replyId }]) : stay(state)
     case 'cut-in':
       return stay(state)
   }
@@ -285,7 +279,6 @@ function whileTheReplyIsHeld(state: ConversationState, event: HeldReplyEvent): C
     case 'message-sent':
     case 'speak-done':
     case 'speak-failed':
-    case 'tool-start':
       return stay(state)
   }
 }
