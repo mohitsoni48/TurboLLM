@@ -515,9 +515,10 @@ export class VoiceService {
   /** The last reading, as cachedMemory, unless it was asked for before or during an engine start: that one shows room
    *  the engine has since taken, so none is shown (unknown) until a reading asked for after the start has landed. */
   private settledMemory(ctx: LaunchContext): SttGpuMemoryReading {
+    if (this.engineStarting()) return NO_READING
     const reading = this.cachedMemory(ctx)
     if (this.readingSettled()) return reading
-    if (!this.engineStarting() && this.gpuPossible(ctx)) void this.readMemory()
+    if (this.gpuPossible(ctx)) void this.readMemory()
     return NO_READING
   }
 

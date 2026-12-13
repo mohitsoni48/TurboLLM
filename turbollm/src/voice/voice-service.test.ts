@@ -1460,13 +1460,12 @@ test('a reading asked for while an engine started is not used for the next start
   await r.service.transcribeText(AUDIO)
   starting = true
   await r.service.releaseGpu()
-  r.service.status()
-  await waitFor('the reading asked for during the start', () => r.card.reads === 2)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await r.service.transcribeText(AUDIO)
+  await r.live.server.stop()
   starting = false
   r.card.now = full
   await r.service.transcribeText(AUDIO)
-  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false]])
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.cpu, false]])
   assert.equal(r.service.status().stt.server.gpuError, null)
 })
 
@@ -1478,14 +1477,28 @@ test('a reading still in flight from an engine start is not joined by the next s
   await r.service.releaseGpu()
   const duringStart = deferred<SttGpuMemoryReading>()
   r.card.reading = duringStart.promise
-  r.service.status()
+  const clipDuringStart = r.service.transcribeText(AUDIO)
   starting = false
   r.card.reading = null
   r.card.now = full
   const clip = r.service.transcribeText(AUDIO)
   duringStart.resolve(roomy)
-  await clip
-  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false]])
+  await Promise.all([clipDuringStart, clip])
+  assert.deepEqual(r.ranOn().slice(1), [[r.cpu, false], [r.cpu, false]])
+})
+
+test('Settings polled while an engine starts does not read the GPU', async (t) => {
+  let starting = false
+  const r = vramRig(t, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO)
+  const reads = r.card.reads
+  starting = true
+  await r.service.releaseGpu()
+  for (let i = 0; i < 3; i++) {
+    r.service.status()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(r.card.reads, reads)
 })
 
 test('a running CPU whisper is not moved while an engine starts, even on a GPU that shares system memory', async (t) => {
