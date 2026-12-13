@@ -110,7 +110,7 @@ let stopConversationReply: (() => void) | undefined
 /** The conversation loop as the screen last rendered it. */
 let observedMode: { active: boolean; phase: string } | undefined
 let stopConversationOutput: (() => void) | undefined
-const speechStream = vi.hoisted(() => vi.fn(() => ({ update: vi.fn(), end: vi.fn() })))
+const speechStream = vi.hoisted(() => vi.fn(() => ({ update: vi.fn(), settle: vi.fn(), end: vi.fn() })))
 vi.mock('../lib/voice/tts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/voice/tts')>()
   return { ...actual, ttsAvailable: () => true, speaker: { stream: speechStream, stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, onProgress: () => () => {}, lastOutcome: () => null } }
@@ -859,6 +859,26 @@ it('reuses a cancelled first creation when a new message arrives before it resol
   expect(createMutateAsync).toHaveBeenCalledOnce()
   expect(JSON.stringify(sendCalls[0])).toContain('new turn')
   expect(JSON.stringify(sendCalls[0])).not.toContain('old turn')
+})
+// Founder decision 2026-12-13: a reply read aloud reads what it wrote before a tool call before the tool runs, in a
+// typed chat as in a voice conversation.
+it('a typed chat read aloud settles the reply so far when it stops for a tool call', async () => {
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ readAloud: 'always' })
+  try {
+    await renderScreen('/chat/c1')
+    await sendText('what is new today')
+    await feed.push(meta)
+    await waitFor(() => expect(speechStream).toHaveBeenCalled())
+    const stream = speechStream.mock.results[0].value as { settle: ReturnType<typeof vi.fn> }
+    await feed.push({ event: 'delta', data: { delta: 'Let me check that.' } } as ChatSseEvent)
+    expect(stream.settle).not.toHaveBeenCalled()
+    await feed.push({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatSseEvent)
+    await waitFor(() => expect(stream.settle).toHaveBeenCalledWith('Let me check that.'))
+  } finally {
+    useVoiceStore.setState({ readAloud: 'off' })
+  }
 })
 // Wiring coverage inherited from #352, not a regression for this PR's new fixes.
 it.each([false, true])('pending speech before meta: stopped=%s', async (stopped) => {

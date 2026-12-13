@@ -294,6 +294,30 @@ describe('the Web Speech backend', () => {
       expect(texts()).toEqual(['Let me check what is new today!', 'Here is the news.'])
     })
 
+    // The reply stopping for a tool call makes what it wrote so far final: it is read before the tool runs, whatever it
+    // ends in, and what follows the tool goes on from there without saying it again.
+    it('settle() speaks all the text so far, even with no sentence end, and the rest goes on after it', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', EN)
+      s.update('Let me check that.')
+      expect(texts()).toEqual([])
+      s.settle('Let me check that.')
+      expect(texts()).toEqual(['Let me check that.'])
+      utterances[0].onend?.()
+      s.update('Let me check that.Here it is. And')
+      s.end('Let me check that.Here it is. And done.')
+      drain(utterances)
+      expect(texts()).toEqual(['Let me check that.', 'Here it is.', 'And done.'])
+    })
+
+    it('settle() speaks a stretch with no end mark at all', () => {
+      const { texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', EN)
+      s.settle('Let me look that up')
+      expect(texts()).toEqual(['Let me look that up'])
+      expect(speaker.activeId()).toBe('m')
+    })
+
     it('stays active through a pause between sentences, then speaks the remainder at end() and finishes once it is said', () => {
       const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
       const s = speaker.stream('m', EN)
@@ -1312,6 +1336,19 @@ describe('interrupt: what was heard of the reading', () => {
     fireStart(utterances[1])
     vi.advanceTimersByTime(5_000) // estimated words are not heard words
     expect(speaker.interrupt()?.heardSpoken).toBe('One.')
+  })
+
+  // A stretch settled before a tool call and the text after it can meet with no space between them in the reply
+  // ("that.Here"): what was heard is said back as the reply has it, so it is measured against the reply word for word.
+  it('joins a settled stretch to what follows it as the reply has them, with no space added', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const s = speaker.stream('m1', EN)
+    s.settle('Let me check that.')
+    utterances[0].onend?.()
+    s.update('Let me check that.Here it is. And')
+    utterances[1].onend?.()
+    expect(utterances[1].text).toBe('Here it is.')
+    expect(speaker.interrupt()?.heardSpoken).toBe('Let me check that.Here it is.')
   })
 
   it('a piece that failed is not heard', () => {
