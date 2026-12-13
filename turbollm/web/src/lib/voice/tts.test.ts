@@ -279,19 +279,22 @@ describe('the Web Speech backend', () => {
       expect(texts()).toEqual(['Hello there.', 'How are you?'])
     })
 
-    // Founder decision 2026-12-13: the model announces its own tool call ("Let me check..."). That line is read before
-    // the tool runs, and nothing but the reply's own words is said while it does; the app adds none of its own.
-    it('reads the line before a tool call at once, and only the reply\'s own words through the tool call', () => {
+    // Review S-2: a mark at the end of what arrived is not read until what follows shows the sentence is over, so a
+    // sentence is never split and a lone mark is never an utterance of its own.
+    it.each([
+      [['Wait?', 'Wait?!', 'Wait?! Here it is.'], ['Wait?!', 'Here it is.']],
+      [['Really?', 'Really?...', 'Really?... Maybe so.'], ['Really?...', 'Maybe so.']],
+      [['He asked "why?', 'He asked "why?" and left.'], ['He asked "why?"', 'and left.']],
+    ])('reads %j as whole sentences', (arrivals, said) => {
       const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
-      const reply = 'Let me check what is new today!\n\nHere is the news.'
       const s = speaker.stream('m', EN)
-      s.update('Let me check what is new today!')
-      expect(texts()).toEqual(['Let me check what is new today!'])
-      vi.advanceTimersByTime(10_000)
-      expect(texts()).toEqual(['Let me check what is new today!'])
-      s.end(reply)
+      for (const text of arrivals) {
+        s.update(text)
+        drain(utterances)
+      }
+      s.end(arrivals[arrivals.length - 1])
       drain(utterances)
-      expect(texts()).toEqual(['Let me check what is new today!', 'Here is the news.'])
+      expect(texts()).toEqual(said)
     })
 
     // The reply stopping for a tool call makes what it wrote so far final: it is read before the tool runs, whatever it
