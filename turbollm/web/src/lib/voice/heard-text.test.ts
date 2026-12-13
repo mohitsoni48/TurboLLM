@@ -84,12 +84,34 @@ describe('heardMarkdownChars', () => {
     expect(heardMarkdownChars(streaming, "Here's the code:")).toBe(heardMarkdownChars(finished, "Here's the code:"))
   })
 
-  // The text before a tool call and the text after it meet with no space between them ("that.Here"): a stretch heard up
-  // to the tool call is cut there, not at the end of the next stretch's first sentence.
-  it('cuts where a stretch before a tool call ends, when the next one follows with no space', () => {
+  // Review B-2: besides sentence and line ends, the only cut points are where the reply really stopped for a tool call
+  // (the reading's stretch ends). A dotted name, an abbreviation or a decimal is never cut.
+  it.each([
+    ['In Go, print with `fmt.Println`. It takes any values. Then build it.', 'In Go, print with fmt.Println.', 'It takes'],
+    ['To print, call `Console.WriteLine`. Then run it.', 'To print, call Console.WriteLine.', 'Then'],
+    ['Use `Object.Keys`. Then more.', 'Use Object.Keys.', 'Then'],
+    ['Ask Mr.Smith. Next one.', 'Ask Mr.Smith.', 'Next'],
+    ['Visit the U.S.A. Next one.', 'Visit the U.S.A.', 'Next'],
+    ['It costs 3.50 now. Next one.', 'It costs 3.50 now.', 'Next'],
+    ['See example.com/Docs today. Next one.', 'See example.com/Docs today.', 'Next'],
+  ])('never cuts inside %j', (reply, heard, next) => {
+    expect(heardMarkdownChars(reply, heard)).toBe(before(reply, next))
+  })
+
+  // Review B-2, S-3: the text before a tool call and the text after it can meet with no space between them. Where only
+  // the text before the call was heard, the cut is where the reply stopped, whatever that text ended in.
+  it.each([
+    ['Let me check that.Here it is. And more.', 'Let me check that.', 18],
+    ['Let me check the weather:The weather is sunny. Bye now.', 'Let me check the weather:', 25],
+    ['Let me look that upThe weather is sunny. Bye now.', 'Let me look that up', 19],
+    ['Let me check.**Weather** is sunny. Bye now.', 'Let me check.', 13],
+  ])('cuts %j where the reply stopped for a tool call', (reply, heard, stretchEnd) => {
+    expect(heardMarkdownChars(reply, heard, [stretchEnd])).toBe(stretchEnd)
+  })
+
+  it('cuts past a stretch end at the end of the next sentence heard', () => {
     const reply = 'Let me check that.Here it is. And more.'
-    expect(heardMarkdownChars(reply, 'Let me check that.')).toBe('Let me check that.'.length)
-    expect(heardMarkdownChars(reply, 'Let me check that.Here it is.')).toBe(before(reply, 'And'))
+    expect(heardMarkdownChars(reply, 'Let me check that.Here it is.', [18])).toBe(before(reply, 'And'))
   })
 
   it('keeps a skipped code block between two heard sentences', () => {

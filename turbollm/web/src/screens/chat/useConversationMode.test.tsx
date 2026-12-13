@@ -1320,6 +1320,12 @@ describe('heardReport', () => {
       .toEqual({ replyId: 'r1', heardChars: heardMarkdownChars(LIVE, 'One sentence.') })
   })
 
+  it('cuts where the reply stopped for a tool call, as the reading tells it (review B-2)', () => {
+    const reply = 'Let me look that upThe weather is sunny. Bye now.'
+    const cut = { voiceTells: true as const, heard: { id: 'r1', heardSpoken: 'Let me look that up', stretchEnds: [19] } }
+    expect(heardReport(cut, texts({ liveId: 'r1', liveContent: reply }))).toEqual({ replyId: 'r1', heardChars: 19 })
+  })
+
   it('C-2: a reading of another message (a Speak button), with no live reply, reports nothing', () => {
     expect(heardReport(heard('m2', 'Old.'), texts({ claimed: 'r1', saved: () => 'Old. Reply.' }))).toBeNull()
   })

@@ -279,19 +279,22 @@ describe('the Web Speech backend', () => {
       expect(texts()).toEqual(['Hello there.', 'How are you?'])
     })
 
-    // Founder decision 2026-12-13: the model announces its own tool call ("Let me check..."). That line is read before
-    // the tool runs, and nothing but the reply's own words is said while it does; the app adds none of its own.
-    it('reads the line before a tool call at once, and only the reply\'s own words through the tool call', () => {
+    // Review S-2: a mark at the end of what arrived is not read until what follows shows the sentence is over, so a
+    // sentence is never split and a lone mark is never an utterance of its own.
+    it.each([
+      [['Wait?', 'Wait?!', 'Wait?! Here it is.'], ['Wait?!', 'Here it is.']],
+      [['Really?', 'Really?...', 'Really?... Maybe so.'], ['Really?...', 'Maybe so.']],
+      [['He asked "why?', 'He asked "why?" and left.'], ['He asked "why?"', 'and left.']],
+    ])('reads %j as whole sentences', (arrivals, said) => {
       const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
-      const reply = 'Let me check what is new today!\n\nHere is the news.'
       const s = speaker.stream('m', EN)
-      s.update('Let me check what is new today!')
-      expect(texts()).toEqual(['Let me check what is new today!'])
-      vi.advanceTimersByTime(10_000)
-      expect(texts()).toEqual(['Let me check what is new today!'])
-      s.end(reply)
+      for (const text of arrivals) {
+        s.update(text)
+        drain(utterances)
+      }
+      s.end(arrivals[arrivals.length - 1])
       drain(utterances)
-      expect(texts()).toEqual(['Let me check what is new today!', 'Here is the news.'])
+      expect(texts()).toEqual(said)
     })
 
     // The reply stopping for a tool call makes what it wrote so far final: it is read before the tool runs, whatever it
@@ -308,6 +311,20 @@ describe('the Web Speech backend', () => {
       s.end('Let me check that.Here it is. And done.')
       drain(utterances)
       expect(texts()).toEqual(['Let me check that.', 'Here it is.', 'And done.'])
+    })
+
+    // Review S-1: the page reads with no language set (readAloudOptions), and a reading's language is not known before
+    // 40 characters of it. A short line before a tool call, or a short last one, is read at once anyway.
+    it('settle() and end() read a short line at once with no language known, as the page reads', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', OPTS)
+      s.update('Let me check that.')
+      expect(texts()).toEqual([])
+      s.settle('Let me check that.')
+      expect(texts()).toEqual(['Let me check that.'])
+      utterances[0].onend?.()
+      s.end('Let me check that.Found it.')
+      expect(texts()).toEqual(['Let me check that.', 'Found it.'])
     })
 
     it('settle() speaks a stretch with no end mark at all', () => {
@@ -1349,6 +1366,16 @@ describe('interrupt: what was heard of the reading', () => {
     utterances[1].onend?.()
     expect(utterances[1].text).toBe('Here it is.')
     expect(speaker.interrupt()?.heardSpoken).toBe('Let me check that.Here it is.')
+  })
+
+  // Review B-2: where the reply stopped for a tool call, in its Markdown, is the one place a heard cut may land between
+  // two sentences that run together.
+  it('tells where the reading settled, as offsets in the reply\'s Markdown', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const s = speaker.stream('m1', EN)
+    s.settle('Let me **check** that.')
+    utterances[0].onend?.()
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'Let me check that.', stretchEnds: ['Let me **check** that.'.length] })
   })
 
   it('a piece that failed is not heard', () => {

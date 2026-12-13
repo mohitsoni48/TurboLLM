@@ -2,7 +2,7 @@
 //
 // The speaker reads `speakableText` of the reply, not the Markdown, and what it reports heard is that spoken text. The
 // daemon cuts the saved Markdown, so the page maps one onto the other here: the cut is the first sentence or line end
-// whose spoken words reach the words heard. Word counts, not strings, so the small differences between the
+// (or place the reply stopped for a tool call) whose spoken words reach the words heard. Word counts, not strings, so the small differences between the
 // spoken text of a reply still streaming and of the finished one do not move the cut (a sentence snap, never a
 // word-level cut: ADR-486). A reply may still be streaming, so a cut never lands inside a code block or reasoning
 // that has not closed yet, nor after markup still waiting for its words.
@@ -11,11 +11,13 @@
 
 import { sentenceEnds, speakableText } from './speakable'
 
-/** The number of characters of `markdown`, from its start, that were heard; 0 when nothing was. */
-export function heardMarkdownChars(markdown: string, heardSpoken: string): number {
+/** The number of characters of `markdown`, from its start, that were heard; 0 when nothing was. `stretchEnds`: where
+ *  the reply stopped for a tool call (the reading settled there), the text after the call possibly following with no
+ *  space, so the only places besides sentence and line ends a cut may land. */
+export function heardMarkdownChars(markdown: string, heardSpoken: string, stretchEnds: readonly number[] = []): number {
   const wordsHeard = wordCount(heardSpoken)
   if (wordsHeard === 0) return 0
-  return firstCutReaching(markdown, cutPoints(markdown), wordsHeard)
+  return firstCutReaching(markdown, cutPoints(markdown, stretchEnds), wordsHeard)
 }
 
 /** The size rule, only what was heard (founder ruling, 2026-12-12): the first cut point whose spoken words reach the
@@ -27,20 +29,13 @@ function firstCutReaching(markdown: string, points: number[], wordsHeard: number
 }
 
 /** Where the Markdown may be cut, ascending: after each sentence end (and the space after it), each line end and each
- *  join of two stretches around a tool call where no code block or reasoning is still open, and at the end of the text
- *  when that is a clean end. */
-function cutPoints(markdown: string): number[] {
+ *  stretch end where no code block or reasoning is still open, and at the end of the text when that is a clean end. */
+function cutPoints(markdown: string, stretchEnds: readonly number[]): number[] {
   const lineEnds = [...markdown.matchAll(/\n/g)].map((m) => m.index + 1)
-  const inside = [...new Set([...sentenceEnds(markdown), ...lineEnds, ...stretchJoins(markdown)])]
+  const inside = [...new Set([...sentenceEnds(markdown), ...lineEnds, ...stretchEnds])]
     .filter((point) => point < markdown.length && !leavesBlockOpen(markdown.slice(0, point)))
     .sort((a, b) => a - b)
   return endIsCleanCut(markdown, inside) ? [...inside, markdown.length] : inside
-}
-
-/** Where a stretch the reply wrote before a tool call ends and the text after the tool follows it with no space: a
- *  sentence mark right before a capitalised word ("that.Here"). */
-function stretchJoins(markdown: string): number[] {
-  return [...markdown.matchAll(/[.!?]["'”’)\]]*(?=\p{Lu}\p{Ll})/gu)].map((m) => m.index + m[0].length)
 }
 
 /** The end of the text is a cut where nothing is open there, and it ends a sentence, a line or a code block, or what

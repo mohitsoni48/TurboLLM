@@ -20,7 +20,7 @@
 // engineModelAlias). The prompt itself (system prompt with withCurrentDate, history) is the caller's to build.
 import type { Deps } from '../deps'
 import { clampMaxTokens, getModelProfile } from '../config/config'
-import { feedChunk, flushState, initParseState, type ParseState } from './parser'
+import { feedChunk, flushState, initParseState, releaseHeld, type ParseEvent, type ParseState } from './parser'
 import { needsExtraPass } from './think-utils'
 import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './reasoning-effort'
 import type { ReasoningLevels } from '../models/reasoning-levels'
@@ -650,6 +650,21 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         // Indices we've already told the UI about (so the long tool-arg generation that
         // follows the model's text shows an inline "running…" step instead of looking frozen).
         const announcedToolCalls = new Set<number>()
+        /** What the parser held back, sent now: at the end of the round, or as a tool call begins. */
+        const emitReleased = async (released: ParseEvent[]) => {
+          for (const ev of released) {
+            if (ev.type === 'reasoning') {
+              fullReasoning += ev.text
+              replyChanged('text')
+              await emit({ event: 'reasoning', data: { delta: ev.text } })
+            } else {
+              fullContent += ev.text
+              roundContent += ev.text
+              replyChanged('text')
+              await emit({ event: 'delta', data: { delta: ev.text } })
+            }
+          }
+        }
 
         roundLoop: while (true) {
           const { done, value } = await reader.read()
@@ -715,6 +730,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
                 // may stream a long argument body next, and silence there reads as a freeze.
                 if (loop.announceToolCalls !== false && entry.id && entry.name && !announcedToolCalls.has(tc.index)) {
                   announcedToolCalls.add(tc.index)
+                  // The text the model wrote before the call reaches the page first, so it is read before the tool runs.
+                  const released = releaseHeld(parseState)
+                  parseState = released.state
+                  pendingParse = parseState
+                  await emitReleased(released.events)
                   await emit({ event: 'tool_call', data: { id: entry.id, name: entry.name, args: {}, status: 'pending' } })
                 }
               }
@@ -772,18 +792,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         // interrupted-turn drain after the try/catch from flushing this same buffer a SECOND time
         // (flushState is pure — it does not consume the buffer it reads).
         pendingParse = null
-        for (const ev of flushState(parseState)) {
-          if (ev.type === 'reasoning') {
-            fullReasoning += ev.text
-            replyChanged('text')
-            await emit({ event: 'reasoning', data: { delta: ev.text } })
-          } else {
-            fullContent += ev.text
-            roundContent += ev.text
-            replyChanged('text')
-            await emit({ event: 'delta', data: { delta: ev.text } })
-          }
-        }
+        await emitReleased(flushState(parseState))
         if (replyAsStreamed) ac.signal.throwIfAborted()
       }
 

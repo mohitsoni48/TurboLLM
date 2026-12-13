@@ -81,15 +81,11 @@ export function completeLength(text: string): number {
   SENTENCE_END.lastIndex = 0
   for (let m = SENTENCE_END.exec(text); m !== null; m = SENTENCE_END.exec(text)) {
     const after = m.index + m[0].length
-    if (after < text.length || cannotGoOn(m[0])) end = Math.max(end, after)
+    // A mark at the very end of what has arrived may be the middle of "3.14", "e.g." or "?!", or be followed by a
+    // closing quote: wait for what follows. The reply stopping (a tool call, its end) reads it anyway (settle, end).
+    if (after < text.length) end = Math.max(end, after)
   }
   return end
-}
-
-/** Whether a sentence end at the very end of what has arrived is one for certain: a "!" or "?" never sits inside a
- *  token, while a "." may be the middle of "3.14", "e.g." or "...", and waits for what follows. */
-function cannotGoOn(sentenceEnd: string): boolean {
-  return /^[!?！？]+["'”’)\]）」』]*\s*$/.test(sentenceEnd)
 }
 
 /** Prose as pieces to speak in turn: sentences, with short ones joined up to {@link PIECE_CHARS} and a sentence

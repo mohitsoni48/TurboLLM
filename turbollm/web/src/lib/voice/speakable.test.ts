@@ -123,20 +123,16 @@ describe('completeLength', () => {
     expect(completeLength('It is 3.14 and')).toBe(0)
   })
 
-  // A "!" or "?" never sits inside a token: a sentence it ends at the end of what arrived is complete at once, so a line
-  // the model writes before a tool call is read before the tool runs. A "." or "..." still waits.
-  it('counts a sentence ending in "!" or "?" at the very end as complete', () => {
-    expect(completeLength('Let me check what is new today!')).toBe('Let me check what is new today!'.length)
-    expect(completeLength('Let me check what is new today!\n\n')).toBe('Let me check what is new today!\n\n'.length)
-    expect(completeLength('Did you mean that, really?"')).toBe('Did you mean that, really?"'.length)
-    expect(completeLength('Wait?! No')).toBe('Wait?! '.length)
-  })
-
-  it('still waits on a "." or "..." at the very end', () => {
+  // Review S-2: the next token often goes on from a mark at the end ("Wait?" then "!", "why?" then a closing quote,
+  // "a ?" in inline code). Every mark waits for what follows; the line before a tool call is read by settle(), the last
+  // one by end().
+  it('waits on any mark at the very end of what arrived, "!" and "?" included', () => {
+    expect(completeLength('Let me check what is new today!')).toBe(0)
+    expect(completeLength('Wait?')).toBe(0)
+    expect(completeLength('He asked "why?')).toBe(0)
     expect(completeLength('It is 3.')).toBe(0)
-    expect(completeLength('Bring a coat, e.g.')).toBe(0)
     expect(completeLength('Hmm...')).toBe(0)
-    expect(completeLength('Really?...')).toBe(0)
+    expect(completeLength('Wait?! No')).toBe('Wait?! '.length)
   })
 
   it('needs no space after a CJK full stop', () => {

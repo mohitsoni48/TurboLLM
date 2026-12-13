@@ -861,7 +861,7 @@ it('reuses a cancelled first creation when a new message arrives before it resol
   expect(JSON.stringify(sendCalls[0])).not.toContain('old turn')
 })
 // Founder decision 2026-12-13: a reply read aloud reads what it wrote before a tool call before the tool runs, in a
-// typed chat as in a voice conversation.
+// typed chat as in a voice conversation. The daemon sends the line before the call's announce (review B-1).
 it('a typed chat read aloud settles the reply so far when it stops for a tool call', async () => {
   const feed = steppedStream()
   nextGen = feed.gen
@@ -876,6 +876,24 @@ it('a typed chat read aloud settles the reply so far when it stops for a tool ca
     expect(stream.settle).not.toHaveBeenCalled()
     await feed.push({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatSseEvent)
     await waitFor(() => expect(stream.settle).toHaveBeenCalledWith('Let me check that.'))
+  } finally {
+    useVoiceStore.setState({ readAloud: 'off' })
+  }
+})
+// A line that arrives after the announce, while the call is still running, is settled too.
+it('a typed chat read aloud settles a line that arrives while the tool call is still running', async () => {
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ readAloud: 'always' })
+  try {
+    await renderScreen('/chat/c1')
+    await sendText('what is new today')
+    await feed.push(meta)
+    await waitFor(() => expect(speechStream).toHaveBeenCalled())
+    const stream = speechStream.mock.results[0].value as { settle: ReturnType<typeof vi.fn> }
+    await feed.push({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatSseEvent)
+    await feed.push({ event: 'delta', data: { delta: 'Let me check that.' } } as ChatSseEvent)
+    await waitFor(() => expect(stream.settle).toHaveBeenLastCalledWith('Let me check that.'))
   } finally {
     useVoiceStore.setState({ readAloud: 'off' })
   }
