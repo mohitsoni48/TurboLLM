@@ -25,6 +25,57 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 _Nothing yet._
 
+## [1.16.3] - 2026-12-13
+
+Voice conversation (Beta) grows up: interrupt a reply just by talking over it, a voice overlay that shows who is
+speaking, much faster speech-to-text, and a cleaner Settings → Voice page.
+
+### Added
+
+- **Interrupt by speaking.** In a voice conversation the microphone stays open while the reply is read aloud. Start
+  talking and the reading pauses at once; if what you said is real words, the reply and its stream stop and your
+  sentence is sent as your next turn. A short "mm-hm" or "okay", a cough, or the reply's own voice coming back through
+  the speakers lets it carry on. Tell it whether you use speakers or headphones in Settings → Voice. Tap, Stop and Esc
+  still interrupt too.
+- **Only what you heard is kept.** A reply you interrupt is saved up to the last sentence you actually heard and
+  marked as interrupted, so the model knows what you missed. The cut never lands inside a code block or a name like
+  `fmt.Println`.
+- **Voice overlay.** While a voice conversation runs, an animated orb over the chat shows your live voice, the
+  reply's speech and captions, in place of the loading spinner. Collapse it to a small pill above the message box;
+  it remembers your choice and goes still when your system asks for reduced motion.
+- **Speech detection that knows when you are done.** A small speech model and an end-of-turn model run inside the
+  page, so a pause mid-sentence no longer sends your turn too early and background noise no longer starts one. Both
+  ship with TurboLLM and run offline. A "Wait after I stop mid-sentence" setting (Advanced) adjusts the patience.
+- **A lighter speech-to-text model for voice conversations.** When the GPU is busy with your chat model, voice
+  conversations use a small model on the CPU (about half a second per turn) while dictation keeps the model you chose.
+  Pick it under Speech recognition → In conversations, or leave it on Automatic.
+- **GPU speech-to-text on NVIDIA (Windows).** Settings → Voice can install whisper's CUDA build next to the CPU one.
+  Speech-to-text then runs on the GPU whenever there is room beside your chat model, gets the GPU ready in the
+  background so your first turn is not slow, never pushes your chat model out, and gives the memory back before a
+  model loads.
+
+### Changed
+
+- **Settings → Voice is organised by task:** Voice conversation, Voice messages, Read aloud and Speech recognition,
+  then Advanced. The long list of speech models moved into a **Manage models…** dialog; the Speech recognition card
+  shows one status line and a dropdown of the models you have.
+- **Replies are read as they stream, including the model's own words before a tool runs** ("Let me check that…"),
+  instead of a canned filler phrase.
+- **The package is about 26 MB larger once installed** (about 13 MB more to download): the in-page speech detection
+  runtime and its two small models ship with TurboLLM so voice works offline.
+
+### Fixed
+
+- Stopping a reply while a tool was still running could leave the reply empty in the chat's history.
+- A reply stopped mid-stream showed 0 cached prompt tokens in its stats.
+
+### Discord
+
+- Voice conversation (Beta) now lets you interrupt a reply just by talking over it, like a real conversation; a quick "mm-hm" doesn't count.
+- A new voice overlay shows who's talking, with your live voice and captions, and folds away into a small pill.
+- Speech-to-text is much faster: about half a second per turn on CPU, and NVIDIA owners on Windows can run it on the GPU.
+- Settings → Voice is tidier, with the speech model list tucked behind "Manage models".
+
 ## [1.16.2] - 2026-12-11
 
 The Android app now lives in this repository and is built and tested by the same CI as the desktop app and the npm
