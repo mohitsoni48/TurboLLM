@@ -194,3 +194,117 @@ describe('voice storage listener lifetime', () => {
     expect(store.getState().conversation).toBe(false)
   })
 })
+
+describe('useVoiceStore turnPatienceMs', () => {
+  it('waits 3000 ms by default', async () => {
+    expect((await loadStore()).getState().turnPatienceMs).toBe(3000)
+  })
+
+  it('reads a saved value inside 1000..6000', async () => {
+    localStorage.setItem('tllm.voice.turnPatienceMs', '4500')
+    expect((await loadStore()).getState().turnPatienceMs).toBe(4500)
+  })
+
+  it.each(['999', '6001', 'soon', ''])('falls back to 3000 for a stored %j', async (stored) => {
+    localStorage.setItem('tllm.voice.turnPatienceMs', stored)
+    expect((await loadStore()).getState().turnPatienceMs).toBe(3000)
+  })
+
+  it('clamps what is set to 1000..6000, in the state and in what is saved', async () => {
+    const store = await loadStore()
+    store.getState().setTurnPatienceMs(9000)
+    expect(store.getState().turnPatienceMs).toBe(6000)
+    expect(localStorage.getItem('tllm.voice.turnPatienceMs')).toBe('6000')
+    store.getState().setTurnPatienceMs(200)
+    expect(store.getState().turnPatienceMs).toBe(1000)
+  })
+
+  it('what was set is what the next visit starts with', async () => {
+    ;(await loadStore()).getState().setTurnPatienceMs(5000)
+    expect((await loadStore()).getState().turnPatienceMs).toBe(5000)
+  })
+})
+
+describe('useVoiceStore overlayCollapsed', () => {
+  it('shows the overlay expanded by default', async () => {
+    expect((await loadStore()).getState().overlayCollapsed).toBe(false)
+  })
+
+  it('keeps the collapse for the next visit, and the expand too', async () => {
+    ;(await loadStore()).getState().setOverlayCollapsed(true)
+    expect(localStorage.getItem('tllm.voice.overlayCollapsed')).toBe('true')
+    const next = await loadStore()
+    expect(next.getState().overlayCollapsed).toBe(true)
+    next.getState().setOverlayCollapsed(false)
+    expect((await loadStore()).getState().overlayCollapsed).toBe(false)
+  })
+
+  it('is expanded when storage cannot be read, and still collapses for this visit', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('blocked') },
+      setItem: () => { throw new Error('blocked') },
+      clear: () => {},
+    })
+    const store = await loadStore()
+    expect(store.getState().overlayCollapsed).toBe(false)
+    store.getState().setOverlayCollapsed(true)
+    expect(store.getState().overlayCollapsed).toBe(true)
+  })
+})
+
+describe('useVoiceStore barge-in settings', () => {
+  it('lets the user interrupt by speaking, tuned for speakers, by default', async () => {
+    const s = (await loadStore()).getState()
+    expect(s.bargeIn).toBe(true)
+    expect(s.echoProfile).toBe('speakers')
+  })
+
+  it('reads what an earlier visit saved', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    localStorage.setItem('tllm.voice.echoProfile', 'headphones')
+    expect((await loadStore()).getState()).toMatchObject({ bargeIn: false, echoProfile: 'headphones' })
+  })
+
+  it('falls back to the defaults for stored garbage', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'nope')
+    localStorage.setItem('tllm.voice.echoProfile', 'earbuds')
+    expect((await loadStore()).getState()).toMatchObject({ bargeIn: true, echoProfile: 'speakers' })
+  })
+
+  it('each setter updates the state and saves under its own key', async () => {
+    const store = await loadStore()
+    store.getState().setBargeIn(false)
+    store.getState().setEchoProfile('headphones')
+    expect(store.getState()).toMatchObject({ bargeIn: false, echoProfile: 'headphones' })
+    expect(localStorage.getItem('tllm.voice.bargeIn')).toBe('false')
+    expect(localStorage.getItem('tllm.voice.echoProfile')).toBe('headphones')
+    expect((await loadStore()).getState()).toMatchObject({ bargeIn: false, echoProfile: 'headphones' })
+  })
+
+  it('follows another tab changing either setting', async () => {
+    const store = await loadStore()
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tllm.voice.bargeIn', newValue: 'false' }))
+    expect(store.getState().bargeIn).toBe(false)
+    localStorage.setItem('tllm.voice.echoProfile', 'headphones')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tllm.voice.echoProfile', newValue: 'headphones' }))
+    expect(store.getState().echoProfile).toBe('headphones')
+  })
+
+  it('returns both to their defaults when another tab cleared all of storage', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    localStorage.setItem('tllm.voice.echoProfile', 'headphones')
+    const store = await loadStore()
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(store.getState()).toMatchObject({ bargeIn: true, echoProfile: 'speakers' })
+  })
+
+  it('leaves both alone when another tab changes an unrelated key', async () => {
+    localStorage.setItem('tllm.voice.bargeIn', 'false')
+    const store = await loadStore()
+    localStorage.setItem('tllm.voice.bargeIn', 'true')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tllm.voice.ttsRate', newValue: '1.5' }))
+    expect(store.getState().bargeIn).toBe(false)
+  })
+})

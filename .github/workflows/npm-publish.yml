@@ -143,6 +143,15 @@ jobs:
         run: node core/scripts/inject-optional-deps.mjs "${{ steps.version.outputs.version }}"
         working-directory: turbollm
 
+      # build:web's prebuild (run by prepublishOnly below) fetches the speech-detection models into web/.voice-models;
+      # its SHA-256 check is what makes a restored copy safe, so a cache hit is not trusted blindly.
+      - name: Restore the voice models
+        uses: actions/cache@v6
+        with:
+          path: turbollm/web/.voice-models
+          key: voice-models-${{ hashFiles('turbollm/web/voice-models.json') }}
+          enableCrossOsArchive: true
+
       # prepublishOnly (build:web + build + strip-native) runs automatically as
       # part of `npm publish` — see turbollm/package.json.
       # npm-publish-retry.mjs retries transient registry / Sigstore failures (TLOG_CREATE_ENTRY_ERROR, 5xx,

@@ -12,6 +12,7 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
+import type { SttGpuBackend, SttGpuMemory } from '../contract/voice'
 import { RotatingLogStream, readTail } from '../engines/engine-log'
 import { killTetheredTree, spawnTethered } from '../util/tether'
 import { whisperServerEnv } from './whisper-binary'
@@ -24,6 +25,23 @@ export interface WhisperLaunch {
   gpu: boolean
   /** How many threads whisper computes on; absent leaves it whisper's own choice (four, or fewer on a smaller CPU). */
   threads?: number
+  /** Which GPU whisper uses (`-dev`), by ggml's device number; absent leaves it whisper's choice. */
+  gpuIndex?: number
+}
+
+/** What a whisper-server start said about the device it computes on. */
+export interface ParsedDevice {
+  kind: 'gpu' | 'cpu'
+  /** The adapter's own name when the backend printed one, else ggml's device name; 'CPU' on the CPU. */
+  name: string
+  backend: SttGpuBackend | null
+  memory: SttGpuMemory | null
+  /** ggml's number for the device it chose; null on the CPU. */
+  index: number | null
+  /** Every device whisper listed, with ggml's type (1 a GPU with its own memory, 2 one that shares system memory). */
+  devices: { index: number; name: string; type: number }[]
+  /** The line the verdict came from, as whisper printed it. */
+  line: string
 }
 
 export type WhisperState = 'stopped' | 'starting' | 'ready' | 'error'
@@ -36,7 +54,13 @@ export interface WhisperServerOptions {
   startTimeoutMs?: number
   /** Called whenever {@link WhisperServer.state} changes. */
   onChange?: () => void
+  /** The log file's name in `<dataDir>/logs`: a second server (the GPU warm-up) keeps its own. */
+  logName?: string
   spawn?: typeof spawnTethered
+  /** A loopback port nothing listens on; the OS picks one when absent. */
+  freePort?: () => Promise<number>
+  /** Asked right before each spawn: false refuses the start (a GPU launch an engine start has overtaken). */
+  mayStart?: (launch: WhisperLaunch) => boolean
 }
 
 const DEFAULT_IDLE_MS = 10 * 60_000
@@ -56,6 +80,13 @@ export class WhisperStartError extends Error {
   }
 }
 
+/** A start that stop() ended, or that the start gate refused: no failure of whisper's, so nothing to give up on. */
+export class WhisperStartCancelled extends WhisperStartError {
+  constructor() {
+    super('whisper-server was stopped while it was starting.', [])
+  }
+}
+
 interface Running {
   child: ChildProcess
   launch: WhisperLaunch
@@ -64,12 +95,16 @@ interface Running {
   port: number | null
   /** stop() asked it to end: its exit, mid-start included, is not a failure to report. */
   stopping: boolean
+  /** What it said about its device, once it has. */
+  device: ParsedDevice | null
 }
 
 export class WhisperServer {
   private running: Running | null = null
   /** The start in flight, so callers that want the same server share it and the rest wait their turn. */
   private pending: { launch: WhisperLaunch; port: Promise<number> } | null = null
+  /** The start waiting for its port, not spawned yet: stop() cancels it. */
+  private unspawned: { cancelled: boolean } | null = null
   private current: WhisperState = 'stopped'
   private errorMessage: string | null = null
   private inFlight = 0
@@ -85,7 +120,7 @@ export class WhisperServer {
   constructor(private readonly opts: WhisperServerOptions) {
     this.idleMs = opts.idleMs ?? DEFAULT_IDLE_MS
     this.startTimeoutMs = opts.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
-    this.logPath = join(opts.dataDir, 'logs', 'whisper-server.log')
+    this.logPath = join(opts.dataDir, 'logs', opts.logName ?? 'whisper-server.log')
   }
 
   state(): WhisperState {
@@ -100,6 +135,12 @@ export class WhisperServer {
   /** The launch the running (or starting) server was started with. */
   launch(): WhisperLaunch | null {
     return this.running?.launch ?? null
+  }
+
+  /** The device the running (or starting) server said it computes on: its own output is the truth about the backend,
+   *  not the build's name (ADR-175). Null before it has said, and once it has stopped. */
+  device(): ParsedDevice | null {
+    return this.running?.device ?? null
   }
 
   /** The port of a server running `launch`, starting one (and stopping one started otherwise) as needed. Callers
@@ -132,6 +173,11 @@ export class WhisperServer {
     }
   }
 
+  /** Resolves once nothing is being answered: at once when nothing is. */
+  async whenIdle(): Promise<void> {
+    if (this.answering > 0) await new Promise<void>((resolve) => this.drained.push(resolve))
+  }
+
   /** Run `work` against the server's port, holding the idle stop off until it settles. */
   async use<T>(launch: WhisperLaunch, work: (port: number) => Promise<T>): Promise<T> {
     this.inFlight++
@@ -153,6 +199,7 @@ export class WhisperServer {
   /** Stop the server, if one is up. Resolves once its process has gone. */
   async stop(): Promise<void> {
     this.clearIdle()
+    if (this.unspawned) this.unspawned.cancelled = true
     const running = this.running
     if (!running) return
     this.running = null
@@ -179,11 +226,7 @@ export class WhisperServer {
   private async start(launch: WhisperLaunch): Promise<number> {
     if (this.closed) throw new WhisperStartError('TurboLLM is shutting down.', [])
     this.set('starting', null)
-    const port = await freePort()
-    if (this.closed) {
-      this.set('stopped', null)
-      throw new WhisperStartError('TurboLLM is shutting down.', [])
-    }
+    const port = await this.portToSpawnOn(launch)
     mkdirSync(dirname(this.logPath), { recursive: true })
     const log = new RotatingLogStream(this.logPath, LOG_MAX_BYTES)
     // Best-effort, like the engine log: an unlistened write error (a full disk) would take the daemon down.
@@ -204,9 +247,13 @@ export class WhisperServer {
     // said why, and the log file may not have those lines yet when its exit is seen (and is emptied by the next
     // start, which for the Android app's GPU server follows at once, on the CPU one).
     const recent: string[] = []
+    let deviceLines: string[] = []
     const remember = (chunk: Buffer): void => {
-      recent.push(...chunk.toString('utf8').split(/\r?\n/).filter((line) => line.trim() !== ''))
+      const lines = chunk.toString('utf8').split(/\r?\n/).filter((line) => line.trim() !== '')
+      recent.push(...lines)
       if (recent.length > RECENT_LINES) recent.splice(0, recent.length - RECENT_LINES)
+      deviceLines = keepDeviceLines(deviceLines, lines)
+      running.device = parseWhisperDevice(deviceLines) ?? running.device
     }
     child.stdout?.on('data', remember)
     child.stderr?.on('data', remember)
@@ -244,7 +291,7 @@ export class WhisperServer {
       }
     })
 
-    const running: Running = { child, launch, exited, port: null, stopping: false }
+    const running: Running = { child, launch, exited, port: null, stopping: false, device: null }
     this.running = running
     try {
       await this.waitReady(port, exited, () => spawnError, () => exitCode, async () => {
@@ -261,11 +308,32 @@ export class WhisperServer {
       killTetheredTree(child, 'SIGKILL')
       throw e
     }
-    if (running.stopping) throw new WhisperStartError('whisper-server was stopped while it was starting.', [])
+    if (running.stopping) throw new WhisperStartCancelled()
     running.port = port
     this.set('ready', null)
     this.armIdle()
     return port
+  }
+
+  /** A free port for `launch`, unless the daemon began shutting down, a stop() came while it was found, or the start
+   *  gate refuses it now: then the start ends here, before anything is spawned. */
+  private async portToSpawnOn(launch: WhisperLaunch): Promise<number> {
+    const unspawned = { cancelled: false }
+    this.unspawned = unspawned
+    try {
+      const port = await (this.opts.freePort ?? freePort)()
+      if (this.closed) {
+        this.set('stopped', null)
+        throw new WhisperStartError('TurboLLM is shutting down.', [])
+      }
+      if (unspawned.cancelled || this.opts.mayStart?.(launch) === false) {
+        this.set('stopped', null)
+        throw new WhisperStartCancelled()
+      }
+      return port
+    } finally {
+      if (this.unspawned === unspawned) this.unspawned = null
+    }
   }
 
   /** whisper-server loads its model before it opens its port, so "not ready" is a refused connection, and only a 200
@@ -336,7 +404,82 @@ export function whisperServerArgs(launch: WhisperLaunch, port: number): string[]
     '-l', 'auto',
     ...(launch.threads && launch.threads > 0 ? ['-t', String(Math.floor(launch.threads))] : []),
     ...(launch.gpu ? [] : ['-ng']),
+    ...(launch.gpuIndex !== undefined ? ['-dev', String(launch.gpuIndex)] : []),
   ]
+}
+
+const DEVICE_LINE = /whisper_backend_init_gpu: device (\d+): (.+) \(type: (\d+)\)$/
+const USING_LINE = /whisper_backend_init_gpu: using (.+) backend$/
+const NO_GPU_LINE = /whisper_backend_init_gpu: (?:no GPU found|.*failed to initialize)/
+/** CUDA's own line naming each card: `Device 0: NVIDIA GeForce RTX 5070 Ti, compute capability 12.0, …`. */
+const CUDA_ADAPTER_LINE = /^\s*Device (\d+): (.+?), compute capability/
+
+/** PURE: the lines of whisper-server's output that say which device it uses: `collected` so far and those in `chunk`,
+ *  the newest RECENT_LINES of them. The verdict is parsed from these, so the output that follows it (a line or more per
+ *  request) never pushes the adapter's name or its memory kind out. */
+export function keepDeviceLines(collected: readonly string[], chunk: readonly string[]): string[] {
+  return [...collected, ...chunk.filter(saysWhichDevice)].slice(-RECENT_LINES)
+}
+
+function saysWhichDevice(line: string): boolean {
+  return [DEVICE_LINE, USING_LINE, NO_GPU_LINE, CUDA_ADAPTER_LINE].some((pattern) => pattern.test(line))
+}
+
+const BACKEND_OF_DEVICE: readonly [RegExp, SttGpuBackend][] = [
+  [/^CUDA\d+$/, 'cuda'], [/^ROCm\d+$/, 'rocm'], [/^Vulkan\d+$/, 'vulkan'], [/^SYCL\d+$/, 'sycl'],
+  [/^MTL\d+$|^Metal$/, 'metal'], [/OpenCL/, 'opencl'],
+]
+
+/** PURE: the device a whisper-server start says it uses, from its output lines; null when it has not said. The last
+ *  verdict wins. */
+export function parseWhisperDevice(lines: readonly string[]): ParsedDevice | null {
+  const devices = listedDevices(lines)
+  let verdict: { gpu: string | null; line: string } | null = null
+  for (const line of lines) {
+    const using = USING_LINE.exec(line)
+    if (using) verdict = { gpu: using[1], line: line.trim() }
+    else if (NO_GPU_LINE.test(line)) verdict = { gpu: null, line: line.trim() }
+  }
+  if (verdict === null) return null
+  if (verdict.gpu === null) return { kind: 'cpu', name: 'CPU', backend: null, memory: null, index: null, devices, line: verdict.line }
+  return chosenGpu(verdict.gpu, devices, lines, verdict.line)
+}
+
+function listedDevices(lines: readonly string[]): ParsedDevice['devices'] {
+  return lines.flatMap((line) => {
+    const m = DEVICE_LINE.exec(line)
+    return m ? [{ index: Number(m[1]), name: m[2], type: Number(m[3]) }] : []
+  })
+}
+
+function chosenGpu(deviceName: string, devices: ParsedDevice['devices'], lines: readonly string[], line: string): ParsedDevice {
+  const chosen = devices.findLast((d) => d.name === deviceName)
+  const backend = BACKEND_OF_DEVICE.find(([pattern]) => pattern.test(deviceName))?.[1] ?? null
+  return {
+    kind: 'gpu',
+    name: (backend === 'cuda' ? cudaAdapterName(deviceName, lines) : null) ?? deviceName,
+    backend,
+    memory: memoryOfType(chosen?.type),
+    index: chosen?.index ?? null,
+    devices,
+    line,
+  }
+}
+
+function memoryOfType(type: number | undefined): SttGpuMemory | null {
+  if (type === 1) return 'dedicated'
+  if (type === 2) return 'shared'
+  return null
+}
+
+/** CUDA numbers its cards itself (`CUDA0` is its `Device 0`), apart from ggml's device numbers. */
+function cudaAdapterName(deviceName: string, lines: readonly string[]): string | null {
+  const cudaIndex = deviceName.slice('CUDA'.length)
+  for (const line of lines) {
+    const m = CUDA_ADAPTER_LINE.exec(line)
+    if (m && m[1] === cudaIndex) return m[2]
+  }
+  return null
 }
 
 /** whisper gains little past this many threads, and the chat model is on the same cores. */
@@ -358,8 +501,10 @@ export function startFailureMessage(exitCode: number | null | undefined, logTail
     : `whisper-server stopped while starting${code}.`
 }
 
-function sameLaunch(a: WhisperLaunch, b: WhisperLaunch): boolean {
+/** PURE: whether a server started with `a` can serve `b` as it is. */
+export function sameLaunch(a: WhisperLaunch, b: WhisperLaunch): boolean {
   return a.binPath === b.binPath && a.modelPath === b.modelPath && a.gpu === b.gpu && (a.threads ?? 0) === (b.threads ?? 0)
+    && a.gpuIndex === b.gpuIndex
 }
 
 async function healthy(port: number): Promise<boolean> {

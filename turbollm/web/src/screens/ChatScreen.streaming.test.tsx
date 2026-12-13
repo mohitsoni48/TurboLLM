@@ -110,16 +110,32 @@ let stopConversationReply: (() => void) | undefined
 /** The conversation loop as the screen last rendered it. */
 let observedMode: { active: boolean; phase: string } | undefined
 let stopConversationOutput: (() => void) | undefined
-const speechStream = vi.hoisted(() => vi.fn(() => ({ update: vi.fn(), end: vi.fn() })))
+const speechStream = vi.hoisted(() => vi.fn(() => ({ update: vi.fn(), settle: vi.fn(), end: vi.fn() })))
 vi.mock('../lib/voice/tts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/voice/tts')>()
-  return { ...actual, ttsAvailable: () => true, speaker: { stream: speechStream, stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, lastOutcome: () => null } }
+  return { ...actual, ttsAvailable: () => true, speaker: { stream: speechStream, stop: vi.fn(), activeId: () => null, subscribe: () => () => {}, onProgress: () => () => {}, lastOutcome: () => null } }
 })
+/** The open microphone the conversation loop makes, faked: a test drives the speech worker's events. */
+const handsFree = vi.hoisted(() => ({ events: null as null | import('../lib/voice/hands-free-session').HandsFreeEvents }))
+vi.mock('../lib/voice/hands-free-session', () => ({
+  HandsFreeSession: class {
+    constructor(events: import('../lib/voice/hands-free-session').HandsFreeEvents) { handsFree.events = events }
+    start = async () => {}
+    stop = () => {}
+    setGate = () => {}
+    reading = () => {}
+    health = () => ({ vad: 'silero', turn: 'smart-turn', bargeIn: true })
+    commit = () => {}
+    discard = () => {}
+    resumeCapture = () => {}
+    forceTurnEnd = () => {}
+  },
+}))
 vi.mock('./chat/useConversationMode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./chat/useConversationMode')>()
   return { ...actual, useConversationMode: (options: Parameters<typeof actual.useConversationMode>[0]) => {
     observedCanListen = options.canListen
-    stopConversationReply = options.stopReply
+    stopConversationReply = () => { void options.stopGeneration() }
     stopConversationOutput = options.onStop
     const mode = actual.useConversationMode(options)
     observedMode = { active: mode.active, phase: mode.phase }
@@ -844,6 +860,44 @@ it('reuses a cancelled first creation when a new message arrives before it resol
   expect(JSON.stringify(sendCalls[0])).toContain('new turn')
   expect(JSON.stringify(sendCalls[0])).not.toContain('old turn')
 })
+// Founder decision 2026-12-13: a reply read aloud reads what it wrote before a tool call before the tool runs, in a
+// typed chat as in a voice conversation. The daemon sends the line before the call's announce (review B-1).
+it('a typed chat read aloud settles the reply so far when it stops for a tool call', async () => {
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ readAloud: 'always' })
+  try {
+    await renderScreen('/chat/c1')
+    await sendText('what is new today')
+    await feed.push(meta)
+    await waitFor(() => expect(speechStream).toHaveBeenCalled())
+    const stream = speechStream.mock.results[0].value as { settle: ReturnType<typeof vi.fn> }
+    await feed.push({ event: 'delta', data: { delta: 'Let me check that.' } } as ChatSseEvent)
+    expect(stream.settle).not.toHaveBeenCalled()
+    await feed.push({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatSseEvent)
+    await waitFor(() => expect(stream.settle).toHaveBeenCalledWith('Let me check that.'))
+  } finally {
+    useVoiceStore.setState({ readAloud: 'off' })
+  }
+})
+// A line that arrives after the announce, while the call is still running, is settled too.
+it('a typed chat read aloud settles a line that arrives while the tool call is still running', async () => {
+  const feed = steppedStream()
+  nextGen = feed.gen
+  useVoiceStore.setState({ readAloud: 'always' })
+  try {
+    await renderScreen('/chat/c1')
+    await sendText('what is new today')
+    await feed.push(meta)
+    await waitFor(() => expect(speechStream).toHaveBeenCalled())
+    const stream = speechStream.mock.results[0].value as { settle: ReturnType<typeof vi.fn> }
+    await feed.push({ event: 'tool_call', data: { id: 't1', name: 'web_search', args: {}, status: 'pending' } } as ChatSseEvent)
+    await feed.push({ event: 'delta', data: { delta: 'Let me check that.' } } as ChatSseEvent)
+    await waitFor(() => expect(stream.settle).toHaveBeenLastCalledWith('Let me check that.'))
+  } finally {
+    useVoiceStore.setState({ readAloud: 'off' })
+  }
+})
 // Wiring coverage inherited from #352, not a regression for this PR's new fixes.
 it.each([false, true])('pending speech before meta: stopped=%s', async (stopped) => {
   const feed = steppedStream()
@@ -981,7 +1035,9 @@ async function pureVoiceTurn() {
   useVoiceStore.setState({ conversation: true, readAloud: 'off' })
   const view = await renderScreen('/chat/c1')
   act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
-  await act(async () => { voiceOptions.onClip(clip()) })
+  // The speech worker hears one utterance; a model that hears and speaks takes it as audio.
+  act(() => handsFree.events?.speechStart(0))
+  await act(async () => { handsFree.events?.turnEnd({ blob: clip().file, durationMs: 2000 }, 1500) })
   await waitFor(() => expect(sendCalls).toHaveLength(1))
   await feed.push(meta)
   await feed.push(audioChunk)
@@ -1001,7 +1057,7 @@ it('a barge-in stops the reply and reports how much of it was heard', async () =
   }
 })
 
-it('a barge-in before the reply\'s first audio still reports it heard for 0 ms', async () => {
+it('stopGeneration on its own, before the reply\'s first audio, reports it heard for 0 ms', async () => {
   modelAudioOut = true
   modelAudio = true
   const feed = steppedStream()
@@ -1019,6 +1075,35 @@ it('a barge-in before the reply\'s first audio still reports it heard for 0 ms',
   } finally {
     useVoiceStore.setState({ conversation: false, readAloud: 'off' })
   }
+})
+
+// Review P3a web C-3: the real path, through the controller. The player must get its first stop with the running reply's
+// id, or a cut before the first audio frame reports nothing (B-07, ADR-486).
+describe.each([
+  ['a tap on the mic', () => fireEvent.click(screen.getAllByRole('button', { name: 'Record a voice message' })[0])],
+  ['Stop', () => fireEvent.click(screen.getByTitle('Stop generation (Esc)'))],
+] as const)('%s before the reply\'s first audio', (_what, press) => {
+  it('reports it heard for 0 ms, once', async () => {
+    modelAudioOut = true
+    modelAudio = true
+    const feed = steppedStream()
+    nextGen = feed.gen
+    useVoiceStore.setState({ conversation: true, readAloud: 'off' })
+    try {
+      await renderScreen('/chat/c1')
+      act(() => { fireEvent.click(screen.getAllByRole('button', { name: /Start a voice conversation/ })[0]) })
+      act(() => handsFree.events?.speechStart(0))
+      await act(async () => { handsFree.events?.turnEnd({ blob: clip().file, durationMs: 2000 }, 1500) })
+      await waitFor(() => expect(sendCalls).toHaveLength(1))
+      await feed.push(meta)
+      await waitFor(() => expect(observedMode?.phase).toBe('generating'))
+      await act(async () => { press() })
+      await waitFor(() => expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' }))
+      expect(heardCalls).toEqual([['c1', 'a1', 0]])
+    } finally {
+      useVoiceStore.setState({ conversation: false, readAloud: 'off' })
+    }
+  })
 })
 
 it('a reply whose stream ends without done leaves the turn, and the mode stays on', async () => {

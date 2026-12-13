@@ -98,6 +98,15 @@ jobs:
         run: cargo xtask check-glibc --max 2.28 bindings/node/turbollm-core.linux-x64-gnu.node
         working-directory: turbollm/core
 
+      # build:web's prebuild fetches the speech-detection models into web/.voice-models; its SHA-256 check is what
+      # makes a restored copy safe, so a cache hit is not trusted blindly.
+      - name: Restore the voice models
+        uses: actions/cache@v6
+        with:
+          path: turbollm/web/.voice-models
+          key: voice-models-${{ hashFiles('turbollm/web/voice-models.json') }}
+          enableCrossOsArchive: true
+
       - name: Build daemon + web UI
         run: |
           npm run build:web

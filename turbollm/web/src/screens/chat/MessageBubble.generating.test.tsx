@@ -11,8 +11,9 @@
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { isAwaitingGeneration, MessageBubble } from './MessageBubble'
-import type { Message, MessageStats } from '../../lib/chat-types'
+import { isAwaitingGeneration, MessageBubble, StreamingBubble } from './MessageBubble'
+import type { LiveToolCall, Message, MessageStats } from '../../lib/chat-types'
+import type { LiveBlock } from '../../lib/live-timeline'
 
 vi.mock('../../lib/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/queries')>()
@@ -125,5 +126,51 @@ describe('MessageBubble on a reply cut off with its text kept', () => {
     renderBubble({ ...placeholder({ ...FINALIZED, aborted: true }), content: 'a stopped answer' })
     expect(screen.getByText(/· aborted/)).toBeTruthy()
     expect(screen.queryByText('Stopped')).toBeNull()
+  })
+})
+
+// Voice mode (plan P4-8): the voice overlay is the activity indicator, so the streaming bubble drops its own.
+describe('StreamingBubble in voice mode', () => {
+  function renderStreaming(over: { timeline?: LiveBlock[]; progress?: { phase: string; pct: number; tps: number } | null; liveGenTps?: number; voiceMode?: boolean }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <QueryClientProvider client={qc}>
+        <StreamingBubble
+          timeline={over.timeline ?? []}
+          reasoning=""
+          progress={over.progress ?? null}
+          liveGenTps={over.liveGenTps ?? 0}
+          genTokens={0}
+          voiceMode={over.voiceMode}
+        />
+      </QueryClientProvider>,
+    )
+  }
+  const PREFILL = { phase: 'prompt', pct: 40, tps: 900 }
+
+  it('without it, shows the prefill bar and the Thinking spinner as before', () => {
+    renderStreaming({ progress: PREFILL })
+    expect(screen.getByText('Processing prompt')).toBeInTheDocument()
+    renderStreaming({})
+    expect(screen.getByText('Thinking…')).toBeInTheDocument()
+  })
+
+  it('hides the prefill bar', () => {
+    renderStreaming({ progress: PREFILL, voiceMode: true })
+    expect(screen.queryByText('Processing prompt')).toBeNull()
+  })
+
+  it('hides the activity foot line, spinning or counting', () => {
+    const { container } = renderStreaming({ voiceMode: true })
+    expect(screen.queryByText('Thinking…')).toBeNull()
+    expect(container.querySelector('.animate-spin')).toBeNull()
+    renderStreaming({ liveGenTps: 12.5, voiceMode: true })
+    expect(screen.queryByText(/tok\/s/)).toBeNull()
+  })
+
+  it('keeps the own indicator of a running tool step', () => {
+    const call: LiveToolCall = { id: 't1', name: 'web_search', args: { query: 'x' }, status: 'pending' }
+    const { container } = renderStreaming({ timeline: [{ kind: 'tool', call }], voiceMode: true })
+    expect(container.querySelector('.animate-spin')).not.toBeNull()
   })
 })

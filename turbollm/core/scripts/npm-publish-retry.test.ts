@@ -3,7 +3,7 @@
 // npm and the clock are never real: every case injects a fake runner, a fake sleep and a fake registry check.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classifyNpmFailure, DEFAULT_RETRY_DELAYS_MS, publishWithRetry } from './npm-publish-retry.mjs'
+import { classifyNpmFailure, DEFAULT_RETRY_DELAYS_MS, echoNpmOutput, npmSpawnOptions, publishWithRetry } from './npm-publish-retry.mjs'
 
 type NpmResult = { status: number; stdout?: string; stderr?: string }
 
@@ -116,4 +116,18 @@ test('classification: permanent signals win and unknown text is permanent', () =
   assert.equal(classifyNpmFailure('npm error code E403\nnpm error 502 mentioned in passing'), 'permanent')
   assert.equal(classifyNpmFailure('something odd'), 'permanent')
   assert.equal(classifyNpmFailure(''), 'permanent')
+})
+
+test('npm runs with a 64 MiB output buffer, so a long publish log cannot kill it with ENOBUFS (spawnSync\'s default is 1 MiB)', () => {
+  const options = npmSpawnOptions('/pkg')
+  assert.equal(options.maxBuffer, 64 * 1024 * 1024)
+  assert.equal(options.cwd, '/pkg')
+  assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe'])
+})
+
+test('both of npm\'s streams are echoed to the job log, stdout to stdout and stderr to stderr', () => {
+  const written: Array<[string, string]> = []
+  const stream = (name: string) => ({ write: (text: string) => { written.push([name, text]); return true } })
+  echoNpmOutput({ stdout: 'build log', stderr: 'npm notice' }, { stdout: stream('stdout'), stderr: stream('stderr') })
+  assert.deepEqual(written, [['stdout', 'build log'], ['stderr', 'npm notice']])
 })

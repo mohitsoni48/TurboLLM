@@ -185,6 +185,15 @@ jobs:
         run: npm ci
         working-directory: turbollm/web
 
+      # The build's prebuild fetches the speech-detection models into web/.voice-models; its SHA-256 check is what
+      # makes a restored copy safe, so a cache hit is not trusted blindly.
+      - name: Restore the voice models
+        uses: actions/cache@v6
+        with:
+          path: turbollm/web/.voice-models
+          key: voice-models-${{ hashFiles('turbollm/web/voice-models.json') }}
+          enableCrossOsArchive: true
+
       - name: Typecheck & build
         run: npm run build
         working-directory: turbollm/web

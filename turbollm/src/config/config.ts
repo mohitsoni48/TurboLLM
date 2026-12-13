@@ -395,6 +395,9 @@ export interface SpeechToText {
   /** Let whisper use the GPU when its build can. Off by default: the chat model's load was fitted to the VRAM that was
    *  free, and a whisper model loaded onto the same card afterwards takes from it. */
   gpu: boolean
+  /** The model a hands-free voice conversation transcribes with: a model id as `model` takes, or '' for Automatic
+   *  (the dictation model when it runs on the GPU, else the light model for the language). */
+  conversationModel: string
 }
 
 export interface ComfyUI {
@@ -908,7 +911,7 @@ export function defaultConfig(): Config {
     modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: 99, imageMaxTokens: 0, maxTokens: 0 },
     featuredOverrideUrl: '',
     comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false },
-    speechToText: { model: '', language: 'auto', serverPath: '', gpu: false },
+    speechToText: { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' },
     gateway: { autoSwap: true, keepN: 1, maxBodyMb: GATEWAY_MAX_BODY_MB.default },
     requestLog: { enabled: true, captureBodies: false, maxEntries: 500 },
     retention: { enabled: true, apiUsageRawDays: RETENTION_BOUNDS.apiUsageRawDays.default, routineRunsKept: RETENTION_BOUNDS.routineRunsKept.default },
@@ -1063,6 +1066,7 @@ function deepFreeze<T>(value: T): T {
 export class ConfigStore {
   /** Set by stopSaving() (the restart keeper): config.json belongs to another process from then on. */
   private saving = true
+  private readonly updateListeners = new Set<() => void>()
 
   private constructor(
     private data: Config,
@@ -1144,6 +1148,25 @@ export class ConfigStore {
     // One more clone per write; update() is not on a hot path.
     this.data = deepFreeze(structuredClone(work))
     if (this.saving) this.save()
+    this.tellUpdateListeners()
+  }
+
+  /** Call `listener` after every update, once the new config is readable; returns the function that stops it. For
+   *  state worked out from the config that must follow a settings write (the voice service's GPU warm-up). */
+  onUpdate(listener: () => void): () => void {
+    this.updateListeners.add(listener)
+    return () => { this.updateListeners.delete(listener) }
+  }
+
+  /** A listener that throws is logged: the write has happened, and every other listener still hears it. */
+  private tellUpdateListeners(): void {
+    for (const listener of [...this.updateListeners]) {
+      try {
+        listener()
+      } catch (e) {
+        console.warn(`[config] an update listener failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
   }
 
   /** For the restart keeper (cli.ts becomeKeeper): from now on update() changes this process's copy only, and never
@@ -1368,6 +1391,7 @@ function normalize(c: Config): void {
     language: isWhisperLanguage(stt.language) ? stt.language : 'auto',
     serverPath: typeof stt.serverPath === 'string' ? stt.serverPath : '',
     gpu: stt.gpu === true,
+    conversationModel: typeof stt.conversationModel === 'string' ? stt.conversationModel : '',
   }
   // ComfyUI coordination (absent in pre-comfyui configs → defaults; never throw on an
   // old file). Reseat only the known fields so the retired url/pollSeconds keys from

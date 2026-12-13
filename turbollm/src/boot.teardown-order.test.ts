@@ -36,3 +36,18 @@ test('the teardown waits for the stopped chat turns and the tethered children be
   const waited = TEARDOWN.indexOf('void Promise.all(stopping).finally(')
   assert.ok(waited > 0 && waited < TEARDOWN.indexOf('db.close()'), 'the store closes in the wait\'s finally')
 })
+
+// OR-4: title and memory work held during a voice run waits on timers in the chat's side-work queue. The teardown
+// drops it beside the stopped replies, so a held call never starts against an engine that is going away or a store
+// that has closed.
+test('the teardown drops the held title and memory work, before the store closes', () => {
+  const dropped = TEARDOWN.indexOf('chatTurns.disposeSideWork()')
+  assert.ok(dropped > 0, 'close() calls chatTurns.disposeSideWork()')
+  assert.ok(dropped < TEARDOWN.indexOf('db.close()'))
+})
+
+// The engines' start listeners are process-wide (Manager.addStartListener): one left behind by a closed daemon would
+// still run before every engine start of the next daemon in the same process (a restart keeper, a test run).
+test('the teardown removes the start listener that lets whisper give the GPU back', () => {
+  assert.ok(TEARDOWN.includes('stopReleasingGpuOnEngineStart()'), 'close() removes the GPU-release start listener')
+})
