@@ -362,8 +362,12 @@ export class VoiceService {
       this.queueWarmup(model, ctx)
       void this.pumpWarmups()
     }
-    const warming = this.warmup?.key === key || this.warmupQueue.some((w) => w.key === key)
-    return warming ? { ...launch, binPath: server.path, gpu: false } : launch
+    return this.isWarming(key) ? { ...launch, binPath: server.path, gpu: false } : launch
+  }
+
+  /** Whether the GPU launch `key` names is being warmed, or queued to be. */
+  private isWarming(key: string): boolean {
+    return this.warmup?.key === key || this.warmupQueue.some((w) => w.key === key)
   }
 
   /** Whether the running whisper-server is TurboLLM's managed GPU build. */
@@ -404,7 +408,20 @@ export class VoiceService {
    *  model loading or loaded, an engine starting), which says nothing of the card now. Only on a reading that shows
    *  room: a working whisper is not moved onto a card a failed reading says nothing about. */
   private movesToGpu(running: WhisperLaunch, purpose: SttPurpose, ctx: LaunchContext): boolean {
-    return this.mayMoveToGpu(running, ctx) && this.gpuShowsRoomFor(this.modelForPurpose(purpose, ctx), ctx)
+    const model = this.modelForPurpose(purpose, ctx)
+    return this.mayMoveToGpu(running, ctx) && this.gpuShowsRoomFor(model, ctx) && !this.warmsBeforeMoving(model, ctx)
+  }
+
+  /** A model that has never answered on the GPU here would compile its kernels in the user's turn: it is warmed first,
+   *  and true while that warm-up is queued or running. Its end moves the warm-up epoch, so the launch is decided again.
+   *  One that cannot be warmed (cut too often, the Android pair) is not held back. */
+  private warmsBeforeMoving(model: string, ctx: LaunchContext): boolean {
+    if (!ctx.server) return false
+    const key = kernelKey(this.launchFor(model, ctx, ctx.server))
+    if (this.gpuAnswered.has(key)) return false
+    this.queueWarmup(model, ctx)
+    void this.pumpWarmups()
+    return this.isWarming(key)
   }
 
   private gpuShowsRoomFor(model: string, ctx: LaunchContext): boolean {
@@ -692,7 +709,7 @@ export class VoiceService {
     const launch = this.warmupLaunch(model, ctx)
     if (!launch) return
     const key = kernelKey(launch)
-    if (this.warmup?.key === key || this.warmupQueue.some((w) => w.key === key)) return
+    if (this.isWarming(key)) return
     this.warmupQueue.push({ model, key, launch })
   }
 

@@ -1259,7 +1259,10 @@ test('while an engine is starting a new whisper start goes to the CPU however mu
   assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'still starting: the CPU whisper is kept')
   starting = false
   await r.service.transcribeText(AUDIO, conversation)
-  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true }, 'the start is over and the card has room')
+  assert.deepEqual(r.launched(), { model: 'ggml-base.en.bin', binPath: BIN, gpu: false }, 'the start is over: turbo is warmed first')
+  await waitFor('the turbo warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual(r.launched(), { model: 'ggml-large-v3-turbo-q5_0.bin', binPath: GPU_BIN, gpu: true }, 'warmed, and the card has room')
 })
 
 test('a desktop GPU build that fails to start falls back to the CPU build and says why', async () => {
@@ -1916,6 +1919,41 @@ test('a model the freed VRAM moves onto the GPU is warmed, its transcription run
   await r.settled()
   await r.service.transcribeText(AUDIO)
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+test('a running CPU whisper whose model has never answered on the GPU is warmed before it moves, its turns on the CPU until then', async () => {
+  let starting = true
+  const r = warmRig(roomy, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO)
+  starting = false
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false], 'no JIT in this turn')
+  assert.deepEqual(r.service.status().stt.gpuWarmup, { model: 'large-v3-turbo-q5_0', backend: 'cuda' })
+  await r.answerWarmups()
+  await r.settled()
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+test('a running CPU whisper whose model cannot be warmed any more (cut twice) moves to the GPU, as a first request may', async () => {
+  let starting = false
+  const r = warmRig(roomy, { engineStarting: () => starting })
+  r.changeSettings()
+  await waitFor('the warm-up', () => r.service.status().stt.gpuWarmup !== null)
+  await r.service.releaseGpu()
+  await waitFor('the cut warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  await r.service.transcribeText(AUDIO)
+  await waitFor('the retried warm-up', () => r.service.status().stt.gpuWarmup !== null)
+  await r.service.releaseGpu()
+  await waitFor('the second cut to end', () => r.service.status().stt.gpuWarmup === null)
+
+  starting = true
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.live.launches.at(-1)?.gpu, false)
+  starting = false
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+  assert.equal(r.warm.launches.length, 2, 'not warmed a third time')
 })
 
 test('the first reading after a start is the baseline: a roomy card sends the first dictation to the GPU with no warm-up', async () => {
