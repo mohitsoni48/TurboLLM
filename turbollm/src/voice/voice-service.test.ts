@@ -1664,9 +1664,12 @@ function warmRig(memory: SttGpuMemoryReading = roomy, over: Partial<VoiceService
     readMemory: async () => memory,
     warmupServer: warm.server,
     watchSettings: (onChange) => { settingsChanged = onChange; return () => {} },
-    fetch: (async (url: string) => {
+    fetch: (async (url: string, init?: RequestInit) => {
       if (!url.includes(`:${WARMUP_PORT}/`)) return Response.json({ text: 'spoken' })
-      await new Promise<void>((resolve) => pending.push(resolve))
+      await new Promise<void>((resolve, reject) => {
+        pending.push(resolve)
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
       return Response.json({ text: '' })
     }) as unknown as typeof fetch,
     ...over,
@@ -1939,6 +1942,44 @@ test('deleting the model a warm-up runs stops that warm-up before the file goes'
   assert.equal(atFirstStop.model, true, 'stopped before the file was deleted')
   assert.notEqual(r.service.status().stt.gpuWarmup?.model, 'base.en')
   assert.equal(existsSync(join(r.modelsDir, 'ggml-base.en.bin')), false)
+})
+
+test('changing the conversation model away from one still warming stops that warm-up and warms the new model at once', async () => {
+  const r = warmRig()
+  await warmingBaseEn(r)
+  r.cfg.speechToText.conversationModel = 'large-v3-turbo-q5_0'
+  r.changeSettings()
+  await waitFor('the turbo warm-up', () => r.service.status().stt.gpuWarmup?.model === 'large-v3-turbo-q5_0')
+  assert.deepEqual(r.warmed(), ['ggml-base.en.bin', 'ggml-large-v3-turbo-q5_0.bin'])
+
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
+  await r.answerWarmups()
+  await r.settled()
+  await r.service.transcribeText(AUDIO, conversation)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
+})
+
+/** Lets the service's promises run while `setTimeout` is mocked (waitFor sleeps on it), until `cond` holds. */
+async function flushUntil(what: string, cond: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !cond(); i++) await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(cond(), `never saw ${what}`)
+}
+
+test('a warm-up that never answers is given up after three minutes, and its model is warmed again on its next use', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const r = warmRig()
+  r.changeSettings()
+  await flushUntil('the turbo warm-up', () => r.service.status().stt.gpuWarmup?.model === 'large-v3-turbo-q5_0')
+  t.mock.timers.tick(3 * 60_000 - 1)
+  await flushUntil('the warm-up still running just before its deadline', () => r.service.status().stt.gpuWarmup !== null)
+  t.mock.timers.tick(1)
+  await flushUntil('the hung warm-up to end', () => r.service.status().stt.gpuWarmup === null)
+  assert.ok(r.warm.calls.includes('stop'), 'the hung warm-up process is stopped')
+
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.cpu, false])
+  await flushUntil('the retried warm-up', () => r.warm.launches.length === 2)
 })
 
 test('a GPU build that fails to swap in at the next start leaves the transcription on the current build', async () => {

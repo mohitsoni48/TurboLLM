@@ -17,7 +17,7 @@ import { packagedAndroidApp } from '../engines/zip-install'
 import { emitInvalidation } from '../events/bus'
 import { readSttGpuMemory, type SttGpuMemoryReading } from '../sysinfo/gpu-memory'
 import { getSysInfo, primaryVendor, type SysInfo } from '../sysinfo/sysinfo'
-import { withTimeout } from '../util/fetch-timeout'
+import { createIdleAbort, withTimeout } from '../util/fetch-timeout'
 import {
   installHint, installWhisperServer, managedWhisperServer, promotePendingGpuBuild, removeWhisperServer, resolveWhisperServer,
   whisperGpuServerDir, whisperModelsDir, whisperReleaseAsset, type ResolvedWhisperServer, type WhisperBuildKind,
@@ -107,6 +107,11 @@ const NO_READING: SttGpuMemoryReading = { memory: null, freeVramMb: null }
 /** A warm-up cut this many times (stopped for an engine, failed to start, no answer) is not tried again: the first real
  *  request then compiles the kernels itself. */
 const MAX_WARMUP_CUTS = 2
+
+/** How long the silent clip may take to answer. The CUDA JIT it waits on took 10.5-46 s per model (spike SV-3): one
+ *  that has not answered by then is hung, and is cut rather than holding its model's turns on the CPU for the ten
+ *  minutes a real transcription is given. */
+const WARMUP_TIMEOUT_MS = 3 * 60_000
 
 /** The purposes warmed, in order: a voice conversation is the one waiting on an answer. */
 const WARMUP_ORDER: readonly SttPurpose[] = ['conversation', 'dictation']
@@ -632,20 +637,19 @@ export class VoiceService {
     void this.warmModelsInUse()
   }
 
-  /** Warm each purpose's model that would run on the GPU and has not compiled its kernels. */
+  /** Warm each purpose's model that would run on the GPU and has not compiled its kernels. A warm-up of a model no
+   *  purpose uses any more is stopped first: the models in use would wait behind it, their turns on the CPU. */
   private async warmModelsInUse(): Promise<void> {
-    await this.queueWarmups()
-    void this.pumpWarmups()
-  }
-
-  private async queueWarmups(): Promise<void> {
     const server = this.resolveServer()
     if (!server.ok) return
     const ctx: LaunchContext = {
       cfg: this.store.read().speechToText, server, models: this.models(), reading: NO_READING, engineStarting: false, engineStarts: this.engineStarts,
     }
     ctx.reading = await this.memoryForLaunch(ctx)
-    for (const purpose of WARMUP_ORDER) this.queueWarmup(this.modelForPurpose(purpose, ctx), ctx)
+    const inUse = WARMUP_ORDER.map((purpose) => this.modelForPurpose(purpose, ctx))
+    await this.stopWarmups((warmup) => !inUse.includes(warmup.model))
+    for (const model of inUse) this.queueWarmup(model, ctx)
+    void this.pumpWarmups()
   }
 
   /** A fresh GPU memory reading that moves a purpose's model from the CPU onto the GPU (the chat model was unloaded)
@@ -772,11 +776,14 @@ export class VoiceService {
     form.append('file', silentWav(), 'silence.wav')
     form.append('response_format', 'json')
     form.append('language', this.store.read().speechToText.language || AUTO_LANGUAGE)
-    const res = await (this.deps.fetch ?? fetch)(`http://127.0.0.1:${port}/inference`, {
-      method: 'POST', body: form, signal: withTimeout(undefined, TRANSCRIBE_TIMEOUT_MS),
-    })
-    await res.body?.cancel()
-    if (!res.ok) throw new Error(`whisper answered the warm-up with ${res.status}`)
+    const hung = createIdleAbort(undefined, WARMUP_TIMEOUT_MS)
+    try {
+      const res = await (this.deps.fetch ?? fetch)(`http://127.0.0.1:${port}/inference`, { method: 'POST', body: form, signal: hung.signal })
+      await res.body?.cancel()
+      if (!res.ok) throw new Error(`whisper answered the warm-up with ${res.status}`)
+    } finally {
+      hung.stop()
+    }
   }
 
   private engineStarting(): boolean {
