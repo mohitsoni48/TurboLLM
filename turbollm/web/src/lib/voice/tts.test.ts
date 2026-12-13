@@ -313,6 +313,20 @@ describe('the Web Speech backend', () => {
       expect(texts()).toEqual(['Let me check that.', 'Here it is.', 'And done.'])
     })
 
+    // Review S-1: the page reads with no language set (readAloudOptions), and a reading's language is not known before
+    // 40 characters of it. A short line before a tool call, or a short last one, is read at once anyway.
+    it('settle() and end() read a short line at once with no language known, as the page reads', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', OPTS)
+      s.update('Let me check that.')
+      expect(texts()).toEqual([])
+      s.settle('Let me check that.')
+      expect(texts()).toEqual(['Let me check that.'])
+      utterances[0].onend?.()
+      s.end('Let me check that.Found it.')
+      expect(texts()).toEqual(['Let me check that.', 'Found it.'])
+    })
+
     it('settle() speaks a stretch with no end mark at all', () => {
       const { texts } = installSpeechSynthesis([voice('a', 'en-US')])
       const s = speaker.stream('m', EN)

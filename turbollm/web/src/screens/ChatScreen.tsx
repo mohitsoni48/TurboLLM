@@ -53,7 +53,7 @@ import { clipDataUrl, type VoiceClip } from '../lib/voice/recorder'
 import { transcribeClip } from '../lib/voice/voice-api'
 import { useVoiceStatus } from '../lib/voice/voice-queries'
 import { speaker, ttsAvailable } from '../lib/voice/tts'
-import { ReplyFeed } from '../lib/voice/reply-feed'
+import { ReplyFeed, isOpenToolCall } from '../lib/voice/reply-feed'
 import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
@@ -1481,7 +1481,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const replySpeech = useRef<ReplyFeed | null>(null)
   const liveReplyId = live?.assistantId
   const liveContent = live?.content
-  const liveToolCalls = live?.timeline.filter((b) => b.kind === 'tool').length ?? 0
+  const liveCalls = live?.timeline.flatMap((b) => (b.kind === 'tool' ? [b.call] : [])) ?? []
+  const liveToolCount = liveCalls.length
+  const liveToolOpen = isOpenToolCall(liveCalls.at(-1))
   useEffect(() => {
     const speech = replySpeech.current
     if (liveReplyId !== undefined && liveContent !== undefined) {
@@ -1491,7 +1493,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
         replySpeech.current = new ReplyFeed(liveReplyId, speaker.stream(liveReplyId, readAloudOptions()))
         return
       }
-      if (speech.assistantId === liveReplyId) speech.grew(liveContent, liveToolCalls)
+      if (speech.assistantId === liveReplyId) speech.grew(liveContent, { count: liveToolCount, lastOneOpen: liveToolOpen })
       return
     }
     if (speech) {
@@ -1499,7 +1501,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       speech.end(messages.find((m) => m.id === speech.assistantId)?.content)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveReplyId, liveContent, liveToolCalls, activeId])
+  }, [liveReplyId, liveContent, liveToolCount, liveToolOpen, activeId])
   // Another chat, or leaving the screen: its reply is not read out over this one. A reply still awaited in the chat
   // now open keeps its claim: a first message creates its chat (and so changes the open one) just before it is sent.
   useEffect(() => {
