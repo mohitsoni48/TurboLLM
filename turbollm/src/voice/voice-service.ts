@@ -146,9 +146,12 @@ interface Warmup {
 
 /** A GPU memory reading, and the engine starts as they stood when it was asked for: one taken before or during an
  *  engine start shows VRAM that engine's weights have since taken. */
-interface MemorySample {
+interface MemorySample extends EngineStartsAsked {
   at: number
   reading: SttGpuMemoryReading
+}
+
+interface EngineStartsAsked {
   engineStarts: number
   engineStarting: boolean
 }
@@ -202,7 +205,8 @@ export class VoiceService {
    *  or the GPU option is switched off (and on again): a driver that crashed once would crash on every recording. */
   private gpuFailure: string | null = null
   private memory: MemorySample | null = null
-  private memoryRead: Promise<SttGpuMemoryReading> | null = null
+  /** The reading in flight, shared by whoever asks under the same engine starts it was asked under. */
+  private memoryRead: { asked: EngineStartsAsked; reading: Promise<SttGpuMemoryReading> } | null = null
   /** The launch last decided, and what it was decided from: while the server still runs it, the same inputs reuse it
    *  without reading the GPU again. */
   private lastLaunch: { inputs: string; launch: WhisperLaunch } | null = null
@@ -493,10 +497,12 @@ export class VoiceService {
     })
   }
 
-  /** The GPU memory a launch decides from, read only when it can change the answer. */
+  /** The GPU memory a launch decides from, read only when it can change the answer. A reading asked for while an engine
+   *  started serves only while one still starts (a dedicated card then counts as full anyway): once it has loaded, that
+   *  reading shows room its weights have since taken. */
   private async memoryForLaunch(ctx: LaunchContext): Promise<SttGpuMemoryReading> {
     if (!this.gpuPossible(ctx)) return NO_READING
-    return this.isMemoryFresh() ? this.memory!.reading : this.readMemory()
+    return this.isMemoryFresh() && (ctx.engineStarting || this.readingSettled()) ? this.memory!.reading : this.readMemory()
   }
 
   /** The last reading, for status(), which must not wait: a stale one is refreshed in the background. */
@@ -535,17 +541,24 @@ export class VoiceService {
     return this.memory !== null && Date.now() - this.memory.at < MEMORY_TTL_MS && this.memory.engineStarts === this.engineStarts
   }
 
+  /** A fresh reading. One in flight is joined only when it was asked under the same engine starts: a read begun while
+   *  an engine started shows room its weights are about to take. The latest read asked for is the one kept. */
   private readMemory(): Promise<SttGpuMemoryReading> {
-    this.memoryRead ??= (async () => {
-      const sys = this.sys()
-      const asked = { engineStarts: this.engineStarts, engineStarting: this.engineStarting() }
-      const reading = await (this.deps.readMemory ?? readSttGpuMemory)(sys).catch(() => NO_READING)
-      const before = this.memory?.reading
-      this.memory = { at: Date.now(), reading, ...asked }
-      if (before) this.warmWhatMovedToGpu(before, reading)
-      return reading
-    })().finally(() => { this.memoryRead = null })
-    return this.memoryRead
+    const asked: EngineStartsAsked = { engineStarts: this.engineStarts, engineStarting: this.engineStarting() }
+    if (this.memoryRead && sameEngineStarts(this.memoryRead.asked, asked)) return this.memoryRead.reading
+    const read = { asked, reading: this.takeReading(asked) }
+    this.memoryRead = read
+    void read.reading.finally(() => { if (this.memoryRead === read) this.memoryRead = null })
+    return read.reading
+  }
+
+  private async takeReading(asked: EngineStartsAsked): Promise<SttGpuMemoryReading> {
+    const reading = await (this.deps.readMemory ?? readSttGpuMemory)(this.sys()).catch(() => NO_READING)
+    if (this.memoryRead?.asked !== asked) return reading
+    const before = this.memory?.reading
+    this.memory = { at: Date.now(), reading, ...asked }
+    if (before) this.warmWhatMovedToGpu(before, reading)
+    return reading
   }
 
   /** Run `work` on the server for `launch`. When that is a GPU build (the Android app's Vulkan one, the desktop CUDA
@@ -1106,6 +1119,10 @@ function kernelKey(launch: WhisperLaunch): string {
 
 function runningOnOf(device: ParsedDevice | null): SttStatus['runningOn'] {
   return device ? { device: device.kind, name: device.name, backend: device.backend, memory: device.memory } : null
+}
+
+function sameEngineStarts(a: EngineStartsAsked, b: EngineStartsAsked): boolean {
+  return a.engineStarts === b.engineStarts && a.engineStarting === b.engineStarting
 }
 
 /** Resolves when `work` settles or `ms` has passed, whichever is first. */

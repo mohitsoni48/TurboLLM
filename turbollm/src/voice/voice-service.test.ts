@@ -1454,6 +1454,40 @@ test('a reading taken before an engine start ended does not move a CPU whisper o
   assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false], [r.cpu, false], [r.cpu, false]])
 })
 
+test('a reading asked for while an engine started is not used for the next start once the engine has loaded', async (t) => {
+  let starting = false
+  const r = vramRig(t, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO)
+  starting = true
+  await r.service.releaseGpu()
+  r.service.status()
+  await waitFor('the reading asked for during the start', () => r.card.reads === 2)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  starting = false
+  r.card.now = full
+  await r.service.transcribeText(AUDIO)
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false]])
+  assert.equal(r.service.status().stt.server.gpuError, null)
+})
+
+test('a reading still in flight from an engine start is not joined by the next start once the engine has loaded', async (t) => {
+  let starting = false
+  const r = vramRig(t, { engineStarting: () => starting })
+  await r.service.transcribeText(AUDIO)
+  starting = true
+  await r.service.releaseGpu()
+  const duringStart = deferred<SttGpuMemoryReading>()
+  r.card.reading = duringStart.promise
+  r.service.status()
+  starting = false
+  r.card.reading = null
+  r.card.now = full
+  const clip = r.service.transcribeText(AUDIO)
+  duringStart.resolve(roomy)
+  await clip
+  assert.deepEqual(r.ranOn(), [[r.gpu, true], [r.cpu, false]])
+})
+
 test('a running CPU whisper is not moved while an engine starts, even on a GPU that shares system memory', async (t) => {
   let starting = false
   const r = vramRig(t, { engineStarting: () => starting })
@@ -2009,6 +2043,8 @@ test('a running CPU whisper whose model cannot be warmed any more (cut twice) mo
   await r.service.transcribeText(AUDIO)
   assert.equal(r.live.launches.at(-1)?.gpu, false)
   starting = false
+  await r.service.transcribeText(AUDIO)
+  assert.equal(r.live.launches.at(-1)?.gpu, false, 'the card is read again after the start first')
   await r.service.transcribeText(AUDIO)
   assert.deepEqual([r.live.launches.at(-1)?.binPath, r.live.launches.at(-1)?.gpu], [r.gpu, true])
   assert.equal(r.warm.launches.length, 2, 'not warmed a third time')
