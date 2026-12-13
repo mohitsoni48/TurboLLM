@@ -279,15 +279,16 @@ describe('the Web Speech backend', () => {
       expect(texts()).toEqual(['Hello there.', 'How are you?'])
     })
 
-    // Founder decision 2026-12-13: the model announces its own tool call ("Let me check..."). While the tool runs the
-    // speaker says nothing but the reply's own words; the app adds none of its own.
-    it('says only the reply\'s own words through a tool call in the middle of it', () => {
+    // Founder decision 2026-12-13: the model announces its own tool call ("Let me check..."). That line is read before
+    // the tool runs, and nothing but the reply's own words is said while it does; the app adds none of its own.
+    it('reads the line before a tool call at once, and only the reply\'s own words through the tool call', () => {
       const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
       const reply = 'Let me check what is new today!\n\nHere is the news.'
       const s = speaker.stream('m', EN)
       s.update('Let me check what is new today!')
+      expect(texts()).toEqual(['Let me check what is new today!'])
       vi.advanceTimersByTime(10_000)
-      expect(texts().every((said) => reply.includes(said))).toBe(true)
+      expect(texts()).toEqual(['Let me check what is new today!'])
       s.end(reply)
       drain(utterances)
       expect(texts()).toEqual(['Let me check what is new today!', 'Here is the news.'])
