@@ -80,10 +80,18 @@ const openAdvanced = () => userEvent.click(screen.getByRole('button', { name: 'A
 const card = (title: string) => screen.getByText(title).closest('section') as HTMLElement
 
 describe('VoiceSection layout', () => {
-  it('shows the cards in the order Voice conversation, Listening, Speaking, Advanced', () => {
+  it('shows the cards in the order Voice conversation, Voice messages, Read aloud, Speech recognition, Advanced', () => {
     const { container } = render(<VoiceSection />)
-    const titles = [...container.querySelectorAll('section')].map((s) => s.firstElementChild?.textContent)
-    expect(titles).toEqual(['Voice conversation Beta', 'Listening', 'Speaking', 'Advanced'])
+    const titles = [...container.querySelectorAll('section')].map((s) => (s.querySelector('h2') ?? s.firstElementChild)?.textContent)
+    expect(titles).toEqual(['Voice conversation Beta', 'Voice messages (mic button)', 'Read aloud', 'Speech recognition', 'Advanced'])
+  })
+
+  it('has no list of what a voice conversation overrides, and one speech-recognition status line', () => {
+    useVoiceStore.setState({ audioMode: 'ask', autoStop: false, readAloud: 'off' })
+    render(<VoiceSection />)
+    expect(screen.queryByText('While a conversation is on')).toBeNull()
+    expect(screen.queryByText(/^Speech-to-text is (ready|not set up)/)).toBeNull()
+    expect(screen.getAllByRole('status')).toHaveLength(1)
   })
 
   it('keeps Advanced collapsed', () => {
@@ -102,7 +110,7 @@ describe('VoiceSection layout', () => {
 })
 
 describe('VoiceSection links between cards', () => {
-  it('opens Advanced at the whisper.cpp row from Listening\'s Set up', async () => {
+  it('opens Advanced at the whisper.cpp row from Speech recognition\'s Set up', async () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     voice.data = status({ server: { installable: true } })
     render(<VoiceSection />)
@@ -110,16 +118,6 @@ describe('VoiceSection links between cards', () => {
     expect(screen.getByRole('button', { name: 'Advanced' }).getAttribute('aria-expanded')).toBe('true')
     expect(scroll).toHaveBeenCalledTimes(1)
     expect((scroll.mock.contexts[0] as Element).textContent).toContain('whisper.cpp')
-    scroll.mockRestore()
-  })
-
-  it('scrolls to the Listening card from the conversation card\'s Set it up', async () => {
-    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
-    voice.data = status({ server: { installable: true } })
-    render(<VoiceSection />)
-    await userEvent.click(screen.getByRole('button', { name: 'Set it up' }))
-    expect(scroll).toHaveBeenCalledTimes(1)
-    expect((scroll.mock.contexts[0] as Element).contains(card('Listening'))).toBe(true)
     scroll.mockRestore()
   })
 })
@@ -205,7 +203,7 @@ describe('VoiceSection engine', () => {
     voice.data = undefined
     voice.isError = true
     render(<VoiceSection />)
-    expect(within(card('Listening')).getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
+    expect(within(card('Speech recognition')).getByText('Speech-to-text cannot be set up from this device.')).toBeTruthy()
     expect(screen.queryByText('Model')).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Spoken language' })).toBeNull()
   })
@@ -217,7 +215,7 @@ describe('VoiceSection engine', () => {
   })
 
   it('shows the last problem and the loading state', () => {
-    voice.data = status({ error: 'Port busy', state: 'starting' })
+    voice.data = status({ available: true, server: { source: 'managed' }, error: 'Port busy', state: 'starting' })
     render(<VoiceSection />)
     expect(screen.getByText('Last problem: Port busy')).toBeTruthy()
     expect(screen.getByText('Loading the speech model…')).toBeTruthy()
@@ -225,62 +223,36 @@ describe('VoiceSection engine', () => {
 })
 
 describe('VoiceSection models', () => {
-  it('lists size and note, says English-only for a file of the user\'s own, with badges', () => {
-    voice.data = status({
-      models: [
-        // A catalog model's name and note already say it is English only: the suffix would say it a third time.
-        model('tiny', { installed: true, multilingual: false, note: 'English, and nothing else.' }),
-        model('base', { recommended: true }),
-        model('mine.bin', { installed: true, custom: true, multilingual: false, sizeBytes: 1.5 * 1024 ** 3, note: '' }),
-      ],
-    })
+  const manage = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Manage models…' }))
+    return screen.getByRole('dialog', { name: 'Speech recognition models' })
+  }
+
+  it('keeps the catalog in Manage models…, with size, note and badges', async () => {
     render(<VoiceSection />)
-    expect(screen.getByText('100 MB · English, and nothing else.')).toBeTruthy()
-    expect(screen.getByText('100 MB · fast')).toBeTruthy()
-    expect(screen.getByText('1.5 GB · English only')).toBeTruthy()
-    expect(screen.getByText('Recommended')).toBeTruthy()
-    expect(screen.getByText('Your file')).toBeTruthy()
+    expect(screen.queryByText('Recommended')).toBeNull()
+    const dialog = await manage()
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(dialog).getByText('Recommended')).toBeTruthy()
   })
 
-  it('downloads a model', async () => {
+  it('downloads and deletes from Manage models…', async () => {
     render(<VoiceSection />)
-    await userEvent.click(screen.getByRole('button', { name: 'Download BASE' }))
+    const dialog = await manage()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Download BASE' }))
     expect(mutations.downloadModel.mutate).toHaveBeenCalledWith('base', expect.anything())
-  })
-
-  it('disables the other Download buttons while one downloads, and cancels that one', async () => {
-    voice.data = status({ downloading: { model: 'base', phase: 'downloading', pct: 0.5 } })
-    render(<VoiceSection />)
-    expect((screen.getByRole('button', { name: 'Download SMALL' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.queryByRole('button', { name: 'Download BASE' })).toBeNull()
-    expect(screen.getByText('50%')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel downloading BASE' }))
-    expect(mutations.cancelDownload.mutate).toHaveBeenCalledWith('base', expect.anything())
-  })
-
-  it('shows radios for installed models, checked for the one in use, and saves a new choice', async () => {
-    voice.data = status({ models: [model('tiny', { installed: true }), model('base', { installed: true }), model('small')], model: 'tiny' })
-    render(<VoiceSection />)
-    expect((screen.getByRole('radio', { name: 'Use TINY' }) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByRole('radio', { name: 'Use BASE' }) as HTMLInputElement).checked).toBe(false)
-    expect(screen.queryByRole('radio', { name: 'Use SMALL' })).toBeNull()
-    await userEvent.click(screen.getByRole('radio', { name: 'Use BASE' }))
-    expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { model: 'base' } })
-  })
-
-  it('deletes an installed model', async () => {
-    render(<VoiceSection />)
-    await userEvent.click(screen.getByRole('button', { name: 'Delete TINY' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete TINY' }))
     expect(mutations.deleteModel.mutate).toHaveBeenCalledWith('tiny', expect.anything())
   })
 
-  it('shows a download error under its own row only', () => {
-    voice.data = status({ downloadError: { model: 'base', message: 'Checksum mismatch' } })
+  it('picks the model in use among the installed ones only, and saves a new choice', async () => {
+    voice.data = status({ models: [model('tiny', { installed: true }), model('base', { installed: true }), model('small')], model: 'tiny' })
     render(<VoiceSection />)
-    const rows = screen.getAllByRole('listitem')
-    const withError = rows.filter((r) => within(r).queryByText('Checksum mismatch'))
-    expect(withError).toHaveLength(1)
-    expect(within(withError[0]).getByText('BASE')).toBeTruthy()
+    const picker = screen.getByRole('combobox', { name: 'Model' }) as HTMLSelectElement
+    expect([...picker.options].map((o) => o.value)).toEqual(['tiny', 'base'])
+    expect(picker.value).toBe('tiny')
+    await userEvent.selectOptions(picker, 'base')
+    expect(save.mutate.mock.calls[0][0]).toEqual({ speechToText: { model: 'base' } })
   })
 })
 
@@ -341,9 +313,9 @@ describe('VoiceSection language, GPU and own binary', () => {
 describe('VoiceSection voice messages', () => {
   it('updates the store from the select and both checkboxes', async () => {
     render(<VoiceSection />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'When the model can hear audio' }), 'text')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Audio-capable models' }), 'text')
     expect(useVoiceStore.getState().audioMode).toBe('text')
-    await userEvent.click(screen.getByRole('checkbox', { name: /Stop recording when I stop talking/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Stop when I stop talking/ }))
     expect(useVoiceStore.getState().autoStop).toBe(false)
     await userEvent.click(screen.getByRole('checkbox', { name: /Send as soon as I finish/ }))
     expect(useVoiceStore.getState().autoSend).toBe(true)
@@ -354,7 +326,7 @@ describe('VoiceSection voice conversation', () => {
   it('is off by default, labelled Beta, and writes the store from its checkbox', async () => {
     render(<VoiceSection />)
     expect(screen.getByText('Beta')).toBeTruthy()
-    const toggle = screen.getByRole('checkbox', { name: /Hands-free voice conversation/ }) as HTMLInputElement
+    const toggle = screen.getByRole('checkbox', { name: /Hands-free conversation/ }) as HTMLInputElement
     expect(toggle.checked).toBe(false)
     expect(useVoiceStore.getState().conversation).toBe(false)
     await userEvent.click(toggle)
@@ -369,7 +341,7 @@ describe('VoiceSection read aloud', () => {
     tts.available = false
     render(<VoiceSection />)
     expect(screen.getByText(/no speech voice the browser can use/)).toBeTruthy()
-    for (const name of ['Read typed replies aloud', 'Voice', 'Speed']) {
+    for (const name of ['Read replies aloud', 'Voice', 'Speed']) {
       expect((screen.getByLabelText(name) as HTMLInputElement).disabled).toBe(true)
     }
     expect((screen.getByRole('button', { name: 'Play a sample' }) as HTMLButtonElement).disabled).toBe(true)
@@ -394,7 +366,7 @@ describe('VoiceSection read aloud', () => {
 
   it('updates the read-aloud mode and the speed', async () => {
     render(<VoiceSection />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Read typed replies aloud' }), 'always')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Read replies aloud' }), 'always')
     expect(useVoiceStore.getState().readAloud).toBe('always')
     expect(screen.getByText('1.0×')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '1.5' } })

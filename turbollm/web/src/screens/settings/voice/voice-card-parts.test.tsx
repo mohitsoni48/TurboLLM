@@ -46,7 +46,7 @@ describe('sttSetUpPath', () => {
   const server: VoiceStatus['stt']['server'] = { source: null, version: '', installable: false, hint: null, customMissing: false, gpu: false, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null } }
 
   it.each<[string, Partial<VoiceStatus['stt']['server']>, 'server' | 'model' | null]>([
-    ['a server is there: a model is chosen in Listening', { source: 'managed' }, 'model'],
+    ['a server is there: a model is chosen in Speech recognition', { source: 'managed' }, 'model'],
     ['the app\'s own server is there', { source: 'bundled' }, 'model'],
     ['no server, one can be installed', { installable: true }, 'server'],
     ['no server, Homebrew has it', { hint: 'homebrew' }, 'server'],

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useVoiceStore } from '../../../stores/voice'
-import { SpeakingCard } from './SpeakingCard'
+import { ReadAloudCard } from './ReadAloudCard'
 
 const tts = { available: true, voices: [] as { id: string; name: string; lang: string; local: boolean }[], speaking: null as string | null }
 const speaker = { speak: vi.fn(), stop: vi.fn() }
@@ -31,12 +31,17 @@ beforeEach(() => {
   useVoiceStore.setState({ readAloud: 'off', ttsVoice: '', ttsRate: 1, onlineVoices: false })
 })
 
-describe('SpeakingCard', () => {
+describe('ReadAloudCard', () => {
+  it('is titled Read aloud', () => {
+    render(<ReadAloudCard />)
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Read aloud')
+  })
+
   it('explains and disables the controls when the device has no voice', () => {
     tts.available = false
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     expect(screen.getByText(/no speech voice the browser can use/)).toBeTruthy()
-    for (const name of ['Read typed replies aloud', 'Voice', 'Speed']) {
+    for (const name of ['Read replies aloud', 'Voice', 'Speed']) {
       expect((screen.getByLabelText(name) as HTMLInputElement).disabled).toBe(true)
     }
     expect((screen.getByRole('button', { name: 'Play a sample' }) as HTMLButtonElement).disabled).toBe(true)
@@ -44,7 +49,7 @@ describe('SpeakingCard', () => {
 
   it('stores the chosen voice', async () => {
     tts.voices = [{ id: 'v1', name: 'Anna', lang: 'de-DE', local: true }, { id: 'v2', name: 'Bob', lang: 'en-US', local: true }]
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     const select = screen.getByRole('combobox', { name: 'Voice' }) as HTMLSelectElement
     expect(within(select).getByText('Anna (de-DE)')).toBeTruthy()
     await userEvent.selectOptions(select, 'v2')
@@ -52,15 +57,15 @@ describe('SpeakingCard', () => {
   })
 
   it('stores the speed', () => {
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     expect(screen.getByText('1.0×')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '1.5' } })
     expect(useVoiceStore.getState().ttsRate).toBe(1.5)
   })
 
   it('keeps the read-aloud choice\'s three options and key under its new label', async () => {
-    render(<SpeakingCard />)
-    const select = screen.getByRole('combobox', { name: 'Read typed replies aloud' }) as HTMLSelectElement
+    render(<ReadAloudCard />)
+    const select = screen.getByRole('combobox', { name: 'Read replies aloud' }) as HTMLSelectElement
     expect([...select.options].map((o) => o.value)).toEqual(['off', 'voice', 'always'])
     await userEvent.selectOptions(select, 'always')
     expect(useVoiceStore.getState().readAloud).toBe('always')
@@ -70,38 +75,38 @@ describe('SpeakingCard', () => {
   it('plays a sample with the chosen voice and rate through the speaker, and stops it', async () => {
     useVoiceStore.setState({ ttsVoice: 'v1', ttsRate: 1.2 })
     tts.voices = [{ id: 'v1', name: 'Anna', lang: 'de-DE', local: true }]
-    const { rerender } = render(<SpeakingCard />)
+    const { rerender } = render(<ReadAloudCard />)
     await userEvent.click(screen.getByRole('button', { name: 'Play a sample' }))
     expect(speaker.speak).toHaveBeenCalledWith('voice-sample', 'So klingen die Antworten.', { voiceId: 'v1', rate: 1.2, allowOnline: false, language: 'de' })
     tts.speaking = 'voice-sample'
-    rerender(<SpeakingCard />)
+    rerender(<ReadAloudCard />)
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
     expect(speaker.stop).toHaveBeenCalledTimes(1)
   })
 
   it('offers Get voices where the app can open voice downloads', async () => {
     installer.fn = vi.fn()
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     await userEvent.click(screen.getByRole('button', { name: 'Get voices' }))
     expect(installer.fn).toHaveBeenCalledTimes(1)
   })
 
   it('names the languages this device can read', () => {
     tts.voices = [{ id: 'v1', name: 'Anna', lang: 'de-DE', local: true }, { id: 'v2', name: 'Bob', lang: 'en-US', local: true }]
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     expect(screen.getByText(/This device can read English, German\./)).toBeTruthy()
   })
 
   it('leaves "Allow online voices" to Advanced', () => {
     tts.voices = [{ id: 'v1', name: 'Anna', lang: 'de-DE', local: true }, { id: 'v2', name: 'Kyoko', lang: 'ja-JP', local: false }]
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     expect(screen.queryByRole('checkbox', { name: /Allow online voices/ })).toBeNull()
   })
 })
 
-describe('SpeakingCard voice-conversation hint', () => {
+describe('ReadAloudCard voice-conversation hint', () => {
   it('says a conversation reads every reply', () => {
-    render(<SpeakingCard />)
+    render(<ReadAloudCard />)
     expect(screen.getByText('Every reply in a voice conversation')).toBeTruthy()
   })
 })

@@ -1,5 +1,5 @@
 // Settings → Voice → Advanced: the controls most people never touch. Closed until something here needs the user
-// (a custom server path that points at nothing, an install that failed), or until the Listening card's "Set up"
+// (a custom server path that points at nothing, an install that failed), or until the Speech recognition card's "Set up"
 // opens it at the speech-to-text server.
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { ChevronRight } from 'lucide-react'
