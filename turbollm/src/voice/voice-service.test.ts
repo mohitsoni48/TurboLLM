@@ -1045,6 +1045,27 @@ test('an aborted caller, with a TypeError or a TimeoutError, is not a GPU failur
   }
 })
 
+test('a GPU build that fails to start for a caller who has gone starts no CPU whisper for them', async () => {
+  let vk = ''
+  const ac = new AbortController()
+  const r = gpuRig(true, failingGpu(() => vk, () => { ac.abort(); return new WhisperStartError('vulkan device lost', []) }))
+  vk = r.vkPath
+  r.cfg.speechToText.gpu = true
+  await assert.rejects(r.service.transcribe(AUDIO, {}, ac.signal))
+  assert.deepEqual(r.launches.map((l) => l.binPath), [r.vkPath], 'no CPU whisper is cold-started for nobody')
+})
+
+test('a GPU whisper cut by an engine start, for a caller who has gone, starts no CPU whisper for them', async () => {
+  let vk = ''
+  const ac = new AbortController()
+  const r = gpuRig(true, failingGpu(() => vk, () => { ac.abort(); return new WhisperStartCancelled() }))
+  vk = r.vkPath
+  r.cfg.speechToText.gpu = true
+  await assert.rejects(r.service.transcribe(AUDIO, {}, ac.signal))
+  assert.deepEqual(r.launches.map((l) => l.binPath), [r.vkPath])
+  assert.equal(r.service.status().stt.server.gpuError, null, 'a cut is not a GPU failure')
+})
+
 test('a GPU build that gives no answer in time (a driver that hangs) falls back too, and is not tried again', async () => {
   let vk = ''
   const r = gpuRig(true, failingGpu(() => vk, () => new DOMException('The operation timed out', 'TimeoutError')))

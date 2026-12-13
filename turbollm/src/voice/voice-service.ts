@@ -469,7 +469,8 @@ export class VoiceService {
 
   /** Run `work` on the server for `launch`. When that is a GPU build (the Android app's Vulkan one, the desktop CUDA
    *  one) and it cannot start, or stops answering mid-way, the work is done on the CPU build instead, and so is
-   *  everything after it: a GPU driver can fail in ways no reading predicts, and a recording must not be lost to it. */
+   *  everything after it: a GPU driver can fail in ways no reading predicts, and a recording must not be lost to it.
+   *  Once `signal` has aborted there is no recording left to save, so no CPU whisper is cold-started for it. */
   private async useServer<T>(launch: WhisperLaunch, purpose: SttPurpose, work: (port: number) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const releasesBefore = this.releases
     try {
@@ -490,10 +491,11 @@ export class VoiceService {
       // given: a driver that hangs is as lost as one that crashes, and left on the GPU build every later recording
       // would wait out the same timeout. Not the caller leaving, which says nothing about the GPU build.
       const gaveUp = e instanceof TypeError || (e instanceof Error && e.name === 'TimeoutError')
-      const serverFailed = e instanceof WhisperStartError || (gaveUp && !signal?.aborted)
+      const serverFailed = (e instanceof WhisperStartError && !cut) || (gaveUp && !signal?.aborted)
       if (!onGpuBuild || !serverFailed) throw e
       this.gpuFailure = `whisper could not run on this device's GPU (${messageOf(e)}). Speech-to-text is using the CPU.`
       announce()
+      if (signal?.aborted) throw e
       return await this.server.use(await this.launch(purpose), work)
     }
   }
