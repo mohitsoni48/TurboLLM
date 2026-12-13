@@ -855,11 +855,10 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               data: { id: tc.id, name: tc.name, args: parsedArgs, status: 'done', result },
             })
           } else if (isSkillTool && skillTools) {
-            // Emit pending event so the frontend can show "calling..."; it runs without asking (running: true, see
-            // execute-with-approval.ts).
+            // Emit pending event so the frontend can show "calling..."
             await emit({
               event: 'tool_call',
-              data: { id: tc.id, name: tc.name, args: parsedArgs, status: 'pending', running: true },
+              data: { id: tc.id, name: tc.name, args: parsedArgs, status: 'pending' },
             })
             try {
               result = skillTools.execute({ id: tc.id, name: tc.name, args: parsedArgs })
