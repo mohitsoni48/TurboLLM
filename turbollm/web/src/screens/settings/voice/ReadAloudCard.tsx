@@ -1,4 +1,4 @@
-// Settings → Voice → Speaking: how TurboLLM reads replies aloud, with the device's own voices. Whether a voice made
+// Settings → Voice → Read aloud: how TurboLLM reads replies aloud, with the device's own voices. Whether a voice made
 // online may be used is in Advanced.
 import { useMemo } from 'react'
 import { readAloudOptions, useAllTtsVoices, useSpeakingId, useTtsAvailable } from '../../../lib/voice/use-tts'
@@ -15,24 +15,26 @@ const READ_ALOUD_CHOICES: ReadAloud[] = ['off', 'voice', 'always']
 /** How many of the languages the device speaks are named before the rest are counted. */
 const LANGUAGES_SHOWN = 10
 
-export function SpeakingCard() {
+export function ReadAloudCard() {
   const off = !useTtsAvailable()
   const ttsRate = useVoiceStore((s) => s.ttsRate)
   const setTtsRate = useVoiceStore((s) => s.setTtsRate)
   const chosenLang = useChosenVoice()?.lang
   return (
     <section className={CARD}>
-      <h2 className={H2}>Speaking</h2>
+      <h2 className={H2}>Read aloud</h2>
       {off && (
         <p className="mb-2 text-[13px] text-muted">
           This device has no speech voice the browser can use, so replies cannot be read aloud here. On Linux, install speech-dispatcher with a voice; on Android, check that a text-to-speech engine is installed.
         </p>
       )}
       <VoicePicker off={off} />
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-t border-border py-3">
+        <Slider label="Speed" min={TTS_RATE_MIN} max={TTS_RATE_MAX} step={0.1} value={ttsRate} onChange={setTtsRate} fmt={(v) => `${v.toFixed(1)}×`} disabled={off} />
+        <SampleButton off={off} chosenLang={chosenLang} />
+      </div>
+      <ReadRepliesAloud off={off} />
       {!off && <DeviceLanguages />}
-      <Slider label="Speed" min={TTS_RATE_MIN} max={TTS_RATE_MAX} step={0.1} value={ttsRate} onChange={setTtsRate} fmt={(v) => `${v.toFixed(1)}×`} disabled={off} />
-      <SampleButton off={off} chosenLang={chosenLang} />
-      <ReadTypedReplies off={off} />
     </section>
   )
 }
@@ -98,7 +100,7 @@ function Slider({ label, value, min, max, step, onChange, fmt, disabled }: {
   label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt: (v: number) => string; disabled?: boolean
 }) {
   return (
-    <div className="border-t border-border py-3">
+    <div className="min-w-0 flex-1 basis-56">
       <div className="mb-1 flex items-baseline justify-between">
         <span className="text-[14px] font-medium text-ink">{label}</span>
         <span className="font-mono text-[12px] text-muted">{fmt(value)}</span>
@@ -130,16 +132,14 @@ function SampleButton({ off, chosenLang }: { off: boolean; chosenLang: string | 
     speaker.speak(SAMPLE_ID, sample.text, { ...readAloudOptions(), language: sample.language })
   }
   return (
-    <div className="border-t border-border py-3">
-      <Button size="sm" variant="outline" disabled={off} onClick={playSample}>
-        {playing ? 'Stop' : 'Play a sample'}
-      </Button>
-    </div>
+    <Button size="sm" variant="outline" disabled={off} onClick={playSample}>
+      {playing ? 'Stop' : 'Play a sample'}
+    </Button>
   )
 }
 
-/** The saved `readAloud` choice. "Typed" because a voice conversation reads every reply whatever this says. */
-function ReadTypedReplies({ off }: { off: boolean }) {
+/** The saved `readAloud` choice. A voice conversation reads every reply whatever this says, and the row says so. */
+function ReadRepliesAloud({ off }: { off: boolean }) {
   const readAloud = useVoiceStore((s) => s.readAloud)
   const setReadAloud = useVoiceStore((s) => s.setReadAloud)
   return (

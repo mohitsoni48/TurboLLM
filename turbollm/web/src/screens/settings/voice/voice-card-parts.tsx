@@ -10,7 +10,9 @@ import { useVoiceStatus } from '../../../lib/voice/voice-queries'
 import { toast } from '../../../components/ui/sonner'
 
 export const CARD = 'rounded-lg border border-border bg-panel p-4'
-export const H2 = 'mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint'
+/** A card title that shares its header line with something else, which then carries the spacing. */
+export const H2_TEXT = 'text-[13px] font-semibold uppercase tracking-wide text-faint'
+export const H2 = `mb-3 ${H2_TEXT}`
 export const SELECT = 'max-w-full rounded-md border border-border bg-bg px-2 py-1 text-[13px] text-ink outline-none disabled:opacity-60'
 export const ERR = { color: 'var(--err)' }
 
@@ -18,16 +20,16 @@ export const IN_CONVERSATION_ALWAYS_ON = 'Always on in a voice conversation'
 
 export const STT_UNAVAILABLE_HERE = 'Speech-to-text cannot be set up from this device.'
 
-/** Said in Listening and in Advanced: the app can only run what it ships, so there is nothing to set up. */
+/** Said in Speech recognition and in Advanced: the app can only run what it ships, so there is nothing to set up. */
 export const APP_BUILT_WITHOUT_STT =
   'This build of the app was made without speech-to-text. A model that hears audio can still take your voice messages as they are.'
 
-/** The titles of the settings a voice conversation can override: each row's label and the conversation card's list. */
+/** The labels of the rows whose setting a voice conversation can override. */
 export const VOICE_SETTING_TITLE: Record<HandsFreeOverride['setting'], string> = {
-  audioMode: 'When the model can hear audio',
-  autoStop: 'Stop recording when I stop talking',
+  audioMode: 'Audio-capable models',
+  autoStop: 'Stop when I stop talking',
   autoSend: 'Send as soon as I finish',
-  readAloud: 'Read typed replies aloud',
+  readAloud: 'Read replies aloud',
 }
 
 export const AUDIO_MODE_LABEL: Record<AudioMode, string> = {
@@ -74,7 +76,7 @@ export function useHandsFreeOverrides(): HandsFreeOverride[] {
   return handsFreeOverrides({ audioMode, autoStop, autoSend, readAloud }, ctx)
 }
 
-/** Where setting speech-to-text up goes on from here: the model list in Listening once a server is there, the server
+/** Where setting speech-to-text up goes on from here: the Model row in Speech recognition once a server is there, the server
  *  row in Advanced while one can be had, and nowhere in an Android app built without one. */
 export function sttSetUpPath(server: VoiceStatus['stt']['server']): 'server' | 'model' | null {
   if (server.source !== null) return 'model'
