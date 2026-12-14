@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tetheredExecFile } from '../util/tether'
+import { checkBuildPrereqs, type BuildPrereqs } from './build-prereqs'
 import { buildNodeReuseEnv } from './build-runner'
 
 export const MOSHI_COMMIT = 'f1fabbd14a506076d4d0a9755811598220ee9e13'
@@ -32,6 +33,18 @@ async function cmakePath(): Promise<string> {
   return 'cmake'
 }
 
+/** The build tools moshi.cpp needs that this host lacks, named for the user: CMake (unless Visual Studio
+ *  bundles one) and a C++ compiler (MSVC on Windows, gcc or clang elsewhere). Empty when the build can start. */
+export function missingMoshiTools(prereqs: BuildPrereqs, bundledCmake: boolean): string[] {
+  if (!prereqs.supported) return []
+  const missing = (id: string) => prereqs.tools.some(t => t.id === id && !t.found)
+  const names: string[] = []
+  if (!bundledCmake && missing('cmake')) names.push('CMake 3.24 or newer')
+  if (missing('msvc')) names.push('Visual Studio Build Tools with the C++ workload')
+  if (missing('gcc')) names.push('a C++ compiler (gcc or clang)')
+  return names
+}
+
 export async function installMoshi(root: string, nvidia: boolean, signal: AbortSignal): Promise<string> {
   const bin = moshiBin(root)
   if (existsSync(bin)) return bin
@@ -40,6 +53,8 @@ export async function installMoshi(root: string, nvidia: boolean, signal: AbortS
   const stage = await mkdtemp(join(parent, '.compile-'))
   try {
     const cmake = await cmakePath()
+    const absent = missingMoshiTools(await checkBuildPrereqs(), cmake !== 'cmake')
+    if (absent.length) throw new Error(`moshi.cpp is built from source and needs ${absent.join(' and ')}. Install ${absent.length > 1 ? 'them' : 'it'}, then install moshi.cpp again.`)
     let cuda = false
     if (nvidia) {
       try { await run('nvcc', ['--version'], { signal }); cuda = true } catch { signal.throwIfAborted() }

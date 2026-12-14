@@ -9,12 +9,13 @@ import { audioReplyRuntimeFor } from './audio-reply'
 import { moshiRuntime } from './audio-reply/moshi'
 import { modelIncompatibility } from './compat'
 import { engineCommand, type StartOpts } from './manager'
-import { moshiServerScript } from './moshi'
+import { missingMoshiTools, moshiServerScript } from './moshi'
+import type { BuildPrereqs } from './build-prereqs'
 import { tmpDir } from '../test-support/tmp'
 
 const PERSONAPLEX = { format: 'gguf', audio: false, arch: 'personaplex' } as const
 const PLAIN_GGUF = { format: 'gguf', audio: false, arch: 'llama' } as const
-const LAYA = { format: 'mlx', audio: false, laya: { checkpoints: ['english'] } } as const
+const LAYA = { format: 'mlx' as const, audio: false, laya: { checkpoints: ['english'] } }
 
 test('compat: moshi.cpp loads PersonaPlex and nothing else', () => {
   assert.equal(modelIncompatibility({ kind: 'moshi-cpp' }, PERSONAPLEX), null)
@@ -65,4 +66,15 @@ test('text chat on other engines is unchanged: no engine but moshi.cpp gets the 
   assert.equal(cmd, '/bin/llama-server')
   assert.ok(!args.includes(moshiServerScript))
   assert.equal(modelIncompatibility({ kind: 'llama-server' }, PLAIN_GGUF), null)
+})
+
+test('install preflight names a missing CMake or compiler, and trusts the CMake Visual Studio bundles', () => {
+  const host = (os: BuildPrereqs['os'], tools: Array<[BuildPrereqs['tools'][number]['id'], boolean]>): BuildPrereqs => ({
+    supported: true, os, packageManager: null, tools: tools.map(([id, found]) => ({ id, name: id, found, installUrl: '' })),
+  })
+  assert.deepEqual(missingMoshiTools(host('linux', [['git', true], ['cmake', true], ['cuda', false], ['gcc', true]]), false), [])
+  assert.deepEqual(missingMoshiTools(host('linux', [['cmake', false], ['gcc', false]]), false), ['CMake 3.24 or newer', 'a C++ compiler (gcc or clang)'])
+  assert.deepEqual(missingMoshiTools(host('windows', [['cmake', false], ['msvc', true]]), true), [])
+  assert.deepEqual(missingMoshiTools(host('windows', [['cmake', true], ['msvc', false]]), false), ['Visual Studio Build Tools with the C++ workload'])
+  assert.deepEqual(missingMoshiTools({ supported: false, os: 'other', tools: [], packageManager: null }, false), [])
 })
