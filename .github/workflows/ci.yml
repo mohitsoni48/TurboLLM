@@ -543,11 +543,12 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: turbollm/package-lock.json
-      - name: Script tests
-        run: node --test android/scripts/*.test.mjs scripts/ci/*.test.mjs android/engines/litert-lm-server/*.test.mjs
+      # Before the script tests: verify-release-bundle.mjs parses the daemon bundle with turbollm's acorn.
       - name: Install dependencies
         run: npm ci
         working-directory: turbollm
+      - name: Script tests
+        run: node --test android/scripts/*.test.mjs scripts/ci/*.test.mjs android/engines/litert-lm-server/*.test.mjs
       - name: Workflow-shape tests
         run: npx tsx --test ci-tests/android-*.test.ts
         working-directory: turbollm

@@ -29,9 +29,11 @@ const VULKAN_ENGINE = LIB(ARM64, 'libllama_server_vk.so')
 const DAEMON_ROOT = 'base/assets/daemon/'
 // The web UI's files are served to the WebView (Chromium), which parses \p{...} fine; the embedded Node never loads them.
 const WEB_UI_ROOT = `${DAEMON_ROOT}dist/webdist/`
-// The 2026-12-04 crash class: a backslash-p-brace regex LITERAL, which the embedded Node (no full ICU) cannot parse, so
-// the module fails to load. The same escape in a string handed to new RegExp is fine: that throws a catchable error.
+// The 2026-12-04 crash class: the embedded Node (no full ICU) cannot handle a backslash-p-brace escape with the u or v
+// flag. In a regex literal the module fails to parse, try or not. In a string handed to RegExp it throws where it runs,
+// which a try block can catch (research-service.ts falls back to ASCII that way); outside one, the module dies loading.
 const UNICODE_PROPERTY_ESCAPE = /\\[pP]\{/
+const UNICODE_FLAGS = /[uv]/
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const TAG_PATTERN = /^v(\d+\.\d+\.\d+)$/
 
@@ -86,28 +88,74 @@ export function checkBundle(input) {
     if (!sha256 || !present.has(entry)) continue
     if (input.entrySha256[entry] !== sha256) failures.push(`${entry} sha256 ${input.entrySha256[entry]} != ${sha256}`)
   }
-  for (const [path, text] of Object.entries(input.daemonJsSources)) {
-    if (path.startsWith(WEB_UI_ROOT)) continue
-    failures.push(...unicodePropertyLiteralFailures(path, text))
-  }
+  failures.push(...unicodePropertyFailures(input.daemonJsSources))
   return failures
 }
 
-function unicodePropertyLiteralFailures(path, source) {
+function unicodePropertyFailures(daemonJsSources) {
+  const nodeLoaded = Object.entries(daemonJsSources).filter(([path]) => !path.startsWith(WEB_UI_ROOT))
+  if (nodeLoaded.length === 0) return []
+  let acorn
   try {
-    return regexLiteralPatterns(path, source).some((pattern) => UNICODE_PROPERTY_ESCAPE.test(pattern))
-      ? [`${path} contains a backslash-p-brace regex escape`]
-      : []
+    acorn = createRequire(join(REPO_ROOT, 'turbollm', 'package.json'))('acorn')
+  } catch {
+    return ['acorn is not installed: run npm ci in turbollm']
+  }
+  return nodeLoaded.flatMap(([path, source]) => fileUnicodePropertyFailures(acorn, path, source))
+}
+
+function fileUnicodePropertyFailures(acorn, path, source) {
+  let program
+  try {
+    program = parseDaemonFile(acorn, source)
   } catch (error) {
     return [`${path} could not be read as JavaScript: ${error.message}`]
   }
+  return holdsUnloadableUnicodeProperty(program, false) ? [`${path} contains a backslash-p-brace regex escape`] : []
 }
 
-function regexLiteralPatterns(path, source) {
-  const acorn = createRequire(join(REPO_ROOT, 'turbollm', 'package.json'))('acorn')
-  const sourceType = /\.cjs$|\/node_modules\//.test(path) ? 'script' : 'module'
-  const tokens = acorn.tokenizer(source, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true })
-  return [...tokens].filter((token) => token.type === acorn.tokTypes.regexp).map((token) => token.value.pattern)
+/** As an ES module first (the daemon's own type), then as a CommonJS script, which allows legacy syntax. */
+function parseDaemonFile(acorn, source) {
+  const options = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }
+  try {
+    return acorn.parse(source, { ...options, sourceType: 'module' })
+  } catch (moduleError) {
+    try {
+      return acorn.parse(source, { ...options, sourceType: 'script' })
+    } catch {
+      throw moduleError
+    }
+  }
+}
+
+function holdsUnloadableUnicodeProperty(node, insideTry) {
+  if (isUnicodePropertyLiteral(node) || (!insideTry && isUnicodePropertyConstruction(node))) return true
+  return Object.entries(node).some(([key, value]) => {
+    const guarded = insideTry || (node.type === 'TryStatement' && key === 'block')
+    return [value].flat().some((child) => isAstNode(child) && holdsUnloadableUnicodeProperty(child, guarded))
+  })
+}
+
+const isAstNode = (value) => typeof value?.type === 'string'
+
+function isUnicodePropertyLiteral(node) {
+  return node.type === 'Literal' && node.regex !== undefined
+    && UNICODE_FLAGS.test(node.regex.flags) && UNICODE_PROPERTY_ESCAPE.test(node.regex.pattern)
+}
+
+/** RegExp(...) or new RegExp(...) of a constant pattern with the escape, unless its flags are a constant without u/v. */
+function isUnicodePropertyConstruction(node) {
+  if (!['NewExpression', 'CallExpression'].includes(node.type) || node.callee.name !== 'RegExp') return false
+  const [pattern, flags] = node.arguments.map(constantString)
+  if (!pattern || !UNICODE_PROPERTY_ESCAPE.test(pattern)) return false
+  const flagsAreUnknown = node.arguments.length > 1 && flags === undefined
+  return flagsAreUnknown || UNICODE_FLAGS.test(flags ?? '')
+}
+
+function constantString(node) {
+  if (node.type === 'Literal' && typeof node.value === 'string') return node.value
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
+  return undefined
 }
 
 export function parseArgs(argv) {

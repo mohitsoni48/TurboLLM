@@ -133,10 +133,37 @@ test('the daemon package version must equal the tag version', () => {
   assertFails((i) => { i.daemonPackageVersion = '1.16.0' }, 'daemon package.json')
 })
 
+const CLI = 'base/assets/daemon/dist/cli.js'
+const escapeFailure = (path) => `${path} contains a backslash-p-brace regex escape`
+const failuresForCli = (source) => failuresOf((i) => { i.daemonJsSources[CLI] = source })
+
 test('no daemon source may contain a backslash-p-brace escape', () => {
-  assertFails((i) => { i.daemonJsSources['base/assets/daemon/dist/cli.js'] = 'const r = /\\p{L}/u' }, 'cli.js')
-  assertFails((i) => { i.daemonJsSources['base/assets/daemon/dist/cli.js'] = 'const r = /\\P{L}/u' }, 'cli.js')
-  assertFails((i) => { i.daemonJsSources['base/assets/daemon/dist/chunk-A.js'] = 'x = a / b; const r = /[\\p{L}]+/gu' }, 'chunk-A.js')
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = /\\p{L}/u' }, escapeFailure(CLI))
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = /\\P{L}/u' }, escapeFailure(CLI))
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = /[\\p{L}--[a-z]]/v' }, escapeFailure(CLI))
+  const chunk = 'base/assets/daemon/dist/chunk-A.js'
+  assertFails((i) => { i.daemonJsSources[chunk] = 'x = a / b; const r = /[\\p{L}]+/gu' }, escapeFailure(chunk))
+})
+
+test('a backslash-p-brace in a regex without the u or v flag passes, since it is a plain p there', () => {
+  assert.deepEqual(failuresForCli('const r = /\\p{L}/'), [])
+})
+
+test('an unguarded new RegExp of a backslash-p-brace string fails, since it throws while the module loads', () => {
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = new RegExp("\\\\p{L}", "u")' }, escapeFailure(CLI))
+  assertFails((i) => { i.daemonJsSources[CLI] = 'function f() { return RegExp("[\\\\p{N}]", "gu") }' }, escapeFailure(CLI))
+})
+
+test('a new RegExp of a backslash-p-brace string inside a try block passes', () => {
+  assert.deepEqual(failuresForCli('let r; try { r = new RegExp("\\\\p{L}", "u") } catch { r = /[a-z]/ }'), [])
+})
+
+test('a daemon file that cannot be parsed fails the gate', () => {
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const = ;' }, `${CLI} could not be read as JavaScript`)
+})
+
+test('a daemon file with legacy CommonJS syntax is read as a script', () => {
+  assert.deepEqual(failuresForCli('var mode = 010; module.exports = mode'), [])
 })
 
 test('a backslash-p-brace escape inside a string the daemon hands to new RegExp passes', () => {
