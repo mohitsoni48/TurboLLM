@@ -263,6 +263,9 @@ test('android-scripts runs on every PR and push and runs every existing Android 
   const install = runs.findIndex((run) => run.includes('npm ci'))
   const shape = runs.findIndex((run) => run.includes('npx tsx --test ci-tests/android-*.test.ts'))
   assert.ok(install >= 0 && shape > install)
+  // verify-release-bundle.mjs parses the daemon bundle with turbollm's acorn, so the script tests need it installed.
+  const scripts = runs.findIndex((run) => run.includes('node --test android/scripts/'))
+  assert.ok(scripts > install, 'npm ci must run before the Android script tests')
   assert.equal(stepsOf(job)[shape]['working-directory'], 'turbollm')
   const setupNode = stepsOf(job).find((step) => step.uses?.startsWith('actions/setup-node@'))
   assert.equal(setupNode?.with?.['cache-dependency-path'], 'turbollm/package-lock.json')

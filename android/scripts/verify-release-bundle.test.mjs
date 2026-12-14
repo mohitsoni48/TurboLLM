@@ -154,6 +154,26 @@ test('an unguarded new RegExp of a backslash-p-brace string fails, since it thro
   assertFails((i) => { i.daemonJsSources[CLI] = 'function f() { return RegExp("[\\\\p{N}]", "gu") }' }, escapeFailure(CLI))
 })
 
+test('a RegExp whose pattern is built from a backslash-p-brace string fails', () => {
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = new RegExp(`[${x}\\\\p{L}]`, "u")' }, escapeFailure(CLI))
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = new globalThis.RegExp("\\\\p{" + "L}", "u")' }, escapeFailure(CLI))
+  assertFails((i) => { i.daemonJsSources[CLI] = 'const r = new RegExp(...["\\\\p{L}", "u"])' }, escapeFailure(CLI))
+})
+
+test('a function written inside a try block but run outside it is not guarded', () => {
+  assertFails((i) => { i.daemonJsSources[CLI] = 'let f; try { f = () => new RegExp("\\\\p{L}", "u") } catch {} f()' }, escapeFailure(CLI))
+})
+
+test('a RegExp in a catch or finally block is not guarded', () => {
+  assertFails((i) => { i.daemonJsSources[CLI] = 'try {} catch { new RegExp("\\\\p{L}", "u") }' }, escapeFailure(CLI))
+  assertFails((i) => { i.daemonJsSources[CLI] = 'try {} finally { new RegExp("\\\\p{L}", "u") }' }, escapeFailure(CLI))
+})
+
+test('deeply nested daemon code is checked without overflowing the stack', () => {
+  const chain = Array.from({ length: 5000 }, (_, n) => `a${n}`).join(' + ')
+  assert.deepEqual(failuresForCli(`const s = ${chain}`), [])
+})
+
 test('a new RegExp of a backslash-p-brace string inside a try block passes', () => {
   assert.deepEqual(failuresForCli('let r; try { r = new RegExp("\\\\p{L}", "u") } catch { r = /[a-z]/ }'), [])
 })
