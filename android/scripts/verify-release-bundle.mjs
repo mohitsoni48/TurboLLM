@@ -10,6 +10,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertPinReady } from './fetch-engine-assets.mjs'
@@ -26,8 +27,12 @@ const ARM64_ONLY = ['libturbollm_core_llama_i8mm.so', 'libturbollm_core_llama_do
 const EVERY_ABI = ['libturbollm_core_node.so', 'libnode.so', 'libwhisper_server.so', ...CPU_ENGINE_LIBS]
 const VULKAN_ENGINE = LIB(ARM64, 'libllama_server_vk.so')
 const DAEMON_ROOT = 'base/assets/daemon/'
-// The 2026-12-04 crash class: a backslash-p-brace regex escape the Android JS engine rejects at start-up.
+// The web UI's files are served to the WebView (Chromium), which parses \p{...} fine; the embedded Node never loads them.
+const WEB_UI_ROOT = `${DAEMON_ROOT}dist/webdist/`
+// The 2026-12-04 crash class: a backslash-p-brace regex LITERAL, which the embedded Node (no full ICU) cannot parse, so
+// the module fails to load. The same escape in a string handed to new RegExp is fine: that throws a catchable error.
 const UNICODE_PROPERTY_ESCAPE = /\\[pP]\{/
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const TAG_PATTERN = /^v(\d+\.\d+\.\d+)$/
 
 function requiredEntries() {
@@ -82,9 +87,27 @@ export function checkBundle(input) {
     if (input.entrySha256[entry] !== sha256) failures.push(`${entry} sha256 ${input.entrySha256[entry]} != ${sha256}`)
   }
   for (const [path, text] of Object.entries(input.daemonJsSources)) {
-    if (UNICODE_PROPERTY_ESCAPE.test(text)) failures.push(`${path} contains a backslash-p-brace regex escape`)
+    if (path.startsWith(WEB_UI_ROOT)) continue
+    failures.push(...unicodePropertyLiteralFailures(path, text))
   }
   return failures
+}
+
+function unicodePropertyLiteralFailures(path, source) {
+  try {
+    return regexLiteralPatterns(path, source).some((pattern) => UNICODE_PROPERTY_ESCAPE.test(pattern))
+      ? [`${path} contains a backslash-p-brace regex escape`]
+      : []
+  } catch (error) {
+    return [`${path} could not be read as JavaScript: ${error.message}`]
+  }
+}
+
+function regexLiteralPatterns(path, source) {
+  const acorn = createRequire(join(REPO_ROOT, 'turbollm', 'package.json'))('acorn')
+  const sourceType = /\.cjs$|\/node_modules\//.test(path) ? 'script' : 'module'
+  const tokens = acorn.tokenizer(source, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true })
+  return [...tokens].filter((token) => token.type === acorn.tokTypes.regexp).map((token) => token.value.pattern)
 }
 
 export function parseArgs(argv) {
@@ -127,7 +150,6 @@ function inputFromFiles(options) {
   for (const entry of entries.filter((name) => name.startsWith(DAEMON_ROOT) && /\.(js|mjs|cjs)$/.test(name))) {
     daemonJsSources[entry] = unzipEntry(options.aab, entry).toString('utf8')
   }
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
   const daemonPackage = entries.includes(`${DAEMON_ROOT}package.json`) ? JSON.parse(unzipEntry(options.aab, `${DAEMON_ROOT}package.json`)) : {}
   return {
     entries,
@@ -135,7 +157,7 @@ function inputFromFiles(options) {
     versionName: manifestAttribute(options.bundletool, options.aab, 'versionName'),
     tag: options.tag,
     rehearsalVersion: options.rehearsalVersion,
-    packageVersion: JSON.parse(readFileSync(join(repoRoot, 'turbollm', 'package.json'), 'utf8')).version,
+    packageVersion: JSON.parse(readFileSync(join(REPO_ROOT, 'turbollm', 'package.json'), 'utf8')).version,
     daemonPackageVersion: daemonPackage.version,
     entrySha256,
     expectedEntrySha256: options.expectSha256,

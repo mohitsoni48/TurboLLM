@@ -136,6 +136,19 @@ test('the daemon package version must equal the tag version', () => {
 test('no daemon source may contain a backslash-p-brace escape', () => {
   assertFails((i) => { i.daemonJsSources['base/assets/daemon/dist/cli.js'] = 'const r = /\\p{L}/u' }, 'cli.js')
   assertFails((i) => { i.daemonJsSources['base/assets/daemon/dist/cli.js'] = 'const r = /\\P{L}/u' }, 'cli.js')
+  assertFails((i) => { i.daemonJsSources['base/assets/daemon/dist/chunk-A.js'] = 'x = a / b; const r = /[\\p{L}]+/gu' }, 'chunk-A.js')
+})
+
+test('a backslash-p-brace escape inside a string the daemon hands to new RegExp passes', () => {
+  // research-service.ts builds its Unicode regexes this way on purpose: an engine without ICU throws a catchable
+  // SyntaxError there and the ASCII fallback is used, instead of the module failing to parse.
+  const guarded = 'var WORD_SPLIT_RE = tryUnicodeRegex("[^\\\\p{L}\\\\p{N}]+", "u", /[^a-zA-Z0-9]+/);'
+  assert.deepEqual(failuresOf((i) => { i.daemonJsSources['base/assets/daemon/dist/cli.js'] = guarded }), [])
+})
+
+test('a backslash-p-brace regex in the web UI passes, since the WebView runs it, not the embedded Node', () => {
+  const webAsset = 'base/assets/daemon/dist/webdist/assets/ChatScreen-abc.js'
+  assert.deepEqual(failuresOf((i) => { i.daemonJsSources[webAsset] = 'const r = /\\p{L}/u' }), [])
 })
 
 test('parseArgs reads the documented options', () => {
