@@ -25,6 +25,23 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 _Nothing yet._
 
+## [1.16.4] - 2026-12-14
+
+Gets the 1.16.3 update onto the Android app. Nothing changes in the npm package or the desktop app.
+
+### Fixed
+
+- The Android app's 1.16.3 update never reached Google Play: a build check meant to catch one kind of regular
+  expression the app's built-in runtime can't load also flagged safe code (a guarded regular expression in the daemon
+  and the web UI's own files, which run in the app's browser view). The check now looks only at what the runtime
+  actually loads, so the Android app gets this release.
+
+### Discord
+
+- The Android app's 1.16.3 update was held back by an over-strict build check. 1.16.4 fixes that, so the Android app
+  catches up with everything in 1.16.3.
+- Nothing changes for desktop or npm users.
+
 ## [1.16.3] - 2026-12-13
 
 Voice conversation (Beta) grows up: interrupt a reply just by talking over it, a voice overlay that shows who is

@@ -10,6 +10,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertPinReady } from './fetch-engine-assets.mjs'
@@ -26,8 +27,14 @@ const ARM64_ONLY = ['libturbollm_core_llama_i8mm.so', 'libturbollm_core_llama_do
 const EVERY_ABI = ['libturbollm_core_node.so', 'libnode.so', 'libwhisper_server.so', ...CPU_ENGINE_LIBS]
 const VULKAN_ENGINE = LIB(ARM64, 'libllama_server_vk.so')
 const DAEMON_ROOT = 'base/assets/daemon/'
-// The 2026-12-04 crash class: a backslash-p-brace regex escape the Android JS engine rejects at start-up.
+// The web UI's files are served to the WebView (Chromium), which parses \p{...} fine; the embedded Node never loads them.
+const WEB_UI_ROOT = `${DAEMON_ROOT}dist/webdist/`
+// The 2026-12-04 crash class: the embedded Node (no full ICU) cannot handle a backslash-p-brace escape with the u or v
+// flag. In a regex literal the module fails to parse, try or not. In a string handed to RegExp it throws where it runs,
+// which a try block can catch (research-service.ts falls back to ASCII that way); outside one, the module dies loading.
 const UNICODE_PROPERTY_ESCAPE = /\\[pP]\{/
+const UNICODE_FLAGS = /[uv]/
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const TAG_PATTERN = /^v(\d+\.\d+\.\d+)$/
 
 function requiredEntries() {
@@ -81,10 +88,104 @@ export function checkBundle(input) {
     if (!sha256 || !present.has(entry)) continue
     if (input.entrySha256[entry] !== sha256) failures.push(`${entry} sha256 ${input.entrySha256[entry]} != ${sha256}`)
   }
-  for (const [path, text] of Object.entries(input.daemonJsSources)) {
-    if (UNICODE_PROPERTY_ESCAPE.test(text)) failures.push(`${path} contains a backslash-p-brace regex escape`)
-  }
+  failures.push(...unicodePropertyFailures(input.daemonJsSources))
   return failures
+}
+
+function unicodePropertyFailures(daemonJsSources) {
+  const nodeLoaded = Object.entries(daemonJsSources).filter(([path]) => !path.startsWith(WEB_UI_ROOT))
+  if (nodeLoaded.length === 0) return []
+  let acorn
+  try {
+    acorn = createRequire(join(REPO_ROOT, 'turbollm', 'package.json'))('acorn')
+  } catch {
+    return ['acorn is not installed: run npm ci in turbollm']
+  }
+  return nodeLoaded.flatMap(([path, source]) => fileUnicodePropertyFailures(acorn, path, source))
+}
+
+function fileUnicodePropertyFailures(acorn, path, source) {
+  let program
+  try {
+    program = parseDaemonFile(acorn, source)
+  } catch (error) {
+    return [`${path} could not be read as JavaScript: ${error.message}`]
+  }
+  return holdsUnloadableUnicodeProperty(program) ? [`${path} contains a backslash-p-brace regex escape`] : []
+}
+
+/** As an ES module first (the daemon's own type), then as a CommonJS script, which allows legacy syntax. */
+function parseDaemonFile(acorn, source) {
+  const options = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }
+  try {
+    return acorn.parse(source, { ...options, sourceType: 'module' })
+  } catch (moduleError) {
+    try {
+      return acorn.parse(source, { ...options, sourceType: 'script' })
+    } catch {
+      throw moduleError
+    }
+  }
+}
+
+/** Walked with an explicit stack: a bundle's nesting can go deeper than a recursive walk's call stack. A function
+ *  starts unguarded even when written inside a try block, since it may run after that block has finished. */
+function holdsUnloadableUnicodeProperty(program) {
+  const pending = [{ node: program, insideTry: false }]
+  while (pending.length > 0) {
+    const { node, insideTry } = pending.pop()
+    if (isUnicodePropertyLiteral(node) || (!insideTry && isUnicodePropertyConstruction(node))) return true
+    for (const [key, child] of astChildren(node)) {
+      const guarded = !FUNCTION_TYPES.has(node.type) && (insideTry || (node.type === 'TryStatement' && key === 'block'))
+      pending.push({ node: child, insideTry: guarded })
+    }
+  }
+  return false
+}
+
+const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
+
+function astChildren(node) {
+  return Object.entries(node).flatMap(([key, value]) => [value].flat().filter(isAstNode).map((child) => [key, child]))
+}
+
+const isAstNode = (value) => typeof value?.type === 'string'
+
+function isUnicodePropertyLiteral(node) {
+  return node.type === 'Literal' && node.regex !== undefined
+    && UNICODE_FLAGS.test(node.regex.flags) && UNICODE_PROPERTY_ESCAPE.test(node.regex.pattern)
+}
+
+/** A RegExp construction whose pattern is built from text holding the escape, unless its flags are a constant without
+ *  u or v. Built rather than constant (a template, a concatenation, a spread) still counts: the escape is in it. */
+function isUnicodePropertyConstruction(node) {
+  if (!['NewExpression', 'CallExpression'].includes(node.type) || !namesRegExp(node.callee)) return false
+  const [pattern, flags] = node.arguments
+  if (!pattern || !holdsEscapeText(pattern)) return false
+  if (pattern.type === 'SpreadElement' || (flags && constantString(flags) === undefined)) return true
+  return UNICODE_FLAGS.test(flags ? constantString(flags) : '')
+}
+
+function namesRegExp(callee) {
+  if (callee.type === 'Identifier') return callee.name === 'RegExp'
+  return callee.type === 'MemberExpression' && !callee.computed && callee.property.name === 'RegExp'
+}
+
+function holdsEscapeText(root) {
+  const pending = [root]
+  while (pending.length > 0) {
+    const node = pending.pop()
+    const text = node.type === 'TemplateElement' ? node.value.cooked : node.regex?.pattern ?? node.value
+    if (typeof text === 'string' && UNICODE_PROPERTY_ESCAPE.test(text)) return true
+    pending.push(...astChildren(node).map(([, child]) => child))
+  }
+  return false
+}
+
+function constantString(node) {
+  if (node.type === 'Literal' && typeof node.value === 'string') return node.value
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
+  return undefined
 }
 
 export function parseArgs(argv) {
@@ -127,7 +228,6 @@ function inputFromFiles(options) {
   for (const entry of entries.filter((name) => name.startsWith(DAEMON_ROOT) && /\.(js|mjs|cjs)$/.test(name))) {
     daemonJsSources[entry] = unzipEntry(options.aab, entry).toString('utf8')
   }
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
   const daemonPackage = entries.includes(`${DAEMON_ROOT}package.json`) ? JSON.parse(unzipEntry(options.aab, `${DAEMON_ROOT}package.json`)) : {}
   return {
     entries,
@@ -135,7 +235,7 @@ function inputFromFiles(options) {
     versionName: manifestAttribute(options.bundletool, options.aab, 'versionName'),
     tag: options.tag,
     rehearsalVersion: options.rehearsalVersion,
-    packageVersion: JSON.parse(readFileSync(join(repoRoot, 'turbollm', 'package.json'), 'utf8')).version,
+    packageVersion: JSON.parse(readFileSync(join(REPO_ROOT, 'turbollm', 'package.json'), 'utf8')).version,
     daemonPackageVersion: daemonPackage.version,
     entrySha256,
     expectedEntrySha256: options.expectSha256,
