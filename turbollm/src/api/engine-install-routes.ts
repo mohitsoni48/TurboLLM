@@ -25,7 +25,7 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
     const busy = engineWorkBusy(d)
     if (busy) return err(c, 409, 'engine_already_running', busy)
     const vendor = primaryVendor(getSysInfo())
-    if (!strataPackages(vendor)) return err(c, 409, 'unsupported_platform', 'Strata requires NVIDIA CUDA 13 on Windows x64 or Linux x64/arm64, or Apple Silicon.')
+    if (!strataPackages(vendor)) return err(c, 409, 'unsupported_platform', 'Strata needs an NVIDIA GPU on Windows x64 or Linux x64, or an Apple Silicon Mac.')
     const ac = new AbortController()
     jobs.provisionAbort = ac
     d.provision.start('strata', 'user_install')

@@ -90,7 +90,7 @@ function buildGgufStartOpts({ entry, engine, cfg, sys, overrides, trigger }: Bui
   const saved = getModelProfile(cfg, entry.key, engine.id) as Partial<LoadProfile> | undefined
   const profile = resolveProfile(entry, sys, saved, overrides, cfg.modelDefaults)
   if (engine.kind === 'strata') {
-    // The DeepSeek engine accepts 8K to 1M. It manages GPU placement itself.
+    // Strata takes 8K to 1M of context and places layers and experts on the GPU itself, so no llama.cpp flags go with it.
     const ctx = Math.max(8192, Math.min(profile.ctx || 8192, 1_048_576))
     return { engine, model: { key: entry.key, name: entry.name, quant: entry.quant, ctx, vision: false },
       modelPath: entry.path, extraArgs: [], preferredPort: profile.port, profile: { ...profile, ctx }, trigger }

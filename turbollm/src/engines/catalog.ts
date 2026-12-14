@@ -269,7 +269,7 @@ const ALL: CatalogEngine[] = [
     id: 'strata',
     name: 'Strata',
     kind: 'strata',
-    description: 'Runs supported DeepSeek V4.1 Flash GGUF sets with their local Engram and companion files.',
+    description: 'Runs GGUF models only Strata can load: the Qwen4 tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini.',
     homepage: 'https://github.com/Niko1221/Strata',
     provision: 'github-release',
     repo: 'Niko1221/Strata',
@@ -277,11 +277,11 @@ const ALL: CatalogEngine[] = [
     support: 'experimental',
     installEndpoint: '/api/v1/engines/strata',
     variants: [
-      { id: 'strata-cuda-windows', label: 'CUDA 13', repo: 'Niko1221/Strata', requires: { platform: ['win32'], arch: ['x64'], gpuVendor: ['nvidia'] }, stability: 'experimental', hasPrebuilt: true },
-      { id: 'strata-cuda-linux', label: 'CUDA 13', repo: 'Niko1221/Strata', requires: { platform: ['linux'], arch: ['x64', 'arm64'], gpuVendor: ['nvidia'] }, stability: 'experimental', hasPrebuilt: true },
+      { id: 'strata-cuda-windows', label: 'CUDA 12 / 13', repo: 'Niko1221/Strata', requires: { platform: ['win32'], arch: ['x64'], gpuVendor: ['nvidia'] }, stability: 'experimental', hasPrebuilt: true },
+      { id: 'strata-cuda-linux', label: 'CUDA 12 / 13', repo: 'Niko1221/Strata', requires: { platform: ['linux'], arch: ['x64'], gpuVendor: ['nvidia'] }, stability: 'experimental', hasPrebuilt: true },
       { id: 'strata-metal', label: 'Metal', repo: 'Niko1221/Strata', requires: { platform: ['darwin'], arch: ['arm64'], gpuVendor: ['apple'] }, stability: 'experimental', hasPrebuilt: true },
     ],
-    note: 'Pinned to v0.2.13 for DeepSeek support. Requires CUDA 13 on NVIDIA or Metal on Apple Silicon. First load verifies the local files and prepares a pack.',
+    note: 'Pinned to Strata v0.2.30. Needs NVIDIA driver 575 or newer (the CUDA 13 build with 580+ on RTX 20 or newer), or Apple Silicon. Downloads about 2.5 to 3.5 GB of engines. The first load of a model checks it and writes Strata\'s run config under engines/strata/models/; the model file is not copied. Tools are not sent to Strata yet.',
   },
   {
     id: 'vllm',

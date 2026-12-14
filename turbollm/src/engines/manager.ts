@@ -1305,7 +1305,7 @@ export function engineCommand(opts: StartOpts, port: number, slotSavePath?: stri
  *  kind rather than trying to model disk throughput. */
 const READINESS_TIMEOUT_MS = 600_000
 function readinessBudget(kind?: string): number {
-  // The first Strata load also hashes and packs the local model. Its own engine-ready budget is one hour.
+  // The first Strata load also checks and prepares the local model before its engine starts, so it gets two hours.
   return kind === 'strata' ? 2 * 60 * 60_000 : READINESS_TIMEOUT_MS
 }
 
