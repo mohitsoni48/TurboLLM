@@ -173,8 +173,10 @@ export async function installStrata(root: string, vendor: GpuVendor, progress: (
         if (!existsSync(python(join(version, 'control'))) || !existsSync(bin)) throw new Error('Incomplete Strata release archive.')
       } else {
         // Strata checks the package's signature and every file against its manifest, then test-starts the engine (--version).
+        // Not -I: that drops strata.py's own folder from sys.path, and Strata imports its modules from there. -E and -s still keep out
+        // PYTHON* variables and the user's site-packages; -X utf8 does what PYTHONUTF8 would.
         const env = { ...process.env, STRATA_COMPONENTS_DIR: strataComponentsDir(bin), PYTHONUTF8: '1', PYTHONNOUSERSITE: '1' }
-        await control(python(join(version, 'control')), ['-I', '-u', bin, 'components', 'install-file', archive, '--output', 'json'], env, signal)
+        await control(python(join(version, 'control')), ['-E', '-s', '-X', 'utf8', '-u', bin, 'components', 'install-file', archive, '--output', 'json'], env, signal)
       }
       await rm(archive, { force: true })
     }

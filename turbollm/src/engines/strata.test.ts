@@ -95,7 +95,9 @@ test('install: downloads each package, hands engines to `strata components insta
   assert.ok(strataInstalled(root))
   assert.deepEqual(calls.fetched, ['https://example.test/control', 'https://example.test/engine'])
   assert.equal(calls.installed.length, 1)
-  assert.deepEqual(calls.installed[0].slice(2, 5), [bin, 'components', 'install-file'])
+  const args = calls.installed[0]
+  assert.deepEqual(args.slice(args.indexOf(bin), args.indexOf(bin) + 3), [bin, 'components', 'install-file'])
+  assert.ok(!args.includes('-I'), 'isolated mode would hide Strata\'s own modules next to strata.py')
   assert.ok(!existsSync(join(root, 'strata', STRATA_VERSION, '.downloads')), 'downloaded archives are removed')
   await install(root, deps)
   assert.equal(calls.fetched.length, 2, 'a finished install is not downloaded again')
