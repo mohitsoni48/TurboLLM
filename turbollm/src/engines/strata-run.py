@@ -19,8 +19,13 @@ def plan(control: Path, model: Path) -> dict:
     result = models.plan_import(str(model))
     candidate = result.get("candidate_selection") or {}
     if result.get("file_set_status") != "plausible" or not candidate.get("setup_args_hint"):
-        reasons = result.get("plain_issues") or result.get("messages") or []
-        raise ValueError(" ".join(["Strata cannot run this file."] + [str(r) for r in reasons]).strip())
+        reasons = []
+        for reason in result.get("plain_issues") or result.get("messages") or []:
+            # Strata names an issue once per file ("<file>: <reason>") and once for the set: say each reason once.
+            text = str(reason).removeprefix(model.name + ": ").strip()
+            if text and text not in reasons:
+                reasons.append(text)
+        raise ValueError(" ".join(["Strata cannot run this file."] + [r[0].upper() + r[1:] + ("" if r.endswith(".") else ".") for r in reasons]))
     if candidate.get("launch_only"):
         messages = [str(m) for m in result.get("messages") or []]
         raise ValueError("This Strata release starts this model from its own terminal only. " + " ".join(messages))
