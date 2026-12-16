@@ -14,9 +14,12 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 #include "common_ggml.h"
+#include <gguf.h>
 #include <moshi/moshi.h>
 
 namespace fs = std::filesystem;
@@ -24,13 +27,34 @@ namespace fs = std::filesystem;
 // Turn limits. server.mjs enforces the same numbers before a request reaches the worker; they are checked again here
 // because the KV cache is a ring of `context` steps, and anything past it overwrites the voice prompt and persona.
 // Mimi runs at 12.5 frames per second, one model step per frame and one per persona token.
-constexpr int kVoicePromptSteps = 400;  // NATF0 voice prompt plus PersonaPlex silence padding (budget, see PR notes)
 constexpr int kPersonaBytes = 200;      // one step per token; a token is at least one byte
 constexpr int kRecordingFrames = 375;   // 30 s
 constexpr int kReplyFrames = 250;       // 20 s, counted from the end of the recording
 constexpr int kSilenceFrames = 25;      // 2 s without a text token after the model has spoken ends the reply
 constexpr int kSlack = 55;              // codec and acoustic delay steps
-constexpr int kContext = kVoicePromptSteps + kPersonaBytes + kRecordingFrames + kReplyFrames + kSlack;
+// The system prompts moshi_lmgen_step_system_prompts runs before a turn, beside the voice prompt itself: 6 silence steps,
+// the persona wrapped as "<system> " + persona + " <system>" (at most one token per byte), and 6 more silence steps.
+constexpr int kSystemSilenceSteps = 2 * 6;
+constexpr int kPersonaWrapBytes = sizeof("<system> ") - 1 + sizeof(" <system>") - 1;
+constexpr int kPromptSteps = kSystemSilenceSteps + kPersonaWrapBytes + kPersonaBytes;
+
+/** The voice prompt's step count: moshi_lmgen_step_voice_prompt runs one step per row of voice.embeddings (its ne[3]).
+ *  Read from the voice file's GGUF header before the model is loaded, so the KV ring is sized from the real voice. */
+static int voicePromptSteps(const fs::path& voice) {
+    ggml_context* meta = nullptr;
+    gguf_init_params params{};
+    params.no_alloc = true;
+    params.ctx = &meta;
+    gguf_context* file = gguf_init_from_file(voice.string().c_str(), params);
+    if (!file) throw std::runtime_error("cannot read voice prompt: " + voice.string());
+    ggml_tensor* embeddings = ggml_get_tensor(meta, "voice.embeddings");
+    if (!embeddings) embeddings = ggml_get_tensor(meta, "embeddings");
+    const int steps = embeddings ? int(embeddings->ne[3]) : 0;
+    gguf_free(file);
+    ggml_free(meta);
+    if (steps <= 0) throw std::runtime_error("voice prompt has no embeddings: " + voice.string());
+    return steps;
+}
 
 struct Turn {
     std::string persona;
@@ -38,16 +62,27 @@ struct Turn {
     int limit = kReplyFrames;
 };
 
-// Protocol over the worker's pipes; nothing is written to disk:
+// Protocol over the worker's pipes; nothing is written to disk. The protocol has stdout to itself: at start the worker keeps
+// a private copy of stdout for it and points file descriptor 1 at stderr, so anything moshi.cpp, ggml or a library prints
+// goes to the engine log and can never land inside a reply.
 //   worker -> stdout  "MOSHI_READY\n" once the model is loaded
 //   server -> stdin   "reply <personaBytes> <pcmBytes> <maxFrames>\n" <persona bytes> <pcm bytes>
 //   worker -> stdout  "MOSHI_REPLY <pcmBytes> <textBytes>\n" <pcm bytes> <text bytes>, then exits 0
 // PCM is mono 24 kHz signed 16-bit little-endian. EOF on stdin at any point (cancel, or the supervisor died) exits.
 int main(int argc, char** argv) try {
+    std::fflush(stdout);
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
-    _setmode(_fileno(stdout), _O_BINARY);
+    const int protocolFd = _dup(_fileno(stdout));
+    _dup2(_fileno(stderr), _fileno(stdout));
+    _setmode(protocolFd, _O_BINARY);
+    FILE* protocol = protocolFd < 0 ? nullptr : _fdopen(protocolFd, "wb");
+#else
+    const int protocolFd = dup(STDOUT_FILENO);
+    dup2(STDERR_FILENO, STDOUT_FILENO);
+    FILE* protocol = protocolFd < 0 ? nullptr : fdopen(protocolFd, "wb");
 #endif
+    if (!protocol) throw std::runtime_error("cannot keep a protocol stdout");
     if (argc != 3) throw std::runtime_error("expected device and model file");
     const fs::path model = argv[2], dir = model.parent_path();
     std::promise<Turn> pending;
@@ -86,7 +121,9 @@ int main(int argc, char** argv) try {
         throw std::runtime_error("select the PersonaPlex language-model GGUF named in personaplex-config.json");
     for (const auto& path : {dir / config.mimi_name, dir / config.tokenizer_name, dir / "voices/NATF0.gguf"})
         if (!fs::is_regular_file(path)) throw std::runtime_error("missing PersonaPlex companion: " + path.string());
-    config.context = kContext;
+    const int voiceSteps = voicePromptSteps(dir / "voices/NATF0.gguf");
+    config.context = voiceSteps + kPromptSteps + kRecordingFrames + kReplyFrames + kSlack;
+    std::cerr << "voice_prompt_steps=" << voiceSteps << " context=" << config.context << '\n';
     unref_ptr<moshi_context_t> ctx = moshi_alloc(backend.backend, backend.backend_cpu);
     unref_ptr<moshi_lm_t> lm = moshi_lm_from_files(ctx, &config, model.string().c_str());
     if (!lm || moshi_lm_load(lm)) throw std::runtime_error("model load failed");
@@ -95,7 +132,8 @@ int main(int argc, char** argv) try {
     unref_ptr<tokenizer_t> tokenizer = tokenizer_alloc((dir / config.tokenizer_name).string().c_str(), config.cross_attention);
     if (!codec || !tokenizer) throw std::runtime_error("missing codec or tokenizer");
     const int samples = mimi_frame_size(codec);
-    std::cout << "MOSHI_READY" << std::endl;
+    std::fputs("MOSHI_READY\n", protocol);
+    std::fflush(protocol);
     Turn turn = command.get();
     using Clock = std::chrono::steady_clock;
     const auto requested = Clock::now();
@@ -147,10 +185,10 @@ int main(int argc, char** argv) try {
     if (!replyFrames) throw std::runtime_error("no decoded frames");
     std::cerr << "frames=" << replyFrames << " fps="
               << replyFrames / std::chrono::duration<double>(Clock::now() - streaming).count() << '\n';
-    std::cout << "MOSHI_REPLY " << reply.size() * 2 << ' ' << text.size() << '\n';
-    std::cout.write(reinterpret_cast<const char*>(reply.data()), std::streamsize(reply.size() * 2));
-    std::cout.write(text.data(), std::streamsize(text.size()));
-    std::cout.flush();
+    std::fprintf(protocol, "MOSHI_REPLY %zu %zu\n", reply.size() * 2, text.size());
+    std::fwrite(reply.data(), 2, reply.size(), protocol);
+    std::fwrite(text.data(), 1, text.size(), protocol);
+    std::fflush(protocol);
     // The stdin reader is still blocked, so bypass static stream teardown on Linux.
     std::_Exit(0);
 } catch (const std::exception& e) {

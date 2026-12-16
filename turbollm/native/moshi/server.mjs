@@ -13,10 +13,15 @@ const RECORDING_BYTES = LIMITS.recordingSeconds * 24000 * 2
 const BODY_BYTES = Math.ceil(RECORDING_BYTES / 3) * 4 + 64 * 1024
 
 const [port, model, worker, ...workerArgs] = process.argv.slice(2)
-let active, busy = false, shuttingDown = false
+let active, busy = false, shuttingDown = false, lastIdleRestart = 0
+/** A loaded worker that dies while idle (out of memory, a crash) is replaced at once, at most once per this window, so a
+ *  worker that keeps dying does not respawn in a loop: the next request then starts one and reports its error. */
+const IDLE_RESTART_MS = 30_000
 
 /** Splits the worker's stdout into the MOSHI_READY line and one MOSHI_REPLY frame. Other lines before the reply are
- *  logged to stderr so they reach the engine log. */
+ *  logged to stderr so they reach the engine log. The worker keeps its protocol on a stdout of its own and sends library
+ *  output to stderr, but a marker is still found at the end of a line, so stray output without a newline before it
+ *  cannot corrupt a header. */
 function readWorker(stdout, onReady) {
   let buf = Buffer.alloc(0), ready = false, header = null
   return new Promise((resolve, reject) => {
@@ -32,10 +37,11 @@ function readWorker(stdout, onReady) {
         if (nl < 0) return
         const line = buf.subarray(0, nl).toString('utf8').replace(/\r$/, '')
         buf = buf.subarray(nl + 1)
-        const m = /^MOSHI_REPLY (\d+) (\d+)$/.exec(line)
-        if (line === 'MOSHI_READY' && !ready) { ready = true; onReady() }
+        const m = /MOSHI_REPLY (\d+) (\d+)$/.exec(line)
+        const stray = m ? line.slice(0, m.index) : line.endsWith('MOSHI_READY') ? line.slice(0, -'MOSHI_READY'.length) : line
+        if (stray) console.error(stray)
+        if (line.endsWith('MOSHI_READY') && !ready) { ready = true; onReady() }
         else if (m && ready) header = { pcm: Number(m[1]), text: Number(m[2]) }
-        else console.error(line)
       }
     })
     stdout.on('error', reject)
@@ -56,7 +62,18 @@ function preload() {
   const result = Promise.race([reply, finished.then(() => { throw new Error('Moshi exited without a reply') })])
   loaded.catch(() => {})
   result.catch(() => {})
-  const slot = { child, loaded, finished, result }
+  const slot = { child, loaded, finished, result, inTurn: false }
+  let wasReady = false
+  ready.then(() => { wasReady = true })
+  child.once('close', code => {
+    if (active !== slot || slot.inTurn || shuttingDown) return
+    active = undefined
+    if (!wasReady) return
+    console.error(`Moshi worker exited while idle (code ${code})`)
+    if (Date.now() - lastIdleRestart < IDLE_RESTART_MS) return
+    lastIdleRestart = Date.now()
+    preloadNext()
+  })
   active = slot
   if (shuttingDown) child.kill()
   return slot
@@ -115,6 +132,7 @@ const server = http.createServer(async (req, res) => {
     if (pcm.length > RECORDING_BYTES) return json(res, 413, { error: tooLong })
     const maxFrames = Number.isInteger(data.maxFrames) ? Math.max(1, Math.min(LIMITS.replyFrames, data.maxFrames)) : LIMITS.replyFrames
     slot = active ?? preload()
+    slot.inTurn = true
     await slot.loaded
     if (res.destroyed) return
     slot.child.stdin.write(`reply ${persona.length} ${pcm.length} ${maxFrames}\n`)

@@ -588,7 +588,7 @@ const ALL: CatalogEngine[] = [
     homepage: 'https://github.com/Codes4Fun/moshi.cpp',
     sourceCommit: 'f1fabbd14a506076d4d0a9755811598220ee9e13',
     installEndpoint: '/api/v1/engines/moshi',
-    note: 'Requires CMake and a C++ compiler. Uses CUDA if the local toolkit can build it, with CPU fallback. Select the PersonaPlex LM GGUF alongside its config, Mimi codec, tokenizer and NATF0 preset.',
+    note: 'Windows x64 and Linux x64 only. Requires CMake and a C++ compiler. Uses CUDA if the local toolkit can build it, with CPU fallback. Select the PersonaPlex LM GGUF alongside its config, Mimi codec, tokenizer and NATF0 preset.',
     variants: [{ id: 'moshi-source', label: 'CPU / CUDA', repo: 'Codes4Fun/moshi.cpp', requires: { platform: ['win32','linux'], arch: ['x64'] }, stability: 'experimental', hasPrebuilt: false }],
   },
   {

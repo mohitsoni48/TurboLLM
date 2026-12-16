@@ -142,6 +142,23 @@ test('moshi server: refuses recordings over 30 seconds, oversize bodies and long
   assert.equal((await post(s.port, turn)).status, 200, 'a refusal does not wedge the busy flag')
 })
 
+test('moshi server: a loaded worker that dies while idle is replaced before the next turn', async (t) => {
+  const s = await start(t, { FAKE_MODE: 'die-idle' })
+  await until(() => events(s.log).some((e) => e.event === 'died'), 'the idle worker to die')
+  await until(() => events(s.log).filter((e) => e.event === 'ready').length === 2, 'a replacement worker to load')
+  assert.match(s.stderr(), /exited while idle/)
+  const res = await post(s.port, turn)
+  assert.equal(res.status, 200, 'the next turn uses the replacement, not the dead worker')
+})
+
+test('moshi server: stray worker output without a newline does not corrupt the protocol', async (t) => {
+  const s = await start(t, { FAKE_NOISE: '1' })
+  const res = await post(s.port, turn)
+  assert.equal(res.status, 200)
+  assert.deepEqual(Buffer.from(((await res.json()) as { pcm: string }).pcm, 'base64'), pcm)
+  assert.match(s.stderr(), /stray library output/, 'the stray output still reaches the engine log')
+})
+
 test('moshi server: a killed supervisor takes its worker with it', async (t) => {
   const s = await start(t)
   const pid = events(s.log).find((e) => e.event === 'spawn')!.pid
