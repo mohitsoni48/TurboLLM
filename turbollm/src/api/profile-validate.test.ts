@@ -32,3 +32,12 @@ test('litertLm.backend: auto, cpu and gpu are accepted; anything else is rejecte
   }
   assert.match(String(validateLoadProfileFields({ ctx: 4096, litertLm: 'gpu' }, { requireCtx: true })), /litertLm must be a JSON object/)
 })
+
+test('validation rejects a non-string lazyMode', () => {
+  for (const bad of [null, 1, true, ['on'], {}]) {
+    assert.match(String(validateLoadProfileFields({ ctx: 4096, lazyMode: bad }, { requireCtx: true })), /lazyMode must be a string/, JSON.stringify(bad))
+  }
+  for (const ok of [undefined, '', 'on', 'auto', 'off']) {
+    assert.equal(validateLoadProfileFields({ ctx: 4096, lazyMode: ok }, { requireCtx: true }), null, String(ok))
+  }
+})

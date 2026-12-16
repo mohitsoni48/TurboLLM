@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { tmpDir } from '../test-support/tmp'
 import {
-  ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, WHISPER_BUILD, installHint, installWhisperServer, managedWhisperServer, removeWhisperServer, resolveWhisperServer,
-  whisperDir, whisperModelsDir, whisperReleaseAsset, whisperReleaseUrl, whisperServerDir, whisperServerEnv, type InstallDeps,
+  ANDROID_WHISPER_SERVER, ANDROID_WHISPER_SERVER_GPU, WHISPER_BUILD, installHint, installWhisperServer, managedWhisperServer, promotePendingGpuBuild,
+  removeWhisperServer, resolveWhisperServer, whisperDir, whisperGpuServerDir, whisperModelsDir, whisperReleaseAsset, whisperReleaseUrl,
+  whisperServerDir, whisperServerEnv, type InstallDeps,
 } from './whisper-binary'
+import { GPU_BUILDS, gpuBuildUrl } from './whisper-gpu-builds'
 
 const POSIX = process.platform !== 'win32'
 
@@ -318,4 +320,130 @@ test('whisperServerEnv also sets DYLD_LIBRARY_PATH on macOS', () => {
 test('whisperServerEnv leaves the environment alone on Windows, where the DLLs load from beside the exe', () => {
   const env = { PATH: 'C:\\x' }
   assert.equal(whisperServerEnv('C:\\w\\whisper-server.exe', 'win32', env), env)
+})
+
+// The GPU build (ADR-503): installed into its own folder beside the CPU build, which stays as the fallback.
+
+/** Install deps for a Windows x64 box with an NVIDIA card, whose archives hold `Release/whisper-server.exe`. */
+function windowsNvidiaDeps(over: Partial<InstallDeps> = {}): ReturnType<typeof fakeInstallDeps> {
+  return fakeInstallDeps({
+    platform: 'win32', arch: 'x64', vendor: 'nvidia',
+    extract: async (_archive, destDir) => {
+      mkdirSync(join(destDir, 'Release'), { recursive: true })
+      writeFileSync(join(destDir, 'Release', 'whisper-server.exe'), 'exe')
+      writeFileSync(join(destDir, 'Release', 'ggml-cuda.dll'), 'dll')
+    },
+    ...over,
+  })
+}
+
+const CUDA = GPU_BUILDS[0].build
+
+test('the GPU folder sits beside the CPU one under <dataDir>/whisper', () => {
+  assert.equal(whisperGpuServerDir('/d'), join('/d', 'whisper', 'server-gpu'))
+})
+
+test('a GPU install downloads the table\'s build, lands in server-gpu with a marker naming the tag and the backend, and leaves the CPU build alone', async () => {
+  const dir = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps())
+  writeFileSync(join(whisperServerDir(dir), 'Release', 'cpu-only'), 'x')
+
+  const deps = windowsNvidiaDeps()
+  const result = await installWhisperServer(dir, undefined, undefined, deps, 'gpu')
+
+  assert.deepEqual(deps.downloads.map((d) => [d.url, d.sha256]), [[gpuBuildUrl(CUDA), CUDA.asset.sha256]])
+  assert.equal(result.path, join(whisperGpuServerDir(dir), 'Release', 'whisper-server.exe'))
+  assert.equal(readFileSync(join(whisperGpuServerDir(dir), '.turbollm-provisioned'), 'utf8').trim(), `${WHISPER_BUILD} cuda`)
+  assert.deepEqual(managedWhisperServer(dir, 'win32', 'gpu'), { path: result.path, version: WHISPER_BUILD, backend: 'cuda' })
+  assert.ok(existsSync(join(whisperServerDir(dir), 'Release', 'cpu-only')), 'the CPU folder is untouched')
+  assert.deepEqual(readdirSync(whisperDir(dir)).sort(), ['server', 'server-gpu'])
+})
+
+test('a GPU install where the table offers none fails with no_release_asset before any download', async () => {
+  for (const over of [{ vendor: 'amd' as const }, { platform: 'linux' as const }, {}]) {
+    const dir = tmpDir('tllm-whisper-gpu-')
+    const deps = windowsNvidiaDeps({ vendor: undefined, ...over })
+    await assert.rejects(installWhisperServer(dir, undefined, undefined, deps, 'gpu'), (e: Error & { code?: string }) => e.code === 'no_release_asset')
+    assert.equal(deps.downloads.length, 0)
+  }
+})
+
+test('a GPU install that fails or is cancelled leaves no server-gpu folder and no staging folder', async () => {
+  const failing = tmpDir('tllm-whisper-gpu-')
+  await assert.rejects(installWhisperServer(failing, undefined, undefined, windowsNvidiaDeps({ download: async () => { throw new Error('reset') } }), 'gpu'), /reset/)
+  assert.deepEqual(readdirSync(whisperDir(failing)), [])
+
+  const cancelled = tmpDir('tllm-whisper-gpu-')
+  const abort = new AbortController()
+  const base = windowsNvidiaDeps()
+  const deps = windowsNvidiaDeps({ extract: async (a, d) => { await base.extract!(a, d); abort.abort() } })
+  await assert.rejects(installWhisperServer(cancelled, undefined, abort.signal, deps, 'gpu'), (e: Error) => e.name === 'AbortError')
+  assert.deepEqual(readdirSync(whisperDir(cancelled)), [])
+})
+
+test('resolve gives a managed server a gpuPath only when a finished GPU install sits beside the CPU one', async () => {
+  const resolve = (dir: string) => resolveWhisperServer({ dataDir: dir, customPath: '', platform: 'win32', env: NO_ENV })
+
+  const gpuOnly = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(gpuOnly, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  assert.deepEqual(resolve(gpuOnly), { ok: false, reason: 'none' }, 'the GPU build alone is not a whisper-server to run')
+
+  const both = tmpDir('tllm-whisper-gpu-')
+  const cpu = await installWhisperServer(both, undefined, undefined, windowsNvidiaDeps())
+  assert.equal('gpuPath' in (resolve(both) as object), false)
+  const gpu = await installWhisperServer(both, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  assert.deepEqual(resolve(both), { ok: true, path: cpu.path, source: 'managed', version: WHISPER_BUILD, gpuPath: gpu.path })
+
+  rmSync(join(whisperGpuServerDir(both), '.turbollm-provisioned'))
+  assert.equal('gpuPath' in (resolve(both) as object), false, 'a GPU folder without its marker did not finish installing')
+})
+
+test('removing the GPU build deletes only its folder, and says whether there was one', async () => {
+  const dir = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps())
+  assert.equal(await removeWhisperServer(dir, 'gpu'), false)
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  assert.equal(await removeWhisperServer(dir, 'gpu'), true)
+  assert.deepEqual(readdirSync(whisperDir(dir)), ['server'])
+  assert.ok(managedWhisperServer(dir, 'win32'))
+})
+
+test('a GPU install while the GPU build runs waits beside it as server-gpu.pending, and promotion swaps it in', async () => {
+  const dir = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  writeFileSync(join(whisperGpuServerDir(dir), 'Release', 'old-build'), 'x')
+
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps({ inUse: () => true }), 'gpu')
+  assert.ok(existsSync(join(whisperGpuServerDir(dir), 'Release', 'old-build')), 'the running build is untouched')
+  const pending = `${whisperGpuServerDir(dir)}.pending`
+  assert.equal(readFileSync(join(pending, '.turbollm-provisioned'), 'utf8').trim(), `${WHISPER_BUILD} cuda`)
+  assert.equal(managedWhisperServer(dir, 'win32', 'gpu')?.path, join(whisperGpuServerDir(dir), 'Release', 'whisper-server.exe'),
+    'nothing resolves inside the pending folder')
+
+  assert.equal(await promotePendingGpuBuild(dir), true)
+  assert.equal(existsSync(pending), false)
+  assert.equal(existsSync(join(whisperGpuServerDir(dir), 'Release', 'old-build')), false, 'the new build replaced the old')
+  assert.ok(managedWhisperServer(dir, 'win32', 'gpu'))
+  assert.equal(await promotePendingGpuBuild(dir), false, 'nothing pending')
+})
+
+test('promotion clears the way first (beforeSwap) only when a build waits, while the old build is still there', async () => {
+  const dir = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  const oldThere: boolean[] = []
+  const beforeSwap = async () => { oldThere.push(existsSync(join(whisperGpuServerDir(dir), 'Release', 'whisper-server.exe'))) }
+  assert.equal(await promotePendingGpuBuild(dir, beforeSwap), false)
+  assert.deepEqual(oldThere, [], 'nothing pending: nothing to clear')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps({ inUse: () => true }), 'gpu')
+  assert.equal(await promotePendingGpuBuild(dir, beforeSwap), true)
+  assert.deepEqual(oldThere, [true])
+})
+
+test('a GPU install while the GPU build is not in use replaces it at once', async () => {
+  const dir = tmpDir('tllm-whisper-gpu-')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps(), 'gpu')
+  writeFileSync(join(whisperGpuServerDir(dir), 'Release', 'old-build'), 'x')
+  await installWhisperServer(dir, undefined, undefined, windowsNvidiaDeps({ inUse: () => false }), 'gpu')
+  assert.equal(existsSync(join(whisperGpuServerDir(dir), 'Release', 'old-build')), false)
+  assert.equal(existsSync(`${whisperGpuServerDir(dir)}.pending`), false)
 })

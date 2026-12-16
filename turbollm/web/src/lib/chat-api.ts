@@ -2,7 +2,7 @@ import type { Conversation, Folder, Message, ChatFrame, MemoryFact } from './cha
 import { ApiError, authHeaders } from './api'
 import { markHostKeyNeeded } from './auth-signal'
 import { readSseStream } from './sse'
-import { DEFAULT_REASONING_EFFORT, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import type { ReasoningEffort } from '../components/ReasoningEffortSelect'
 
 async function req<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(), ...((init?.headers as Record<string, string>) ?? {}) }
@@ -66,7 +66,17 @@ export function stopGeneration(conversationId: string, messageId?: string): Prom
 /** How much of a spoken reply was heard before its listener interrupted it: the daemon cuts the reply to the last
  *  whole sentence heard, now or as it saves the reply (`pending`). */
 export function reportHeard(convId: string, messageId: string, heardMs: number, signal?: AbortSignal): Promise<{ ok: true; applied: 'pending' | 'saved' | 'unchanged' }> {
-  return req(`/api/v1/conversations/${encodeURIComponent(convId)}/messages/${encodeURIComponent(messageId)}/heard`, { method: 'POST', json: { heardMs }, signal })
+  return req(heardRoute(convId, messageId), { method: 'POST', json: { heardMs }, signal })
+}
+
+/** How many Markdown characters of a text reply read aloud were heard before its listener interrupted it, snapped to a
+ *  sentence end (heardMarkdownChars): the daemon cuts the reply to that, now or as it saves the reply (`pending`). */
+export function reportHeardChars(convId: string, messageId: string, heardChars: number, signal?: AbortSignal): Promise<{ ok: true; applied: 'pending' | 'saved' | 'unchanged' }> {
+  return req(heardRoute(convId, messageId), { method: 'POST', json: { heardChars }, signal })
+}
+
+function heardRoute(convId: string, messageId: string): string {
+  return `/api/v1/conversations/${encodeURIComponent(convId)}/messages/${encodeURIComponent(messageId)}/heard`
 }
 
 // ── folders (v10) ─────────────────────────────────────────────────────────────
@@ -190,11 +200,14 @@ export async function* sendMessage(
   /** Ask for the spoken reply's speech as it is generated (`audio_chunk` frames), for a page that plays it as it
    *  arrives. Sent only when true, so every other send's body is what it always was. */
   streamAudio?: boolean,
+  /** A spoken turn of a hands-free conversation (ADR-501, ADR-502): the daemon holds the chat's title and memory work
+   *  while the voice run goes on. Sent only when true, so every other send's body is what it always was. */
+  voice?: boolean,
 ): AsyncGenerator<ChatFrame> {
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined, model: model || undefined }),
+    body: JSON.stringify({ content, images: images?.length ? images : undefined, audio: audio?.length ? audio : undefined, replyAudio: replyAudio ? true : undefined, streamAudio: streamAudio ? true : undefined, docContext: docContext || undefined, textAttachments: textAttachments?.length ? textAttachments : undefined, thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined, voice: voice ? true : undefined }),
     signal,
   })
   if (!res.ok || !res.body) {
@@ -342,11 +355,13 @@ export async function* continueConversation(
   edit?: { messageId: string; content: string },
   /** See {@link sendMessage}. */
   onAccepted?: () => void,
+  /** See {@link sendMessage}: the regenerated reply answers a spoken turn of a hands-free cascade run. */
+  voice?: boolean,
 ): AsyncGenerator<ChatFrame> {
   const res = await fetch(`/api/v1/conversations/${encodeURIComponent(convId)}/continue`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined, model: model || undefined, regenerate: regenerateId ? true : undefined, messageId: regenerateId || undefined, edit }),
+    body: JSON.stringify({ thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined, reasoningEffort, model: model || undefined, regenerate: regenerateId ? true : undefined, messageId: regenerateId || undefined, edit, voice: voice ? true : undefined }),
     signal,
   })
   if (!res.ok || !res.body) {

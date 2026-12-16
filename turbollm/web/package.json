@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/fetch-voice-models.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -32,6 +33,7 @@
     "html2canvas": "^1.4.1",
     "lucide-react": "^1.17.0",
     "mermaid": "^11.0.0",
+    "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "^6.1.200",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

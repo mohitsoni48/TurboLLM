@@ -3,6 +3,7 @@
 // Code run manager. It is one instance now, built by bootDaemon and handed out as `d.chatTurns`, so a test gets its
 // own instead of inheriting the last test's turns, and nothing reaches it through a route module.
 import { emitInvalidation } from '../events/bus'
+import { SideWorkQueue } from './side-work.js'
 
 /** How long `turnsEnded` waits at most by default: well inside `turbollm --stop`'s 10 s and the restart's 14 s
  *  watchdog. A stopped turn that is streaming saves its reply at once; only a tool call it is running holds it. */
@@ -35,6 +36,12 @@ export class ChatTurns {
    *  The active-work probe lists them as `chat` items. Read by afterReplyChatIds. */
   private readonly afterReply = new Map<string, number>()
 
+  /** Times the after-reply calls. A typed call is counted from afterReplyCall; a held voice call only from its start. */
+  private readonly sideWork = new SideWorkQueue({
+    onStart: (convId, voice) => { if (voice) this.countAfterReply(convId) },
+    onSettled: (convId) => this.uncountAfterReply(convId),
+  })
+
   /** The in-flight entries POST /compact took. A manual compaction holds the chat's slot as a turn
    *  does, so every route refuses meanwhile, but with a turn's text ('Stop generation first.', 'A
    *  generation is already running') the web UI toasted it over a chat showing only its Compacting
@@ -60,11 +67,15 @@ export class ChatTurns {
    *  this, a reply running at Quit kept only what its last 10 s save had written. */
   private readonly runningReplySaves = new Set<() => void>()
 
-  /** The spoken replies still generating, by reply id, and the least of them each listener reported hearing (arch
-   *  2.8): the turn applies it when it saves the reply. Apart from the chat slot: a stopped reply is still unwinding
-   *  to its save after its slot is free. */
-  private readonly spokenRunning = new Set<string>()
-  private readonly heard = new Map<string, number>()
+  /** Each turn's partial save, by its in-flight entry, so Stop can save the stopped reply (see stop). Keyed by the
+   *  entry, as `compactions` is, so it goes with it. */
+  private readonly turnReplySaves = new WeakMap<AbortController, () => void>()
+
+  /** The replies still generating, by reply id, with their kind, and the least of each kind any listener reported
+   *  hearing (arch 3.2): the turn applies it when it saves the reply. Apart from the chat slot: a stopped reply is still
+   *  unwinding to its save after its slot is free. */
+  private readonly runningReplies = new Map<string, ReplyKind>()
+  private readonly heard = new Map<string, HeardAmounts>()
 
   // ── the in-flight slot of a chat ─────────────────────────────────────
 
@@ -104,8 +115,11 @@ export class ChatTurns {
 
   /** Stops a turn as POST /chat/stop does: aborts it and frees the chat at once. The turn's own
    *  unwind (a tool call that ignores the abort runs to its end) then releases nothing of the next
-   *  turn's (release's identity check). */
+   *  turn's (release's identity check). The stopped reply's text so far is saved into its row first:
+   *  the next turn's history, its compaction and every open page read the row, and a reply stopped
+   *  in such a tool call would otherwise hold only its last 10 s partial save there until it ends. */
   stop(convId: string, ac: AbortController): void {
+    this.saveStoppedReply(ac)
     ac.abort()
     this.release(convId, ac)
   }
@@ -196,15 +210,34 @@ export class ChatTurns {
     return [...this.afterReply.keys()]
   }
 
-  /** Runs `call` `delayMs` after now, the chat counted in afterReply from now until it settles. */
-  afterReplyCall(convId: string, delayMs: number, call: () => Promise<void>): void {
+  /** Runs `call` `delayMs` after now. A typed reply's call counts the chat in afterReply from now until it settles.
+   *  A voice reply's call (`voice`) is held until the chat's voice run has been quiet for 90 s (side-work.ts), and
+   *  counts only while it actually runs: held work is not real work yet, so it never makes holdsEngine() true and
+   *  router swaps, the active-work probe, engine auto-update and the idle unload go ahead meanwhile (OR-12). */
+  afterReplyCall(convId: string, delayMs: number, call: () => Promise<void>, opts: { voice?: boolean } = {}): void {
+    const voice = opts.voice === true
+    if (!voice) this.countAfterReply(convId)
+    this.sideWork.add({ convId, delayMs, voice, run: call })
+  }
+
+  /** A voice turn of `convId` was accepted: its held side work waits for the run to go quiet again. */
+  noteVoiceTurn(convId: string): void {
+    this.sideWork.noteVoiceTurn(convId)
+  }
+
+  /** Daemon shutdown (boot teardown, OR-4): held and pending side work is dropped, so none runs on a closed store. */
+  disposeSideWork(): void {
+    this.sideWork.dispose()
+  }
+
+  private countAfterReply(convId: string): void {
     this.afterReply.set(convId, (this.afterReply.get(convId) ?? 0) + 1)
-    const settled = () => {
-      const left = (this.afterReply.get(convId) ?? 1) - 1
-      if (left > 0) this.afterReply.set(convId, left)
-      else this.afterReply.delete(convId)
-    }
-    setTimeout(() => { void call().finally(settled) }, delayMs)
+  }
+
+  private uncountAfterReply(convId: string): void {
+    const left = (this.afterReply.get(convId) ?? 1) - 1
+    if (left > 0) this.afterReply.set(convId, left)
+    else this.afterReply.delete(convId)
   }
 
   /** Whether a chat still needs the engine's model: a turn holds its chat's slot (generating, its
@@ -247,9 +280,16 @@ export class ChatTurns {
     })
   }
 
-  /** Registers a running reply's partial save (see runningReplySaves). */
-  addReplySave(save: () => void): void {
+  /** Registers a running reply's partial save (see runningReplySaves), and with `turn`, as the one Stop runs for it. */
+  addReplySave(save: () => void, turn?: AbortController): void {
     this.runningReplySaves.add(save)
+    if (turn) this.turnReplySaves.set(turn, save)
+  }
+
+  /** Saves a stopped turn's reply text so far, unless its turn has already ended (its save removed). */
+  private saveStoppedReply(turn: AbortController): void {
+    const save = this.turnReplySaves.get(turn)
+    if (save && this.runningReplySaves.has(save)) save()
   }
 
   /** Unregisters a reply's partial save: its turn is ending. */
@@ -262,27 +302,67 @@ export class ChatTurns {
     for (const save of this.runningReplySaves) save()
   }
 
-  // ── how much of a running spoken reply was heard ─────────────────────
+  // ── how much of a running reply was heard ─────────────────────────────
 
-  beginSpokenReply(replyId: string): void {
-    this.spokenRunning.add(replyId)
+  /** A reply begun as spoken stays spoken: the audio turn begins its own reply inside the chat route's turn. */
+  beginReply(replyId: string, kind: ReplyKind): void {
+    if (this.runningReplies.get(replyId) === 'spoken') return
+    this.runningReplies.set(replyId, kind)
   }
 
-  isSpokenReplyRunning(replyId: string): boolean {
-    return this.spokenRunning.has(replyId)
+  isReplyRunning(replyId: string): boolean {
+    return this.runningReplies.has(replyId)
   }
 
-  /** Keeps the smallest value reported: the reply is cut to what every listener heard. Ignored for a reply not running. */
-  noteHeard(replyId: string, heardMs: number): void {
-    if (!this.spokenRunning.has(replyId)) return
-    this.heard.set(replyId, Math.min(heardMs, this.heard.get(replyId) ?? Infinity))
+  runningReplyKind(replyId: string): ReplyKind | undefined {
+    return this.runningReplies.get(replyId)
   }
 
-  /** The reply is being saved: forgets it, and returns the heard value to apply, if any was reported. */
-  finishSpokenReply(replyId: string): number | undefined {
-    const heardMs = this.heard.get(replyId)
-    this.spokenRunning.delete(replyId)
+  /** Keeps the smallest value of each kind reported: the reply is cut to what every listener heard. Ignored for a
+   *  reply not running, and for a report of the other kind (milliseconds only for a spoken reply, characters only for
+   *  a text one; the route refuses those first). */
+  noteHeard(replyId: string, report: HeardReport): void {
+    if (this.runningReplies.get(replyId) !== kindOfReport(report)) return
+    const amounts = this.heard.get(replyId) ?? {}
+    if ('ms' in report) amounts.ms = Math.min(report.ms, amounts.ms ?? Infinity)
+    else amounts.chars = Math.min(report.chars, amounts.chars ?? Infinity)
+    this.heard.set(replyId, amounts)
+  }
+
+  /** The reply is being saved: forgets it, and returns the heard amounts to apply (none reported: empty). */
+  finishReply(replyId: string): HeardAmounts {
+    const amounts = this.heard.get(replyId) ?? {}
+    this.dropReply(replyId)
+    return amounts
+  }
+
+  /** Forgets a reply and its reports; the turn's last cleanup, so a second call is harmless. */
+  dropReply(replyId: string): void {
+    this.runningReplies.delete(replyId)
     this.heard.delete(replyId)
-    return heardMs
   }
+
+  /** The heard length noted for a reply still unwinding: the next turn's history and compaction read it cut. */
+  pendingHeardChars(replyId: string): number | undefined {
+    return this.heard.get(replyId)?.chars
+  }
+
+  /** The pending heard lengths as they are now. A turn takes them in the same synchronous stretch as its snapshot of
+   *  the history: a stopped reply that finishes unwinding during the turn's awaits (its auto-compaction) leaves the
+   *  ledger, but stays uncut in that snapshot. */
+  pendingHeardSnapshot(): (replyId: string) => number | undefined {
+    const asOfNow = new Map<string, number>()
+    for (const [replyId, { chars }] of this.heard) if (chars !== undefined) asOfNow.set(replyId, chars)
+    return (replyId) => asOfNow.get(replyId)
+  }
+}
+
+/** A spoken reply is cut by the milliseconds of its clip heard (ADR-486), a text reply read aloud by the Markdown
+ *  characters heard (ADR-500). */
+export type ReplyKind = 'spoken' | 'text'
+export type HeardReport = { ms: number } | { chars: number }
+export interface HeardAmounts { ms?: number; chars?: number }
+
+function kindOfReport(report: HeardReport): ReplyKind {
+  return 'ms' in report ? 'spoken' : 'text'
 }

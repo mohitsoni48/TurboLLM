@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completeLength, speakableText, speechPieces } from './speakable'
+import { completeLength, sentenceEnds, speakableText, speechPieces } from './speakable'
 
 describe('speakableText', () => {
   it('is empty for empty or whitespace input', () => {
@@ -83,6 +83,24 @@ describe('speakableText', () => {
   })
 })
 
+describe('sentenceEnds', () => {
+  it('is where each sentence ends, after the space that follows it', () => {
+    expect(sentenceEnds('One. Two? Three')).toEqual([5, 10])
+  })
+
+  it('counts a mark at the very end, and not a point inside a number', () => {
+    expect(sentenceEnds('Pi is 3.14 or so.')).toEqual([17])
+  })
+
+  it('needs no space after the CJK marks', () => {
+    expect(sentenceEnds('你好。再见。')).toEqual([3, 6])
+  })
+
+  it('gives the same answer every time it is asked', () => {
+    expect(sentenceEnds('One. Two.')).toEqual(sentenceEnds('One. Two.'))
+  })
+})
+
 describe('completeLength', () => {
   it('is 0 while the first sentence is still in progress', () => {
     expect(completeLength('')).toBe(0)
@@ -103,6 +121,18 @@ describe('completeLength', () => {
     expect(completeLength('It is 3.')).toBe(0)
     expect(completeLength('It is 3. Then')).toBe('It is 3. '.length)
     expect(completeLength('It is 3.14 and')).toBe(0)
+  })
+
+  // Review S-2: the next token often goes on from a mark at the end ("Wait?" then "!", "why?" then a closing quote,
+  // "a ?" in inline code). Every mark waits for what follows; the line before a tool call is read by settle(), the last
+  // one by end().
+  it('waits on any mark at the very end of what arrived, "!" and "?" included', () => {
+    expect(completeLength('Let me check what is new today!')).toBe(0)
+    expect(completeLength('Wait?')).toBe(0)
+    expect(completeLength('He asked "why?')).toBe(0)
+    expect(completeLength('It is 3.')).toBe(0)
+    expect(completeLength('Hmm...')).toBe(0)
+    expect(completeLength('Wait?! No')).toBe('Wait?! '.length)
   })
 
   it('needs no space after a CJK full stop', () => {

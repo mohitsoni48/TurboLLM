@@ -11,6 +11,7 @@
 // it. "Run finished" is just another frame: the run's time limit is this file's own timer, never the host's word.
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { isControl, isInvisibleOrSeparator, isPrivateUse } from '../util/invisible-chars'
 import { killTetheredTree, spawnTethered } from '../util/tether'
 import { encodeFrame, FrameReader, FrameViolation, type Frame } from './sandbox-frames'
 
@@ -37,7 +38,13 @@ const OUTPUT_NAME = /^[A-Za-z0-9._ ()-]{1,128}$/
  *  the output's name, and only when it passes this same rule (sandbox-host.mjs sandboxName). */
 export function isSandboxName(name: unknown): name is string {
   return typeof name === 'string' && name.length >= 1 && name.length <= 128 && name !== '.' && name !== '..'
-    && !/[/\\\p{C}\p{Zl}\p{Zp}]/u.test(name)
+    && Array.from(name).every((ch) => ch !== '/' && ch !== '\\' && !isUnusableInSandboxName(ch))
+}
+
+/** What `\p{C}` (controls, format characters, surrogates, private use) plus line and paragraph separators used to
+ *  reject; unassigned code points are no longer rejected, the cost of not using a Unicode-property regex there. */
+function isUnusableInSandboxName(ch: string): boolean {
+  return isControl(ch) || isInvisibleOrSeparator(ch) || isPrivateUse(ch)
 }
 
 /** The host script, beside this module: src/sandbox/ under tsx, dist/ once built (package.json's build copies it). */

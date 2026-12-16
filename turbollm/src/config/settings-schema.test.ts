@@ -102,3 +102,33 @@ test('row keys are unique, and so are PATCH keys', () => {
   const fields = SETTINGS.flatMap((r) => r.fields.map((f) => f.key))
   assert.equal(new Set(fields).size, fields.length)
 })
+
+test('speechToText.conversationModel: PATCH stores empty, a catalog id or a ggml file name, and leaves the other fields alone', () => {
+  for (const id of ['', 'base.en', 'ggml-foo.bin']) {
+    const before = defaultConfig()
+    before.speechToText.conversationModel = 'small'
+    const after = patched({ speechToText: { conversationModel: id } }, before)
+    assert.ok(!(after instanceof Refusal), `${id}: ${after instanceof Refusal ? after.message : ''}`)
+    assert.deepEqual(after.speechToText, { ...defaultConfig().speechToText, conversationModel: id })
+    assert.equal(hostOnlyChange(before, after), null, 'any caller who may change settings may set it')
+  }
+})
+
+test('speechToText.conversationModel: a path or a non-string is refused as speechToText.model is, and nothing is applied', () => {
+  for (const [v, message] of [
+    ['../x', 'speechToText.conversationModel must be a whisper model id, or empty.'],
+    [42, 'speechToText.conversationModel must be a string.'],
+  ] as const) {
+    const r = patched({ speechToText: { conversationModel: v }, theme: 'dark' })
+    assert.ok(r instanceof Refusal, String(v))
+    assert.deepEqual({ status: r.status, code: r.code, message: r.message }, { status: 400, code: 'invalid_config_value', message })
+    const asModel = patched({ speechToText: { model: v } })
+    assert.ok(asModel instanceof Refusal && asModel.message === message.replace('conversationModel', 'model'), String(v))
+  }
+})
+
+test('speechToText.conversationModel is in the GET payload, read from the stored config', () => {
+  const c = defaultConfig()
+  c.speechToText.conversationModel = 'base'
+  assert.equal(settingsView(c).speechToText.conversationModel, 'base')
+})

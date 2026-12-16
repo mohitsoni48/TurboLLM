@@ -26,6 +26,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, statSync, unlinkSync, utimesSync } from 'node:fs'
 import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isInvisibleOrSeparator } from '../util/invisible-chars'
 
 const REF_PREFIX = 'attachment:'
 /** The audio a clip may be: what the engines that hear audio decode (llama.cpp reads WAV and MP3; the page records
@@ -89,7 +90,7 @@ export function downloadFileName(name: string, id: string): string {
   const ext = id.slice(id.lastIndexOf('.') + 1)
   let base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1)
   // A lone surrogate is unsafe too: encodeURIComponent (Content-Disposition) throws on one.
-  const unsafe = (ch: string) => ch < ' ' || ch === '\u007f' || '"*:<>?|'.includes(ch) || /[\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(ch)
+  const unsafe = (ch: string) => ch < ' ' || ch === '\u007f' || '"*:<>?|'.includes(ch) || isInvisibleOrSeparator(ch)
   base = Array.from(base, (ch) => (unsafe(ch) ? '_' : ch)).join('').replace(/[.\s]+$/, '')
   if (base.toLowerCase().endsWith(`.${ext}`)) base = base.slice(0, -(ext.length + 1))
   // Cut by whole characters, never inside a surrogate pair (an emoji cut in half is a lone surrogate).

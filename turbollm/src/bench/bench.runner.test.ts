@@ -3,8 +3,10 @@
 // no network) and the saved result's telemetry queueing.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { BenchRunner, type BenchCandidate } from './bench'
+import { Manager } from '../engines/manager'
 import { readQueue } from '../telemetry/queue'
 import { tmpDir } from '../test-support/tmp'
 import { ComfyGuard } from '../engines/comfy-guard'
@@ -17,7 +19,7 @@ function model(over: Partial<ModelEntry> = {}): ModelEntry {
     key: 'm|q4|1', name: 'm', path: '/models/m.gguf', dir: '/models', format: 'gguf',
     sizeBytes: 4_000_000_000, sizeLabel: '4 GB', arch: 'llama', quant: 'Q4_K_M',
     nativeCtx: 8192, blockCount: 32, headCountKv: 8, headDim: 0, moe: false, expertCount: 0,
-    nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, hasChatTemplate: true, reasoningEffort: false, embedding: false,
+    nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0, hasChatTemplate: true, reasoningEffort: false, embedding: false,
     incomplete: false, parseError: null, loaded: false, hasProfile: false,
     benchTps: null, mtime: '', ...over,
   }
@@ -357,4 +359,28 @@ test('auto-tune refuses to start while another model is loaded beside the primar
   assert.equal(bench.isRunning(), true)
   bench.cancel()
   while (bench.isRunning()) await new Promise((res) => setTimeout(res, 20))
+})
+
+// A GPU whisper-server resident during auto-tune made cardsBefore count its VRAM, so the tune under-measured the model
+// by whisper's size (ADR-501, OR-8). Start listeners hand that VRAM back before each probe reads the cards.
+test('measure: start listeners run before a probe reads the cards and starts its engine', async (t) => {
+  const events: string[] = []
+  const remove = Manager.addStartListener(async () => { events.push('start listeners') })
+  t.after(remove)
+  const { r } = runner()
+  const started = (r as unknown as { manager: { start: (o: unknown) => Promise<void> } }).manager
+  const start = started.start
+  started.start = async (o) => { events.push('engine start'); await start(o) }
+
+  const m = model()
+  await r.measure(m, SYS, deriveDefault(m, SYS), CAPS, 'ngl=33', 'Measuring ngl=33')
+
+  assert.deepEqual(events, ['start listeners', 'engine start'])
+})
+
+test('measure: the cards are read for cardsBefore right after the start listeners, nothing in between', () => {
+  const lines = readFileSync(join(import.meta.dirname, 'bench.ts'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const read = lines.indexOf('const cardsBefore = await readGpuVramPerCardMb(sys)')
+  assert.ok(read > 0, 'cardsBefore is read in bench.ts')
+  assert.equal(lines[read - 1], 'await Manager.runStartListeners()')
 })

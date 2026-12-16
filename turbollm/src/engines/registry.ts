@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { type ConfigStore, type CustomEngineSource, type Engine, type FlagInfo, type UpdatePolicy, ValueError, findEngine } from '../config/config'
-import { probe, type ProbeResult } from './probe'
+import { probe, PROBE_FORMAT, type ProbeResult } from './probe'
 import type { ReleaseProvenance } from './release-install'
 import { normRepoUrl, sameRepo } from './build-runner'
 import type { ModelEntry } from '../models/scanner'
@@ -586,7 +586,7 @@ export class Registry {
       // venv interpreter for mlx/vllm), which succeeds and silently overwrites that engine's
       // version/capabilities with garbage instead of failing loudly.
       if (e.kind !== 'llama-server') continue
-      if (e.version && !isStaleCapabilities(e.capabilities.flags, e.capabilities.flagInfo)) continue
+      if (e.version && !isStaleCapabilities(e.capabilities.flags, e.capabilities.flagInfo) && !isStaleProbeFormat(e.capabilities.probeFormat)) continue
       try {
         await this.reprobe(e.id)
       } catch {
@@ -660,6 +660,16 @@ export function isStaleCapabilities(flags: string[], flagInfo: FlagInfo[] | unde
   // way, nothing extra to report) is NOT stale; only `undefined` (never probed) is.
   if (flagInfo === undefined) return true
   return false
+}
+
+/** True when `probeFormat` (capabilities.probeFormat) is absent or older than this build's
+ *  PROBE_FORMAT: the engine was probed by a build that could not read everything this one can
+ *  (e.g. b12986's bullet-list enums for --lazy-mode / --load-mode), and nothing in the flag list
+ *  itself shows that. One re-probe stamps the current format, so this stays quiet afterwards —
+ *  including for a fork whose help the probe still cannot parse (no re-probe loop). A newer
+ *  stamp (a downgrade) is left alone. */
+export function isStaleProbeFormat(probeFormat: number | undefined): boolean {
+  return probeFormat === undefined || probeFormat < PROBE_FORMAT
 }
 
 /** The engine that loads `entry`: the Laya engine for a Laya model, the active engine for every other one. A

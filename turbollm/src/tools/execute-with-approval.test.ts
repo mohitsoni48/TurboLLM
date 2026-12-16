@@ -279,3 +279,14 @@ test('run_python: a Deny in Settings blocks it without asking', async () => {
   assert.match(r.result, /^Blocked/)
   assert.equal(runs.length, 0)
 })
+
+// Founder decision 2026-12-13: the app speaks no filler while a tool runs, so the pending frame of a call that runs
+// without asking is the plain one: no voice-only mark on it.
+test('a call that runs without asking sends its pending frame with no voice-only mark', async () => {
+  const { sink, events } = collectSink()
+  await executeToolCallWithApproval({
+    tools: fakeTools(), sink, convId: 'c-run', id: 'r1', name: 'web_search', args: {}, globalPolicies: { web_search: 'allow' },
+    convOverrides: {}, signal: new AbortController().signal, interactive: true,
+  })
+  assert.deepEqual(events[0].data, { id: 'r1', name: 'web_search', args: {}, status: 'pending' })
+})

@@ -179,3 +179,19 @@ test('writeConfig() reports accepted on a 200, and never throws on a dead host',
   const dead = new LinkClient(rec, { fetchImpl: async () => { throw new TypeError('fetch failed') } })
   assert.deepEqual(await dead.writeConfig({ 'gateway.keepN': 2 }), { kind: 'network' })
 })
+
+test('models() carries the reasoning levels a host advertises, and nothing when it advertises none', async () => {
+  const body = { machineName: 'rig', models: [
+    { key: 'a', name: 'A', quant: null, nativeCtx: null, vision: false, loaded: false, reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' },
+    { key: 'b', name: 'B', quant: null, nativeCtx: null, vision: false, loaded: false, reasoningEfforts: [3, 'low'] },
+    { key: 'c', name: 'C', quant: null, nativeCtx: null, vision: false, loaded: false },
+  ] }
+  const c = new LinkClient(rec, { fetchImpl: async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }) })
+  const res = await c.models()
+  assert.equal(res.kind, 'models')
+  if (res.kind !== 'models') return
+  assert.deepEqual(res.models[0]!.reasoningEfforts, ['xhigh', 'high', 'low', 'off'])
+  assert.equal(res.models[0]!.reasoningEffortDefault, 'high')
+  assert.deepEqual(res.models[1]!.reasoningEfforts, ['low'], 'non-string entries are dropped')
+  assert.equal(res.models[2]!.reasoningEfforts, undefined)
+})

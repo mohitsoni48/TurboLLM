@@ -27,6 +27,7 @@ import { ContextUsageRing } from './ContextUsageRing'
 import { ModelLoadMenu } from '../../components/ModelLoadMenu'
 import { ThinkingBudgetSlider } from '../../components/ThinkingBudgetSlider'
 import { ReasoningEffortSelect, type ReasoningEffort } from '../../components/ReasoningEffortSelect'
+import { displayedReasoningEffort, reasoningControlOf, type ReasoningLevels } from '../../lib/reasoning-levels'
 import { CodeStatsFooter } from './CodeStatsFooter'
 import type { ModelEntry } from '../../lib/types'
 import type { PickerHidden } from '../../lib/model-kind'
@@ -58,9 +59,11 @@ export interface TerminalToolbarProps {
 
   thinkingBudget: number
   onThinkingBudgetChange: (v: number) => void
-  /** Same capability-gated swap as CodeComposer.tsx — decided here from `models`/`loadedKey`. */
-  reasoningEffort: ReasoningEffort
+  /** Same capability-gated swap as CodeComposer.tsx — decided here from `models`/`loadedKey`, or
+   *  from `remoteReasoningLevels` for a linked host's model. Undefined `reasoningEffort`: nothing chosen. */
+  reasoningEffort: ReasoningEffort | undefined
   onReasoningEffortChange: (v: ReasoningEffort) => void
+  remoteReasoningLevels?: ReasoningLevels
 
   /** Most recent completed gateway turn for this session (last-usage polling,
    *  CodeSessionScreen) — undefined renders no token segment, same rule CodeComposer's
@@ -73,10 +76,10 @@ export interface TerminalToolbarProps {
 
 export function TerminalToolbar({
   agent, models, links, remoteModels, modelsHidden, loadedKey, loadedName, modelPending, ejecting, onLoadModel, onEjectModel, onModelSettings,
-  ctxUsed, ctxMax, thinkingBudget, onThinkingBudgetChange, reasoningEffort, onReasoningEffortChange,
+  ctxUsed, ctxMax, thinkingBudget, onThinkingBudgetChange, reasoningEffort, onReasoningEffortChange, remoteReasoningLevels,
   lastPromptTokens, lastGenTokens, lastPromptTps, lastGenTps,
 }: TerminalToolbarProps) {
-  const loadedModelSupportsReasoningEffort = models.find((m) => m.key === loadedKey)?.reasoningEffort ?? false
+  const { shown: loadedModelSupportsReasoningEffort, levels: reasoningLevels } = reasoningControlOf(models.find((m) => m.key === loadedKey), remoteReasoningLevels)
   return (
     <div className="border-t border-border px-3 pb-3 pt-2 md:px-8 md:pb-5">
       <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-border bg-panel px-2.5 py-2">
@@ -90,7 +93,7 @@ export function TerminalToolbar({
         <div className="flex-1" />
         <ContextUsageRing used={ctxUsed} max={ctxMax} />
         {loadedModelSupportsReasoningEffort ? (
-          <ReasoningEffortSelect value={reasoningEffort} onChange={onReasoningEffortChange} />
+          <ReasoningEffortSelect value={reasoningEffort} onChange={onReasoningEffortChange} levels={reasoningLevels} />
         ) : (
           <ThinkingBudgetSlider value={thinkingBudget} onChange={onThinkingBudgetChange} />
         )}
@@ -123,7 +126,7 @@ export function TerminalToolbar({
       </div>
       <CodeStatsFooter
         thinkingBudget={thinkingBudget}
-        reasoningEffort={loadedModelSupportsReasoningEffort ? reasoningEffort : undefined}
+        reasoningEffort={loadedModelSupportsReasoningEffort ? displayedReasoningEffort(reasoningEffort, reasoningLevels) : undefined}
         ctxUsed={ctxUsed}
         ctxMax={ctxMax}
         lastPromptTokens={lastPromptTokens}

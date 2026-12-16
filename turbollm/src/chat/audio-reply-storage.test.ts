@@ -231,7 +231,7 @@ test('without live audio the runtime is asked exactly as before, and the frames 
 })
 
 test('a heard report while the reply runs cuts the saved reply to what was heard, before done', async (t) => {
-  const h = await spokenTurn(t, { reply: async (_req, ctl) => { ctl.turns.noteHeard(ctl.replyId, 500); return answered() } })
+  const h = await spokenTurn(t, { reply: async (_req, ctl) => { ctl.turns.noteHeard(ctl.replyId, { ms: 500 }); return answered() } })
   assert.equal(h.saved.content, 'One two three.')
   assert.equal(h.saved.stats.heardMs, 500)
   assert.equal((await h.savedClip()).pcm16.length, REPLY_RATE, 'half a second of samples')
@@ -241,7 +241,7 @@ test('a heard report while the reply runs cuts the saved reply to what was heard
 })
 
 test('a heard report below one sample keeps a zero-sample clip and no text: still an audio reply', async (t) => {
-  const h = await spokenTurn(t, { reply: async (_req, ctl) => { ctl.turns.noteHeard(ctl.replyId, 0.01); return answered() } })
+  const h = await spokenTurn(t, { reply: async (_req, ctl) => { ctl.turns.noteHeard(ctl.replyId, { ms: 0.01 }); return answered() } })
   assert.equal(h.saved.content, '')
   assert.equal(h.saved.attachments.length, 1)
   assert.ok(isAudioAttachment(h.saved.attachments[0]))
@@ -257,7 +257,7 @@ const framesOf = (events: string[]) => events.filter((e) => !['engine', 'pause',
 test('a chat deleted after a heard report still ends the turn with done', async (t) => {
   const h = await spokenTurn(t, {
     reply: async (_req, ctl) => {
-      ctl.turns.noteHeard(ctl.replyId, 20)
+      ctl.turns.noteHeard(ctl.replyId, { ms: 20 })
       ctl.store.deleteConversation(ctl.convId)
       return answered()
     },
@@ -278,7 +278,7 @@ test('a heard cut that fails keeps the uncut reply and still sends done', async 
         return save(refs)
       })
     },
-    reply: async (_req, ctl) => { ctl.turns.noteHeard(ctl.replyId, 500); return answered() },
+    reply: async (_req, ctl) => { ctl.turns.noteHeard(ctl.replyId, { ms: 500 }); return answered() },
   })
   assert.equal(h.saved.content, REPLY_TEXT)
   assert.equal(h.saved.stats.heardMs, undefined)
@@ -292,9 +292,9 @@ test('a heard cut that fails keeps the uncut reply and still sends done', async 
 test('the spoken-reply registry is empty after every exit', async (t) => {
   const completed = await spokenTurn(t, { reply: async () => answered() })
   const failed = await spokenTurn(t, { reply: async () => { throw new AudioReplyError('engine_error', 'boom') } })
-  for (const h of [completed, failed]) assert.equal(h.turns.isSpokenReplyRunning(h.replyId), false)
+  for (const h of [completed, failed]) assert.equal(h.turns.isReplyRunning(h.replyId), false)
   const running: boolean[] = []
-  await spokenTurn(t, { reply: async (_req, ctl) => { running.push(ctl.turns.isSpokenReplyRunning(ctl.replyId)); return answered() } })
+  await spokenTurn(t, { reply: async (_req, ctl) => { running.push(ctl.turns.isReplyRunning(ctl.replyId)); return answered() } })
   assert.deepEqual(running, [true], 'registered while the engine runs')
 })
 
