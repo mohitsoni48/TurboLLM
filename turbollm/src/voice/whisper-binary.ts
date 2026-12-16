@@ -11,15 +11,18 @@
 // run what it ships, so neither has an install here (installHint says what to do instead).
 //
 // It lives in its own folder under the data dir, like cloudflared (tunnel/provision.ts): it is not an inference engine
-// the registry lists.
+// the registry lists. Where a GPU build exists for the machine (whisper-gpu-builds.ts) it is installed into a second
+// folder beside it, so a GPU build that cannot run leaves the CPU build to fall back to.
 import { randomUUID } from 'node:crypto'
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { delimiter, dirname, join } from 'node:path'
-import type { SttInstallHint, SttServerSource } from '../contract/voice'
+import type { SttGpuBackend, SttInstallHint, SttServerSource } from '../contract/voice'
 import { downloadFile, extractArchive, findFile, renameWithRetry, type ProvisionProgress } from '../engines/download'
 import { packagedAndroidApp } from '../engines/zip-install'
+import type { GpuVendor } from '../sysinfo/sysinfo'
 import { provisionOnce } from '../tunnel/provision'
+import { gpuBuildFor, gpuBuildUrl } from './whisper-gpu-builds'
 
 export const WHISPER_REPO = 'ggml-org/whisper.cpp'
 
@@ -48,9 +51,14 @@ export const ANDROID_WHISPER_SERVER = 'libwhisper_server.so'
  *  Vulkan driver that takes the process down takes only this one, and the CPU server is still there to go back to. */
 export const ANDROID_WHISPER_SERVER_GPU = 'libwhisper_server_vk.so'
 
-/** Written into the install folder last, holding the release tag: a folder without it is an install that did not
- *  finish. */
+/** Written into the install folder last, holding the release tag (and, in the GPU folder, the build's backend after
+ *  it): a folder without it is an install that did not finish. */
 const INSTALL_MARKER = '.turbollm-provisioned'
+
+/** The CPU build, or the GPU build beside it. */
+export type WhisperBuildKind = 'cpu' | 'gpu'
+
+const GPU_BACKENDS: readonly SttGpuBackend[] = ['cuda', 'rocm', 'vulkan', 'sycl', 'metal', 'opencl']
 
 /** Everything whisper keeps under the data dir. */
 export function whisperDir(dataDir: string): string {
@@ -65,6 +73,20 @@ export function whisperModelsDir(dataDir: string): string {
 /** The managed whisper-server install. */
 export function whisperServerDir(dataDir: string): string {
   return join(whisperDir(dataDir), 'server')
+}
+
+/** The managed GPU build, beside the CPU one. */
+export function whisperGpuServerDir(dataDir: string): string {
+  return join(whisperDir(dataDir), 'server-gpu')
+}
+
+/** A GPU build installed while the previous one was running, waiting to replace it at the next start. */
+function pendingGpuServerDir(dataDir: string): string {
+  return `${whisperGpuServerDir(dataDir)}.pending`
+}
+
+function buildDir(dataDir: string, build: WhisperBuildKind): string {
+  return build === 'gpu' ? whisperGpuServerDir(dataDir) : whisperServerDir(dataDir)
 }
 
 export function whisperServerBinName(platform: NodeJS.Platform = process.platform): string {
@@ -124,22 +146,44 @@ export function resolveWhisperServer(input: ResolveInput): ResolvedWhisperServer
     }
   }
   const managed = managedWhisperServer(input.dataDir, platform)
-  if (managed) return { ok: true, path: managed.path, source: 'managed', version: managed.version }
+  if (managed) {
+    const gpu = managedWhisperServer(input.dataDir, platform, 'gpu')
+    return { ok: true, path: managed.path, source: 'managed', version: managed.version, ...(gpu ? { gpuPath: gpu.path } : {}) }
+  }
   const onPath = findOnPath(whisperServerBinName(platform), platform, env)
   return onPath ? { ok: true, path: onPath, source: 'system', version: '' } : { ok: false, reason: 'none' }
 }
 
+export interface ManagedWhisperServer {
+  path: string
+  version: string
+  /** The GPU build's backend, from its install marker. */
+  backend?: SttGpuBackend
+}
+
 /** The managed install's binary and release tag, or null when there is no finished install. */
-export function managedWhisperServer(dataDir: string, platform: NodeJS.Platform = process.platform): { path: string; version: string } | null {
-  const dir = whisperServerDir(dataDir)
-  let version: string
+export function managedWhisperServer(
+  dataDir: string, platform: NodeJS.Platform = process.platform, build: WhisperBuildKind = 'cpu',
+): ManagedWhisperServer | null {
+  return finishedInstall(buildDir(dataDir, build), platform, build)
+}
+
+function finishedInstall(dir: string, platform: NodeJS.Platform, build: WhisperBuildKind): ManagedWhisperServer | null {
+  let marker: string
   try {
-    version = readFileSync(join(dir, INSTALL_MARKER), 'utf8').trim()
+    marker = readFileSync(join(dir, INSTALL_MARKER), 'utf8').trim()
   } catch {
     return null
   }
   const path = findFile(dir, whisperServerBinName(platform))
-  return path ? { path, version } : null
+  if (!path) return null
+  const [version, backend] = marker.split(/\s+/)
+  if (build === 'cpu') return { path, version }
+  return { path, version, ...(isGpuBackend(backend) ? { backend } : {}) }
+}
+
+function isGpuBackend(name: string | undefined): name is SttGpuBackend {
+  return GPU_BACKENDS.includes(name as SttGpuBackend)
 }
 
 /** Folders a package manager installs into that a desktop app's PATH leaves out: an app started from Finder or a
@@ -194,23 +238,59 @@ export interface InstallDeps {
   extract?: typeof extractArchive
   platform?: NodeJS.Platform
   arch?: string
+  /** The primary GPU's vendor: which GPU build, if any, this machine gets. */
+  vendor?: GpuVendor
+  /** The GPU build is running: Windows cannot replace the folder it runs from, so a finished GPU install waits beside
+   *  it (promotePendingGpuBuild swaps it in at the next start). */
+  inUse?: () => boolean
 }
 
-/** Install whisper.cpp's release build of whisper-server under the data dir, replacing any earlier install. The archive
- *  is staged beside the install folder and swapped in whole once it is complete, so a download that fails or is
- *  cancelled leaves the previous install as it was. The caller stops a running whisper-server first: Windows cannot
- *  replace a folder a program runs from.
+/** Install whisper.cpp's release build of whisper-server under the data dir, replacing any earlier install of that
+ *  build. The archive is staged beside the install folder and swapped in whole once it is complete, so a download that
+ *  fails or is cancelled leaves the previous install as it was. For the CPU build the caller stops a running
+ *  whisper-server first: Windows cannot replace a folder a program runs from. The GPU build goes into its own folder and
+ *  waits beside a running one instead (`deps.inUse`).
  *
- *  Throws `no_release_asset` where whisper.cpp publishes no build for this machine. */
+ *  Throws `no_release_asset` where there is no such build for this machine. */
 export async function installWhisperServer(
   dataDir: string,
   onProgress?: (p: ProvisionProgress) => void,
   signal?: AbortSignal,
   deps: InstallDeps = {},
-): Promise<{ path: string; version: string }> {
-  // One install at a time (a second request joins the first): two would share nothing on disk, each staging in its
-  // own folder, but the loser's swap would delete the winner's files while they are being started.
-  return provisionOnce(whisperServerDir(dataDir), () => install(dataDir, onProgress, signal, deps))
+  build: WhisperBuildKind = 'cpu',
+): Promise<ManagedWhisperServer> {
+  // One install of a build at a time (a second request joins the first): two would share nothing on disk, each staging
+  // in its own folder, but the loser's swap would delete the winner's files while they are being started.
+  return provisionOnce(buildDir(dataDir, build), () => install(dataDir, onProgress, signal, deps, build))
+}
+
+interface InstallSource {
+  name: string
+  sha256: string
+  url: string
+  /** What the finished folder's INSTALL_MARKER holds. */
+  marker: string
+}
+
+function installSource(build: WhisperBuildKind, platform: NodeJS.Platform, deps: InstallDeps): InstallSource {
+  const arch = deps.arch ?? process.arch
+  if (build === 'cpu') {
+    const asset = whisperReleaseAsset(platform, arch)
+    if (!asset) throw noReleaseAsset('whisper.cpp publishes no whisper-server build for this machine.')
+    return { ...asset, url: whisperReleaseUrl(asset), marker: WHISPER_BUILD }
+  }
+  const gpu = deps.vendor ? gpuBuildFor(platform, arch, deps.vendor) : null
+  if (!gpu) throw noReleaseAsset('There is no GPU build of whisper-server for this machine.')
+  return { name: gpu.asset.name, sha256: gpu.asset.sha256, url: gpuBuildUrl(gpu), marker: `${WHISPER_BUILD} ${gpu.backend}` }
+}
+
+function noReleaseAsset(message: string): Error {
+  return Object.assign(new Error(message), { code: 'no_release_asset' })
+}
+
+/** Where a finished install goes: its build's folder, or beside a GPU build that is running. */
+function installTarget(dataDir: string, build: WhisperBuildKind, deps: InstallDeps): string {
+  return build === 'gpu' && deps.inUse?.() ? pendingGpuServerDir(dataDir) : buildDir(dataDir, build)
 }
 
 async function install(
@@ -218,18 +298,19 @@ async function install(
   onProgress: ((p: ProvisionProgress) => void) | undefined,
   signal: AbortSignal | undefined,
   deps: InstallDeps,
-): Promise<{ path: string; version: string }> {
+  build: WhisperBuildKind,
+): Promise<ManagedWhisperServer> {
   const platform = deps.platform ?? process.platform
-  const asset = whisperReleaseAsset(platform, deps.arch ?? process.arch)
-  if (!asset) throw Object.assign(new Error('whisper.cpp publishes no whisper-server build for this machine.'), { code: 'no_release_asset' })
+  const asset = installSource(build, platform, deps)
 
   const root = whisperDir(dataDir)
   const stage = join(root, `.server-${randomUUID()}.tmp`)
   mkdirSync(stage, { recursive: true })
+  let dest: string
   try {
     const archive = join(stage, asset.name)
     onProgress?.({ phase: 'downloading', pct: 0 })
-    await (deps.download ?? downloadFile)(whisperReleaseUrl(asset), archive, onProgress, signal, fetch, { expectedSha256: asset.sha256 })
+    await (deps.download ?? downloadFile)(asset.url, archive, onProgress, signal, fetch, { expectedSha256: asset.sha256 })
     onProgress?.({ phase: 'extracting', pct: -1 })
     await (deps.extract ?? extractArchive)(archive, stage)
     rmSync(archive, { force: true })
@@ -238,24 +319,41 @@ async function install(
     const staged = findFile(stage, whisperServerBinName(platform))
     if (!staged) throw Object.assign(new Error(`${asset.name} has no ${whisperServerBinName(platform)} in it.`), { code: 'extract_failed' })
     if (platform !== 'win32') chmodSync(staged, 0o755)
-    writeFileSync(join(stage, INSTALL_MARKER), `${WHISPER_BUILD}\n`)
+    writeFileSync(join(stage, INSTALL_MARKER), `${asset.marker}\n`)
 
-    const dest = whisperServerDir(dataDir)
-    await rm(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-    await renameWithRetry(stage, dest)
+    dest = installTarget(dataDir, build, deps)
+    await replaceFolder(stage, dest)
   } catch (e) {
     await rm(stage, { recursive: true, force: true }).catch(() => {})
     throw e
   }
-  const installed = managedWhisperServer(dataDir, platform)
+  const installed = finishedInstall(dest, platform, build)
   if (!installed) throw Object.assign(new Error('The whisper-server install did not complete.'), { code: 'extract_failed' })
   return installed
 }
 
-/** Remove the managed install. True when there was one. */
-export async function removeWhisperServer(dataDir: string): Promise<boolean> {
-  const dir = whisperServerDir(dataDir)
-  if (!existsSync(dir)) return false
+/** Swap a GPU build that was installed while the previous one ran into its folder. Call it only while no GPU build
+ *  runs; `beforeSwap` stops what else runs from it, and is called only when there is a build to swap in. True when
+ *  there was one. */
+export async function promotePendingGpuBuild(dataDir: string, beforeSwap?: () => Promise<void>): Promise<boolean> {
+  const pending = pendingGpuServerDir(dataDir)
+  if (!existsSync(join(pending, INSTALL_MARKER))) return false
+  await beforeSwap?.()
+  await replaceFolder(pending, whisperGpuServerDir(dataDir))
+  return true
+}
+
+async function replaceFolder(from: string, dest: string): Promise<void> {
+  await rm(dest, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  await renameWithRetry(from, dest)
+}
+
+/** Remove a managed install (the GPU build with any install waiting beside it). True when there was one. */
+export async function removeWhisperServer(dataDir: string, build: WhisperBuildKind = 'cpu'): Promise<boolean> {
+  const dir = buildDir(dataDir, build)
+  const existed = existsSync(dir)
+  if (build === 'gpu') await rm(pendingGpuServerDir(dataDir), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  if (!existed) return false
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   return true
 }

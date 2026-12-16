@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectLanguage } from './language'
-import { cannotRead, onTtsVoices, pieceLanguage, resetTtsBackend, speaker, ttsAllVoices, ttsAvailable, ttsVoiceInstaller, ttsVoices, type MissingVoice } from './tts'
+import { cannotRead, onTtsVoices, pieceLanguage, resetTtsBackend, setTtsPauseReliable, speaker, ttsAllVoices, ttsAvailable, ttsVoiceInstaller, ttsVoices, BOUNDARY_GRACE_MS, speechRecords, type MissingVoice, type SpeechProgress } from './tts'
 
 interface FakeVoice {
   voiceURI: string
@@ -33,6 +33,8 @@ function installSpeechSynthesis(voices: FakeVoice[]) {
     getVoices: () => synth.voices,
     speak: vi.fn((u: FakeUtterance) => { utterances.push(u) }),
     cancel: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
     addEventListener: vi.fn((_type: string, l: () => void) => { listeners.add(l) }),
     removeEventListener: vi.fn((_type: string, l: () => void) => { listeners.delete(l) }),
   }
@@ -67,6 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
   speaker.stop()
+  setTtsPauseReliable(false)
   vi.useRealTimers()
   vi.unstubAllGlobals()
   delete (window as { speechSynthesis?: unknown }).speechSynthesis
@@ -274,6 +277,62 @@ describe('the Web Speech backend', () => {
       s.update('Hello there. How are you? I am fine')
       drain(utterances)
       expect(texts()).toEqual(['Hello there.', 'How are you?'])
+    })
+
+    // Review S-2: a mark at the end of what arrived is not read until what follows shows the sentence is over, so a
+    // sentence is never split and a lone mark is never an utterance of its own.
+    it.each([
+      [['Wait?', 'Wait?!', 'Wait?! Here it is.'], ['Wait?!', 'Here it is.']],
+      [['Really?', 'Really?...', 'Really?... Maybe so.'], ['Really?...', 'Maybe so.']],
+      [['He asked "why?', 'He asked "why?" and left.'], ['He asked "why?"', 'and left.']],
+    ])('reads %j as whole sentences', (arrivals, said) => {
+      const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', EN)
+      for (const text of arrivals) {
+        s.update(text)
+        drain(utterances)
+      }
+      s.end(arrivals[arrivals.length - 1])
+      drain(utterances)
+      expect(texts()).toEqual(said)
+    })
+
+    // The reply stopping for a tool call makes what it wrote so far final: it is read before the tool runs, whatever it
+    // ends in, and what follows the tool goes on from there without saying it again.
+    it('settle() speaks all the text so far, even with no sentence end, and the rest goes on after it', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', EN)
+      s.update('Let me check that.')
+      expect(texts()).toEqual([])
+      s.settle('Let me check that.')
+      expect(texts()).toEqual(['Let me check that.'])
+      utterances[0].onend?.()
+      s.update('Let me check that.Here it is. And')
+      s.end('Let me check that.Here it is. And done.')
+      drain(utterances)
+      expect(texts()).toEqual(['Let me check that.', 'Here it is.', 'And done.'])
+    })
+
+    // Review S-1: the page reads with no language set (readAloudOptions), and a reading's language is not known before
+    // 40 characters of it. A short line before a tool call, or a short last one, is read at once anyway.
+    it('settle() and end() read a short line at once with no language known, as the page reads', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', OPTS)
+      s.update('Let me check that.')
+      expect(texts()).toEqual([])
+      s.settle('Let me check that.')
+      expect(texts()).toEqual(['Let me check that.'])
+      utterances[0].onend?.()
+      s.end('Let me check that.Found it.')
+      expect(texts()).toEqual(['Let me check that.', 'Found it.'])
+    })
+
+    it('settle() speaks a stretch with no end mark at all', () => {
+      const { texts } = installSpeechSynthesis([voice('a', 'en-US')])
+      const s = speaker.stream('m', EN)
+      s.settle('Let me look that up')
+      expect(texts()).toEqual(['Let me look that up'])
+      expect(speaker.activeId()).toBe('m')
     })
 
     it('stays active through a pause between sentences, then speaks the remainder at end() and finishes once it is said', () => {
@@ -913,6 +972,19 @@ describe('the Android bridge', () => {
     expect(speaks().map((m) => m.text)).toEqual(['One.', 'Fresh.'])
   })
 
+  // Arch §1.3 effect table: the app cannot pause, so a duck is always tts.stop, then tts.speak again on unduck.
+  it('ducks by stopping the piece on the app and says it again on unduck, even where pausing is reliable', () => {
+    setTtsPauseReliable(true)
+    const { posted, speaks } = installPort()
+    speaker.speak('m', 'One.\nTwo.', OPTS)
+    speaker.duck()
+    expect(posted.at(-1)).toEqual({ type: 'tts.stop' })
+    expect(speaker.activeId()).toBe('m')
+    speaker.unduck()
+    vi.advanceTimersByTime(80)
+    expect(speaks().map((m) => m.text)).toEqual(['One.', 'One.'])
+  })
+
   describe('voices and languages', () => {
     const MIXED = [
       { id: 'en', name: 'English', lang: 'en-US', local: true },
@@ -1058,4 +1130,454 @@ describe('reading completion outcome', () => {
     expect(speaker.lastOutcome()).toEqual({ id: 'new-reply', completed: true })
   })
 
+})
+
+describe('word progress (onProgress)', () => {
+  type Handler = ((event?: unknown) => void) | null | undefined
+  /** The utterance events the fake engine never fires by itself: the test fires them as a real engine would. */
+  const fire = (u: FakeUtterance, name: 'start' | 'boundary' | 'pause' | 'resume' | 'end', event?: unknown): void => {
+    const handler = (u as unknown as Record<string, Handler>)[`on${name}`]
+    handler?.(event)
+  }
+  const wordAt = (charIndex: number) => ({ name: 'word', charIndex })
+
+  function record() {
+    const events: SpeechProgress[] = []
+    const off = speaker.onProgress((p) => events.push(p))
+    return { events, off, words: () => events.flatMap((e) => ('word' in e ? [e.word] : [])) }
+  }
+
+  it('reports each word the engine says, in order, for the reading it belongs to', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'Hello there friend.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', wordAt(0))
+    fire(utterances[0], 'boundary', wordAt(6))
+    fire(utterances[0], 'boundary', wordAt(12))
+    expect(events).toEqual([
+      { readingId: 'm1', state: 'start' },
+      { readingId: 'm1', word: 'Hello', at: 0, piece: 'Hello there friend.', rate: 1, estimated: false },
+      { readingId: 'm1', word: 'there', at: 6, piece: 'Hello there friend.', rate: 1, estimated: false },
+      { readingId: 'm1', word: 'friend.', at: 12, piece: 'Hello there friend.', rate: 1, estimated: false },
+    ])
+    off()
+  })
+
+  it('ignores sentence boundaries: only words are progress', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'One two.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', { name: 'sentence', charIndex: 0 })
+    fire(utterances[0], 'boundary', wordAt(4))
+    expect(words()).toEqual(['two.'])
+    off()
+  })
+
+  it('passes pause and resume through', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'One two.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'pause')
+    fire(utterances[0], 'resume')
+    expect(events.map((e) => ('state' in e ? e.state : e.word))).toEqual(['start', 'pause', 'resume'])
+    off()
+  })
+
+  it('reports the end of each piece, the last one after the last piece', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    fire(utterances[0], 'start')
+    utterances[0].onend?.()
+    fire(utterances[1], 'start')
+    utterances[1].onend?.()
+    expect(events.filter((e) => 'state' in e)).toEqual([
+      { readingId: 'm1', state: 'start' }, { readingId: 'm1', state: 'end' },
+      { readingId: 'm1', state: 'start' }, { readingId: 'm1', state: 'end' },
+    ])
+    expect(events[events.length - 1]).toEqual({ readingId: 'm1', state: 'end' })
+    off()
+  })
+
+  it('ends the piece being said when the reading is stopped', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    speaker.speak('m1', 'One two three.', EN)
+    fire(utterances[0], 'start')
+    speaker.stop()
+    expect(events[events.length - 1]).toEqual({ readingId: 'm1', state: 'end' })
+    off()
+  })
+
+  it('says nothing for a piece of a reading that was replaced', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('old', 'Old words here.', EN)
+    const { events, off } = record()
+    speaker.speak('new', 'New words.', EN)
+    events.length = 0
+    fire(utterances[0], 'boundary', wordAt(4))
+    fire(utterances[0], 'pause')
+    expect(events).toEqual([])
+    off()
+  })
+
+  it('without word boundaries, spreads the piece\'s words from its start at 2.6 words a second times the rate', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma.', { ...EN, rate: 2 })
+    fire(utterances[0], 'start')
+    // The engine is given a moment to report its first word itself.
+    vi.advanceTimersByTime(BOUNDARY_GRACE_MS - 1)
+    expect(words()).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(words()).toEqual(['Alpha'])
+    // 5.2 words a second: about 192 ms apart, rounded to whole milliseconds as timers are.
+    vi.advanceTimersByTime(191 - BOUNDARY_GRACE_MS)
+    expect(words()).toEqual(['Alpha'])
+    vi.advanceTimersByTime(1)
+    expect(words()).toEqual(['Alpha', 'beta'])
+    vi.advanceTimersByTime(193)
+    expect(words()).toEqual(['Alpha', 'beta', 'gamma.'])
+    expect(events.filter((e) => 'word' in e).every((e) => 'estimated' in e && e.estimated && e.rate === 2)).toBe(true)
+    off()
+  })
+
+  it('drops the estimate as soon as the engine reports a real word, without repeating a word', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma delta.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', wordAt(0))
+    fire(utterances[0], 'boundary', wordAt(6))
+    vi.advanceTimersByTime(5_000)
+    expect(words()).toEqual(['Alpha', 'beta'])
+    off()
+  })
+
+  it('a real word that comes after the estimate began is not said twice', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma delta.', EN)
+    fire(utterances[0], 'start')
+    vi.advanceTimersByTime(BOUNDARY_GRACE_MS)
+    fire(utterances[0], 'boundary', wordAt(0))
+    fire(utterances[0], 'boundary', wordAt(6))
+    vi.advanceTimersByTime(5_000)
+    expect(words()).toEqual(['Alpha', 'beta'])
+    off()
+  })
+
+  it('stops the estimate when the piece ends early', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { words, off } = record()
+    speaker.speak('m1', 'Alpha beta gamma delta.', EN)
+    fire(utterances[0], 'start')
+    vi.advanceTimersByTime(BOUNDARY_GRACE_MS)
+    speaker.stop()
+    vi.advanceTimersByTime(5_000)
+    expect(words()).toEqual(['Alpha'])
+    off()
+  })
+
+  it('stops telling a listener once it unsubscribes', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const { events, off } = record()
+    off()
+    speaker.speak('m1', 'Hello there.', EN)
+    fire(utterances[0], 'start')
+    fire(utterances[0], 'boundary', wordAt(0))
+    expect(events).toEqual([])
+  })
+})
+
+describe('speechRecords', () => {
+  it('gives each piece its offset in the spoken text of the reading, from where the slice starts', () => {
+    expect(speechRecords('One.\nTwo three.', 10)).toEqual([
+      { text: 'One.', spokenFrom: 10 },
+      { text: 'Two three.', spokenFrom: 15 },
+    ])
+  })
+
+  it('keeps counting forward when a piece is not found word for word (spaces joined)', () => {
+    const records = speechRecords('One.   Two.', 0)
+    expect(records.map((r) => r.text)).toEqual(['One. Two.'])
+    expect(records[0].spokenFrom).toBe(0)
+  })
+})
+
+describe('interrupt: what was heard of the reading', () => {
+  const fireStart = (u: FakeUtterance) => (u as unknown as { onstart?: () => void }).onstart?.()
+  const fireWord = (u: FakeUtterance, charIndex: number) =>
+    (u as unknown as { onboundary?: (e: unknown) => void }).onboundary?.({ name: 'word', charIndex })
+
+  it('is null when nothing is being read', () => {
+    installSpeechSynthesis([voice('en', 'en-US')])
+    expect(speaker.interrupt()).toBeNull()
+  })
+
+  it('heard nothing when it is stopped before any piece ended or any word was reported', () => {
+    installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'Hello there.', EN)
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: '' })
+  })
+
+  it('heard every piece said to the end, and the current one up to its last sentence end before the word being said', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.\nThree four. Five six.', EN)
+    utterances[0].onend?.()
+    utterances[1].onend?.()
+    fireStart(utterances[2])
+    fireWord(utterances[2], 0)
+    fireWord(utterances[2], 6)
+    fireWord(utterances[2], 12) // "Five": "Three four." was said
+    expect(utterances[2].text).toBe('Three four. Five six.')
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'One. Two. Three four.' })
+  })
+
+  it('heard nothing of the current piece while its first sentence is still being said', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nThree four. Five six.', EN)
+    utterances[0].onend?.()
+    fireStart(utterances[1])
+    fireWord(utterances[1], 6)
+    expect(speaker.interrupt()?.heardSpoken).toBe('One.')
+  })
+
+  it('without word boundaries, heard only the pieces said to the end', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nThree four. Five six.', EN)
+    utterances[0].onend?.()
+    fireStart(utterances[1])
+    vi.advanceTimersByTime(5_000) // estimated words are not heard words
+    expect(speaker.interrupt()?.heardSpoken).toBe('One.')
+  })
+
+  // A stretch settled before a tool call and the text after it can meet with no space between them in the reply
+  // ("that.Here"): what was heard is said back as the reply has it, so it is measured against the reply word for word.
+  it('joins a settled stretch to what follows it as the reply has them, with no space added', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const s = speaker.stream('m1', EN)
+    s.settle('Let me check that.')
+    utterances[0].onend?.()
+    s.update('Let me check that.Here it is. And')
+    utterances[1].onend?.()
+    expect(utterances[1].text).toBe('Here it is.')
+    expect(speaker.interrupt()?.heardSpoken).toBe('Let me check that.Here it is.')
+  })
+
+  // Review B-2: where the reply stopped for a tool call, in its Markdown, is the one place a heard cut may land between
+  // two sentences that run together.
+  it('tells where the reading settled, as offsets in the reply\'s Markdown', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    const s = speaker.stream('m1', EN)
+    s.settle('Let me **check** that.')
+    utterances[0].onend?.()
+    expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'Let me check that.', stretchEnds: ['Let me **check** that.'.length] })
+  })
+
+  it('a piece that failed is not heard', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    utterances[0].onerror?.()
+    expect(speaker.interrupt()?.heardSpoken).toBe('')
+  })
+
+  it('starts over with each reading', () => {
+    const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    utterances[0].onend?.()
+    speaker.speak('m2', 'Three.', EN)
+    expect(speaker.interrupt()).toEqual({ id: 'm2', heardSpoken: '' })
+  })
+
+  it('then stops like stop(): nothing active, the reading not completed', () => {
+    const { synth, utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+    speaker.speak('m1', 'One.\nTwo.', EN)
+    utterances[0].onend?.()
+    speaker.interrupt()
+    expect(speaker.activeId()).toBeNull()
+    expect(speaker.lastOutcome()).toEqual({ id: 'm1', completed: false })
+    expect(synth.cancel).toHaveBeenCalled()
+  })
+})
+
+// Plan P3b-4 (arch §2.5, §1.3 effect table): speech heard over the reply ducks it, holding the reading; unduck goes on.
+describe('duck and unduck', () => {
+  const fireStart = (u: FakeUtterance) => (u as unknown as { onstart?: () => void }).onstart?.()
+  const fireWord = (u: FakeUtterance, charIndex: number) =>
+    (u as unknown as { onboundary?: (e: unknown) => void }).onboundary?.({ name: 'word', charIndex })
+  /** Long enough for the hold after a cancel to pass. */
+  const settle = () => vi.advanceTimersByTime(200)
+
+  describe('requeue mode (pausing is not reliable)', () => {
+    it('cancels the piece being said and, on unduck, says it again from the start of the interrupted sentence', () => {
+      const { synth, utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'Three four. Five six.', EN)
+      fireStart(utterances[0])
+      fireWord(utterances[0], 12) // "Five"
+      speaker.duck()
+      expect(synth.cancel).toHaveBeenCalled()
+      expect(synth.pause).not.toHaveBeenCalled()
+      settle()
+      expect(texts()).toEqual(['Three four. Five six.'])
+      speaker.unduck()
+      settle()
+      expect(texts()).toEqual(['Three four. Five six.', 'Five six.'])
+    })
+
+    it('says the whole piece again when no word of it was reported', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'Three four. Five six.', EN)
+      fireStart(utterances[0])
+      speaker.duck()
+      speaker.unduck()
+      settle()
+      expect(texts()).toEqual(['Three four. Five six.', 'Three four. Five six.'])
+    })
+
+    it('neither fails nor moves the reading on when the cancelled piece ends late', () => {
+      const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'One.\nTwo.', EN)
+      speaker.duck()
+      utterances[0].onerror?.() // what the engine answers for the piece it was told to drop
+      settle()
+      expect(texts()).toEqual(['One.'])
+      speaker.unduck()
+      settle()
+      drain(utterances)
+      expect(texts()).toEqual(['One.', 'One.', 'Two.'])
+      expect(speaker.lastOutcome()).toEqual({ id: 'm1', completed: true })
+    })
+
+    it('counts the re-said sentence as heard once', () => {
+      const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'One.\nThree four. Five six.\nSeven.', EN)
+      utterances[0].onend?.()
+      fireStart(utterances[1])
+      fireWord(utterances[1], 12)
+      speaker.duck()
+      speaker.unduck()
+      settle()
+      expect(utterances[2].text).toBe('Five six.')
+      utterances[2].onend?.()
+      expect(speaker.interrupt()?.heardSpoken).toBe('One. Three four. Five six.')
+    })
+  })
+
+  describe('pause mode (pausing is reliable)', () => {
+    beforeEach(() => setTtsPauseReliable(true))
+
+    it('pauses the piece being said and resumes it on unduck', () => {
+      const { synth, utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'One.\nTwo.', EN)
+      fireStart(utterances[0])
+      speaker.duck()
+      expect(synth.pause).toHaveBeenCalledTimes(1)
+      expect(synth.cancel).not.toHaveBeenCalled()
+      speaker.unduck()
+      expect(synth.resume).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the engine unpaused when the reading is stopped while ducked', () => {
+      const { synth, utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'One.\nTwo.', EN)
+      fireStart(utterances[0])
+      speaker.duck()
+      speaker.stop()
+      expect(synth.cancel).toHaveBeenCalled()
+      expect(synth.resume).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('in either mode', () => {
+    it.each([false, true])('holds the queue while ducked (pause reliable: %s)', (reliable) => {
+      setTtsPauseReliable(reliable)
+      const { utterances, texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      const stream = speaker.stream('m1', EN)
+      stream.update('First sentence here. Then')
+      utterances[0].onend?.()
+      speaker.duck()
+      stream.update('First sentence here. Second one follows. And')
+      settle()
+      expect(texts()).toEqual(['First sentence here.'])
+      speaker.unduck()
+      settle()
+      expect(texts()).toEqual(['First sentence here.', 'Second one follows.'])
+    })
+
+    it.each([false, true])('does not end a reading while it is ducked (pause reliable: %s)', (reliable) => {
+      setTtsPauseReliable(reliable)
+      const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+      const stream = speaker.stream('m1', EN)
+      stream.update('First sentence here. Then')
+      utterances[0].onend?.()
+      speaker.duck()
+      stream.end('First sentence here.')
+      expect(speaker.activeId()).toBe('m1')
+      speaker.unduck()
+      expect(speaker.activeId()).toBeNull()
+      expect(speaker.lastOutcome()).toEqual({ id: 'm1', completed: true })
+    })
+
+    it.each([false, true])('interrupted while ducked, heard up to the duck point (pause reliable: %s)', (reliable) => {
+      setTtsPauseReliable(reliable)
+      const { utterances } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'One.\nThree four. Five six.', EN)
+      utterances[0].onend?.()
+      fireStart(utterances[1])
+      fireWord(utterances[1], 12)
+      speaker.duck()
+      expect(speaker.interrupt()).toEqual({ id: 'm1', heardSpoken: 'One. Three four.' })
+      expect(speaker.activeId()).toBeNull()
+    })
+
+    it('a new reading after a ducked one is stopped is not held', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.speak('m1', 'One.', EN)
+      speaker.duck()
+      speaker.stop()
+      speaker.speak('m2', 'Two.', EN)
+      settle()
+      expect(texts()).toEqual(['One.', 'Two.'])
+    })
+
+    // Review P3b F-4: the user spoke before the reply's reading began (the stream starts at its first frame).
+    it('a duck before the reply\'s reading begins holds that reading until unduck', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      speaker.stream('reply-2', EN).update('Here is the answer. And more')
+      settle()
+      expect(texts()).toEqual([])
+      speaker.unduck()
+      settle()
+      expect(texts()).toEqual(['Here is the answer.'])
+    })
+
+    it('a duck before any reading, then stop, leaves no hold on the next reading', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      speaker.stop()
+      speaker.stream('reply-2', EN).update('Here is the answer. And more')
+      expect(texts()).toEqual(['Here is the answer.'])
+    })
+
+    it('a duck before any reading, then interrupt, leaves no hold on the next reading', () => {
+      const { texts } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      expect(speaker.interrupt()).toBeNull()
+      speaker.stream('reply-2', EN).update('Here is the answer. And more')
+      expect(texts()).toEqual(['Here is the answer.'])
+    })
+
+    it('does nothing with nothing being read', () => {
+      const { synth } = installSpeechSynthesis([voice('en', 'en-US')])
+      speaker.duck()
+      speaker.unduck()
+      expect(synth.cancel).not.toHaveBeenCalled()
+      expect(speaker.activeId()).toBeNull()
+    })
+  })
 })

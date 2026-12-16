@@ -180,6 +180,10 @@ export interface LoadHooks {
   beforeSpawn?: () => void
 }
 
+/** Run before every engine start (Manager.addStartListener). Resolves true when it gave VRAM back; nothing (or false)
+ *  when it freed none, so the cards' cached reading still holds. */
+export type StartListener = () => Promise<boolean | void>
+
 /** A hook's refusal that is a pause, not the load failing: the ComfyUI guard's while a render holds the GPU, whose
  *  release resumes the load. load() keeps it as the engine's error, as any throw (the guard recognises its message
  *  there), but does not report it to onLoadSettled: telemetry's model_load counted every load a render paused as a
@@ -219,6 +223,50 @@ export class Manager {
       return await fn()
     } finally {
       release()
+    }
+  }
+
+  /** Run before every engine start on every Manager, in turn: whatever holds VRAM beside the engines (a GPU
+   *  whisper-server, ADR-501) gives it back first, so the engine gets the VRAM it was fitted to. */
+  private static readonly startListeners = new Set<StartListener>()
+  /** Loads and starts asked for on any Manager that have not settled yet, readiness included. */
+  private static startsInFlight = 0
+
+  /** Register `fn` to run before every engine start; the returned function removes it. */
+  static addStartListener(fn: StartListener): () => void {
+    Manager.startListeners.add(fn)
+    return () => { Manager.startListeners.delete(fn) }
+  }
+
+  /** Await every start listener in turn; resolves true when any of them gave VRAM back, so a reading of the cards taken
+   *  before is stale. One that throws is logged and the start goes on: freeing VRAM is a courtesy to the engine, never a
+   *  reason to refuse it. It may have freed part of what it held before it threw, so it counts as having freed some. */
+  static async runStartListeners(): Promise<boolean> {
+    let freedVram = false
+    for (const listener of [...Manager.startListeners]) {
+      try {
+        if (await listener() === true) freedVram = true
+      } catch (e) {
+        freedVram = true
+        console.warn(`[engine] a start listener failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    return freedVram
+  }
+
+  /** Whether any engine load or start is asked for and not settled: until the model's weights land, a free-VRAM
+   *  reading says nothing about the room that will be left. */
+  static anyStarting(): boolean {
+    return Manager.startsInFlight > 0
+  }
+
+  /** runExclusive, counted by anyStarting() from the moment it is asked for until it settles. */
+  private static async runCountedStart<T>(fn: () => Promise<T>): Promise<T> {
+    Manager.startsInFlight++
+    try {
+      return await Manager.runExclusive(fn)
+    } finally {
+      Manager.startsInFlight--
     }
   }
 
@@ -314,7 +362,7 @@ export class Manager {
     // fall back to reporting the original (mmproj-attached) opts, same defect class this
     // whole fallback mechanism exists to fix.
     let effectiveOpts = opts
-    await Manager.runExclusive(async () => {
+    await Manager.runCountedStart(async () => {
       // Synchronous, and in the same tick as the stop below, so nothing can start on the engine between the two.
       hooks?.beforeStop?.()
       const attempt = { paused: false }
@@ -391,7 +439,7 @@ export class Manager {
    *  is paused, refused by the guard (LoadPausedError) or finds another model loaded (BusyError: that load reports its
    *  own) reports nothing. */
   async start(opts: StartOpts, hooks?: LoadHooks, report = false): Promise<void> {
-    await Manager.runExclusive(async () => {
+    await Manager.runCountedStart(async () => {
       const attempt = report ? { paused: false } : null
       this.reporting = attempt
       try {
@@ -442,6 +490,7 @@ export class Manager {
     // previous model's.
     this.opts = opts
     this.lastCommand = null
+    await Manager.runStartListeners()
     if (opts.engine.kind === TURBOLLM_SDK) return this.startAttached(opts)
     if (!opts.engine.binPath) throw new Error('no_active_engine')
     if (!opts.modelPath) throw new Error('no_such_model')

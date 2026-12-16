@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { publishWithRetry, spawnNpm, versionOnRegistry } from './npm-publish-retry.mjs'
 import { binaryFileName, NPM_TARGETS, platformPackageName } from './targets.mjs'
 
 const CORE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -55,36 +56,27 @@ function stagePackage({ version, artifactsDir, templatesDir, licenseFile, stagin
   return packageDir
 }
 
-function releasePackage({ version, dryRun, runNpm }, suffix, packageDir) {
+function releasePackage({ version, dryRun, runNpm, retry }, suffix, packageDir) {
   if (dryRun) {
     runNpmOrThrow(runNpm, ['pack', '--dry-run'], packageDir)
     return 'packed'
   }
-  if (isAlreadyPublished(runNpm, `${platformPackageName(suffix)}@${version}`, version, packageDir)) {
-    return 'already published'
-  }
-  runNpmOrThrow(runNpm, ['publish', '--provenance', '--access', 'public'], packageDir)
-  return 'published'
-}
-
-function isAlreadyPublished(runNpm, packageSpec, version, cwd) {
-  const view = runNpm(['view', packageSpec, 'version'], cwd)
-  return view.status === 0 && view.stdout.trim() === version
+  const packageSpec = `${platformPackageName(suffix)}@${version}`
+  const isPublished = () => versionOnRegistry(runNpm, packageSpec, version, packageDir)
+  if (isPublished()) return 'already published'
+  // Sigstore / registry blips are retried (and the registry re-checked in between); real refusals fail at once.
+  return publishWithRetry({
+    runNpm,
+    args: ['publish', '--provenance', '--access', 'public'],
+    cwd: packageDir,
+    isPublished,
+    ...retry,
+  })
 }
 
 function runNpmOrThrow(runNpm, args, cwd) {
   const run = runNpm(args, cwd)
   if (run.status !== 0) throw new Error(`npm ${args.join(' ')} failed in ${cwd} (exit ${run.status})`)
-}
-
-/** The real npm, inheriting stderr so a failed publish shows npm's own reason in the job log. */
-function spawnNpm(args, cwd) {
-  const options = { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
-  const run =
-    process.platform === 'win32'
-      ? spawnSync(`npm ${args.join(' ')}`, { ...options, shell: true })
-      : spawnSync('npm', args, options)
-  return { status: run.status, stdout: run.stdout ?? '' }
 }
 
 function main() {

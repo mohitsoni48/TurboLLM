@@ -346,6 +346,8 @@ function contentType(file: string): string {
     '.woff': 'font/woff',
     '.woff2': 'font/woff2',
     '.map': 'application/json',
+    '.wasm': 'application/wasm',
+    '.onnx': 'application/octet-stream',
   }
   return map[ext] ?? 'application/octet-stream'
 }

@@ -115,11 +115,11 @@ function instructionsFor(ctx: AudioReplyCtx): string {
  *  reports what was sent before the text or the error. A heard report made while the reply ran cuts the saved reply to
  *  what was heard before `done` (PG-4). After `done`, a recorded question's clip goes to the transcript queue. */
 export async function runAudioReply(d: Deps, emit: EmitSink, ctx: AudioReplyCtx): Promise<AudioReplyOutcome> {
-  d.chatTurns.beginSpokenReply(ctx.assistantMsg.id)
+  d.chatTurns.beginReply(ctx.assistantMsg.id, 'spoken')
   try {
     return await runSpokenTurn(d, emit, ctx)
   } finally {
-    d.chatTurns.finishSpokenReply(ctx.assistantMsg.id)
+    d.chatTurns.finishReply(ctx.assistantMsg.id)
     queueTranscript(d, ctx)
   }
 }
@@ -186,7 +186,7 @@ async function runSpokenTurn(d: Deps, emit: EmitSink, ctx: AudioReplyCtx): Promi
   }
   // A heard report lands either before this line (applied here) or after it, onto the saved row (the route applies it).
   // Nothing awaits between the two lines, so none is lost (PG-4).
-  const heardMs = d.chatTurns.finishSpokenReply(assistantMsg.id)
+  const heardMs = d.chatTurns.finishReply(assistantMsg.id).ms
   db.updateMessage(assistantMsg.id, { content, reasoning: '', toolCalls: [], stats, ...(attachments.length ? { attachments } : {}) })
   // The reply is saved whole either way; a cut that cannot be made (the chat deleted meanwhile, a clip that will not
   // save) leaves it uncut rather than failing a turn that still ends with `done`.

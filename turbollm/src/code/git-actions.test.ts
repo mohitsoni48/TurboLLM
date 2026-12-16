@@ -181,21 +181,30 @@ test('commitGitChanges: default (no files given) stages and commits everything',
 // Not on a hosted Windows runner: there `git add` of 14,000 files took over 2 minutes, which says nothing about the
 // 1 MiB output limit this pins (execFile's maxBuffer, the same on every platform). It runs on Linux CI and on a
 // Windows dev machine.
-test('REGRESSION: committing everything works when the staged file list is over 1 MiB', {
-  timeout: 300_000,
-  skip: process.platform === 'win32' && process.env.CI === 'true' && '14,000 files is too slow on a hosted Windows runner',
-}, async () => {
+// Commit-all of a new folder of `count` files, then the count and a clean tree. 14000 lines of `gen/<80 characters>` is
+// about 1.19 MB. Many short names rather than fewer long ones: the full path stays well under Windows' 260-character
+// limit, past which `git add` fails with "Filename too long" unless core.longpaths is set.
+async function commitGeneratedFolder(count: number): Promise<void> {
   const dir = initRepo()
   gitSync(['config', 'core.autocrlf', 'false'], dir)
   mkdirSync(join(dir, 'gen'))
-  // 14000 lines of `gen/<80 characters>` is about 1.19 MB. Many short names rather than fewer long
-  // ones: the full path stays well under Windows' 260-character limit, past which `git add` fails
-  // with "Filename too long" unless core.longpaths is set.
-  const count = 14_000
   for (let i = 0; i < count; i++) writeFileSync(join(dir, 'gen', `${String(i).padStart(5, '0')}-${'x'.repeat(70)}.txt`), `${i}\n`)
   const result = await commitGitChanges(dir, 'add the generated files')
   assert.equal(result.filesCommitted, count)
   assert.deepEqual((await getGitStatus(dir)).files, [])
+}
+
+test('REGRESSION: committing everything works when the staged file list is over 1 MiB', {
+  timeout: 300_000,
+  skip: process.platform === 'win32' && process.env.CI === 'true' && '14,000 files is too slow on a hosted Windows runner',
+}, async () => {
+  await commitGeneratedFolder(14_000)
+})
+
+// The same code path (status, `git add`, the staged-list read, the commit, the count) at a tenth of the size, so the
+// Windows CI job covers it too. Its list is under 1 MiB, so it does not pin the buffer limit: the full case above does.
+test('REGRESSION: committing everything works for a large new folder (scaled down)', { timeout: 300_000 }, async () => {
+  await commitGeneratedFolder(1_400)
 })
 
 test('commitGitChanges: an explicit file list stages ONLY those paths, leaving the rest untouched', async () => {

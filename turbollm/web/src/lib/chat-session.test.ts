@@ -21,7 +21,7 @@ vi.mock('./chat-api', () => ({
   continueConversation: vi.fn(),
 }))
 
-import { sendMessage } from './chat-api'
+import { continueConversation, sendMessage } from './chat-api'
 import { ChatSession } from './chat-session'
 
 const META: ChatFrame = { event: 'meta', data: { userMessageId: 'u1', assistantMessageId: 'a1' } }
@@ -453,6 +453,42 @@ describe('ChatSession.send', () => {
     expect(args[12]).toBeUndefined()
     expect(followCalls[0].opts?.audio).toBeFalsy()
   })
+
+  it('passes a voice turn through to sendMessage, after the live-audio request', async () => {
+    const args = await sentArgs({ text: 'what time is it', images: [], voice: true, docContext: '', textAttachmentNames: [] })
+    expect(args[13]).toBe(true)
+  })
+
+  it('passes no voice flag when the message is not a voice turn', async () => {
+    const args = await sentArgs({ text: 'hi', images: [], docContext: '', textAttachmentNames: [] })
+    expect(args[13]).toBeUndefined()
+  })
+})
+
+describe('ChatSession.regenerate', () => {
+  const settings = { thinkingBudget: -1, reasoningEffort: 'medium', remoteModel: undefined } as unknown as Parameters<ChatSession['regenerate']>[2]
+
+  /** The arguments the page's /continue was made with, once followChatTurn runs the call it was handed. */
+  async function continuedArgs(...voice: [] | [boolean]): Promise<unknown[]> {
+    script = () => frames()
+    vi.mocked(continueConversation).mockClear()
+    await makeSession().session.regenerate('c1', 'a1', settings, ...voice)
+    const first = followCalls[0].first as (accepted: () => void) => unknown
+    first(() => {})
+    return vi.mocked(continueConversation).mock.calls[0]
+  }
+
+  it('passes a voice regenerate through to continueConversation, after the acceptance callback', async () => {
+    const args = await continuedArgs(true)
+    expect(args[5]).toBe('a1')
+    expect(typeof args[7]).toBe('function')
+    expect(args[8]).toBe(true)
+  })
+
+  it('passes no voice flag for a typed regenerate', async () => {
+    const args = await continuedArgs()
+    expect(args[8]).toBeUndefined()
+  })
 })
 
 describe('ChatSession.onAudio', () => {
@@ -532,5 +568,21 @@ describe('ChatSession.onAudio', () => {
     off()
     await session.follow('c1', new AbortController(), frames(META, chunk(0), { event: 'done', data: {} }))
     expect(heard).toEqual([])
+  })
+})
+
+// Review P5 F-3: a voice-side listener that throws must never turn into a broken text reply.
+describe('ChatSession listeners that throw', () => {
+  it('an audio listener that throws leaves the reply streaming to its end', async () => {
+    const { session, qc } = makeSession()
+    qc.setQueryData(chatKeys.detail('c1'), conversation())
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    session.onAudio(() => { throw new Error('player broke') })
+    await session.follow('c1', new AbortController(), frames(META,
+      { event: 'audio_chunk', data: { replyId: 'a1', index: 0, sampleRate: 24000, pcm16: 'AAAA' } },
+      { event: 'delta', data: { delta: 'Spoken.' } },
+      { event: 'done', data: {} }))
+    expect(qc.getQueryData<Conversation>(chatKeys.detail('c1'))?.messages?.[0].content).toBe('Spoken.')
+    warn.mockRestore()
   })
 })

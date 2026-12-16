@@ -9,6 +9,7 @@ import {
   buildEngineMessages, userTurnContent, VOICE_MESSAGE_PLACEHOLDER, pickCompactionCut, AUTO_COMPACT_THRESHOLD,
   compactConversation, maybeAutoCompact, setAsideFrozenCut,
   buildAudioReplyInstructions, SPOKEN_REPLY_HEAD, SPOKEN_REPLY_PLACEHOLDER, voiceTurnWords,
+  INTERRUPTED_MARK, INTERRUPTED_UNANSWERED,
 } from './chat-compaction.js'
 import type { Conversation, Message } from './db.js'
 import type { ChatUpstream } from './chat-upstream.js'
@@ -647,7 +648,7 @@ test('maybeAutoCompact: fires start/end events, actually compacts, and the conv 
     // silently degrade to exercising the no-op-because-nothing_to_compact path instead of a
     // real compaction, while still passing on its events-only assertion.
     const d = fakeDeps(db, 200)
-    await maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, fetchImpl)
+    await maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, { fetchImpl })
     assert.deepEqual(events, ['start', 'end'])
     // The two assertions that actually distinguish "compacted" from "silently no-op'd":
     assert.equal(db.getConversation(conv.id)!.compactionSummary, 'Summary text.')
@@ -673,7 +674,7 @@ test('maybeAutoCompact: a rejecting emitCompactionEvent callback does not crash 
     // The real caller (a later task) wires this to stream.writeSSE, which can reject on a
     // disconnected client — simulate that here.
     const rejectingEmit = async () => { throw new Error('client disconnected') }
-    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, rejectingEmit, fetchImpl))
+    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, rejectingEmit, { fetchImpl }))
     // The actual compaction must still have happened despite the emit failures.
     assert.equal(db.getConversation(conv.id)!.compactionSummary, 'Summary text.')
   } finally {
@@ -696,7 +697,7 @@ test('maybeAutoCompact: a failed summarization call is swallowed — the turn is
     // before the network call is ever made.
     const d = fakeDeps(db, 200)
     const fetchImpl = jsonFetch({}, 500)
-    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, fetchImpl))
+    await assert.doesNotReject(() => maybeAutoCompact(d, conv.id, fresh, localUpstream(200), new AbortController().signal, async (phase) => { events.push(phase) }, { fetchImpl }))
     assert.deepEqual(events, ['start', 'end']) // still brackets the attempt even though it failed
     assert.equal(db.getConversation(conv.id)!.compactionSummary, undefined) // nothing persisted
   } finally {
@@ -768,7 +769,7 @@ test('maybeAutoCompact: hands the upstream it was given straight through — a T
     }) as unknown as typeof fetch
 
     const d = noLocalEngineDeps(db)
-    await maybeAutoCompact(d, conv.id, fresh, remoteUpstream(200), new AbortController().signal, async () => {}, fetchImpl)
+    await maybeAutoCompact(d, conv.id, fresh, remoteUpstream(200), new AbortController().signal, async () => {}, { fetchImpl })
 
     assert.equal(calledUrl, 'https://rig.example/api/link/v1/chat/completions')
     // maybeAutoCompact swallows every failure, so the DB write is the only honest proof it did
@@ -891,7 +892,7 @@ test('maybeAutoCompact: compacts the caller\'s snapshot — the user message thi
     const current = db.addMessage(conv.id, 'user', 'PASTED DOC ' + 'y'.repeat(5000))
     db.addMessage(conv.id, 'assistant', '', { stats: { aborted: false } })
     const prompts: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async () => {}, recordingFetch(prompts))
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async () => {}, { fetchImpl: recordingFetch(prompts) })
     assert.equal(prompts.length, 1)
     assert.ok(!prompts[0].includes('PASTED DOC'), 'the current turn\'s own message must not be summarized')
     const cut = db.getConversation(conv.id)!.compactionUpToMessageId
@@ -927,7 +928,7 @@ test('maybeAutoCompact: no second, redundant compaction right after a manual one
     db.addMessage(conv.id, 'user', 'short follow-up question')
     db.addMessage(conv.id, 'assistant', '', { stats: { aborted: false } })
     const events: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, fetchImpl)
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, { fetchImpl })
     assert.equal(prompts.length, 1, 'only the manual compaction may call the summarizer')
     assert.deepEqual(events, [])
     assert.equal(db.getConversation(conv.id)!.compactionUpToMessageId, afterManual.compactionUpToMessageId)
@@ -999,7 +1000,7 @@ test('maybeAutoCompact: a compaction set aside for this branch (frozen cut) does
     db.addMessage(conv.id, 'assistant', '', { stats: { aborted: false } })
     const prompts: string[] = []
     const events: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, recordingFetch(prompts))
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, { fetchImpl: recordingFetch(prompts) })
     assert.equal(prompts.length, 1, 'the Go branch\'s >80% reading must be compacted')
     assert.deepEqual(events, ['start', 'end'])
     assert.ok(!prompts[0].includes('PYTHON'))
@@ -1044,7 +1045,7 @@ test('maybeAutoCompact: a branch whose own compaction another branch replaced is
     assert.equal(setAsideFrozenCut(db, snapshot).compactionSummary, undefined, 'A is replayed without any summary')
     const prompts: string[] = []
     const events: string[] = []
-    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, recordingFetch(prompts))
+    await maybeAutoCompact(fakeDeps(db, ctxMax), conv.id, snapshot, localUpstream(ctxMax), new AbortController().signal, async (p) => { events.push(p) }, { fetchImpl: recordingFetch(prompts) })
     assert.equal(prompts.length, 1, 'A\'s full history (~9k estimated tokens of an 8192 context) must be compacted')
     assert.deepEqual(events, ['start', 'end'])
     assert.ok(!prompts[0].includes('GO scraper'), 'B\'s summary is not folded into A\'s')
@@ -1288,4 +1289,154 @@ test('compactConversation: the summary prompt writes a voice turn as its transcr
     db.setMessageTranscript(ids.withNote, 'in Berlin')
   })
   assert.ok(said.startsWith('User: what is the weather\n\nAssistant: ok\n\nUser: my question\n\nin Berlin\n\n'), said)
+})
+
+// ── a stopped reply still unwinding is summarised only as far as it was heard (QG-2, ADR-500) ─────────────
+
+const HEARD = 'The heard sentence.'
+const UNHEARD = 'The UNHEARD sentence.'
+
+/** A chat long enough to compact at a 200-token window, whose first reply (still unwinding after a Stop) has a heard
+ *  length noted that covers only its first sentence. */
+function chatWithAStoppedReply(db: ConversationStore): { convId: string; pendingHeard: (id: string) => number | undefined } {
+  const conv = db.createConversation({ title: 'Test', modelKey: 'local-model' })
+  db.addMessage(conv.id, 'user', 'message 0 with enough real content to count as real tokens')
+  const stopped = db.addMessage(conv.id, 'assistant', `${HEARD} ${UNHEARD}`)
+  for (let i = 2; i < 8; i++) db.addMessage(conv.id, i % 2 === 0 ? 'user' : 'assistant', `message ${i} with enough real content to count as real tokens`)
+  return { convId: conv.id, pendingHeard: (id) => (id === stopped.id ? HEARD.length + 1 : undefined) }
+}
+
+test('compactConversation: a pending heard length cuts the reply it names before it is summarised', async () => {
+  const root = makeTmpRoot()
+  const db = new ConversationStore(root)
+  try {
+    const { convId, pendingHeard } = chatWithAStoppedReply(db)
+    const prompts: string[] = []
+    await compactConversation(fakeDeps(db, 200), convId, { fetchImpl: recordingFetch(prompts), pendingHeardChars: pendingHeard })
+    assert.equal(prompts.length, 1)
+    assert.ok(prompts[0].includes(HEARD), prompts[0].slice(0, 400))
+    assert.ok(!prompts[0].includes(UNHEARD), 'the unheard text is never summarised')
+  } finally {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('compactConversation: without pending heard lengths the reply is summarised whole', async () => {
+  const root = makeTmpRoot()
+  const db = new ConversationStore(root)
+  try {
+    const { convId } = chatWithAStoppedReply(db)
+    const prompts: string[] = []
+    await compactConversation(fakeDeps(db, 200), convId, { fetchImpl: recordingFetch(prompts) })
+    assert.ok(prompts[0].includes(UNHEARD))
+  } finally {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('maybeAutoCompact: hands the pending heard lengths on to the compaction', async () => {
+  const root = makeTmpRoot()
+  const db = new ConversationStore(root)
+  try {
+    const { convId, pendingHeard } = chatWithAStoppedReply(db)
+    db.addMessage(convId, 'assistant', 'last', { stats: { ctxUsed: 190, ctxMax: 200 } })
+    const prompts: string[] = []
+    const snapshot = db.getConversation(convId, true)!
+    await maybeAutoCompact(fakeDeps(db, 200), convId, snapshot, localUpstream(200), new AbortController().signal, async () => {}, { fetchImpl: recordingFetch(prompts), pendingHeardChars: pendingHeard })
+    assert.equal(prompts.length, 1)
+    assert.ok(!prompts[0].includes(UNHEARD), 'the unheard text is never summarised')
+  } finally {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// ── the interrupted marker: only in what the model reads (arch 3.5, ADR-464) ─────────────
+
+const interrupted = { stats: { aborted: true, interrupted: true, heardChars: 15 } }
+
+test('the markers are worded as the architecture gives them', () => {
+  assert.equal(INTERRUPTED_MARK, '[interrupted by the user; they heard only this much]')
+  assert.equal(INTERRUPTED_UNANSWERED, '[interrupted by the user before any of this reply was heard; the question above is still unanswered]')
+})
+
+test('buildEngineMessages: an interrupted reply goes out with the marker after the text that was heard', () => {
+  const out = buildEngineMessages(makeConv(), [makeMsg('user', 'Tell me three things.'), makeMsg('assistant', 'First sentence.', interrupted)])
+  assert.equal(out[1].content, `First sentence.\n\n${INTERRUPTED_MARK}`)
+})
+
+test('buildEngineMessages: an interrupted reply nothing of which was heard says the question is still unanswered, and alternation holds', () => {
+  const out = buildEngineMessages(makeConv(), [
+    makeMsg('user', 'Tell me three things.'),
+    makeMsg('assistant', '', interrupted),
+    makeMsg('user', 'Just the first one, then.'),
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user'])
+  assert.equal(out[1].content, INTERRUPTED_UNANSWERED)
+})
+
+test('buildEngineMessages: a reply that was not interrupted goes out unmarked', () => {
+  const out = buildEngineMessages(makeConv(), [makeMsg('user', 'Hi.'), makeMsg('assistant', 'Hello.', { stats: { aborted: true } })])
+  assert.equal(out[1].content, 'Hello.')
+})
+
+test('buildEngineMessages: the marker survives the preserved-thinking branch (E-40)', () => {
+  const conv = makeConv({ preserveThinking: true })
+  const reply = makeMsg('assistant', 'First sentence.', { ...interrupted, reasoning: 'Three things: a, b, c.' })
+  const asField = buildEngineMessages(conv, [makeMsg('user', 'Tell me three things.'), reply], undefined, { reasoningField: true })
+  assert.equal(asField[1].content, `First sentence.\n\n${INTERRUPTED_MARK}`)
+  const inline = buildEngineMessages(conv, [makeMsg('user', 'Tell me three things.'), reply])
+  assert.ok(String(inline[1].content).endsWith(`First sentence.\n\n${INTERRUPTED_MARK}`), String(inline[1].content))
+})
+
+test('buildEngineMessages: the marker is never written into the message itself', () => {
+  const reply = makeMsg('assistant', 'First sentence.', interrupted)
+  buildEngineMessages(makeConv(), [makeMsg('user', 'Tell me three things.'), reply])
+  assert.equal(reply.content, 'First sentence.')
+})
+
+// ADR-502: a voice turn sends the chat's own prompt, so its reply's context reading is the chat's size, read like any.
+
+test("lastCtxUsage: a newer voice reply's reading is the one read", () => {
+  const messages = [
+    makeMsg('user', 'typed'),
+    makeMsg('assistant', 'long typed answer', { stats: { ctxUsed: 29_000, ctxMax: 32_768 } }),
+    makeMsg('user', 'spoken'),
+    makeMsg('assistant', 'Short.', { stats: { ctxUsed: 1_400, ctxMax: 32_768, voice: true } }),
+  ]
+  assert.deepEqual(lastCtxUsage(messages), { ctxUsed: 1_400, ctxMax: 32_768 })
+})
+
+const VOICE_CTX_MAX = 8192
+type ReplyStats = { ctxUsed: number; voice?: boolean }
+
+/** A conversation of 20 long turns (about 6,900 tokens by estimate: over 80% of 8192) whose replies carry `replies`'
+ *  stats in order, last reply last; then the next turn's snapshot, auto-compacted. Returns how many summaries ran. */
+async function autoCompactionsAfter(replies: ReplyStats[]): Promise<number> {
+  const root = makeTmpRoot()
+  const db = new ConversationStore(root)
+  try {
+    const conv = db.createConversation({ title: 'T', systemPrompt: 'sys' })
+    const turns = 20
+    const firstMeasured = turns - replies.length
+    for (let i = 0; i < turns; i++) {
+      db.addMessage(conv.id, 'user', `q${i} ` + 'x'.repeat(600))
+      const reply = i >= firstMeasured ? replies[i - firstMeasured] : undefined
+      db.addMessage(conv.id, 'assistant', `a${i} ` + 'y'.repeat(600), reply ? { stats: { ...reply, ctxMax: VOICE_CTX_MAX } } : {})
+    }
+    const snapshot = db.getConversation(conv.id, true)!
+    const prompts: string[] = []
+    await maybeAutoCompact(fakeDeps(db, VOICE_CTX_MAX), conv.id, snapshot, localUpstream(VOICE_CTX_MAX), new AbortController().signal, async () => {}, { fetchImpl: recordingFetch(prompts) })
+    return prompts.length
+  } finally {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+test("maybeAutoCompact: a voice reply's reading judges the next turn as a typed reply's would", async () => {
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 7_000 }, { ctxUsed: 1_400, voice: true }]), 0)
+  assert.equal(await autoCompactionsAfter([{ ctxUsed: 7_000 }, { ctxUsed: 1_400 }]), 0)
 })

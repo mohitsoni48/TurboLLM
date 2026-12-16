@@ -8,6 +8,7 @@
 // in ChatScreen, which is far too large to re-render at that rate. The bar that draws it subscribes to `meter`.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api'
+import { routeClip } from '../../lib/voice/clip-route'
 import { MicError, VoiceRecorder, clipDataUrl, micSupport, type AutoStop, type VoiceClip } from '../../lib/voice/recorder'
 import { transcribeClip, warmVoice } from '../../lib/voice/voice-api'
 import { useVoiceStatus } from '../../lib/voice/voice-queries'
@@ -147,32 +148,27 @@ export function useVoiceInput(opts: VoiceInputOptions) {
       idle()
       return
     }
-    const { modelHears, sttAvailable: stt } = latest.current
-    if (spokenBothWays()) {
-      void attach(clip)
-      return
-    }
-    if (modelHears && stt) {
-      const stored = useVoiceStore.getState().audioMode
-      const mode = stored === 'ask' && latest.current.handsFree?.() ? 'text' : stored
-      if (mode === 'ask') {
-        pending.current = clip
-        setPendingMs(clip.durationMs)
-        setLevel(0)
-        setPhase('choosing')
-        return
-      }
-      void (mode === 'audio' ? attach(clip) : transcribe(clip))
-      return
-    }
-    if (modelHears) void attach(clip)
-    else if (stt) void transcribe(clip)
+    const { modelHears, modelSpeaks, sttAvailable, handsFree } = latest.current
+    const destination = routeClip({
+      modelHears,
+      modelSpeaks: modelSpeaks === true,
+      sttAvailable,
+      handsFree: handsFree?.() === true,
+      audioMode: useVoiceStore.getState().audioMode,
+    })
+    if (destination === 'ask') {
+      pending.current = clip
+      setPendingMs(clip.durationMs)
+      setLevel(0)
+      setPhase('choosing')
+    } else if (destination === 'audio') void attach(clip)
+    else if (destination === 'text') void transcribe(clip)
     else {
       // The model was swapped, or speech-to-text removed, while this was being recorded.
       latest.current.notify(SETUP_MESSAGE, 'error')
       idle()
     }
-  }, [attach, idle, setLevel, spokenBothWays, transcribe])
+  }, [attach, idle, setLevel, transcribe])
 
   const finish = useCallback(async () => {
     const active = recorder.current

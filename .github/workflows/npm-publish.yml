@@ -143,11 +143,22 @@ jobs:
         run: node core/scripts/inject-optional-deps.mjs "${{ steps.version.outputs.version }}"
         working-directory: turbollm
 
+      # build:web's prebuild (run by prepublishOnly below) fetches the speech-detection models into web/.voice-models;
+      # its SHA-256 check is what makes a restored copy safe, so a cache hit is not trusted blindly.
+      - name: Restore the voice models
+        uses: actions/cache@v6
+        with:
+          path: turbollm/web/.voice-models
+          key: voice-models-${{ hashFiles('turbollm/web/voice-models.json') }}
+          enableCrossOsArchive: true
+
       # prepublishOnly (build:web + build + strip-native) runs automatically as
       # part of `npm publish` — see turbollm/package.json.
+      # npm-publish-retry.mjs retries transient registry / Sigstore failures (TLOG_CREATE_ENTRY_ERROR, 5xx,
+      # 429, network resets) with backoff, re-checking the registry in between; real refusals fail at once.
       - name: Publish
         if: steps.published.outputs.published != 'true'
-        run: npm publish --provenance
+        run: node core/scripts/npm-publish-retry.mjs --provenance
         working-directory: turbollm
 
   # `turbollm --help` prints the version and exits; the daemon has no --version flag, and a bare
@@ -156,7 +167,7 @@ jobs:
     needs: publish
     name: Verify the published package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -179,9 +190,9 @@ jobs:
         env:
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          for attempt in $(seq 1 40); do
             npm install -g "turbollm@$VERSION" && break
-            if [ "$attempt" = 10 ]; then echo "turbollm@$VERSION did not install after 10 attempts"; exit 1; fi
+            if [ "$attempt" = 40 ]; then echo "turbollm@$VERSION did not install after 40 attempts"; exit 1; fi
             sleep 30
           done
 
@@ -205,7 +216,7 @@ jobs:
     needs: publish
     name: Verify the published package (node:22-alpine)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -221,9 +232,9 @@ jobs:
           NATIVE_CORE: ${{ vars.PUBLISH_NATIVE_CORE }}
         run: |
           docker run --rm -e VERSION -e NATIVE_CORE -v "$GITHUB_WORKSPACE:/repo" -w /repo/turbollm node:22-alpine sh -euc '
-            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            for attempt in $(seq 1 40); do
               npm install -g "turbollm@$VERSION" && break
-              if [ "$attempt" = 10 ]; then echo "turbollm@$VERSION did not install after 10 attempts"; exit 1; fi
+              if [ "$attempt" = 40 ]; then echo "turbollm@$VERSION did not install after 40 attempts"; exit 1; fi
               sleep 30
             done
             out="$(turbollm --help)"

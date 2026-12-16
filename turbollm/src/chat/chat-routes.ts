@@ -10,11 +10,11 @@ import { parseReasoningEffort, type ReasoningEffort } from './reasoning-effort'
 import type { EmitSink } from './emit-sink.js'
 import type { ChatRun, ChatRunMeta, TransientSink } from './chat-runs.js'
 import { emitInvalidation } from '../events/bus.js'
-import type { ChatTurns } from './chat-turns.js'
+import type { ChatTurns, HeardReport } from './chat-turns.js'
 import { downloadFileName, isAttachmentRef, isAudioAttachment, isCanonicalDataUrl, isDownloadAttachmentRef, isImageAttachmentRef } from './attachments.js'
 import { buildEngineMessages, maybeAutoCompact, compactConversation, setAsideFrozenCut, userTurnContent, VOICE_MESSAGE_PLACEHOLDER, type EngineMessage } from './chat-compaction.js'
 
-import type { ConversationStore, Message, PageOpts, ToolCallRecord } from './db'
+import type { Conversation, ConversationStore, Message, PageOpts, ToolCallRecord } from './db'
 import { InvalidCursorError } from './db'
 import { buildSnapshot, withoutFileRefs } from './chat-export'
 import type { ExportFormat } from './chat-export'
@@ -29,6 +29,7 @@ import { servingEngineKind } from '../engines/serving'
 import { engineTakesReasoningAsField, engineWithholdsVision, VISION_UNAVAILABLE } from '../engines/compat'
 import { runGenerationCore } from './generation-core'
 import { applyHeardToSavedReply, prepareAudioReplyTurn, runAudioReply, type SpokenTurn } from './audio-reply-turn'
+import { applyHeardCharsToSavedReply, applyPendingHeard, cutReplyToHeard, type PendingHeardChars } from './heard-text-cut.js'
 import { nonStringField } from '../util/string-fields'
 import { conversationBodyError, CREATE_FIELDS, PATCH_FIELDS, patchFields } from './conversation-body.js'
 import { isSandboxEnabled } from '../sandbox/gate'
@@ -97,6 +98,8 @@ function startDetachedTurn(c: Context, d: Deps, convId: string, ac: AbortControl
     })
     .finally(() => {
       release()
+      // After the reply's save on every path (a throw before it included): onSettled runs before that save, too early.
+      d.chatTurns.dropReply(meta.assistantMessageId)
       d.chatRuns.end(run)
       d.chatTurns.untrackTurn(turn)
     })
@@ -154,6 +157,15 @@ type S = 200 | 201 | 202 | 400 | 403 | 404 | 409 | 413 | 500 | 503
 function err(c: Context, s: S, code: string, msg: string) { return c.json({ error: { code, message: msg } }, s) }
 async function body<T>(c: Context): Promise<T> { try { return await c.req.json() as T } catch { return {} as T } }
 
+/** A heard report's body: exactly one of `heardMs` (a number, 0 or more) and `heardChars` (a whole number, 0 or more);
+ *  undefined for anything else. */
+function heardReportOf(b: { heardMs?: unknown; heardChars?: unknown }): HeardReport | undefined {
+  if (b.heardMs !== undefined && b.heardChars !== undefined) return undefined
+  if (typeof b.heardMs === 'number' && Number.isFinite(b.heardMs) && b.heardMs >= 0) return { ms: b.heardMs }
+  if (typeof b.heardChars === 'number' && Number.isInteger(b.heardChars) && b.heardChars >= 0) return { chars: b.heardChars }
+  return undefined
+}
+
 /** One page of a keyset-paged list, from the request's ?limit and ?cursor — or the 400 a
  *  cursor the list never issued gets. */
 function listPage<T>(c: Context, read: (page: PageOpts) => T): T | Response {
@@ -190,6 +202,12 @@ function forClient(messages: Message[]): Message[] {
     const { docContext: _docText, ...rest } = m
     return rest
   })
+}
+
+/** The history a turn answers from: its snapshot without its own placeholder, with every stopped reply still unwinding
+ *  cut to what was heard of it (ADR-500). */
+function historyBefore(conv: Conversation, replyId: string, pendingHeardChars: PendingHeardChars): Message[] {
+  return applyPendingHeard((conv.messages ?? []).filter((m) => m.id !== replyId), pendingHeardChars)
 }
 
 /** A message may carry this many voice clips: the page sends one per recording, and a handful is already minutes. */
@@ -620,7 +638,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
   app.post('/api/v1/conversations/:id/messages', async (c) => {
     const convId = c.req.param('id')
-    const read = await readCappedJson<{ content?: string; images?: string[]; audio?: string[]; replyAudio?: boolean; streamAudio?: boolean; docContext?: string; textAttachments?: string[]; thinkingBudget?: number; reasoningEffort?: string; model?: string }>(c.req.raw, MAX_MESSAGE_BODY_BYTES)
+    const read = await readCappedJson<{ content?: string; images?: string[]; audio?: string[]; replyAudio?: boolean; streamAudio?: boolean; voice?: boolean; docContext?: string; textAttachments?: string[]; thinkingBudget?: number; reasoningEffort?: string; model?: string }>(c.req.raw, MAX_MESSAGE_BODY_BYTES)
     if (!read.ok) return err(c, 413, 'payload_too_large', 'A message with its images and voice clips can be at most about 400 MB.')
     const b = read.value
     // Trimmed here and in resolveChatUpstream (the model): anything but a string threw, a bare 500.
@@ -644,6 +662,11 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     if (b.streamAudio != null && typeof b.streamAudio !== 'boolean') return err(c, 400, 'invalid_input', 'streamAudio must be a boolean.')
     const streamAudio = b.streamAudio === true
     if (streamAudio && !replyAudio) return err(c, 400, 'invalid_input', 'streamAudio needs replyAudio: there is no spoken reply to stream.')
+    // A hands-free cascade turn (ADR-501, ADR-502): answered as a typed turn is; only its title and memory timing and
+    // its stats mark differ. A spoken reply (replyAudio) is another path, with a prompt of its own.
+    if (!isOptionalBoolean(b.voice)) return err(c, 400, 'invalid_input', VOICE_NOT_BOOLEAN)
+    const voiceTurn = b.voice === true
+    if (voiceTurn && replyAudio) return err(c, 400, 'invalid_input', 'voice and replyAudio cannot be combined: a spoken reply has its own prompt.')
     const audioRefusal = voiceClipsRefusal(audio)
     if (audioRefusal) return err(c, 400, 'invalid_input', audioRefusal)
     // A clip is told from an image by what it is, not by the field it came in (chat-compaction.ts mediaPart): sent
@@ -693,6 +716,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const conv = db.getConversation(convId, true)
     if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
+    const pendingHeardChars = d.chatTurns.pendingHeardSnapshot()
 
     const busy = inflightRefusal(c, d, convId, 'A generation is already running for this conversation.')
     if (busy) return busy
@@ -708,6 +732,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const ac = new AbortController()
     d.chatTurns.claim(convId, ac, assistantMsg.id)
+    if (voiceTurn) d.chatTurns.noteVoiceTurn(convId)
+    d.chatTurns.beginReply(assistantMsg.id, replyAudio ? 'spoken' : 'text')
 
     // Phase 4 / C1: the code-flavor routine gate, decided HERE because this is the last point
     // that still has the Hono Context. `chatCodeAuthorization` wraps routine-routes.ts's own
@@ -726,12 +752,12 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // `upstream` is THIS turn's already-resolved upstream (local or linked host) and `ac`
       // is its abort — both are handed down rather than re-derived, so a Turbo Link chat
       // summarizes on the host it is actually talking to and Stop can interrupt the wait.
-      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }))
+      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }), { pendingHeardChars })
 
       // A turn asked to be answered aloud runs its own path (audio-reply-turn.ts); everything below is the text turn.
       if (spoken) {
         const outcome = await runAudioReply(d, sink, {
-          convId, conv: setAsideFrozenCut(db, conv), history: (conv.messages ?? []).filter((m) => m.id !== assistantMsg.id), assistantMsg, upstream, ac, turn: spoken,
+          convId, conv: setAsideFrozenCut(db, conv), history: historyBefore(conv, assistantMsg.id, pendingHeardChars), assistantMsg, upstream, ac, turn: spoken,
           userMessageId: userMsg.id, clips: storedMedia.filter(isAudioAttachment), live: streamAudio ? transient : undefined,
         })
         if (!outcome.aborted && outcome.content && conv.title === 'New chat' && d.store.snapshot().daemon.autoGenerateTitles) {
@@ -743,7 +769,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // Build messages array for engine (chat-compaction.ts — folds in the compaction
       // summary + cut when one is resolvable; a plain passthrough when not).
       // setAsideFrozenCut: a cut left behind on another branch is not this branch's summary.
-      const allMsgs = (conv.messages ?? []).filter(m => m.id !== assistantMsg.id)
+      const allMsgs = historyBefore(conv, assistantMsg.id, pendingHeardChars)
       const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, undefined, { reasoningField: reasoningAsField(d, upstream), hearsAudio: upstream.hearsAudio })
       // Fold any attached document text into the prompt; attach images and voice clips as multimodal parts.
       engineMessages.push({ role: 'user', content: userTurnContent(content, b.docContext, media) })
@@ -751,7 +777,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // references it was shown (`attachment:<id>`) rather than the image itself. No engine understands a reference.
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     })
     return respondWithChatRun(c, d, run, 0, { synthMeta: false, audio: streamAudio })
   })
@@ -763,12 +789,16 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const convId = c.req.param('id')
     // `messageId` (with `regenerate`): the reply the client shows last, the one it means to replace.
     // `edit` (Save & Resend, what the web UI sends): the question to give a new version and answer.
-    const b = await body<{ thinkingBudget?: number; reasoningEffort?: string; model?: string; regenerate?: boolean; messageId?: string; edit?: { messageId?: string; content?: string } }>(c)
+    const b = await body<{ thinkingBudget?: number; reasoningEffort?: string; model?: string; regenerate?: boolean; messageId?: string; voice?: boolean; edit?: { messageId?: string; content?: string } }>(c)
     // resolveChatUpstream trims the model: anything but a string threw, a bare 500.
     if (nonStringField(b, ['model'])) return err(c, 400, 'invalid_input', 'model must be a string.')
+    // A regenerate inside a hands-free cascade run stays a voice turn (ADR-501, ADR-502), as the send route's.
+    if (!isOptionalBoolean(b.voice)) return err(c, 400, 'invalid_input', VOICE_NOT_BOOLEAN)
+    const voiceTurn = b.voice === true
 
     const conv = db.getConversation(convId, true)
     if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
+    const pendingHeardChars = d.chatTurns.pendingHeardSnapshot()
 
     // Same remote-or-local resolution as the /messages route above (C-1).
     const resolved = resolveChatUpstream(d, b.model)
@@ -857,6 +887,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const ac = new AbortController()
     d.chatTurns.claim(convId, ac, assistantMsg.id)
+    if (voiceTurn) d.chatTurns.noteVoiceTurn(convId)
+    d.chatTurns.beginReply(assistantMsg.id, 'text')
 
     // Same per-request code-routine gate as the /messages route above — a regenerated turn can
     // emit tool calls too, so it must not be a softer door onto code-flavor routine authoring.
@@ -868,21 +900,21 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // history as it stood before this turn's own user+placeholder rows were added —
       // exactly the "last completed turn's usage" the 80% threshold is meant to judge.
       // Same upstream/abort hand-down as the /messages route above — see its comment.
-      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }))
+      await maybeAutoCompact(d, convId, conv, upstream, ac.signal, d.chatTurns.autoCompactionPhase(ac, async (phase) => { await sink({ event: 'compaction', data: { phase } }) }), { pendingHeardChars })
 
       // Build messages array for engine from the existing (already-trimmed) history
       // (chat-compaction.ts — folds in the compaction summary + cut when one is
       // resolvable; a plain passthrough when not).
       // `lastUser` is the turn being answered: it goes out with its images and documents, as
       // POST /messages first sent it — the text alone is not what the user asked about.
-      const allMsgs = (conv.messages ?? []).filter((m) => m.id !== assistantMsg.id)
+      const allMsgs = historyBefore(conv, assistantMsg.id, pendingHeardChars)
       const engineMessages = buildEngineMessages(setAsideFrozenCut(db, conv), allMsgs, lastUser.id, {
         reasoningField: reasoningAsField(d, upstream), withholdImages: localEngineWithholdsVision(d, upstream), hearsAudio: upstream.hearsAudio,
       })
       // Its stored images and clips as the bytes the first send carried (a local engine and a Turbo Link host alike).
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     })
     return respondWithChatRun(c, d, run, 0, { synthMeta: false })
   })
@@ -908,27 +940,31 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     return c.json({ ok: true, stopped: !!target })
   })
 
-  // How much of a spoken reply its listener heard before interrupting it (arch 4.2, A4): the reply is cut to the last
-  // whole sentence heard and to the samples heard. While it is still generating the report is noted and the turn applies
-  // it as it saves (`pending`); once it is saved it is applied to the row (`saved`, announced so every open page
-  // refetches, AA-1), unless a cut as small was already applied (`unchanged`).
+  // How much of a reply its listener heard before interrupting it (arch 3.3, 4.1). A spoken reply reports the
+  // milliseconds of its clip heard (`heardMs`: cut to the last whole sentence heard and to the samples heard); a text
+  // reply read aloud reports the Markdown characters heard (`heardChars`, ADR-500). While it is still generating the
+  // report is noted and the turn applies it as it saves (`pending`); once it is saved it is applied to the row
+  // (`saved`, announced so every open page refetches, AA-1), unless a cut as small was already applied (`unchanged`).
   app.post('/api/v1/conversations/:id/messages/:msgId/heard', async (c) => {
     const { id: convId, msgId } = c.req.param()
     // The body is read before the message: the turn may save the reply while it arrives, and the row must be read
     // in the same synchronous stretch as the running check below.
-    const { heardMs } = await body<{ heardMs?: unknown }>(c)
-    if (typeof heardMs !== 'number' || !Number.isFinite(heardMs) || heardMs < 0) return err(c, 400, 'invalid_input', 'heardMs must be a number of milliseconds, 0 or more.')
+    const report = heardReportOf(await body<{ heardMs?: unknown; heardChars?: unknown }>(c))
+    if (!report) return err(c, 400, 'invalid_input', 'Send one of heardMs (milliseconds, 0 or more) or heardChars (a whole number of characters, 0 or more).')
     if (!db.getConversation(convId)) return err(c, 404, 'not_found', 'Conversation not found.')
     const msg = db.getMessage(msgId)
     if (!msg || msg.convId !== convId) return err(c, 404, 'not_found', 'Message not found.')
     if (msg.role !== 'assistant') return err(c, 400, 'invalid_input', 'Only a reply is heard.')
-    // Checked and noted with no await between: a report lands before the turn's save or after it, never in between.
-    if (d.chatTurns.isSpokenReplyRunning(msgId)) {
-      d.chatTurns.noteHeard(msgId, heardMs)
+    // The kind is checked before anything is noted, so a report of the other kind is refused while the reply runs too.
+    // Read, checked and noted with no await between: a report lands before the turn's save or after it.
+    const kind = d.chatTurns.runningReplyKind(msgId) ?? (msg.attachments.some(isAudioAttachment) ? 'spoken' : 'text')
+    if ('ms' in report && kind === 'text') return err(c, 409, 'not_spoken_reply', 'This reply was not spoken.')
+    if ('chars' in report && kind === 'spoken') return err(c, 409, 'spoken_reply', 'This reply was spoken: report heardMs.')
+    if (d.chatTurns.isReplyRunning(msgId)) {
+      d.chatTurns.noteHeard(msgId, report)
       return c.json({ ok: true, applied: 'pending' })
     }
-    if (!msg.attachments.some(isAudioAttachment)) return err(c, 409, 'not_spoken_reply', 'This reply was not spoken.')
-    const applied = await applyHeardToSavedReply(d, msg, heardMs)
+    const applied = 'ms' in report ? await applyHeardToSavedReply(d, msg, report.ms) : applyHeardCharsToSavedReply(d, msg, report.chars)
     if (applied === 'saved') emitInvalidation(`conversation:${convId}`)
     return c.json({ ok: true, applied })
   })
@@ -1035,7 +1071,9 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const ac = new AbortController()
     d.chatTurns.claimForCompaction(convId, ac)
     try {
-      await compactConversation(d, convId, { upstream: resolved.upstream, signal: ac.signal })
+      // A stopped reply still unwinding is summarised only as far as it was heard (ADR-500): read from the ledger and
+      // applied with no await between.
+      await compactConversation(d, convId, { upstream: resolved.upstream, signal: ac.signal, pendingHeardChars: (replyId) => d.chatTurns.pendingHeardChars(replyId) })
     } catch (e) {
       const code = e instanceof Error ? e.message : 'compaction_failed'
       if (code === 'nothing_to_compact') return err(c, 400, 'nothing_to_compact', 'Not enough history yet to compact.')
@@ -1386,6 +1424,18 @@ interface GenerationCtx {
    *  isLocalOrAuthenticated, which POST /api/v1/skills and /api/v1/mcp/servers hold their
    *  callers to. */
   isCodeAuthorized: boolean
+  /** A hands-free cascade turn (ADR-501, ADR-502): generated exactly as a typed turn; its reply is marked
+   *  `stats.voice` and its title and memory calls are held until the run goes quiet. */
+  voiceTurn?: boolean
+  /** The `model` the request named (a Turbo Link `<machine>/<model>` id, or a local one): a voice turn's held side
+   *  work resolves where to run from it again when its time comes (OR-12). */
+  requestedModel?: string
+}
+
+const VOICE_NOT_BOOLEAN = 'voice must be a boolean.'
+
+function isOptionalBoolean(value: unknown): boolean {
+  return value == null || typeof value === 'boolean'
 }
 
 // The sink guard and the engine-error type live with the loop (generation-core.ts); exported here as before.
@@ -1495,11 +1545,17 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
     persistence: {
       saveProgress: (reply) => { db.updateMessage(assistantMsg.id, withFiles(reply)) },
       trackProgressSave: (save) => {
-        d.chatTurns.addReplySave(save)
+        d.chatTurns.addReplySave(save, ac)
         return () => d.chatTurns.removeReplySave(save)
       },
       restoreUnproduced,
       finalize: (reply) => {
+        // A heard note lands before this line (cut here) or after it, onto the saved row (POST …/heard cuts it).
+        // Nothing awaits between the two, so none is lost (ADR-486 PG-4).
+        const { chars: heardChars } = d.chatTurns.finishReply(assistantMsg.id)
+        if (heardChars !== undefined) reply = cutReplyToHeard(reply, heardChars)
+        // Marked for latency analysis (ADR-501 d5).
+        if (ctx.voiceTurn) reply = { ...reply, stats: { ...reply.stats, voice: true } }
         db.updateMessage(assistantMsg.id, withFiles(reply))
         db.touchConversation(convId)
         return db.getMessage(assistantMsg.id)!
@@ -1538,7 +1594,8 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   const { aborted, content: fullContent } = outcome
 
   if (!aborted && conv.title === 'New chat' && d.store.snapshot().daemon.autoGenerateTitles) {
-    d.chatTurns.afterReplyCall(convId, 1000, () => autoTitle(d, convId, ctx.engineMessages, fullContent, upstream))
+    const titleCall = sideWorkCall(d, ctx, (upstream) => autoTitle(d, convId, ctx.engineMessages, fullContent, upstream), stillUntitled)
+    d.chatTurns.afterReplyCall(convId, 1000, titleCall, { voice: ctx.voiceTurn })
   }
 
   // Release 3, auto-memory: extract durable facts from the just-typed user text (never
@@ -1552,8 +1609,27 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   // hide its settings UI while extraction keeps running underneath.
   const daemonCfg = d.store.snapshot().daemon
   if (!aborted && ctx.userText && daemonCfg.experimental.memory && daemonCfg.autoMemoryEnabled) {
-    d.chatTurns.afterReplyCall(convId, 1500, () => extractMemoryFacts(d, convId, ctx.userText!, upstream))
+    d.chatTurns.afterReplyCall(convId, 1500, sideWorkCall(d, ctx, (upstream) => extractMemoryFacts(d, convId, ctx.userText!, upstream)), { voice: ctx.voiceTurn })
   }}
+
+/** A reply's title or memory call. A typed turn's runs on the turn's own upstream, as always. A voice turn's is held
+ *  until the run goes quiet, and the engine may have been stopped or swapped meanwhile, since held work never holds
+ *  it (OR-12): it runs against the upstream the turn's model resolves to then, or is skipped when that fails. It is
+ *  skipped too when the chat was deleted during the hold (nothing to title, and no fact may come from a deleted chat),
+ *  or no longer wants it (`stillWanted`): a run of N voice turns queues N titles, and only the first is needed. */
+function sideWorkCall(d: Deps, ctx: GenerationCtx, call: (upstream: ChatUpstream) => Promise<void>, stillWanted: StillWanted = () => true): () => Promise<void> {
+  if (!ctx.voiceTurn) return () => call(ctx.upstream)
+  return async () => {
+    const conv = d.db.getConversation(ctx.convId)
+    if (!conv || !stillWanted(conv)) return
+    const resolved = resolveChatUpstream(d, ctx.requestedModel)
+    if (resolved.ok) await call(resolved.upstream)
+  }
+}
+
+type StillWanted = (conv: GenerationCtx['conv']) => boolean
+
+const stillUntitled: StillWanted = (conv) => conv.title === 'New chat'
 
 // ── auto title generation ──────────────────────────────────────────────────
 

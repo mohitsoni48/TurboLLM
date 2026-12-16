@@ -140,8 +140,9 @@ cargo xtask build-llama --host                     # CMake-build turbollm_core_l
 cargo xtask fetch-litert --host --out target/litert   # pinned LiteRT-LM library for this OS
 ```
 
-- `fetch-llama` reads the pin in `crates/turbollm-engine-llama/llama-source.json` and does nothing when the tree is
-  already there. `build-llama --host` uses `target/llama/src` as the source folder, so fetch there first. `--variant
+- `fetch-llama` reads the pin in `crates/turbollm-engine-llama/llama-source.json` (the fork mohitsoni48/TurboLLM-Android-Llama at a commit, ADR-498;
+  the patch list is normally empty, and any file it lists comes from `patches/llama.cpp/` and is applied in order with `git apply`; a patch that does not
+  apply fails the build naming the file) and does nothing when the tree is already there. `build-llama --host` uses `target/llama/src` as the source folder, so fetch there first. `--variant
   <name>` picks another variant (default `base`).
 - `fetch-litert --host` supports Linux x86_64, macOS aarch64 and Windows x86_64; the pins are in
   `crates/turbollm-engine-litert/litert-runtime.json`. Android ABIs use `--abis arm64-v8a,x86_64` instead of

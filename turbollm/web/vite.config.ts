@@ -57,8 +57,12 @@ export default defineConfig({
       'src/lib/personas.test.ts',
       'src/lib/tool-explain.test.ts',
       'src/lib/vram.test.ts',
+      'scripts/fetch-voice-models.test.ts',
     ],
   },
+  // The speech worker (lib/voice/vad/voice-worker.ts) is a module worker and onnxruntime-web uses import.meta.url:
+  // an ES-module worker keeps both, where the default IIFE worker build would not.
+  worker: { format: 'es' },
   build: {
     outDir: '../src/webdist',
     // Wipe the output dir on each build. webdist is purely generated (served by

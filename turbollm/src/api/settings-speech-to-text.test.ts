@@ -11,7 +11,7 @@ import { ConfigStore, type SpeechToText } from '../config/config'
 import type { Deps } from '../deps'
 import { tmpDir } from '../test-support/tmp'
 
-const DEFAULTS: SpeechToText = { model: '', language: 'auto', serverPath: '', gpu: false }
+const DEFAULTS: SpeechToText = { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' }
 
 /** `remote` makes the caller a non-host one: an open LAN peer with no key (app.request() carries no TCP connection, so
  *  isLoopback fails closed to null, as in engines-zip-upload.test.ts). */
@@ -40,7 +40,7 @@ test('PATCH stores each speechToText field on its own, lower-cases the language,
   assert.equal((await patch({ speechToText: { language: 'DE' } })).status, 200)
   assert.deepEqual(await get(), { ...DEFAULTS, model: 'small', language: 'de' })
   assert.equal((await patch({ speechToText: { gpu: true } })).status, 200)
-  const expected = { model: 'small', language: 'de', serverPath: '', gpu: true }
+  const expected = { model: 'small', language: 'de', serverPath: '', gpu: true, conversationModel: '' }
   assert.deepEqual(await get(), expected)
   assert.deepEqual(store.snapshot().speechToText, expected)
   assert.equal((await patch({ speechToText: { model: '', language: 'auto', gpu: false } })).status, 200)
@@ -109,7 +109,7 @@ test('a non-host caller cannot set the whisper-server path, since the daemon wil
     assert.equal(store.snapshot().speechToText.serverPath, '')
   }
   assert.equal((await patch({ speechToText: { model: 'base', language: 'fr', gpu: true } })).status, 200)
-  assert.deepEqual(store.snapshot().speechToText, { model: 'base', language: 'fr', serverPath: '', gpu: true })
+  assert.deepEqual(store.snapshot().speechToText, { model: 'base', language: 'fr', serverPath: '', gpu: true, conversationModel: '' })
 })
 
 test('a config with a missing, null or garbage speechToText block loads with safe defaults', () => {
@@ -120,7 +120,7 @@ test('a config with a missing, null or garbage speechToText block loads with saf
     [{}, DEFAULTS],
     ['small', DEFAULTS],
     [{ language: 'xx', gpu: 'yes', model: 7 }, DEFAULTS],
-    [{ model: 'small', language: 'de', serverPath: '/opt/w', gpu: true }, { model: 'small', language: 'de', serverPath: '/opt/w', gpu: true }],
+    [{ model: 'small', language: 'de', serverPath: '/opt/w', gpu: true }, { model: 'small', language: 'de', serverPath: '/opt/w', gpu: true, conversationModel: '' }],
   ]
   for (const [value, expected] of cases) {
     const path = join(dir, 'config.json')
