@@ -110,3 +110,16 @@ describe('BuildGuideDialog — a new run vs the previous run’s finished state'
     expect(screen.getByText('Could not install cmake: boom')).toBeInTheDocument()
   })
 })
+
+describe('BuildGuideDialog — manual build commands', () => {
+  it('clones into a fresh timestamped folder, so a second build never collides with the first (#365)', () => {
+    h.status = build(false, 'done', 'git')
+    renderDialog()
+    // The commands sit in a collapsed <details>, which is still in the document.
+    const commands = screen.getByText(/git clone --depth 1/)
+    expect(commands).toHaveTextContent('D="turbo-build-$(date +%Y%m%d-%H%M%S)"')
+    expect(commands).toHaveTextContent('git clone --depth 1 https://github.com/a/b "$D"')
+    expect(commands).toHaveTextContent('cd "$D"')
+    expect(commands.textContent).not.toMatch(/turbo-build["']?$/m)
+  })
+})
