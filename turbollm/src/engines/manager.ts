@@ -1353,8 +1353,13 @@ const MINUTE_MS = 60_000
  *  (WARMUP_MARKER), the engine process's own CPU or disk activity (processActivity), and a failed log stream. */
 function loadStallMs(kind: string, seconds: number): number {
   const native = kind === 'llama-server' || kind === 'koboldcpp' || kind === 'llamafile'
+  if (kind === 'strata') return seconds > 0 ? Math.max(seconds * 1000, STRATA_STALL_MS) : Infinity
   return native && seconds > 0 ? seconds * 1000 : Infinity
 }
+/** Strata's readiness window is two hours (its first load prepares the model), so without a stall watch a hung load would hold
+ *  the load lock that long. Its setup logs each step and its engine logs the load, but loading the experts of a large model can
+ *  be silent for minutes (177 s for an 11.7 GB Inkling-2-Mini on a T4), so it gets a longer window than the native engines. */
+const STRATA_STALL_MS = 30 * MINUTE_MS
 // The Python engines (vLLM, SGLang, the MLX family, LiteRT-LM, Laya) are exempt (Infinity: only the cap applies): they
 // compile kernels (FlashInfer's ninja build, torch.compile, CUDA-graph capture) and run LiteRT-LM's first-request
 // warm-up with no output or probe change for minutes at a time, and a false stall-fail there would discard minutes of

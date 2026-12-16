@@ -72,7 +72,9 @@ export async function startEngine(c: Context, d: Deps, b: EngineStartBody): Prom
   // model (it would thrash/OOM VRAM). The guard reloads automatically once idle.
   if (d.comfy?.isBlocked()) return err(c, 409, 'comfyui_busy', 'ComfyUI is rendering — model loading is paused until its queue finishes.')
   const selectedPath = entry?.path || b.modelPath || cfg.devModel?.modelPath
-  if (active.kind === 'strata' && selectedPath) {
+  // After the cheap checks below would refuse it anyway, so an incomplete or unreadable file never starts Strata's Python.
+  const refusedBelow = entry && (entry.incomplete || entry.parseError || manualLoadRefusal(active, entry))
+  if (active.kind === 'strata' && selectedPath && !refusedBelow) {
     try {
       await checkStrataModel(active.binPath, selectedPath)
     } catch (e) {

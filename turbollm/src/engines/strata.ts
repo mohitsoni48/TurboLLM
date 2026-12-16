@@ -22,6 +22,9 @@ const COMPLETE = '.turbollm-complete'
 export interface StrataAsset { name: string; url: string; digest: string; dir: 'control' | 'package' }
 type Pin = readonly [release: string, name: string, sha256: string]
 
+// Windows and Linux Control are listed in the feed's control.packages. The macOS Control is not (Strata ships the Mac build of a
+// release a few days later, and v0.2.30's feed lists no Mac Control yet), so its pin comes from the release's install-manifest.txt
+// and was checked against the downloaded asset. Its engine packages below are in the feed like every other platform's.
 const CONTROL: Record<string, Pin> = {
   'windows-x86_64': ['v0.2.30', 'strata-control-0.1.79-windows-x86_64.zip', '4030f65db047f78a5eb07c308122b5744243692dd8a9a1df17ef3735d90ea4a5'],
   'linux-x86_64': ['v0.2.30', 'strata-control-0.1.79-linux-x86_64.tar.gz', 'f64712d2f998e2bbc224d7958eeff73ce8992126d00ec9a64d43a5da8b424997'],
@@ -210,7 +213,12 @@ export function checkStrataModel(bin: string, model: string): Promise<void> {
   if (hit) return hit
   const { cmd, args } = strataCommand(bin, model, 'check')
   const result = probeRunner(cmd, args, { timeout: CHECK_TIMEOUT_MS, windowsHide: true }).then(() => undefined, (error: unknown) => {
-    const e = error as { stderr?: string; killed?: boolean; signal?: string | null }
+    const e = error as { stderr?: string; killed?: boolean; signal?: string | null; code?: unknown }
+    // A spawn failure (ENOENT, EACCES: the installed Python is missing or cannot run) is no answer about the file: it is a broken install.
+    if (typeof e.code === 'string' && !e.killed) {
+      checked.delete(key)
+      throw new Error(`Strata's Python could not start (${e.code}). Reinstall Strata from Engines.`)
+    }
     const detail = e.stderr?.trim()
     if (e.killed || e.signal || !detail) {
       console.warn(`[strata] the pre-load check ${e.killed || e.signal ? 'timed out' : 'gave no reason'}; loading anyway`)

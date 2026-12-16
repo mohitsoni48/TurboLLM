@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
 import { ConfigStore } from '../config/config'
 import type { Deps } from '../deps'
 import { startEngine } from '../services/engine-lifecycle'
+import { stubFetch } from '../test-support/fetch-stub'
 import { tmpDir } from '../test-support/tmp'
 import { modelIncompatibility, shapeForEngine } from './compat'
 import { engineRequestHeaders } from './engine-headers'
@@ -64,12 +65,14 @@ function fakeAssets(): StrataAsset[] {
   ]
 }
 
-function harness(fetchImpl: (url: string) => Promise<Response>) {
+/** The installer with the network replaced by test-support/fetch-stub (the global fetch, which downloadFile uses) and no real Strata. */
+function harness(t: TestContext, respond: (url: string) => Response) {
   const calls = { fetched: [] as string[], installed: [] as string[][] }
+  const stub = stubFetch(url => { calls.fetched.push(url); return respond(url) })
+  t.after(() => stub.restore())
   const deps: StrataInstallDeps = {
     platform: 'linux', arch: 'x64', assets: fakeAssets(),
     gpu: async () => ({ cuda: '13.0', caps: [8.9] }),
-    fetchImpl: ((url: string) => { calls.fetched.push(String(url)); return fetchImpl(String(url)) }) as typeof fetch,
     unpack: async (_archive, dest) => {
       const py = join(dest, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
       mkdirSync(join(py, '..'), { recursive: true })
@@ -87,9 +90,9 @@ function harness(fetchImpl: (url: string) => Promise<Response>) {
 const serve = (url: string) => new Response(url.endsWith('/control') ? CONTROL : ENGINE)
 const install = (root: string, deps: StrataInstallDeps) => installStrata(root, 'nvidia', () => {}, new AbortController().signal, deps)
 
-test('install: downloads each package, hands engines to `strata components install-file`, and a second install downloads nothing', async () => {
+test('install: downloads each package, hands engines to `strata components install-file`, and a second install downloads nothing', async (t) => {
   const root = tmpDir('strata-install-')
-  const { calls, deps } = harness(async url => serve(url))
+  const { calls, deps } = harness(t, serve)
   const bin = await install(root, deps)
   assert.equal(bin, strataBinPath(root))
   assert.ok(strataInstalled(root))
@@ -103,18 +106,18 @@ test('install: downloads each package, hands engines to `strata components insta
   assert.equal(calls.fetched.length, 2, 'a finished install is not downloaded again')
 })
 
-test('install: a bad checksum stops it and leaves no version folder', async () => {
+test('install: a bad checksum stops it and leaves no version folder', async (t) => {
   const root = tmpDir('strata-badsum-')
-  const { deps } = harness(async url => url.endsWith('/engine') ? new Response('tampered') : serve(url))
+  const { deps } = harness(t, url => url.endsWith('/engine') ? new Response('tampered') : serve(url))
   await assert.rejects(install(root, deps), /sha|checksum|hash/i)
   assert.ok(!existsSync(join(root, 'strata', STRATA_VERSION)))
   assert.ok(!strataInstalled(root))
 })
 
-test('install: an interrupted download leaves nothing behind, and the next install starts clean and finishes', async () => {
+test('install: an interrupted download leaves nothing behind, and the next install starts clean and finishes', async (t) => {
   const root = tmpDir('strata-interrupt-')
   let broken = true
-  const { deps } = harness(async url => {
+  const { deps } = harness(t, url => {
     if (url.endsWith('/engine') && broken) {
       broken = false
       const body = new ReadableStream({ start(c) { c.enqueue(ENGINE.subarray(0, 4)); c.error(new Error('connection reset')) } })
@@ -128,21 +131,21 @@ test('install: an interrupted download leaves nothing behind, and the next insta
   assert.ok(strataInstalled(root))
 })
 
-test('install: a version folder left by a half-finished install is replaced, not trusted', async () => {
+test('install: a version folder left by a half-finished install is replaced, not trusted', async (t) => {
   const root = tmpDir('strata-partial-')
   const version = join(root, 'strata', STRATA_VERSION)
   mkdirSync(join(version, 'control'), { recursive: true })
   writeFileSync(join(version, 'control', 'strata.py'), 'stale')
   writeFileSync(join(version, 'leftover'), '')
-  const { calls, deps } = harness(async url => serve(url))
+  const { calls, deps } = harness(t, serve)
   await install(root, deps)
   assert.equal(calls.fetched.length, 2)
   assert.ok(!readdirSync(version).includes('leftover'))
 })
 
-test('install: no package for this host, or a driver too old, is refused before any download', async () => {
+test('install: no package for this host, or a driver too old, is refused before any download', async (t) => {
   const root = tmpDir('strata-noasset-')
-  const { calls, deps } = harness(async url => serve(url))
+  const { calls, deps } = harness(t, serve)
   await assert.rejects(installStrata(root, 'amd', () => {}, new AbortController().signal, deps), /NVIDIA GPU on Windows x64 or Linux x64/)
   await assert.rejects(install(root, { ...deps, arch: 'arm64' }), /NVIDIA GPU on Windows x64 or Linux x64/)
   await assert.rejects(install(root, { ...deps, gpu: async () => ({ cuda: '12.2', caps: [8.6] }) }), /driver 575/)
@@ -171,6 +174,12 @@ test('pre-load check: a refusal names Strata\'s reason; a timeout or no answer l
   assert.equal(runs, 1, 'the route\'s check and the manager\'s share one run')
 })
 
+test('pre-load check: Python that cannot start is a broken install, not a pass', async (t) => {
+  t.after(() => setStrataProbe())
+  setStrataProbe(async () => { throw Object.assign(new Error('spawn python3 ENOENT'), { code: 'ENOENT' }) })
+  await assert.rejects(checkStrataModel('/gone/control/strata.py', '/m/qwen4.gguf'), /could not start \(ENOENT\)\. Reinstall Strata/)
+})
+
 test('Strata receives the library path as one argument and has no credential in its command', () => {
   const model = '/models/a & b/weights.gguf'
   const { args } = strataCommand('/engines/control/strata.py', model, 'serve', 8123)
@@ -197,7 +206,7 @@ test('POST /engine/start answers 409 with Strata\'s reason when Strata refuses t
   setStrataProbe(async () => { throw Object.assign(new Error('exit 1'), { stderr: 'Strata cannot run this file. Unsupported model type.' }) })
   let loads = 0
   const engine = { id: 's', kind: 'strata', binPath: '/e/strata/control/strata.py', name: 'Strata', version: STRATA_VERSION }
-  const entry = { key: 'm', name: 'm', path: '/lib/llama.gguf', format: 'gguf', arch: 'llama' }
+  const entry = { key: 'm', name: 'm', path: '/lib/odd-qwen4.gguf', format: 'gguf', arch: 'qwen4exp' }
   const d = {
     store: { snapshot: () => ({ lastLoaded: {}, models: {} }), read: () => ({ lastLoaded: {}, models: {} }) },
     scanner: { get: (k: string) => (k === 'm' ? entry : undefined) },
@@ -212,6 +221,27 @@ test('POST /engine/start answers 409 with Strata\'s reason when Strata refuses t
   assert.equal(res.status, 409)
   assert.deepEqual(await res.json(), { error: { code: 'engine_model_mismatch', message: 'Strata cannot run this file. Unsupported model type.' } })
   assert.equal(loads, 0)
+})
+
+test('POST /engine/start refuses an incomplete file on Strata without starting Strata\'s Python', async (t) => {
+  t.after(() => setStrataProbe())
+  let runs = 0
+  setStrataProbe(async () => { runs++ })
+  const engine = { id: 's', kind: 'strata', binPath: '/e/strata/control/strata.py', name: 'Strata', version: STRATA_VERSION }
+  const entry = { key: 'm', name: 'm', path: '/lib/split-00001-of-00002.gguf', format: 'gguf', arch: 'qwen4exp', incomplete: true }
+  const d = {
+    store: { snapshot: () => ({ lastLoaded: {}, models: {} }), read: () => ({ lastLoaded: {}, models: {} }) },
+    scanner: { get: (k: string) => (k === 'm' ? entry : undefined) },
+    registry: { active: () => engine, layaEngine: () => undefined },
+    bench: { isRunning: () => false },
+    comfy: undefined,
+  } as unknown as Deps
+  const app = new Hono()
+  app.post('/start', async c => startEngine(c, d, await c.req.json()))
+  const res = await app.request('/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ modelKey: 'm' }) })
+  assert.equal(res.status, 409)
+  assert.equal(((await res.json()) as { error: { code: string } }).error.code, 'model_not_loadable')
+  assert.equal(runs, 0)
 })
 
 test('requests to Strata carry no tools until its tool calling is verified; other engines keep them', () => {
