@@ -82,6 +82,13 @@ for (const m of ['hasPointerCapture', 'setPointerCapture', 'releasePointerCaptur
 if (!Element.prototype.scrollIntoView) {
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => {} })
 }
+// jsdom has no 2D canvas: its getContext prints "Not implemented" on every call, which the voice orb makes on every
+// mount of the overlay. A context of null is what a browser without canvas gives, and the orb draws nothing then. A
+// plain assignment, not a spy, so `vi.restoreAllMocks()` never brings jsdom's noisy version back; a test that wants
+// to watch the drawing spies on it as before.
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
+}
 if (typeof window !== 'undefined' && !window.PointerEvent) {
   // jsdom dispatches MouseEvent for pointer* types; Radix only needs the constructor to
   // exist and to carry the pointer fields it reads.

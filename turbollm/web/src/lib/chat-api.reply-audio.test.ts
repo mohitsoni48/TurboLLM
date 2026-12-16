@@ -1,6 +1,6 @@
 // What POST /messages is sent: `replyAudio` appears only when asked for, so every other send's body is what it was.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reportHeard, sendMessage } from './chat-api'
+import { reportHeard, reportHeardChars, sendMessage } from './chat-api'
 
 const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
@@ -62,6 +62,19 @@ describe('reportHeard', () => {
     expect(url).toBe('/api/v1/conversations/c%201/messages/m%2F1/heard')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ heardMs: 1234 })
+    expect(init?.signal).toBe(signal)
+  })
+})
+
+describe('reportHeardChars', () => {
+  it('posts how many characters of a text reply were heard to the reply\'s heard route', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ ok: true, applied: 'saved' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const signal = new AbortController().signal
+    expect(await reportHeardChars('c 1', 'm/1', 42, signal)).toEqual({ ok: true, applied: 'saved' })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/conversations/c%201/messages/m%2F1/heard')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ heardChars: 42 })
     expect(init?.signal).toBe(signal)
   })
 })

@@ -17,6 +17,7 @@ import { browseFs, track } from '../../lib/api'
 import type { ModelEntry } from '../../lib/types'
 import type { PickerHidden } from '../../lib/model-kind'
 import type { LinkRecord } from '../../lib/link-api'
+import { displayedReasoningEffort, reasoningControlOf, type ReasoningLevels } from '../../lib/reasoning-levels'
 import type { RemoteModelRow } from '../../lib/remote-models'
 import { cn } from '../../lib/utils'
 import { CodeStatsFooter } from './CodeStatsFooter'
@@ -233,12 +234,15 @@ export interface CodeComposerProps {
    *  this session's turns via code-session.ts's before_provider_request hook. */
   thinkingBudget: number
   onThinkingBudgetChange: (v: number) => void
-  /** Qwen3.8's chat-template reasoning_effort control — independent of thinkingBudget above.
+  /** The chat-template reasoning_effort control — independent of thinkingBudget above.
    *  Whether to show this control instead of the slider is decided INSIDE this component from
-   *  `models`/`loadedKey` (ModelEntry.reasoningEffort), not a separate prop, so callers can't
-   *  drift out of sync with what's actually loaded. */
-  reasoningEffort: ReasoningEffort
+   *  `models`/`loadedKey` (ModelEntry.reasoningEffort / reasoningEfforts), so callers can't
+   *  drift out of sync with what's actually loaded. The one exception is a linked host's model,
+   *  which has no local entry: its advertised levels come in as `remoteReasoningLevels`.
+   *  `reasoningEffort` is undefined while the user has chosen nothing (the model's default). */
+  reasoningEffort: ReasoningEffort | undefined
   onReasoningEffortChange: (v: ReasoningEffort) => void
+  remoteReasoningLevels?: ReasoningLevels
 
   /** The session's checked-out branch — mid-session only (CodeSessionScreen, which has no
    *  `repo` prop). Powers the stats footer's branch readout (ADR-262); omit entirely to render
@@ -284,13 +288,13 @@ export function CodeComposer({
   models, links, remoteModels, modelsHidden, loadedKey, loadedName, modelPending, ejecting, onLoadModel, onEjectModel, onModelSettings,
   ctxUsed, ctxMax, live, onStop, sendDisabled,
   onAddContext, contextFiles, onRemoveContextFile, hintText, statusText, slashCommands = [],
-  thinkingBudget, onThinkingBudgetChange, reasoningEffort, onReasoningEffortChange, onImagesChange, lastPromptTokens, lastGenTokens,
+  thinkingBudget, onThinkingBudgetChange, reasoningEffort, onReasoningEffortChange, remoteReasoningLevels, onImagesChange, lastPromptTokens, lastGenTokens,
   lastPromptTps, lastGenTps,
 }: CodeComposerProps) {
   const ModeIcon = MODE_ICONS[mode.id]
   // Same derivation ChatScreen.tsx uses: `loadedKey` alone carries no capability flags, so
   // look the full ModelEntry up in the models list already passed for ModelLoadMenu.
-  const loadedModelSupportsReasoningEffort = models.find((m) => m.key === loadedKey)?.reasoningEffort ?? false
+  const { shown: loadedModelSupportsReasoningEffort, levels: reasoningLevels } = reasoningControlOf(models.find((m) => m.key === loadedKey), remoteReasoningLevels)
 
   // '/' picker — only while the WHOLE input is still just the slash + a partial command name
   // (same match shape as ChatScreen's skill picker), so it never re-opens over a longer message
@@ -835,7 +839,7 @@ export function CodeComposer({
           <div className="flex-1" />
           <ContextUsageRing used={ctxUsed} max={ctxMax} />
           {loadedModelSupportsReasoningEffort ? (
-            <ReasoningEffortSelect value={reasoningEffort} onChange={onReasoningEffortChange} />
+            <ReasoningEffortSelect value={reasoningEffort} onChange={onReasoningEffortChange} levels={reasoningLevels} />
           ) : (
             <ThinkingBudgetSlider value={thinkingBudget} onChange={onThinkingBudgetChange} />
           )}
@@ -948,7 +952,7 @@ export function CodeComposer({
           by that move. */}
       <CodeStatsFooter
         thinkingBudget={thinkingBudget}
-        reasoningEffort={loadedModelSupportsReasoningEffort ? reasoningEffort : undefined}
+        reasoningEffort={loadedModelSupportsReasoningEffort ? displayedReasoningEffort(reasoningEffort, reasoningLevels) : undefined}
         ctxUsed={ctxUsed}
         ctxMax={ctxMax}
         lastPromptTokens={lastPromptTokens}
