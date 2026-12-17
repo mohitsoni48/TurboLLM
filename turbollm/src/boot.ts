@@ -346,6 +346,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // live getter, not a one-time snapshot, so flipping it in Settings → Experimental takes effect
     // on the very next create_routine call with no daemon restart.
     () => store.snapshot().daemon.experimental.routines,
+    store.dir(),
   )
   void (async () => {
     const cfg = store.snapshot()
