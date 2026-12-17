@@ -2,6 +2,7 @@
 // loaded model and get null when there is none; they never name a runtime themselves. A second runtime (vLLM-Omni,
 // which answers /v1/chat/completions with `message.audio`) is one more entry here and one more file beside
 // llamacpp-realtime.ts.
+import { moshiRuntime } from './moshi'
 import { requestRealtimeAudioReply } from './llamacpp-realtime'
 import type { AudioReplyRuntime } from './types'
 
@@ -17,6 +18,7 @@ const llamaCppRealtime: AudioReplyRuntime = {
  *  set from that answer. llamafile and KoboldCpp are other kinds and have no entry. */
 const RUNTIMES: Record<string, AudioReplyRuntime> = {
   'llama-server': llamaCppRealtime,
+  'moshi-cpp': moshiRuntime,
 }
 
 /** The runtime that can get a spoken reply from an engine of this kind, or null when none can. */

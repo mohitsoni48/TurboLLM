@@ -102,6 +102,7 @@ import { branchLabel, defaultBuildName } from '../lib/engine-build-name'
 import { engineBuildRunning, isToolInstall } from '../lib/engine-build-run'
 import { enableRequestFor } from '../lib/engine-enable-request'
 import { CustomBuildDialog } from './engines/CustomBuildDialog'
+import { PERSONAPLEX_LICENSE } from '../lib/personaplex-license'
 import { EngineStatusHeader } from './engines/EngineStatusHeader'
 import { EngineLogPanel } from './engines/EngineLogPanel'
 import { LlamaCppBackendRows } from './engines/ManagedEngines'
@@ -142,6 +143,7 @@ export function catalogIdFor(e: Engine, catalog?: Pick<CatalogEngine, 'id' | 're
   if (e.kind === 'mlx-vlm') return 'mlx-vlm'
   if (e.kind === 'vllm') return engineGroupKey(e)
   if (e.kind === 'strata') return 'strata'
+  if (e.kind === 'moshi-cpp') return 'moshi-cpp'
   if (e.kind === 'koboldcpp') return 'koboldcpp'
   if (e.kind === 'llamafile') return 'llamafile'
   if (e.kind === 'litert-lm') return 'litert-lm'
@@ -302,6 +304,11 @@ const ENGINE_META: Record<string, EngineMeta> = {
     format: 'GGUF',
     pros: ['Runs supported multi-shard DeepSeek sets', 'Authenticated local chat and streaming'],
     cons: ['Requires the complete model and companion files', 'First load verifies and prepares the weights'],
+  },
+  'moshi-cpp': {
+    icon: Server, tagline: 'Recorded speech with PersonaPlex', format: 'GGUF',
+    pros: ['Spoken answers with transcripts', 'Local CPU or CUDA inference'],
+    cons: ['Requires the PersonaPlex companion files', 'First audio can take several seconds'],
   },
   koboldcpp: {
     icon: Feather,
@@ -916,6 +923,8 @@ function EngineGallery({
   }, [provisioning, qc])
   // `disabledBuildBinPath`: a Disabled source-built card's delete (see requestDelete).
   const [deleteTarget, setDeleteTarget] = useState<(DeleteTarget & { disabledBuildBinPath?: string }) | null>(null)
+  /** moshi.cpp waiting on PersonaPlex's licence: installed only once the user accepts it in the dialog (#391). */
+  const [licenseTarget, setLicenseTarget] = useState<{ engine: CatalogEngine; then: 'install' | 'enable' } | null>(null)
   const customDisabled = registry?.customDisabled ?? []
 
   const catalogById = useMemo(() => {
@@ -949,6 +958,7 @@ function EngineGallery({
     install.mlxVlm.isPending ||
     install.turboquant.isPending ||
     install.strata.isPending ||
+    install['moshi-cpp']?.isPending ||
     install.koboldcpp.isPending ||
     install.llamafile.isPending ||
     install.laya.isPending ||
@@ -984,6 +994,7 @@ function EngineGallery({
     if (e.installEndpoint === '/api/v1/engines/mlx-vlm') return install.mlxVlm
     if (e.installEndpoint === '/api/v1/engines/turboquant') return install.turboquant
     if (e.id === 'strata') return install.strata
+    if (e.id === 'moshi-cpp') return install['moshi-cpp']
     if (e.installEndpoint === '/api/v1/engines/koboldcpp') return install.koboldcpp
     if (e.installEndpoint === '/api/v1/engines/llamafile') return install.llamafile
     if (e.installEndpoint === '/api/v1/engines/laya') return install.laya
@@ -1009,18 +1020,19 @@ function EngineGallery({
     if (e.kind === 'vllm') return eng.find((x) => x.kind === 'vllm' && engineGroupKey(x) === e.id)?.id
     if (e.provision === 'pip') return eng.find((x) => x.kind === e.kind)?.id
     if (e.id === 'turboquant') return eng.find((x) => /[\\/]engines[\\/]turboquant[\\/]/.test(x.binPath))?.id
-    if (e.id === 'strata' || e.id === 'koboldcpp' || e.id === 'llamafile') return eng.find((x) => x.kind === e.kind)?.id
+    if (e.id === 'strata' || e.id === 'moshi-cpp' || e.id === 'koboldcpp' || e.id === 'llamafile') return eng.find((x) => x.kind === e.kind)?.id
     return undefined
   }
-  const doInstall = (e: CatalogEngine) => {
+  const doInstall = (e: CatalogEngine, licenseAccepted = false) => {
     const m = installFor(e)
     if (!m) return
+    if (e.id === 'moshi-cpp' && !licenseAccepted) { setLicenseTarget({ engine: e, then: 'install' }); return }
     track('engines', 'install_engine')
     m.mutate(undefined, {
       onError: (err) => toast.error(err instanceof ApiError ? err.message : `Could not install ${e.name}.`),
     })
   }
-  const doEnable = (e: CatalogEngine) => {
+  const doEnable = (e: CatalogEngine, licenseAccepted = false) => {
     track('engines', 'enable_engine')
     if (e.sourceBuilt && e.sourceBinPath) {
       engineMut.add.mutate(
@@ -1047,6 +1059,7 @@ function EngineGallery({
     }
     const m = installFor(e)
     if (!m) return
+    if (e.id === 'moshi-cpp' && !licenseAccepted) { setLicenseTarget({ engine: e, then: 'enable' }); return }
     m.mutate(undefined, {
       onSuccess: () => toast.success(`${e.name} enabled`),
       onError: (err) => toast.error(err instanceof ApiError ? err.message : `Could not enable ${e.name}.`),
@@ -1460,6 +1473,46 @@ function EngineGallery({
           <AddEngineDialog />
         </div>
       </div>
+
+      <AlertDialog open={!!licenseTarget} onOpenChange={(open) => { if (!open) setLicenseTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Accept PersonaPlex's licence?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="flex flex-col gap-2 text-[13px]">
+                <p>
+                  moshi.cpp runs{' '}
+                  <a href={PERSONAPLEX_LICENSE.model.url} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.model.name}</a>,
+                  which NVIDIA releases under the{' '}
+                  <a href={PERSONAPLEX_LICENSE.license.url} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.license.name}</a>.
+                  Its terms apply to the model files whichever copy you download, a GGUF conversion included.
+                </p>
+                <p>
+                  PersonaPlex is based on{' '}
+                  <a href={PERSONAPLEX_LICENSE.basedOn.url} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.basedOn.name}</a>,
+                  released under{' '}
+                  <a href={PERSONAPLEX_LICENSE.basedOn.licenseUrl} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.basedOn.license}</a>.
+                </p>
+                <p>By installing, you confirm you have read and accept the {PERSONAPLEX_LICENSE.license.name}.</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = licenseTarget
+                setLicenseTarget(null)
+                if (!target) return
+                if (target.then === 'install') doInstall(target.engine, true)
+                else doEnable(target.engine, true)
+              }}
+            >
+              Accept and install
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
         <AlertDialogContent>
