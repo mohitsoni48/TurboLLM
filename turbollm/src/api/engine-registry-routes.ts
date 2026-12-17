@@ -11,7 +11,7 @@ import { isLocalOrAuthenticated } from '../auth'
 import { readReleaseMarker } from '../engines/release-install'
 import { markBuildComplete, isEngineInBuildDir, sourceBuildDirOf } from '../engines/build-runner'
 import { gcAbandonedZipInstalls, installZipEngine, MAX_ZIP_BYTES, packagedAndroidApp, SwapBlockedError, ZipError, ZIP_BUILD_MARKER, zipBuildDirName } from '../engines/zip-install'
-import { err, body } from './http'
+import { err, body, stringFieldRefusal } from './http'
 import { engineWork, engineWorkBusy, autoTuneUpdateBlock, engineBusy, ENGINE_ENABLE_BUSY, type EngineJobs } from './engine-work'
 import { sweepPurgeTrash, discardPurgeTrash } from './engine-trash'
 import { isCatalogRepo } from './build-routes'
@@ -26,6 +26,8 @@ export function registerEngineRegistryRoutes(app: Hono, d: Deps, jobs: EngineJob
     if (!isLocalOrAuthenticated(c, d))
       return err(c, 403, 'forbidden', 'Adding an engine requires a valid API key from a non-host device.')
     const b = await body<{ name?: string; binPath?: string; sourceRepo?: string; sourceBranch?: string; sourceCommit?: string; sourcePatchUrl?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'name', 'binPath', 'sourceRepo', 'sourceBranch', 'sourceCommit', 'sourcePatchUrl')
+    if (badField) return badField
     if (!b.binPath || !b.binPath.trim()) return err(c, 400, 'invalid_config_value', 'binPath is required.')
     // Not while an update, download, upload or rebuild runs, like DELETE /engines/:id below (an Enable is the undo of
     // a Disable, refused then too). A Disabled source-built card's Delete no longer comes through here: it used to
@@ -79,6 +81,8 @@ export function registerEngineRegistryRoutes(app: Hono, d: Deps, jobs: EngineJob
     if (!isLocalOrAuthenticated(c, d))
       return err(c, 403, 'forbidden', 'Engine scanning requires a valid API key from a non-host device.')
     const b = await body<{ path?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'path')
+    if (badField) return badField
     const path = (b.path ?? '').trim()
     if (!path) return err(c, 400, 'invalid_config_value', 'path is required.')
     const binPath = resolveServerBinary(path)

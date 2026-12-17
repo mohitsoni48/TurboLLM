@@ -249,3 +249,56 @@ test('the templates hold no binary or license, only the package.json', () => {
     assert.deepEqual(readdirSync(join(TEMPLATES_DIR, suffix)), ['package.json'], suffix)
   }
 })
+
+// A Sigstore / registry blip must not fail the release (run 48790316110): each platform package's publish is retried.
+function flakyNpm(failures: number, stderr: string) {
+  const calls: NpmCall[] = []
+  let failed = 0
+  const runNpm = (args: string[], cwd: string) => {
+    calls.push({ args, cwd })
+    if (args[0] === 'view') return { status: 1, stdout: '' }
+    if (args[0] === 'publish' && failed < failures) {
+      failed += 1
+      return { status: 1, stdout: '', stderr }
+    }
+    return { status: 0, stdout: '' }
+  }
+  return { calls, runNpm }
+}
+
+function publishWith(npm: { runNpm: (args: string[], cwd: string) => unknown }, sleeps: number[]) {
+  return publishPlatformPackages({
+    version: RELEASE,
+    artifactsDir: artifacts(() => RELEASE),
+    templatesDir: TEMPLATES_DIR,
+    licenseFile: licenseFile(),
+    stagingDir: tmpDir('publish-staging-'),
+    dryRun: false,
+    runNpm: npm.runNpm,
+    retry: { delaysMs: [10, 30], sleep: (ms: number) => void sleeps.push(ms) },
+  } as Parameters<typeof publishPlatformPackages>[0])
+}
+
+test('a transient tlog error on one publish is retried and the package is still published', () => {
+  const npm = flakyNpm(1, 'npm error code TLOG_CREATE_ENTRY_ERROR\nnpm error (500) unexpected result from transparency log')
+  const sleeps: number[] = []
+
+  const outcomes = publishWith(npm, sleeps)
+
+  assert.ok(outcomes.every((o: { outcome: string }) => o.outcome === 'published'))
+  assert.equal(publishCalls(npm.calls).length, NPM_TARGETS.length + 1)
+  assert.deepEqual(sleeps, [10])
+})
+
+test('a package that keeps failing transiently fails the release with the last error', () => {
+  const npm = flakyNpm(99, 'npm error code E503')
+  assert.throws(() => publishWith(npm, []), /after 3 attempts[\s\S]*E503/)
+})
+
+test('an auth failure is not retried', () => {
+  const npm = flakyNpm(99, 'npm error code E403')
+  const sleeps: number[] = []
+  assert.throws(() => publishWith(npm, sleeps), /failed/)
+  assert.equal(publishCalls(npm.calls).length, 1)
+  assert.deepEqual(sleeps, [])
+})

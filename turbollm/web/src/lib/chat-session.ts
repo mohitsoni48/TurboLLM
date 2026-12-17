@@ -68,12 +68,22 @@ export interface SentMessage {
   replyAudio?: boolean
   /** Its speech is asked for as it is generated, for a player on this page (pure-voice conversation, ADR-486). */
   streamAudio?: boolean
+  /** A spoken turn of a hands-free conversation: the daemon answers it as a voice turn (ADR-501). */
+  voice?: boolean
   docContext: string
   textAttachmentNames: string[]
 }
 
 /** Hears a followed reply's audio frames, and its end (see ChatSession.onAudio). */
 export type AudioListener = (convId: string, replyId: string, frame: ChatFrame) => void
+
+/** Tell each listener; one that throws is reported and the rest still hear it. Listeners are the voice side (the
+ *  player): a fault there must never turn into a broken text reply. */
+function tellEach<L>(listeners: Iterable<L>, tell: (listener: L) => void): void {
+  for (const listener of listeners) {
+    try { tell(listener) } catch (e) { console.warn('A chat stream listener failed:', e) }
+  }
+}
 
 type FollowHooks = { start?: () => void; refused?: (e: unknown) => void; quiet?: boolean; gaveUp?: () => void }
 
@@ -130,8 +140,7 @@ export class ChatSession {
   }
 
   private handToAudio(convId: string, replyId: string | undefined, frame: ChatFrame) {
-    if (replyId === undefined) return
-    for (const listener of this.audioListeners) listener(convId, replyId, frame)
+    if (replyId !== undefined) tellEach(this.audioListeners, (listener) => listener(convId, replyId, frame))
   }
 
   private setLiveByConv(next: Record<string, LiveState>) {
@@ -451,8 +460,8 @@ export class ChatSession {
     // not set yet: that Regenerate keeps the chat's abort entry, and the daemon refuses this
     // send (one turn per chat). Should this one start instead, its meta takes the entry.
     if (!this.abortRefs[convId]) this.abortRefs[convId] = ac
-    const { text, images, audio, replyAudio, streamAudio, docContext, textAttachmentNames } = message
-    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio), ac.signal, { audio: streamAudio }))
+    const { text, images, audio, replyAudio, streamAudio, voice, docContext, textAttachmentNames } = message
+    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio, voice), ac.signal, { audio: streamAudio }))
     // follow toasts the error itself and never rethrows. An abort is the user (or Eject)
     // stopping it, not a refusal.
     return { started, aborted: ac.signal.aborted }
@@ -484,10 +493,10 @@ export class ChatSession {
    *  /continue was then refused. It names the reply clicked: when another tab or device has
    *  added a turn since, the daemon refuses it as stale_message instead of replacing a reply
    *  this view never showed, and `follow` shows why and refetches the chat. */
-  async regenerate(convId: string, replyId: string, settings: TurnSettings): Promise<void> {
+  async regenerate(convId: string, replyId: string, settings: TurnSettings, voice?: boolean): Promise<void> {
     const ac = new AbortController()
     this.abortRefs[convId] = ac
-    await this.follow(convId, ac, followChatTurn(convId, (accepted) => continueConversation(convId, ac.signal, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, replyId, undefined, this.accepting(ac, accepted)), ac.signal))
+    await this.follow(convId, ac, followChatTurn(convId, (accepted) => continueConversation(convId, ac.signal, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, replyId, undefined, this.accepting(ac, accepted), voice), ac.signal))
     // The new reply joined the old one's version group, whose switcher list is cached (and a
     // stale refusal means it may have changed elsewhere).
     void this.deps.qc.invalidateQueries({ queryKey: ['message-variants'] })

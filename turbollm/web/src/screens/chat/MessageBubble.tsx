@@ -106,22 +106,35 @@ function StatsRow({ stats, errorShown }: { stats: Partial<MessageStats>; errorSh
   // A reply cut off by a daemon kill after one of its partial saves is reconciled to exactly `{"aborted":true}` with
   // its text kept (db.ts abortUnfinishedReplies): no numbers to list, so the row showed nothing and the reply read as
   // finished. It shows the stopped mark alone, unless the error card above already says it was stopped.
-  if (!parts.length && !(stats.aborted && !errorShown)) return null
+  const stopped = stats.aborted || stats.interrupted
+  if (!parts.length && !(stopped && !errorShown)) return null
 
   const tooltip = [
     stats.model       ? `Model: ${stats.model}` : '',
     stats.promptMs    ? `Prefill: ${stats.promptMs.toFixed(0)}ms` : '',
     stats.genMs       ? `Gen: ${stats.genMs.toFixed(0)}ms` : '',
     stats.ctxUsed != null ? `Context: ${stats.ctxUsed} / ${stats.ctxMax}` : '',
-    stats.aborted     ? 'Aborted' : '',
+    stats.interrupted ? 'Interrupted by the user: only what they heard was kept' : stats.aborted ? 'Aborted' : '',
   ].filter(Boolean).join('\n')
 
   return (
     <div className="mt-2 text-[11px] text-faint" title={tooltip}>
       {parts.join(' · ')}
-      {stats.aborted && <span className={parts.length ? 'ml-2' : ''} style={{ color: 'var(--warn)' }}>{parts.length ? '· aborted' : 'Stopped'}</span>}
+      {stopped && <span className={parts.length ? 'ml-2' : ''} style={{ color: 'var(--warn)' }}>{stoppedMark(stats, parts.length > 0)}</span>}
     </div>
   )
+}
+
+/** Why a reply with nothing in it is empty. */
+function emptyReplyText(stats: Partial<MessageStats>): string {
+  if (stats.interrupted) return 'Interrupted before any of this reply was heard.'
+  return stats.aborted ? 'Generation failed or was stopped.' : 'This message is empty.'
+}
+
+/** A reply the user interrupted in a voice conversation (ADR-464) says so; any other stopped reply says it stopped. */
+function stoppedMark(stats: Partial<MessageStats>, afterStats: boolean): string {
+  if (stats.interrupted) return afterStats ? '· interrupted' : 'Interrupted'
+  return afterStats ? '· aborted' : 'Stopped'
 }
 
 // ── Markdown renderer ─────────────────────────────────────────────────────────
@@ -567,12 +580,15 @@ export function StreamingBubble({
   progress,
   liveGenTps,
   genTokens,
+  voiceMode = false,
 }: {
   timeline: LiveBlock[]
   reasoning: string
   progress: { phase: string; pct: number; tps: number } | null
   liveGenTps: number
   genTokens: number
+  /** A voice conversation is on: its overlay shows the activity, so this bubble shows no spinner or prefill bar. */
+  voiceMode?: boolean
 }) {
   const isPrefill = !!progress && progress.phase === 'prompt'
   const hasTool = timeline.some((b) => b.kind === 'tool')
@@ -601,7 +617,7 @@ export function StreamingBubble({
       )}
 
       {/* Prefill progress bar */}
-      {isPrefill && (
+      {isPrefill && !voiceMode && (
         <div className="mt-2 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] text-faint">
             <Loader2 size={11} className="animate-spin" style={{ color: 'var(--accent)' }} />
@@ -621,7 +637,7 @@ export function StreamingBubble({
       {/* Always-on activity line — guarantees the bubble never looks hung.
           While a tool is running its inline step shows the spinner, so we only
           need a foot line for active generation and the gaps between steps. */}
-      {!isPrefill && !pendingTool && (
+      {!isPrefill && !pendingTool && !voiceMode && (
         generating ? (
           <div className="mt-1 flex items-center gap-1.5 text-[11px] text-faint">
             <span className="tllm-pulse">·</span>
@@ -1012,6 +1028,9 @@ export function MessageBubble({
   // a red error card. See isAwaitingGeneration for why all three of its conditions are needed.
   const stillGenerating = isEmptyFinish && isAwaitingGeneration(message, isLast, daemonGenerating)
   const hasError = isEmptyFinish && !stillGenerating
+  // A reply the user interrupted before hearing any of it keeps its thinking and tool steps (only its text is cut): it
+  // still says none of it was heard (QA E-33), where a fully empty one says so in the card above.
+  const interruptedUnheard = !!message.stats.interrupted && !hasWords && !hasError && !stillGenerating
   const rm: ResearchMeta | undefined = message.researchMeta
   const verdicts = rm?.refereeVerdicts ?? []
   return (
@@ -1043,7 +1062,7 @@ export function MessageBubble({
         </div>
       ) : hasError ? (
         <div className="rounded-lg border px-4 py-3 text-[13px]" style={{ borderColor: 'var(--err)', color: 'var(--err)', background: 'color-mix(in srgb, var(--err) 10%, transparent)' }}>
-          {message.stats.aborted ? 'Generation failed or was stopped.' : 'This message is empty.'}
+          {emptyReplyText(message.stats)}
           {isLast && onRegenerate && <button type="button" className="ml-3 underline" onClick={() => { track('chat', 'regenerate_message'); onRegenerate() }}>Regenerate</button>}
         </div>
       ) : stillGenerating ? (
@@ -1054,6 +1073,8 @@ export function MessageBubble({
           <Loader2 size={13} className="animate-spin" />
           Generating…
         </div>
+      ) : interruptedUnheard ? (
+        <p className="text-[13px] text-muted">{emptyReplyText(message.stats)}</p>
       ) : (hasWords || spokenClips.length === 0) && (
         <div ref={displayRef} className="prose-tllm text-[15px] leading-[1.7] text-ink">
           {verdicts.length > 0

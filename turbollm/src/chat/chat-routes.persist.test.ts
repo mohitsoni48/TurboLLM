@@ -427,6 +427,69 @@ test('an interrupted turn reports the prompt tokens the engine streamed, not 0',
   }
 })
 
+test('a turn stopped mid-reply reports the cached prompt tokens the engine streamed, not 0 (e2e F-D)', async () => {
+  const h = mkHarness()
+  const f = fakeUpstream(async (c) => {
+    const s = c as Scripted
+    // llama-server's prompt_progress carries `cache`: the prompt tokens reused from the KV cache.
+    s.write(sseLine({ prompt_progress: { processed: 3900, total: 4000, cache: 3800, time_ms: 40 } }))
+    s.write(sseLine({ prompt_progress: { processed: 4000, total: 4000, cache: 3800, time_ms: 80 } }))
+    await tick()
+    s.write(sseLine({ choices: [{ delta: { content: 'the first half of a streamed reply ' } }] }))
+    // Stopped here: no usage chunk, no timings.
+  })
+  try {
+    const seeded = seed(h.store)
+    const ac = new AbortController()
+    const done = runGeneration(h.d, () => {}, ctxFor(seeded, ac) as never)
+    await tick(); await tick(); await tick()
+    ac.abort()
+    await done
+    const row = h.store.getMessage(seeded.assistantMsg.id)!
+    assert.equal(row.stats.aborted, true)
+    assert.equal(row.stats.promptTokens, 4000)
+    assert.equal(row.stats.cachedTokens, 3800)
+  } finally {
+    f.restore()
+    h.cleanup()
+  }
+})
+
+test('a final-answer pass stopped mid-reply reports its own streamed prompt and cache, not the first round\'s (e2e F-D)', async () => {
+  const h = mkHarness()
+  let requests = 0
+  const f = fakeUpstream(async (c) => {
+    const s = c as Scripted
+    requests++
+    if (requests === 1) {
+      s.write(sseLine({ prompt_progress: { processed: 100, total: 100, cache: 0 } }))
+      s.write(sseLine({ choices: [{ delta: { reasoning_content: 'thinking it over' } }] }))
+      s.write(sseLine({ choices: [{ delta: {}, finish_reason: 'stop' }] }))
+      s.write('data: [DONE]\n\n')
+      s.close()
+      return
+    }
+    s.write(sseLine({ prompt_progress: { processed: 150, total: 150, cache: 120 } }))
+    await tick()
+    s.write(sseLine({ choices: [{ delta: { content: 'the final answer, long enough to stream ' } }] }))
+  })
+  try {
+    const seeded = seed(h.store)
+    const ac = new AbortController()
+    const done = runGeneration(h.d, () => {}, ctxFor(seeded, ac) as never)
+    for (let i = 0; i < 8; i++) await tick()
+    ac.abort()
+    await done
+    const row = h.store.getMessage(seeded.assistantMsg.id)!
+    assert.equal(requests, 2)
+    assert.equal(row.stats.promptTokens, 150)
+    assert.equal(row.stats.cachedTokens, 120)
+  } finally {
+    f.restore()
+    h.cleanup()
+  }
+})
+
 test('with no prompt-progress source the prompt count stays 0 — never an invented number', async () => {
   const h = mkHarness()
   const f = fakeUpstream(async (c) => {

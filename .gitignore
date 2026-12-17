@@ -31,6 +31,8 @@
 /turbollm/dist/
 /turbollm/dist-android/
 /turbollm/src/webdist/
+# Speech-detection models fetched and hash-checked at build time (web/voice-models.json); never committed
+/turbollm/web/.voice-models/
 # `npx tsx --test` resolving an unset TMPDIR to the literal string "undefined" (Windows dev box)
 /turbollm/undefined/
 
