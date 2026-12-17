@@ -819,6 +819,10 @@ Use `--config <file>` to point at an alternate config (its directory becomes the
 - **Windows, macOS, or Linux** for `npx turbollm` (x64 or arm64; Linux on glibc 2.28+ or musl; Android arm64 via Termux). TurboLLM needs its native core package to start and exits with a message on any other system. A native **Android app** also exists, with a
   bundled Vulkan-accelerated engine — currently in closed/open testing, see turbollm.dev.
 - A GPU is recommended but **not required** — a CPU build is provisioned as a fallback.
+- **On Linux, the llama.cpp builds TurboLLM downloads** need a newer system than TurboLLM itself: glibc 2.34+ with
+  GCC 12's libstdc++, and OpenSSL 3 (Ubuntu 22.04+, Debian 12+). They also need `libgomp1` (GNU OpenMP), which minimal
+  server and cloud images leave out, and the Vulkan build needs `libvulkan1`. If an engine can't start, TurboLLM names
+  what is missing and the command that installs it.
 - On Windows, the first time the auto-downloaded `llama-server` runs, SmartScreen/Defender may
   prompt (it's an upstream binary). Allow it once.
 
