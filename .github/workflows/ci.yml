@@ -152,7 +152,7 @@ jobs:
           path: turbollm/core/bindings/node
 
       - name: Unit tests (Windows smoke)
-        run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts
+        run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
         working-directory: turbollm
 
   web:

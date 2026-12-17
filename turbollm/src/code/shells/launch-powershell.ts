@@ -2,8 +2,20 @@ import type { BuiltCommand, ResolvedShell, ShellLaunchSpec } from './types'
 
 const PRELUDE = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
 const PS_GATE = '$null=[Console]::In.ReadLine(); '
-/** On its own line, so a trailing `#` comment in the command cannot swallow it. */
-const EXIT_TAIL = '\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }'
+/** The command runs inside `& { … }` with its error stream merged into the pipeline, so every error is written to stderr
+ *  here as plain text. Left to PowerShell, a non-interactive Windows PowerShell 5.1 writes its error stream as
+ *  `#< CLIXML <Objs …>` XML, which reached the model as escaped markup, with the error position pointing into this
+ *  wrapper rather than the command. A cmdlet's error reads `Get-Item : Cannot find path …`; a native program's stderr
+ *  line is passed through as written and does not by itself fail the command (git, for one, writes progress there). */
+const WRAP_HEAD = '$__tllmFailed = $false\ntry {\n& {\n'
+/** On its own line, so a trailing `#` comment in the command cannot swallow the brace. A terminating error (a `throw`,
+ *  or `-ErrorAction Stop`) is caught and written the same way. The exit code is the last native program's when it
+ *  failed, else 1 when a cmdlet reported an error, else 0. */
+const WRAP_TAIL =
+  '\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
+  '} catch { [Console]::Error.WriteLine("$_"); exit 1 }\n' +
+  'if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n' +
+  'if ($__tllmFailed) { exit 1 }\nexit 0'
 /** CreateProcess's command-line limit is 32,767 characters; the margin covers the flags and the quoting. */
 const COMMAND_LINE_LIMIT = 32_000
 const COMMAND_LINE_MARGIN = 64
@@ -28,7 +40,7 @@ export function createPowerShellLaunchSpec(shell: ResolvedShell): ShellLaunchSpe
 
 /** Base64 of the UTF-16LE script, as -EncodedCommand takes it. The gate waits for the newline written once tied. */
 export function encodePowerShellCommand(command: string, gate: boolean): string {
-  const script = `${PRELUDE}${gate ? PS_GATE : ''}${command}${EXIT_TAIL}`
+  const script = `${PRELUDE}${gate ? PS_GATE : ''}${WRAP_HEAD}${command}${WRAP_TAIL}`
   return Buffer.from(script, 'utf16le').toString('base64')
 }
 
