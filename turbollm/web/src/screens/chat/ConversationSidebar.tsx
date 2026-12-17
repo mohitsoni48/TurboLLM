@@ -1,8 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, ChevronDown, ChevronLeft, ChevronRight, Circle, Download, Folder as FolderIcon, FolderInput, FolderPlus, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronLeft, ChevronRight, Circle, Download, FileText, Folder as FolderIcon, FolderInput, FolderPlus, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import type { Conversation, Folder } from '../../lib/chat-types'
-import { useConversationMutations, useConversations, useFolders } from '../../lib/chat-queries'
+import type { FolderDeletePreview } from '@contract/folder-files'
+import { useConversationMutations, useConversations, useFolderDeletePreview, useFolders } from '../../lib/chat-queries'
+import { useFolderFilesPanel } from './folder-files/useFolderFilesPanel'
 import { Button } from '../../components/ui/button'
 import { LoadMore } from '../../components/LoadMore'
 import { WorkspaceModeTabs } from '../../components/WorkspaceModeTabs'
@@ -763,13 +765,7 @@ export const ConversationSidebar = memo(function ConversationSidebar({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this folder?</AlertDialogTitle>
             <AlertDialogDescription>
-              {pendingFolderDelete ? (
-                <>
-                  <span className="font-medium text-ink">{pendingFolderDelete.name}</span>{' '}
-                  will be deleted. Conversations inside it won’t be deleted — they’ll move back to
-                  Uncategorized.
-                </>
-              ) : null}
+              {pendingFolderDelete ? <FolderDeleteDescription folder={pendingFolderDelete} /> : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -814,6 +810,34 @@ export const ConversationSidebar = memo(function ConversationSidebar({
   )
 })
 
+/** What deleting a folder does (ADR-149: its chats are kept), with the counts the server makes (GitHub #341) — never
+ *  counted from the paged list here. While they load, or if they cannot be read, the sentence carries no numbers. */
+function FolderDeleteDescription({ folder }: { folder: Folder }) {
+  const { data: preview } = useFolderDeletePreview(folder.id)
+  return (
+    <>
+      Delete folder <span className="font-medium text-ink">{folder.name}</span>? {folderDeleteConsequences(preview)}
+    </>
+  )
+}
+
+function folderDeleteConsequences(preview: FolderDeletePreview | undefined): string {
+  if (!preview) return 'Its chats are kept and moved out.'
+  return [chatsClause(preview.chats), filesClause(preview.files)].filter(Boolean).join(' ')
+}
+
+function chatsClause(chats: number): string {
+  if (chats === 0) return 'It has no chats.'
+  if (chats === 1) return 'Its 1 chat is kept and moved out.'
+  return `Its ${chats} chats are kept and moved out.`
+}
+
+function filesClause(files: number): string {
+  if (files === 0) return ''
+  if (files === 1) return 'Its 1 file is deleted.'
+  return `Its ${files} files are deleted.`
+}
+
 /** A single collapsible folder section: header (chevron + name + count + actions
  *  dropdown) plus its member conversations. Rename is done inline, mirroring ConvItem's
  *  double-click / Enter-to-commit UX. Delete is confirmed by the parent via AlertDialog. */
@@ -847,6 +871,7 @@ function FolderSection({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(folder.name)
   const mut = useConversationMutations()
+  const openFolderFiles = useFolderFilesPanel((panel) => panel.openFolder)
 
   const commitRename = () => {
     setEditing(false)
@@ -895,6 +920,9 @@ function FolderSection({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => openFolderFiles(folder.id)}>
+                <FileText size={13} /> Files
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => { track('chat', 'rename_folder'); setDraft(folder.name); setEditing(true) }}>
                 <Pencil size={13} /> Rename
               </DropdownMenuItem>

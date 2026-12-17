@@ -13,6 +13,7 @@ import type { ConversationStore } from './chat/db'
 import type { ChatStore } from './chat/store/chat-store.js'
 import type { ChatTurns } from './chat/chat-turns'
 import type { ChatRuns } from './chat/chat-runs'
+import type { FolderFileService } from './chat/folder-files/folder-file-service'
 import type { HfClient } from './hf/hf'
 import type { DownloadManager } from './downloads/downloads'
 import type { BenchRunner } from './bench/bench'
@@ -53,6 +54,8 @@ export interface Deps {
   chatTurns: ChatTurns
   /** The runs of those turns (their buffered frames and viewers). One instance, built by bootDaemon. */
   chatRuns: ChatRuns
+  /** Files kept in chat folders (GitHub #341): rows in `db`, bytes under the data folder. Built once by bootDaemon. */
+  folderFiles: FolderFileService
   provision: ProvisionState
   /** Live status of an in-app compile-from-source run (ADR-100). One build at a time;
    *  guarded alongside `provision` so a build and a download never run concurrently. */

@@ -31,7 +31,12 @@ const TURBOLLM_KNOWLEDGE =
   '**Chat** — main screen. Sidebar lists all conversations (threads), organized into\n' +
   '  **folders** (create/rename/delete via the sidebar\'s folder controls; move a conversation\n' +
   '  in/out via its "Move to folder" menu). Deleting a folder never deletes the conversations\n' +
-  '  inside it — they move back to Uncategorized. The sidebar\'s width is drag-resizable.\n' +
+  '  inside it — they move back to Uncategorized — but it does delete the folder\'s files (the dialog\n' +
+  '  counts them first). The sidebar\'s width is drag-resizable.\n' +
+  '- **Folder files**: a folder can keep files (text and code, PDF, PNG/JPEG/GIF/WebP/BMP/AVIF images; up to 50 files\n' +
+  '  and 200 MB per folder; 10 MB per text or PDF file, 20 MB per image). Add them from the folder\'s Files panel or the\n' +
+  '  chat header\'s files chip; chats in the folder can read them with the `read_folder_file` tool (long files in\n' +
+  '  pieces), and the panel previews each file.\n' +
   '- Pick a **persona** (agent) per conversation. After the first message, the agent badge in the chat header is a menu to **switch the agent**: the chat\'s system prompt, allowed tools and skills change, the next reply runs under it, and earlier messages are kept (it asks first if you wrote the chat\'s system prompt yourself; not while a reply is running, and a routine\'s chat keeps its agent).\n' +
   '- Override **sampling** (temperature, top-p, top-k, min-p, repeat/frequency/presence penalty, stop strings) per conversation via Thread settings — sliders default to the loaded model\'s own recommended values, not generic constants. Thread settings is reachable even before the first message is sent (as soon as a model is loaded).\n' +
   '- Set a custom **system prompt** per conversation.\n' +
