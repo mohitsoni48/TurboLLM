@@ -142,6 +142,15 @@ test('moshi server: refuses recordings over 30 seconds, oversize bodies and long
   assert.equal((await post(s.port, turn)).status, 200, 'a refusal does not wedge the busy flag')
 })
 
+test('moshi server: a turn sent as soon as the last reply arrives waits for the old worker, not a 409', async (t) => {
+  const s = await start(t, { FAKE_SLOW_EXIT: '1' })
+  assert.equal((await post(s.port, turn)).status, 200)
+  const second = await post(s.port, turn)
+  assert.equal(second.status, 200, 'the second turn is served once the first worker has gone')
+  const turns = events(s.log).filter((e) => e.event === 'turn')
+  assert.equal(new Set(turns.map((e) => e.pid)).size, 2, 'each turn ran in its own worker')
+})
+
 test('moshi server: a loaded worker that dies while idle is replaced before the next turn', async (t) => {
   const s = await start(t, { FAKE_MODE: 'die-idle' })
   await until(() => events(s.log).some((e) => e.event === 'died'), 'the idle worker to die')

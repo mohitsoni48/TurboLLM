@@ -14,6 +14,9 @@ const BODY_BYTES = Math.ceil(RECORDING_BYTES / 3) * 4 + 64 * 1024
 
 const [port, model, worker, ...workerArgs] = process.argv.slice(2)
 let active, busy = false, shuttingDown = false, lastIdleRestart = 0
+/** Settles once the last turn's worker has exited and the next one is starting. The busy flag is cleared as soon as a
+ *  reply is sent, so a client that sends its next turn straight away waits here instead of getting a 409. */
+let settled = Promise.resolve()
 /** A loaded worker that dies while idle (out of memory, a crash) is replaced at once, at most once per this window, so a
  *  worker that keeps dying does not respawn in a loop: the next request then starts one and reports its error. */
 const IDLE_RESTART_MS = 30_000
@@ -131,6 +134,7 @@ const server = http.createServer(async (req, res) => {
     if (!pcm.length || pcm.length % 2) return json(res, 400, { error: 'Invalid PCM16 recording' })
     if (pcm.length > RECORDING_BYTES) return json(res, 413, { error: tooLong })
     const maxFrames = Number.isInteger(data.maxFrames) ? Math.max(1, Math.min(LIMITS.replyFrames, data.maxFrames)) : LIMITS.replyFrames
+    await settled
     slot = active ?? preload()
     slot.inTurn = true
     await slot.loaded
@@ -143,13 +147,16 @@ const server = http.createServer(async (req, res) => {
   } catch (error) { json(res, 500, { error: String(error) }) }
   finally {
     res.off('close', stop)
+    let release = () => {}
+    if (slot) settled = new Promise(resolve => { release = resolve })
+    busy = false
     if (slot) {
       slot.child.kill()
       await slot.finished.catch(() => {})
       if (active === slot) active = undefined
       preloadNext()
+      release()
     }
-    busy = false
   }
 })
 const tooLong = `Recording too long: PersonaPlex turns are limited to ${LIMITS.recordingSeconds} seconds. Record a shorter message.`

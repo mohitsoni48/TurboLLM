@@ -1,7 +1,7 @@
 // A stand-in for native/moshi/worker.cpp that speaks the same stdin/stdout protocol, for moshi-server.test.ts.
 // FAKE_MODE: 'reply' (default) echoes the recording back; 'hang' never answers; 'fail' exits before MOSHI_READY.
 // 'die-idle' is 'reply', except the first worker exits 50 ms after MOSHI_READY. FAKE_NOISE writes stray stdout with no
-// newline before each protocol line. FAKE_READY_MS delays MOSHI_READY. FAKE_LOG, when set, gets one JSON line per event.
+// newline before each protocol line. FAKE_SLOW_EXIT makes the worker take 500 ms to exit after its reply or a SIGTERM. FAKE_READY_MS delays MOSHI_READY. FAKE_LOG, when set, gets one JSON line per event.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 
 const mode = process.env.FAKE_MODE || 'reply'
@@ -29,7 +29,9 @@ process.stdin.on('data', (chunk) => {
   const text = Buffer.from(` frames=${header.frames} persona=${persona}`, 'utf8')
   process.stdout.write(`${noise}MOSHI_REPLY ${pcm.length} ${text.length}\n`)
   process.stdout.write(pcm)
-  process.stdout.write(text, () => process.exit(0))
+  const exit = () => process.exit(0)
+  if (process.env.FAKE_SLOW_EXIT) process.on('SIGTERM', () => setTimeout(exit, 500))
+  process.stdout.write(text, () => (process.env.FAKE_SLOW_EXIT ? setTimeout(exit, 500) : exit()))
 })
 // EOF on stdin is the supervisor going away: exit like the real worker.
 process.stdin.on('end', () => { log({ event: 'eof' }); process.exit(0) })
