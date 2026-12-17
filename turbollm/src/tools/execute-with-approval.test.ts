@@ -379,3 +379,14 @@ test('turn tool: a run that throws is reported as an error result', async () => 
   assert.equal(r.result, 'Error: disk gone')
   assert.equal((events.at(-1)!.data as { status: string }).status, 'error')
 })
+
+// Founder decision 2026-12-13: the app speaks no filler while a tool runs, so the pending frame of a call that runs
+// without asking is the plain one: no voice-only mark on it.
+test('a call that runs without asking sends its pending frame with no voice-only mark', async () => {
+  const { sink, events } = collectSink()
+  await executeToolCallWithApproval({
+    tools: fakeTools(), sink, convId: 'c-run', id: 'r1', name: 'web_search', args: {}, globalPolicies: { web_search: 'allow' },
+    convOverrides: {}, signal: new AbortController().signal, interactive: true,
+  })
+  assert.deepEqual(events[0].data, { id: 'r1', name: 'web_search', args: {}, status: 'pending' })
+})

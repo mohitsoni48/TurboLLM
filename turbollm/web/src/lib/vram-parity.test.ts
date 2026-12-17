@@ -66,3 +66,20 @@ describe('estimateVram — parity with the daemon (src/models/profile.ts)', () =
     })
   }
 })
+
+describe('estimateVram — per-layer embedding table', () => {
+  const plain = model({ sizeBytes: 36_239_364_384, moe: true, blockCount: 41, headCountKv: 8, headDim: 128 })
+  const p = profile({ ctx: 8192, nCpuMoe: 30 })
+  const TABLE = 11_520_000_000
+
+  it('leaves the table out of the resident weights', () => {
+    const withTable = model({ ...plain, perLayerEmbdBytes: TABLE })
+    const without = model({ ...plain, sizeBytes: 36_239_364_384 - TABLE })
+    expect(estimateVram(p, withTable, 16000).estMb).toBe(estimateVram(p, without, 16000).estMb)
+  })
+
+  it('reads an absent field (older Turbo Link host) and 0 as the same', () => {
+    const zero = model({ ...plain, perLayerEmbdBytes: 0 })
+    expect(estimateVram(p, plain, 16000).estMb).toBe(estimateVram(p, zero, 16000).estMb)
+  })
+})

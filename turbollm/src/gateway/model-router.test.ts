@@ -757,7 +757,7 @@ function builderEntry(overrides: Partial<ModelEntry>): ModelEntry {
     key: 'model-a', name: 'Model A', path: '/models/model-a.gguf', dir: '/models',
     format: 'gguf', sizeBytes: 1, sizeLabel: '1 GB', arch: 'qwen3', quant: 'Q4_K_M', nativeCtx: 4096,
     blockCount: 1, headCountKv: 1, headDim: 1, moe: false, expertCount: 0, nextnLayers: 0,
-    vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, hasChatTemplate: true,
+    vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0, hasChatTemplate: true,
     reasoningEffort: false, embedding: false, incomplete: false, parseError: null,
     ...overrides,
   } as unknown as ModelEntry

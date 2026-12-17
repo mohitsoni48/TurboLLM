@@ -20,9 +20,10 @@
 // engineModelAlias). The prompt itself (system prompt with withCurrentDate, history) is the caller's to build.
 import type { Deps } from '../deps'
 import { clampMaxTokens, getModelProfile } from '../config/config'
-import { feedChunk, flushState, initParseState, type ParseState } from './parser'
+import { feedChunk, flushState, initParseState, releaseHeld, type ParseEvent, type ParseState } from './parser'
 import { needsExtraPass } from './think-utils'
-import type { ReasoningEffort } from './reasoning-effort'
+import { fitReasoningEffort, reasoningLevelsFor, type ReasoningEffort } from './reasoning-effort'
+import type { ReasoningLevels } from '../models/reasoning-levels'
 import type { EmitSink } from './emit-sink.js'
 import type { EngineMessage } from './chat-compaction.js'
 import type { ClaimVerdict, Conversation, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from './db'
@@ -298,8 +299,10 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   }
 
   const maxLimit = d.store.snapshot().modelDefaults.maxTokens ?? 0
+  // The model this turn runs on decides which levels it accepts; a linked host's are what it advertised.
+  const reasoningLevels = reasoningLevelsFor(d, { remote: upstream.remote, libraryKey: upstream.libraryKey })
   const shaping: RequestShaping = {
-    upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, preserveThinking: conv.preserveThinking, jsonTransport,
+    upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels, preserveThinking: conv.preserveThinking, jsonTransport,
     samplingUnder: turn.engineSampling !== undefined, returnProgress: loop.returnProgress !== false,
   }
   /** LoopOptions.interruptedTail 'asStreamed': the reply is what the sink was sent. */
@@ -433,6 +436,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
    *  measured value from the engine, never an invented one: it stays 0 when the engine sends no
    *  progress at all (e.g. `return_progress` unsupported), which is exactly today's behavior. */
   let lastPromptTotal = 0
+  /** The prompt tokens reused from the KV cache, from the same `prompt_progress` chunk (llama-server's `cache`): what
+   *  `cachedTokens` reports for a turn stopped before its final usage (e2e F-D). 0 when the engine sends none. */
+  let lastPromptCached = 0
 
   /** The engine or a linked host can still refuse a turn after it started: an HTTP error (a 503 while a model
    *  loads, a host that unloaded it), a fetch that throws (a host asleep since its last probe, an engine that died), an
@@ -649,6 +655,21 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         // Indices we've already told the UI about (so the long tool-arg generation that
         // follows the model's text shows an inline "running…" step instead of looking frozen).
         const announcedToolCalls = new Set<number>()
+        /** What the parser held back, sent now: at the end of the round, or as a tool call begins. */
+        const emitReleased = async (released: ParseEvent[]) => {
+          for (const ev of released) {
+            if (ev.type === 'reasoning') {
+              fullReasoning += ev.text
+              replyChanged('text')
+              await emit({ event: 'reasoning', data: { delta: ev.text } })
+            } else {
+              fullContent += ev.text
+              roundContent += ev.text
+              replyChanged('text')
+              await emit({ event: 'delta', data: { delta: ev.text } })
+            }
+          }
+        }
 
         roundLoop: while (true) {
           const { done, value } = await reader.read()
@@ -673,10 +694,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             }
 
             // Prompt progress
-            const pp = chunk.prompt_progress as { processed?: number; total?: number; tps?: number } | undefined
+            const pp = chunk.prompt_progress as { processed?: number; total?: number; cache?: number; tps?: number } | undefined
             if (pp && pp.total) {
               // #52 item 9: the only prompt-token number that exists before the round ends.
               lastPromptTotal = pp.total
+              lastPromptCached = pp.cache ?? 0
               const pct = Math.round((pp.processed ?? 0) / pp.total * 100)
               if (localAccounting) d.manager.setLiveGen({ phase: 'prompt', pct, outputTokens: 0 })
               await emit({ event: 'progress', data: { phase: 'prompt', processed: pp.processed, total: pp.total, pct, tps: pp.tps ?? 0 } })
@@ -713,6 +735,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
                 // may stream a long argument body next, and silence there reads as a freeze.
                 if (loop.announceToolCalls !== false && entry.id && entry.name && !announcedToolCalls.has(tc.index)) {
                   announcedToolCalls.add(tc.index)
+                  // The text the model wrote before the call reaches the page first, so it is read before the tool runs.
+                  const released = releaseHeld(parseState)
+                  parseState = released.state
+                  pendingParse = parseState
+                  await emitReleased(released.events)
                   await emit({ event: 'tool_call', data: { id: entry.id, name: entry.name, args: {}, status: 'pending' } })
                 }
               }
@@ -770,18 +797,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
         // interrupted-turn drain after the try/catch from flushing this same buffer a SECOND time
         // (flushState is pure — it does not consume the buffer it reads).
         pendingParse = null
-        for (const ev of flushState(parseState)) {
-          if (ev.type === 'reasoning') {
-            fullReasoning += ev.text
-            replyChanged('text')
-            await emit({ event: 'reasoning', data: { delta: ev.text } })
-          } else {
-            fullContent += ev.text
-            roundContent += ev.text
-            replyChanged('text')
-            await emit({ event: 'delta', data: { delta: ev.text } })
-          }
-        }
+        await emitReleased(flushState(parseState))
         if (replyAsStreamed) ac.signal.throwIfAborted()
       }
 
@@ -1048,8 +1064,11 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
             // #52 item 9: the extra pass re-sends the whole conversation, so ITS prompt is the
             // one occupying context when it is interrupted. Captured (not emitted — this pass
             // has never streamed progress to the client and this fix does not change that).
-            const pp2 = chunk.prompt_progress as { total?: number } | undefined
-            if (pp2?.total) lastPromptTotal = pp2.total
+            const pp2 = chunk.prompt_progress as { total?: number; cache?: number } | undefined
+            if (pp2?.total) {
+              lastPromptTotal = pp2.total
+              lastPromptCached = pp2.cache ?? 0
+            }
             const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
             if (!choices?.length) continue
             const delta = choices[0].delta ?? {}
@@ -1204,7 +1223,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
     stats.genTokens    = genTokensFallback
     stats.genMs        = totalMs - ttftMs
     stats.tps          = stats.genMs > 0 ? Math.round((stats.genTokens / stats.genMs) * 1000 * 10) / 10 : 0
-    stats.cachedTokens = cachedExplicit ?? 0
+    stats.cachedTokens = cachedExplicit ?? lastPromptCached
     // LiteRT-LM sends token counts but no timings, so derive prefill from TTFT. Only for a single-round turn: with tool
     // calls, `ttftMs` spans earlier rounds too and would understate the speed. Only for the LOCAL engine: a Turbo Link
     // host's engine is not this machine's, and its own stats stand.
@@ -1283,6 +1302,8 @@ interface RequestShaping {
   maxLimit: number
   thinkingBudget: number
   reasoningEffort: ReasoningEffort | undefined
+  /** What the turn's model accepts (undefined: not known, which keeps today's mapping). */
+  reasoningLevels: ReasoningLevels | undefined
   preserveThinking: boolean | undefined
   /** LoopOptions.transport 'json': a non-streaming request. */
   jsonTransport: boolean
@@ -1297,7 +1318,7 @@ interface RequestShaping {
  *  thinking fields. `toolChoice` goes before the thread's sampling, which can override it, as it always has; a caller's
  *  own mapped sampling (`samplingUnder`) goes under all of them instead. */
 export function buildEngineRequest(shaping: RequestShaping, messages: unknown[], toolChoice?: string): Record<string, unknown> {
-  const { upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort } = shaping
+  const { upstream, samplingOverride, stopStrings, maxLimit, thinkingBudget, reasoningEffort, reasoningLevels } = shaping
   const streamFields = shaping.returnProgress
     ? { stream: true, stream_options: { include_usage: true }, return_progress: true }
     : { stream: true, stream_options: { include_usage: true } }
@@ -1326,7 +1347,7 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
     reqBody.thinking_budget_tokens = thinkingBudget
   }
   if (shaping.preserveThinking) templateKwargs.preserve_thinking = true
-  // Independent of thinkingBudget/enable_thinking above — only sent when the caller
+  // Not sent while thinkingBudget is 0 (see below), and only sent when the caller
   // passed a value that survived parseReasoningEffort (chat-routes.ts's body parsing),
   // so a client typo or an unsupported model can never make it into a request the
   // engine's chat template would raise_exception on. 'off' is this control's own way of
@@ -1336,8 +1357,10 @@ export function buildEngineRequest(shaping: RequestShaping, messages: unknown[],
   if (reasoningEffort === 'off') {
     reqBody.thinking_budget_tokens = 0
     templateKwargs.enable_thinking = false
-  } else if (reasoningEffort) {
-    templateKwargs.reasoning_effort = reasoningEffort
+  } else if (reasoningEffort && thinkingBudget !== 0) {
+    // Not beside enable_thinking false: a template that has an 'off' level raises on any other level with it.
+    const fitted = fitReasoningEffort(reasoningEffort, reasoningLevels)
+    if (fitted) templateKwargs.reasoning_effort = fitted
   }
   if (Object.keys(templateKwargs).length) reqBody.chat_template_kwargs = templateKwargs
   return reqBody

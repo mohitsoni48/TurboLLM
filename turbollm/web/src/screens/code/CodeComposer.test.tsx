@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CodeComposer, type CodeComposerProps, type PendingImage, type RepoPickerState } from './CodeComposer'
 import { AGENT_MODES } from './code-mock'
 import { steerOutcomeMessage } from '../../lib/code-api'
+import type { ModelEntry } from '../../lib/types'
 import { toast } from '../../components/ui/sonner'
 
 // Deterministic + inspectable: real sonner needs a mounted <Toaster/> to do anything visible,
@@ -483,6 +484,29 @@ describe('CodeComposer model picker', () => {
     await userEvent.click(screen.getByRole('button', { name: /Load a model/ }))
     expect(await screen.findByText('No models found.')).toBeInTheDocument()
     expect(screen.getByText(/^2 hidden: the selected engine can't run them/)).toBeInTheDocument()
+  })
+})
+
+describe('CodeComposer reasoning control', () => {
+  const qwen4 = { key: 'qwen4', name: 'Qwen4', reasoningEffort: true, reasoningEfforts: ['xhigh', 'high', 'low', 'off'], reasoningEffortDefault: 'high' } as Partial<ModelEntry> as ModelEntry
+  const base = (): CodeComposerProps => ({
+    inputRef: { current: null }, value: '', onValueChange: () => {}, onSubmit: vi.fn(), placeholder: 'Describe a task…',
+    mode: AGENT_MODES[0], onModeChange: () => {}, models: [], loadedKey: null, loadedName: null, modelPending: false, ejecting: false,
+    onLoadModel: () => {}, onEjectModel: () => {}, ctxUsed: 0, ctxMax: 0, sendDisabled: false, hintText: 'Enter to send',
+    thinkingBudget: -1, onThinkingBudgetChange: () => {}, reasoningEffort: undefined, onReasoningEffortChange: () => {}, onStop: () => {},
+  })
+  const control = () => screen.queryByRole('button', { name: 'Reasoning effort' })
+
+  it("shows the loaded model's own levels, resting on its default", () => {
+    render(<CodeComposer {...base()} models={[qwen4]} loadedKey="qwen4" />)
+    expect(control()?.title).toContain('High')
+  })
+
+  it('shows the control for a linked host model that advertised levels, and not for one that did not', () => {
+    const { rerender } = render(<CodeComposer {...base()} loadedKey="rig/qwen4" remoteReasoningLevels={{ efforts: ['low', 'high'], defaultEffort: 'high' }} />)
+    expect(control()).not.toBeNull()
+    rerender(<CodeComposer {...base()} loadedKey="rig/qwen4" />)
+    expect(control()).toBeNull()
   })
 })
 

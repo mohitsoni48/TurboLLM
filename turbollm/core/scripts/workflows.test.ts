@@ -16,6 +16,8 @@ const CORPUS_FETCH = 'node core/scripts/fetch-gguf-corpus.mjs'
 const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/
 
 interface Step {
+  id?: string
+  'continue-on-error'?: boolean
   name?: string
   uses?: string
   run?: string
@@ -208,11 +210,18 @@ test('android-emulator runs both instrumented suites on an x86_64 API 34 emulato
   assert.match(String(emulator.with?.script), /:r8-consumer:connectedReleaseAndroidTest/)
 })
 
+// The release build at the tag publishes nothing from the emulator job, and the same commit already passed it on the PR
+// and on main. An emulator flake there would only hold npm-publish (which needs core to succeed), so it is skipped.
+test('android-emulator does not run in the release build', () => {
+  assert.equal(jobs['android-emulator'].if, '${{ !inputs.release }}')
+})
+
 // T20 (rust-core Phase 2a): the real-native llama tests run on Linux in rust-checks, and the llama instrumented tests
 // on the emulator. The test model comes from the pinned Hugging Face commit of core/fixtures/engines/README.md.
 const ENGINE_MODELS_README = join(CORE_DIR, 'fixtures', 'engines', 'README.md')
 const ENGINE_MODELS_HASH = "hashFiles('turbollm/core/fixtures/engines/README.md')"
-const LLAMA_SOURCE_HASH = "hashFiles('turbollm/core/crates/turbollm-engine-llama/llama-source.json')"
+const LLAMA_SOURCE_HASH =
+  "hashFiles('turbollm/core/crates/turbollm-engine-llama/llama-source.json', 'turbollm/core/patches/llama.cpp/**')"
 const LLAMA_ARCHIVE_CACHE = 'turbollm/core/target/cache/llama'
 const TEST_GGUF = 'Qwen3-0.6B-Q4_K_M.gguf'
 const DEVICE_GGUF = `/data/local/tmp/turbollm/${TEST_GGUF}`
@@ -241,7 +250,7 @@ for (const name of MODEL_JOBS) {
   })
 }
 
-test('rust-checks fetches the pinned llama.cpp source from a cache keyed on llama-source.json, then builds the host library', () => {
+test('rust-checks fetches the pinned llama.cpp source from a cache keyed on llama-source.json and the llama.cpp patches, then builds the host library', () => {
   const job = jobs['rust-checks']
   const cache = cacheKeyedOn(job, LLAMA_SOURCE_HASH)
   const fetch = stepRunning(job, 'cargo xtask fetch-llama')
@@ -385,7 +394,7 @@ function allRuns(job: Job): string {
 // T19: ci.yml calls core-build.yml on every PR, and the jobs that run daemon code from source load the binary it built.
 const CI = join(CORE_DIR, '..', '..', '.github', 'workflows', 'ci.yml')
 const BINDINGS_DIR = 'turbollm/core/bindings/node'
-const JOBS_THAT_LOAD_THE_CORE = ['android-bundle', 'tether', 'unit', 'unit-windows']
+const JOBS_THAT_LOAD_THE_CORE = ['android-bundle', 'tether', 'unit', 'unit-windows', 'web-e2e']
 const HOST_TARGET_OF_RUNNER: Record<string, string> = {
   'ubuntu-latest': 'linux-x64-gnu',
   'windows-latest': 'win32-x64-msvc',
@@ -486,6 +495,55 @@ test('ci.yml pins first-party actions to a major tag', () => {
   }
 })
 
+// The web Playwright specs have their own job: chromium only, an HTML report kept when a spec fails, and no change to
+// the local config (the report reporter is a command-line flag).
+test('ci.yml runs the web Playwright specs in their own job, installing only chromium', () => {
+  const job = ciJobs['web-e2e']
+  assert.ok(job, 'ci.yml has no web-e2e job')
+  assert.equal(job.name, 'Web e2e (Playwright)')
+
+  const runs = (job.steps ?? []).map((step) => step.run ?? '')
+  const install = runs.findIndex((run) => run === 'npx playwright install --with-deps chromium')
+  const specs = runs.findIndex((run) => /^npx playwright test\b/.test(run))
+  assert.ok(install >= 0, 'no step installs chromium with its system dependencies')
+  assert.ok(specs > install, 'the specs run after the browser is installed')
+  assert.ok(runs.every((run) => !/playwright install(?!.*chromium)/.test(run)), 'only chromium is installed')
+  assert.match(runs[specs], /--reporter=list,html/)
+  assert.equal(job.steps?.[specs]['working-directory'], 'turbollm/web')
+})
+
+// The frontend the Playwright config starts proxies /api to the daemon on 6996, and the specs only mock some of its
+// calls: with no daemon every page fails to render (the first run of this job: 22 specs failed on ECONNREFUSED).
+test('the web-e2e job starts the daemon on 6996, waits for /healthz, runs the specs, then stops it', () => {
+  const steps = ciJobs['web-e2e'].steps ?? []
+  const index = (re: RegExp) => steps.findIndex((step) => re.test(step.run ?? ''))
+  const start = index(/node --import tsx src\/cli\.ts/)
+  const specs = index(/^npx playwright test\b/)
+  const stop = index(/kill /)
+
+  assert.ok(start >= 0, 'no step starts the daemon')
+  const skipOnboarding = index(/-X PUT .*\/api\/v1\/onboarding/)
+  assert.ok(start < skipOnboarding && skipOnboarding < specs, 'a fresh data dir redirects to onboarding until skipped')
+  assert.ok(start < specs && specs < stop, 'start, then the specs, then stop')
+  assert.match(steps[start].run ?? '', /http:\/\/127\.0\.0\.1:6996\/healthz/)
+  assert.doesNotMatch(steps[start].run ?? '', /--config|--addr|--port/, 'the default data dir and port')
+  assert.equal(steps[stop].if, 'always()')
+  assert.ok(needsOf(ciJobs['web-e2e']).includes('core'))
+})
+
+test('the web-e2e job uploads the Playwright report only when the run fails', () => {
+  const upload = (ciJobs['web-e2e'].steps ?? []).find((step) => step.uses?.startsWith('actions/upload-artifact@'))
+  assert.ok(upload, 'no upload-artifact step')
+  assert.equal(upload.if, 'failure()')
+  assert.match(String(upload.with?.path), /turbollm\/web\/playwright-report/)
+})
+
+test('unit-windows runs the scaled-down git commit-everything case that the full-size case skips on Windows CI', () => {
+  const step = (ciJobs['unit-windows'].steps ?? []).find((s) => /git-actions\.test\.ts/.test(s.run ?? ''))
+  assert.ok(step, 'no unit-windows step runs git-actions.test.ts')
+  assert.match(step.run ?? '', /--test-name-pattern="scaled down"/)
+})
+
 function needsOf(job: CiJob): string[] {
   return [job.needs ?? []].flat()
 }
@@ -497,7 +555,7 @@ function coreDownloadStep(id: string): Step {
 }
 
 function firstTestStepIndex(id: string): number {
-  return (ciJobs[id].steps ?? []).findIndex((step) => /npx tsx --test|npx tsup/.test(step.run ?? ''))
+  return (ciJobs[id].steps ?? []).findIndex((step) => /npx tsx --test|npx tsup|node --import tsx/.test(step.run ?? ''))
 }
 
 /** Every combination a job's matrix runs: one list-valued key, each value merged with the `include` entries for it. */
@@ -755,3 +813,53 @@ test('rust-checks clippies turbollm-core with litert alone, llama alone, both an
     assert.equal(step['working-directory'], 'turbollm/core')
   }
 })
+
+// Maven Central answers 429 to a cold Gradle run, so every job that runs gradlew restores the Gradle caches first,
+// with the same commit-pinned action android-build.yml uses.
+test('every core-build job that runs gradlew has a pinned setup-gradle step before it', () => {
+  const gradleJobs = Object.entries(jobs).filter(([, job]) => job.steps.some((step) => step.run?.includes('gradlew')))
+  assert.deepEqual(gradleJobs.map(([name]) => name).sort(), ['android-emulator', 'android-library'])
+
+  for (const [name, job] of gradleJobs) {
+    const setup = job.steps.findIndex((step) => step.uses?.startsWith('gradle/actions/setup-gradle@'))
+    const firstGradlew = job.steps.findIndex((step) => step.run?.includes('gradlew'))
+    assert.ok(setup >= 0, `${name} has no setup-gradle step`)
+    assert.ok(setup < firstGradlew, `${name} runs gradlew before setup-gradle`)
+    assert.match(job.steps[setup].uses ?? '', /@[0-9a-f]{40}$/, `${name} setup-gradle is not pinned to a full commit sha`)
+  }
+})
+
+// A GitHub API 5xx while cargo-binstall looks a release up (exit 94, "HTTP status server error (502)") failed CI.
+// Every install-action step is allowed to fail, and the step after it retries the same pinned install with backoff
+// and ends on a from-source `cargo install --locked`.
+for (const [file, flow] of [
+  ['core-build.yml', workflow],
+  ['desktop-release.yml', desktopRelease],
+] as const) {
+  test(`${file}: every taiki-e/install-action step has a retrying fallback for a transient install failure`, () => {
+    assertInstallActionsHaveFallbacks(file, flow)
+  })
+}
+
+function assertInstallActionsHaveFallbacks(file: string, flow: Workflow): void {
+  let seen = 0
+  for (const [jobName, job] of Object.entries(flow.jobs)) {
+    job.steps.forEach((step, index) => {
+      if (!step.uses?.startsWith('taiki-e/install-action@')) return
+      seen += 1
+      const where = `${file} ${jobName}`
+      const tool = String(step.with?.tool)
+      const [, name, versionVar] = /^([\w-]+)@\$\{\{ env\.(\w+) \}\}$/.exec(tool) ?? []
+      assert.ok(name && versionVar, `${where}: tool ${tool} is not <name>@\${{ env.VERSION }}`)
+      assert.ok(step.id, `${where}: ${tool} has no step id`)
+      assert.equal(step['continue-on-error'], true, `${where}: ${step.id}`)
+      const fallback = job.steps.slice(index + 1).find((later) => later.if?.includes(`steps.${step.id}.outcome == 'failure'`))
+      assert.ok(fallback, `${where}: no step retries after ${step.id} fails`)
+      const run = fallback.run ?? ''
+      assert.match(run, new RegExp(`cargo binstall --no-confirm "${name}@\\$${versionVar}"`), `${where}: retries the binstall`)
+      assert.match(run, /sleep /, `${where}: backs off between tries`)
+      assert.match(run, new RegExp(`cargo install --locked ${name} --version "\\$${versionVar}"`), `${where}: from-source last resort`)
+    })
+  }
+  assert.ok(seen > 0, `${file} has no install-action step`)
+}

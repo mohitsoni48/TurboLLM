@@ -149,18 +149,29 @@ class EnginesInstrumentedTest {
         assertIs<CoreEngineEvent.Done>(events.last())
     }
 
+    /**
+     * The reply must still be running when it is cancelled, or the cancel is never exercised: on the CI emulator
+     * the model answers "yes" in two tokens, so the request asks for a long count. The next reply gets a whole
+     * reply's budget, not 30 s: a cold prefill alone took 13 s on that emulator (27 s to the first text), and the
+     * emulator was short of memory. A cancel that does not land would hold the engine for the rest of the 512
+     * tokens, at about 2 s a token there, so the bound still tells the two apart.
+     */
     @Test(timeout = TEST_MILLIS)
     fun cancellingALiteRtLmReplyEndsPromptlyAndTheNextReplyWorks() = runBlocking<Unit> {
         core.load(liteRtTarget(testModelPath(LITERT_MODEL_ARGUMENT)))
-        val endless = withTimeout(AWAIT_MILLIS) { core.generate(request(maxTokens = ENDLESS_TOKENS)) }
+        val endless = withTimeout(AWAIT_MILLIS) { core.generate(request(COUNTING, maxTokens = ENDLESS_TOKENS)) }
         try {
-            while (withTimeout(GENERATION_MILLIS) { endless.next() } !is CoreEngineEvent.Text) continue
+            var event = withTimeout(GENERATION_MILLIS) { endless.next() }
+            while (event !is CoreEngineEvent.Text) {
+                assertTrue(event != null && event !is CoreEngineEvent.Done, "the reply ended before it could be cancelled: $event")
+                event = withTimeout(GENERATION_MILLIS) { endless.next() }
+            }
         } finally {
             endless.cancel()
             endless.close()
         }
 
-        val next = withTimeout(CANCEL_MILLIS) { core.reply(SHORT) }
+        val next = withTimeout(GENERATION_MILLIS) { core.reply(SHORT) }
 
         assertIs<CoreEngineEvent.Done>(next.last())
     }
@@ -237,14 +248,16 @@ class EnginesInstrumentedTest {
         const val LLAMA_CPP_CPU = "llama.cpp-cpu"
         const val LITERT_LM = "litert-lm"
         const val LLAMA_LIBRARY_PREFIX = "libturbollm_core_llama_"
+        const val YES = "Reply with the single word: yes."
+        const val COUNTING = "Count from 1 to 1000, one number per line, and do not stop."
         const val GPU_UNAVAILABLE_NOTE = "GPU is not available for llama.cpp in M1; ran on CPU"
 
         val QUESTION = request(maxTokens = null)
         val SHORT = request(maxTokens = 8)
 
-        fun request(maxTokens: Int?) = CoreGenerateRequest(
+        fun request(prompt: String = YES, maxTokens: Int?) = CoreGenerateRequest(
             messages = listOf(
-                CoreChatMessage(CoreChatRole.USER, CoreMessageContent.Text("Reply with the single word: yes.")),
+                CoreChatMessage(CoreChatRole.USER, CoreMessageContent.Text(prompt)),
             ),
             params = CoreGenerationParams(
                 maxTokens = maxTokens,

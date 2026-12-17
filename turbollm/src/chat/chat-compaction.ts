@@ -24,6 +24,8 @@ import { estimateTokens } from '../ext/context-limit.js'
 import { flattenInstructions, SPOKEN_REPLY_PLACEHOLDER, VOICE_MESSAGE_PLACEHOLDER } from '../engines/audio-reply/instructions.js'
 import { callChatUpstream, resolveChatUpstream, type ChatUpstream } from './chat-upstream.js'
 import type { Deps } from '../deps.js'
+import { applyPendingHeard, type PendingHeardChars } from './heard-text-cut.js'
+import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './interruption-marks.js'
 
 // ── current-date injection (moved from chat-routes.ts, unchanged behavior) ─────────────
 // The date used to be baked into conv.systemPrompt once, client-side, at conversation
@@ -228,7 +230,10 @@ const IMAGE_OMITTED_PART = { type: 'text', text: '[image omitted: this engine ca
  *  each, so a question asked with an image under another engine can still be answered. Older turns carry no images.
  *
  *  `hearsAudio` (the turn's upstream takes audio input): earlier voice messages are resent with their clips; see
- *  spokenTurnContent. */
+ *  spokenTurnContent.
+ *
+ *  A reply the user interrupted (`stats.interrupted`) goes out with INTERRUPTED_MARK after its text, or as
+ *  INTERRUPTED_UNANSWERED when none of it was heard; see withInterruptionNoted. */
 export function buildEngineMessages(
   conv: Conversation, activeMessages: Message[], answeringUserMessageId?: string,
   opts: { reasoningField?: boolean; withholdImages?: boolean; hearsAudio?: boolean } = {},
@@ -250,7 +255,7 @@ export function buildEngineMessages(
       continue
     }
     if (opts.reasoningField && conv.preserveThinking && m.role === 'assistant' && m.reasoning?.trim()) {
-      out.push({ role: m.role, content: m.content, reasoning_content: m.reasoning })
+      out.push({ role: m.role, content: withInterruptionNoted(m, m.content), reasoning_content: m.reasoning })
       continue
     }
     if (m.id === answeringUserMessageId) {
@@ -260,10 +265,20 @@ export function buildEngineMessages(
     const clips = m.role === 'user' ? (m.attachments ?? []).filter(isAudioAttachment) : []
     out.push({
       role: m.role,
-      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : effectiveTailText(!!conv.preserveThinking, m),
+      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m)),
     })
   }
   return out
+}
+
+export { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED }
+
+/** A reply's text as the model reads it, with the interruption noted when the user cut it short. An empty interrupted
+ *  reply is the note alone, so the history still alternates. Empty means no visible content: an interrupted reply with
+ *  reasoning but no text goes out as INTERRUPTED_UNANSWERED alone, since its question is still unanswered. */
+function withInterruptionNoted(m: Message, text: string): string {
+  if (!m.stats?.interrupted) return text
+  return m.content.trim() ? `${text}\n\n${INTERRUPTED_MARK}` : INTERRUPTED_UNANSWERED
 }
 
 /** What a spoken reply is told in place of the conversation's system prompt. The first sentence is the interleaved
@@ -416,6 +431,18 @@ const COMPACTION_GATE_TIMEOUT_MS = 60_000
  *  read together or not at all. */
 const SUMMARIZATION_TIMEOUT_MS = 60_000
 
+/** What a turn route or a test may add to a compaction. */
+export interface CompactionOptions {
+  /** Test-only: production call sites never pass it, so the summarisation call uses the real global `fetch`. A real
+   *  option rather than a magic property smuggled onto `d`, so a test double can never be mistaken for daemon state. */
+  fetchImpl?: typeof fetch
+  /** The heard lengths of stopped replies still unwinding, as the turn took them with its snapshot: those replies are
+   *  summarised only as far as they were heard. */
+  pendingHeardChars?: PendingHeardChars
+}
+
+const noPendingHeard: PendingHeardChars = () => undefined
+
 function buildSummarizationPrompt(priorSummary: string | null, toSummarize: Message[]): { role: string; content: string }[] {
   // A user's voice turn is written as its words; one with none, and a spoken reply with no words, is named as one,
   // not left an empty line.
@@ -467,12 +494,14 @@ function buildSummarizationPrompt(priorSummary: string | null, toSummarize: Mess
 export async function compactConversation(
   d: Deps,
   convId: string,
-  opts?: { upstream?: ChatUpstream; signal?: AbortSignal; fetchImpl?: typeof fetch; activeMessages?: Message[] },
+  opts?: CompactionOptions & { upstream?: ChatUpstream; signal?: AbortSignal; activeMessages?: Message[] },
 ): Promise<{ summary: string; upToMessageId: string; tokensBefore: number }> {
   const stored = d.db.getConversation(convId, !opts?.activeMessages)
   if (!stored) throw new Error('not_found')
   const conv = setAsideFrozenCut(d.db, stored)
-  const activeMessages = opts?.activeMessages ?? conv.messages ?? []
+  // A stopped reply still unwinding is summarised only as far as it was heard (ADR-500): Stop frees the chat at once,
+  // so this can run before that reply's own save writes its cut.
+  const activeMessages = applyPendingHeard(opts?.activeMessages ?? conv.messages ?? [], opts?.pendingHeardChars ?? noPendingHeard)
 
   const { summary: priorSummary, rest: pool } = resolveCompactionCut(conv, activeMessages)
 
@@ -542,10 +571,8 @@ export async function compactConversation(
  *  already hold the turn's resolved upstream and its AbortController, and a compaction that
  *  guessed either one would be exactly the two defects they exist to prevent (a remote chat
  *  summarized by an unrelated local model, and a Stop that cannot reach an awaited call).
- *  Passed straight through — this function re-resolves nothing. `fetchImpl` is test-only
- *  (production call sites never pass it, so `compactConversation` uses the real global
- *  `fetch`) — a real parameter rather than a magic property smuggled onto `d`, so a test
- *  double can never be mistaken for daemon state. */
+ *  Passed straight through — this function re-resolves nothing. `opts` goes to
+ *  compactConversation as it is (CompactionOptions). */
 export async function maybeAutoCompact(
   d: Deps,
   convId: string,
@@ -553,7 +580,7 @@ export async function maybeAutoCompact(
   upstream: ChatUpstream,
   signal: AbortSignal,
   emitCompactionEvent: (phase: 'start' | 'end') => Promise<void>,
-  fetchImpl?: typeof fetch,
+  opts: CompactionOptions = {},
 ): Promise<void> {
   const messages = conv.messages ?? []
   const measured = lastMeasuredReply(messages)
@@ -581,7 +608,7 @@ export async function maybeAutoCompact(
   try { await emitCompactionEvent('start') } catch { /* a failing writer — same best-effort contract as the compaction call below */ }
   try {
     // The caller's snapshot, never a re-read — see compactConversation's `activeMessages`.
-    const result = await compactConversation(d, convId, { upstream, signal, activeMessages: messages, ...(fetchImpl ? { fetchImpl } : {}) })
+    const result = await compactConversation(d, convId, { ...opts, upstream, signal, activeMessages: messages })
     conv.compactionSummary = result.summary
     conv.compactionUpToMessageId = result.upToMessageId
     conv.compactionTokensBefore = result.tokensBefore

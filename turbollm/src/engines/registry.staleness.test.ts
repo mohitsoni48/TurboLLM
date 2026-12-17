@@ -3,7 +3,8 @@
 // ensureProbed() must recognize the stale signature and reprobe it automatically.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isStaleCapabilities } from './registry'
+import { isStaleCapabilities, isStaleProbeFormat } from './registry'
+import { PROBE_FORMAT } from './probe'
 
 test('does NOT flag an engine that only has removed draft flags (genuinely old build)', () => {
   // A genuinely-old llama.cpp really supports --draft-max/--draft-min.
@@ -54,4 +55,21 @@ test('flags an engine probed before flagInfo existed (undefined), even with othe
 
 test('does not flag an engine that has flagInfo, even if it is an empty array (genuinely no extra flags)', () => {
   assert.equal(isStaleCapabilities(['--parallel'], []), false)
+})
+
+// ── Probe-format stamp: a re-probe once after an upgrade that changed what the probe can read ──
+
+test('the stored shape from before the bullet-list classifier (flagInfo present, --lazy-mode valued, no stamp) is stale', () => {
+  const stored = { flags: ['--lazy-mode', '--load-mode'], flagInfo: [{ name: '--lazy-mode', kind: 'valued' as const }], probeFormat: undefined }
+  assert.equal(isStaleCapabilities(stored.flags, stored.flagInfo), false) // flags alone cannot tell
+  assert.equal(isStaleProbeFormat(stored.probeFormat), true)
+})
+
+test('capabilities carrying the current probe-format stamp are not stale, so a re-probe happens once, not every startup', () => {
+  assert.equal(isStaleProbeFormat(PROBE_FORMAT), false)
+})
+
+test('a stamp older than the current probe format is stale; a newer one (downgrade) is left alone', () => {
+  assert.equal(isStaleProbeFormat(PROBE_FORMAT - 1), true)
+  assert.equal(isStaleProbeFormat(PROBE_FORMAT + 1), false)
 })

@@ -205,6 +205,15 @@ export interface LoadProfile {
    *  spell the same idea `-dio` (single-dash, so not capability-probeable — ADR-324); that
    *  spelling stays available through {@link LoadProfile.extraArgs}. */
   loadMode?: string
+  /** llama.cpp --lazy-mode (spec 3 "Per-layer embeddings"): whether a large per-layer
+   *  embedding table (Gemma 4 E-series, Qwen4) is read from disk row by row on demand (`on`),
+   *  kept resident (`off`), or left to the engine's size threshold (`auto`). Empty/absent →
+   *  the flag is not emitted, so an untouched profile launches exactly as before.
+   *
+   *  Same shape as {@link LoadProfile.loadMode} (ADR-415): the accepted values are NOT a union
+   *  here — the UI renders what this engine's own `--help` advertised, so a rename or a fork's
+   *  extra mode needs no change on our side. */
+  lazyMode?: string
   /** llama.cpp --no-mmap (GitHub #222): read the whole file into memory instead of mapping
    *  it. Absent/false → not emitted (engine default, mmap on). Independent of the automatic
    *  ROCm + AMD-unified-APU workaround (GitHub #85 / ADR-324), which fires on its own; when
@@ -422,13 +431,19 @@ export function gpuBudgetMb(sys: SysInfo, p?: Pick<LoadProfile, 'gpu'>): number 
   return sys.gpus.reduce((sum, g) => sum + (g.vramMb || 0), 0)
 }
 
+/** Bytes of a model that can occupy GPU memory. The per-layer embedding table is a lookup the
+ *  engine reads row by row from the file, so it never counts as GPU-resident weight. */
+export function gpuCandidateBytes(m: ModelEntry): number {
+  return Math.max(0, m.sizeBytes - (m.perLayerEmbdBytes ?? 0))
+}
+
 /** Estimate GPU memory use for a profile (spec 05 §6). Deterministic math — the
  *  only "numbers" we show pre-run; always labeled an estimate (ADR-012). */
 export function estimateVram(p: LoadProfile, m: ModelEntry, sys: SysInfo): VramFit {
   const totalVramMb = gpuBudgetMb(sys, p)
   if (totalVramMb === 0) return { estMb: 0, totalVramMb: 0, pct: 0, verdict: 'cpu' }
 
-  const sizeMb = m.sizeBytes / 1e6
+  const sizeMb = gpuCandidateBytes(m) / 1e6
   const blocks = m.blockCount || 1
   const gpuFrac = m.moe
     ? 1 - 0.85 * (p.nCpuMoe / blocks)
@@ -548,7 +563,7 @@ export function estimateVramPerGpu(p: LoadProfile, m: ModelEntry, sys: SysInfo):
   if (n === 0) return { layers: [], estMb: [], pct: [], verdict: 'cpu' }
 
   const blocks = m.blockCount > 0 ? m.blockCount : 1
-  const sizeMb = m.sizeBytes / 1e6
+  const sizeMb = gpuCandidateBytes(m) / 1e6
   const perLayerMb = (sizeMb * GPU_WEIGHT_FRACTION) / blocks
   // Dense drops whole layers, so only `ngl` of them occupy VRAM.
   // MoE also honours `ngl` for the attention layers — lowering `ngl` frees GPU VRAM even
@@ -1124,7 +1139,7 @@ export function profileToArgs(
   // Speculative decoding (spec 05 §8). TurboQuant forks expose `--spec-type`:
   //   mtp   → Gemma-4 MTP: a separate gemma4_assistant GGUF via --mtp-head
   //   nextn → Qwen3 NextN: the model's OWN built-in head as the draft
-  //   draft → mainline: a separate small draft GGUF
+  //   draft → a separate small draft GGUF (`draft-simple` on mainline, `draft` on ik_llama.cpp)
   const specType = has('--spec-type')
   // Whether the engine accepts a given `--spec-type` value (captured by the probe
   // as `spec-type:<value>`). Empty flags = unprobed → allow (graceful degrade).
@@ -1159,9 +1174,16 @@ export function profileToArgs(
       specActive = true
     }
   } else if (p.speculative === 'draft' && p.draftModelPath && has('--model-draft')) {
-    if (specType) a.push('--spec-type', 'draft')
-    a.push('--model-draft', p.draftModelPath)
-    specActive = true
+    // Mainline llama.cpp and the TurboQuant fork renamed `draft` to `draft-simple` and exit at launch
+    // on the old value; ik_llama.cpp still calls it `draft`. An engine without --spec-type needs neither.
+    const draftVal = specType ? ['draft-simple', 'draft'].find((v) => specAccepts(v)) : undefined
+    // With --spec-type probed but no draft value captured, the draft model is dropped rather than launched
+    // on a value the engine rejects (same rule as the dflash and nextn branches).
+    if (!specType || draftVal) {
+      if (draftVal) a.push('--spec-type', draftVal)
+      a.push('--model-draft', p.draftModelPath)
+      specActive = true
+    }
   } else if (p.speculative === 'dflash' && p.draftModelPath && specType) {
     // DFlash: adaptive speculative decoding with a separate draft GGUF (same
     // --spec-draft-model flag as 'draft' mode's --model-draft — llama.cpp aliases
@@ -1234,6 +1256,9 @@ export function profileToArgs(
   // so nothing here needs updating when upstream adds or renames a mode. Empty/absent leaves
   // the engine's default, which keeps an untouched profile's launch command unchanged.
   if (p.loadMode && has('--load-mode')) a.push('--load-mode', p.loadMode)
+  // Per-layer embeddings (spec 3): same contract as --load-mode above — engine-advertised
+  // values, emitted only when the user chose one and the engine has the flag.
+  if (p.lazyMode && has('--lazy-mode')) a.push('--lazy-mode', p.lazyMode)
   // --no-mmap has two independent sources: the user's explicit toggle (GitHub #222) and the
   // automatic ROCm + AMD-unified-APU hang workaround (GitHub #85 / ADR-324). ONE emission
   // site, so a load matching both still passes the flag exactly once.

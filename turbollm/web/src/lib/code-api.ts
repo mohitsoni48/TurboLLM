@@ -9,7 +9,7 @@ import type {
 import { ApiError, authHeaders } from './api'
 import { markCodeAuthNeeded, clearCodeAuthNeeded } from './auth-signal'
 import { readSseStream } from './sse'
-import { DEFAULT_REASONING_EFFORT, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import type { ReasoningEffort } from '../components/ReasoningEffortSelect'
 
 async function req<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(), ...((init?.headers as Record<string, string>) ?? {}) }
@@ -200,7 +200,8 @@ export async function startCodeRun(
     promptOverride: promptOverride || undefined,
     contextFiles: contextFiles?.length ? contextFiles : undefined,
     thinkingBudget: thinkingBudget !== undefined && thinkingBudget !== -1 ? thinkingBudget : undefined,
-    reasoningEffort: reasoningEffort !== undefined && reasoningEffort !== DEFAULT_REASONING_EFFORT ? reasoningEffort : undefined,
+    // The stored level as is: the daemon fits it to the target model and omits what is that model's own default.
+    reasoningEffort,
     kind,
     model: model || undefined,
   }

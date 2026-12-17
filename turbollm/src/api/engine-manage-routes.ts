@@ -13,7 +13,7 @@ import { koboldcppDir } from '../engines/koboldcpp'
 import { llamafileDir } from '../engines/llamafile'
 import { isEngineInBuildDir, sourceBuildDirOf } from '../engines/build-runner'
 import { engineDeleteBlocked } from './delete-guards'
-import { err, body, regErr } from './http'
+import { err, body, regErr, stringFieldRefusal, stringFieldRefusalNoNull } from './http'
 import { engineWork, engineWorkBusy, autoTuneUpdateBlock, engineBusy, ENGINE_ENABLE_BUSY, type EngineJobs } from './engine-work'
 import { sweepPurgeTrash, discardPurgeTrash } from './engine-trash'
 
@@ -21,6 +21,8 @@ import { sweepPurgeTrash, discardPurgeTrash } from './engine-trash'
 export function registerEngineManageRoutes(app: Hono, d: Deps, jobs: EngineJobs): void {
   app.put('/api/v1/engines/:id', async (c) => {
     const b = await body<{ name?: string; sourceRepo?: string; sourceBranch?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'name') ?? stringFieldRefusalNoNull(c, b, 'sourceRepo', 'sourceBranch')
+    if (badField) return badField
     const id = c.req.param('id')
     // The source repo and branch are what the owner's next Rebuild clones and compiles: the update
     // check compares that repo's head with the build and offers Rebuild, and its one click runs
@@ -40,7 +42,7 @@ export function registerEngineManageRoutes(app: Hono, d: Deps, jobs: EngineJobs)
       }
       // Only rename when a name was supplied (rename rejects an empty name); a
       // source-only PUT just returns the updated engine.
-      if (b.name !== undefined && b.name.trim()) {
+      if (typeof b.name === 'string' && b.name.trim()) {
         return c.json(d.registry.rename(id, b.name))
       }
       const eng = d.registry.get(id)

@@ -23,7 +23,160 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- **A Linux system missing a library the engine needs is now told what to install.** On a minimal server or cloud
+  image (a clean Ubuntu 24.04 server, for one), the first start downloaded the CPU build of llama.cpp, could not run
+  it because `libgomp.so.1` was missing, downloaded the Vulkan build, which failed the same way, and ended with
+  "Could not download a default engine", although both downloads had worked. TurboLLM now names every library the
+  build lacks (asking `ldd` about the engine and the libraries it loads later, not only the first one the system
+  refused) and gives the command that installs them on this distribution (refreshing the package lists first, which a
+  fresh container doesn't have, and without `sudo` when TurboLLM runs as root, as in a container). Libraries a zip install or a source build keeps beside the engine are found, as the launch
+  finds them. A missing NVIDIA driver library points at the driver, or at a container started without the GPU, not
+  at a package. A missing library every build needs, or a system too old for the build, stops the first start at
+  once instead of downloading builds that fail the same way; a missing GPU runtime still falls back to the next
+  build, as before. A system whose glibc is older than the build needs is told so before any download. A native
+  engine that ran before and stops starting (a system upgrade removed a library it needs) gets the same message;
+  Python engines (vLLM, SGLang, MLX) keep their own, since their libraries come from their environment.
+
+## [1.16.4] - 2026-12-14
+
+Gets the 1.16.3 update onto the Android app. Nothing changes in the npm package or the desktop app.
+
+### Fixed
+
+- The Android app's 1.16.3 update never reached Google Play: a build check meant to catch one kind of regular
+  expression the app's built-in runtime can't load also flagged safe code (a guarded regular expression in the daemon
+  and the web UI's own files, which run in the app's browser view). The check now looks only at what the runtime
+  actually loads, so the Android app gets this release.
+
+### Discord
+
+- The Android app's 1.16.3 update was held back by an over-strict build check. 1.16.4 fixes that, so the Android app
+  catches up with everything in 1.16.3.
+- Nothing changes for desktop or npm users.
+
+## [1.16.3] - 2026-12-13
+
+Voice conversation (Beta) grows up: interrupt a reply just by talking over it, a voice overlay that shows who is
+speaking, much faster speech-to-text, and a cleaner Settings → Voice page.
+
+### Added
+
+- **Interrupt by speaking.** In a voice conversation the microphone stays open while the reply is read aloud. Start
+  talking and the reading pauses at once; if what you said is real words, the reply and its stream stop and your
+  sentence is sent as your next turn. A short "mm-hm" or "okay", a cough, or the reply's own voice coming back through
+  the speakers lets it carry on. Tell it whether you use speakers or headphones in Settings → Voice. Tap, Stop and Esc
+  still interrupt too.
+- **Only what you heard is kept.** A reply you interrupt is saved up to the last sentence you actually heard and
+  marked as interrupted, so the model knows what you missed. The cut never lands inside a code block or a name like
+  `fmt.Println`.
+- **Voice overlay.** While a voice conversation runs, an animated orb over the chat shows your live voice, the
+  reply's speech and captions, in place of the loading spinner. Collapse it to a small pill above the message box;
+  it remembers your choice and goes still when your system asks for reduced motion.
+- **Speech detection that knows when you are done.** A small speech model and an end-of-turn model run inside the
+  page, so a pause mid-sentence no longer sends your turn too early and background noise no longer starts one. Both
+  ship with TurboLLM and run offline. A "Wait after I stop mid-sentence" setting (Advanced) adjusts the patience.
+- **A lighter speech-to-text model for voice conversations.** When the GPU is busy with your chat model, voice
+  conversations use a small model on the CPU (about half a second per turn) while dictation keeps the model you chose.
+  Pick it under Speech recognition → In conversations, or leave it on Automatic.
+- **GPU speech-to-text on NVIDIA (Windows).** Settings → Voice can install whisper's CUDA build next to the CPU one.
+  Speech-to-text then runs on the GPU whenever there is room beside your chat model, gets the GPU ready in the
+  background so your first turn is not slow, never pushes your chat model out, and gives the memory back before a
+  model loads.
+
+### Changed
+
+- **Settings → Voice is organised by task:** Voice conversation, Voice messages, Read aloud and Speech recognition,
+  then Advanced. The long list of speech models moved into a **Manage models…** dialog; the Speech recognition card
+  shows one status line and a dropdown of the models you have.
+- **Replies are read as they stream, including the model's own words before a tool runs** ("Let me check that…"),
+  instead of a canned filler phrase.
+- **The package is about 26 MB larger once installed** (about 13 MB more to download): the in-page speech detection
+  runtime and its two small models ship with TurboLLM so voice works offline.
+
+### Fixed
+
+- Stopping a reply while a tool was still running could leave the reply empty in the chat's history.
+- A reply stopped mid-stream showed 0 cached prompt tokens in its stats.
+
+### Discord
+
+- Voice conversation (Beta) now lets you interrupt a reply just by talking over it, like a real conversation; a quick "mm-hm" doesn't count.
+- A new voice overlay shows who's talking, with your live voice and captions, and folds away into a small pill.
+- Speech-to-text is much faster: about half a second per turn on CPU, and NVIDIA owners on Windows can run it on the GPU.
+- Settings → Voice is tidier, with the speech model list tucked behind "Manage models".
+
+## [1.16.2] - 2026-12-11
+
+The Android app now lives in this repository and is built and tested by the same CI as the desktop app and the npm
+package. Nothing changes in how TurboLLM works on your computer.
+
+### Changed
+
+- **One repository for every platform.** The Android app and its Kotlin SDK moved into this repository under
+  `android/`, with their history. The old TurboLLM-Android repository is archived and points here.
+- **Android builds and checks run in CI.** Each pull request that touches the daemon, the core or the app now
+  builds the Android app, runs its unit tests and starts it on an emulator to check the built-in server answers, the
+  check that would have caught the 2026-12-04 Android launch crash before it reached Play review.
+- **The Android llama.cpp engines are built in CI** from the TurboLLM-Android-Llama fork at a pinned commit and shipped
+  only if their checksums match the pin.
+
+### Discord
+
+- TurboLLM's Android app now lives in the main TurboLLM repository, so every platform is built and tested together.
+- Changes that affect the Android app are now checked on an Android emulator before they can ship, so launch crashes get caught early.
+- Nothing changes for you on desktop or npm with this update.
+
+## [1.16.1] - 2026-12-05
+
+Qwen4 and Gemma's per-layer embedding tables, thinking levels that follow each model, and Draft and Load mode working
+on current llama.cpp builds.
+
+### Added
+
+- **Thinking levels follow each model.** The thinking slider shows the levels the loaded model's own chat template
+  accepts and starts on that model's default: Qwen4 offers Off / Low / High / xhigh and starts on High, while
+  Qwen3.8 keeps Off / Low / Medium / xhigh. Your saved choice is never changed: Medium picked on Qwen3.8 is sent as
+  High on Qwen4 and is still Medium when you switch back. The same fitting applies to the API (`reasoning_effort`,
+  top-level or in `chat_template_kwargs`), Code sessions and Turbo Link. A model on this machine whose template lists
+  no levels (gpt-oss, for one) keeps the thinking control and sending as before.
+- **Per-layer embeddings** setting (*Model → Advanced*, on llama.cpp builds with `--lazy-mode`, for models that carry
+  a per-layer embedding table such as Qwen4 and Gemma 4 E-series): **Disk** reads the table on demand, **RAM** keeps it
+  loaded, **Auto** lets the engine decide (disk for tables over 4 GiB). It matters only when memory-mapping is off.
+- **RAM warnings for per-layer embedding tables.** The model dialog says when a Load mode setting puts the table in
+  RAM: memory-mapping turned off while the table isn't read from disk, or `mmap+mlock`, which locks it. On an engine
+  without `--lazy-mode` it names an installed engine that has it for tables over 4 GiB.
+
+### Changed
+
+- **A model on a Turbo Link host running an older TurboLLM, or one whose template lists no levels,** shows the
+  thinking-budget slider in Chat. It used to show the local model's thinking control and send that model's level to
+  the remote one.
+
+### Fixed
+
+- **VRAM estimate for Qwen4, Gemma 4 E-series and Gemma 3n.** Their per-layer embedding table (10.7 GiB in
+  Qwen4-35B-A3B Q4_K_XL) was counted as GPU memory, though it never goes to the GPU, so the fit badge said "overflow"
+  and new profiles put more experts on the CPU than needed. On an RTX 5070 Ti, Qwen4's estimate is now 16.4 GB against
+  about 15.5 GB used (it was 20.7 GB).
+- **Qwen4 failed with a "medium" thinking level** ("Unexpected reasoning effort medium"), and with any level while
+  thinking was turned off by the budget slider. Levels are now read from each model's template and fitted before they
+  are sent.
+- **Draft speculative decoding failed to start on current llama.cpp.** b12986 and the TurboQuant fork exit on
+  `--spec-type draft`; TurboLLM now sends `draft-simple` where the engine asks for it.
+- **Load mode never showed its options on current llama.cpp builds.** The engine's option list is now read correctly,
+  and each engine is checked once after updating, so the choices appear without a manual Re-probe.
+- **The Android app could abort at launch.** The embedded daemon no longer uses regex syntax that the app's Node
+  runtime can't parse.
+
+### Discord
+
+- Qwen4 works properly: its thinking slider shows the levels it actually supports, and "medium" no longer errors.
+- Qwen4's and Gemma's big embedding tables no longer count as GPU memory, so TurboLLM fits more of the model on your
+  GPU.
+- New **Per-layer embeddings** setting to keep that table on disk or in RAM.
+- Draft speculative decoding and the Load mode setting work on the newest llama.cpp builds.
 
 ## [1.16.0] - 2026-11-29
 

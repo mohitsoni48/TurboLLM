@@ -52,6 +52,8 @@
   /* Status banner border reuses --instruction-border (identical 35%-accent-
      over-border math at both call sites); only the background differs. */
   --status-banner-bg: color-mix(in srgb, var(--accent) 12%, transparent);
+  /* The voice overlay while a reply is worked out (thinking, a tool): TurboLLM's colour, faded toward rest. */
+  --voice-working: color-mix(in srgb, var(--accent) 65%, var(--faint));
   --toolcard-approval-bg: color-mix(in srgb, var(--warn) 6%, transparent);
   --diff-hunk-bg: color-mix(in srgb, var(--accent) 8%, transparent);
   --diff-add-bg: color-mix(in srgb, var(--ok) 10%, transparent);

@@ -404,8 +404,12 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   deps.requestLog = new RequestLog(store.snapshot().requestLog.maxEntries)
   // Speech-to-text (voice/voice-service.ts). Nothing starts here: whisper-server is spawned by the first
   // transcription and stopped again once it has gone unused, and close() stops it with the engines.
-  const voice = new VoiceService({ store })
+  // While an engine load or start is in flight, whisper treats free VRAM as none (OR-9); before every start it gives
+  // the GPU back (releaseGpu, at most 5 s, OR-2/OR-18), and router placement and auto-tune read VRAM only after that
+  // (OR-8, Manager.runStartListeners). A settings write reaches its GPU warm-up through the store (OR-24).
+  const voice = new VoiceService({ store, engineStarting: () => Manager.anyStarting(), watchSettings: (onChange) => store.onUpdate(onChange) })
   deps.voice = voice
+  const stopReleasingGpuOnEngineStart = Manager.addStartListener(() => voice.releaseGpu())
   // A voice message's words, from that same whisper, one job at a time after the reply (ADR-485 D1).
   deps.transcripts = new VoiceTranscripts({ db, voice })
 
@@ -1231,7 +1235,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // what each stops can never drift apart. Ordering is what makes it safe:
   //   1. every running chat reply is stopped first, as Stop does, so each is saved as stopped with its text while the
   //      store is still open (and starts no tool call). Left to the engine's exit, a reply ended as a finished one
-  //      (`aborted: false`), cut short. A reply waiting for an approval reads "Denied by user.", as after a Stop;
+  //      (`aborted: false`), cut short. A reply waiting for an approval reads "Denied by user.", as after a Stop. The
+  //      title and memory work held during a voice run is dropped with them (OR-4), and whisper stops listening for
+  //      engine starts (the start listeners are process-wide; a restart keeper's would outlive this daemon);
   //   2. a restart also stops every Code run, as Stop does (its turn records 'interrupted' while the store is open),
   //      and pauses every model download (each keeps its .part). A restart from a terminal keeps its process alive as
   //      the keeper of its replacement (cli.ts becomeKeeper), where they would have run on unseen: an agent's turn
@@ -1254,6 +1260,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   function close({ forRestart = false, alsoWaitFor = () => Promise.resolve() }: TeardownOptions = {}): Promise<void> {
     chatTurns.abortAll()
     deps.transcripts?.stopAll()
+    chatTurns.disposeSideWork()
+    stopReleasingGpuOnEngineStart()
     if (forRestart) for (const id of deps.codeRuns?.activeSessionIds() ?? []) deps.codeRuns?.stop(id)
     updateScheduler.stop()
     routineScheduler.stop()

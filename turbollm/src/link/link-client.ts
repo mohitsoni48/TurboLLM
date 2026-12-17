@@ -108,6 +108,10 @@ export class LinkClient {
         nativeCtx: typeof r.nativeCtx === 'number' ? r.nativeCtx : null,
         vision: r.vision === true,
         loaded: r.loaded === true,
+        ...(Array.isArray(r.reasoningEfforts)
+          ? { reasoningEfforts: r.reasoningEfforts.filter((e): e is string => typeof e === 'string'),
+              reasoningEffortDefault: typeof r.reasoningEffortDefault === 'string' ? r.reasoningEffortDefault : null }
+          : {}),
       })
     }
     return {

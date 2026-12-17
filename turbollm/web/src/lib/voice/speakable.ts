@@ -68,6 +68,12 @@ const PIECE_CHARS = 220
 // need no space after them.
 const SENTENCE_END = /([.!?…]+["'”’)\]]*(?=\s|$)|[。！？]+["”’）」』]*)\s*/g
 
+/** Where each sentence of `text` ends, after the space that follows it: the places the same sentence rule as
+ *  {@link completeLength} and {@link speechPieces} would cut. */
+export function sentenceEnds(text: string): number[] {
+  return [...text.matchAll(new RegExp(SENTENCE_END.source, SENTENCE_END.flags))].map((m) => m.index + m[0].length)
+}
+
 /** How much of `text`, from its start, is complete sentences (or whole lines): text that is still arriving is spoken
  *  up to here, and the rest waits for its sentence to finish. */
 export function completeLength(text: string): number {
@@ -75,7 +81,8 @@ export function completeLength(text: string): number {
   SENTENCE_END.lastIndex = 0
   for (let m = SENTENCE_END.exec(text); m !== null; m = SENTENCE_END.exec(text)) {
     const after = m.index + m[0].length
-    // A mark at the very end of what has arrived may be the middle of "3.14" or "e.g.": wait for what follows.
+    // A mark at the very end of what has arrived may be the middle of "3.14", "e.g." or "?!", or be followed by a
+    // closing quote: wait for what follows. The reply stopping (a tool call, its end) reads it anyway (settle, end).
     if (after < text.length) end = Math.max(end, after)
   }
   return end
