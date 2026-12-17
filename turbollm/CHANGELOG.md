@@ -23,8 +23,34 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
+### Changed
+
+- **The External Chat API sends a tool call's public fields only**: `id`, `name`, `args`, `result` and `error`, on
+  `include=tool_calls` and on a run's `tool_call` events (with their `status`). Fields the daemon keeps for itself, such
+  as `run_python`'s stored-file references or Code's diffs, no longer go out; the OpenAPI document now lists exactly
+  these fields. No API chat could hold those fields, so no client received them. A field added to a tool call later
+  stays internal until it is made public on purpose.
+
 ### Fixed
 
+- **Hidden characters in a tool call to approve are shown and warned about.** A right-to-left override, a zero-width
+  space or another invisible or control character in `run_python`'s code, another tool's details or a routine's
+  blocked call is marked where it sits (`⟨U+202E⟩`), with a warning above it: such characters can make code look
+  different from what runs, and the code is drawn in the order it runs, not the order an override fakes. Emoji like
+  👩‍💻, words in Hindi, Persian and other scripts that write with joiners, and the England, Scotland and Wales flags
+  are not warned about: their invisible characters are part of what shows. Copying the code still copies it exactly.
+  Long lines of code wrap instead of running off the side, `run_code`'s JavaScript is shown whole as `run_python`'s
+  is rather than its first 80 characters, and a routine's blocked call shows its whole arguments rather than the
+  first 240 characters.
+- **This computer's folders are no longer shown in what `run_python` prints.** The sandbox runs from under your home
+  folder, so a Python traceback or stray print could show your account name; those folders now appear as `<sandbox>`,
+  `<turbollm>` and `~`, in its output, its errors and the text files quoted back to the model. Files a run saves are
+  never changed. This covers what the code prints by accident, not code set on finding the name: the sandbox has no
+  network, so what it prints reaches only your model and you.
+- **A routine whose model calls `run_python` is told at once that it cannot run there**, and goes on, instead of
+  stopping to wait for an approval that still would not have run it.
+- **A `run_python` run that saves no files no longer reads the size of every file in the chat**, and a file's size is
+  read from disk once, so long chats with many files do not slow every run.
 - **A Linux system missing a library the engine needs is now told what to install.** On a minimal server or cloud
   image (a clean Ubuntu 24.04 server, for one), the first start downloaded the CPU build of llama.cpp, could not run
   it because `libgomp.so.1` was missing, downloaded the Vulkan build, which failed the same way, and ended with

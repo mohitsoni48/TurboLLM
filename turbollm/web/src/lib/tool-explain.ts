@@ -7,6 +7,9 @@ export const READ_FOLDER_FILE = 'read_folder_file'
 /** Labels a tool's own name does not spell out when its underscores become spaces. */
 const FRIENDLY_NAMES: Readonly<Record<string, string>> = { [READ_FOLDER_FILE]: 'Read folder file' }
 
+/** Tools whose `code` argument is what runs: an approval shows all of it, never a summary of it. */
+export const CODE_TOOLS: ReadonlySet<string> = new Set(['run_python', 'run_code'])
+
 /** Strips an MCP tool's server-prefix (`mcp__server__tool` → `tool`) and turns
  *  underscores into spaces for display, e.g. in the approval bar and tool-call cards. */
 export function friendlyName(name: string): string {
@@ -31,13 +34,10 @@ function resolveSearchQuery(args: Record<string, unknown>): string {
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
   if (name === 'web_search') return `Search the web for "${resolveSearchQuery(args)}"`
   if (name === 'fetch_url') return `Fetch ${String(args.url)}`
-  if (name === 'run_code') {
-    const code = String(args.code)
-    return `Run JavaScript: ${code.slice(0, 80)}${code.length > 80 ? '…' : ''}`
-  }
-  if (name === 'run_python') {
+  if (name === 'run_code' || name === 'run_python') {
+    // The code itself is shown whole below the summary (CODE_TOOLS): a part of it here would be a part of what runs.
     const lines = String(args.code ?? '').split('\n').length
-    return `Run Python in the sandbox (${lines} ${lines === 1 ? 'line' : 'lines'})`
+    return `Run ${name === 'run_code' ? 'JavaScript' : 'Python in the sandbox'} (${lines} ${lines === 1 ? 'line' : 'lines'})`
   }
   if (name === READ_FOLDER_FILE) return describeFolderFileRead(args)
   if (name.startsWith('mcp__')) {

@@ -271,7 +271,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   await preloadSqlJs()
   const db = announceChatStoreChanges(new ConversationStore(store.dir()))
   // Files kept in chat folders (GitHub #341): rows in `db`, bytes in <data folder>/folder-files (ADR-215).
-  const folderFiles = new FolderFileService({ db, blobs: new FolderFileBlobs(store.dir()) })
+  const folderFiles = new FolderFileService({ db, blobs: new FolderFileBlobs(store.dir()), dataDir: store.dir() })
   const hf = new HfClient(() => store.snapshot().hf.token, version)
   // A completed download triggers a rescan so the new model shows up in the library.
   const downloads = new DownloadManager(
@@ -350,6 +350,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // live getter, not a one-time snapshot, so flipping it in Settings → Experimental takes effect
     // on the very next create_routine call with no daemon restart.
     () => store.snapshot().daemon.experimental.routines,
+    store.dir(),
   )
   void (async () => {
     const cfg = store.snapshot()

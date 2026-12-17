@@ -306,7 +306,7 @@ test('readForModel parses a PDF once for two pages of reads', async () => {
 })
 
 test('every PDF failure outcome becomes a sentence, not a throw', async () => {
-  const outcomes: PdfParseOutcome[] = [{ kind: 'unreadable' }, { kind: 'timeout' }, { kind: 'busy' }, { kind: 'unavailable' }]
+  const outcomes: PdfParseOutcome[] = [{ kind: 'unreadable' }, { kind: 'timeout' }, { kind: 'busy' }, { kind: 'unavailable' }, { kind: 'scanned_offline' }]
   const sentences = new Set<string>()
   for (const outcome of outcomes) {
     const { service, folderId } = setup({ extractPdf: async () => outcome })
@@ -315,7 +315,23 @@ test('every PDF failure outcome becomes a sentence, not a throw', async () => {
     assert.ok(result.length > 0 && !result.startsWith('doc.pdf, lines'), outcome.kind)
     sentences.add(result)
   }
-  assert.equal(sentences.size, 4, 'each outcome has its own sentence')
+  assert.equal(sentences.size, 5, 'each outcome has its own sentence')
+})
+
+test('a PDF read partly by OCR, or with unread pages, says so around its text, and its data dir reaches the reader', async () => {
+  const seen: unknown[] = []
+  const { service, folderId } = setup({
+    extractPdf: (async (_bytes: Uint8Array, opts?: unknown) => {
+      seen.push(opts)
+      return { kind: 'text', text: 'Invoice total 120', ocrPages: [2], skippedPages: [3] }
+    }) as never,
+  })
+  await service.upload(folderId, [text('doc.pdf', '%PDF-1.7 fake')])
+  const result = await service.readForModel(folderId, 'doc.pdf', {}, 4000)
+  assert.match(result, /Pages 2 are scans and were read by text recognition/)
+  assert.match(result, /Invoice total 120/)
+  assert.match(result, /Pages 3 have no text and could not be read/)
+  assert.deepEqual(seen, [{ dataDir: undefined }])
 })
 
 test('a PDF reader that throws still yields text', async () => {

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ALWAYS_ASK_TOOLS, READ_FOLDER_FILE, describeToolCall, friendlyName } from './tool-explain'
+import { ALWAYS_ASK_TOOLS as DAEMON_ALWAYS_ASK_TOOLS } from '../../../src/tools/tool-policy'
 
 // Regression: a model emitting `queries: [...]` instead of the schema's `query` used to render
 // as the literal string "undefined" in the tool-approval dialog. Mirrors resolveSearchQuery in
@@ -49,4 +50,10 @@ test('READ_FOLDER_FILE is the daemon\'s tool name, the one place the web spells 
 
 test('read_folder_file asks by the usual policy, not before every call', () => {
   assert.equal(ALWAYS_ASK_TOOLS.has('read_folder_file'), false)
+})
+
+// The approval bar offers Allow once only for these, and the daemon refuses a standing approval for them: a tool the
+// daemon asks about before every call must never get Always Allow buttons here (GitHub #52).
+test('ALWAYS_ASK_TOOLS is the same set as in the daemon (tool-policy.ts)', () => {
+  assert.deepEqual([...ALWAYS_ASK_TOOLS].sort(), [...DAEMON_ALWAYS_ASK_TOOLS].sort())
 })

@@ -9,9 +9,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { tmpDir } from '../test-support/tmp'
 import { SandboxRuntime } from './runtime-install'
+import { pathForms } from './host-paths'
 import { SandboxError, SandboxProcess } from './sandbox-process'
 
 const RUNTIMES = process.env.TURBOLLM_SANDBOX_ESCAPE_RUNTIMES
@@ -185,4 +187,24 @@ test('escape: a loop that never ends is killed at the run limit', { skip }, asyn
   const p = await start(3000)
   await assert.rejects(p.run('while True: pass'), (e: unknown) => e instanceof SandboxError && e.code === 'timeout')
   assert.equal(p.alive, false)
+})
+
+// The host paths sandboxed code can read (host-paths.ts): the runtime has to know where its own files are, so the code
+// can learn it too, by every route below. None of those folders may reach what a run prints: each comes back as its
+// stand-in. The probes run in one process, so a route a Deno upgrade adds beside these is one line here.
+test('escape: the host\'s folders, which name the user\'s account, never reach what a run prints', { skip }, async () => {
+  const probes = [
+    'Deno.execPath()', 'Deno.cwd()', 'JSON.stringify(Deno.args)', 'Deno.mainModule', 'globalThis.process?.cwd?.()',
+    'new Error("x").stack', '(() => { try { null.x } catch (e) { return e.stack } })()',
+    'JSON.stringify([...Deno.readDirSync(Deno.args[0])].slice(0, 3).map((e) => Deno.args[0] + "/" + e.name))',
+    'JSON.stringify(Object.entries(Deno).filter(([, v]) => typeof v === "string"))',
+  ]
+  const js = `return [${probes.map((p) => `(() => { try { return String(${p}) } catch (e) { return 'blocked: ' + e.name } })()`).join(', ')}].join('\\n')`
+  const printed = await viaEscape(proc, js)
+  const py = await proc.run('import os, sys, traceback\nprint(os.getcwd(), sys.executable, sys.path)\ntry:\n    import js\n    js.eval("null.x")\nexcept Exception:\n    traceback.print_exc()')
+  const all = `${printed}\n${py.stdout}\n${py.stderr}\n${py.error ?? ''}`
+  assert.match(printed, /<sandbox>/, 'the control: the probes did read the runtime\'s folder, and it came back as its stand-in')
+  for (const form of [...pathForms(rt.dir()), ...pathForms(homedir())]) {
+    assert.ok(!all.toLowerCase().includes(form.toLowerCase()), `a run printed ${form}:\n${all}`)
+  }
 })

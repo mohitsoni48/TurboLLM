@@ -39,15 +39,18 @@ export class FolderFileService {
   private readonly db: ConversationStore
   private readonly blobs: FolderFileBlobs
   private readonly extractPdf: typeof extractPdfText
+  /** The daemon's data dir, where a scanned PDF's OCR model is cached (as fetch_url caches it). */
+  private readonly dataDir: string | undefined
   /** One upload at a time per folder, so caps and "(2)" names hold across concurrent requests. */
   private readonly uploadLocks = new Map<string, Promise<unknown>>()
   /** Extracted PDF text by file id, most recently used last, so paging through a PDF parses it once. */
   private readonly pdfTextCache = new Map<string, string>()
 
-  constructor(o: { db: ConversationStore; blobs: FolderFileBlobs; extractPdf?: typeof extractPdfText }) {
+  constructor(o: { db: ConversationStore; blobs: FolderFileBlobs; extractPdf?: typeof extractPdfText; dataDir?: string }) {
     this.db = o.db
     this.blobs = o.blobs
     this.extractPdf = o.extractPdf ?? extractPdfText
+    this.dataDir = o.dataDir
   }
 
   get enabled(): boolean {
@@ -183,10 +186,18 @@ export class FolderFileService {
     }
     const bytes = await this.blobs.read(file.id, file.ext)
     if (bytes === null) return { sentence: missingContentsSentence(file) }
-    const outcome = await this.extractPdf(bytes)
+    const outcome = await this.extractPdf(bytes, { dataDir: this.dataDir })
     if (outcome.kind !== 'text') return { sentence: pdfFailureSentence(file, outcome) }
-    this.rememberPdfText(file.id, outcome.text)
-    return outcome.text
+    // The same notes fetch_url gives (tools/builtin.ts): OCR'd pages may misread numbers, and unread pages are named.
+    const ocrNote = outcome.ocrPages?.length
+      ? `(Pages ${outcome.ocrPages.join(', ')} are scans and were read by text recognition (OCR). Check amounts and names against the original before relying on them.)\n`
+      : ''
+    const skippedNote = outcome.skippedPages?.length
+      ? `\n(Pages ${outcome.skippedPages.join(', ')} have no text and could not be read (scans or blank pages).)`
+      : ''
+    const text = `${ocrNote}${outcome.text}${skippedNote}`
+    this.rememberPdfText(file.id, text)
+    return text
   }
 
   private rememberPdfText(fileId: string, text: string): void {
@@ -352,5 +363,7 @@ function pdfFailureSentence(file: FolderFile, outcome: Exclude<PdfParseOutcome, 
       return `The PDF reader is busy with other documents, so "${file.name}" was not read. Try again in a moment.`
     case 'unavailable':
       return `The PDF reader is not available in this install, so "${file.name}" cannot be read.`
+    case 'scanned_offline':
+      return `"${file.name}" is a scanned PDF with no text layer, and the text recognition data could not be downloaded, so it was not read. Ask the user to paste the part they need, or try again once online.`
   }
 }
