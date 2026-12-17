@@ -9,11 +9,13 @@ const PS_GATE = '$null=[Console]::In.ReadLine(); '
  *  line is passed through as written and does not by itself fail the command (git, for one, writes progress there). */
 const WRAP_HEAD = '$__tllmFailed = $false\ntry {\n& {\n'
 /** On its own line, so a trailing `#` comment in the command cannot swallow the brace. A terminating error (a `throw`,
- *  or `-ErrorAction Stop`) is caught and written the same way. The exit code is the last native program's when it
- *  failed, else 1 when a cmdlet reported an error, else 0. */
+ *  or `-ErrorAction Stop`) is caught and written the same way. The exit code follows the command's last statement, as
+ *  a shell's does: 0 when it succeeded (`cmd /c exit 2; Write-Output ok` is 0: `$LASTEXITCODE` from an earlier native
+ *  program is stale by then), else the native program's code when it failed, else 1 for a cmdlet's error. */
 const WRAP_TAIL =
-  '\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
+  '\n$global:__tllmOk = $?\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
   '} catch { [Console]::Error.WriteLine("$_"); exit 1 }\n' +
+  'if ($global:__tllmOk) { exit 0 }\n' +
   'if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n' +
   'if ($__tllmFailed) { exit 1 }\nexit 0'
 /** CreateProcess's command-line limit is 32,767 characters; the margin covers the flags and the quoting. */

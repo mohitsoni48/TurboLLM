@@ -9,8 +9,9 @@ const PRELUDE = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncodi
 const PS_GATE = '$null=[Console]::In.ReadLine(); '
 const WRAP_HEAD = '$__tllmFailed = $false\ntry {\n& {\n'
 const WRAP_TAIL =
-  '\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
+  '\n$global:__tllmOk = $?\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
   '} catch { [Console]::Error.WriteLine("$_"); exit 1 }\n' +
+  'if ($global:__tllmOk) { exit 0 }\n' +
   'if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n' +
   'if ($__tllmFailed) { exit 1 }\nexit 0'
 const TOO_LONG =
@@ -135,12 +136,18 @@ test('Windows PowerShell really runs the command and passes its exit code back',
 })
 
 test('a failing cmdlet in Windows PowerShell 5.1 reports plain text on stderr, never CLIXML, and exits 1', onWindows, () => {
-  const run = runWindowsPowerShell('Get-Item C:/nope-xyz-turbollm; Write-Output after')
+  const run = runWindowsPowerShell('Write-Output before; Get-Item C:/nope-xyz-turbollm')
   assert.doesNotMatch(run.stderr, /CLIXML|<Objs/)
   assert.match(run.stderr, /^Get-Item : Cannot find path/m)
   assert.doesNotMatch(run.stderr, /\$__tllm|ReadLine|At line:/, 'no wrapper code or position in the error')
-  assert.equal(run.stdout.trim(), 'after')
+  assert.equal(run.stdout.trim(), 'before')
   assert.equal(run.status, 1)
+})
+
+test('the exit code follows the last statement: a native failure earlier in the command is stale by its end', onWindows, () => {
+  const run = runWindowsPowerShell('cmd /c exit 2; Write-Output ok')
+  assert.equal(run.stdout.trim(), 'ok')
+  assert.equal(run.status, 0)
 })
 
 test('a thrown error in Windows PowerShell 5.1 is plain text on stderr and exits 1', onWindows, () => {

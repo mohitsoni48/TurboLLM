@@ -9,8 +9,10 @@ import type { ShellOption } from '../../lib/code-types'
 
 /** Lets a host user point a session at a shell binary of their own. The daemon decides whether the
  *  path is usable; this dialog only refuses an empty field. */
-export function CustomShellDialog({ open, onClose, onValidated }: {
+export function CustomShellDialog({ open, onClose, onValidated, scope = 'session' }: {
   open: boolean
+  /** What the chosen shell is for: this session (the launchpad, a fork) or the default for new sessions (Settings). */
+  scope?: 'session' | 'default'
   onClose(): void
   onValidated(option: ShellOption): void
 }) {
@@ -47,7 +49,7 @@ export function CustomShellDialog({ open, onClose, onValidated }: {
               <TerminalSquare size={16} className="text-muted" /> Custom shell
             </DialogTitle>
             <DialogDescription>
-              Enter the full path to a shell on this computer. It is used for this session only.
+              Enter the full path to a shell on this computer. {scope === 'default' ? 'It becomes the default for new Code sessions.' : 'It is used for this session only.'}
             </DialogDescription>
           </DialogHeader>
           <Input

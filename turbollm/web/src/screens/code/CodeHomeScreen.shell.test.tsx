@@ -165,6 +165,14 @@ describe('CodeHomeScreen — Shell picker', () => {
     expect(await submitAndReadCreate()).toMatchObject({ shell: 'auto' })
   })
 
+  it('tells a remote device its custom default is the host\'s own, without showing the host\'s path', async () => {
+    await renderLaunchpad({ shells: { ...DETECTED, default: 'custom:C:/tools/nu.exe', defaultAvailable: false, canUseCustom: false } })
+
+    expect(await screen.findByText('Your default shell is a custom one that only the host computer can use. Using Automatic.')).toBeInTheDocument()
+    expect(screen.queryByText(/nu\.exe/)).not.toBeInTheDocument()
+    expect(await submitAndReadCreate()).toMatchObject({ shell: 'auto' })
+  })
+
   it('starts the session in a custom shell the daemon validated', async () => {
     await renderLaunchpad()
     await waitForShellsDetected()

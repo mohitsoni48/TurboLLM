@@ -503,7 +503,9 @@ export function CodeHomeScreen() {
         )}
         {shell.offered && shell.missingDefault && (
           <p className="mb-2 text-[12px] text-muted">
-            Your default shell ({shell.missingDefault}) was not found. Using Automatic.
+            {shell.hostOnlyDefault
+              ? 'Your default shell is a custom one that only the host computer can use. Using Automatic.'
+              : `Your default shell (${shell.missingDefault}) was not found. Using Automatic.`}
           </p>
         )}
 
@@ -631,6 +633,9 @@ function useLaunchpadShell() {
     customOption,
     acceptCustom,
     missingDefault: catalog && !catalog.defaultAvailable ? catalog.default : null,
+    /** The default is a custom path and this device is not the host: it exists, but only the host may run it, and its
+     *  path (the host's) is not shown here. */
+    hostOnlyDefault: !!catalog && !catalog.defaultAvailable && !catalog.canUseCustom && catalog.default.startsWith('custom:'),
   }
 }
 

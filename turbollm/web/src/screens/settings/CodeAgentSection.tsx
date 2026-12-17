@@ -186,7 +186,7 @@ function DefaultShellRow({ value, onSave }: { value: string; onSave(ref: string)
         onCustom={() => setCustomOpen(true)}
         extraOption={customOption}
       />
-      <CustomShellDialog open={customOpen} onClose={() => setCustomOpen(false)} onValidated={saveCustom} />
+      <CustomShellDialog open={customOpen} onClose={() => setCustomOpen(false)} onValidated={saveCustom} scope="default" />
     </div>
   )
 }
