@@ -71,8 +71,9 @@ export interface CodeSessionClientHandlers {
   onTurnStart(): void
   /** A `done` frame — the turn finished cleanly. The host reconciles + scrolls to latest. */
   onTurnDone(): void
-  /** An `error` frame — the turn failed. The host reconciles and surfaces `message`. */
-  onTurnError(message: string): void
+  /** An `error` frame — the turn failed. The host reconciles and surfaces `message`; `code` (for
+   *  example 'shell_unavailable') lets it explain a known cause. */
+  onTurnError(message: string, code?: string): void
   /** The stream ended (generator completed) = the daemon reports the session idle. The host
    *  reconciles with the DB transcript. Distinct from onTurnDone: no stats invalidation/scroll. */
   onIdle(): void
@@ -198,7 +199,7 @@ export class CodeSessionClient {
             this.handlers.onTurnDone()
           } else if (evt.event === 'error') {
             this.emitLive(null)
-            this.handlers.onTurnError(evt.data.message)
+            this.handlers.onTurnError(evt.data.message, evt.data.code)
           }
         }
         // Generator completed = the daemon says this session is idle. Stop and reconcile with DB.

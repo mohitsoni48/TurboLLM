@@ -1004,7 +1004,7 @@ test('resumeRoutineRun reverts its claim if dispatch throws instead of resolving
 test('pi Code routine does not deadlock against its own per-request gate acquire on a single-slot engine', async () => {
   const gate = new GenerationGate(() => 1)
   const { d, db } = fakeDeps({ loadedKey: 'm', gate })
-  ;(d.store as unknown as { snapshot: () => unknown }).snapshot = () => ({ daemon: { autoGenerateTitles: false } })
+  ;(d.store as unknown as { snapshot: () => unknown }).snapshot = () => ({ daemon: { autoGenerateTitles: false }, code: { defaultShell: 'auto' } })
   let sessionGotGate = false
   const runner: CodeSessionRunner = (async (params) => {
     const release = await gate.acquire('fg', { signal: params.signal, timeoutMs: 500 })
@@ -1047,7 +1047,7 @@ test('resumeRoutineRun does not hold the routine-level gate while a pi Code run 
 function piGateHarness(): { gate: GenerationGate; d: Deps; db: ConversationStore; events: string[]; holdGate: (label: string, ms: number) => Promise<void>; sessionStarted: Promise<void> } {
   const gate = new GenerationGate(() => 1)
   const { d, db } = fakeDeps({ loadedKey: 'user-model', gate })
-  ;(d.store as unknown as { snapshot: () => unknown }).snapshot = () => ({ daemon: { autoGenerateTitles: false } })
+  ;(d.store as unknown as { snapshot: () => unknown }).snapshot = () => ({ daemon: { autoGenerateTitles: false }, code: { defaultShell: 'auto' } })
   const events: string[] = []
   const router = d.modelRouter as unknown as { loadExplicit: (key: string) => Promise<unknown> }
   const load = router.loadExplicit

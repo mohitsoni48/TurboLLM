@@ -12,6 +12,7 @@ import type { CodeSessionRunner } from '../code/code-run-manager'
 import { waitForToolApproval } from '../tools/approval-gate'
 import { releaseTetherScope, spawnHeld } from '../util/tether'
 import { isGone, killRecorded, record, waitGone } from '../test-support/stand-in-daemon'
+import { _setWslRunner, registerWslGroup, scopePrefix, wslReleaseArgs } from '../code/shells/wsl-reaper'
 
 function freshStore(): ConversationStore {
   return new ConversationStore(IN_MEMORY_DATA_DIR)
@@ -40,7 +41,7 @@ function fakeRunner(events: Array<{ event: string; data: unknown }>, opts: { han
   }) as CodeSessionRunner
 }
 
-function depsWith(store: ConversationStore, runner: CodeSessionRunner): Deps {
+function depsWith(store: ConversationStore, runner: CodeSessionRunner, defaultShell = 'auto'): Deps {
   // `store` (the config store, unrelated to `db`) is stubbed the same way
   // code-run-manager.reconnect.test.ts's own makeDeps() does — CodeRunManager.pump()'s success
   // path fires a fire-and-forget autoTitleFromConversation() call that reads
@@ -52,7 +53,10 @@ function depsWith(store: ConversationStore, runner: CodeSessionRunner): Deps {
   const d = {
     db: store,
     manager: { status: () => ({ state: 'running', model: { key: 'm' } }) },
-    store: { snapshot: () => ({ daemon: { autoGenerateTitles: false } }), read: () => ({ daemon: { autoGenerateTitles: false } }) },
+    store: {
+      snapshot: () => ({ daemon: { autoGenerateTitles: false }, code: { defaultShell } }),
+      read: () => ({ daemon: { autoGenerateTitles: false }, code: { defaultShell } }),
+    },
   } as unknown as Deps
   d.codeRuns = new CodeRunManager(d, { runner })
   return d
@@ -84,6 +88,25 @@ test('runCodeRoutine persists the run.codeSessionId it created, and it resolves 
   const agentRun = store.getAgentRun(reloaded!.codeSessionId!)
   assert.ok(agentRun)
   assert.equal(store.getConversation(agentRun!.convId)?.kind, 'code')
+})
+
+// GitHub #52 item 4 (ADR-283): a routine's session snapshots the default shell at creation, as the launchpad does.
+// Routines have no browser and count as the host, so a custom: default is stored too (G-2).
+async function sessionShellAfterARun(defaultShell: string): Promise<string | undefined> {
+  const store = freshStore()
+  const routine = codeRoutine(store)
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const d = depsWith(store, fakeRunner([{ event: 'delta', data: { delta: 'done' } }]), defaultShell)
+  await runCodeRoutine(d, routine, run, new AbortController().signal)
+  return store.getAgentRun(store.getRoutineRun(run.id)?.codeSessionId ?? '')?.shell
+}
+
+test("a routine's session stores the configured default shell", async () => {
+  assert.equal(await sessionShellAfterARun('git-bash'), 'git-bash')
+})
+
+test("a routine's session stores a custom default shell too: routines count as the host", async () => {
+  assert.equal(await sessionShellAfterARun('custom:/opt/shells/bash'), 'custom:/opt/shells/bash')
 })
 
 // create_routine (the chat tool) and REST create both accept no permissionMode. Such a routine
@@ -367,6 +390,73 @@ test('a routine run denied at its approval ends what its stalled turn\'s command
   } finally {
     killRecorded()
   }
+})
+
+// GitHub #52 item 4 (G-1): what a routine's WSL commands left running inside the distro is released with the run, like
+// its tethered jobs, through the same helper archive and delete use. The fake turn registers a WSL group under its
+// session's scope, as a WSL command's afterExit does; wsl.exe is a recording stand-in.
+let lastWslScope = ''
+
+function runnerLeavingAWslGroup(events: Array<{ event: string; data: unknown }> = [], opts: { hang?: boolean } = {}): CodeSessionRunner {
+  const turn = fakeRunner(events, opts)
+  return (async (params) => {
+    lastWslScope = `code-session:${params.sessionId}`
+    registerWslGroup(lastWslScope, 'Arch')
+    return turn(params)
+  }) as CodeSessionRunner
+}
+
+function recordWslReleases(t: { after(fn: () => void): void }): string[][] {
+  const calls: string[][] = []
+  _setWslRunner(async (args) => {
+    calls.push(args)
+  })
+  t.after(() => _setWslRunner(null))
+  return calls
+}
+
+/** The release is fire-and-forget (`void`), as the tether release is, so give it a moment to arrive. */
+async function settledReleases(calls: string[][]): Promise<string[][]> {
+  for (let waited = 0; calls.length === 0 && waited < 1000; waited += 20) await new Promise((r) => setTimeout(r, 20))
+  return calls
+}
+
+const AWAITING_APPROVAL = { event: 'tool_call', data: { id: 'c1', name: 'bash', args: { command: 'ls' }, status: 'awaiting_approval' } }
+
+test("a routine run that completes releases its session's WSL processes once", async (t) => {
+  const calls = recordWslReleases(t)
+  const store = freshStore()
+  const routine = codeRoutine(store)
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const outcome = await runCodeRoutine(depsWith(store, runnerLeavingAWslGroup()), routine, run, new AbortController().signal)
+  assert.equal(outcome.status, 'ok')
+  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', scopePrefix(lastWslScope))])
+})
+
+test("a routine run that errors releases its session's WSL processes once", async (t) => {
+  const calls = recordWslReleases(t)
+  const store = freshStore()
+  const routine = codeRoutine(store)
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const runner = runnerLeavingAWslGroup([{ event: 'error', data: { message: 'boom' } }])
+  const outcome = await runCodeRoutine(depsWith(store, runner), routine, run, new AbortController().signal)
+  assert.equal(outcome.status, 'errored')
+  assert.equal((await settledReleases(calls)).length, 1)
+})
+
+test("a routine run parked for an approval keeps its session's WSL processes, and the denied resume releases them", async (t) => {
+  const calls = recordWslReleases(t)
+  const store = freshStore()
+  const routine = codeRoutine(store, { permissionMode: 'ask' })
+  const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: JSON.stringify(routine) })
+  const deps = depsWith(store, runnerLeavingAWslGroup([AWAITING_APPROVAL], { hang: true }))
+  assert.deepEqual(await runCodeRoutine(deps, routine, run, new AbortController().signal), { status: 'needs_approval' })
+  await new Promise((r) => setTimeout(r, 200))
+  assert.equal(calls.length, 0, 'kept for the resume')
+  const pending = parsePendingToolCall(store.getRoutineRun(run.id)?.pendingToolCall)
+  assert.ok(pending)
+  await resumeCodeRoutine(deps, routine, run, pending, 'deny', new AbortController().signal)
+  assert.deepEqual(await settledReleases(calls), [wslReleaseArgs('Arch', scopePrefix(lastWslScope))])
 })
 
 // A routine creates a session per fire that nothing deletes for a long while, so the language server its edits started

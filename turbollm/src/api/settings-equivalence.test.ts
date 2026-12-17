@@ -30,6 +30,9 @@ const NEW_EXPERIMENTAL = ['sandbox']
 /** `search` payload keys added after the recording. Keenable's own rules are its own tests' (search-providers.test.ts,
  *  server.settings-gate.test.ts). */
 const NEW_SEARCH_KEYS = ['keenableKeySet']
+/** `code` keys added after the recording, dropped from the payload and from the config hash alike. The default shell's
+ *  own rules are its own tests' (settings-schema.test.ts, settings-default-shell.test.ts). */
+const NEW_CODE_KEYS = ['defaultShell']
 
 type Remote = 'none' | 'off' | 'on'
 
@@ -76,11 +79,12 @@ function withoutNewKeys(payload: Record<string, unknown>): Record<string, unknow
   const kept: Record<string, unknown> = Object.fromEntries(Object.entries(payload).filter(([k]) => !NEW_KEYS.includes(k)))
   if ('experimental' in kept) kept.experimental = withoutNewExperimental(kept.experimental)
   if ('search' in kept) kept.search = without(kept.search, NEW_SEARCH_KEYS)
+  if ('code' in kept) kept.code = without(kept.code, NEW_CODE_KEYS)
   return kept
 }
 
 function configAsRecorded(c: Config): unknown {
-  return { ...c, daemon: { ...c.daemon, experimental: withoutNewExperimental(c.daemon.experimental) } }
+  return { ...c, daemon: { ...c.daemon, experimental: withoutNewExperimental(c.daemon.experimental) }, code: without(c.code, NEW_CODE_KEYS) }
 }
 
 // ── configs the GET payload is pinned over ──
@@ -116,7 +120,7 @@ function richConfig(): Config {
     ],
   }
   c.build.toolchainDirs = ['/opt/cuda/bin', 'C:\\tools']
-  c.code = { agentsMdProjectCandidates: ['AGENTS.md'], agentsMdGlobalCandidates: ['CLAUDE.md', 'agents.md'], defaultAgent: 'pi' }
+  c.code = { agentsMdProjectCandidates: ['AGENTS.md'], agentsMdGlobalCandidates: ['CLAUDE.md', 'agents.md'], defaultAgent: 'pi', defaultShell: 'auto' }
   c.cloudDeploy = { runpodTemplateId: 'tmpl-1' }
   c.remoteAccess = {
     ...c.remoteAccess,

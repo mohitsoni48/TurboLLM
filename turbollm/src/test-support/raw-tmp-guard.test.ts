@@ -13,7 +13,9 @@ const SKIPPED_DIRS = new Set(['node_modules', 'webdist', 'test-support'])
 const RAW_TEMP_USE = /\bmkdtemp(Sync)?\b|\btmpdir\s*\(/
 
 /** Files exempt from the rule, each with the reason. Prefer fixing the test over adding to this. */
-const ALLOWED_RAW_TEMP_USE: Record<string, string> = {}
+const ALLOWED_RAW_TEMP_USE: Record<string, string> = {
+  'code/shells/launch-wsl.test.ts': 'reads os.tmpdir() only to compare it with the wsl.exe spawn folder; creates nothing',
+}
 
 test('no test file makes temp directories by hand; they all come from tmpDir()', () => {
   const offenders = testFilesUnder(SRC_ROOT)
