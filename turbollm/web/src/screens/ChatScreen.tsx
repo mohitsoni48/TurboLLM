@@ -32,17 +32,28 @@ import { completeMention, dismissMention, findMentionedSkillIds, trailingMention
 import { cn, readLastChatConvId, writeLastChatConvId } from '../lib/utils'
 import { useChatInAddress } from '../lib/chat-address'
 import { ThinkingBudgetSlider } from '../components/ThinkingBudgetSlider'
-import { DEFAULT_REASONING_EFFORT, ReasoningEffortSelect, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import { ReasoningEffortSelect, type ReasoningEffort } from '../components/ReasoningEffortSelect'
+import { parseStoredReasoningEffort, reasoningControlOf } from '../lib/reasoning-levels'
 import { MessageBubble, StreamingBubble } from './chat/MessageBubble'
 import { ToolApprovalBar } from './chat/ToolApprovalBar'
 import { VoiceBar } from './chat/VoiceBar'
 import { PureVoiceNote } from './chat/PureVoiceNote'
+import { VoiceOverlay } from './chat/voice/VoiceOverlay'
+import { VoicePill } from './chat/voice/VoicePill'
+import { useAnswerStepAside, useVoiceSurface } from './chat/voice/useVoiceSurface'
+import { VoiceConversationStatus } from './chat/voice/VoiceStatusAnnouncer'
 import { asksForSpokenReply, speaksAndHears } from '../lib/spoken-reply'
 import { useVoiceInput, type ComposerClip } from './chat/useVoiceInput'
 import { useConversationMode, type ConversationMode } from './chat/useConversationMode'
+import { replyIsRunning } from '../lib/voice/conversation-mode'
 import { sendForConversation, type ConversationSendResult } from './chat/sendForConversation'
+import { routeClip, type ClipRoute } from '../lib/voice/clip-route'
 import { formatClock } from '../lib/voice/pcm'
-import { speaker, ttsAvailable, type SpeechStream } from '../lib/voice/tts'
+import { clipDataUrl, type VoiceClip } from '../lib/voice/recorder'
+import { transcribeClip } from '../lib/voice/voice-api'
+import { useVoiceStatus } from '../lib/voice/voice-queries'
+import { speaker, ttsAvailable } from '../lib/voice/tts'
+import { ReplyFeed, isOpenToolCall } from '../lib/voice/reply-feed'
 import type { ReplyVoice } from '../lib/voice/reply-voice'
 import { StreamPlayer } from '../lib/voice/stream-player'
 import { readAloudOptions } from '../lib/voice/use-tts'
@@ -53,6 +64,7 @@ import { agentSwitchPatch, buildAgentConfig, conversationAfterSwitch, hardwareSe
 import { CompactionDivider } from './chat/CompactionDivider'
 import { ChatFindBar } from './chat/ChatFindBar'
 import { ConversationSidebar } from './chat/ConversationSidebar'
+import { ChatFolderFilesPanel, FolderFilesChip } from './chat/folder-files/ChatFolderFiles'
 import { readSavedSidebarWidth, SIDEBAR_MIN_W, sidebarMaxW, SidebarResizeHandle } from './chat/SidebarResizeHandle'
 import { ModelLoadMenu } from '../components/ModelLoadMenu'
 import { useLinks, useLinkStatus, useRemoteModels } from '../lib/link-queries'
@@ -235,15 +247,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // above, but a DIFFERENT and independent control (see ReasoningEffortSelect.tsx): only
   // shown, and only ever sent, when the loaded model's chat template actually supports it
   // (ModelEntry.reasoningEffort, computed below from loadedEntry).
-  const readReasoningEffort = (convId: string | null): ReasoningEffort => {
-    if (convId) {
-      const perConv = localStorage.getItem(`tllm.reasoningEffort.${convId}`)
-      if (perConv === 'off' || perConv === 'low' || perConv === 'medium' || perConv === 'xhigh') return perConv
-    }
-    const global = localStorage.getItem('tllm.reasoningEffort.default')
-    return global === 'off' || global === 'low' || global === 'medium' || global === 'xhigh' ? global : DEFAULT_REASONING_EFFORT
+  // Undefined while the user has chosen nothing: the control then rests on the model's own default.
+  const readReasoningEffort = (convId: string | null): ReasoningEffort | undefined => {
+    const perConv = convId ? parseStoredReasoningEffort(localStorage.getItem(`tllm.reasoningEffort.${convId}`)) : undefined
+    return perConv ?? parseStoredReasoningEffort(localStorage.getItem('tllm.reasoningEffort.default'))
   }
-  const [reasoningEffort, setReasoningEffortState] = useState<ReasoningEffort>(() => readReasoningEffort(null))
+  const [reasoningEffort, setReasoningEffortState] = useState<ReasoningEffort | undefined>(() => readReasoningEffort(null))
   const setReasoningEffort = (val: ReasoningEffort) => {
     if (activeId) localStorage.setItem(`tllm.reasoningEffort.${activeId}`, val)
     setReasoningEffortState(val)
@@ -488,7 +497,11 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Gates ReasoningEffortSelect vs ThinkingBudgetSlider below — `status.model` (LoadedModel)
   // is a slim subset without capability flags, so look the full ModelEntry up by key.
   const loadedEntry = (modelsQ.data?.models ?? []).find((m) => m.key === loadedChatModel?.key)
-  const loadedModelSupportsReasoningEffort = loadedEntry?.reasoningEffort ?? false
+  // The target model's reasoning control: a linked host's model by what the host advertised (nothing from a host too
+  // old to), else the loaded local model's own entry.
+  const { shown: loadedModelSupportsReasoningEffort, levels: reasoningLevels } = activeRemoteId
+    ? reasoningControlOf(undefined, remoteChoice?.levels)
+    : reasoningControlOf(loadedEntry)
   // A .litertlm on this machine: the untouched thinking budget is shown as the model's own default (Auto), which is
   // what it sends (nothing), since such a model may not think by default (ThinkingBudgetSlider); the thread settings
   // leave out what LiteRT-LM cannot do (Min P).
@@ -628,7 +641,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       // field still counts as "nothing": the composer is disabled while a reply is live, and
       // focus can stay on it after the Enter that sent the message.
       const inField = (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && !e.target.disabled
-      if (e.key === 'Escape' && !e.defaultPrevented && !inField && activeId && liveByConv[activeId]) { void handleStop() }
+      if (e.key === 'Escape' && !e.defaultPrevented && !inField && activeId && (liveByConv[activeId] || voiceReplyRuns)) pressStop()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -839,6 +852,21 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     await session.stop(convId, replyId, () => mut.stop.mutateAsync({ convId, messageId: replyId }))
   }
 
+  /** Stop, wherever it is pressed (the composer, the overlay, Esc). A reply the voice conversation owns goes to it, which
+   *  cuts the reading and keeps what was heard (ADR-464); any other stream, a typed reply in the mode included, is stopped
+   *  here (ADR-212: a Stop is never swallowed). */
+  const pressStop = (): void => {
+    const conv = conversationRef.current
+    if (!conv?.active || !replyIsRunning(conv.phase)) {
+      void handleStop()
+      return
+    }
+    conv.emit({ type: 'stop-pressed' })
+    // While the loop only reads its reply, its stream is over: a stream live now is a reply typed meanwhile, which the
+    // same Stop ends too (verify N-1).
+    if (conv.phase === 'speaking' && activeId && liveByConv[activeId]) void handleStop()
+  }
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
     // Reset before any read, so the same file can be picked again: an input keeps its value, and
@@ -914,8 +942,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }, [])
 
   // `overrideAttachments`: what a voice message sends when it goes out the moment it is recorded, before the
-  // attachment state it was added to has rendered.
-  const send = async (overrideInput?: string, overrideAttachments?: typeof attachments): Promise<ConversationSendResult> => {
+  // attachment state it was added to has rendered. `spokenText`: the text is what the hands-free loop transcribed.
+  const send = async (overrideInput?: string, overrideAttachments?: typeof attachments, opts?: { spokenText?: boolean }): Promise<ConversationSendResult> => {
     const draftText = overrideInput ?? input
     const rawText = draftText.trim()
     const outgoing = overrideAttachments ?? attachments
@@ -978,6 +1006,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // the reply's audio streams to this page's player as it is generated, and the loop hears the reply through it.
     const replyAudio = asksForSpokenReply(status?.model, !!activeRemoteId, audio, images, audioAttachments.reduce((ms, a) => ms + (a.durationMs ?? 0), 0))
     const pureVoice = handsFree && replyAudio
+    // Only a spoken turn of a cascade run is a voice turn (ADR-501, OR-14): the daemon holds title and memory work for
+    // it (ADR-502). A message typed or attached and sent with Send while the mode is on is a typed turn.
+    const voiceTurn = !!opts?.spokenText && handsFree && !replyAudio
     const speakReply = (readAloud === 'always' || (readAloud === 'voice' && spoken) || handsFree) && ttsAvailable() && !replyAudio
 
     const sentAttachments = outgoing
@@ -1062,7 +1093,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
         // exist yet, so they'd snap back to the global default after this first turn. Only
         // written when it differs from that default, so an untouched chat still follows it.
         if (thinkingBudget !== readThinkingBudget(null)) localStorage.setItem(`tllm.thinkingBudget.${convId}`, String(thinkingBudget))
-        if (reasoningEffort !== readReasoningEffort(null)) localStorage.setItem(`tllm.reasoningEffort.${convId}`, reasoningEffort)
+        if (reasoningEffort !== undefined && reasoningEffort !== readReasoningEffort(null)) localStorage.setItem(`tllm.reasoningEffort.${convId}`, reasoningEffort)
         setActiveId(convId)
         setPendingSkillSelection(null)
         setPendingSystemPrompt('')
@@ -1080,7 +1111,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       const textAttachmentNames = textAttachments.map((a) => a.file.name)
       speakNextReplyIn.current = speakReply ? convId : null
       armPureVoice(pureVoice ? convId : null)
-      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}) }, turnSettings)
+      const { started, aborted } = await session.send(convId, { text, images, audio, replyAudio, docContext, textAttachmentNames, ...(pureVoice ? { streamAudio: true } : {}), ...(voiceTurn ? { voice: true } : {}) }, turnSettings)
       // The session toasts the error itself and never rethrows. An abort is the user (or Eject)
       // stopping it, not a refusal.
       if (!started && !aborted) restoreComposer()
@@ -1155,8 +1186,14 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // first turn's live view and Stop with it (streamFrom). As resendEdit does.
     if (session.isBusy(activeId)) return
     if (!ready) { toast.error('Load a model first.'); return }
-    await session.regenerate(activeId, replyId, turnSettings)
+    await session.regenerate(activeId, replyId, turnSettings, regeneratesAsVoiceTurn(replyId))
   }
+
+  /** Regenerating a spoken turn's reply during a hands-free cascade run is a voice turn too (OR-1, OR-14). */
+  const regeneratesAsVoiceTurn = (replyId: string): boolean =>
+    messages.find((m) => m.id === replyId)?.stats?.voice === true
+    && !!conversationRef.current?.active
+    && conversationClipRoute() === 'text'
 
   // Fork from here (GitHub issue 323): the new chat opens; this one is left as it was.
   // One fork at a time: a double-click made two chats.
@@ -1290,18 +1327,39 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Full voice mode (useConversationMode, below useVoiceInput): when it is on, a spoken message
   // always goes straight out - hands-free means no look at the chat box - and the loop is told so.
   const conversationRef = useRef<ConversationMode | null>(null)
+  const sttAvailable = useVoiceStatus().data?.stt.available === true
+  /** Where the hands-free loop sends what is said: `text` is the cascade (speech-to-text, then a voice turn). */
+  const conversationClipRoute = (): ClipRoute => routeClip({
+    modelHears,
+    modelSpeaks: modelAnswersAloud,
+    sttAvailable,
+    handsFree: true,
+    audioMode: useVoiceStore.getState().audioMode,
+  })
+  /** A spoken turn of the conversation, sent as the next message (what is in the chat box goes with it), once a reply
+   *  the user interrupted has settled (arch §4.5). */
+  const sendSpokenText = (conv: ConversationMode, text: string): void => {
+    voiceUsed.current = true
+    const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
+    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(combined, undefined, { spokenText: true })))
+  }
+  /** A spoken turn sent as audio, to a model that hears it. */
+  const sendSpokenClip = (conv: ConversationMode, clip: ComposerClip): void => {
+    voiceUsed.current = true
+    conv.sendWhenSettled(() => void sendForConversation(conv, () => send(undefined, [...attachments, clip])))
+  }
   const voice = useVoiceInput({
     modelHears,
     modelSpeaks: modelAnswersAloud,
     handsFree: () => !!conversationRef.current?.active,
     onText: (text) => {
-      voiceUsed.current = true
-      const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
       const conv = conversationRef.current
       if (conv?.active) {
-        void sendForConversation(conv, () => send(combined))
+        sendSpokenText(conv, text)
         return
       }
+      voiceUsed.current = true
+      const combined = input.trim() ? `${input.trimEnd()} ${text}` : text
       if (autoSendNow()) {
         void send(combined)
         return
@@ -1310,12 +1368,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       setTimeout(() => { autoResize(); inputRef.current?.focus() }, 0)
     },
     onClip: (clip: ComposerClip) => {
-      voiceUsed.current = true
       const conv = conversationRef.current
       if (conv?.active) {
-        void sendForConversation(conv, () => send(undefined, [...attachments, clip]))
+        sendSpokenClip(conv, clip)
         return
       }
+      voiceUsed.current = true
       if (autoSendNow()) {
         void send(undefined, [...attachments, clip])
         return
@@ -1325,15 +1383,22 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     },
     notify: (message, kind) => { if (kind === 'error') toast.error(message); else toast(message) },
   })
+  // QG-5: whether the overlay steps aside for the latest reply (a card waits on the user); the conversation says why.
+  const answerStepAside = useAnswerStepAside({ live: live ?? null, lastSaved: renderedMessages[renderedMessages.length - 1] })
   const conversation = useConversationMode({
     voice,
     replyStreaming: !!live || daemonGenerating,
+    toolPending: !!live?.timeline.some((b) => b.kind === 'tool' && b.call.status === 'pending'),
+    answerNeeded: answerStepAside.answerNeeded,
     canListen: ready && (activeRemoteId ? true : !modelBusy),
     chatKey: activeId,
-    stopReply: () => {
+    stopGeneration: async () => {
       playerRef.current?.stop('barge-in', armedFor.current ? runningReplyOf(armedFor.current) : undefined)
-      void handleStop()
+      await handleStop()
     },
+    liveReplyId: () => live?.assistantId ?? null,
+    liveContent: () => live?.content ?? null,
+    replyMarkdown: (replyId) => messages.find((m) => m.id === replyId)?.content ?? null,
     enabled: conversationEnabled,
     onStop: () => {
       speakNextReplyIn.current = null
@@ -1341,8 +1406,36 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       playerRef.current?.stop('mode-off')
     },
     replyVoice: () => turnVoice.current,
+    transcribe: async (clip: VoiceClip, signal: AbortSignal) => (await transcribeClip(clip.blob, { signal, purpose: 'conversation' })).text,
+    clipRoute: conversationClipRoute,
+    sendText: (text) => { if (conversationRef.current) sendSpokenText(conversationRef.current, text) },
+    sendClip: (clip) => {
+      void clipDataUrl(clip.blob).then(
+        (dataUrl) => {
+          const conv = conversationRef.current
+          const file = new File([clip.blob], 'voice-message.wav', { type: 'audio/wav' })
+          if (conv?.active) sendSpokenClip(conv, { file, dataUrl, durationMs: clip.durationMs })
+        },
+        () => {
+          toast.error('The recording could not be read.')
+          conversationRef.current?.emit({ type: 'clip-empty' })
+        },
+      )
+    },
+    notify: (message) => toast.error(message),
   })
   conversationRef.current = conversation
+  // The voice overlay (plan P4-10, P4-11): the overlay over the messages or the pill above the composer.
+  const voiceSurface = useVoiceSurface({
+    active: conversation.active,
+    ...answerStepAside,
+    voiceLevel: () => turnVoice.current.level?.() ?? null, // a spoken reply's own audio; null for the browser speaker
+  })
+  /** The overlay's Stop: the same as the composer's. */
+  const stopVoiceReply = (): void => {
+    track('chat', 'stop_generation')
+    pressStop()
+  }
   // In a pure-voice conversation the clips are heard live, so the messages show only their words.
   const hideAudioPlayers = conversation.active && speaksAndHears(status?.model, !!activeRemoteId)
   // A followed reply's live audio goes to the player, for as long as the screen is open.
@@ -1377,40 +1470,39 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     void voice.start()
   }
   const micLabel = voice.phase === 'recording' ? 'Finish recording' : 'Record a voice message'
+  // QG-1: in a voice conversation a reply runs until it has been read, not only while it streams: Stop and Esc stay
+  // reachable for all of it (pressStop routes them).
+  const voiceReplyRuns = conversation.active && replyIsRunning(conversation.phase)
   const conversationLabel = conversation.active ? 'Stop voice conversation' : 'Start a voice conversation (hands-free)'
   const composerEmpty = !input.trim() && attachments.length === 0
 
   // Reading the reply aloud while it is written. A turn that asked for it (send) is spoken from its first complete
-  // sentence; when the stream ends, what is left is spoken from the saved message.
-  const replySpeech = useRef<{ assistantId: string; stream: SpeechStream; fedChars: number; lastContent: string } | null>(null)
+  // sentence, and all of what it wrote so far when it stops for a tool call; when the stream ends, what is left is
+  // spoken from the saved message.
+  const replySpeech = useRef<ReplyFeed | null>(null)
   const liveReplyId = live?.assistantId
   const liveContent = live?.content
+  const liveCalls = live?.timeline.flatMap((b) => (b.kind === 'tool' ? [b.call] : [])) ?? []
+  const liveToolCount = liveCalls.length
+  const liveToolOpen = isOpenToolCall(liveCalls.at(-1))
   useEffect(() => {
     const speech = replySpeech.current
     if (liveReplyId !== undefined && liveContent !== undefined) {
       if (!speech) {
         if (!activeId || speakNextReplyIn.current !== activeId) return
         speakNextReplyIn.current = null
-        replySpeech.current = { assistantId: liveReplyId, stream: speaker.stream(liveReplyId, readAloudOptions()), fedChars: 0, lastContent: '' }
+        replySpeech.current = new ReplyFeed(liveReplyId, speaker.stream(liveReplyId, readAloudOptions()))
         return
       }
-      if (speech.assistantId !== liveReplyId) return
-      speech.lastContent = liveContent
-      // Not on every token: preparing the text is a pass over the whole reply. Often enough is each sentence end,
-      // or a few dozen characters.
-      const grown = liveContent.length - speech.fedChars
-      if (grown >= 48 || grown < 0 || (grown > 0 && /[.!?…。！？\n]\s*$/.test(liveContent))) {
-        speech.fedChars = liveContent.length
-        speech.stream.update(liveContent)
-      }
+      if (speech.assistantId === liveReplyId) speech.grew(liveContent, { count: liveToolCount, lastOneOpen: liveToolOpen })
       return
     }
     if (speech) {
       replySpeech.current = null
-      speech.stream.end(messages.find((m) => m.id === speech.assistantId)?.content || speech.lastContent)
+      speech.end(messages.find((m) => m.id === speech.assistantId)?.content)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveReplyId, liveContent, activeId])
+  }, [liveReplyId, liveContent, liveToolCount, liveToolOpen, activeId])
   // Another chat, or leaving the screen: its reply is not read out over this one. A reply still awaited in the chat
   // now open keeps its claim: a first message creates its chat (and so changes the open one) just before it is sent.
   useEffect(() => {
@@ -1536,7 +1628,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
             noPastReasoning={loadedOnLitertLm && loadedEntry?.reasoningHistory === false}
           />
           {loadedModelSupportsReasoningEffort ? (
-            <ReasoningEffortSelect value={reasoningEffort} onChange={setReasoningEffort} />
+            <ReasoningEffortSelect value={reasoningEffort} onChange={setReasoningEffort} levels={reasoningLevels} />
           ) : (
             <ThinkingBudgetSlider value={thinkingBudget} onChange={setThinkingBudget} automatic={loadedOnLitertLm} />
           )}
@@ -1548,6 +1640,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               disabledReason={switchAgentBlocked}
             />
           )}
+          {conv?.folderId && <FolderFilesChip folderId={conv.folderId} />}
           {engineState === 'starting' && (
             <span className="text-[12px] text-muted">
               Loading model…{model?.loadElapsedMs != null && ` (${Math.round(model.loadElapsedMs / 1000)}s)`}
@@ -1665,131 +1758,146 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
         </AlertDialog>
 
         {/* Message list — always visible; empty state shown only when no messages */}
-        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          {/* 768px thread measure (spec 11 §2) — must match the composer wrapper below */}
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 md:px-8 md:py-6">
-            {/* Hidden import file input (F-024) */}
-            <input
-              ref={importFileRef}
-              type="file"
-              accept=".json,.turbollm-chat.json"
-              hidden
-              onChange={(e) => void handleImportFile(e)}
-            />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+            {/* 768px thread measure (spec 11 §2) — must match the composer wrapper below */}
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 md:px-8 md:py-6">
+              {/* Hidden import file input (F-024) */}
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,.turbollm-chat.json"
+                hidden
+                onChange={(e) => void handleImportFile(e)}
+              />
 
-            {/* Model mismatch banner (F-024): shown after a successful import when the
-                exported model isn't available on this machine. Inline, not a toast. */}
-            {importModelMismatch && (
-              <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
-                <span className="flex-1">
-                  <span className="font-medium">Model not found:</span>{' '}
-                  <span className="font-mono">{importModelMismatch}</span> is not available on this machine.
-                  The chat was imported — select a different model to continue.
-                </span>
-                <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportModelMismatch(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
-              </div>
-            )}
+              {/* Model mismatch banner (F-024): shown after a successful import when the
+                  exported model isn't available on this machine. Inline, not a toast. */}
+              {importModelMismatch && (
+                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
+                  <span className="flex-1">
+                    <span className="font-medium">Model not found:</span>{' '}
+                    <span className="font-mono">{importModelMismatch}</span> is not available on this machine.
+                    The chat was imported — select a different model to continue.
+                  </span>
+                  <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportModelMismatch(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
+                </div>
+              )}
 
-            {/* Import error (F-024): inline, not toast */}
-            {importError && (
-              <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--err)] bg-[color-mix(in_srgb,var(--err)_8%,transparent)] px-3 py-2 text-[13px]">
-                <span className="flex-1 text-[color:var(--err)]">{importError}</span>
-                <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportError(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
-              </div>
-            )}
+              {/* Import error (F-024): inline, not toast */}
+              {importError && (
+                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--err)] bg-[color-mix(in_srgb,var(--err)_8%,transparent)] px-3 py-2 text-[13px]">
+                  <span className="flex-1 text-[color:var(--err)]">{importError}</span>
+                  <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportError(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
+                </div>
+              )}
 
-            {/* Empty state */}
-            {messages.length === 0 && !live && (
-              <div className="flex flex-col items-center gap-4 py-16">
-                {loadedChatModel ? (
-                  <>
-                    <p className="text-[15px] font-medium text-ink">{loadedChatModel.name}</p>
-                    <AgentPicker selected={selectedPersonaId} onChange={handlePersonaChange} agents={allAgents} />
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {['Explain something to me', 'Help me write', 'Review this code'].map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => { track('chat', 'use_suggested_prompt'); setInput(s); setTimeout(() => inputRef.current?.focus(), 0) }}
-                          className="rounded-full border border-border px-4 py-1.5 text-[13px] text-muted hover:border-accent hover:text-ink transition-colors"
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-[14px] text-muted">{scopedTokenLimited ? 'Load a model on the host to begin' : 'Select a model above to begin'}</p>
-                )}
-              </div>
-            )}
-
-            {/* Messages — skip the in-flight assistant placeholder while it's still live
-                below. The backend inserts that row the moment generation starts
-                (chat-routes.ts: `db.addMessage(convId, 'assistant', '', ...)`, before any
-                token has streamed), and the 'meta' event's optimistic refetch can pull it
-                into this list before the StreamingBubble below has caught up — a real empty
-                message bubble momentarily rendering above the answer that's still typing in. */}
-            {renderedMessages
-              .map((m, i, arr) => (
-                <Fragment key={m.id}>
-                  {/* Dimmed above the cut: these messages are no longer sent to the model —
-                      the summary stands in for them. Nothing is hidden or collapsed (the
-                      "messages are never deleted" invariant is a UI promise too, and chat's
-                      branching relies on being able to scroll real history), but rendering
-                      them identically to live context is what made the divider read as a
-                      line dropped at random mid-conversation. Hover restores full contrast
-                      so the text stays readable on demand. */}
-                  <div className={cn(compactedThroughIdx >= 0 && i <= compactedThroughIdx && 'opacity-40 transition-opacity duration-150 hover:opacity-100')}>
-                    <MessageBubble
-                      message={m}
-                      convId={readonly ? undefined : activeId ?? undefined}
-                      isLast={i === arr.length - 1 && !live && !compactingHere}
-                      daemonGenerating={daemonGenerating}
-                      compacting={compactingHere}
-                      hideAudioPlayers={hideAudioPlayers}
-                      onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
-                      onDelete={readonly ? undefined : handleDelete}
-                      onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
-                      onFork={readonly ? undefined : handleFork}
-                      editingId={editingId}
-                      onEditSave={(content) => handleEditSave(m.id, content)}
-                      onEditCancel={() => setEditingId(null)}
-                    />
-                  </div>
-                  {/* The divider marks WHEN compaction happened, so it sits after the last
-                      message that existed at that moment — for a just-compacted chat that's
-                      the bottom of the transcript, which is where the user actually pressed
-                      Compact. Anchoring it to the CUT instead (its first shape) dropped a
-                      line into the middle of old history, where it read as random: the cut is
-                      a boundary in what the model still sees, and that's what the dimming
-                      above already shows. As new turns arrive it stays put rather than
-                      trailing them, since they postdate compactionAppliedAt. */}
-                  {i === dividerAfterIdx && conv?.compactionSummary && (
-                    <CompactionDivider
-                      summary={conv.compactionSummary}
-                      tokensBefore={conv.compactionTokensBefore ?? 0}
-                      onUndo={readonly ? undefined : () => { track('chat', 'undo_compaction'); mut.undoCompaction.mutate(activeId!, { onError: () => toast.error('Could not undo compaction.') }) }}
-                    />
+              {/* Empty state */}
+              {messages.length === 0 && !live && (
+                <div className="flex flex-col items-center gap-4 py-16">
+                  {loadedChatModel ? (
+                    <>
+                      <p className="text-[15px] font-medium text-ink">{loadedChatModel.name}</p>
+                      <AgentPicker selected={selectedPersonaId} onChange={handlePersonaChange} agents={allAgents} />
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {['Explain something to me', 'Help me write', 'Review this code'].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => { track('chat', 'use_suggested_prompt'); setInput(s); setTimeout(() => inputRef.current?.focus(), 0) }}
+                            className="rounded-full border border-border px-4 py-1.5 text-[13px] text-muted hover:border-accent hover:text-ink transition-colors"
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[14px] text-muted">{scopedTokenLimited ? 'Load a model on the host to begin' : 'Select a model above to begin'}</p>
                   )}
-                </Fragment>
-              ))}
+                </div>
+              )}
 
-            {/* Streaming bubble */}
-            {live && (
-              <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} />
-            )}
+              {/* Messages — skip the in-flight assistant placeholder while it's still live
+                  below. The backend inserts that row the moment generation starts
+                  (chat-routes.ts: `db.addMessage(convId, 'assistant', '', ...)`, before any
+                  token has streamed), and the 'meta' event's optimistic refetch can pull it
+                  into this list before the StreamingBubble below has caught up — a real empty
+                  message bubble momentarily rendering above the answer that's still typing in. */}
+              {renderedMessages
+                .map((m, i, arr) => (
+                  <Fragment key={m.id}>
+                    {/* Dimmed above the cut: these messages are no longer sent to the model —
+                        the summary stands in for them. Nothing is hidden or collapsed (the
+                        "messages are never deleted" invariant is a UI promise too, and chat's
+                        branching relies on being able to scroll real history), but rendering
+                        them identically to live context is what made the divider read as a
+                        line dropped at random mid-conversation. Hover restores full contrast
+                        so the text stays readable on demand. */}
+                    <div className={cn(compactedThroughIdx >= 0 && i <= compactedThroughIdx && 'opacity-40 transition-opacity duration-150 hover:opacity-100')}>
+                      <MessageBubble
+                        message={m}
+                        convId={readonly ? undefined : activeId ?? undefined}
+                        isLast={i === arr.length - 1 && !live && !compactingHere}
+                        daemonGenerating={daemonGenerating}
+                        compacting={compactingHere}
+                        hideAudioPlayers={hideAudioPlayers}
+                        chatFolderId={conv ? conv.folderId ?? null : undefined}
+                        onEdit={readonly ? undefined : (msg) => setEditingId(msg.id)}
+                        onDelete={readonly ? undefined : handleDelete}
+                        onRegenerate={readonly ? undefined : () => handleRegenerate(m.id)}
+                        onFork={readonly ? undefined : handleFork}
+                        editingId={editingId}
+                        onEditSave={(content) => handleEditSave(m.id, content)}
+                        onEditCancel={() => setEditingId(null)}
+                      />
+                    </div>
+                    {/* The divider marks WHEN compaction happened, so it sits after the last
+                        message that existed at that moment — for a just-compacted chat that's
+                        the bottom of the transcript, which is where the user actually pressed
+                        Compact. Anchoring it to the CUT instead (its first shape) dropped a
+                        line into the middle of old history, where it read as random: the cut is
+                        a boundary in what the model still sees, and that's what the dimming
+                        above already shows. As new turns arrive it stays put rather than
+                        trailing them, since they postdate compactionAppliedAt. */}
+                    {i === dividerAfterIdx && conv?.compactionSummary && (
+                      <CompactionDivider
+                        summary={conv.compactionSummary}
+                        tokensBefore={conv.compactionTokensBefore ?? 0}
+                        onUndo={readonly ? undefined : () => { track('chat', 'undo_compaction'); mut.undoCompaction.mutate(activeId!, { onError: () => toast.error('Could not undo compaction.') }) }}
+                      />
+                    )}
+                  </Fragment>
+                ))}
 
-            <div ref={bottomRef} />
+              {/* Streaming bubble */}
+              {live && (
+                <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} voiceMode={conversation.active} />
+              )}
+
+              <div ref={bottomRef} />
+            </div>
           </div>
+          {voiceSurface.shown && <VoiceConversationStatus />}
+        {voiceSurface.shown === 'overlay' && (
+            <VoiceOverlay
+              onCollapse={voiceSurface.collapse}
+              onStopReply={stopVoiceReply}
+              onEnd={conversation.disable}
+              onResume={conversation.enable}
+              level={conversation.level}
+              envelope={voiceSurface.envelope}
+            />
+          )}
         </div>
 
         {/* Scroll-to-bottom pill (spec 07 §7) — fades in over 150ms via the shared
             tllm-rise-in keyframe (index.css), suppressed for motion-sensitive users.
             Gated on `live` too: it's a streaming affordance, and now that done/error
             no longer force-scroll (which used to reset showScrollBtn), the stale flag
-            must not leave the pill hanging after a stream ends mid-thread. */}
-        {showScrollBtn && live && (
+            must not leave the pill hanging after a stream ends mid-thread. Not under the voice overlay, which
+            hides the scroller it would scroll (review P4 B-3). */}
+        {showScrollBtn && live && voiceSurface.shown !== 'overlay' && (
           <button
             type="button"
             onClick={() => { track('chat', 'scroll_to_latest'); userScrolledUp.current = false; scrollToBottom(true) }}
@@ -1833,7 +1941,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
           <div className="relative w-full">
             {/* '/' and '@' skill picker */}
             {skillPickerOpen && (
-              <div className="absolute bottom-full left-0 mb-2 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-panel shadow-[var(--shadow-2)]">
+              <div className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-panel shadow-[var(--shadow-2)]">
                 {filteredSkills.map((s, i) => (
                   <button
                     key={s.id}
@@ -1888,7 +1996,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 </div>
               )}
 
-              <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />
+              {conversation.active
+                ? voiceSurface.shown === 'pill' && <VoicePill onExpand={voiceSurface.expand} onEnd={conversation.disable} level={conversation.level} envelope={voiceSurface.envelope} />
+                : <VoiceBar voice={voice} autoStop={voiceAutoStop} answersAloud={modelAnswersAloud} />}
               <PureVoiceNote active={conversation.active} model={status?.model} remote={!!activeRemoteId} />
 
               <div className="flex items-end gap-2 p-2">
@@ -1927,7 +2037,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 <button
                   type="button"
                   onClick={onMicClick}
-                  disabled={composerLocked || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
+                  disabled={(composerLocked && !conversation.active) || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
                   className="hidden h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-panel-2 disabled:opacity-40 sm:grid"
                   title={micLabel}
                   aria-label={micLabel}
@@ -1985,8 +2095,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                     }
                   }}
                 />
-                {live ? (
-                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); void handleStop() }} title="Stop generation (Esc)">
+                {live || voiceReplyRuns ? (
+                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); pressStop() }} title="Stop generation (Esc)">
                     <Square size={15} />
                   </Button>
                 ) : (
@@ -2012,7 +2122,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         variant={voice.phase === 'recording' ? 'default' : 'outline'}
                         className="sm:hidden"
                         onClick={onMicClick}
-                        disabled={composerLocked || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
+                        disabled={(composerLocked && !conversation.active) || voice.phase === 'starting' || voice.phase === 'transcribing' || voice.phase === 'choosing'}
                         aria-label={micLabel}
                         aria-pressed={voice.phase === 'recording'}
                       >
@@ -2036,6 +2146,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
           </div>
         </div>}
       </div>
+
+      <ChatFolderFilesPanel
+        activeFolderId={conv ? conv.folderId ?? null : undefined}
+        allowedTools={conv?.allowedTools}
+        isDesktop={isDesktop}
+        readOnly={readonly}
+      />
 
       <ModelDetailDialog modelKey={settingsKey} onClose={() => setSettingsKey(null)} />
     </div>

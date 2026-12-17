@@ -90,6 +90,39 @@ test('a config that already has an engine or a custom engine source is never see
   }
 })
 
+// The dynamic loader's own words on a clean Ubuntu 24.04 server image (no libgomp1), for the build TurboLLM downloads.
+const linuxOnly = process.platform !== 'linux' && 'reads a Linux loader message'
+const NO_LIBGOMP =
+  '#!/bin/sh\necho "llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory" >&2\nexit 127\n'
+
+/** One seed run against `server` on every backend, with its provision state kept for inspection. */
+async function seedWith(server: string): Promise<{ registry: Registry; state: ProvisionState }> {
+  const path = join(tmpDir('tllm-seed-'), 'config.json')
+  provision(join(path, '..', 'engines'), server)
+  const store = ConfigStore.load(path)
+  const registry = new Registry(store)
+  const state = new ProvisionState()
+  await seedDefaultEngines(registry, join(store.dir(), 'engines'), state, store)
+  return { registry, state }
+}
+
+test('a library every build needs stops the seed at the first build, and the status says what to install', { skip: linuxOnly }, async () => {
+  const { registry, state } = await seedWith(NO_LIBGOMP)
+  assert.deepEqual(registry.list().engines, [])
+  assert.equal(state.startCount(), 1, 'the next build is not tried: it needs libgomp too, so it would only cost a download')
+  const error = state.get().error ?? ''
+  assert.match(error, /missing libgomp\.so\.1/)
+  assert.match(error, /restart TurboLLM, or install the engine again/)
+  assert.doesNotMatch(error, /Could not download/, 'the download worked; the host is what is missing')
+})
+
+test('a missing GPU runtime is that build\'s own problem: the seed still tries the next one', { skip: linuxOnly }, async () => {
+  const { registry, state } = await seedWith(FAILS) // libcuda.so.1 missing
+  assert.deepEqual(registry.list().engines, [])
+  assert.equal(state.startCount(), fallbackChain('cpu').length, 'every build in the chain is tried, as before')
+  assert.match(state.get().error ?? '', /libcuda\.so\.1/)
+})
+
 test('a first run whose seed fails tries again at the next start', { skip: posixOnly }, async () => {
   const path = join(tmpDir('tllm-seed-'), 'config.json')
   const enginesRoot = join(path, '..', 'engines')

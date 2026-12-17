@@ -5,13 +5,16 @@ import { InvalidCursorError, keysetPage, safeJson, type Changes, type P, type Pa
 import { UsageStatsQueries } from './usage-stats.js'
 import { RoutineRepo } from './routine-repo.js'
 import { AgentRunRepo } from './agent-run-repo.js'
-import { runMigrations, SEARCH_INDEX_BACKFILL_TABLE, UNFINISHED_REPLY, USABLE_TPS_ROW } from './db-migrations.js'
+import { FOLDER_FILES_DDL, runMigrations, SEARCH_INDEX_BACKFILL_TABLE, UNFINISHED_REPLY, USABLE_TPS_ROW } from './db-migrations.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Routine, RoutineRun, RoutineFlavor, CodingAgentChoice, ScheduleRule } from '../routines/schema'
+import type { ToolOutput } from '../contract/chat'
 import { SqliteChatStore } from './store/sqlite-chat-store.js'
 import { AttachmentStore } from './attachments.js'
 import { LOCAL_SCOPE } from './store/chat-store.js'
+import type { FolderFile, FolderFileKind } from '../contract/folder-files'
+import { folderFileServeMime } from './folder-files/file-type-policy.js'
 
 export interface Conversation {
   id: string
@@ -405,24 +408,17 @@ export interface MessageStats {
   model: string
   aborted: boolean
   heardMs?: number
+  /** A cascade voice reply the user stopped or talked over (ADR-500): cut to what was heard. */
+  interrupted?: boolean
+  /** How many Markdown characters of that reply were heard; the saved content was cut to this. */
+  heardChars?: number
+  /** A reply to a hands-free cascade turn (ADR-501, ADR-502), for latency analysis. Generated as a typed reply is,
+   *  so its ctxUsed measures the chat like any reply's. */
+  voice?: boolean
 }
 
-/** A file a run_python call handed back (GitHub #52). */
-export interface ToolOutput {
-  /** The name the code saved it under, made plain for showing and downloading (`résumé.csv` is `resume.csv`, and a
-   *  second `data.csv` beside `Data.csv` is `data-2.csv`). */
-  name: string
-  /** The name the code saved it under in the sandbox's folder, when `name` is not that name: a fresh sandbox gets the
-   *  file back under it, where the code looks for it. Never shown. */
-  sandboxName?: string
-  /** Its attachment reference (`attachment:<id>`). */
-  file: string
-  /** Its size in bytes. */
-  size: number
-  /** A CSV with a cell a spreadsheet may run as a formula (one starting with = + - @, a tab or a carriage return, that
-   *  is not a plain number). */
-  formulaCells?: true
-}
+/** A file a run_python call handed back (GitHub #52): declared in the contract the web app reads too. */
+export type { ToolOutput }
 
 export interface ToolCallRecord {
   id: string
@@ -534,6 +530,7 @@ export interface Message {
 
 interface ConvRow { id: string; title: string; system_prompt: string; model_key: string; sampling: string; expert_mode: number; tool_policy: string | null; kind: string | null; folder_id: string | null; tool_overrides: string | null; agent_id: string | null; completed_at: string | null; read_scope: string | null; agent_mode: string | null; skill_ids: string | null; allowed_tools: string | null; chat_agent_id: string | null; preserve_thinking: number; compaction_summary: string | null; compaction_upto_message_id: string | null; compaction_tokens_before: number | null; compaction_applied_at: string | null; created_at: string; updated_at: string }
 interface FolderRow { id: string; name: string; sort_order: number; created_at: string; updated_at: string }
+interface FolderFileRow { id: string; folder_id: string; name: string; ext: string; kind: FolderFileKind; size_bytes: number; created_at: string }
 interface ExtRunRow { id: string; chat_id: string; message_id: string; tenant: string; owner: string; status: string; event_seq: number; error: string | null; created_at: string; ended_at: string | null }
 interface MsgRow  { id: string; conv_id: string; seq: number; role: 'user' | 'assistant'; content: string; reasoning: string; attachments: string; text_attachments: string | null; tool_calls: string | null; timeline: string | null; stats: string; model_key: string | null; research_meta: string | null; created_at: string; variant_group: string | null; is_active: number; branch_of: string | null; edited: number; doc_context: string | null; transcript: string | null }
 
@@ -635,6 +632,13 @@ function rowToFolder(r: FolderRow): Folder {
   return { id: r.id, name: r.name, sortOrder: r.sort_order, createdAt: r.created_at, updatedAt: r.updated_at }
 }
 
+function rowToFolderFile(r: FolderFileRow): FolderFile {
+  return {
+    id: r.id, folderId: r.folder_id, name: r.name, kind: r.kind, ext: r.ext,
+    mime: folderFileServeMime(r.kind, r.ext), sizeBytes: r.size_bytes, createdAt: r.created_at,
+  }
+}
+
 function rowToExtRun(r: ExtRunRow): ExtRunRecord {
   return {
     id: r.id, chatId: r.chat_id, messageId: r.message_id, tenant: r.tenant, owner: r.owner,
@@ -664,6 +668,8 @@ export const IN_MEMORY_DATA_DIR = ':memory:'
  *  and never touches user_version, so the migration ladder (and its golden schema hashes) stays as it is. */
 export function ensureLateColumns(db: SqlDb): void {
   if (!tableHasColumn(db, 'agent_runs', 'shell')) db.exec('ALTER TABLE agent_runs ADD COLUMN shell TEXT;')
+  // A data dir that ran the shell branch when it claimed v58 is at v59 without #341's folder_files step.
+  if (!tableHasColumn(db, 'folder_files', 'id')) db.exec(FOLDER_FILES_DDL)
 }
 
 function tableHasColumn(db: SqlDb, table: string, column: string): boolean {
@@ -1171,13 +1177,74 @@ export class ConversationStore {
     return ((this.db.prepare(`UPDATE folders SET name = $name, updated_at = $now WHERE id = $id`).run({ $id: id, $name: name, $now: now } as P) as unknown) as Changes).changes > 0
   }
 
-  /** Delete a folder. Member conversations are UNASSIGNED (folder_id → NULL), never
-   *  cascade-deleted. Returns false if the folder did not exist. */
-  deleteFolder(id: string): boolean {
-    // Unassign members explicitly — do not rely on any SQLite ON DELETE behavior
-    // (node:sqlite does not reliably enforce inline FK constraints added via ALTER TABLE).
-    this.db.prepare(`UPDATE conversations SET folder_id = NULL WHERE folder_id = $id`).run({ $id: id } as P)
-    return ((this.db.prepare(`DELETE FROM folders WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+  /** Delete a folder, in one transaction. Member conversations are UNASSIGNED (folder_id → NULL), never
+   *  cascade-deleted, and its file rows are deleted and returned so the caller can remove their blobs.
+   *  `deleted` is false if the folder did not exist. */
+  deleteFolder(id: string): { deleted: boolean; files: FolderFile[] } {
+    return this.transaction(() => {
+      // Unassign members and delete file rows explicitly — do not rely on any SQLite ON DELETE behavior
+      // (node:sqlite does not reliably enforce inline FK constraints added via ALTER TABLE).
+      this.db.prepare(`UPDATE conversations SET folder_id = NULL WHERE folder_id = $id`).run({ $id: id } as P)
+      const files = this.listFolderFiles(id)
+      this.db.prepare(`DELETE FROM folder_files WHERE folder_id = $id`).run({ $id: id } as P)
+      const deleted = ((this.db.prepare(`DELETE FROM folders WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+      return { deleted, files }
+    })
+  }
+
+  /** How many conversations are filed in a folder, counted by the database (not from a page of the list). */
+  countFolderConversations(folderId: string): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS n FROM conversations WHERE folder_id = $id`).get({ $id: folderId } as P) as { n: number }).n
+  }
+
+  // ── Folder files (v58 migration, GitHub #341): rows only; the bytes live in FolderFileBlobs ──
+
+  addFolderFile(row: { id: string; folderId: string; name: string; ext: string; kind: FolderFileKind; sizeBytes: number; sha256: string }): FolderFile {
+    const createdAt = new Date().toISOString()
+    this.db.prepare(`INSERT INTO folder_files (id, folder_id, name, ext, kind, size_bytes, sha256, created_at)
+      VALUES ($id, $folderId, $name, $ext, $kind, $size, $sha, $createdAt)`)
+      .run({ $id: row.id, $folderId: row.folderId, $name: row.name, $ext: row.ext, $kind: row.kind, $size: row.sizeBytes, $sha: row.sha256, $createdAt: createdAt } as P)
+    return { id: row.id, folderId: row.folderId, name: row.name, kind: row.kind, ext: row.ext, mime: folderFileServeMime(row.kind, row.ext), sizeBytes: row.sizeBytes, createdAt }
+  }
+
+  listFolderFiles(folderId: string): FolderFile[] {
+    const rows = this.db.prepare(`SELECT * FROM folder_files WHERE folder_id = $fid ORDER BY name COLLATE NOCASE, name`)
+      .all({ $fid: folderId } as P) as unknown as FolderFileRow[]
+    return rows.map(rowToFolderFile)
+  }
+
+  getFolderFile(folderId: string, fileId: string): FolderFile | null {
+    const row = this.db.prepare(`SELECT * FROM folder_files WHERE folder_id = $fid AND id = $id`)
+      .get({ $fid: folderId, $id: fileId } as P) as unknown as FolderFileRow | undefined
+    return row ? rowToFolderFile(row) : null
+  }
+
+  /** The file named exactly `name`, else the one whose name matches ignoring case. */
+  findFolderFileByName(folderId: string, name: string): FolderFile | null {
+    const row = this.db.prepare(`SELECT * FROM folder_files WHERE folder_id = $fid AND name = $name COLLATE NOCASE
+      ORDER BY (name = $name) DESC LIMIT 1`).get({ $fid: folderId, $name: name } as P) as unknown as FolderFileRow | undefined
+    return row ? rowToFolderFile(row) : null
+  }
+
+  /** Deletes one file row and returns it (so its blob can go), or null when the folder has no such file. */
+  deleteFolderFile(folderId: string, fileId: string): FolderFile | null {
+    return this.transaction(() => {
+      const file = this.getFolderFile(folderId, fileId)
+      if (file) this.db.prepare(`DELETE FROM folder_files WHERE id = $id`).run({ $id: fileId } as P)
+      return file
+    })
+  }
+
+  folderFileTotals(folderId: string): { count: number; bytes: number } {
+    const row = this.db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM folder_files WHERE folder_id = $fid`)
+      .get({ $fid: folderId } as P) as { count: number; bytes: number }
+    return { count: Number(row.count), bytes: Number(row.bytes) }
+  }
+
+  /** Every stored folder file's blob name, `<id>.<ext>`, for the orphan sweep. */
+  allFolderFileNames(): Set<string> {
+    const rows = this.db.prepare(`SELECT id, ext FROM folder_files`).all() as Array<{ id: string; ext: string }>
+    return new Set(rows.map((r) => `${r.id}.${r.ext}`))
   }
 
   /** Move a conversation into a folder (or out of any folder when folderId is null).

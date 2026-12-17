@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   WHISPER_LANGUAGES, WHISPER_MODEL_FILE, WHISPER_MODELS, isEnglishOnlyFile, isWhisperLanguage, normalizeLanguage, tidyTranscript,
-  whisperCatalog, whisperCatalogModel,
+  conversationModelDefault, uncataloguedVramMb, whisperCatalog, whisperCatalogModel,
 } from './whisper-catalog'
 
 test('catalog ids are unique, so a saved model id names exactly one entry', () => {
@@ -124,4 +124,25 @@ test('whisperCatalog(true) recommends only base-q5_1 and lists it first, the res
   // The shared catalog is not mutated by building the phone view.
   assert.equal(whisperCatalogModel('base')?.recommended, true)
   assert.equal(whisperCatalogModel('base-q5_1')?.recommended, undefined)
+})
+
+// GPU memory each model needs (P7 spike S-W1): the CUDA peak with its context, a safe upper bound for every dedicated
+// backend (ADR-503).
+test('each catalog model carries the GPU memory S-W1 measured for it', () => {
+  const measured: Record<string, number> = {
+    'base.en': 650, base: 650, 'small.en': 1050, small: 1050, 'large-v3-turbo-q5_0': 1150,
+    tiny: 350, 'tiny.en': 350, 'base-q5_1': 300, 'small-q5_1': 400, 'large-v3-turbo': 3200,
+  }
+  assert.deepEqual(Object.fromEntries(WHISPER_MODELS.map((m) => [m.id, m.vramMb])), measured)
+})
+
+test('a model file the catalog does not list needs its size in MiB plus 400', () => {
+  assert.equal(uncataloguedVramMb(500 * 2 ** 20), 900)
+  assert.equal(uncataloguedVramMb(500 * 2 ** 20 + 1), 901)
+})
+
+test('the light model for a voice conversation is Base: English-only for English, multilingual otherwise', () => {
+  assert.equal(conversationModelDefault('en'), 'base.en')
+  assert.equal(conversationModelDefault('auto'), 'base')
+  assert.equal(conversationModelDefault('de'), 'base')
 })

@@ -155,6 +155,12 @@ jobs:
         run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
         working-directory: turbollm
 
+      # git-actions.test.ts as a whole has known Windows failures (above), but its scaled-down commit-everything case
+      # is meant to run here: the full 14,000-file case skips on a hosted Windows runner, as it takes minutes there.
+      - name: Git commit-everything, scaled down
+        run: npx tsx --test --test-timeout=300000 --test-name-pattern="scaled down" src/code/git-actions.test.ts
+        working-directory: turbollm
+
   web:
     name: Web build & unit tests
     runs-on: ubuntu-latest
@@ -179,6 +185,15 @@ jobs:
         run: npm ci
         working-directory: turbollm/web
 
+      # The build's prebuild fetches the speech-detection models into web/.voice-models; its SHA-256 check is what
+      # makes a restored copy safe, so a cache hit is not trusted blindly.
+      - name: Restore the voice models
+        uses: actions/cache@v6
+        with:
+          path: turbollm/web/.voice-models
+          key: voice-models-${{ hashFiles('turbollm/web/voice-models.json') }}
+          enableCrossOsArchive: true
+
       - name: Typecheck & build
         run: npm run build
         working-directory: turbollm/web
@@ -198,6 +213,85 @@ jobs:
       - name: The built CLI starts
         run: node bin/turbollm.mjs --help
         working-directory: turbollm
+
+  # The web Playwright specs (web/e2e, `npm run test:e2e`): real-browser layout checks jsdom cannot make. The config
+  # starts the web frontend itself (reuseExistingServer is off under CI) and that frontend proxies /api to the daemon
+  # on 6996: the specs mock the endpoints they test, but the app's other calls must reach a real daemon, or the pages
+  # never render. So the daemon runs from source for the job, with no models and the runner's default data dir. No spec
+  # needs a model or a GPU: they all mock /api/v1/models. Only chromium is installed. The HTML report is added on the
+  # command line, so the local `list` reporter in playwright.config.ts stays as it is.
+  web-e2e:
+    name: Web e2e (Playwright)
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            turbollm/package-lock.json
+            turbollm/web/package-lock.json
+
+      # web/'s tsconfig resolves @types/node from turbollm/node_modules, as in the web job.
+      - name: Install daemon dependencies
+        run: npm ci
+        working-directory: turbollm
+
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: turbollm/web
+
+      - name: Download the core binary
+        uses: actions/download-artifact@v8
+        with:
+          name: core-node-linux-x64-gnu
+          path: turbollm/core/bindings/node
+
+      - name: Install Playwright's chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: turbollm/web
+
+      - name: Start the daemon
+        run: |
+          nohup node --import tsx src/cli.ts --no-open --no-telemetry > "$RUNNER_TEMP/daemon.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/daemon.pid"
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:6996/healthz && exit 0
+            sleep 1
+          done
+          echo "::error::the daemon did not answer /healthz in 60 s"
+          cat "$RUNNER_TEMP/daemon.log"
+          exit 1
+        working-directory: turbollm
+
+      # A fresh data dir is a first run: the app redirects every page to the onboarding wizard until its state is
+      # `skipped`, which is how a developer's machine already is. The runner's own daemon is set that way, as a user does.
+      - name: Skip onboarding on the runner's daemon
+        run: |
+          curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"status":"skipped"}' http://127.0.0.1:6996/api/v1/onboarding
+
+      - name: Playwright e2e
+        run: npx playwright test --reporter=list,html
+        working-directory: turbollm/web
+
+      - name: Stop the daemon
+        if: always()
+        run: |
+          [ ! -f "$RUNNER_TEMP/daemon.pid" ] || kill "$(cat "$RUNNER_TEMP/daemon.pid")" || true
+          cat "$RUNNER_TEMP/daemon.log" || true
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            turbollm/web/playwright-report
+            turbollm/web/test-results
+          retention-days: 7
 
   # tsup.android.config.ts is a separate build pass whose only consumer is the APK, and
   # nothing in CI built it: the regression it fixes (bundling `puppeteer-core` dragged
@@ -405,6 +499,60 @@ jobs:
       - run: npm test
         working-directory: wrapper
 
+  # Does the diff touch anything the Android app is built from? (scripts/ci/changed-areas.mjs)
+  android-changes:
+    name: Android changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - id: diff
+        run: node scripts/ci/changed-areas.mjs --base "${{ github.event.pull_request.base.sha || github.event.before }}" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  # Kotlin unit tests, the secret-free bundle build and a launch smoke on an emulator (android-build.yml). It does not
+  # need core: the Android build compiles its own copy of the Rust core.
+  android-app:
+    name: Android app (build + launch smoke)
+    needs: android-changes
+    if: needs.android-changes.outputs.android == 'true'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      ref: ''
+      release: false
+      version_code: ''
+      vulkan_engine: false
+      smoke: true
+
+  # Every Android script test and the workflow-shape tests, on every PR and push. The shape tests run here and not in
+  # Core on purpose: a failure there must not skip the daemon test jobs.
+  android-scripts:
+    name: Android script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: turbollm/package-lock.json
+      # Before the script tests: verify-release-bundle.mjs parses the daemon bundle with turbollm's acorn.
+      - name: Install dependencies
+        run: npm ci
+        working-directory: turbollm
+      - name: Script tests
+        run: node --test android/scripts/*.test.mjs scripts/ci/*.test.mjs android/engines/litert-lm-server/*.test.mjs
+      - name: Workflow-shape tests
+        run: npx tsx --test ci-tests/android-*.test.ts
+        working-directory: turbollm
+
   # NOTE: the standalone "telemetry-schema-hash" PR/push gate that used to live
   # here (ADR-331/333) was retired once `scripts/release.mjs`'s `preflight`
   # phase started enforcing the same check itself, with `--approved` able to
@@ -412,3 +560,19 @@ jobs:
   # gate on every ordinary PR to main added noise without adding safety: the
   # moment that actually matters is publish, and `preflight`/`publish` now
   # refuse to proceed on a schema/Worker mismatch. See docs/RELEASE.md.
+
+  # Alpha (labelled same-repo PRs) and beta (pushes to main) uploads of the Android bundle (plan T40, ADR-497). The
+  # reusable workflow holds the secrets and the ANDROID_PLAY_UPLOADS switch; with either missing it skips with a notice.
+  android-publish-testing:
+    name: Android publish (alpha/beta)
+    needs: android-app
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'android-alpha'))
+    uses: ./.github/workflows/android-publish-testing.yml
+    with:
+      environment: ${{ github.event_name == 'pull_request' && 'play-alpha' || 'play-beta' }}
+      track: ${{ github.event_name == 'pull_request' && 'alpha' || 'beta' }}
+    secrets: inherit

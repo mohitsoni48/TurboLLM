@@ -45,7 +45,7 @@ function entry(overrides: Partial<ModelEntry> = {}): ModelEntry {
     key: KEY, name: 'Gemma 4 E4B', path: 'D:\\models\\gemma.gguf', dir: 'D:\\models',
     format: 'gguf', sizeBytes: 1, sizeLabel: '1 GB', arch: 'gemma4', quant: 'Q6_K', nativeCtx: 4096,
     blockCount: 1, headCountKv: 1, headDim: 1, moe: false, expertCount: 0, nextnLayers: 0,
-    vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, hasChatTemplate: true,
+    vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0, hasChatTemplate: true,
     reasoningEffort: false, embedding: false, incomplete: false, parseError: null,
     ...overrides,
   } as unknown as ModelEntry

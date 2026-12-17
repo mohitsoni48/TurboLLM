@@ -12,7 +12,7 @@ function model(over: Partial<ModelEntry> = {}): ModelEntry {
     key: 'm|q4|1', name: 'm', path: '/models/m.gguf', dir: '/models', format: 'gguf',
     sizeBytes: 8_000_000_000, sizeLabel: '8 GB', arch: 'llama', quant: 'Q4_K_M',
     nativeCtx: 32768, blockCount: 32, headCountKv: 8, headDim: 0, moe: false, expertCount: 0,
-    nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, hasChatTemplate: true, reasoningEffort: false, embedding: false,
+    nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0, hasChatTemplate: true, reasoningEffort: false, embedding: false,
     incomplete: false, parseError: null, loaded: false, hasProfile: false,
     benchTps: null, mtime: '', ...over,
   }
@@ -355,6 +355,46 @@ test('draftMin 0 is emitted (not treated as unset)', () => {
   const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf', draftMin: 0 }
   const args = profileToArgs(p, model(), caps)
   assert.equal(args[args.indexOf('--draft-min') + 1], '0')
+})
+
+// Regression: mainline llama.cpp (b12986) and the TurboQuant fork renamed the separate-draft-model
+// spec-type from `draft` to `draft-simple`, and exit at launch on `--spec-type draft`
+// ("unknown speculative type: draft"), so Draft mode failed to load on both.
+test('draft mode on mainline (spec-type:draft-simple) emits --spec-type draft-simple', () => {
+  const capMainline = { kvTypes: [], flags: ['--spec-type', '--model-draft', 'spec-type:draft-simple', 'spec-type:draft-mtp'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capMainline)
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft-simple')
+  assert.equal(args[args.indexOf('--model-draft') + 1], '/models/draft.gguf')
+})
+
+test('draft mode on ik_llama.cpp (spec-type:draft) keeps the bare draft value', () => {
+  const capIkLlama = { kvTypes: [], flags: ['--spec-type', '--model-draft', 'spec-type:draft', 'spec-type:dflash'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capIkLlama)
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft')
+})
+
+test('draft mode is gated on the engine accepting a draft spec-type value', () => {
+  const capNoDraft = { kvTypes: [], flags: ['--spec-type', '--model-draft', 'spec-type:draft-mtp'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capNoDraft)
+  assert.ok(!args.includes('--model-draft'), 'Draft mode must not launch with a --spec-type the engine rejects')
+  assert.ok(!args.includes('--draft-max') && !args.includes('--spec-draft-n-max'), 'no draft window without a draft model')
+})
+
+test('draft mode on an unprobed engine assumes the mainline draft-simple value', () => {
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), caps)
+  assert.equal(args[args.indexOf('--spec-type') + 1], 'draft-simple')
+})
+
+test('draft mode on an engine without --spec-type passes only --model-draft', () => {
+  const capOldEngine = { kvTypes: [], flags: ['--model-draft'] }
+  const p = { ...base(), speculative: 'draft' as const, draftModelPath: '/models/draft.gguf' }
+  const args = profileToArgs(p, model(), capOldEngine)
+  assert.ok(!args.includes('--spec-type'))
+  assert.equal(args[args.indexOf('--model-draft') + 1], '/models/draft.gguf')
 })
 
 test('dflash mode emits --spec-type draft-dflash and --spec-draft-model', () => {
@@ -797,4 +837,22 @@ test('cache-ram: 0 survives a resolveProfile round-trip from a saved profile', (
   const m = model()
   const args = profileToArgs(resolveProfile(m, sys(), { cacheRam: 0 }), m, caps)
   assert.equal(args[args.indexOf('--cache-ram') + 1], '0')
+})
+
+// ── Per-layer embeddings: --lazy-mode (spec 3, ADR-415 shape, same as --load-mode) ──
+
+test('lazyMode emits --lazy-mode when set and supported', () => {
+  const args = profileToArgs({ ...base(), lazyMode: 'on' }, model(), caps)
+  assert.equal(args[args.indexOf('--lazy-mode') + 1], 'on')
+})
+
+test('lazyMode unset leaves default args byte-identical', () => {
+  assert.deepEqual(profileToArgs(base(), model(), caps), DEFAULT_ARGS)
+  assert.equal(base().lazyMode, undefined)
+  assert.equal(profileToArgs({ ...base(), lazyMode: '' }, model(), caps).includes('--lazy-mode'), false)
+})
+
+test('lazyMode gated on capability', () => {
+  const noLazyMode = { kvTypes: [], flags: ['-c', '--parallel'] }
+  assert.equal(profileToArgs({ ...base(), lazyMode: 'on' }, model(), noLazyMode).includes('--lazy-mode'), false)
 })

@@ -1,4 +1,5 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
+import { isOneCatVllm } from '../engines/onecat-vllm'
 import type { Hono } from 'hono'
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -13,7 +14,7 @@ import { koboldcppDir } from '../engines/koboldcpp'
 import { llamafileDir } from '../engines/llamafile'
 import { isEngineInBuildDir, sourceBuildDirOf } from '../engines/build-runner'
 import { engineDeleteBlocked } from './delete-guards'
-import { err, body, regErr } from './http'
+import { err, body, regErr, stringFieldRefusal, stringFieldRefusalNoNull } from './http'
 import { engineWork, engineWorkBusy, autoTuneUpdateBlock, engineBusy, ENGINE_ENABLE_BUSY, type EngineJobs } from './engine-work'
 import { sweepPurgeTrash, discardPurgeTrash } from './engine-trash'
 
@@ -21,6 +22,8 @@ import { sweepPurgeTrash, discardPurgeTrash } from './engine-trash'
 export function registerEngineManageRoutes(app: Hono, d: Deps, jobs: EngineJobs): void {
   app.put('/api/v1/engines/:id', async (c) => {
     const b = await body<{ name?: string; sourceRepo?: string; sourceBranch?: string }>(c)
+    const badField = stringFieldRefusal(c, b, 'name') ?? stringFieldRefusalNoNull(c, b, 'sourceRepo', 'sourceBranch')
+    if (badField) return badField
     const id = c.req.param('id')
     // The source repo and branch are what the owner's next Rebuild clones and compiles: the update
     // check compares that repo's head with the build and offers Rebuild, and its one click runs
@@ -40,7 +43,7 @@ export function registerEngineManageRoutes(app: Hono, d: Deps, jobs: EngineJobs)
       }
       // Only rename when a name was supplied (rename rejects an empty name); a
       // source-only PUT just returns the updated engine.
-      if (b.name !== undefined && b.name.trim()) {
+      if (typeof b.name === 'string' && b.name.trim()) {
         return c.json(d.registry.rename(id, b.name))
       }
       const eng = d.registry.get(id)
@@ -290,13 +293,14 @@ function reportPreStartUpdateFailure(d: Deps, engine: Engine, e: unknown): void 
  *   - pip kind='rapid-mlx'  → engines/rapid-mlx/venv
  *   - pip kind='mlx-vlm'    → engines/mlx-vlm/venv
  *   - pip kind='vllm'       → engines/vllm/venv
+ *   - 1Cat-vLLM (vllm kind, version '1cat-vllm …') → engines/1cat-vllm/venv
  *   - pip kind='laya'       → engines/laya/venv
  *   - TurboQuant fork       → engines/turboquant (detected by its binPath pattern)
  *   - llama.cpp backends    → engines/llama.cpp-{tag}-{id} (via DELETE /backends/:id)
  *
  * For safety: the returned path MUST start with `{enginesRoot}{sep}`.
  */
-function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
+export function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
   const norm = enginesRoot.replace(/[\\/]+$/, '')
   const inside = (p: string) => {
     const n = p.replace(/[\\/]+$/, '')
@@ -329,7 +333,8 @@ function engineInstallDir(eng: Engine, enginesRoot: string): string | null {
   }
   // pip: vllm venv
   if (eng.kind === 'vllm') {
-    const d = join(enginesRoot, 'vllm', 'venv')
+    // The 1Cat fork lives in its own venv; pick by the engine itself, never by what's on disk.
+    const d = join(enginesRoot, isOneCatVllm(eng) ? '1cat-vllm' : 'vllm', 'venv')
     return inside(d) ? d : null
   }
   // TurboQuant fork (llama-server kind, binPath under engines/turboquant/)

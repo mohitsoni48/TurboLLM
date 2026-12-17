@@ -12,7 +12,7 @@
 // Only voices that work offline are used by default: Chrome and Android's speech engine also list network voices,
 // and reading a local model's answer aloud should not send it to a server unless the user has said it may.
 import { detectLanguage, languageScript } from './language'
-import { completeLength, speakableText, speechPieces } from './speakable'
+import { completeLength, sentenceEnds, speakableText, speechPieces } from './speakable'
 import { chooseVoice, usableVoices, voiceLanguage, type TtsVoice } from './voice-choice'
 
 export type { TtsVoice }
@@ -49,6 +49,15 @@ interface Utterance {
   rate: number
 }
 
+/** What the engine says about the piece it is reading, where it says anything. */
+interface PieceEvents {
+  started(): void
+  /** The engine is at the word starting at `charIndex` of the piece. */
+  boundary(charIndex: number): void
+  paused(): void
+  resumed(): void
+}
+
 interface TtsBackend {
   voices(): TtsVoice[]
   /** Have the engine list its voices, where it lists them only when asked (the Android app's). */
@@ -58,10 +67,25 @@ interface TtsBackend {
   /** Voices load late in some browsers; call back when the list changes. Returns the unsubscribe. */
   onVoices(listener: () => void): () => void
   /** Speak one piece. `done(true)` when it was spoken to the end, `done(false)` when it failed or was cut short. */
-  speak(utterance: Utterance, done: (spoken: boolean) => void): void
+  speak(utterance: Utterance, done: (spoken: boolean) => void, events: PieceEvents): void
   cancel(): void
+  /** Hold the piece being said where it is, for an engine that can. */
+  pause?(): void
+  resume?(): void
+  /** How a duck holds the piece being said: paused where pausing is reliable, else cut and said again (arch §2.5). */
+  duckMode(): DuckMode
   /** Opens the place this device's voices are added, where the page can open it. */
   installVoices?: () => void
+}
+
+export type DuckMode = 'pause' | 'requeue'
+
+/** Whether this engine's pause() can be trusted (spikes.md §4: false for every family until P3b-L measures one).
+ *  Set by the wiring from the echo policy's PAUSE_RELIABLE. */
+let pauseReliable = false
+
+export function setTtsPauseReliable(reliable: boolean): void {
+  pauseReliable = reliable
 }
 
 /** The Android app's bridge (TurboLLM-Android, TtsBridge.kt): a message port the app injects into its own page only
@@ -142,7 +166,7 @@ function androidBackend(port: NativePort): TtsBackend {
       voiceListeners.add(listener)
       return () => voiceListeners.delete(listener)
     },
-    speak: (utterance, done) => {
+    speak: (utterance, done, events) => {
       listVoices() // the pieces after this one are then read by a voice chosen from the list
       const id = `u${++next}`
       pending.set(id, done)
@@ -150,7 +174,10 @@ function androidBackend(port: NativePort): TtsBackend {
       if (!send(message)) {
         pending.delete(id)
         done(false)
+        return
       }
+      // The app reports no start and no words: the piece is taken to start as it is handed over.
+      events.started()
     },
     cancel: () => {
       // The app answers nothing for what it was told to stop: settle those here.
@@ -159,6 +186,8 @@ function androidBackend(port: NativePort): TtsBackend {
       send({ type: 'tts.stop' })
       for (const done of waiting) done(false)
     },
+    // The app cannot pause: a duck stops the piece and says it again.
+    duckMode: () => 'requeue',
     installVoices: () => { send({ type: 'tts.install' }) },
   }
 }
@@ -171,7 +200,7 @@ function webSpeechBackend(synth: SpeechSynthesis): TtsBackend {
       synth.addEventListener?.('voiceschanged', listener)
       return () => synth.removeEventListener?.('voiceschanged', listener)
     },
-    speak: (spoken, done) => {
+    speak: (spoken, done, events) => {
       const utterance = new SpeechSynthesisUtterance(spoken.text)
       const voice = spoken.voice ? synth.getVoices().find((v) => v.voiceURI === spoken.voice?.id) : undefined
       if (voice) {
@@ -190,9 +219,16 @@ function webSpeechBackend(synth: SpeechSynthesis): TtsBackend {
       }
       utterance.onend = () => settle(true)
       utterance.onerror = () => settle(false)
+      utterance.onstart = () => events.started()
+      utterance.onboundary = (e) => { if (e.name === 'word') events.boundary(e.charIndex) }
+      utterance.onpause = () => events.paused()
+      utterance.onresume = () => events.resumed()
       synth.speak(utterance)
     },
     cancel: () => synth.cancel(),
+    pause: () => synth.pause(),
+    resume: () => synth.resume(),
+    duckMode: () => (pauseReliable ? 'pause' : 'requeue'),
   }
 }
 
@@ -286,13 +322,195 @@ const LANGUAGE_SETTLED_CHARS = 2000
 /** A reply being read as it is written: give it the Markdown so far each time more arrives, then end it. */
 export interface SpeechStream {
   update(markdownSoFar: string): void
+  /** What has arrived is final for now (the reply stopped for a tool call): speak all of it, sentence end or not. */
+  settle(markdownSoFar: string): void
   /** The reply is complete: speak what is left of it. */
   end(finalMarkdown: string): void
 }
 
+/** One piece of a reading waiting for the engine. */
+export interface SpeechRecord {
+  text: string
+  /** Where the piece starts in the reading's spoken text. */
+  spokenFrom: number
+}
+
+/** The engine reached a word. */
+export interface WordProgress {
+  readingId: string
+  word: string
+  /** Where the word starts in `piece`. */
+  at: number
+  /** The piece being said. */
+  piece: string
+  rate: number
+  /** The engine reports no words: this one is when it is likely said, at {@link WORDS_PER_SECOND}. */
+  estimated: boolean
+}
+
+/** A piece of a reading started, was paused or resumed, or ended (spoken out, failed or stopped). */
+export interface PieceStateProgress {
+  readingId: string
+  state: 'start' | 'pause' | 'resume' | 'end'
+}
+
+export type SpeechProgress = WordProgress | PieceStateProgress
+
+/** How fast speech goes at rate 1, for an engine that does not say where it is. */
+export const WORDS_PER_SECOND = 2.6
+
+/** An engine that reports words reports the first one as it starts; without one by now, the words are estimated. */
+export const BOUNDARY_GRACE_MS = 100
+
+/** PURE: the pieces `text` is read in, each with where it starts in the reading (`text` starts at `from`). A piece the
+ *  splitter joined from sentences with several spaces between is not in the text word for word: it is placed where the
+ *  previous piece ended. */
+export function speechRecords(text: string, from: number): SpeechRecord[] {
+  let cursor = 0
+  return speechPieces(text).map((piece) => {
+    const found = text.indexOf(piece, cursor)
+    const at = found < 0 ? cursor : found
+    cursor = at + piece.length
+    return { text: piece, spokenFrom: from + at }
+  })
+}
+
+/** What of the reading so far was heard, when it is cut short. */
+export interface HeardReading {
+  id: string
+  /** The spoken text heard: whole pieces said to the end, and the current one up to its last finished sentence. */
+  heardSpoken: string
+  /** Where the reading settled because the reply stopped for a tool call, as offsets in the reply's Markdown: there the
+   *  text after the call may follow with no space. Absent when it never settled. */
+  stretchEnds?: readonly number[]
+}
+
+/** PURE: how much of a piece was heard when the engine was last at the word starting at `lastBoundary`: up to the last
+ *  sentence end at or before it. Without a reported word, nothing of it: an estimate is not something heard. */
+export function heardOfPiece(piece: string, lastBoundary: number | null): string {
+  return piece.slice(0, sentenceStartAt(piece, lastBoundary)).trim()
+}
+
+/** PURE: the pieces heard, in order, joined as `readingText` has them: a piece written right after the one before it
+ *  (a stretch read before a tool call and the text after it, "that.Here") follows it with no space; any other with one. */
+function joinedAsWritten(pieces: readonly SpeechRecord[], readingText: string): string {
+  return pieces.map((piece, i) => spaceBefore(pieces[i - 1], piece, readingText) + piece.text).join('')
+}
+
+/** No space before the first piece, nor before one written right after the piece before it. */
+function spaceBefore(before: SpeechRecord | undefined, piece: SpeechRecord, readingText: string): string {
+  return before === undefined || readingText.startsWith(before.text + piece.text, before.spokenFrom) ? '' : ' '
+}
+
+/** PURE: what is left to say of a piece cut while the engine was at the word starting at `lastBoundary`: from the start
+ *  of the sentence it was in, so a duck that resumes says that sentence whole (arch §1.3, `unduck`). */
+function restOfPiece(record: SpeechRecord, lastBoundary: number | null): SpeechRecord {
+  const from = sentenceStartAt(record.text, lastBoundary)
+  const rest = record.text.slice(from)
+  const text = rest.trimStart()
+  return { ...record, text, spokenFrom: record.spokenFrom + from + rest.length - text.length }
+}
+
+/** Where the sentence holding the word at `lastBoundary` starts; with no word reported, the start of the piece. */
+function sentenceStartAt(piece: string, lastBoundary: number | null): number {
+  if (lastBoundary === null) return 0
+  return sentenceEnds(piece).filter((end) => end <= lastBoundary).pop() ?? 0
+}
+
+/** One piece being said: where it has got to, by the engine's word boundaries or, from an engine without them, by an
+ *  estimate that the first real boundary replaces. */
+class SaidPiece {
+  /** The last word boundary the engine reported in this piece, or null. */
+  lastBoundary: number | null = null
+  private lastWordAt = -1
+  private estimate: ReturnType<typeof setTimeout>[] = []
+
+  constructor(
+    private readonly readingId: string,
+    readonly record: SpeechRecord,
+    private readonly rate: number,
+    private readonly tell: (progress: SpeechProgress) => void,
+  ) {}
+
+  start(): void {
+    this.tellState('start')
+    this.estimateWords()
+  }
+
+  boundary(charIndex: number): void {
+    this.stopEstimate()
+    this.lastBoundary = charIndex
+    this.sayWordAt(charIndex, false)
+  }
+
+  pause(): void {
+    this.stopEstimate()
+    this.tellState('pause')
+  }
+
+  resume(): void {
+    this.tellState('resume')
+    if (this.lastBoundary === null) this.estimateWords()
+  }
+
+  end(): void {
+    this.stopEstimate()
+    this.tellState('end')
+  }
+
+  /** The words not said yet at the pace of speech, once the engine has had its moment to report a real one. */
+  private estimateWords(): void {
+    const gap = 1000 / (WORDS_PER_SECOND * this.rate)
+    const ahead = wordsOf(this.record.text).filter((w) => w.at > this.lastWordAt)
+    ahead.forEach((word, i) => {
+      const after = Math.max(BOUNDARY_GRACE_MS, Math.round(i * gap))
+      this.estimate.push(setTimeout(() => this.sayWordAt(word.at, true), after))
+    })
+  }
+
+  private stopEstimate(): void {
+    for (const timer of this.estimate) clearTimeout(timer)
+    this.estimate = []
+  }
+
+  /** Each word once, in order: a boundary for a word the estimate already gave is not given again. */
+  private sayWordAt(charIndex: number, estimated: boolean): void {
+    const word = wordFrom(this.record.text, charIndex)
+    if (!word || word.at <= this.lastWordAt) return
+    this.lastWordAt = word.at
+    const piece = this.record.text
+    this.tell({ readingId: this.readingId, word: word.word, at: word.at, piece, rate: this.rate, estimated })
+  }
+
+  private tellState(state: PieceStateProgress['state']): void {
+    this.tell({ readingId: this.readingId, state })
+  }
+}
+
+function wordsOf(text: string): { word: string; at: number }[] {
+  return [...text.matchAll(/\S+/g)].map((m) => ({ word: m[0], at: m.index }))
+}
+
+/** The word at `charIndex`, or the next one when an engine points at the space before it. */
+function wordFrom(text: string, charIndex: number): { word: string; at: number } | null {
+  const pattern = /\s*(\S+)/y
+  pattern.lastIndex = charIndex
+  const m = pattern.exec(text)
+  return m ? { word: m[1], at: charIndex + m[0].length - m[1].length } : null
+}
+
 /** What is being read aloud, one thing at a time. Reading something else, or stop(), ends the current reading. */
 class Speaker {
-  private queue: string[] = []
+  private queue: SpeechRecord[] = []
+  /** The piece the engine is saying now, for word progress. */
+  private said: SaidPiece | null = null
+  /** The reply pieces of the reading in progress said to the end, for what was heard of it. */
+  private heardPieces: SpeechRecord[] = []
+  /** The reading's spoken text as last known, so what was heard of it is said back as it is written. */
+  private readingText = ''
+  /** Where the reading settled (the reply stopped for a tool call), as offsets in the reply's Markdown. */
+  private stretchEnds: number[] = []
+  private readonly progressListeners = new Set<(progress: SpeechProgress) => void>()
   private speaking = false
   /** What the reading in progress is of (a message id), or null when silent. */
   private current: string | null = null
@@ -319,6 +537,11 @@ class Speaker {
   private readonly reportedNow = new Set<string>()
   /** The reading in progress was asked for by hand (the button), not started by a reply arriving. */
   private asked = false
+  /** Speech was heard over the reading: it is held until unduck. `paused`: the engine holds the piece being said (pause
+   *  mode); otherwise that piece was cut and waits at the head of the queue (requeue mode). */
+  private ducked: { paused: boolean } | null = null
+  /** Speech was heard before the reply's reading began: the next stream starts held, until unduck, stop or interrupt. */
+  private holdNextStream = false
 
   /** The id of what is being read, for the button that shows "stop". */
   activeId = (): string | null => this.current
@@ -337,6 +560,12 @@ class Speaker {
     return () => this.missingListeners.delete(listener)
   }
 
+  /** Hear which word is being said, and when each piece starts, pauses, resumes and ends. */
+  onProgress = (listener: (progress: SpeechProgress) => void): (() => void) => {
+    this.progressListeners.add(listener)
+    return () => this.progressListeners.delete(listener)
+  }
+
   /** Report a missing voice again the next time it is met: the device's voices may have changed. */
   forgetMissing(): void {
     this.reported.clear()
@@ -349,7 +578,8 @@ class Speaker {
     this.asked = true
     const text = speakableText(markdown)
     if (!opts.language) this.heard(detectLanguage(text))
-    this.enqueue(speechPieces(text))
+    this.readingText = text
+    this.enqueue(speechRecords(text, 0))
     this.streaming = false
     this.finishIfIdle()
   }
@@ -357,6 +587,7 @@ class Speaker {
   /** Read a message that is still arriving. */
   stream(id: string, opts: SpeakOptions): SpeechStream {
     this.begin(id, opts)
+    this.startHeldIfDuckedBefore()
     this.streaming = true
     const generation = this.generation
     let spoken = 0
@@ -370,8 +601,14 @@ class Speaker {
     const say = (text: string, upTo: number) => {
       // What was said is never said twice, even if the text ahead of it was reshaped as more of the reply arrived.
       const from = Math.min(spoken, upTo)
-      if (upTo > from) this.enqueue(speechPieces(text.slice(from, upTo)))
+      this.readingText = text
+      if (upTo > from) this.enqueue(speechRecords(text.slice(from, upTo), from))
       spoken = Math.max(spoken, upTo)
+    }
+    const sayAll = (markdown: string) => {
+      const text = speakableText(markdown)
+      listen(text, true)
+      say(text, text.length)
     }
     return {
       update: (markdownSoFar) => {
@@ -381,26 +618,69 @@ class Speaker {
         if (this.language === null && text.length < LANGUAGE_WAIT_CHARS) return
         say(text, completeLength(text))
       },
+      settle: (markdownSoFar) => {
+        if (generation !== this.generation) return
+        sayAll(markdownSoFar)
+        this.noteStretchEnd(markdownSoFar.length)
+      },
       end: (finalMarkdown) => {
         if (generation !== this.generation) return
-        const text = speakableText(finalMarkdown)
-        listen(text, true)
-        say(text, text.length)
+        sayAll(finalMarkdown)
         this.streaming = false
         this.finishIfIdle()
       },
     }
   }
 
+  /** Speech was heard over the reading (arch §1.3 `duck`): hold it. The piece being said is paused, or cut to be said
+   *  again from the start of its sentence; nothing more is started, and the reading does not end, until unduck. With
+   *  nothing read yet, the reply's reading that streams next starts held. */
+  duck(): void {
+    const b = backend()
+    if (this.ducked !== null || !b) return
+    if (this.current === null) {
+      this.holdNextStream = true
+      return
+    }
+    const pause = this.speaking && b.duckMode() === 'pause'
+    this.ducked = { paused: pause }
+    if (pause) b.pause?.()
+    else if (this.speaking) this.requeueSaidPiece(b)
+  }
+
+  /** The speech heard was not a turn: the reading goes on from where it was held. */
+  unduck(): void {
+    this.holdNextStream = false
+    if (this.ducked === null) return
+    const { paused } = this.ducked
+    this.ducked = null
+    if (paused) backend()?.resume?.()
+    else this.next()
+  }
+
+  /** Stop the reading, saying what of it was heard (null when nothing was being read). */
+  interrupt(): HeardReading | null {
+    if (this.current === null) {
+      this.holdNextStream = false
+      return null
+    }
+    const heard = { id: this.current, heardSpoken: this.heardSoFar(), ...this.stretchEndsSoFar() }
+    this.stop()
+    return heard
+  }
+
   stop(): void {
+    this.holdNextStream = false
     if (this.current === null && !this.speaking) return
     this.generation++
     this.queue = []
     this.speaking = false
     this.streaming = false
+    this.endPiece()
     this.ended = this.current === null ? this.ended : { id: this.current, completed: false }
     this.current = null
     backend()?.cancel()
+    this.releaseDuck()
     this.announce()
   }
 
@@ -408,10 +688,15 @@ class Speaker {
     this.readingFailed = false
     this.generation++
     this.queue = []
+    this.heardPieces = []
+    this.readingText = ''
+    this.stretchEnds = []
+    this.endPiece()
     if (this.speaking) {
       backend()?.cancel()
       this.holdUntil = Date.now() + CANCEL_SETTLE_MS
     }
+    this.releaseDuck()
     this.speaking = false
     this.current = id
     this.options = opts
@@ -421,14 +706,20 @@ class Speaker {
     this.announce()
   }
 
-  private enqueue(pieces: string[]): void {
-    this.queue.push(...pieces)
+  private startHeldIfDuckedBefore(): void {
+    if (!this.holdNextStream) return
+    this.holdNextStream = false
+    this.ducked = { paused: false }
+  }
+
+  private enqueue(records: SpeechRecord[]): void {
+    this.queue.push(...records)
     this.next()
   }
 
   private next(): void {
     const b = backend()
-    if (this.speaking || !b) return
+    if (this.speaking || this.ducked !== null || !b) return
     const wait = this.holdUntil - Date.now()
     if (wait > 0) {
       const generation = this.generation
@@ -437,12 +728,12 @@ class Speaker {
     }
     const { voiceId, rate, allowOnline = false } = this.options
     const voices = b.voices()
-    let piece: string | undefined
+    let record: SpeechRecord | undefined
     let language: string | null = null
     let voice: TtsVoice | null = null
     // The next piece there is a voice to read with.
-    while ((piece = this.queue.shift()) !== undefined) {
-      language = this.options.language ?? pieceLanguage(piece, this.language ?? this.recent)
+    while ((record = this.queue.shift()) !== undefined) {
+      language = this.options.language ?? pieceLanguage(record.text, this.language ?? this.recent)
       const choice = chooseVoice(voices, { voiceId, language, allowOnline, preferred: preferredLanguages() })
       voice = choice.voice
       if (!choice.missing) break
@@ -451,18 +742,86 @@ class Speaker {
       if (!skipped) break
       this.readingFailed = true
     }
-    if (piece === undefined) {
+    if (record === undefined) {
       this.finishIfIdle()
       return
     }
     this.speaking = true
     const generation = this.generation
-    b.speak({ text: piece, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
-      if (generation !== this.generation) return
+    const said = this.sayPiece(record, rate)
+    b.speak({ text: record.text, voice, language: language ? voiceLanguage(language) : null, rate }, (completed) => {
+      // A piece cut by a duck ends late, after it was put back in the queue: that ending is not the reading's.
+      if (generation !== this.generation || said !== this.said) return
       if (!completed) this.readingFailed = true
+      else this.heardPieces.push(said.record)
       this.speaking = false
+      this.endPiece()
       this.next()
+    }, this.pieceEvents(said))
+  }
+
+  private sayPiece(record: SpeechRecord, rate: number): SaidPiece {
+    const readingId = this.current ?? ''
+    this.said = new SaidPiece(readingId, record, rate, (progress) => {
+      for (const listener of this.progressListeners) listener(progress)
     })
+    return this.said
+  }
+
+  /** The engine's events for `said`, dropped once another piece (or none) is being said. */
+  private pieceEvents(said: SaidPiece): PieceEvents {
+    const ifCurrent = (event: () => void) => () => { if (this.said === said) event() }
+    return {
+      started: ifCurrent(() => said.start()),
+      boundary: (charIndex) => { if (this.said === said) said.boundary(charIndex) },
+      paused: ifCurrent(() => said.pause()),
+      resumed: ifCurrent(() => said.resume()),
+    }
+  }
+
+  /** Requeue mode: what of the piece being said was heard stays heard; the rest, from the start of the sentence it was
+   *  cut in, goes back to the head of the queue, and the engine is cut. */
+  private requeueSaidPiece(b: TtsBackend): void {
+    const said = this.said
+    if (said === null) return
+    const heard = heardOfPiece(said.record.text, said.lastBoundary)
+    if (heard) this.heardPieces.push({ text: heard, spokenFrom: said.record.spokenFrom })
+    const rest = restOfPiece(said.record, said.lastBoundary)
+    if (rest.text) this.queue.unshift(rest)
+    this.speaking = false
+    this.endPiece()
+    this.holdUntil = Date.now() + CANCEL_SETTLE_MS
+    b.cancel()
+  }
+
+  /** A held reading is stopped or replaced: a paused engine is resumed after its cancel, or it would hold the next. */
+  private releaseDuck(): void {
+    const paused = this.ducked?.paused ?? false
+    this.ducked = null
+    if (paused) backend()?.resume?.()
+  }
+
+  private noteStretchEnd(markdownOffset: number): void {
+    if (markdownOffset > 0 && this.stretchEnds.at(-1) !== markdownOffset) this.stretchEnds.push(markdownOffset)
+  }
+
+  private stretchEndsSoFar(): Pick<HeardReading, 'stretchEnds'> {
+    return this.stretchEnds.length > 0 ? { stretchEnds: [...this.stretchEnds] } : {}
+  }
+
+  private heardSoFar(): string {
+    const heard = [...this.heardPieces, ...this.heardOfPieceBeingSaid()].filter((piece) => piece.text)
+    return joinedAsWritten(heard, this.readingText)
+  }
+
+  private heardOfPieceBeingSaid(): SpeechRecord[] {
+    const said = this.said
+    return said ? [{ text: heardOfPiece(said.record.text, said.lastBoundary), spokenFrom: said.record.spokenFrom }] : []
+  }
+
+  private endPiece(): void {
+    this.said?.end()
+    this.said = null
   }
 
   /** The language of the reading in progress, as just told from its text; null leaves what is known. */
@@ -483,7 +842,7 @@ class Speaker {
   }
 
   private finishIfIdle(): void {
-    if (this.speaking || this.streaming || this.queue.length > 0 || this.current === null) return
+    if (this.speaking || this.streaming || this.ducked !== null || this.queue.length > 0 || this.current === null) return
     this.ended = { id: this.current, completed: !this.readingFailed }
     this.current = null
     this.announce()

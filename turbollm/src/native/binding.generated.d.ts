@@ -35,6 +35,8 @@ export interface GgufMeta {
   ssmStateSize: number
   ssmConvKernel: number
   dataEnd: number
+  perLayerEmbdBytes: number
+  chatTemplate: string
 }
 
 /**

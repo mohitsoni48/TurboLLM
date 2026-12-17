@@ -24,6 +24,8 @@ import { UpdateScheduler } from './engines/update-scheduler'
 import { RoutineScheduler } from './routines/scheduler'
 import { RetentionSweeper } from './chat/retention'
 import { AttachmentJanitor } from './chat/attachment-janitor'
+import { FolderFileBlobs } from './chat/folder-files/folder-file-blobs'
+import { FolderFileService } from './chat/folder-files/folder-file-service'
 import { SearchIndexBackfill } from './chat/search-index-backfill'
 import { executeRoutine } from './routines/execute'
 import { sweepInteractiveCliRuns, terminalLookupsBySession, type CliInteractiveSweepDeps } from './routines/cli-interactive-runner'
@@ -270,6 +272,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // hasn't resolved yet. A no-op on every other platform.
   await preloadSqlJs()
   const db = announceChatStoreChanges(new ConversationStore(store.dir()))
+  // Files kept in chat folders (GitHub #341): rows in `db`, bytes in <data folder>/folder-files (ADR-215).
+  const folderFiles = new FolderFileService({ db, blobs: new FolderFileBlobs(store.dir()), dataDir: store.dir() })
   const hf = new HfClient(() => store.snapshot().hf.token, version)
   // A completed download triggers a rescan so the new model shows up in the library.
   const downloads = new DownloadManager(
@@ -348,6 +352,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // live getter, not a one-time snapshot, so flipping it in Settings → Experimental takes effect
     // on the very next create_routine call with no daemon restart.
     () => store.snapshot().daemon.experimental.routines,
+    store.dir(),
   )
   void (async () => {
     const cfg = store.snapshot()
@@ -378,7 +383,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     process.exit(1)
   }
   // `requestRestart` is attached after the server is created (it must close over it).
-  const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
+  const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
@@ -402,8 +407,12 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   deps.requestLog = new RequestLog(store.snapshot().requestLog.maxEntries)
   // Speech-to-text (voice/voice-service.ts). Nothing starts here: whisper-server is spawned by the first
   // transcription and stopped again once it has gone unused, and close() stops it with the engines.
-  const voice = new VoiceService({ store })
+  // While an engine load or start is in flight, whisper treats free VRAM as none (OR-9); before every start it gives
+  // the GPU back (releaseGpu, at most 5 s, OR-2/OR-18), and router placement and auto-tune read VRAM only after that
+  // (OR-8, Manager.runStartListeners). A settings write reaches its GPU warm-up through the store (OR-24).
+  const voice = new VoiceService({ store, engineStarting: () => Manager.anyStarting(), watchSettings: (onChange) => store.onUpdate(onChange) })
   deps.voice = voice
+  const stopReleasingGpuOnEngineStart = Manager.addStartListener(() => voice.releaseGpu())
   // A voice message's words, from that same whisper, one job at a time after the reply (ADR-485 D1).
   deps.transcripts = new VoiceTranscripts({ db, voice })
 
@@ -819,6 +828,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // into files, and deletes files no message names any more. Its first run waits two minutes, clear of boot.
   const attachmentJanitor = new AttachmentJanitor({
     db,
+    folderFiles,
     log: (line) => console.log(line),
   })
   attachmentJanitor.start()
@@ -1228,7 +1238,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // what each stops can never drift apart. Ordering is what makes it safe:
   //   1. every running chat reply is stopped first, as Stop does, so each is saved as stopped with its text while the
   //      store is still open (and starts no tool call). Left to the engine's exit, a reply ended as a finished one
-  //      (`aborted: false`), cut short. A reply waiting for an approval reads "Denied by user.", as after a Stop;
+  //      (`aborted: false`), cut short. A reply waiting for an approval reads "Denied by user.", as after a Stop. The
+  //      title and memory work held during a voice run is dropped with them (OR-4), and whisper stops listening for
+  //      engine starts (the start listeners are process-wide; a restart keeper's would outlive this daemon);
   //   2. a restart also stops every Code run, as Stop does (its turn records 'interrupted' while the store is open),
   //      and pauses every model download (each keeps its .part). A restart from a terminal keeps its process alive as
   //      the keeper of its replacement (cli.ts becomeKeeper), where they would have run on unseen: an agent's turn
@@ -1253,6 +1265,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   function close({ forRestart = false, alsoWaitFor = () => Promise.resolve() }: TeardownOptions = {}): Promise<void> {
     chatTurns.abortAll()
     deps.transcripts?.stopAll()
+    chatTurns.disposeSideWork()
+    stopReleasingGpuOnEngineStart()
     if (forRestart) for (const id of deps.codeRuns?.activeSessionIds() ?? []) deps.codeRuns?.stop(id)
     updateScheduler.stop()
     routineScheduler.stop()

@@ -1,0 +1,16 @@
+[
+  {
+    "file": "silero_vad.onnx",
+    "url": "https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx",
+    "sha256": "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f",
+    "bytes": 2327524,
+    "license": "MIT"
+  },
+  {
+    "file": "smart-turn-v3.onnx",
+    "url": "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx",
+    "sha256": "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
+    "bytes": 8679182,
+    "license": "BSD-2-Clause"
+  }
+]

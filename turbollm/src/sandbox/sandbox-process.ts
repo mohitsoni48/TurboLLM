@@ -9,10 +9,16 @@
 // The process is hostile, its stdout included. Every frame is checked (sandbox-frames.ts and checkResult below); a
 // frame out of turn, a bad field, a payload that does not add up, or bytes after the process said it failed all kill
 // it. "Run finished" is just another frame: the run's time limit is this file's own timer, never the host's word.
+//
+// What a run prints leaves here with this machine's folders replaced (host-paths.ts): sandboxed code can read where
+// the sandbox runs from, and those paths name the user's account.
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
+import { homedir } from 'node:os'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isControl, isInvisibleOrSeparator, isPrivateUse } from '../util/invisible-chars'
 import { killTetheredTree, spawnTethered } from '../util/tether'
+import { hostPathScrubber } from './host-paths'
 import { encodeFrame, FrameReader, FrameViolation, type Frame } from './sandbox-frames'
 
 /** Pages of 64 KiB: 8192 is 512 MB of WebAssembly memory, Python's whole heap. A run past it gets a MemoryError. */
@@ -77,7 +83,13 @@ export interface SandboxRunResult {
   files: SandboxFile[]
   /** New files the host did not send back: a type outside the allowed ones, or over a limit. */
   skipped: string[]
+  /** Takes this machine's folders out of text made from the run's files (host-paths.ts), as stdout, stderr and error
+   *  already are, for quoting it to the model and the chat. The files themselves are never changed. */
+  hidePaths: (text: string) => string
 }
+
+/** The longest Python error a run hands on, cut only after the host's folders are out of it. */
+const ERROR_LIMIT = 4000
 
 export interface SandboxProcessOptions {
   denoPath: string
@@ -87,6 +99,9 @@ export interface SandboxProcessOptions {
   /** Deno's own cache folder (DENO_DIR), private to the sandbox. */
   denoDir: string
   hostPath?: string
+  /** The user's home folder, taken out of what a run prints as `~`; the daemon's own (os.homedir()) unless a test
+   *  gives one, since a home one level from the top (`/root`) is never hidden (host-paths.ts). */
+  home?: string
   startTimeoutMs?: number
   runTimeoutMs?: number
   /** Tests start a stand-in host; production always goes through the tether. */
@@ -123,8 +138,17 @@ export class SandboxProcess {
   /** Why the process died, for the run or start that was waiting. */
   private death: SandboxError | null = null
   private exited: Promise<void> = Promise.resolve()
+  /** This machine's folders out of a run's text: the runtime's (Deno, Pyodide, its cache), the host script's, and the
+   *  user's home folder around both. */
+  private readonly scrub: (text: string) => string
 
-  constructor(private readonly opts: SandboxProcessOptions) {}
+  constructor(private readonly opts: SandboxProcessOptions) {
+    this.scrub = hostPathScrubber([
+      { path: opts.cwd, as: '<sandbox>' },
+      { path: dirname(opts.hostPath ?? sandboxHostPath()), as: '<turbollm>' },
+      { path: opts.home ?? homedir(), as: '~' },
+    ])
+  }
 
   get alive(): boolean {
     return this.state !== 'dead'
@@ -160,7 +184,7 @@ export class SandboxProcess {
     child.on('exit', () => this.die(this.death ?? new SandboxError('crashed', 'The sandbox stopped unexpectedly.')))
     const frame = await this.expect(o.startTimeoutMs ?? START_TIMEOUT_MS, 'start_failed', 'The sandbox took too long to start.')
     if (frame.header.t === 'fatal') {
-      const why = typeof frame.header.error === 'string' ? frame.header.error.slice(0, 500) : 'unknown error'
+      const why = typeof frame.header.error === 'string' ? this.scrub(frame.header.error).slice(0, 500) : 'unknown error'
       this.kill(new SandboxError('start_failed', `The sandbox could not load Python: ${why}`))
       throw this.death!
     }
@@ -179,7 +203,14 @@ export class SandboxProcess {
     const result = checkResult(await waiting)
     if (!result) this.violation('bad result frame')
     this.state = 'idle'
-    return result!
+    const r = result!
+    return {
+      ...r,
+      stdout: this.scrub(r.stdout),
+      stderr: this.scrub(r.stderr),
+      ...(r.error !== undefined ? { error: this.scrub(r.error).slice(0, ERROR_LIMIT) } : {}),
+      hidePaths: this.scrub,
+    }
   }
 
   /** Resolves once the OS process has gone (or never started), or after `ms` regardless. */
@@ -251,7 +282,7 @@ export class SandboxProcess {
 }
 
 /** The run's result, or null when any field is off. Sizes must add up to the payload exactly. */
-export function checkResult(frame: Frame): SandboxRunResult | null {
+export function checkResult(frame: Frame): Omit<SandboxRunResult, 'hidePaths'> | null {
   const h = frame.header
   if (h.t !== 'result' || typeof h.ok !== 'boolean') return null
   if (h.error !== undefined && typeof h.error !== 'string') return null
@@ -275,5 +306,7 @@ export function checkResult(frame: Frame): SandboxRunResult | null {
   const stdout = slice(h.stdout).toString('utf8')
   const stderr = slice(h.stderr).toString('utf8')
   const files = named.map((f) => ({ name: f.name, bytes: Buffer.from(slice(f.size)), ...(f.as !== undefined ? { as: f.as } : {}) }))
-  return { ok: h.ok, error: h.ok ? undefined : (h.error as string | undefined)?.slice(0, 4000), stdout, stderr, files, skipped: skipped as string[] }
+  // The error comes whole (the header's own cap bounds it): run() cuts it only after taking the host's folders out, so
+  // a cut never falls inside a path and leaves the start of one.
+  return { ok: h.ok, error: h.ok ? undefined : (h.error as string | undefined), stdout, stderr, files, skipped: skipped as string[] }
 }

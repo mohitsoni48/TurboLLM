@@ -10,6 +10,7 @@
 // exact same honest, rollback-safe path. Keeps the pure decision logic (update.ts)
 // separate from this I/O-heavy orchestration.
 
+import { isOneCatVllm } from './onecat-vllm'
 import { rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { sourceBuildDirOf } from './build-runner'
@@ -83,7 +84,7 @@ export async function applyEngineUpdate(d: UpdateApplyDeps, engine: Engine, sign
   if (engine.kind === 'mlx') return applyPipUpdate(d, 'mlx', engine, root)
   if (engine.kind === 'rapid-mlx') return applyPipUpdate(d, 'rapid-mlx', engine, root)
   if (engine.kind === 'mlx-vlm') return applyPipUpdate(d, 'mlx-vlm', engine, root)
-  if (engine.kind === 'vllm') return applyPipUpdate(d, 'vllm', engine, root)
+  if (engine.kind === 'vllm' && !isOneCatVllm(engine)) return applyPipUpdate(d, 'vllm', engine, root)
   if (engine.kind === 'litert-lm') return applyPipUpdate(d, 'litert-lm', engine, root)
   if (engine.kind === 'koboldcpp') return applyKoboldcppUpdate(d, engine, root, signal)
   if (engine.kind === 'llamafile') return applyLlamafileUpdate(d, engine, root, signal)

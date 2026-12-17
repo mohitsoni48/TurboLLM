@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { detectPyLoadFailure, pyEngineEnv } from './manager'
+import { detectPyLoadFailure, exitHostFailureMessage, pyEngineEnv } from './manager'
 import { tmpDir } from '../test-support/tmp'
 
 // llamafile's shell fallback (an Actually Portable Executable that execve refuses with ENOEXEC) is the tether's own
@@ -76,4 +76,18 @@ test('pyEngineEnv: SGLang children on WSL never get the vLLM runner override', (
   withDaemonEnv(ON_WSL, () => {
     assert.equal(pyEngineEnv('sglang', dataDir, venvPythonIn(dataDir))?.VLLM_USE_V2_MODEL_RUNNER, undefined)
   })
+})
+
+// The missing-library message is for the loader refusing a native binary at start (host-deps.ts). The same words come
+// from Python's import error, where the library belongs to the engine's venv, so a Python engine keeps its own message.
+test('exitHostFailureMessage: only a native engine that exits while still starting is told to install a library', () => {
+  const loaderTail = ['llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory']
+  const pyTail = ['ImportError: libcudart.so.12: cannot open shared object file: No such file or directory']
+  assert.equal(exitHostFailureMessage({ kind: 'vllm', binPath: '/venv/bin/python' }, true, pyTail), null)
+  assert.equal(exitHostFailureMessage({ kind: 'sglang', binPath: '/venv/bin/python' }, true, pyTail), null)
+  // An engine that was running when it exited was not refused by the loader.
+  assert.equal(exitHostFailureMessage({ kind: 'llama-server', binPath: '/e/llama-server' }, false, loaderTail), null)
+  if (process.platform === 'linux') {
+    assert.match(exitHostFailureMessage({ kind: 'llama-server', binPath: '/e/llama-server' }, true, loaderTail) ?? '', /missing libgomp\.so\.1/)
+  }
 })

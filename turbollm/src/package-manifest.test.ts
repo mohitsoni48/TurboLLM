@@ -70,6 +70,14 @@ test('the published files are still only bin and dist (core/ is never published)
   assert.deepEqual(manifest.files, ['bin', 'dist'])
 })
 
+// The voice test fixtures (web/test-fixtures/voice) are third-party audio licensed for the repo, with NOTICE.md
+// attribution beside them. Published inside the tarball they would be ~3 MB of dead weight shipped without that
+// paperwork, so they must stay out of `npm pack` of the real package root.
+test('`npm pack --dry-run` of the package root ships no test fixture', () => {
+  const packed = packedPaths(PACKAGE_ROOT)
+  assert.deepEqual(packed.filter((path) => path.includes('test-fixtures')), [])
+})
+
 test('after the strip step `npm pack --dry-run` lists dist files but no .node', () => {
   const root = tmpDir('pack-no-native-')
   copyFileSync(join(PACKAGE_ROOT, 'package.json'), join(root, 'package.json'))
@@ -81,12 +89,19 @@ test('after the strip step `npm pack --dry-run` lists dist files but no .node', 
 
   const strip = spawnSync(process.execPath, [STRIP_SCRIPT, root], { encoding: 'utf8' })
   assert.equal(strip.status, 0, strip.stderr)
-  const pack = spawnSync('npm pack --dry-run --json --ignore-scripts', { cwd: root, shell: true, encoding: 'utf8' })
-  assert.equal(pack.status, 0, pack.stderr)
-
-  // npm may print lifecycle output (the `prepare` script's patch-package) before the JSON on a clean checkout.
-  const json = pack.stdout.slice(pack.stdout.search(/^\[/m))
-  const packed = (JSON.parse(json) as Array<{ files: Array<{ path: string }> }>)[0].files.map((f) => f.path)
+  const packed = packedPaths(root)
   assert.ok(packed.includes('dist/cli.js'), packed.join(', '))
   assert.deepEqual(packed.filter((path) => path.endsWith('.node')), [])
 })
+
+function packedPaths(packageRoot: string): string[] {
+  const pack = spawnSync('npm pack --dry-run --json --ignore-scripts', {
+    cwd: packageRoot,
+    shell: true,
+    encoding: 'utf8',
+  })
+  assert.equal(pack.status, 0, pack.stderr)
+  // npm may print lifecycle output (the `prepare` script's patch-package) before the JSON on a clean checkout.
+  const json = pack.stdout.slice(pack.stdout.search(/^\[/m))
+  return (JSON.parse(json) as Array<{ files: Array<{ path: string }> }>)[0].files.map((f) => f.path)
+}

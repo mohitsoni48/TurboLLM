@@ -15,6 +15,8 @@ import { mlxVlmServerCommand } from './mlx-vlm'
 import { koboldcppServerCommand } from './koboldcpp'
 import { llamafileServerCommand } from './llamafile'
 import { slotCacheDir } from './slot-cache'
+import { hostFailureMessage } from './host-deps'
+import { nativeEngineEnv } from './native-env'
 import { emitInvalidation } from '../events/bus'
 import { probeAudioInput, probeAudioOutput } from './modalities'
 import { rememberLitertLmModel, type LitertLmRequestInfo } from './litert-lm-request'
@@ -180,6 +182,10 @@ export interface LoadHooks {
   beforeSpawn?: () => void
 }
 
+/** Run before every engine start (Manager.addStartListener). Resolves true when it gave VRAM back; nothing (or false)
+ *  when it freed none, so the cards' cached reading still holds. */
+export type StartListener = () => Promise<boolean | void>
+
 /** A hook's refusal that is a pause, not the load failing: the ComfyUI guard's while a render holds the GPU, whose
  *  release resumes the load. load() keeps it as the engine's error, as any throw (the guard recognises its message
  *  there), but does not report it to onLoadSettled: telemetry's model_load counted every load a render paused as a
@@ -219,6 +225,50 @@ export class Manager {
       return await fn()
     } finally {
       release()
+    }
+  }
+
+  /** Run before every engine start on every Manager, in turn: whatever holds VRAM beside the engines (a GPU
+   *  whisper-server, ADR-501) gives it back first, so the engine gets the VRAM it was fitted to. */
+  private static readonly startListeners = new Set<StartListener>()
+  /** Loads and starts asked for on any Manager that have not settled yet, readiness included. */
+  private static startsInFlight = 0
+
+  /** Register `fn` to run before every engine start; the returned function removes it. */
+  static addStartListener(fn: StartListener): () => void {
+    Manager.startListeners.add(fn)
+    return () => { Manager.startListeners.delete(fn) }
+  }
+
+  /** Await every start listener in turn; resolves true when any of them gave VRAM back, so a reading of the cards taken
+   *  before is stale. One that throws is logged and the start goes on: freeing VRAM is a courtesy to the engine, never a
+   *  reason to refuse it. It may have freed part of what it held before it threw, so it counts as having freed some. */
+  static async runStartListeners(): Promise<boolean> {
+    let freedVram = false
+    for (const listener of [...Manager.startListeners]) {
+      try {
+        if (await listener() === true) freedVram = true
+      } catch (e) {
+        freedVram = true
+        console.warn(`[engine] a start listener failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    return freedVram
+  }
+
+  /** Whether any engine load or start is asked for and not settled: until the model's weights land, a free-VRAM
+   *  reading says nothing about the room that will be left. */
+  static anyStarting(): boolean {
+    return Manager.startsInFlight > 0
+  }
+
+  /** runExclusive, counted by anyStarting() from the moment it is asked for until it settles. */
+  private static async runCountedStart<T>(fn: () => Promise<T>): Promise<T> {
+    Manager.startsInFlight++
+    try {
+      return await Manager.runExclusive(fn)
+    } finally {
+      Manager.startsInFlight--
     }
   }
 
@@ -314,7 +364,7 @@ export class Manager {
     // fall back to reporting the original (mmproj-attached) opts, same defect class this
     // whole fallback mechanism exists to fix.
     let effectiveOpts = opts
-    await Manager.runExclusive(async () => {
+    await Manager.runCountedStart(async () => {
       // Synchronous, and in the same tick as the stop below, so nothing can start on the engine between the two.
       hooks?.beforeStop?.()
       const attempt = { paused: false }
@@ -391,7 +441,7 @@ export class Manager {
    *  is paused, refused by the guard (LoadPausedError) or finds another model loaded (BusyError: that load reports its
    *  own) reports nothing. */
   async start(opts: StartOpts, hooks?: LoadHooks, report = false): Promise<void> {
-    await Manager.runExclusive(async () => {
+    await Manager.runCountedStart(async () => {
       const attempt = report ? { paused: false } : null
       this.reporting = attempt
       try {
@@ -442,6 +492,7 @@ export class Manager {
     // previous model's.
     this.opts = opts
     this.lastCommand = null
+    await Manager.runStartListeners()
     if (opts.engine.kind === TURBOLLM_SDK) return this.startAttached(opts)
     if (!opts.engine.binPath) throw new Error('no_active_engine')
     if (!opts.modelPath) throw new Error('no_such_model')
@@ -1033,12 +1084,17 @@ export class Manager {
     if (cleanStop) {
       this.state = 'stopped'
     } else if (!preDiagnosed) {
+      const wasStarting = this.state === 'starting'
       this.state = 'error'
+      const logTail = readTail(this.logPathStr, 20)
       this.errInfo = {
         code: errMsg ? 'engine_spawn_failed' : 'engine_exited',
-        message: errMsg ?? 'The engine process exited unexpectedly.',
+        // An engine that ran before can stop starting (a system upgrade removed a library it needs, or the TurboLLM
+        // folder moved to another machine): say what is missing and how to install it (host-deps.ts). The code
+        // stays, so telemetry still counts it as the start-up crash it is.
+        message: (this.opts ? exitHostFailureMessage(this.opts.engine, wasStarting, logTail) : null) ?? errMsg ?? 'The engine process exited unexpectedly.',
         exitCode: code,
-        logTail: readTail(this.logPathStr, 20),
+        logTail,
       }
     }
     this.child = null
@@ -1358,6 +1414,22 @@ function readProcessActivity(pid: number): number | null {
   return found ? total : null
 }
 
+/** The missing-library message for an engine that exited, or null. The loader refuses a binary before it runs, so only
+ *  a native engine that exits while still starting can be one it refused. A Python engine's libraries come from its
+ *  venv, not the system, and its import error uses the same words ("cannot open shared object file"), so it keeps its
+ *  own message (compat.ts). */
+export function exitHostFailureMessage(engine: Pick<Engine, 'kind' | 'binPath'>, wasStarting: boolean, logTail: string[]): string | null {
+  if (!wasStarting || isPythonEngine(engine.kind, engine.binPath)) return null
+  return hostFailureMessage(logTail.join('\n'))
+}
+
+/** Whether this engine runs in a Python environment (MLX, vLLM, SGLang, Laya, the Python LiteRT-LM server) rather than
+ *  as a native binary. Its libraries then come from its venv, not from the system. */
+export function isPythonEngine(kind: string, binPath: string): boolean {
+  return kind === 'mlx' || kind === 'rapid-mlx' || kind === 'mlx-vlm' || kind === 'vllm' || kind === 'sglang' ||
+    kind === 'laya' || (kind === 'litert-lm' && !isNativeLitertLm(binPath))
+}
+
 /** Environment for a spawned engine. For native engines (llama.cpp, koboldcpp, llamafile) on
  *  Linux and Android, points `LD_LIBRARY_PATH` at the binary's own directory: a source build
  *  compiled with CUDA bundles its runtime `.so` files there (build-runner.ts `copyCudaRuntimeLibs`),
@@ -1376,24 +1448,10 @@ function readProcessActivity(pid: number): number | null {
  *     CacheNotFound when `~/.cache/huggingface/hub` is absent, and
  *   - on WSL, run vLLM's V1 model runner, since V2 cannot start there (`vllmModelRunnerEnv`). */
 export function pyEngineEnv(kind: string, dataDir: string, binPath: string): NodeJS.ProcessEnv | undefined {
-  const python = kind === 'mlx' || kind === 'rapid-mlx' || kind === 'mlx-vlm' || kind === 'vllm' || kind === 'sglang' ||
-    kind === 'laya' || (kind === 'litert-lm' && !isNativeLitertLm(binPath))
-  if (!python) {
-    if (process.platform === 'win32') return undefined
-    const dir = dirname(binPath)
-    // Append the existing value only if it's non-empty — glibc's dynamic linker treats an
-    // empty LD_LIBRARY_PATH entry (a bare trailing ':') as "search the current working
-    // directory", which a trailing `:${undefined ?? ''}` would otherwise produce whenever
-    // LD_LIBRARY_PATH wasn't already set.
-    const existing = process.env.LD_LIBRARY_PATH
-    const env: NodeJS.ProcessEnv = { ...process.env, LD_LIBRARY_PATH: existing ? `${dir}:${existing}` : dir }
-    // macOS's dyld ignores LD_LIBRARY_PATH — the same dir must also go on DYLD_LIBRARY_PATH
-    // or a build without a self-referential rpath can't find its bundled dylibs. probeEnv
-    // (probe.ts) sets the same pair, so probing and launching stay mirrored.
-    if (process.platform === 'darwin') {
-      const dyld = process.env.DYLD_LIBRARY_PATH
-      env.DYLD_LIBRARY_PATH = dyld ? `${dir}:${dyld}` : dir
-    }
+  if (!isPythonEngine(kind, binPath)) {
+    // The same environment the probe and the missing-library check use (native-env.ts), so they never drift apart.
+    const env = nativeEngineEnv(binPath)
+    if (!env) return undefined
     // The native LiteRT-LM server keeps its compiled-model cache (XNNPACK weight packing, GPU programs) next to the
     // model, so a reload skips that work. A model in a folder it cannot write to would recompile on every load; this
     // directory is where it caches instead.

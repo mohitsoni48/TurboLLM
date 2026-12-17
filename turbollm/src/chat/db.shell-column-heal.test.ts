@@ -61,3 +61,32 @@ test('ensureLateColumns is a no-op on a database that already has the column', (
     db.close()
   }
 })
+
+const hasFolderFilesTable = (db: SqlDb) =>
+  (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'folder_files'").all() as unknown[]).length === 1
+
+/** The other order: a data dir that ran this branch's shell step when it claimed v58, then moved to v59 (the shell step's
+ *  number after #341 landed) without ever running #341's folder_files step. */
+function dataDirThatSkippedTheFolderFilesStep(): string {
+  const dir = tmpDir('tllm-folder-files-heal-')
+  const db = openSqlDb(join(dir, 'turbollm.db'))
+  runMigrations(db, MIGRATIONS.length - 2)
+  db.exec('ALTER TABLE agent_runs ADD COLUMN shell TEXT;')
+  db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`)
+  assert.equal(hasFolderFilesTable(db), false, 'the simulated collision leaves the table out')
+  db.close()
+  return dir
+}
+
+test('opening a data dir that skipped the folder_files step creates the table and leaves user_version alone', () => {
+  const store = new ConversationStore(dataDirThatSkippedTheFolderFilesStep())
+  try {
+    assert.equal(hasFolderFilesTable(store.handle), true)
+    assert.equal(userVersion(store.handle), MIGRATIONS.length)
+    const folder = store.createFolder('Q3')
+    store.addFolderFile({ id: 'f1', folderId: folder.id, name: 'a.md', ext: 'md', kind: 'text', sizeBytes: 1, sha256: 'x' })
+    assert.deepEqual(store.listFolderFiles(folder.id).map((f) => f.name), ['a.md'])
+  } finally {
+    store.close()
+  }
+})

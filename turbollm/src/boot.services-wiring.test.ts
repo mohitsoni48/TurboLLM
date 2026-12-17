@@ -97,3 +97,57 @@ test("the daemon's chat store announces its writes on the invalidation bus", asy
     await d.stop()
   }
 })
+
+/** A start that fails just after the start listeners ran (no binary), before a port would be allocated. */
+async function startWithoutBinary(manager: import('./engines/manager').Manager): Promise<void> {
+  const { join } = await import('node:path')
+  const { tmpDir } = await import('./test-support/tmp')
+  await assert.rejects(manager.start({
+    engine: { id: 'test', name: 'Fake Engine', binPath: '', kind: 'llama-server', version: '', capabilities: { kvTypes: [], flags: [] }, addedAt: '' },
+    model: { key: 'm', name: 'Fake Model', quant: 'Q4', ctx: 4096, vision: false },
+    modelPath: join(tmpDir('tllm-wiring-start-'), 'not-there.gguf'),
+    extraArgs: [],
+  }), /no_active_engine/)
+}
+
+/** VoiceService's engine-start reading, as its launch and warm-up ask it (private, called here as they call it). */
+const voiceSeesEngineStarting = (voice: object) => (voice as { engineStarting(): boolean }).engineStarting()
+
+// OR-2, OR-8, OR-9 (ADR-501): whisper gives the GPU back before an engine starts, and while a start is in flight it
+// treats free VRAM as none. The behaviour is voice/voice-service.test.ts's and engines/manager.start-listener.test.ts's.
+test("an engine start on the daemon has whisper give the GPU back first, while the daemon's voice service sees the start", async (t) => {
+  const d = await bootTestDaemon()
+  try {
+    const voice = d.deps.voice!
+    const seen: boolean[] = []
+    const released = t.mock.method(voice, 'releaseGpu', async () => { seen.push(voiceSeesEngineStarting(voice)) })
+    assert.equal(voiceSeesEngineStarting(voice), false)
+    await startWithoutBinary(d.deps.manager)
+    assert.equal(released.mock.callCount(), 1)
+    assert.deepEqual(seen, [true], 'engineStarting is Manager.anyStarting')
+  } finally {
+    await d.stop()
+  }
+})
+
+test("a stopped daemon's whisper is no longer asked to give the GPU back", async (t) => {
+  const d = await bootTestDaemon()
+  const released = t.mock.method(d.deps.voice!, 'releaseGpu', async () => {})
+  await d.stop()
+  const { Manager } = await import('./engines/manager')
+  await Manager.runStartListeners()
+  assert.equal(released.mock.callCount(), 0)
+})
+
+// OR-24: a change of the speech-to-text settings (the GPU switch, a model, the language) is what queues the GPU
+// warm-up; the voice service hears the store's writes. Which changes warm what is voice/voice-service.test.ts's.
+test("the daemon's voice service hears a settings write", async (t) => {
+  const d = await bootTestDaemon()
+  try {
+    const noted = t.mock.method(d.deps.voice as unknown as { noteModelsInUse(): void }, 'noteModelsInUse', () => {})
+    d.deps.store.update((c) => { c.speechToText.language = 'de' })
+    assert.equal(noted.mock.callCount(), 1)
+  } finally {
+    await d.stop()
+  }
+})

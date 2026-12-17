@@ -197,6 +197,12 @@ function parseVramHeadroom(raw: unknown): number | Refusal {
  *  again at read time regardless (see config.ts's CodeConfig doc comment for why route-level validation alone isn't the
  *  real boundary). Each entry a string as well: String() stored a null or 5 as the filename "null" or "5". */
 const MAX_AGENTS_MD_CANDIDATES = 8
+/** A whisper model as a speech-to-text setting names it: '', a catalog id, or a ggml file name, never a path. */
+function whisperModelId(raw: string, key: string): string | Refusal {
+  const id = raw.trim()
+  return id === '' || whisperCatalogModel(id) || WHISPER_MODEL_FILE.test(id) ? id : invalid(`${key} must be a whisper model id, or empty.`)
+}
+
 function agentsMdCandidates(key: 'agentsMdProjectCandidates' | 'agentsMdGlobalCandidates'): SettingField {
   return field<string[]>(`code.${key}`, {
     parse: (raw) => {
@@ -315,11 +321,13 @@ export const SETTINGS = [
   row('speechToText', (c) => c.speechToText, [
     field<string>('speechToText.model', {
       type: 'string',
-      parse: (raw) => {
-        const id = (raw as string).trim()
-        return id === '' || whisperCatalogModel(id) || WHISPER_MODEL_FILE.test(id) ? id : invalid('speechToText.model must be a whisper model id, or empty.')
-      },
+      parse: (raw) => whisperModelId(raw as string, 'speechToText.model'),
       set: (c, v) => { c.speechToText.model = v },
+    }),
+    field<string>('speechToText.conversationModel', {
+      type: 'string',
+      parse: (raw) => whisperModelId(raw as string, 'speechToText.conversationModel'),
+      set: (c, v) => { c.speechToText.conversationModel = v },
     }),
     field<string>('speechToText.language', {
       type: 'string',

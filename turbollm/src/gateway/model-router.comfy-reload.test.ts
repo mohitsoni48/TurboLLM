@@ -49,7 +49,7 @@ async function setUp(t: { after: (fn: () => unknown) => void }, keepN: number) {
   const model = {
     key: 'model-a|Q4_K_M|1', name: 'model-a', path: join(dir, 'model-a.gguf'), dir, format: 'gguf', sizeBytes: 1,
     sizeLabel: '1 B', arch: 'llama', quant: 'Q4_K_M', nativeCtx: 4096, blockCount: 1, headCountKv: 1, headDim: 1,
-    moe: false, expertCount: 0, nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0,
+    moe: false, expertCount: 0, nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0,
     hasChatTemplate: true, reasoningEffort: false, embedding: false, incomplete: false, parseError: null,
   } as unknown as ModelEntry
   const port = await freePort()
@@ -166,7 +166,7 @@ async function setUpVllm(t: { after: (fn: () => unknown) => void }, keepN: numbe
   const entry = (name: string) => ({
     key: `${name}|bf16|1`, name, path: join(dir, name), dir, format: 'mlx', sizeBytes: 1,
     sizeLabel: '1 B', arch: 'llama', quant: 'bf16', nativeCtx: 4096, blockCount: 1, headCountKv: 1, headDim: 1,
-    moe: false, expertCount: 0, nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0,
+    moe: false, expertCount: 0, nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0,
     hasChatTemplate: true, reasoningEffort: false, embedding: false, incomplete: false, parseError: null,
   }) as unknown as ModelEntry
   const a = entry('model-a')

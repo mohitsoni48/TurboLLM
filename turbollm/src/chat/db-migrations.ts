@@ -43,6 +43,22 @@ export const SEARCH_INDEX_BACKFILL_TABLE = `CREATE TABLE IF NOT EXISTS search_in
 const LARGE_HISTORY_ROWS = 100_000
 
 /** Applied in order; index + 1 is the user_version a step leaves behind. */
+/** The folder_files table and its name index (GitHub #341). Shared with db.ts ensureLateColumns, which heals a data
+ *  dir that skipped the step. */
+export const FOLDER_FILES_DDL = `
+      CREATE TABLE IF NOT EXISTS folder_files (
+        id          TEXT PRIMARY KEY,
+        folder_id   TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+        name        TEXT NOT NULL,
+        ext         TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        size_bytes  INTEGER NOT NULL,
+        sha256      TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_files_name ON folder_files(folder_id, name COLLATE NOCASE);
+    `
+
 export const MIGRATIONS: ReadonlyArray<Migration> = [
   (ctx) => {
     ctx.db.exec(`
@@ -691,6 +707,11 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   // said while the model still receives the audio itself. Null on text messages and older voice messages.
   (ctx) => {
     if (!ctx.hasColumn('messages', 'transcript')) ctx.db.exec(`ALTER TABLE messages ADD COLUMN transcript TEXT;`)
+  },
+  // GitHub #341: files kept in a chat folder. The bytes live in <dataDir>/folder-files/<id>.<ext>; a row per file.
+  // Names are unique per folder ignoring case, so the model can ask for one by name.
+  (ctx) => {
+    ctx.db.exec(FOLDER_FILES_DDL)
   },
   // ADR-491 (GitHub #52 item 4): the Code session's shell (a ShellRef name, never a command). NULL = auto = the old behaviour. Immutable.
   (ctx) => {

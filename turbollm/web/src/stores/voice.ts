@@ -4,6 +4,7 @@
 // different voices and different habits. What the daemon keeps is the speech-to-text side (Settings → Voice,
 // `speechToText` in /api/v1/settings).
 import { create } from 'zustand'
+import type { EchoProfile } from '../lib/voice/echo-policy'
 
 /** What a recording becomes when the loaded model hears audio and speech-to-text is also set up. */
 export type AudioMode =
@@ -23,6 +24,10 @@ export type ReadAloud =
 
 export const TTS_RATE_MIN = 0.5
 export const TTS_RATE_MAX = 2
+/** How long a voice conversation waits through a pause that sounds unfinished before the turn ends anyway. */
+export const TURN_PATIENCE_MIN_MS = 1000
+export const TURN_PATIENCE_MAX_MS = 6000
+export const TURN_PATIENCE_DEFAULT_MS = 3000
 
 const KEYS = {
   audioMode: 'tllm.voice.audioMode',
@@ -33,6 +38,10 @@ const KEYS = {
   ttsVoice: 'tllm.voice.ttsVoice',
   ttsRate: 'tllm.voice.ttsRate',
   onlineVoices: 'tllm.voice.onlineVoices',
+  turnPatienceMs: 'tllm.voice.turnPatienceMs',
+  overlayCollapsed: 'tllm.voice.overlayCollapsed',
+  bargeIn: 'tllm.voice.bargeIn',
+  echoProfile: 'tllm.voice.echoProfile',
 } as const
 
 // localStorage can throw (a private window with storage blocked): a preference that cannot be read is its default,
@@ -68,6 +77,19 @@ function readRate(): number {
   return Number.isFinite(v) && v >= TTS_RATE_MIN && v <= TTS_RATE_MAX ? v : 1
 }
 
+function readTurnPatience(): number {
+  const v = Number(read(KEYS.turnPatienceMs))
+  return Number.isFinite(v) && v >= TURN_PATIENCE_MIN_MS && v <= TURN_PATIENCE_MAX_MS ? v : TURN_PATIENCE_DEFAULT_MS
+}
+
+function readBargeIn(): boolean {
+  return read(KEYS.bargeIn) !== 'false'
+}
+
+function readEchoProfile(): EchoProfile {
+  return read(KEYS.echoProfile) === 'headphones' ? 'headphones' : 'speakers'
+}
+
 type VoiceState = {
   audioMode: AudioMode
   setAudioMode: (mode: AudioMode) => void
@@ -94,6 +116,19 @@ type VoiceState = {
   setOnlineVoices: (on: boolean) => void
   ttsRate: number
   setTtsRate: (rate: number) => void
+  /** In a voice conversation, how long a pause that sounds unfinished may last before the turn ends anyway. */
+  turnPatienceMs: number
+  setTurnPatienceMs: (ms: number) => void
+  /** The voice conversation overlay is shrunk to the pill above the composer, so the chat can be read. */
+  overlayCollapsed: boolean
+  setOverlayCollapsed: (collapsed: boolean) => void
+  /** In a voice conversation, speaking over a reply interrupts it (where this browser and output allow it). */
+  bargeIn: boolean
+  setBargeIn: (on: boolean) => void
+  /** What the replies come out of: speakers need longer, louder speech to interrupt, so the reply's own voice is not
+   *  taken for the user's. Speakers by default, the common laptop case (ADR-464). */
+  echoProfile: EchoProfile
+  setEchoProfile: (profile: EchoProfile) => void
 }
 
 export const useVoiceStore = create<VoiceState>((set) => ({
@@ -138,10 +173,32 @@ export const useVoiceStore = create<VoiceState>((set) => ({
     write(KEYS.ttsRate, String(clamped))
     set({ ttsRate: clamped })
   },
+  turnPatienceMs: readTurnPatience(),
+  setTurnPatienceMs: (ms) => {
+    const clamped = Math.min(TURN_PATIENCE_MAX_MS, Math.max(TURN_PATIENCE_MIN_MS, ms))
+    write(KEYS.turnPatienceMs, String(clamped))
+    set({ turnPatienceMs: clamped })
+  },
+  overlayCollapsed: read(KEYS.overlayCollapsed) === 'true',
+  setOverlayCollapsed: (overlayCollapsed) => {
+    write(KEYS.overlayCollapsed, String(overlayCollapsed))
+    set({ overlayCollapsed })
+  },
+  bargeIn: readBargeIn(),
+  setBargeIn: (bargeIn) => {
+    write(KEYS.bargeIn, String(bargeIn))
+    set({ bargeIn })
+  },
+  echoProfile: readEchoProfile(),
+  setEchoProfile: (echoProfile) => {
+    write(KEYS.echoProfile, echoProfile)
+    set({ echoProfile })
+  },
 }))
 
 // The opt-in is per browser, so another tab turning it off tells this one by a `storage` event: without it a loop already running here
-// would go on after the user switched the beta off elsewhere. (`key` is null when the whole storage was cleared.)
+// would go on after the user switched the beta off elsewhere. The barge-in settings follow too: a running loop reads them at
+// the next message it sends. (`key` is null when the whole storage was cleared.)
 // One handler survives HMR and module reloads and always points at the current store, rather than retaining old store instances.
 const listenerKey = Symbol.for('tllm.voice.storageListener')
 if (typeof window !== 'undefined') {
@@ -150,6 +207,8 @@ if (typeof window !== 'undefined') {
   if (previous) window.removeEventListener('storage', previous)
   const listener = (e: StorageEvent) => {
     if (e.key === KEYS.conversation || e.key === null) useVoiceStore.setState({ conversation: read(KEYS.conversation) === 'true' })
+    if (e.key === KEYS.bargeIn || e.key === null) useVoiceStore.setState({ bargeIn: readBargeIn() })
+    if (e.key === KEYS.echoProfile || e.key === null) useVoiceStore.setState({ echoProfile: readEchoProfile() })
   }
   host[listenerKey] = listener
   window.addEventListener('storage', listener)

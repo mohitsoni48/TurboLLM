@@ -12,7 +12,8 @@ function status(downloading: string | null = null): VoiceStatus {
   return {
     stt: {
       available: true, state: 'stopped', error: null,
-      server: { source: 'managed', version: 'b1', installable: true, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null },
+      server: { source: 'managed', version: 'b1', installable: true, hint: null, customMissing: false, gpu: true, gpuError: null, installing: null, installError: null, gpuBuild: { state: 'none', backend: null, sizeBytes: null, installing: null, installError: null } },
+      runningOn: null, nextDevice: null, gpuWarmup: null, modelFor: { dictation: 'base', conversation: 'base' }, conversationLightModel: '',
       model: 'base', models: [],
       downloading: downloading ? { phase: 'downloading', pct: 0.5, model: downloading } : null,
       downloadError: null,
@@ -34,11 +35,11 @@ function fakeVoice(o: FakeOptions = {}) {
   }
   const voice = {
     status: () => status(o.downloading ?? null),
-    warm: () => rec('warm'),
+    warm: (purpose?: string) => rec('warm', purpose),
     transcribeText: async (audio: Blob, opts: { language?: string }) => { rec('transcribeText', audio, opts); return { text: 'hello world', tookMs: 12 } },
-    startServerInstall: () => rec('startServerInstall'),
+    startServerInstall: (build?: string) => rec('startServerInstall', build),
     cancelServerInstall: () => rec('cancelServerInstall'),
-    removeServer: async () => rec('removeServer'),
+    removeServer: async (build?: string) => rec('removeServer', build),
     startModelDownload: (id: string) => rec('startModelDownload', id),
     cancelModelDownload: () => rec('cancelModelDownload'),
     deleteModel: async (id: string) => rec('deleteModel', id),
@@ -271,4 +272,103 @@ test('DELETE /voice/models/:id calls deleteModel with the id, and maps its Voice
   const missing = await mk({ voice: g.voice }).request('/api/v1/voice/models/zzz', { method: 'DELETE' })
   assert.equal(missing.status, 404)
   assert.equal((await errorOf(missing)).code, 'unknown_model')
+})
+
+// ── purpose, the warm body, and which build (ADR-501, ADR-503) ──
+
+test('POST /voice/transcribe passes the purpose through: dictation by default, conversation when the page says so', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  await post(app, '/api/v1/voice/transcribe', clip())
+  await post(app, '/api/v1/voice/transcribe', clip(undefined, { purpose: 'conversation' }))
+  await post(app, '/api/v1/voice/transcribe', clip(undefined, { purpose: 'dictation' }))
+  assert.deepEqual(f.calls.map((c) => (c.args[1] as { purpose?: string }).purpose), ['dictation', 'conversation', 'dictation'])
+})
+
+test('POST /voice/transcribe refuses any other purpose with 400 invalid_input and never reaches the service', async () => {
+  const f = fakeVoice()
+  const res = await post(mk({ voice: f.voice }), '/api/v1/voice/transcribe', clip(undefined, { purpose: 'meeting' }))
+  assert.equal(res.status, 400)
+  assert.equal((await errorOf(res)).code, 'invalid_input')
+  assert.deepEqual(f.calls, [])
+})
+
+test('POST /voice/warm always answers 202: a valid purpose is warmed, a missing, empty or malformed body warms dictation', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  const json = (body: string) => app.request('/api/v1/voice/warm', { method: 'POST', body, headers: { 'content-type': 'application/json' } })
+  const answers = [
+    await post(app, '/api/v1/voice/warm'),
+    await json(''),
+    await json('{'),
+    await json('{"purpose":"x"}'),
+    await json('{"conversationId":"abc"}'),
+    await json('{"purpose":"conversation","conversationId":"abc"}'),
+  ]
+  for (const res of answers) {
+    assert.equal(res.status, 202)
+    assert.deepEqual(await res.json(), { ok: true })
+  }
+  assert.deepEqual(f.calls.map((c) => c.args[0]), ['dictation', 'dictation', 'dictation', 'dictation', 'dictation', 'conversation'])
+})
+
+test('POST /voice/warm refuses a body over its small limit with 413 payload_too_large and warms nothing; a normal body still warms', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  const json = (body: string) => app.request('/api/v1/voice/warm', { method: 'POST', body, headers: { 'content-type': 'application/json' } })
+  const oversized = await json(JSON.stringify({ purpose: 'conversation', padding: 'x'.repeat(8 * 1024) }))
+  assert.equal(oversized.status, 413)
+  assert.equal((await errorOf(oversized)).code, 'payload_too_large')
+  assert.equal(f.calls.length, 0, 'an oversized body warms nothing')
+  const normal = await json('{"purpose":"conversation"}')
+  assert.equal(normal.status, 202)
+  assert.deepEqual(f.calls.map((c) => c.args[0]), ['conversation'])
+})
+
+test('POST /voice/server/install installs the CPU build by default and the GPU build with { build: "gpu" }; a backend in the body is ignored', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  const json = (body: string) => app.request('/api/v1/voice/server/install', { method: 'POST', body, headers: { 'content-type': 'application/json' } })
+  assert.equal((await post(app, '/api/v1/voice/server/install')).status, 202)
+  assert.equal((await json('{"build":"cpu"}')).status, 202)
+  assert.equal((await json('{"build":"gpu"}')).status, 202)
+  assert.equal((await json('{"build":"gpu","backend":"vulkan"}')).status, 202)
+  assert.deepEqual(f.calls.map((c) => c.args), [['cpu'], ['cpu'], ['gpu'], ['gpu']])
+})
+
+test('POST /voice/server/install refuses another build or a malformed body with 400 invalid_input', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  for (const body of ['{"build":"vulkan"}', '{"build":7}', '{']) {
+    const res = await app.request('/api/v1/voice/server/install', { method: 'POST', body, headers: { 'content-type': 'application/json' } })
+    assert.equal(res.status, 400, body)
+    assert.equal((await errorOf(res)).code, 'invalid_input', body)
+  }
+  assert.deepEqual(f.calls, [])
+})
+
+test('a GPU-build install the service refuses answers with its code: 400 not_installable, 409 cpu_build_required', async () => {
+  const cpuFirst = 'Install whisper-server first (Settings → Voice → Advanced). The GPU build runs beside it and falls back to it.'
+  for (const [error, status, code, message] of [
+    [new VoiceError(400, 'not_installable', 'There is no GPU build of whisper.cpp for this computer.'), 400, 'not_installable', 'There is no GPU build of whisper.cpp for this computer.'],
+    [new VoiceError(409, 'cpu_build_required', cpuFirst), 409, 'cpu_build_required', cpuFirst],
+  ] as const) {
+    const f = fakeVoice({ throws: { startServerInstall: error } })
+    const res = await mk({ voice: f.voice }).request('/api/v1/voice/server/install', {
+      method: 'POST', body: '{"build":"gpu"}', headers: { 'content-type': 'application/json' },
+    })
+    assert.equal(res.status, status)
+    assert.deepEqual(await errorOf(res), { code, message })
+  }
+})
+
+test('DELETE /voice/server removes the CPU build by default and the GPU build with ?build=gpu; another build is 400', async () => {
+  const f = fakeVoice()
+  const app = mk({ voice: f.voice })
+  assert.equal((await app.request('/api/v1/voice/server', { method: 'DELETE' })).status, 200)
+  assert.equal((await app.request('/api/v1/voice/server?build=gpu', { method: 'DELETE' })).status, 200)
+  const other = await app.request('/api/v1/voice/server?build=metal', { method: 'DELETE' })
+  assert.equal(other.status, 400)
+  assert.equal((await errorOf(other)).code, 'invalid_input')
+  assert.deepEqual(f.calls.map((c) => c.args), [['cpu'], ['gpu']])
 })

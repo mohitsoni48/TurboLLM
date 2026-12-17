@@ -214,6 +214,7 @@ fn fetched_llama_tree(out_dir: PathBuf) -> Result<PathBuf, String> {
     let places = llama::SourcePlaces {
         cache_dir: core_dir().join("target").join("cache").join("llama"),
         out_dir,
+        patches_dir: core_dir().join("patches").join("llama.cpp"),
     };
     match llama::fetch_llama(&source, &places, &llama::HttpsFetcher)? {
         llama::FetchOutcome::AlreadyExtracted { tree } => {

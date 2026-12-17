@@ -1,7 +1,32 @@
 // Capability-flag extraction from --help output (GitHub #43 regression).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractFlags, detectKvTypes, parseEnumList, classifyFlag, extractSpecTypeValues, parseDeviceNames } from './probe'
+import { chmodSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { extractFlags, detectKvTypes, parseEnumList, parseEnumBullets, classifyFlag, extractSpecTypeValues, parseDeviceNames, probe, ProbeError } from './probe'
+import { tmpDir } from '../test-support/tmp'
+
+test('a binary the loader refuses names what is missing, with a probe_ code and the details as data', { skip: process.platform !== 'linux' && 'a Linux loader message' }, async () => {
+  // A stand-in that fails exactly as llama.cpp b9608's llama-server does on a server image without libgomp1.
+  const bin = join(tmpDir('tllm-probe-'), 'llama-server')
+  writeFileSync(bin, '#!/bin/sh\necho "llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory" >&2\nexit 127\n')
+  chmodSync(bin, 0o755)
+  await assert.rejects(probe(bin), (e: unknown) => {
+    assert.ok(e instanceof ProbeError)
+    assert.equal(e.code, 'probe_missing_library')
+    assert.deepEqual(e.details?.missingLibraries, ['libgomp.so.1'])
+    assert.match(e.message, /missing libgomp\.so\.1/)
+    assert.doesNotMatch(e.message, /Could not run the binary/)
+    return true
+  })
+})
+
+test('a binary that fails for another reason keeps the old message', { skip: process.platform === 'win32' && 'a shell-script stand-in' }, async () => {
+  const bin = join(tmpDir('tllm-probe-'), 'llama-server')
+  writeFileSync(bin, '#!/bin/sh\necho "segmentation fault" >&2\nexit 139\n')
+  chmodSync(bin, 0o755)
+  await assert.rejects(probe(bin), (e: unknown) => e instanceof ProbeError && e.code === 'probe_failed' && /Could not run the binary/.test(e.message))
+})
 
 test('parseDeviceNames: reads ggml device lines, knows its (none) answer, admits what it cannot read', () => {
   // The shapes come from common_print_available_devices() in llama.cpp's common/arg.cpp.
@@ -274,4 +299,41 @@ test('extractSpecTypeValues: ik_llama.cpp\'s real --help — enum on its own "ty
 test('extractSpecTypeValues: an unrelated "types of X" mention elsewhere does not false-positive', () => {
   const help = `some flag         does something with types of widgets, not speculative decoding\n`
   assert.deepEqual(extractSpecTypeValues(help), [])
+})
+
+// ---- classifyFlag: llama.cpp b12986 documents --lazy-mode / --load-mode as a "- value: text" bullet list ----
+
+const BULLET_HELP =
+  `-lm,   --load-mode MODE                 model loading mode (default: auto)\n` +
+  `                                        - auto: mmap, unless a device does not support it\n` +
+  `                                        - mmap: memory-map model (if mmap disabled, slower load but may reduce\n` +
+  `                                        pageouts if not using mlock)\n` +
+  `                                        - mmap+mlock: mmap + force system to keep model in RAM rather than\n` +
+  `                                        swapping or compressing\n` +
+  `                                        - dio: use DirectIO if available\n` +
+  `                                        \n` +
+  `                                        (env: LLAMA_ARG_LOAD_MODE)\n` +
+  `-lzm,  --lazy-mode MODE                 on-demand reading of certain tensors, for example per-layer embeddings\n` +
+  `                                        (default: auto)\n` +
+  `                                        - on: read the rows of such tensors from disk on demand instead of\n` +
+  `                                        keeping them resident (requires mmap)\n` +
+  `                                        - auto: on, but only for tensors larger than 4 GiB\n` +
+  `                                        - off: always keep them resident\n` +
+  `                                        (env: LLAMA_ARG_LAZY_MODE)\n` +
+  `--numa TYPE                             attempt optimizations that help on some NUMA systems\n` +
+  `                                        - distribute: spread execution evenly over all nodes\n`
+
+test('classifyFlag: a "- value: description" bullet list that follows a (default: x) line is read as an enum', () => {
+  assert.deepEqual(classifyFlag('--lazy-mode', BULLET_HELP), { name: '--lazy-mode', kind: 'enum', enumValues: ['on', 'auto', 'off'] })
+})
+
+test('classifyFlag: a bullet list stops at the next flag, so a sibling flag\'s bullets never leak in', () => {
+  const load = classifyFlag('--load-mode', BULLET_HELP)
+  assert.equal(load.kind, 'enum')
+  assert.deepEqual(load.enumValues, ['auto', 'mmap', 'mmap+mlock', 'dio'])
+})
+
+test('parseEnumBullets: reads the bullets only, so the list may omit the flag\'s own default (callers must not treat it as complete)', () => {
+  assert.deepEqual(parseEnumBullets('--reasoning-format FORMAT  how to parse thoughts (default: auto)\n  - none: leave\n  - deepseek: extract\n'), ['none', 'deepseek'])
+  assert.deepEqual(parseEnumBullets('  - only: one bullet\n'), [])
 })

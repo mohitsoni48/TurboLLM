@@ -4,41 +4,35 @@ import { tetheredExecFile } from '../util/tether'
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { FlagInfo } from '../config/config'
+import { describeHostProblem, diagnoseEngineDir, distroFamily, mergeDiagnoses, parseLoaderOutput, readOsRelease, type HostDiagnosis } from './host-deps'
+import { nativeEngineEnv } from './native-env'
 
 /** Every binary this module probes is a native engine (llama.cpp/koboldcpp/llamafile and their
  *  forks) — Python engines (MLX, vLLM, SGLang, …) install through their own dedicated routes and
- *  never reach `probe()`. Mirrors manager.ts's native-engine env exactly (a source build's
- *  bundled runtime `.so`s — CUDA on Linux, or the whole runtime on Android, which ships with no
- *  RPATH at all — aren't found without this): unlike Windows, the dynamic linker doesn't search
- *  the executable's own directory by default. macOS's dyld additionally ignores
- *  LD_LIBRARY_PATH, so the same dir goes on DYLD_LIBRARY_PATH there (not SIP-stripped: that
- *  only happens for hardened system binaries, not user-built engines). Confirmed live: an
+ *  never reach `probe()`. It runs with the same environment as the launch (native-env.ts): an
  *  Android NDK cross-compiled llama-server failed even `--version`/`--help` without it
- *  (GitHub #52 item 6 / ADR-390/391) — a gap in the probe path specifically, since the actual
- *  launch path (manager.ts) already sets this; probing and launching had silently drifted
- *  apart. Windows inherits the daemon env unchanged, same as manager.ts. */
-function probeEnv(bin: string): NodeJS.ProcessEnv | undefined {
-  if (process.platform === 'win32') return undefined
-  const dir = dirname(bin)
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  const existing = process.env.LD_LIBRARY_PATH
-  env.LD_LIBRARY_PATH = existing ? `${dir}:${existing}` : dir
-  if (process.platform === 'darwin') {
-    const dyld = process.env.DYLD_LIBRARY_PATH
-    env.DYLD_LIBRARY_PATH = dyld ? `${dir}:${dyld}` : dir
-  }
-  return env
-}
+ *  (GitHub #52 item 6 / ADR-390/391), when probing and launching had drifted apart. */
+const probeEnv = (bin: string) => nativeEngineEnv(bin)
+
+/** What this build of the probe can read out of `--help`. Stamped on every probe result as
+ *  `capabilities.probeFormat`; bump it whenever the probe learns to read something it used to
+ *  miss (a new enum syntax, a new flag family), so engines probed by an older build are
+ *  re-probed once (registry.ts isStaleProbeFormat) instead of keeping the old, poorer answer.
+ *  1 = before the stamp existed (never written). 2 = reads "- value: text" bullet enum lists. */
+export const PROBE_FORMAT = 2
 
 export interface ProbeResult {
   version: string
-  capabilities: { kvTypes: string[]; flags: string[]; flagInfo: FlagInfo[] }
+  capabilities: { kvTypes: string[]; flags: string[]; flagInfo: FlagInfo[]; probeFormat?: number }
 }
 
 export class ProbeError extends Error {
   constructor(
     public code: string,
     msg: string,
+    /** What the host lacks, for `probe_missing_library` and `probe_host_too_old` (host-deps.ts): kept as data so a
+     *  caller can act on it (the seed stops a fallback chain no build can survive) without re-reading the message. */
+    public details?: HostDiagnosis,
   ) {
     super(msg)
     this.name = 'ProbeError'
@@ -143,6 +137,18 @@ export async function probe(bin: string): Promise<ProbeResult> {
       const timeoutSec = process.platform === 'darwin' ? 60 : 15
       throw new ProbeError('probe_timeout', `The binary did not respond within ${timeoutSec} seconds.`)
     }
+    // The dynamic loader refused to start it (a library this system lacks, or a glibc too old for the build): say what
+    // is missing and how to install it, for every file in the build at once (host-deps.ts), instead of the loader's
+    // last line. The codes keep the `probe_` prefix release-install.ts passes through as they are.
+    const loader = process.platform === 'linux' ? parseLoaderOutput(v.out + '\n' + h.out) : null
+    if (loader) {
+      const d = mergeDiagnoses(loader, await diagnoseEngineDir(bin))
+      throw new ProbeError(
+        d.tooOld.length ? 'probe_host_too_old' : 'probe_missing_library',
+        describeHostProblem(d, distroFamily(readOsRelease())),
+        d,
+      )
+    }
     let msg = 'Could not run the binary (--version and --help both failed).'
     const tail = lastLine(v.out)
     if (tail) msg += ' ' + tail
@@ -160,7 +166,7 @@ export async function probe(bin: string): Promise<ProbeResult> {
 
   for (const t of extractSpecTypeValues(h.out)) flags.push(`spec-type:${t}`)
 
-  return { version, capabilities: { kvTypes, flags: [...new Set(flags)].sort(), flagInfo } }
+  return { version, capabilities: { kvTypes, flags: [...new Set(flags)].sort(), flagInfo, probeFormat: PROBE_FORMAT } }
 }
 
 type BinFormat = 'pe' | 'elf' | 'macho' | 'unknown'
@@ -353,6 +359,8 @@ export function classifyFlag(flagName: string, helpText: string): FlagInfo {
   if (enumValues.length > 0) return { name: flagName, kind: 'enum', enumValues }
   const bracket = parseEnumBrackets(scanText)
   if (bracket.length > 0) return { name: flagName, kind: 'enum', enumValues: bracket }
+  const bullets = parseEnumBullets(helpFromFlag(helpText, m.index))
+  if (bullets.length > 0) return { name: flagName, kind: 'enum', enumValues: bullets }
   // gap !== 1 (either 0 — bare flag, nothing follows at all — or 2+ — straight into prose, no
   // placeholder) or no placeholder captured at all → boolean. Only a single-space gap followed by
   // a real placeholder token is a value-taking flag with no detected enum.
@@ -369,6 +377,28 @@ export function parseEnumBrackets(blockText: string): string[] {
   const raw = braceMatch?.[1] ?? parenMatch?.[1]
   if (!raw) return []
   const values = raw.split(/[|,]/).map((s) => s.trim()).filter((s) => /^[a-z][a-z0-9_-]*$/i.test(s))
+  return values.length >= 2 ? values : []
+}
+
+/** The help text from a flag's own definition line up to the next flag definition. Unlike the
+ *  block captured by classifyFlag it does NOT stop at a `(default: x)` line, because llama.cpp
+ *  (b12986 --lazy-mode) prints that line BEFORE its value list. */
+function helpFromFlag(helpText: string, flagStart: number): string {
+  const rest = helpText.slice(flagStart)
+  const firstLineEnd = rest.indexOf('\n', 1)
+  if (firstLineEnd === -1) return rest
+  const nextFlag = /\n[ \t]*-{1,2}[a-zA-Z][a-zA-Z0-9-]*/.exec(rest.slice(firstLineEnd))
+  return nextFlag ? rest.slice(0, firstLineEnd + nextFlag.index) : rest
+}
+
+/** Parse llama.cpp's "- value: description" bullet list (b12986 --load-mode / --lazy-mode).
+ *  The list is only what is printed as bullets: it can omit the flag's own default (e.g.
+ *  `--reasoning-format` lists none/deepseek/deepseek-legacy but defaults to `auto`), so a
+ *  consumer must not treat it as the complete set of accepted values.
+ *  A value may contain `+` (`mmap+mlock`) — it travels as one argv entry. Returns [] unless
+ *  there are 2+ bullets; NEVER guesses beyond what's actually printed. */
+export function parseEnumBullets(blockText: string): string[] {
+  const values = [...blockText.matchAll(/^[ \t]*-[ \t]+([a-z][a-z0-9_+-]*):/gim)].map((m) => m[1])
   return values.length >= 2 ? values : []
 }
 

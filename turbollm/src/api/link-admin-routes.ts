@@ -49,6 +49,11 @@ export function registerLinkAdminRoutes(
   app.use('/api/v1/links', turboLinkGate)
   app.use('/api/v1/links/*', turboLinkGate)
 
+  /** A JSON field of the wrong type is a 400 like the other bad_request answers here, not a bare 500 from `.trim()`. */
+  function notString(c: Context, field: string) {
+    return c.json({ error: { code: 'bad_request', message: `${field} must be a string.` } }, 400)
+  }
+
   /** EVERY route in this file is credential management and therefore carries the same
    *  host gate as `/api/v1/keys` (auth.ts's `hostGate`).
    *
@@ -117,6 +122,7 @@ export function registerLinkAdminRoutes(
     }
     const body = await c.req.json().catch(() => null) as
       { name?: string; capabilities?: string[]; models?: unknown; preset?: string } | null
+    if (body && typeof body.name !== 'string' && body.name != null) return notString(c, 'name')
     const name = body?.name?.trim()
     const caps = body?.capabilities ?? []
     if (!name) return c.json({ error: { code: 'bad_request', message: 'A name is required.' } }, 400)
@@ -286,6 +292,7 @@ export function registerLinkAdminRoutes(
     const denied = gate(c, MANAGE)
     if (denied) return denied
     const body = await c.req.json().catch(() => null) as { linkString?: string } | null
+    if (body && typeof body.linkString !== 'string' && body.linkString != null) return notString(c, 'linkString')
     const decoded = decodeLinkString(body?.linkString ?? '')
     if (!decoded) {
       return c.json(
@@ -337,6 +344,7 @@ export function registerLinkAdminRoutes(
     const id = c.req.param('id')
     const body = await c.req.json().catch(() => null) as
       { baseUrl?: string; name?: string; acknowledgeMachineChange?: boolean } | null
+    if (body && body.name !== undefined && typeof body.name !== 'string') return notString(c, 'name')
     if (!current(id)) return c.json({ error: { code: 'not_found', message: 'No such link.' } }, 404)
     if (body?.name !== undefined) {
       // Refused, never silently rewritten: a human typed this, and quietly turning

@@ -5,6 +5,9 @@ import { toast } from '../ui/sonner'
 import { describeRoutineError } from '../../lib/routine-api'
 import { track } from '../../lib/api'
 import { useRoutineMutations } from '../../lib/routine-queries'
+import { revealHidden } from '../../lib/hidden-chars'
+import { HiddenCharsWarning } from '../HiddenCharsWarning'
+import { RevealedText } from '../RevealedText'
 import type { RoutineRun } from '../../lib/routine-types'
 
 /** The blocked call, extracted from `RoutineRun.pendingToolCall`.
@@ -46,18 +49,16 @@ export function parsePendingRoutineToolCall(raw: string | undefined): PendingCal
 
 /** Args are model-authored and unbounded (a `write_file` call carries whole file contents), and
  *  this row sits inside a scrolling history list — same layout-blowout class the list screen's
- *  review flagged for unbounded `run.error`. Truncated for display only; the decision the buttons
- *  send is unaffected. */
-const ARGS_DISPLAY_LIMIT = 240
+ *  review flagged for unbounded `run.error`. Shown whole all the same, in a box of bounded height
+ *  that scrolls (GitHub #52): what is approved here runs as it is, so a cut-off tail would be a
+ *  part of the call the user approves without seeing. */
 function describeArgs(args: Record<string, unknown>): string {
   if (Object.keys(args).length === 0) return ''
-  let text: string
   try {
-    text = JSON.stringify(args)
+    return JSON.stringify(args)
   } catch {
     return '(arguments could not be displayed)'
   }
-  return text.length > ARGS_DISPLAY_LIMIT ? `${text.slice(0, ARGS_DISPLAY_LIMIT)}…` : text
 }
 
 /** What the run IS now, for a card whose decision is already moot. Deliberately phrased from the
@@ -134,7 +135,10 @@ export function RoutineApprovalCard({ routineId, run }: { routineId: string; run
   }
 
   const pending = parsePendingRoutineToolCall(run.pendingToolCall)
-  const args = pending ? describeArgs(pending.args) : ''
+  // The name and arguments the model wrote, each hidden character marked where it sits (lib/hidden-chars.ts).
+  const name = revealHidden(pending ? pending.name : '')
+  const args = revealHidden(pending ? describeArgs(pending.args) : '')
+  const hidden = name.hidden + args.hidden
 
   const respond = (action: 'approve' | 'deny') => {
     if (inFlight.current) return
@@ -172,11 +176,12 @@ export function RoutineApprovalCard({ routineId, run }: { routineId: string; run
             routine's tool allow-list, the run history and the daemon logs all spell, and an
             authorization prompt that renames the thing being authorized cannot be cross-checked
             against any of them. */}
-        <span className="font-mono text-[12px] text-ink">{pending ? pending.name : 'an unreadable tool call'}</span>
+        <span className="font-mono text-[12px] text-ink [overflow-wrap:anywhere]">{pending ? <RevealedText pieces={name.pieces} /> : 'an unreadable tool call'}</span>
       </div>
-      <p className="mt-0.5 break-all font-mono text-[12px] text-muted">
+      {hidden > 0 && <HiddenCharsWarning count={hidden} />}
+      <p className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-[12px] text-muted">
         {pending
-          ? args || 'No arguments.'
+          ? args.pieces.length ? <RevealedText pieces={args.pieces} /> : 'No arguments.'
           : 'A tool call outside this routine’s allow-list needs your approval, but its details could not be read.'}
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
