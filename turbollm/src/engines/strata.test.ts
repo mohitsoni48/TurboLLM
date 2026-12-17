@@ -195,6 +195,12 @@ test('pre-load check: Python that cannot start is a broken install, not a pass',
   await assert.rejects(checkStrataModel('/gone/control/strata.py', '/m/qwen4.gguf'), /could not start \(ENOENT\)\. Reinstall Strata/)
 })
 
+test('a string error code that is not a missing or unrunnable Python is not reported as a broken install', async (t) => {
+  t.after(() => setStrataProbe())
+  setStrataProbe(async () => { throw Object.assign(new Error('maxBuffer exceeded'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', stderr: '' }) })
+  await checkStrataModel('/control/strata.py', '/m/maxbuffer.gguf')
+})
+
 test('Strata receives the library path as one argument and has no credential in its command', () => {
   const model = '/models/a & b/weights.gguf'
   const { args } = strataCommand('/engines/control/strata.py', model, 'serve', 8123)

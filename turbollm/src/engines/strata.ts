@@ -230,7 +230,8 @@ export function checkStrataModel(bin: string, model: string): Promise<void> {
   const result = probeRunner(cmd, args, { timeout: CHECK_TIMEOUT_MS, windowsHide: true }).then(() => undefined, (error: unknown) => {
     const e = error as { stderr?: string; killed?: boolean; signal?: string | null; code?: unknown }
     // A spawn failure (ENOENT, EACCES: the installed Python is missing or cannot run) is no answer about the file: it is a broken install.
-    if (typeof e.code === 'string' && !e.killed) {
+    // Only those two: other string codes (ERR_CHILD_PROCESS_STDIO_MAXBUFFER, ABORT_ERR) are not a missing Python.
+    if ((e.code === 'ENOENT' || e.code === 'EACCES') && !e.killed) {
       checked.delete(key)
       throw new Error(`Strata's Python could not start (${e.code}). Reinstall Strata from Engines.`)
     }
