@@ -25,6 +25,12 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ### Added
 
+- **moshi.cpp engine for recorded voice turns (experimental).** Engines → moshi.cpp builds the pinned moshi.cpp from
+  source on Windows x64 or Linux x64 (CUDA when the local toolkit can build it, else CPU) and runs NVIDIA's PersonaPlex:
+  record a message of up to 30 seconds and get a spoken reply with its transcript, saved in the chat. You add the
+  PersonaPlex model files to the Library yourself. PersonaPlex is released under the NVIDIA Open Model License, which
+  the Engines screen shows and asks you to accept before it installs moshi.cpp, and is based on Kyutai's Moshi
+  (CC-BY-4.0). Nothing from a turn is written to disk.
 - **Strata engine (experimental).** Engines → Strata installs the pinned Strata v0.2.30 release, every package
   checked against its SHA-256 and Strata's own signature, and loads GGUF models only Strata can run: the Qwen4
   tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini. It needs NVIDIA driver 575 or newer on Windows x64 or

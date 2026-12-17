@@ -462,8 +462,10 @@ export function installStrata(): Promise<{ accepted: true; engine: 'strata' }> {
   return request('/api/v1/engines/strata', { method: 'POST', json: {} })
 }
 
+/** Only after the user accepted PersonaPlex's licence in the Engines screen's dialog: the daemon refuses the install
+ *  without `acceptModelLicense`. */
 export function installMoshi(): Promise<{ accepted: true; engine: 'moshi-cpp' }> {
-  return request('/api/v1/engines/moshi', { method: 'POST', json: {} })
+  return request('/api/v1/engines/moshi', { method: 'POST', json: { acceptModelLicense: true } })
 }
 
 export function installKoboldcpp(): Promise<{ accepted: true; engine: 'koboldcpp' }> {

@@ -7,6 +7,10 @@ import { checkBuildPrereqs, type BuildPrereqs } from './build-prereqs'
 import { buildNodeReuseEnv } from './build-runner'
 
 export const MOSHI_COMMIT = 'f1fabbd14a506076d4d0a9755811598220ee9e13'
+
+export const PERSONAPLEX_LICENSE_REQUIRED =
+  'Installing moshi.cpp needs you to accept the NVIDIA Open Model License that PersonaPlex is released under. ' +
+  'Install it from Engines, where the licence is shown, or send {"acceptModelLicense": true} once you have read it.'
 const run = tetheredExecFile({ kind: 'provision' })
 const native = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../../native/moshi/' : './moshi/', import.meta.url))
 const filename = process.platform === 'win32' ? 'moshi-worker.exe' : 'moshi-worker'

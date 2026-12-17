@@ -102,6 +102,7 @@ import { branchLabel, defaultBuildName } from '../lib/engine-build-name'
 import { engineBuildRunning, isToolInstall } from '../lib/engine-build-run'
 import { enableRequestFor } from '../lib/engine-enable-request'
 import { CustomBuildDialog } from './engines/CustomBuildDialog'
+import { PERSONAPLEX_LICENSE } from '../lib/personaplex-license'
 import { EngineStatusHeader } from './engines/EngineStatusHeader'
 import { EngineLogPanel } from './engines/EngineLogPanel'
 import { LlamaCppBackendRows } from './engines/ManagedEngines'
@@ -922,6 +923,8 @@ function EngineGallery({
   }, [provisioning, qc])
   // `disabledBuildBinPath`: a Disabled source-built card's delete (see requestDelete).
   const [deleteTarget, setDeleteTarget] = useState<(DeleteTarget & { disabledBuildBinPath?: string }) | null>(null)
+  /** moshi.cpp waiting on PersonaPlex's licence: installed only once the user accepts it in the dialog (#391). */
+  const [licenseTarget, setLicenseTarget] = useState<{ engine: CatalogEngine; then: 'install' | 'enable' } | null>(null)
   const customDisabled = registry?.customDisabled ?? []
 
   const catalogById = useMemo(() => {
@@ -1020,15 +1023,16 @@ function EngineGallery({
     if (e.id === 'strata' || e.id === 'moshi-cpp' || e.id === 'koboldcpp' || e.id === 'llamafile') return eng.find((x) => x.kind === e.kind)?.id
     return undefined
   }
-  const doInstall = (e: CatalogEngine) => {
+  const doInstall = (e: CatalogEngine, licenseAccepted = false) => {
     const m = installFor(e)
     if (!m) return
+    if (e.id === 'moshi-cpp' && !licenseAccepted) { setLicenseTarget({ engine: e, then: 'install' }); return }
     track('engines', 'install_engine')
     m.mutate(undefined, {
       onError: (err) => toast.error(err instanceof ApiError ? err.message : `Could not install ${e.name}.`),
     })
   }
-  const doEnable = (e: CatalogEngine) => {
+  const doEnable = (e: CatalogEngine, licenseAccepted = false) => {
     track('engines', 'enable_engine')
     if (e.sourceBuilt && e.sourceBinPath) {
       engineMut.add.mutate(
@@ -1055,6 +1059,7 @@ function EngineGallery({
     }
     const m = installFor(e)
     if (!m) return
+    if (e.id === 'moshi-cpp' && !licenseAccepted) { setLicenseTarget({ engine: e, then: 'enable' }); return }
     m.mutate(undefined, {
       onSuccess: () => toast.success(`${e.name} enabled`),
       onError: (err) => toast.error(err instanceof ApiError ? err.message : `Could not enable ${e.name}.`),
@@ -1468,6 +1473,47 @@ function EngineGallery({
           <AddEngineDialog />
         </div>
       </div>
+
+      <AlertDialog open={!!licenseTarget} onOpenChange={(open) => { if (!open) setLicenseTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Accept PersonaPlex's licence?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="flex flex-col gap-2 text-[13px]">
+                <p>
+                  moshi.cpp runs{' '}
+                  <a href={PERSONAPLEX_LICENSE.model.url} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.model.name}</a>,
+                  which NVIDIA releases under the{' '}
+                  <a href={PERSONAPLEX_LICENSE.license.url} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.license.name}</a>.
+                  Its terms apply to the model files whichever copy you download, a GGUF conversion included.
+                </p>
+                <p>
+                  PersonaPlex is based on{' '}
+                  <a href={PERSONAPLEX_LICENSE.basedOn.url} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.basedOn.name}</a>,
+                  released under{' '}
+                  <a href={PERSONAPLEX_LICENSE.basedOn.licenseUrl} target="_blank" rel="noreferrer" className="underline">{PERSONAPLEX_LICENSE.basedOn.license}</a>.
+                </p>
+                <p>By installing, you confirm you have read and accept the {PERSONAPLEX_LICENSE.license.name}.</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = licenseTarget
+                setLicenseTarget(null)
+                if (!target) return
+                track('engines', 'accept_model_license')
+                if (target.then === 'install') doInstall(target.engine, true)
+                else doEnable(target.engine, true)
+              }}
+            >
+              Accept and install
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
         <AlertDialogContent>

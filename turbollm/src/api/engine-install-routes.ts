@@ -6,7 +6,7 @@ import type { Deps } from '../deps'
 import { provisionTurboquant } from '../engines/download'
 import { computeUpdateStatus, type UpdateStatus } from '../engines/update'
 import { releaseSwapBlockReason } from '../engines/update-apply'
-import { installMoshi, MOSHI_COMMIT } from '../engines/moshi'
+import { installMoshi, MOSHI_COMMIT, PERSONAPLEX_LICENSE_REQUIRED } from '../engines/moshi'
 import { ensureVllmEnv } from '../engines/vllm'
 import { ensureSglangEnv } from '../engines/sglang'
 import { ensureLitertLmEnv } from '../engines/litert-lm'
@@ -247,8 +247,12 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
     return c.json({ accepted: true, engine: 'turboquant' }, 202)
   })
 
-  app.post('/api/v1/engines/moshi', (c) => {
+  app.post('/api/v1/engines/moshi', async (c) => {
     if (!['win32', 'linux'].includes(process.platform) || process.arch !== 'x64') return err(c, 400, 'unsupported_platform', 'moshi.cpp requires Windows or Linux x64.')
+    // The model's licence is accepted here, in the app, because the GGUF files users fetch may come from a conversion
+    // with no click-through of its own (PERSONAPLEX_LICENSE).
+    const b = await c.req.json().catch(() => null) as { acceptModelLicense?: unknown } | null
+    if (b?.acceptModelLicense !== true) return err(c, 400, 'license_not_accepted', PERSONAPLEX_LICENSE_REQUIRED)
     const busy = engineWorkBusy(d)
     if (busy) return err(c, 409, 'engine_already_running', busy)
     const ac = new AbortController()
