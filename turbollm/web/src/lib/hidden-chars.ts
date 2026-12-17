@@ -58,8 +58,9 @@ const EMOJI_TAIL = /[\p{Emoji_Modifier}️]/u
 const JOINING_SCRIPTS = ['Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Arabic']
   .map((s) => new RegExp(`^(?=[\\p{L}\\p{M}])\\p{Script=${s}}$`, 'u'))
 /** A virama (halant) in one of those scripts: a joiner right after it picks the half form, a conjunct or a chillu even
- *  at the end of a word (Malayalam അവന്‍, Bengali ৎ written as ত্‍), so whatever follows it. */
+ *  at the end of a word (Malayalam അവന്‍, Bengali ৎ written as ত്‍). */
 const VIRAMA = /[्্੍્୍்్್്්]/u
+const WORD_CHAR = /[\p{L}\p{N}]/u
 /** Vowel signs shared by several scripts (Arabic fatha, kasra, …) belong to the "Inherited" script: they take the
  *  script of the letter they sit on. Combining marks only (the joiners are Inherited too, but format characters), and
  *  at most MAX_MARKS of them looked past, so a long run of marks costs no more than a short one. */
@@ -105,8 +106,14 @@ function ordinaryInContext(chars: string[]): Set<number> {
     }
     const prevRaw = chars[i - 1] ?? ''
     if (VIRAMA.test(prevRaw)) {
-      ok.add(i)
-      continue
+      // Only after a letter of the virama's own script, and before a letter of that script or the end of the word: a
+      // virama + joiner in front of Latin letters or digits (`क्` + ZWJ + `password`) is text that reads as one name and
+      // runs as another, as JS identifiers may hold the joiners.
+      const script = JOINING_SCRIPTS.find((re) => re.test(prevRaw) && re.test(chars[i - 2] ?? ''))
+      if (script && (script.test(next) || !WORD_CHAR.test(next))) {
+        ok.add(i)
+        continue
+      }
     }
     let p = i - 1
     while (p > 0 && i - 1 - p < MAX_MARKS && INHERITED.test(chars[p])) p--

@@ -68,6 +68,12 @@ test('a joiner anywhere else, and tag characters outside a flag, are still marke
   assert.equal(revealHidden(`${ZWJ}\u{1F4BB}`).hidden, 1)
   // Two scripts that each use joiners, but not the same one.
   assert.equal(revealHidden(`क${ZWNJ}خ`).hidden, 1)
+  // A virama + joiner that picks no half form: in front of Latin letters or digits (JS identifiers may hold the
+  // joiners, so `क्` + ZWJ + `password` reads as one name and runs as another), or a virama with no letter before it.
+  assert.equal(revealHidden(`क्${ZWJ}password`).hidden, 1)
+  assert.equal(revealHidden(`क्${ZWNJ}1`).hidden, 1)
+  assert.equal(revealHidden(`्${ZWNJ}1`).hidden, 1)
+  assert.equal(revealHidden(`x्${ZWJ}`).hidden, 1)
   // Text smuggled in tag characters: on its own, with no cancel tag, or too long to be a flag.
   assert.equal(revealHidden(`ok${tags('ignore')}`).hidden, 6)
   assert.equal(revealHidden(`\u{1F3F4}${tags('gbeng')}`).hidden, 5)
