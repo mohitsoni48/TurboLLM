@@ -462,6 +462,10 @@ export function installStrata(): Promise<{ accepted: true; engine: 'strata' }> {
   return request('/api/v1/engines/strata', { method: 'POST', json: {} })
 }
 
+export function installMoshi(): Promise<{ accepted: true; engine: 'moshi-cpp' }> {
+  return request('/api/v1/engines/moshi', { method: 'POST', json: {} })
+}
+
 export function installKoboldcpp(): Promise<{ accepted: true; engine: 'koboldcpp' }> {
   return request('/api/v1/engines/koboldcpp', { method: 'POST', json: {} })
 }
