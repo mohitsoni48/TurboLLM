@@ -75,7 +75,7 @@ function routes(t: TestContext, o: { sandboxOn: boolean }) {
       has: () => runs.length > 0,
       run: async (convId: string, code: string, files: SandboxFile[]) => {
         runs.push({ convId, code, files })
-        return { ok: true, stdout: '2\n', stderr: '', files: [{ name: 'chart.png', bytes: PNG }, { name: 'cleaned.csv', bytes: Buffer.from(CSV) }], skipped: [] }
+        return { ok: true, stdout: '2\n', stderr: '', files: [{ name: 'chart.png', bytes: PNG }, { name: 'cleaned.csv', bytes: Buffer.from(CSV) }], skipped: [], hidePaths: (t: string) => t }
       },
     },
   } as unknown as Deps

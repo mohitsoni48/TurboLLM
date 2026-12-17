@@ -39,7 +39,7 @@ export default defineConfig({
     // feature outright on the actual worker processes Vitest spawns removes the warning at the
     // source instead of just working around its symptom.
     execArgv: ['--no-experimental-webstorage'],
-    // argv/engine-groups/personas/tool-explain/vram already use `node:test` and run via the
+    // argv/engine-groups/hidden-chars/personas/tool-explain/vram already use `node:test` and run via the
     // repo root's `tsx --test` (backend convention) — leave them to that runner rather
     // than having Vitest try (and fail) to collect them too.
     exclude: [
@@ -54,6 +54,7 @@ export default defineConfig({
       'src/lib/argv.test.ts',
       'src/lib/download-subdir.test.ts',
       'src/lib/engine-groups.test.ts',
+      'src/lib/hidden-chars.test.ts',
       'src/lib/personas.test.ts',
       'src/lib/tool-explain.test.ts',
       'src/lib/vram.test.ts',

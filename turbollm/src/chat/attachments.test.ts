@@ -362,3 +362,28 @@ test('read returns the bytes of any stored file, and null for anything that is n
   for (const other of [PNG_URL, `attachment:${'9'.repeat(64)}.csv`, 'attachment:../turbollm.db', ''])
     assert.equal(await store.read(other), null, other)
 })
+
+test('size reads a file from disk once and then remembers it: its id is its content, so it cannot change (GitHub #52)', async () => {
+  const { store, dir } = freshStore()
+  await store.save([PNG_URL])
+  assert.equal(store.size(PNG_ID), PNG_BYTES.length)
+  // Bytes no save could write under this id: a size read from disk again would see them.
+  writeFileSync(join(dir, 'attachments', PNG_ID), Buffer.alloc(3))
+  assert.equal(store.size(PNG_ID), PNG_BYTES.length)
+})
+
+test('size of a file collectGarbage deleted is null again, not the size it had', async () => {
+  const { store, dir } = freshStore()
+  await store.save([PNG_URL])
+  assert.equal(store.size(PNG_ID), PNG_BYTES.length)
+  backdate(join(dir, 'attachments', PNG_ID), 2 * 3600_000)
+  assert.equal(await store.collectGarbage(new Set(), 3600_000), 1)
+  assert.equal(store.size(PNG_ID), null)
+})
+
+test('size of a file not there yet is not remembered: once it is saved, its size is read', async () => {
+  const { store } = freshStore()
+  assert.equal(store.size(PNG_ID), null)
+  await store.save([PNG_URL])
+  assert.equal(store.size(PNG_ID), PNG_BYTES.length)
+})
