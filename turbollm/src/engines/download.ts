@@ -16,9 +16,11 @@ import { API_TIMEOUT_MS, LISTING_TIMEOUT_MS, createIdleAbort, withTimeout } from
 import { getSysInfo, primaryVendor, type GpuVendor } from '../sysinfo/sysinfo'
 import { quotePowerShellArg } from '../util/shell-command'
 // nvidia-smi and probe are leaf modules (the former imports only node builtins, the latter
-// only config), so importing them keeps this module free of an import cycle.
+// only config and host-deps, which imports only util/tether), so importing them keeps this
+// module free of an import cycle.
 import { driverMaxCuda, nvidiaComputeCaps } from './nvidia-smi'
-import { listDevices } from './probe'
+import { listDevices, ProbeError } from './probe'
+import { describeHostProblem, distroFamily, glibcVersionRuntime, readOsRelease, versionLess } from './host-deps'
 import { extractZipAll } from './zip-reader'
 
 // Tied to the daemon (util/tether.ts): an extraction the daemon does not live to see ends with it. Its errors
@@ -83,6 +85,11 @@ export function stripMacOsQuarantine(dir: string): void {
 
 // Pinned known-good upstream build. Bump deliberately after testing.
 export const LLAMA_BUILD = 'b9608'
+// The oldest glibc the official Linux archives of LLAMA_BUILD run on: the highest GLIBC_ symbol version their
+// binaries and libraries import (`objdump -T` over b9608's ubuntu archives, 2026-12-01). Re-measure when LLAMA_BUILD
+// moves. provisionBackend checks it before downloading, so an older host is told why at once instead of after a
+// download of several hundred MB that cannot run there.
+export const LLAMA_BUILD_LINUX_MIN_GLIBC = '2.34'
 const REPO = 'ggml-org/llama.cpp'
 export const OFFICIAL_LLAMA_CPP_REPO = REPO
 // Upstream publishes no Android build (see availableBackends()'s android branch) — TurboLLM
@@ -613,6 +620,17 @@ function removeAfterFailure(path: string): void {
   }
 }
 
+/** PURE: the host-too-old error for an official Linux archive of `tag` on a host with glibc `have`, or null when it
+ *  can run there, or when that cannot be told: another tag (only LLAMA_BUILD's floor was measured), a non-Linux or
+ *  musl host (`have` null), or a build that is not an official ubuntu archive. Fails open: when unsure, the download
+ *  goes ahead and the probe decides. */
+export function hostTooOldForBuild(backend: BackendDef, tag: string, have: string | null, osRelease = ''): ProbeError | null {
+  if (!have || tag !== LLAMA_BUILD || !backend.assets.some((a) => a.includes('-bin-ubuntu-'))) return null
+  if (!versionLess(have, LLAMA_BUILD_LINUX_MIN_GLIBC)) return null
+  const d = { missingLibraries: [], tooOld: [`GLIBC_${LLAMA_BUILD_LINUX_MIN_GLIBC}`] }
+  return new ProbeError('probe_host_too_old', `${describeHostProblem(d, distroFamily(osRelease))} (This system has glibc ${have}.)`, d)
+}
+
 /**
  * Ensure a backend is downloaded + extracted; return the llama-server path.
  * Multi-asset backends (CUDA = binary + cudart) extract into the same dir so the
@@ -631,6 +649,10 @@ export async function provisionBackend(
     const found = findServer(destDir)
     if (found) return found
   }
+
+  // Before any download: a host whose glibc is older than this build needs cannot run it at all.
+  const tooOld = hostTooOldForBuild(backend, tag, glibcVersionRuntime(), readOsRelease())
+  if (tooOld) throw tooOld
 
   mkdirSync(destDir, { recursive: true })
   const parts = backend.assets.length
