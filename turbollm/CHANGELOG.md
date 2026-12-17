@@ -23,6 +23,14 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
+### Added
+
+- **Strata engine (experimental).** Engines → Strata installs the pinned Strata v0.2.30 release, every package
+  checked against its SHA-256 and Strata's own signature, and loads GGUF models only Strata can run: the Qwen4
+  tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini. It needs NVIDIA driver 575 or newer on Windows x64 or
+  Linux x64, or an Apple Silicon Mac. A file it cannot run is refused before loading, with Strata's reason. It
+  listens on 127.0.0.1 with a new key for each load. Tools are not sent to it yet, and Auto-tune does not apply.
+
 ### Changed
 
 - **The External Chat API sends a tool call's public fields only**: `id`, `name`, `args`, `result` and `error`, on
