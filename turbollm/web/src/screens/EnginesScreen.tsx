@@ -1504,7 +1504,6 @@ function EngineGallery({
                 const target = licenseTarget
                 setLicenseTarget(null)
                 if (!target) return
-                track('engines', 'accept_model_license')
                 if (target.then === 'install') doInstall(target.engine, true)
                 else doEnable(target.engine, true)
               }}
