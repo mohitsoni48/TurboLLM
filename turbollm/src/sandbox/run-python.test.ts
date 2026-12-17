@@ -165,7 +165,7 @@ test('turnFiles: an output comes back under the name the code gave it, not the p
   ], 'Data.csv and data.csv are two files in the folder; a sandbox name that breaks the rule falls back to the plain one')
 })
 
-const result = (over: Partial<SandboxRunResult>): SandboxRunResult => ({ ok: true, stdout: '', stderr: '', files: [], skipped: [], ...over })
+const result = (over: Partial<SandboxRunResult>): SandboxRunResult => ({ ok: true, stdout: '', stderr: '', files: [], skipped: [], hidePaths: (t) => t, ...over })
 
 test('describeRun: images shown, text files given to download and back to the model, the rest named', async () => {
   const big = 'x'.repeat(9000)
@@ -186,6 +186,16 @@ test('describeRun: images shown, text files given to download and back to the mo
   assert.match(r.result, /\[cut off: 9000 characters in all\]/)
   assert.match(r.result, /Shown to the user in the chat: chart\.png/)
   assert.match(r.result, /Not returned .*evil\.exe/)
+})
+
+test('describeRun: a text file quoted back has the host folders out of it, and is saved as written (GitHub #52)', async () => {
+  const written = 'Traceback at C:/Users/someone/.turbollm/x.py'
+  const saved: Buffer[] = []
+  const keep = { ...store, saveFile: async (bytes: Buffer, ext: string) => { saved.push(bytes); return store.saveFile(bytes, ext) } }
+  const r = await describeRun(result({ files: [{ name: 'err.txt', bytes: Buffer.from(written) }], hidePaths: (t) => t.replace('C:/Users/someone', '~') }), keep)
+  assert.match(r.result, /err\.txt:\nTraceback at ~\/\.turbollm\/x\.py/)
+  assert.doesNotMatch(r.result, /someone/)
+  assert.equal(saved[0].toString(), written)
 })
 
 // Found attacking run_python by hand: 10 MB printed and 25 CSVs of 1 MB each came back as 230,000 characters, the engine
@@ -412,4 +422,21 @@ test('sandboxTurn: the chat\'s 500 MB counts what its rows name and what this tu
   const over = await turn2.run({ code: 'x' }, new AbortController().signal)
   assert.deepEqual(over.files, [], '300 MB on rows + 250 MB kept earlier this turn: no room')
   assert.match(over.result, /this chat's files have reached 500 MB: out\.csv/)
+})
+
+test('sandboxTurn: a run that made no files never counts the chat\'s files, nor reads its rows again for them', async () => {
+  let sizes = 0
+  let histories = 0
+  let made: SandboxFile[] = []
+  let warm = false
+  const counted = { ...store, size: () => { sizes++; return 1 } }
+  const manager = { has: () => warm, run: async () => { warm = true; return result({ stdout: '2', files: made }) } } as unknown as SandboxManager
+  const turn = sandboxTurn({ convId: 'c1', manager, store: counted, history: () => { histories++; return [{ role: 'user', toolCalls: [], attachments: [`attachment:${'a'.repeat(64)}.png`], textAttachments: [] }] } })
+  await turn.run({ code: 'print(2)' }, new AbortController().signal)
+  await turn.run({ code: 'print(2)' }, new AbortController().signal)
+  assert.equal(sizes, 0, 'no file made: nothing counted')
+  assert.equal(histories, 1, 'the second run, in the warm sandbox, never reads the rows')
+  made = [{ name: 'out.csv', bytes: Buffer.from('a\n') }]
+  await turn.run({ code: 'x' }, new AbortController().signal)
+  assert.equal(sizes, 1, 'a file made: the chat\'s one stored file counted')
 })
