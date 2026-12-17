@@ -6,14 +6,16 @@ const PS_GATE = '$null=[Console]::In.ReadLine(); '
  *  here as plain text. Left to PowerShell, a non-interactive Windows PowerShell 5.1 writes its error stream as
  *  `#< CLIXML <Objs …>` XML, which reached the model as escaped markup, with the error position pointing into this
  *  wrapper rather than the command. A cmdlet's error reads `Get-Item : Cannot find path …`; a native program's stderr
- *  line is passed through as written and does not by itself fail the command (git, for one, writes progress there). */
+ *  line is passed through as written and does not by itself fail the command (git, for one, writes progress there).
+ *  Output is turned into text in the pipeline (`Out-String -Stream`): left to the host's deferred table formatting,
+ *  Windows PowerShell 5.1 printed only blank lines for objects (`Get-Item … | Select-Object Name`) before the exit. */
 const WRAP_HEAD = '$__tllmFailed = $false\ntry {\n& {\n'
 /** On its own line, so a trailing `#` comment in the command cannot swallow the brace. A terminating error (a `throw`,
  *  or `-ErrorAction Stop`) is caught and written the same way. The exit code follows the command's last statement, as
  *  a shell's does: 0 when it succeeded (`cmd /c exit 2; Write-Output ok` is 0: `$LASTEXITCODE` from an earlier native
  *  program is stale by then), else the native program's code when it failed, else 1 for a cmdlet's error. */
 const WRAP_TAIL =
-  '\n$global:__tllmOk = $?\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
+  '\n$global:__tllmOk = $?\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } } | Out-String -Stream\n' +
   '} catch { [Console]::Error.WriteLine("$_"); exit 1 }\n' +
   'if ($global:__tllmOk) { exit 0 }\n' +
   'if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n' +

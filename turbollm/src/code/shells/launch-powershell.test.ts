@@ -9,7 +9,7 @@ const PRELUDE = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncodi
 const PS_GATE = '$null=[Console]::In.ReadLine(); '
 const WRAP_HEAD = '$__tllmFailed = $false\ntry {\n& {\n'
 const WRAP_TAIL =
-  '\n$global:__tllmOk = $?\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } }\n' +
+  '\n$global:__tllmOk = $?\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -notlike \'NativeCommandError*\') { $__tllmFailed = $true; $__tllmCmd = $_.InvocationInfo.MyCommand.Name; if ($__tllmCmd) { [Console]::Error.WriteLine("$__tllmCmd : $_") } else { [Console]::Error.WriteLine("$_") } } else { [Console]::Error.WriteLine("$_") } } else { $_ } } | Out-String -Stream\n' +
   '} catch { [Console]::Error.WriteLine("$_"); exit 1 }\n' +
   'if ($global:__tllmOk) { exit 0 }\n' +
   'if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n' +
