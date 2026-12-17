@@ -19,7 +19,7 @@ const adapter = fileURLToPath(new URL('./strata-run.py', import.meta.url))
 /** Written last by a finished install; a version folder without it is a broken install and is replaced. */
 const COMPLETE = '.turbollm-complete'
 
-export interface StrataAsset { name: string; url: string; digest: string; dir: 'control' | 'package' }
+export interface StrataAsset { name: string; url: string; digest: string; dir: 'control' | 'package' | 'feed' }
 type Pin = readonly [release: string, name: string, sha256: string]
 
 // Windows and Linux Control are listed in the feed's control.packages. The macOS Control is not (Strata ships the Mac build of a
@@ -70,6 +70,14 @@ const ENGINES: Record<string, readonly Pin[]> = {
   ],
 }
 
+/** The release's signed feed itself, kept in the install. Strata's setup reads a feed when it prepares a model and installs any newer
+ *  engine it lists, so without this a load would fetch whatever the live feed says (Inkling 0.1.83, 467 MB, over the pinned 0.1.73
+ *  on Kaggle). Pointed at this copy (STRATA_UPDATE_FEED in strata-run.py), it finds the pinned engines current and downloads nothing. */
+const FEED: readonly Pin[] = [
+  ['v0.2.30', 'strata-feed.json', '7f8df825587ae65998cfa433cae0bdcaecb000b2e0d87020d2781e29f1d14bcf'],
+  ['v0.2.30', 'strata-feed.json.sig', '0f72e1b772b8c3b6dc42dea029e864e1c5af56afc14aa8f2eb1dee675f9702eb'],
+]
+
 const TARGETS: Record<string, string> = { 'win32-x64': 'windows-x86_64', 'linux-x64': 'linux-x86_64', 'darwin-arm64': 'macos-arm64' }
 
 /** The CUDA build for this card and driver. CUDA 13 needs a 580+ driver (CUDA 13.0) and compute capability 7.5 or newer; the CUDA 12
@@ -88,7 +96,7 @@ export function strataPackages(vendor: GpuVendor, platform: string = process.pla
   if (!target || vendor !== (platform === 'darwin' ? 'apple' : 'nvidia')) return null
   const engines = ENGINES[`${target}/${platform === 'darwin' ? 'metal' : build}`]
   const asset = ([release, name, digest]: Pin, dir: StrataAsset['dir']): StrataAsset => ({ name, url: RELEASES + release + '/' + name, digest, dir })
-  return [asset(CONTROL[target], 'control'), ...engines.map(pin => asset(pin, 'package'))]
+  return [asset(CONTROL[target], 'control'), ...engines.map(pin => asset(pin, 'package')), ...FEED.map(pin => asset(pin, 'feed'))]
 }
 
 export function strataBinPath(root: string) {
@@ -102,6 +110,11 @@ export function strataInstalled(root: string): boolean {
 
 function python(control: string) {
   return join(control, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
+}
+
+/** The install's copy of the release's signed feed (strata-feed.json and its .sig). */
+export function strataFeedDir(bin: string) {
+  return join(dirname(dirname(bin)), 'feed')
 }
 
 /** Strata's own component folder for an install: every engine package goes here through `strata components install-file`. */
@@ -167,9 +180,11 @@ export async function installStrata(root: string, vendor: GpuVendor, progress: (
   try {
     await mkdir(downloads)
     for (const [i, asset] of assets.entries()) {
-      const archive = join(downloads, asset.name)
+      if (asset.dir === 'feed') await mkdir(strataFeedDir(bin), { recursive: true })
+      const archive = join(asset.dir === 'feed' ? strataFeedDir(bin) : downloads, asset.name)
       await downloadFile(asset.url, archive, p => progress({ ...p, part: i + 1, parts: assets.length }), signal, deps.fetchImpl ?? fetch, { expectedSha256: asset.digest })
       signal.throwIfAborted()
+      if (asset.dir === 'feed') continue
       if (asset.dir === 'control') {
         await mkdir(join(version, 'control'))
         await unpack(archive, join(version, 'control'), signal)

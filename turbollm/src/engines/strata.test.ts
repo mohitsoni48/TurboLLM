@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Hono } from 'hono'
@@ -14,7 +14,7 @@ import { engineRequestHeaders } from './engine-headers'
 import { Manager } from './manager'
 import { Registry } from './registry'
 import {
-  checkStrataModel, installStrata, setStrataProbe, strataBinPath, strataCommand, strataCudaBuild, strataInstalled, strataPackages,
+  checkStrataModel, installStrata, setStrataProbe, strataBinPath, strataCommand, strataCudaBuild, strataFeedDir, strataInstalled, strataPackages,
   STRATA_VERSION, type StrataAsset, type StrataInstallDeps,
 } from './strata'
 
@@ -26,16 +26,21 @@ test('every supported host gets Strata Control and five pinned engine packages; 
     ['nvidia', 'linux', 'x64', 'cuda12'], ['apple', 'darwin', 'arm64', 'cuda13'],
   ] as const) {
     const assets = strataPackages(vendor, os, arch, build)!
-    assert.equal(assets.length, 6)
+    assert.equal(assets.length, 8)
     assert.match(assets[0].name, /^strata-control-/)
     assert.equal(assets[0].dir, 'control')
     for (const a of assets) {
       assert.match(a.digest, /^[a-f0-9]{64}$/)
       assert.ok(a.url.startsWith('https://github.com/Niko1221/Strata/releases/download/v0.2.') && a.url.endsWith('/' + a.name))
     }
-    const engines = assets.slice(1).map(a => a.name.replace(/-\d.*$/, ''))
-    assert.deepEqual(engines, ['strata-engine', 'strata-hy4', 'strata-inkling', 'strata-ling32', 'strata-q4-lite'])
-    if (os !== 'darwin') for (const a of assets.slice(1)) assert.ok(a.name.includes(`-cuda-${build}.`), a.name)
+    const packages = assets.filter(a => a.dir === 'package')
+    assert.deepEqual(packages.map(a => a.name.replace(/-\d.*$/, '')), ['strata-engine', 'strata-hy4', 'strata-inkling', 'strata-ling32', 'strata-q4-lite'])
+    if (os !== 'darwin') for (const a of packages) assert.ok(a.name.includes(`-cuda-${build}.`), a.name)
+    // The release's own signed feed, so Strata's setup does not install newer engines from the live feed at load time.
+    assert.deepEqual(assets.filter(a => a.dir === 'feed').map(a => [a.name, a.digest]), [
+      ['strata-feed.json', '7f8df825587ae65998cfa433cae0bdcaecb000b2e0d87020d2781e29f1d14bcf'],
+      ['strata-feed.json.sig', '0f72e1b772b8c3b6dc42dea029e864e1c5af56afc14aa8f2eb1dee675f9702eb'],
+    ])
   }
   assert.equal(strataPackages('intel', 'linux', 'x64'), null)
   assert.equal(strataPackages('amd', 'win32', 'x64'), null)
@@ -104,6 +109,16 @@ test('install: downloads each package, hands engines to `strata components insta
   assert.ok(!existsSync(join(root, 'strata', STRATA_VERSION, '.downloads')), 'downloaded archives are removed')
   await install(root, deps)
   assert.equal(calls.fetched.length, 2, 'a finished install is not downloaded again')
+})
+
+test('install: keeps the pinned feed and its signature in the install, handed to no installer', async (t) => {
+  const root = tmpDir('strata-feed-')
+  const FEED_JSON = Buffer.from('{"feed": true}')
+  const { calls, deps } = harness(t, url => new Response(url.endsWith('/feed') ? FEED_JSON : url.endsWith('/control') ? CONTROL : ENGINE))
+  deps.assets = [...fakeAssets(), { name: 'strata-feed.json', url: 'https://example.test/feed', digest: sha(FEED_JSON), dir: 'feed' }]
+  const bin = await install(root, deps)
+  assert.deepEqual(readFileSync(join(strataFeedDir(bin), 'strata-feed.json')), FEED_JSON)
+  assert.equal(calls.installed.length, 1, 'only the engine package goes to `components install-file`')
 })
 
 test('install: a bad checksum stops it and leaves no version folder', async (t) => {

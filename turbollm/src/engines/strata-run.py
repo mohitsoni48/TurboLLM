@@ -54,8 +54,11 @@ def main():
     state = version.parent / "models" / identity
     state.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("STRATA_", "PYTHON"))}
+    # Setup reads a feed and installs any newer engine it lists. The install keeps the release's own signed feed, so setup finds the
+    # pinned engines current and downloads none; if that feed cannot be read (expired, older than one seen), setup keeps the
+    # installed engine.
     env.update(STRATA_CONTROL_INSTALL="1", STRATA_INSTALL_DIR=str(state), STRATA_COMPONENTS_DIR=str(components),
-               PYTHONUTF8="1", PYTHONNOUSERSITE="1")
+               STRATA_UPDATE_FEED=str(version / "feed"), PYTHONUTF8="1", PYTHONNOUSERSITE="1")
     before = {p: p.stat().st_mtime_ns for p in run_configs(state)}
     hint = [str(a) for a in result["candidate_selection"]["setup_args_hint"]]
     subprocess.run([sys.executable, str(control / "setup.py"), "--setup", "--yes", "--no-start", *hint,
