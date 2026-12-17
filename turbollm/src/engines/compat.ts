@@ -24,12 +24,20 @@ export type Incompatibility =
 /** null = the engine row `engine` can load `entry`. Order: needs_laya and needs_vllm (most specific), then
  *  format, then audio. The ONE place this rule lives; engineAcceptsFormat/engineRejectsAudioModel
  *  stay exported as its building blocks. `label` is the short text a model row shows. */
+/** The GGUF architectures the pinned Strata (v0.2.30) reads: the Qwen4 tiers (qwen4exp), Qwen3.6-35B-A3B and Ornith (qwen35moe),
+ *  Hy4-Flash (hy_v4_flash) and Inkling-2-Mini (inkling2, inkling2_loop). Strata's own pre-load check then decides the exact build. */
+export const STRATA_GGUF_ARCHS: ReadonlySet<string> = new Set(['qwen4exp', 'qwen35moe', 'hy_v4_flash', 'inkling2', 'inkling2_loop'])
+const STRATA_RUNS = 'This Strata release runs Qwen4, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini GGUF files.'
+
 export function modelIncompatibility(
   engine: EngineFormatRef,
   entry: Pick<ModelEntry, 'format' | 'audio' | 'jev' | 'laya'> & Partial<Pick<ModelEntry, 'arch'>>,
 ): Incompatibility | null {
   const engineKind = engine.kind
   if (entry.format === 'gguf' && entry.arch === GGMLC_ARCH) return GGMLC_GGUF
+  if (engineKind === 'strata' && entry.format === 'gguf' && entry.arch && !STRATA_GGUF_ARCHS.has(entry.arch)) {
+    return { code: 'format', label: 'Unsupported Strata architecture', message: `${STRATA_RUNS} This GGUF uses ${entry.arch}.` }
+  }
   if (entry.laya) return engineKind === 'laya' ? null : NEEDS_LAYA
   if (entry.jev && engineKind !== 'vllm') return needsVllm(engineKind)
   if (!engineAcceptsFormat(engine, entry.format)) return formatIncompatibility(engine, entry.format)
@@ -54,7 +62,7 @@ export function manualLoadRefusal(
   engine: EngineFormatRef,
   entry: Parameters<typeof modelIncompatibility>[1],
 ): Incompatibility | null {
-  return entry.laya ? modelIncompatibility(engine, entry) : null
+  return entry.laya || engine.kind === 'strata' ? modelIncompatibility(engine, entry) : null
 }
 
 // The refusal messages state what the selected engine cannot run, and nothing else: no other engine, no "activate",
@@ -68,6 +76,7 @@ export function manualLoadRefusal(
 /** The engine a kind names in a refusal: the selected one, since a refusal is only ever for it. */
 const ENGINE_NAMES: Record<string, string> = {
   'llama-server': 'llama.cpp',
+  strata: 'Strata',
   llamafile: 'llamafile',
   koboldcpp: 'KoboldCpp',
   mlx: 'MLX',
@@ -346,6 +355,8 @@ export function shapeForEngine<T extends Record<string, unknown>>(engineKind: st
   applyEngineTokenLimit(engineKind, body)
   if (engineKind === 'litert-lm') shapeLitertLmRequest(body)
   if (engineKind === TURBOLLM_SDK_KIND) capSdkStopList(body)
+  // Strata's tool calling is not verified yet (issue #368, spike S4): it gets no tools, so a model never claims a call it cannot make.
+  if (engineKind === 'strata') { delete body.tools; delete body.tool_choice; delete body.parallel_tool_calls }
   return body
 }
 
