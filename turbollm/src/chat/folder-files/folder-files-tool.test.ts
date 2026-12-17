@@ -123,11 +123,22 @@ test('run without a name answers with an error and reads nothing', async () => {
   assert.equal(service.calls.length, 0)
 })
 
-test('an offset or limit that is not a positive integer is ignored', async () => {
+test('an offset or limit written as a numeric string is read as that number', async () => {
   const { tool, service } = planTool()
-  await run(tool, { name: 'brief.md', offset: 0, limit: '5' })
-  await run(tool, { name: 'brief.md', offset: 2.5, limit: -1 })
-  assert.deepEqual(service.calls.map((c) => c.window), [{ offset: undefined, limit: undefined }, { offset: undefined, limit: undefined }])
+  await run(tool, { name: 'brief.md', offset: '201', limit: ' 50 ' })
+  await run(tool, { name: 'brief.md', offset: null })
+  assert.deepEqual(service.calls.map((c) => c.window), [{ offset: 201, limit: 50 }, { offset: undefined, limit: undefined }])
+})
+
+test('an offset or limit that is not a positive whole number is refused with a sentence naming it, and nothing is read', async () => {
+  const { tool, service } = planTool()
+  for (const [args, name] of [
+    [{ offset: 0 }, 'offset'], [{ offset: 2.5 }, 'offset'], [{ offset: 'abc' }, 'offset'], [{ limit: -1 }, 'limit'], [{ limit: '5x' }, 'limit'],
+  ] as const) {
+    const { result } = await run(tool, { name: 'brief.md', ...args })
+    assert.match(result, new RegExp(`^Error: ${name} must be a positive whole number`), JSON.stringify(args))
+  }
+  assert.equal(service.calls.length, 0)
 })
 
 test('the catalog tool has the same name and parameters and lists no files', () => {

@@ -10,6 +10,7 @@ import { isArtifactLang } from '../../../components/ArtifactCard'
 import { ApiError } from '../../../lib/api'
 import { fetchFolderFileContent } from '../../../lib/folder-files-api'
 import { Markdown } from '../MessageBubble'
+import { toast } from '../../../components/ui/sonner'
 
 export const PREVIEW_MAX_BYTES = 1024 * 1024
 
@@ -74,6 +75,8 @@ function DownloadButton({ folderId, file }: PreviewProps) {
     setBusy(true)
     try {
       saveBlobAs(await fetchFolderFileContent(folderId, file.id, { download: true }), file.name)
+    } catch (e) {
+      toast.error(`Could not download "${file.name}": ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setBusy(false)
     }

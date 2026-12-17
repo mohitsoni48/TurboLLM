@@ -49,18 +49,34 @@ describe('folder files API', () => {
     expect(headerOf(sent[0], 'X-TurboLLM-Auth')).toBe('tok-1')
   })
 
-  it('uploads one file field per file and leaves Content-Type to the browser', async () => {
-    const result: FolderFilesUploadResult = { stored: [], refused: [] }
-    reply = () => json(201, result)
-    const files = [new File(['# a'], 'a.md'), new File(['b'], 'b.txt')]
-    expect(await uploadFolderFiles('f1', files)).toEqual(result)
-    const s = sent[0]
-    expect(s.url).toBe('/api/v1/folders/f1/files')
-    expect(s.init?.method).toBe('POST')
-    const body = s.init?.body as FormData
-    expect(body.getAll('file').map((f) => (f as File).name)).toEqual(['a.md', 'b.txt'])
-    expect(headerOf(s, 'Content-Type')).toBeNull()
-    expect(headerOf(s, 'X-TurboLLM-Auth')).toBe('tok-1')
+  it('uploads each picked file in its own request, so a large pick is not refused whole, and merges the results', async () => {
+    const stored = (name: string) => ({ id: name, folderId: 'f1', name, kind: 'text', ext: 'md', mime: 'text/markdown', sizeBytes: 1, createdAt: 'x' })
+    let n = 0
+    reply = () => (++n === 1
+      ? json(201, { stored: [stored('a.md')], refused: [] })
+      : json(400, { stored: [], refused: [{ name: 'b.svg', reason: 'type_not_allowed', message: 'no' }] }))
+    const files = [new File(['# a'], 'a.md'), new File(['b'], 'b.svg')]
+    expect(await uploadFolderFiles('f1', files)).toEqual({
+      stored: [stored('a.md')], refused: [{ name: 'b.svg', reason: 'type_not_allowed', message: 'no' }],
+    })
+    expect(sent.map((s) => (s.init?.body as FormData).getAll('file').map((f) => (f as File).name))).toEqual([['a.md'], ['b.svg']])
+    for (const s of sent) {
+      expect(s.url).toBe('/api/v1/folders/f1/files')
+      expect(s.init?.method).toBe('POST')
+      expect(headerOf(s, 'Content-Type')).toBeNull()
+      expect(headerOf(s, 'X-TurboLLM-Auth')).toBe('tok-1')
+    }
+  })
+
+  it('keeps what was stored when a later file\'s request fails outright, and reports that file', async () => {
+    let n = 0
+    reply = () => (++n === 1
+      ? json(201, { stored: [{ id: 'a', folderId: 'f1', name: 'a.md', kind: 'text', ext: 'md', mime: 'text/markdown', sizeBytes: 1, createdAt: 'x' }], refused: [] })
+      : json(413, { error: { code: 'payload_too_large', message: 'Too large.' } }))
+    const result = await uploadFolderFiles('f1', [new File(['a'], 'a.md'), new File(['b'], 'b.md')])
+    expect(result.stored.map((f) => f.name)).toEqual(['a.md'])
+    expect(result.refused).toMatchObject([{ name: 'b.md', reason: 'write_failed' }])
+    expect(result.refused[0].message).toContain('Too large.')
   })
 
   it('returns the upload result of a 400 where every file was refused, rather than throwing', async () => {

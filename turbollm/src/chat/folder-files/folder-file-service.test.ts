@@ -110,6 +110,28 @@ test('a failed row insert removes its blob and refuses the file as name_conflict
   assert.equal(await blobs.sweepOrphans(new Set(), 0), 0, 'no blob was left behind')
 })
 
+test('a row insert that fails because the folder was deleted mid-upload is refused as folder_gone, not name_conflict', async () => {
+  const { db, service, folderId, blobs } = setup()
+  const insert = db.addFolderFile.bind(db)
+  db.addFolderFile = (row) => {
+    db.deleteFolder(folderId)
+    return insert(row)
+  }
+  const result = await service.upload(folderId, [text('spec.md', 'x')])
+  assert.deepEqual(result?.stored, [])
+  assert.equal(result?.refused[0].reason, 'folder_gone')
+  assert.equal(result?.refused[0].message, '"spec.md" was not added: its folder was deleted while it uploaded.')
+  assert.equal(await blobs.sweepOrphans(new Set(), 0), 0, 'no blob was left behind')
+})
+
+test('a row insert that fails for another reason is refused as write_failed with the error, not name_conflict', async () => {
+  const { db, service, folderId } = setup()
+  db.addFolderFile = () => { throw new Error('database is locked') }
+  const result = await service.upload(folderId, [text('spec.md', 'x')])
+  assert.equal(result?.refused[0].reason, 'write_failed')
+  assert.match(result?.refused[0].message ?? '', /database is locked/)
+})
+
 /** Real blobs whose second write fails as a full disk does. */
 function blobsWithFullDiskOnSecondWrite(): { blobs: FolderFileBlobs; removed: string[] } {
   const real = new FolderFileBlobs(tmpDir('folder-file-service-enospc'))

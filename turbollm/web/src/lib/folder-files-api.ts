@@ -10,8 +10,27 @@ export function listFolderFiles(folderId: string): Promise<FolderFilesList> {
   return request<FolderFilesList>(folderFilesPath(folderId))
 }
 
-/** Every refusal reaches the caller: a 400 whose body is an upload result (nothing stored) is returned, not thrown. */
+/** One request per file, the results merged: the server caps a request at 64 MB, so a pick of several large images
+ *  sent together was refused whole with a 413 and nothing was stored. Every refusal reaches the caller: a 400 whose
+ *  body is an upload result (nothing stored) is returned, not thrown. A request that fails outright throws, unless
+ *  an earlier file was already stored: then the result carries what was stored and the failure as a refusal. */
 export async function uploadFolderFiles(folderId: string, files: File[]): Promise<FolderFilesUploadResult> {
+  if (files.length <= 1) return uploadBatch(folderId, files)
+  const merged: FolderFilesUploadResult = { stored: [], refused: [] }
+  for (const file of files) {
+    try {
+      const result = await uploadBatch(folderId, [file])
+      merged.stored.push(...result.stored)
+      merged.refused.push(...result.refused)
+    } catch (e) {
+      if (merged.stored.length === 0) throw e
+      merged.refused.push({ name: file.name, reason: 'write_failed', message: `"${file.name}" could not be uploaded: ${e instanceof Error ? e.message : String(e)}` })
+    }
+  }
+  return merged
+}
+
+async function uploadBatch(folderId: string, files: File[]): Promise<FolderFilesUploadResult> {
   const form = new FormData()
   for (const file of files) form.append('file', file, file.name)
   const reply = await send(folderFilesPath(folderId), { method: 'POST', body: form })

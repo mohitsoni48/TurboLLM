@@ -35,6 +35,7 @@ export type FolderFileRefusal =
   | 'folder_full'
   | 'folder_too_large'
   | 'name_conflict'
+  | 'folder_gone'
   | 'write_failed'
 
 export interface FolderFilesUploadResult {

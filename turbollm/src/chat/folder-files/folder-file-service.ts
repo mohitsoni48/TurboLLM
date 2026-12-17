@@ -154,9 +154,13 @@ export class FolderFileService {
       const stored = this.db.addFolderFile(row)
       folder.add(stored)
       return stored
-    } catch {
+    } catch (e) {
       await this.blobs.remove(row.id, row.ext)
-      return refusal(row.name, 'name_conflict')
+      // The folder deleted mid-upload fails the folder_id foreign key; only a UNIQUE(folder_id, name) clash is a
+      // same-name upload worth retrying. Anything else is reported as the database error it is.
+      if (!this.db.getFolder(folder.id)) return refusal(row.name, 'folder_gone')
+      if (/UNIQUE constraint failed/i.test(String((e as Error | null)?.message))) return refusal(row.name, 'name_conflict')
+      return refusal(row.name, 'write_failed', errorCode(e) ?? String((e as Error | null)?.message ?? e))
     }
   }
 
@@ -250,6 +254,8 @@ function refusalMessage(name: string, reason: FolderFileRefusal, cause: string):
       return `${quoted} was not added: a folder's files can total ${formatFileSize(FOLDER_FILE_LIMITS.maxFolderBytes)}.`
     case 'name_conflict':
       return `${quoted} could not be saved because a file with the same name was added at the same time. Try again.`
+    case 'folder_gone':
+      return `${quoted} was not added: its folder was deleted while it uploaded.`
     case 'write_failed':
       return `${quoted} could not be saved: the data folder could not be written (${cause}).`
   }

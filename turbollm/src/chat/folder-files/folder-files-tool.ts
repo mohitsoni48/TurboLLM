@@ -49,7 +49,11 @@ export function folderFilesTurnTool(o: {
     definition: () => readFolderFileDefinition(folderDescription(folder.name, files)),
     run: async (args) => {
       if (typeof args.name !== 'string' || args.name === '') return { result: NAME_REQUIRED }
-      const window = { offset: positiveInteger(args.offset), limit: positiveInteger(args.limit) }
+      const offset = positiveInteger(args.offset)
+      const limit = positiveInteger(args.limit)
+      if (offset === null) return { result: notAPositiveInteger('offset', args.offset) }
+      if (limit === null) return { result: notAPositiveInteger('limit', args.limit) }
+      const window = { offset, limit }
       return { result: await service.readForModel(folder.id, args.name, window, budgetChars()) }
     },
   }
@@ -71,6 +75,15 @@ function modelSafe(userText: string): string {
   return Array.from(userText, (ch) => (isControl(ch) || isInvisibleOrSeparator(ch) ? '' : ch)).join('')
 }
 
-function positiveInteger(value: unknown): number | undefined {
-  return Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined
+/** A window argument: undefined when absent, null when present but not a positive whole number. A number written as a
+ *  string (`"offset": "201"`) is read as that number: models send them, and ignoring one silently re-read line 1, so a
+ *  model paging through a file could loop. */
+function positiveInteger(value: unknown): number | undefined | null {
+  if (value === undefined || value === null) return undefined
+  const n = typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value
+  return Number.isInteger(n) && (n as number) > 0 ? (n as number) : null
+}
+
+function notAPositiveInteger(name: string, value: unknown): string {
+  return `Error: ${name} must be a positive whole number (got ${JSON.stringify(value)}). Call read_folder_file again with ${name} as a number, or without it.`
 }

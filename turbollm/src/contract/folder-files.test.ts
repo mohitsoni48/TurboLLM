@@ -22,7 +22,7 @@ const LIMITS_FIELDS = {
 } satisfies Record<keyof FolderFileLimits, 1>
 const REFUSALS = {
   type_not_allowed: 1, not_utf8_text: 1, content_mismatch: 1, file_too_large: 1, folder_full: 1, folder_too_large: 1,
-  name_conflict: 1, write_failed: 1,
+  name_conflict: 1, folder_gone: 1, write_failed: 1,
 } satisfies Record<FolderFileRefusal, 1>
 /** Fails to compile unless acceptedExts is a plain, mutable string[] (what the web reads). */
 const ACCEPTED_EXTS: string[] = [] satisfies FolderFileLimits['acceptedExts'] as FolderFileLimits['acceptedExts']
@@ -65,5 +65,5 @@ test('each folder-files shape declares exactly the agreed fields', () => {
 })
 
 test('an upload refusal is one of exactly the agreed reasons', () => {
-  assert.equal(Object.keys(REFUSALS).length, 8)
+  assert.equal(Object.keys(REFUSALS).length, 9)
 })
