@@ -15,6 +15,7 @@ import type { LoadProfile } from '../../models/profile'
 import type { ModelEntry } from '../../models/scanner'
 import type { Engine } from '../../config/config'
 import type { VramFit } from '../../models/profile'
+import { effectiveOffload } from '../../models/offload'
 
 /**
  * RETIRED in v1.10.3 — no shipping code path emits this any more (`cli.ts` and
@@ -193,6 +194,8 @@ export function buildModelLoadConfig(
   vram: VramFit,
 ): Pick<PayloadOf<NonNullable<(typeof modelLoad)['payload']>>, 'model' | 'engine' | 'params' | 'fit'> {
   const gpuCount = profile.gpu.tensorSplit.length > 0 ? profile.gpu.tensorSplit.length : 1
+  // The offload that took effect: an Auto-fit profile on an engine without --fit loaded pinned (plan task 6).
+  const { nglFit, nCpuMoeFit } = effectiveOffload(profile, entry, engine.capabilities)
   // Identifier fields go through toSafeIdent, as bench_result's do: a GGUF's general.name
   // ('Mistral-7B-Instruct [v0.3]', 'meta-llama/Llama-3.1-8B') or the scanner's '?' quant
   // fallback fails isSafeIdent, and validateEvent then drops the whole event before it is
@@ -215,9 +218,9 @@ export function buildModelLoadConfig(
     params: {
       ctx: profile.ctx,
       ngl: profile.ngl,
-      nglFit: profile.nglFit ?? false,
+      nglFit,
       nCpuMoe: profile.nCpuMoe,
-      nCpuMoeFit: profile.nCpuMoeFit ?? false,
+      nCpuMoeFit,
       kvTypeK: profile.kvTypeK,
       kvTypeV: profile.kvTypeV,
       kvUnified: profile.kvUnified,

@@ -798,7 +798,8 @@ export class BenchRunner {
       this.reportFirstLoad(
         this.cancelled ? 'cancelled' : 'fail',
         this.cancelled ? undefined : classifyBenchFailure(results),
-        active ? { profile: baseProfile, entry, engine: active, sys } : undefined,
+        // The pinned search base (QG-6): a sweep whose candidates all failed is not reported as a fit load.
+        active ? { profile: searchProfile, entry, engine: active, sys } : undefined,
       )
       this.state = { running: false, modelKey, done: true, error: err, candidates: results }
     }

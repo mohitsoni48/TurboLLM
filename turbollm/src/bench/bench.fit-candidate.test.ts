@@ -308,3 +308,14 @@ test('moeSearch: a base with Auto-fit on runs the probe phase, no short-circuit'
   await h.r.moeSearch(MOE, WIN_NVIDIA, { ...resolvedFor(MOE), nCpuMoeFit: true }, FIT_CAPS, [], 1024)
   assert.ok(probes() > 0)
 })
+
+test('telemetry: a sweep with no winner reports the pinned search profile, not an Auto-fit load', async () => {
+  const h = stubbedRun(() => null, () => null)
+  const reported: (LoadProfile | undefined)[] = []
+  ;(h.bench as unknown as { reportFirstLoad: (o: string, r?: string, c?: { profile: LoadProfile }) => void }).reportFirstLoad = (_o, _r, c) => { reported.push(c?.profile) }
+  h.bench.start(MOE.key, { nCpuMoeFit: true })
+  await h.settled()
+  assert.equal(reported.length, 1)
+  assert.equal(reported[0]?.nglFit, false)
+  assert.equal(reported[0]?.nCpuMoeFit, false)
+})

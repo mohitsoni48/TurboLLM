@@ -7,6 +7,8 @@ import { test } from 'node:test'
 import { buildEngineRequest, runGenerationCore, type ApprovalPolicy, type FinalReply, type GenerationPersistence, type GenerationTurn, type ReplySnapshot } from './generation-core.js'
 import type { Deps } from '../deps.js'
 import type { EmitSink } from './emit-sink.js'
+import { tmpDir } from '../test-support/tmp.js'
+import type { ModelEntry } from '../models/scanner.js'
 
 interface FakePersistence extends GenerationPersistence {
   progress: ReplySnapshot[]
@@ -681,4 +683,48 @@ test('the text written before a tool call is sent before the call is announced, 
     .map((e) => e.event === 'delta' ? (e.data as { delta: string }).delta : `tool_call:${(e.data as { status: string }).status}`)
   assert.deepEqual(order.slice(0, 2), ['Let me check that.', 'tool_call:pending'])
   assert.equal(order.filter((o) => o === 'Let me check that.').length, 1)
+})
+
+// A chat turn's bench_result reports the offload that took effect (plan task 6): an Auto-fit profile on an engine
+// without --fit loaded pinned, so it must not be reported as a fit load.
+const MOE_ENTRY = {
+  key: 'm', name: 'Model', path: '/models/m.gguf', dir: '/models', format: 'gguf', sizeBytes: 4e9, sizeLabel: '4 GB',
+  arch: 'llama', quant: 'Q4_K_M', nativeCtx: 8192, blockCount: 32, headCountKv: 8, headDim: 0, moe: true, expertCount: 8,
+  nextnLayers: 0, vision: false, audio: false, mmprojPath: null, mmprojSizeBytes: 0, perLayerEmbdBytes: 0,
+  hasChatTemplate: true, reasoningEffort: false, embedding: false, incomplete: false, parseError: null, loaded: true,
+  hasProfile: true, benchTps: null, mtime: '',
+} as ModelEntry
+
+async function chatBenchParams(flags: string[]): Promise<Record<string, unknown> | undefined> {
+  const deps = fakeDeps()
+  const engine = { kind: 'llama-server', id: 'e1', version: 'b1', capabilities: { flags, kvTypes: [] } }
+  const snapshot = {
+    ...(deps.d.store.snapshot() as object),
+    modelProfiles: { m: { e1: { profile: { nCpuMoeFit: true, userSetOnly: true }, updatedAt: 't' } } },
+  }
+  const sent: Array<{ payload: Record<string, unknown> }> = []
+  Object.assign(deps.d, {
+    store: { snapshot: () => snapshot, dir: () => tmpDir('gen-core-bench-') },
+    scanner: { get: () => MOE_ENTRY },
+    registry: { active: () => engine },
+    telemetry: { canSend: () => true, emitWithExtra: (_e: string, payload: Record<string, unknown>) => { sent.push({ payload }) } },
+  })
+  const timings = { prompt_n: 10, prompt_ms: 100, prompt_per_second: 100, predicted_n: 64, predicted_ms: 1000, predicted_per_second: 64 }
+  const fake = fakeEngine(() => sse(content('A reply long enough to count as a measured chat turn.'), { ...stop, timings }))
+  try {
+    await run(deps, fakePersistence(), approval(), () => {})
+  } finally { fake.restore() }
+  return sent[0]?.payload.params as Record<string, unknown> | undefined
+}
+
+test('chat bench_result: an Auto-fit MoE load on a --fit engine reports the fit', async () => {
+  const params = await chatBenchParams(['--fit', '--fit-target'])
+  assert.equal(params?.nCpuMoeFit, true)
+})
+
+test('chat bench_result: the same profile on an engine without --fit reports the pinned load it really was', async () => {
+  const params = await chatBenchParams([])
+  assert.ok(params, 'a bench_result was emitted')
+  assert.equal(params.nglFit, false)
+  assert.equal(params.nCpuMoeFit, false)
 })

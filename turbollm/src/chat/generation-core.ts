@@ -36,6 +36,7 @@ import { emitBenchResult } from '../telemetry/runtime/typed-emit'
 import { buildBenchResultConfig } from '../telemetry/events/perf'
 import { shouldEmitBenchResult, benchRateLimitKey, MIN_GEN_TOKENS_FOR_BENCH } from '../telemetry/runtime/bench-rate-limit'
 import { resolveProfile, type LoadProfile } from '../models/profile'
+import { effectiveOffload } from '../models/offload'
 import type { ModelInfo } from '../engines/manager'
 import { litertLmPrefillStats } from '../engines/litert-lm'
 import { engineErrorReason, engineErrorText, streamChunkError } from '../engines/engine-error'
@@ -1389,7 +1390,8 @@ function reportChatBenchResult(d: Deps, ms: ModelInfo, stats: Partial<MessageSta
     const key = benchRateLimitKey(entry.key, entry.quant, profile.ctx, profile.ngl, profile.nCpuMoe, profile.kvTypeK, 'chat')
     if (!shouldEmitBenchResult(d.store.dir(), key)) return
 
-    const config = buildBenchResultConfig(entry, profile, engine.version, getSysInfo())
+    // The offload that took effect, not the one requested: an Auto-fit profile on an engine without --fit loaded pinned.
+    const config = buildBenchResultConfig(entry, { ...profile, ...effectiveOffload(profile, entry, engine.capabilities) }, engine.version, getSysInfo())
     emitBenchResult(
       d.telemetry,
       {
