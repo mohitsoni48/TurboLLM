@@ -20,7 +20,7 @@ import { Hono } from 'hono'
 import { registerApi } from './routes'
 import { defaultConfig, type Config, type ModelPreset } from '../config/config'
 import type { Deps } from '../deps'
-import { automaticProfile } from '../models/profile'
+import { legacySeedProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import { getSysInfo } from '../sysinfo/sysinfo'
 
@@ -185,7 +185,7 @@ test('PUT /profile: a model key containing % or / is used as sent — the path p
 // filled in now saves only the one thing it changed, which is the same pick and must keep the pin.
 test('PUT /profile: a save of only what the user set keeps the pin of a preset an earlier build stored whole', async () => {
   const cfg = defaultConfig()
-  const whole = { ...automaticProfile({ key: KEY } as ModelEntry, getSysInfo(), cfg.modelDefaults), flashAttn: 'off' }
+  const whole = { ...legacySeedProfile({ key: KEY } as ModelEntry, getSysInfo(), cfg.modelDefaults), flashAttn: 'off' }
   const pinned = withPinnedPreset(ENGINE_A, whole)
   const res = await saveProfile(fakeApp(pinned), { flashAttn: 'off', userSetOnly: true }, ENGINE_A)
   assert.equal(res.status, 200)

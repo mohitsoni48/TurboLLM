@@ -138,7 +138,7 @@ const t4x2 = sys([15360, 15360])
 
 test('offload that strands a card gets a byte-balanced tensor-split', () => {
   const m = model({ sizeBytes: 36_903_140_320, ...MOE40 })   // Q8_0, needs offload on 2x16 GB
-  const p = { ...base(t4x2, { ctx: 8192, nCpuMoe: 24, ngl: 99 }, m) }
+  const p = { ...base(t4x2, { ctx: 8192, nCpuMoe: 24, ngl: 99, nCpuMoeFit: false }, m) }
   const out = withBalancedSplit(p, m, t4x2)
   assert.ok(out.gpu.tensorSplit.length === 2, 'a split should be derived')
   assert.ok(out.gpu.tensorSplit[0] > out.gpu.tensorSplit[1], 'the expert-stripped head is cheap, so GPU0 takes more layers')

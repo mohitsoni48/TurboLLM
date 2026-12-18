@@ -8,7 +8,7 @@ import { Hono } from 'hono'
 import { registerApi } from './routes'
 import { defaultConfig, setModelProfile, type Config } from '../config/config'
 import type { Deps } from '../deps'
-import { automaticProfile, type LoadProfile } from '../models/profile'
+import { automaticProfile, legacySeedProfile, type LoadProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import { getSysInfo } from '../sysinfo/sysinfo'
 
@@ -51,7 +51,7 @@ test('GET /models/:key: the automatic profile, and nothing saved for a model wit
 test('GET /models/:key: an earlier build\'s whole draft comes back as the fields that are the user\'s', async () => {
   const cfg = defaultConfig()
   const auto = automaticProfile(M, getSysInfo(), cfg.modelDefaults)
-  setModelProfile(cfg, M.key, 'e1', { ...auto, flashAttn: 'off', sampling: { ...auto.sampling, temp: 0.3 } })
+  setModelProfile(cfg, M.key, 'e1', { ...legacySeedProfile(M, getSysInfo(), cfg.modelDefaults, auto), flashAttn: 'off', sampling: { ...auto.sampling, temp: 0.3 } })
   const d = await detail(cfg)
   assert.deepEqual(d.saved, { flashAttn: 'off', sampling: { temp: 0.3 } })
   assert.equal(d.profile.flashAttn, 'off')

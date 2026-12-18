@@ -35,7 +35,7 @@ const MOE_FIT = { nCpuMoeFit: true }
 const DENSE_FIT = { nglFit: true }
 const layerSplit = (tensorSplit: number[]): GpuProfile => ({ splitMode: 'layer', tensorSplit, mainGpu: -1, tensorParallelSize: 1 })
 
-// Every case starts from ngl 99 / nCpuMoe 10 (PINNED_BASE below), then applies `overrides`.
+// Every case starts from ngl 99 / nCpuMoe 10 with no fit requested (PINNED_BASE below), then applies `overrides`.
 // Same table, verbatim, in web/src/lib/offload.test.ts (task 8). Change both or neither.
 const PLAN_CASES: PlanCase[] = [
   { name: 'MoE fit on a --fit engine', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'fit', fitTargetMb: 1024 } },
@@ -76,7 +76,7 @@ const denseModel: ModelEntry = {
 
 const moeModel: ModelEntry = { ...denseModel, key: 'moe-test', name: 'MoE Test', moe: true, expertCount: 8 }
 
-const PINNED_BASE: Partial<LoadProfile> = { ngl: 99, nCpuMoe: 10 }
+const PINNED_BASE: Partial<LoadProfile> = { ngl: 99, nCpuMoe: 10, nglFit: false, nCpuMoeFit: false }
 
 function modelFor(moe: boolean): ModelEntry {
   return moe ? moeModel : denseModel

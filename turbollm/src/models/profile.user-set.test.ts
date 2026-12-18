@@ -4,7 +4,7 @@
 // userSetOnly; what an earlier build saved is read field by field against the automatic profile (userSetProfile).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { automaticProfile, configuredCtx, deriveDefault, legacySeedProfile, mergeUserSet, resolveProfile, userSetProfile, type LoadProfile } from './profile'
+import { automaticProfile, configuredCtx, deriveDefault, legacySeedProfile, mergeUserSet, profileToArgs, resolveProfile, userSetProfile, type LoadProfile } from './profile'
 import { defaultConfig, setModelProfile } from '../config/config'
 import type { ModelEntry } from './scanner'
 import type { SysInfo } from '../sysinfo/sysinfo'
@@ -26,7 +26,7 @@ const DEFAULTS = { ctx: 8192, ngl: 99, imageMaxTokens: 0, maxTokens: 0 }
 test('a profile an earlier build saved whole keeps only what differs from the automatic profile', () => {
   const auto = automaticProfile(model(), SYS, DEFAULTS)
   // What the old dialog stored after the user changed only Flash attention and Temperature.
-  const whole: LoadProfile = { ...auto, flashAttn: 'off', sampling: { ...auto.sampling, temp: 0.3 }, extraArgs: [] }
+  const whole: LoadProfile = { ...legacySeedProfile(model(), SYS, DEFAULTS, auto), flashAttn: 'off', sampling: { ...auto.sampling, temp: 0.3 }, extraArgs: [] }
   assert.deepEqual(userSetProfile(whole, auto), { flashAttn: 'off', sampling: { temp: 0.3 } })
 })
 
@@ -38,7 +38,7 @@ test('a profile marked userSetOnly is the user\'s in every field, a default-equa
 
 test('tunedBy is kept: provenance, not a setting', () => {
   const auto = automaticProfile(model(), SYS, DEFAULTS)
-  assert.deepEqual(userSetProfile({ ...auto, ngl: 20, tunedBy: 'bench' }, auto), { ngl: 20, tunedBy: 'bench' })
+  assert.deepEqual(userSetProfile({ ...legacySeedProfile(model(), SYS, DEFAULTS, auto), ngl: 20, tunedBy: 'bench' }, auto), { ngl: 20, tunedBy: 'bench' })
 })
 
 test('a later Model Defaults change reaches a model saved with only what the user set, as it did not with the whole draft', () => {
@@ -209,4 +209,41 @@ test('legacySeedProfile never carries fit keys, for a GGUF or a .litertlm', () =
   const bundle = qwen3()
   const litert = legacySeedProfile(bundle, SYS, DEFAULTS, { ...automaticProfile(bundle, SYS, DEFAULTS), nglFit: true, nCpuMoeFit: true })
   assert.equal('nglFit' in litert || 'nCpuMoeFit' in litert, false)
+})
+
+// End to end with the real automatic profile (plan task 7): on a fit-by-default host an untouched or marked profile
+// loads with llama.cpp's fit; an old whole draft and an auto-tuned pinned save keep their numbers.
+const WIN_NVIDIA: SysInfo = { ...SYS, os: 'win32/x64' }
+const FIT_CAPS = { kvTypes: [], flags: ['--fit', '--fit-target', '--parallel', '--n-cpu-moe'] }
+const argvOf = (p: LoadProfile) => profileToArgs(p, moe(), FIT_CAPS, 16, WIN_NVIDIA, undefined, { headroomMb: 1024 })
+const offloadOf = (args: string[]) => ({
+  ngl: args.includes('-ngl') ? args[args.indexOf('-ngl') + 1] : null,
+  nCpuMoe: args.includes('--n-cpu-moe') ? args[args.indexOf('--n-cpu-moe') + 1] : null,
+  fitTarget: args.includes('--fit-target') ? args[args.indexOf('--fit-target') + 1] : null,
+})
+const FIT = { ngl: null, nCpuMoe: null, fitTarget: '1024' }
+
+test('task 7 (b): a marked profile without offload loads with the fit', () => {
+  assert.deepEqual(offloadOf(argvOf(resolveProfile(moe(), WIN_NVIDIA, { ctx: 4096, userSetOnly: true }, undefined, DEFAULTS))), FIT)
+})
+
+test('task 7 (d): a model with no saved profile loads with the fit', () => {
+  assert.deepEqual(offloadOf(argvOf(resolveProfile(moe(), WIN_NVIDIA, undefined, undefined, DEFAULTS))), FIT)
+})
+
+test('task 7 (a): an old whole draft loads pinned, with the numbers it always had', () => {
+  const seed = legacySeedProfile(moe(), WIN_NVIDIA, DEFAULTS)
+  const r = resolveProfile(moe(), WIN_NVIDIA, { ...seed }, undefined, DEFAULTS)
+  assert.deepEqual(offloadOf(argvOf(r)), { ngl: '99', nCpuMoe: String(seed.nCpuMoe), fitTarget: null })
+})
+
+test('task 7 (c): an auto-tuned pinned save loads its tuned numbers', () => {
+  const r = resolveProfile(moe(), WIN_NVIDIA, { ngl: 99, nCpuMoe: 7, userSetOnly: true, tunedBy: 'bench' }, undefined, DEFAULTS)
+  assert.deepEqual(offloadOf(argvOf(r)), { ngl: '99', nCpuMoe: '7', fitTarget: null })
+})
+
+test('task 7 (a″): an old whole draft with Auto-fit on loads with the fit', () => {
+  const seed = legacySeedProfile(moe(), WIN_NVIDIA, DEFAULTS)
+  const r = resolveProfile(moe(), WIN_NVIDIA, { ...seed, nCpuMoeFit: true }, undefined, DEFAULTS)
+  assert.deepEqual(offloadOf(argvOf(r)), FIT)
 })

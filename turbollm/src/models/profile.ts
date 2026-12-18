@@ -1,12 +1,12 @@
 // LoadProfile: per-model launch parameters, default derivation, VRAM-fit
 // estimation, and the profile->llama-server arg mapping (spec 05). This
 // productizes the hand-tuned models.json knowledge.
-import { BUILTIN_MODEL_DEFAULT_CTX, getModelProfile, type Capabilities, type Config, type DeepReadonly, type ModelDefaults } from '../config/config'
+import { BUILTIN_MODEL_DEFAULT_CTX, BUILTIN_MODEL_DEFAULT_NGL, getModelProfile, type Capabilities, type Config, type DeepReadonly, type ModelDefaults } from '../config/config'
 import { backendIdFromBinPath } from '../engines/update'
 import { autoThreadCount, type SysInfo } from '../sysinfo/sysinfo'
 import { DECODER_EMBED_ARCHS, type ModelEntry } from './scanner'
 import { jevLaunchArgs, jevMaxModelLen, type JevInfo } from './jev'
-import { FIT_TARGET_FLAG, pinOffload, planOffload } from './offload'
+import { FIT_TARGET_FLAG, fitByDefaultHost, pinOffload, planOffload } from './offload'
 
 export interface Sampling {
   temp: number
@@ -751,6 +751,10 @@ export function deriveDefault(m: ModelEntry, sys: SysInfo): LoadProfile {
     litertLm: defaultLitertLm(),
     grammar: '',
     extraArgs: [],
+    // Windows/Linux with a separate NVIDIA or AMD GPU: llama.cpp's own fit places the model (ADR-190 reversed for these
+    // hosts). planOffload sends it only to an engine that probed --fit; the numbers below stay as the pinned fallback.
+    // Every other host keeps the pinned default exactly (Android, Apple Silicon, unified memory: ADR-304/306/380).
+    ...(fitByDefaultHost(sys) ? { nglFit: true, nCpuMoeFit: true } : {}),
   }
 
   // MoE: pick the smallest CPU-offload that fits ~85% of VRAM (spec 05 §3). The
@@ -788,7 +792,14 @@ function applyGlobalDefaults(base: LoadProfile, m: ModelEntry, sys: SysInfo, def
     imageMaxTokens: defaults.imageMaxTokens ?? base.imageMaxTokens,
     kvTypeK: defaults.kvTypeK || base.kvTypeK,
     kvTypeV: defaults.kvTypeV || base.kvTypeV,
+    ...(gpuLayersSetByUser(sys, defaults) ? { nglFit: false, nCpuMoeFit: false } : {}),
   }
+}
+
+/** Settings > GPU layers moved off 99 on a host whose default is llama.cpp's fit: that number is used as is, so the fit
+ *  is off. Elsewhere the automatic profile carries no fit keys and none are added. */
+function gpuLayersSetByUser(sys: SysInfo, defaults: ModelDefaults): boolean {
+  return fitByDefaultHost(sys) && defaults.ngl !== BUILTIN_MODEL_DEFAULT_NGL
 }
 
 /** GitHub #221: normalise user-entered extra flags into real argv elements.

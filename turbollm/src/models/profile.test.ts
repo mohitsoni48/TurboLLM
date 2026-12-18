@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultGpu, deriveDefault, profileToArgs, type LoadProfile } from './profile'
+import { automaticProfile, defaultGpu, deriveDefault, profileToArgs, resolveProfile, type LoadProfile } from './profile'
 import type { ModelEntry } from './scanner'
 import type { SysInfo } from '../sysinfo/sysinfo'
-import type { Capabilities } from '../config/config'
+import { defaultConfig, type Capabilities } from '../config/config'
 
 const sys: SysInfo = {
   os: 'win32/x64',
@@ -216,3 +216,102 @@ test('profileToArgs: an explicit Auto-fit works on hosts outside the fit-by-defa
     assert.equal(args.includes('--fit-target'), true, host.os)
   }
 })
+
+// The automatic profile asks for llama.cpp's fit on fit-by-default hosts (plan task 7, Windows/Linux with a separate
+// NVIDIA or AMD GPU); every other host keeps today's pinned default exactly. The pinned numbers stay as the fallback for
+// engines without --fit.
+
+const PROBED_CAPS: Capabilities = {
+  kvTypes: [],
+  flags: ['--fit', '--fit-target', '--parallel', '--n-cpu-moe', '--flash-attn', '--split-mode', '--tensor-split', '--main-gpu'],
+}
+const PROBED_WITHOUT_FIT: Capabilities = { ...PROBED_CAPS, flags: PROBED_CAPS.flags.filter((f) => f !== '--fit' && f !== '--fit-target') }
+const untuned = (m: ModelEntry, host: SysInfo = sys, ngl = 99) => automaticProfile(m, host, { ...defaultConfig().modelDefaults, ngl })
+const argvAt = (p: LoadProfile, m: ModelEntry, c: Capabilities, host: SysInfo = sys, headroomMb = 1024) =>
+  profileToArgs(p, m, c, 16, host, undefined, { headroomMb })
+const pairAt = (args: string[], flag: string) => (args.includes(flag) ? args.slice(args.indexOf(flag), args.indexOf(flag) + 2) : [])
+const withoutFitKeys = ({ nglFit: _a, nCpuMoeFit: _b, ...rest }: LoadProfile) => rest
+
+test('untuned default: a MoE model on a Windows NVIDIA box loads with llama.cpp\'s fit and the headroom as target', () => {
+  const args = argvAt(untuned(moeModel), moeModel, PROBED_CAPS)
+  assert.equal(args.includes('-ngl'), false)
+  assert.equal(args.includes('--n-cpu-moe'), false)
+  assert.deepEqual(pairAt(args, '--fit-target'), ['--fit-target', '1024'])
+})
+
+test('untuned default: a dense model on a Windows NVIDIA box loads with llama.cpp\'s fit', () => {
+  const args = argvAt(untuned(denseModel), denseModel, PROBED_CAPS)
+  assert.equal(args.includes('-ngl'), false)
+  assert.deepEqual(pairAt(args, '--fit-target'), ['--fit-target', '1024'])
+})
+
+test('untuned default: an unprobed engine or one without --fit gets today\'s pinned numbers', () => {
+  for (const c of [caps, PROBED_WITHOUT_FIT]) {
+    const moeAuto = untuned(moeModel)
+    const moe = argvAt(moeAuto, moeModel, c)
+    assert.deepEqual(pairAt(moe, '-ngl'), ['-ngl', '99'])
+    assert.deepEqual(pairAt(moe, '--n-cpu-moe'), ['--n-cpu-moe', String(moeAuto.nCpuMoe)])
+    assert.deepEqual(pairAt(argvAt(untuned(denseModel), denseModel, c), '-ngl'), ['-ngl', '99'])
+  }
+})
+
+test('untuned default: the spill sentinel (headroom 0) leaves llama.cpp its own margin', () => {
+  const args = argvAt(untuned(moeModel), moeModel, PROBED_CAPS, sys, 0)
+  for (const flag of ['-ngl', '--n-cpu-moe', '--fit-target']) assert.equal(args.includes(flag), false, flag)
+})
+
+test('untuned default: Settings > GPU layers changed from 99 is used as is, fit off', () => {
+  const moeAuto = untuned(moeModel, sys, 0)
+  const moe = argvAt(moeAuto, moeModel, PROBED_CAPS)
+  assert.deepEqual(pairAt(moe, '-ngl'), ['-ngl', '0'])
+  assert.deepEqual(pairAt(moe, '--n-cpu-moe'), ['--n-cpu-moe', String(moeAuto.nCpuMoe)])
+  assert.deepEqual(pairAt(argvAt(untuned(denseModel, sys, 0), denseModel, PROBED_CAPS), '-ngl'), ['-ngl', '0'])
+})
+
+test('untuned default: no GPU means no fit keys and no -ngl', () => {
+  const p = deriveDefault(moeModel, cpuOnly)
+  assert.equal('nglFit' in p || 'nCpuMoeFit' in p, false)
+  assert.equal(argvAt(untuned(moeModel, cpuOnly), moeModel, PROBED_CAPS, cpuOnly).includes('-ngl'), false)
+})
+
+const EXCLUDED_HOSTS: SysInfo[] = [
+  { ...sys, os: 'android/arm64', gpus: [{ name: 'Mali-G715', vramMb: 8000, vendor: 'arm', unified: true }] },
+  { ...sys, os: 'darwin/arm64', gpus: [{ name: 'Apple M3', vramMb: 24000, vendor: 'apple', unified: true }] },
+  { ...sys, os: 'linux/x64', gpus: [{ name: 'Radeon 890M', vramMb: 32000, vendor: 'amd', unified: true }] },
+  { ...sys, os: 'linux/x64', gpus: [{ name: 'Arc A770', vramMb: 16000, vendor: 'intel' }] },
+]
+
+for (const host of EXCLUDED_HOSTS) {
+  test(`untuned default on ${host.os} ${host.gpus[0].vendor}${host.gpus[0].unified ? ' unified' : ''}: pinned, exactly as today`, () => {
+    for (const m of [moeModel, denseModel]) {
+      const auto = untuned(m, host)
+      assert.equal('nglFit' in auto || 'nCpuMoeFit' in auto, false)
+      assert.deepStrictEqual(auto, withoutFitKeys(auto))
+      const args = argvAt(auto, m, PROBED_CAPS, host)
+      assert.deepEqual(pairAt(args, '-ngl'), ['-ngl', '99'])
+      if (m.moe) assert.deepEqual(pairAt(args, '--n-cpu-moe'), ['--n-cpu-moe', String(auto.nCpuMoe)])
+      assert.equal(args.includes('--fit-target'), false)
+    }
+  })
+
+  test(`an explicit Auto-fit on ${host.os} ${host.gpus[0].vendor} still loads with the fit`, () => {
+    const p = resolveProfile(moeModel, host, undefined, { nCpuMoeFit: true }, defaultConfig().modelDefaults)
+    const args = argvAt(p, moeModel, PROBED_CAPS, host)
+    assert.equal(args.includes('-ngl'), false)
+    assert.equal(args.includes('--fit-target'), true)
+  })
+}
+
+const INCLUDED_HOSTS: SysInfo[] = [
+  { ...sys, os: 'linux/x64', gpus: [{ name: 'Radeon RX 7900', vramMb: 24000, vendor: 'amd' }] },
+  { ...sys, os: 'win32/x64', gpus: [{ name: 'RTX', vramMb: 16000, vendor: 'nvidia' }, { name: 'Intel UHD', vramMb: 2048, vendor: 'intel', unified: true }] },
+]
+
+for (const host of INCLUDED_HOSTS) {
+  test(`untuned default on ${host.os} ${host.gpus.map((g) => g.vendor).join('+')}: llama.cpp's fit`, () => {
+    const auto = untuned(moeModel, host)
+    assert.equal(auto.nglFit, true)
+    assert.equal(auto.nCpuMoeFit, true)
+    assert.equal(argvAt(auto, moeModel, PROBED_CAPS, host).includes('-ngl'), false)
+  })
+}
