@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { JobSentinel, sentinelScriptPath } from './win-job-sentinel'
 import {
@@ -19,6 +19,12 @@ import {
 import { createRobustBashOperations } from '../code/robust-bash'
 import { isGone, killRecorded, pidWrittenTo, record, srcUrl, startStandInDaemon, waitGone } from '../test-support/stand-in-daemon'
 import { tmpDir } from '../test-support/tmp'
+
+// Once (2026-12-11, hosted Windows) every test here passed and the file's process then did not exit for 600 s, with no
+// clue in the log. If it happens again, this names what still holds the event loop (unref'd: it holds nothing itself).
+after(() => {
+  setTimeout(() => console.log(`win-job-sentinel.test.ts still running 30 s after its tests: ${process.getActiveResourcesInfo().join(', ')}`), 30_000).unref()
+})
 
 const FAKE = fileURLToPath(new URL('../test-support/fake-job-sentinel.cjs', import.meta.url))
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -571,28 +577,39 @@ async function waitForPing(n: string, ms = 20_000): Promise<number> {
   return pid
 }
 
-async function windowsDaemon(dir: string, withSentinel: boolean) {
+/** slowAddMs: the sentinel answers `add` that much later, as it can on a loaded runner. The daemon reports once the
+ *  sentinel has answered for its engine (`tied` alone gives up after TIE_WAIT_MS), with that answer. */
+async function windowsDaemon(dir: string, withSentinel: boolean, slowAddMs = 0) {
   return startStandInDaemon(`
 import { setJobSentinel, spawnHeld } from ${srcUrl('util/tether.ts')}
 import { JobSentinel } from ${srcUrl('util/win-job-sentinel.ts')}
 const logs: string[] = []
-if (${withSentinel}) setJobSentinel(new JobSentinel({ log: (l) => logs.push(l) }).start())
+const sentinel = new JobSentinel({ log: (l) => logs.push(l) })
+const add = sentinel.add.bind(sentinel)
+let answered: Promise<unknown> = Promise.resolve(null)
+sentinel.add = (...args) => (answered = new Promise((r) => setTimeout(r, ${slowAddMs})).then(() => add(...args)))
+if (${withSentinel}) setJobSentinel(sentinel.start())
 const engine = ${JSON.stringify(escapingEngine(join(dir, 'grandchild.pid')))}
 const { child, tied } = spawnHeld(process.execPath, ['-e', engine], { stdio: 'ignore' }, { kind: 'probe', hold: 'daemon' })
 await tied
+const addReply = await answered
 await new Promise((r) => setTimeout(r, 500))
-report({ child: child.pid, logs })
+report({ child: child.pid, logs, addReply })
 `)
 }
 
-test('Windows: a daemon killed outright (TerminateProcess) takes its children\'s escaped children with it', { skip: windows }, async () => {
+// The flake of 2026-12 (2 of 3 hosted Windows runs): the sentinel answered `add` later than TIE_WAIT_MS (a cold start
+// on a loaded runner), the test killed the daemon before it had, and the grandchild was never in the job.
+for (const slowAddMs of [0, 3000]) {
+test(`Windows: a daemon killed outright (TerminateProcess) takes its children's escaped children with it${slowAddMs ? ', even when the sentinel answers add slowly' : ''}`, { skip: windows }, async () => {
   const dir = tmpDir('tllm-sentinel-real-')
-  const d = await windowsDaemon(dir, true)
+  const d = await windowsDaemon(dir, true, slowAddMs)
   try {
-    const { child, logs } = await d.next<{ child: number; logs: string[] }>(60_000)
+    const { child, logs, addReply } = await d.next<{ child: number; logs: string[]; addReply: { kind: string } }>(60_000)
     const grandchild = await pidWrittenTo(join(dir, 'grandchild.pid'))
     record(child, grandchild)
     assert.deepEqual(logs, [], 'the sentinel started')
+    assert.equal(addReply.kind, 'ok', `the sentinel tied the engine before the daemon is killed: ${JSON.stringify(addReply)}`)
     spawnSync('taskkill', ['/F', '/PID', String(d.pid)]) // no /T: the daemon alone
     // The sentinel reacts to the daemon's pipe closing, but process teardown on a loaded hosted Windows runner can take
     // seconds (2 s flaked on 2026-12-11). The control test below shows the grandchild otherwise survives, so a longer
@@ -602,6 +619,7 @@ test('Windows: a daemon killed outright (TerminateProcess) takes its children\'s
     killRecorded(d.pid)
   }
 })
+}
 
 test('Windows control: without the sentinel the escaped grandchild survives its daemon (the gap it closes)', { skip: windows }, async () => {
   const dir = tmpDir('tllm-sentinel-real-')
