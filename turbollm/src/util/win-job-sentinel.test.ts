@@ -577,7 +577,7 @@ async function waitForPing(n: string, ms = 20_000): Promise<number> {
   return pid
 }
 
-/** slowAddMs: the sentinel answers `add` that much later, as it can on a loaded runner. The daemon reports once the
+/** slowAddMs: the sentinel's answer to `add` comes that much later, as it can on a loaded runner. The daemon reports once the
  *  sentinel has answered for its engine (`tied` alone gives up after TIE_WAIT_MS), with that answer. */
 async function windowsDaemon(dir: string, withSentinel: boolean, slowAddMs = 0) {
   return startStandInDaemon(`
@@ -601,7 +601,7 @@ report({ child: child.pid, logs, addReply })
 // The flake of 2026-12 (2 of 3 hosted Windows runs): the sentinel answered `add` later than TIE_WAIT_MS (a cold start
 // on a loaded runner), the test killed the daemon before it had, and the grandchild was never in the job.
 for (const slowAddMs of [0, 3000]) {
-test(`Windows: a daemon killed outright (TerminateProcess) takes its children's escaped children with it${slowAddMs ? ', even when the sentinel answers add slowly' : ''}`, { skip: windows }, async () => {
+test(`Windows: a daemon killed outright (TerminateProcess) takes its children's escaped children with it${slowAddMs ? ', even when the sentinel answers add after TIE_WAIT_MS' : ''}`, { skip: windows }, async () => {
   const dir = tmpDir('tllm-sentinel-real-')
   const d = await windowsDaemon(dir, true, slowAddMs)
   try {

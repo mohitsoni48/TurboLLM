@@ -117,7 +117,7 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) : Engi
         EngineId(mappingCoreFailures { core.resolve(format.toCore(), requested?.value) })
 
     /** Unloads and closes the core; a core waiting on this one as its predecessor then continues. Returns once the
-     *  snapshot follower has stopped, so nothing of the bridge calls into the core after it: the caller may close it. */
+     *  snapshot follower has stopped, so it never calls into a core the caller closes next. */
     override suspend fun shutdown() {
         core.shutdown()
         showLatestSnapshot()

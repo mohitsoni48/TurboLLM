@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { tmpGitRepo } from './git-repo'
 import { tmpDir } from './tmp'
 
-// Since git 2.29 every commit starts `git maintenance run --auto --detach`, which takes .git/objects/maintenance.lock
+// Since git 2.47 every commit starts `git maintenance run --auto --detach`, which takes .git/objects/maintenance.lock
 // in the background. Copying the base repo while it holds the lock failed on macOS CI: cpSync listed the lock file,
 // git removed it, and the copy failed with ENOENT on <copy>/.git/objects (4 of 4 macOS tether runs, 2026-12).
 test('building the base repo starts no background git maintenance that could race the copies', () => {

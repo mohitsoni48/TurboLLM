@@ -29,7 +29,7 @@ function sharedBaseRepo(): string {
 /** One commit ("init", holding README.md) on `main`. The branch is named explicitly so tests
  *  never depend on the ambient init.defaultBranch, and the identity is repo-local so commits
  *  work in any CI environment whatever the global git config says. Built with no automatic gc:
- *  the commit would otherwise start a detached `git maintenance run --auto` that holds
+ *  the commit would otherwise start a detached `git maintenance run --auto` (git 2.47+) that holds
  *  .git/objects/maintenance.lock while the first copy is taken (ENOENT on macOS CI). Only these
  *  commands get the flags, so every copy keeps git's default gc behaviour. */
 function buildBaseRepo(): string {
