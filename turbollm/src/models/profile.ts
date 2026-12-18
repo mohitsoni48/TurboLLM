@@ -6,6 +6,7 @@ import { backendIdFromBinPath } from '../engines/update'
 import { autoThreadCount, type SysInfo } from '../sysinfo/sysinfo'
 import { DECODER_EMBED_ARCHS, type ModelEntry } from './scanner'
 import { jevLaunchArgs, jevMaxModelLen, type JevInfo } from './jev'
+import { pinOffload } from './offload'
 
 export interface Sampling {
   temp: number
@@ -865,13 +866,15 @@ export function automaticProfile(m: ModelEntry, sys: SysInfo, defaults?: ModelDe
  *  which was the llama.cpp heuristic (min(Model Defaults, the bundle's KV length or `ekv` tag), the length read raw, a
  *  dynamic export's magic number included) where it is now the bundle's own default, and its sampling, which was
  *  llama.cpp's (defaultSampling) where it is now the bundle's: read against the new ones, every such profile's 8192 and
- *  0.8 / 0.95 / 40 / 0.05 would count as the user's choice. */
+ *  0.8 / 0.95 / 40 / 0.05 would count as the user's choice. Earlier builds never seeded the Auto-fit flags, so the seed
+ *  carries neither: a stored one is always the user's (ADR-190). */
 export function legacySeedProfile(m: ModelEntry, sys: SysInfo, defaults?: ModelDefaults, auto = automaticProfile(m, sys, defaults)): LoadProfile {
-  if (m.format !== 'litertlm') return auto
+  const { nglFit: _nglFit, nCpuMoeFit: _nCpuMoeFit, ...seed } = auto
+  if (m.format !== 'litertlm') return seed
   const oldNative = m.ctxDynamic ? m.nativeCtx + 1 : m.nativeCtx
   const heuristic = Math.min(oldNative || 8192, 8192)
   const ctx = defaults && defaults.ctx > 0 ? (oldNative > 0 ? Math.min(defaults.ctx, oldNative) : defaults.ctx) : heuristic
-  return { ...auto, ctx, sampling: defaultSampling() }
+  return { ...seed, ctx, sampling: defaultSampling() }
 }
 
 /** The groups {@link resolveProfile} merges key by key, so a user-set view keeps only their set keys. */
@@ -921,7 +924,16 @@ export function userSetProfile(saved: Partial<LoadProfile> | undefined, auto: Lo
       : sameProfileValue(v, autoFields[k])
     if (!same) out[k] = v
   }
+  if (!marked) keepStoredFitChoices(saved, out)
   return out as Partial<LoadProfile>
+}
+
+/** An old whole draft's Auto-fit flag is the user's even when it equals the automatic profile's: the dialog never
+ *  seeded one, so a stored boolean was set by hand. */
+function keepStoredFitChoices(saved: Partial<LoadProfile>, view: Record<string, unknown>): void {
+  for (const k of ['nglFit', 'nCpuMoeFit'] as const) {
+    if (typeof saved[k] === 'boolean') view[k] = saved[k]
+  }
 }
 
 /** The gpu block of a load is the user's: a request's `overrides`, or a saved profile that sets it
@@ -957,8 +969,10 @@ export function resolveProfile(
   // A saved profile counts for what the user set in it (userSetProfile): one an earlier build saved whole holds the
   // defaults of the day, which must not outrank what the model loads with now. The marker says how a stored profile is
   // to be read; it is not a launch setting, so the resolved profile never carries it. Overrides are a request's own.
-  const savedFields = userSetProfile(saved, legacySeedProfile(m, sys, defaults, base)) ?? {}
-  const { userSetOnly: _overrideMarker, ...overrideFields } = overrides ?? {}
+  // A layer that sets an offload number loads pinned (offload.ts pinOffload); only here, never in a view or a save.
+  const savedFields = pinOffload(userSetProfile(saved, legacySeedProfile(m, sys, defaults, base)) ?? {}, saved ?? {})
+  const { userSetOnly: _overrideMarker, ...requestFields } = overrides ?? {}
+  const overrideFields = pinOffload(requestFields)
   return {
     ...base,
     ...savedFields,

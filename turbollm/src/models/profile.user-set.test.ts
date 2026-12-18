@@ -4,7 +4,7 @@
 // userSetOnly; what an earlier build saved is read field by field against the automatic profile (userSetProfile).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { automaticProfile, configuredCtx, legacySeedProfile, mergeUserSet, resolveProfile, userSetProfile, type LoadProfile } from './profile'
+import { automaticProfile, configuredCtx, deriveDefault, legacySeedProfile, mergeUserSet, resolveProfile, userSetProfile, type LoadProfile } from './profile'
 import { defaultConfig, setModelProfile } from '../config/config'
 import type { ModelEntry } from './scanner'
 import type { SysInfo } from '../sysinfo/sysinfo'
@@ -128,4 +128,85 @@ test('an earlier build\'s whole .litertlm profile holds llama.cpp\'s sampling as
   assert.deepEqual({ temp: resolved.temp, topP: resolved.topP, topK: resolved.topK }, { temp: 0.6, topP: 0.95, topK: 20 })
   const moved = resolveProfile(m, SYS, { ...seed, sampling: { ...seed.sampling, temp: 0.3 } }, undefined, DEFAULTS).sampling
   assert.deepEqual({ temp: moved.temp, topP: moved.topP, topK: moved.topK }, { temp: 0.3, topP: 0.95, topK: 20 })
+})
+
+// Offload (ADR-190, plan task 2): a layer that sets an offload number reads as pinned when the profile is resolved, an
+// old whole draft keeps its stored fit choice, and no view ever carries an inferred fit key.
+
+const moe = () => model({ moe: true, expertCount: 8 })
+const withoutFitKeys = ({ nglFit: _ngl, nCpuMoeFit: _moe, ...rest }: Partial<LoadProfile>) => rest
+const fitAuto = (): LoadProfile => ({ ...deriveDefault(moe(), SYS), nglFit: true, nCpuMoeFit: true })
+const fitSeed = () => withoutFitKeys(fitAuto()) as LoadProfile
+const fitKeysOf = (p: Partial<LoadProfile> | undefined) => ({ nglFit: p?.nglFit, nCpuMoeFit: p?.nCpuMoeFit })
+
+test('offload view (a): an old whole draft gets no fit keys, and nCpuMoe only when it differs', () => {
+  const seed = fitSeed()
+  const sameAsAuto = userSetProfile({ ...seed, ngl: 99, nCpuMoe: seed.nCpuMoe }, seed)
+  assert.deepEqual(fitKeysOf(sameAsAuto), { nglFit: undefined, nCpuMoeFit: undefined })
+  assert.equal(sameAsAuto && 'nCpuMoe' in sameAsAuto, false)
+  const moved = userSetProfile({ ...seed, ngl: 99, nCpuMoe: seed.nCpuMoe + 3 }, seed)
+  assert.equal(moved?.nCpuMoe, seed.nCpuMoe + 3)
+  assert.deepEqual(fitKeysOf(moved), { nglFit: undefined, nCpuMoeFit: undefined })
+})
+
+test('offload view (a′): an old whole draft keeps a stored Auto-fit off', () => {
+  const seed = fitSeed()
+  assert.equal(userSetProfile({ ...seed, nCpuMoeFit: false }, seed)?.nCpuMoeFit, false)
+})
+
+test('offload view (a″): an old whole draft keeps a stored Auto-fit on, even when it equals the automatic profile', () => {
+  assert.equal(userSetProfile({ ...fitSeed(), nCpuMoeFit: true }, fitSeed())?.nCpuMoeFit, true)
+  assert.equal(userSetProfile({ ...fitSeed(), nCpuMoeFit: true }, fitAuto())?.nCpuMoeFit, true)
+  assert.equal(userSetProfile({ ...fitSeed(), nglFit: false, nCpuMoeFit: true }, fitAuto())?.nglFit, false)
+})
+
+test('offload view (b): a marked profile without offload is returned as stored', () => {
+  assert.deepEqual(userSetProfile({ ctx: 4096, userSetOnly: true }, fitSeed()), { ctx: 4096 })
+})
+
+test('offload view (b′) and (c): a marked profile with offload numbers gets no inferred fit keys', () => {
+  assert.deepEqual(userSetProfile({ nCpuMoe: 3, userSetOnly: true }, fitSeed()), { nCpuMoe: 3 })
+  assert.deepEqual(userSetProfile({ ngl: 99, nCpuMoe: 2, userSetOnly: true }, fitSeed()), { ngl: 99, nCpuMoe: 2 })
+})
+
+test('offload resolved (a): an old whole draft loads pinned', () => {
+  const m = moe()
+  const r = resolveProfile(m, SYS, { ...legacySeedProfile(m, SYS, DEFAULTS) }, undefined, DEFAULTS)
+  assert.deepEqual(fitKeysOf(r), { nglFit: false, nCpuMoeFit: false })
+})
+
+test('offload resolved (b′): a marked nCpuMoe loads pinned at that number', () => {
+  const r = resolveProfile(moe(), SYS, { nCpuMoe: 3, userSetOnly: true }, undefined, DEFAULTS)
+  assert.deepEqual(fitKeysOf(r), { nglFit: false, nCpuMoeFit: false })
+  assert.equal(r.nCpuMoe, 3)
+})
+
+test('offload resolved (c): an auto-tuned pinned save loads pinned', () => {
+  const r = resolveProfile(moe(), SYS, { ngl: 99, nCpuMoe: 2, userSetOnly: true }, undefined, DEFAULTS)
+  assert.deepEqual(fitKeysOf(r), { nglFit: false, nCpuMoeFit: false })
+})
+
+test('offload resolved: a request override that sets ngl loads pinned', () => {
+  const r = resolveProfile(moe(), SYS, undefined, { ngl: 20 }, DEFAULTS)
+  assert.equal(r.ngl, 20)
+  assert.deepEqual(fitKeysOf(r), { nglFit: false, nCpuMoeFit: false })
+})
+
+test('offload resolved: an explicit Auto-fit request beats a saved profile\'s inferred pin', () => {
+  const r = resolveProfile(moe(), SYS, { ngl: 99, nCpuMoe: 2, userSetOnly: true }, { nCpuMoeFit: true }, DEFAULTS)
+  assert.equal(r.nCpuMoeFit, true)
+})
+
+test('offload resolved: a stored profile is never rewritten by the read', () => {
+  const saved: Partial<LoadProfile> = { ngl: 99, nCpuMoe: 2, userSetOnly: true }
+  resolveProfile(moe(), SYS, saved, undefined, DEFAULTS)
+  assert.deepEqual(saved, { ngl: 99, nCpuMoe: 2, userSetOnly: true })
+})
+
+test('legacySeedProfile never carries fit keys, for a GGUF or a .litertlm', () => {
+  const gguf = legacySeedProfile(moe(), SYS, DEFAULTS, fitAuto())
+  assert.equal('nglFit' in gguf || 'nCpuMoeFit' in gguf, false)
+  const bundle = qwen3()
+  const litert = legacySeedProfile(bundle, SYS, DEFAULTS, { ...automaticProfile(bundle, SYS, DEFAULTS), nglFit: true, nCpuMoeFit: true })
+  assert.equal('nglFit' in litert || 'nCpuMoeFit' in litert, false)
 })
