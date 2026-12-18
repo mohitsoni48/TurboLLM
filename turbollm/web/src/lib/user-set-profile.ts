@@ -55,7 +55,16 @@ export function userSetView(p: UserSetProfile | undefined, auto: LoadProfile): U
     }
     if (!same(v, autoFields[k])) out[k] = v
   }
+  if (!marked) keepStoredFitChoices(p, out)
   return out as UserSetProfile
+}
+
+/** An earlier build's Auto-fit flag is the user's even when it equals the automatic profile's: its dialog never
+ *  seeded one, so a stored boolean was set by hand (the daemon's profile.ts userSetProfile). */
+function keepStoredFitChoices(p: UserSetProfile, view: Record<string, unknown>): void {
+  for (const k of ['nglFit', 'nCpuMoeFit'] as const) {
+    if (typeof p[k] === 'boolean') view[k] = p[k]
+  }
 }
 
 /** The full profile the dialog shows for the user's choices `u` over `base`, the groups merged key by key. */
