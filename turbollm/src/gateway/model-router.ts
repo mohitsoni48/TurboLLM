@@ -9,6 +9,7 @@ import type { Registry } from '../engines/registry'
 import type { Scanner, ModelEntry } from '../models/scanner'
 import type { ComfyGuard } from '../engines/comfy-guard'
 import { placeOnFreeVram, type LoadProfile } from '../models/profile'
+import { planOffload } from '../models/offload'
 import { EMBEDDINGS_UNAVAILABLE, engineHoldsOneModel, engineWithholdsEmbeddings, manualLoadRefusal, modelIncompatibility, refusedOnEveryEngine, type Incompatibility } from '../engines/compat'
 import { engineForModel } from '../engines/registry'
 import { buildStartOpts, gpuBlockUserSet } from '../engines/start-opts'
@@ -750,7 +751,8 @@ export class ModelRouter {
    *  engines (a GPU whisper-server, ADR-501) gives it back first; when it did, the reading is a fresh one, since a
    *  cached one would predate that and could evict an idle engine for memory that is already free. Otherwise the cached
    *  reading serves, so a load spawns no nvidia-smi for a user who never runs whisper on the GPU. `afterEviction`: the
-   *  second placement, once an evicted engine has stopped; it always reads fresh. */
+   *  second placement, once an evicted engine has stopped; it always reads fresh. A load in llama.cpp's fit mode
+   *  (planOffload) is never placed, only evicted for (profile.ts placeOnFreeVram). */
   private async placeOnFreeVram(entry: ModelEntry, engine: Engine, opts: StartOpts, overrides?: Partial<LoadProfile>, afterEviction = false): Promise<StartOpts | 'nofit' | undefined> {
     if (entry.format !== 'gguf' || engine.kind !== 'llama-server' || !opts.profile) return undefined
     if (this.store.snapshot().comfyui.enabled) return undefined
@@ -758,7 +760,8 @@ export class ModelRouter {
     const freedVram = await Manager.runStartListeners()
     const use = await this.gpuUse(engine, afterEviction || freedVram).catch(() => null)
     if (!use) return undefined
-    const fit = placeOnFreeVram(opts.profile, entry, use.sys, use.usedMb)
+    const fitMode = planOffload(opts.profile, entry, engine.capabilities, { gpuDetected: use.sys.gpus.length > 0 }).kind === 'fit'
+    const fit = placeOnFreeVram(opts.profile, entry, use.sys, use.usedMb, { fit: fitMode })
     if (fit.kind === 'nofit') return 'nofit'
     return fit.kind === 'place' ? this.buildOpts(entry, engine, { ...overrides, gpu: fit.gpu }, use.sys) ?? undefined : undefined
   }

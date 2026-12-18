@@ -502,12 +502,15 @@ const PLACEMENT_RESERVE_MB = 512
  *  even split stays whenever every card can take its share; failing that the card with the most free memory takes the
  *  model alone, then all cards share it in proportion to what each has free. Only the gpu block changes, so ADR-060's
  *  "each model uses its own profile's gpu block" holds: this chooses an automatic profile's block, and a block the user
- *  set is never passed here (gpuUserSet). */
-export function placeOnFreeVram(p: LoadProfile, m: ModelEntry, sys: SysInfo, usedMb: readonly number[]): FreeVramPlacement {
+ *  set is never passed here (gpuUserSet). A load in llama.cpp's fit mode (`opts.fit`, planOffload) is never placed: the
+ *  fit reads each card's free memory itself, so it keeps its block, and is only reported `nofit` when the cards together
+ *  have too little room for the pinned estimate, so ADR-460's single eviction still makes room. */
+export function placeOnFreeVram(p: LoadProfile, m: ModelEntry, sys: SysInfo, usedMb: readonly number[], opts?: { fit?: boolean }): FreeVramPlacement {
   const n = sys.gpus.length
   if (n === 0 || p.ngl === 0 || usedMb.length !== n) return { kind: 'default' }
   const needMb = estimateVram(p, m, sys).estMb
   const freeMb = sys.gpus.map((g, i) => Math.max(0, (g.vramMb || 0) - usedMb[i] - PLACEMENT_RESERVE_MB))
+  if (opts?.fit) return freeMb.reduce((a, b) => a + b, 0) >= needMb ? { kind: 'default' } : { kind: 'nofit' }
   if (freeMb.every((f) => f >= needMb / n)) return { kind: 'default' }
   const roomiest = freeMb.indexOf(Math.max(...freeMb))
   if (freeMb[roomiest] >= needMb) return { kind: 'place', gpu: { ...p.gpu, splitMode: 'none', tensorSplit: [], mainGpu: roomiest } }
