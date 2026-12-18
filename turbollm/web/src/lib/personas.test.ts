@@ -99,3 +99,12 @@ test('the in-app help text says reasoning levels come from the model template, n
   assert.doesNotMatch(text, /Reasoning <Off\/Low\/Medium\/xhigh>/)
   assert.match(text, /Qwen4: Off\/Low\/High\/xhigh/)
 })
+
+// Plan task 11 (QG-4): the Expert persona says what the Auto-fit defaults and auto-tune now do.
+test('Expert persona: Auto-fit is described as on by default with auto-tune measuring it as one candidate', () => {
+  const expert = resolveAgents([], {}).find((a) => a.id === 'expert')
+  assert.ok(expert)
+  assert.ok(expert!.systemPrompt.includes("Auto-tune measures llama.cpp's choice as one candidate"))
+  assert.doesNotMatch(expert!.systemPrompt, /Auto-fit[^\n]*off by default/)
+  assert.equal(expert!.systemPrompt.includes('skipping its own search'), false)
+})
