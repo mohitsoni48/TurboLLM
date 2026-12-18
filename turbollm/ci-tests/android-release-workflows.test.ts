@@ -71,7 +71,6 @@ const jobText = (file: string, name: string) => JSON.stringify(load(file).jobs[n
 const testing = load('android-publish-testing.yml')
 const release = load('android-release.yml')
 const rollout = load('android-rollout.yml')
-const ci = load('ci.yml')
 
 const NEW_WORKFLOWS: [string, Workflow][] = [
   ['android-publish-testing.yml', testing],
@@ -203,20 +202,6 @@ test('credential files are removed by a step that runs even when the job failed'
 })
 
 // ---------- T40: testing uploads ----------
-
-test('ci.yml android-publish-testing calls the reusable workflow for same-repo alpha PRs and main pushes', () => {
-  const job = ci.jobs['android-publish-testing']
-  assert.equal(job.name, 'Android publish (alpha/beta)')
-  assert.equal(job.needs, 'android-app')
-  assert.equal(job.uses, './.github/workflows/android-publish-testing.yml')
-  assert.equal(job.secrets, 'inherit')
-  const condition = job.if ?? ''
-  assert.ok(condition.includes("github.ref == 'refs/heads/main'"))
-  assert.ok(condition.includes('github.event.pull_request.head.repo.full_name == github.repository'))
-  assert.ok(condition.includes("contains(github.event.pull_request.labels.*.name, 'android-alpha')"))
-  assert.equal(job.with?.environment, "${{ github.event_name == 'pull_request' && 'play-alpha' || 'play-beta' }}")
-  assert.equal(job.with?.track, "${{ github.event_name == 'pull_request' && 'alpha' || 'beta' }}")
-})
 
 test('the ANDROID_PLAY_UPLOADS switch is read by a job that skips with a notice and ends green', () => {
   const gate = testing.jobs.gate

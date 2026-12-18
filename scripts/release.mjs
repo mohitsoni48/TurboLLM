@@ -640,10 +640,10 @@ async function phaseVerify(state, flags) {
   out.push(tailOf(checks.out, 30));
   if (checks.code !== 0 && RUNNER_INFRA.test(checks.out)) {
     warnLine('runner-acquisition/infra failure — re-running the failed jobs once (the documented one-shot retry)');
-    const runId = latestPrRunId(pr);
-    if (runId) {
-      gh('run', 'rerun', String(runId), '--failed');
-      await waitForRun(runId, 25 * 60_000);
+    const runIds = failedPrRunIds(pr);
+    if (runIds.length > 0) {
+      for (const runId of runIds) gh('run', 'rerun', String(runId), '--failed');
+      for (const runId of runIds) await waitForRun(runId, 25 * 60_000);
       checks = gh('pr', 'checks', String(pr));
       out.push('--- after one-shot rerun ---');
       out.push(tailOf(checks.out, 30));
@@ -670,11 +670,22 @@ async function phaseVerify(state, flags) {
   return out.join('\n');
 }
 
-function latestPrRunId(pr) {
+function failedPrRunIds(pr) {
   const headRef = gh('pr', 'view', String(pr), '--json', 'headRefName', '-q', '.headRefName').stdout;
-  if (!headRef) return null;
-  const r = gh('run', 'list', '--branch', headRef, '--limit', '1', '--json', 'databaseId', '-q', '.[0].databaseId');
-  return /^\d+$/.test(r.stdout) ? Number(r.stdout) : null;
+  if (!headRef) return [];
+  const r = gh('run', 'list', '--branch', headRef, '--limit', '20', '--json', 'databaseId,headSha,conclusion');
+  try {
+    return failedRunIdsAtHead(JSON.parse(r.stdout));
+  } catch {
+    return [];
+  }
+}
+
+// `gh run list` is newest first. A release branch push starts two workflows (ci.yml and release-rehearsal.yml), so the
+// one-shot infra rerun takes every failed run of the newest commit, not only the newest run.
+export function failedRunIdsAtHead(runs) {
+  const headSha = runs[0]?.headSha;
+  return runs.filter((r) => r.headSha === headSha && r.conclusion === 'failure').map((r) => r.databaseId);
 }
 
 // The id of `workflowFile`'s run for exactly `sha`, polled until GitHub has created it (a push run

@@ -2,7 +2,8 @@ name: Core build
 
 # Builds, lints and tests the Rust core (turbollm/core) and uploads every binary the daemon, the Android library and
 # the npm platform packages are made from (rust-core arch 2.7, artifacts 5.7). Reusable only: ci.yml calls it on every
-# PR, npm-publish.yml calls it with `release: true` at the release tag. Its structure is pinned by
+# PR with `pr_checks: true` (the Rust checks and the three binaries its test jobs load), release-rehearsal.yml calls it
+# in full on a release branch, and npm-publish.yml calls it with `release: true` at the release tag. Its structure is pinned by
 # turbollm/core/scripts/workflows.test.ts; the target matrix must equal turbollm/core/scripts/targets.mjs.
 #
 # CI sets CI=true, so a missing GGUF corpus slice FAILS the golden tests (Rust, napi, JVM and on-device): every job that
@@ -24,6 +25,13 @@ on:
         description: The commit, branch or tag to build. Empty means the caller's own ref.
         type: string
         default: ''
+      pr_checks:
+        description: >-
+          Build only what a PR's checks need: the Rust checks and the addons ci.yml's test jobs load
+          (targets.mjs PR_CHECK_TARGETS). The other addon targets, the nodejs-mobile addon, the Android library and the
+          emulator run in the release rehearsal and at the tag. A new RustSec advisory only warns.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +56,28 @@ env:
   TEST_LITERTLM_SHA256: c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108
 
 jobs:
+  # The node-addon matrix, from targets.mjs (the one table of npm targets): every target, or only the PR check ones.
+  plan:
+    name: Core (plan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          sparse-checkout: turbollm/core/scripts
+
+      # GITHUB_SHA is the caller's commit, not inputs.ref; build.rs prefers this one.
+      - name: Record the commit being built
+        shell: bash
+        run: echo "TURBOLLM_GIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Pick the addon targets
+        id: matrix
+        run: node turbollm/core/scripts/ci-matrix.mjs ${{ inputs.pr_checks && '--pr-checks' || '' }} >> "$GITHUB_OUTPUT"
+
   rust-checks:
     name: Core (Rust checks)
     runs-on: ubuntu-latest
@@ -145,8 +175,15 @@ jobs:
         run: cargo clippy -p turbollm-core --no-default-features --features llama,litert -- -D warnings
         working-directory: turbollm/core
 
-      - name: Licenses, sources and advisories
-        run: cargo deny check
+      - name: Licenses, sources and bans
+        run: cargo deny check bans licenses sources
+        working-directory: turbollm/core
+
+      # The RustSec database changes without any change here: a new advisory failed five unrelated PRs in a week. On PR
+      # checks it is a warning; the release rehearsal and the tag build still fail on it.
+      - name: Advisories
+        continue-on-error: ${{ inputs.pr_checks }}
+        run: cargo deny check advisories
         working-directory: turbollm/core
 
       - name: Cargo version matches package.json
@@ -242,59 +279,13 @@ jobs:
     defaults:
       run:
         shell: bash
+    needs: plan
     strategy:
       fail-fast: false
+      # targets.mjs NPM_TARGETS, through the plan job: target, triple, runner, tests (host, alpine or none) and the
+      # cross-build (zig or ndk) and node-arch keys the steps below read.
       matrix:
-        # zig: cross-built with cargo-zigbuild (glibc targets against GLIBC_FLOOR, musl with -crt-static).
-        # tests: host = on the runner itself; alpine = in a node:22-alpine container on the same-arch runner;
-        # none = build only (the runner cannot execute the binary).
-        include:
-          - target: win32-x64-msvc
-            triple: x86_64-pc-windows-msvc
-            runner: windows-latest
-            tests: host
-          # Native Windows on Arm runner. Fallback if it is ever unavailable: build only, cross from windows-latest.
-          - target: win32-arm64-msvc
-            triple: aarch64-pc-windows-msvc
-            runner: windows-11-arm
-            tests: host
-          # Cross-built on Apple silicon; the tests run under Rosetta with an x64 Node. Fallback if a runner image ever
-          # lacks Rosetta: tests none (build only).
-          - target: darwin-x64
-            triple: x86_64-apple-darwin
-            runner: macos-latest
-            node-arch: x64
-            tests: host
-          - target: darwin-arm64
-            triple: aarch64-apple-darwin
-            runner: macos-latest
-            tests: host
-          - target: linux-x64-gnu
-            triple: x86_64-unknown-linux-gnu
-            runner: ubuntu-latest
-            zig: true
-            tests: host
-          - target: linux-arm64-gnu
-            triple: aarch64-unknown-linux-gnu
-            runner: ubuntu-24.04-arm
-            zig: true
-            tests: host
-          - target: linux-x64-musl
-            triple: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
-            zig: true
-            tests: alpine
-          - target: linux-arm64-musl
-            triple: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-            zig: true
-            tests: alpine
-          # Termux (npm path): links no libnode.so; on a phone only (Z-7).
-          - target: android-arm64
-            triple: aarch64-linux-android
-            runner: ubuntu-latest
-            ndk: true
-            tests: none
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -433,6 +424,7 @@ jobs:
 
   nodejs-mobile-addon:
     name: Core (nodejs-mobile addon)
+    if: ${{ !inputs.pr_checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -517,6 +509,7 @@ jobs:
 
   android-library:
     name: Core (Android library)
+    if: ${{ !inputs.pr_checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -621,9 +614,9 @@ jobs:
 
   android-emulator:
     name: Core (Android emulator)
-    # The release build publishes nothing from this job, and the same commit already passed it on the PR and on main;
-    # an emulator flake at the tag would only hold npm-publish, which needs this workflow to succeed.
-    if: ${{ !inputs.release }}
+    # The release build publishes nothing from this job, and the same commit already passed it in the release rehearsal;
+    # an emulator flake at the tag would only hold npm-publish, which needs this workflow to succeed. PR checks skip it.
+    if: ${{ !inputs.release && !inputs.pr_checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
