@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
 /**
@@ -115,11 +116,12 @@ internal class EngineBridge(val core: CoreEngines, scope: CoroutineScope) : Engi
     override fun resolve(format: ModelFormat, requested: EngineId?): EngineId =
         EngineId(mappingCoreFailures { core.resolve(format.toCore(), requested?.value) })
 
-    /** Unloads and closes the core; a core waiting on this one as its predecessor then continues. */
+    /** Unloads and closes the core; a core waiting on this one as its predecessor then continues. Returns once the
+     *  snapshot follower has stopped, so it never calls into a core the caller closes next. */
     override suspend fun shutdown() {
         core.shutdown()
         showLatestSnapshot()
-        snapshotFollower.cancel()
+        snapshotFollower.cancelAndJoin()
     }
 
     private suspend fun runClaimed(claim: CoreLoadClaim): LoadedModel =
