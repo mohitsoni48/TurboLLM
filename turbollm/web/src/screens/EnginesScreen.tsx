@@ -300,10 +300,10 @@ const ENGINE_META: Record<string, EngineMeta> = {
   },
   strata: {
     icon: Package,
-    tagline: 'DeepSeek V4.1 Flash with a local lookup table',
+    tagline: 'GGUF models only Strata can load',
     format: 'GGUF',
-    pros: ['Runs supported multi-shard DeepSeek sets', 'Authenticated local chat and streaming'],
-    cons: ['Requires the complete model and companion files', 'First load verifies and prepares the weights'],
+    pros: ['Runs the Qwen4 tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini', 'Authenticated local chat and streaming'],
+    cons: ['Needs NVIDIA driver 575+ or Apple Silicon', 'First load checks the model and writes its run config'],
   },
   'moshi-cpp': {
     icon: Server, tagline: 'Recorded speech with PersonaPlex', format: 'GGUF',
