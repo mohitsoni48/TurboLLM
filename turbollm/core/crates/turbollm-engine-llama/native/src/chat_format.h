@@ -26,7 +26,7 @@ struct rendered_chat {
 };
 
 // Jinja first; the legacy llama_chat_apply_template path if Jinja throws. Throws template_unsupported if both fail.
-rendered_chat render_chat(const common_chat_templates * templates, const chat_request & request);
+rendered_chat render_chat(const common_chat_templates * templates, const llama_vocab * vocab, const chat_request & request);
 
 struct reply_delta {
     std::string content;
@@ -40,7 +40,8 @@ public:
     reply_parser() = default;
     explicit reply_parser(common_chat_parser_params syntax);
 
-    void        append(const std::string & piece);
+    // The token the piece came from keeps token-matching parts of the reply grammar working; LLAMA_TOKEN_NULL when unknown.
+    void        append(const std::string & piece, llama_token token = LLAMA_TOKEN_NULL);
     reply_delta next_delta(bool is_partial);
 
 private:
@@ -48,7 +49,7 @@ private:
     reply_delta unparsed_delta(bool is_partial);
 
     common_chat_parser_params syntax_;
-    std::string               reply_;
+    common_chat_input         reply_;
     common_chat_msg           parsed_so_far_;
     size_t                    handed_out_   = 0;
     bool                      unparseable_ = false;
