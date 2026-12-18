@@ -237,3 +237,16 @@ function ggufModel(overrides: Partial<ModelEntry> = {}): ModelEntry {
     ...overrides,
   }
 }
+
+test('a llama-server load in fit mode passes Settings\' VRAM headroom as --fit-target', () => {
+  const cfg = configWithSavedProfile({ nCpuMoeFit: true, userSetOnly: true })
+  cfg.vramHeadroomMb = 375
+  const engine: Engine = { ...testEngine('llama-server'), capabilities: { kvTypes: [], flags: ['--fit', '--fit-target', '--parallel', '--n-cpu-moe'] } }
+  const gpuMachine: SysInfo = { ...NO_GPU_MACHINE, gpus: [{ name: 'RTX', vramMb: 16000, vendor: 'nvidia' }] }
+
+  const opts = buildStartOpts({ entry: ggufModel({ moe: true, expertCount: 8 }), engine, cfg, sys: gpuMachine, trigger: 'resume' })
+
+  const at = opts.extraArgs.indexOf('--fit-target')
+  assert.deepEqual(opts.extraArgs.slice(at, at + 2), ['--fit-target', '375'])
+  assert.ok(!opts.extraArgs.includes('-ngl'))
+})

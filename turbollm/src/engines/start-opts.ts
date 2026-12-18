@@ -95,7 +95,7 @@ function buildGgufStartOpts({ entry, engine, cfg, sys, overrides, trigger }: Bui
   const extraArgs =
     engine.kind === 'koboldcpp'
       ? koboldcppProfileToArgs(profile, primaryVendor(sys), sys.gpus.length > 0)
-      : profileToArgs(profile, entry, engine.capabilities, sys.cores, sys, engine.binPath)
+      : profileToArgs(profile, entry, engine.capabilities, sys.cores, sys, engine.binPath, { headroomMb: cfg.vramHeadroomMb })
   return {
     engine,
     model: { key: entry.key, name: entry.name, quant: entry.quant, ctx: profile.ctx, vision: entry.vision },

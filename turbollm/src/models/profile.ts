@@ -6,7 +6,7 @@ import { backendIdFromBinPath } from '../engines/update'
 import { autoThreadCount, type SysInfo } from '../sysinfo/sysinfo'
 import { DECODER_EMBED_ARCHS, type ModelEntry } from './scanner'
 import { jevLaunchArgs, jevMaxModelLen, type JevInfo } from './jev'
-import { pinOffload } from './offload'
+import { FIT_TARGET_FLAG, pinOffload, planOffload } from './offload'
 
 export interface Sampling {
   temp: number
@@ -103,20 +103,18 @@ export interface LoadProfile {
    *  the fixed `ngl` value. `ngl` is kept as the last manual value so switching back restores it.
    *  Absent / false on pre-feature profiles → unchanged existing behavior (always emit -ngl).
    *  Ignored for MoE models (see {@link profileToArgs}) — `nCpuMoeFit` is the real MoE offload
-   *  control there. **Assumption, not yet capability-probed (pre-release review, Finding C):**
-   *  this relies on the active engine's llama.cpp build actually implementing `-fit` when `-ngl`
-   *  is omitted — a build old enough to predate it would default to CPU-only (`n_gpu_layers=0`)
-   *  instead, silently tanking performance with no error. Opt-in and off by default, so the blast
-   *  radius is small, but worth a capability probe (mirroring how `caps.kvTypes` gates KV-quant
-   *  options) if this turns out to bite a user on an older engine build. */
+   *  control there. On by default on fit-by-default hosts (`fitByDefaultHost`) where the active
+   *  engine probed `--fit`; `planOffload` checks the capability (the old 'Finding C' assumption is
+   *  closed: an engine without `--fit` gets the pinned `ngl` instead of a possible CPU-only load). */
   nglFit?: boolean
   nCpuMoe: number
   /** Same idea as {@link nglFit}, for `--n-cpu-moe` (MoE expert CPU-offload count). llama.cpp's
    *  `-fit` handles MoE offload with a more granular per-tensor fractional strategy than the
    *  simple N-experts-on-CPU count this app exposes (live-verified: it can fit MORE onto the GPU
    *  than a coarse fixed count would), so omitting the flag can genuinely do better than a manual
-   *  number. Absent / false → unchanged existing behavior. Same engine-version assumption as
-   *  {@link nglFit} applies here too.
+   *  number. Absent / false → unchanged existing behavior. On by default on fit-by-default hosts
+   *  (`fitByDefaultHost`) where the active engine probed `--fit`; `planOffload` checks the
+   *  capability (the old 'Finding C' assumption is closed).
    *
    *  **For MoE models this ALSO suppresses `-ngl`** (see {@link profileToArgs}) — found
    *  2026-08-03 from a user-reported OOM crash: llama.cpp's `common_params_fit_params` (fit.cpp)
@@ -1064,36 +1062,28 @@ export function profileToArgs(
   cores = 0,
   sys?: SysInfo,
   binPath?: string,
+  offload?: { headroomMb?: number },
 ): string[] {
   const has = (flag: string) => caps.flags.length === 0 || caps.flags.includes(flag)
   const a: string[] = ['-c', String(p.ctx)]
-  // nglFit: omit -ngl entirely so llama.cpp's own -fit logic picks the offload (see LoadProfile).
-  // Ignored for MoE models (pre-release review, Finding D) — the UI hides the "Auto-fit GPU
-  // layers" toggle and force-shows the plain slider for MoE (nCpuMoeFit is the real MoE
-  // offload control), so honoring a stray nglFit:true here would silently make that slider a
-  // no-op with no UI path to notice or undo it.
-  //
-  // For MoE, nCpuMoeFit ALSO suppresses -ngl (found from a user-reported OOM crash, see
-  // LoadProfile.nCpuMoeFit): llama.cpp's own -fit (fit.cpp `common_params_fit_params`) throws
-  // the instant -ngl is explicit, before it ever reaches the MoE tensor-placement step — it
-  // doesn't partially fit just --n-cpu-moe, it aborts the WHOLE pass. Leaving -ngl in place
-  // while only omitting --n-cpu-moe silently defeats the "Auto-fit MoE CPU offload" toggle:
-  // -fit aborts, and the engine falls through to loading -ngl layers — every expert included —
-  // with zero MoE offload, an instant CUDA OOM on a VRAM-constrained card.
-  const moeAutoFit = m.moe && p.nCpuMoeFit
-  // ngl 0 means no layers on the GPU (the slider, Settings' default, auto-tune's verdict): weights
-  // and KV cache stay in RAM. It is not "no GPU at all": llama.cpp still sets up the device (a
-  // compute buffer in VRAM), offloads large-batch work such as prompt processing to it (unless
-  // --no-op-offload), and loads the mmproj there (unless mmproj offload is off). It must be sent
-  // as an explicit `-ngl 0`: current llama.cpp reads an ABSENT -ngl as "auto" and fits the model
-  // onto the GPU anyway. Only where a GPU is detected, though: there a 0 is always a deliberate
-  // choice, since deriveDefault and the global defaults give 99 / the user's own value. With no
-  // detected GPU the 0 is merely deriveDefault's placeholder, and -ngl stays absent so a GPU the
-  // detection missed but the engine can use (Termux without vulkaninfo, a container without
-  // lspci) keeps offloading exactly as it does today.
+  // Fit vs pinned offload is decided by offload.ts planOffload; its rules, in short:
+  // - Fit omits -ngl (and, for MoE, --n-cpu-moe too: llama.cpp's fit throws the instant -ngl is explicit, ADR-325),
+  //   only on an engine that probed --fit (an older build reads an absent -ngl as CPU-only: ADR-190 Finding C).
+  //   A dense nglFit is ignored for MoE (Finding D): nCpuMoeFit is the MoE offload control.
+  // - ngl 0 means no layers on the GPU (the slider, Settings' default, auto-tune's verdict): weights
+  //   and KV cache stay in RAM. It is not "no GPU at all": llama.cpp still sets up the device (a
+  //   compute buffer in VRAM), offloads large-batch work such as prompt processing to it (unless
+  //   --no-op-offload), and loads the mmproj there (unless mmproj offload is off). It must be sent
+  //   as an explicit `-ngl 0`: current llama.cpp reads an ABSENT -ngl as "auto" and fits the model
+  //   onto the GPU anyway. Only where a GPU is detected, though: there a 0 is always a deliberate
+  //   choice, since deriveDefault and the global defaults give 99 / the user's own value. With no
+  //   detected GPU the 0 is merely deriveDefault's placeholder, and -ngl stays absent so a GPU the
+  //   detection missed but the engine can use (Termux without vulkaninfo, a container without
+  //   lspci) keeps offloading exactly as it does today.
   const gpuDetected = (sys?.gpus.length ?? 0) > 0
-  const nglExplicit = !moeAutoFit && (!p.nglFit || m.moe) && (p.ngl > 0 || (p.ngl === 0 && gpuDetected))
-  if (nglExplicit) a.push('-ngl', String(p.ngl))
+  const plan = planOffload(p, m, caps, { gpuDetected, headroomMb: offload?.headroomMb })
+  if (plan.kind === 'pinned' && plan.ngl !== null) a.push('-ngl', String(plan.ngl))
+  if (plan.kind === 'fit' && fitTargetAllowed(plan.fitTargetMb, caps, p.extraArgs)) a.push(FIT_TARGET_FLAG, String(plan.fitTargetMb))
   // Multi-GPU split (ADR-054). Defaults are no-ops: 'layer' + empty tensorSplit +
   // mainGpu -1 emit nothing, preserving llama.cpp's built-in even split across GPUs.
   const g = p.gpu
@@ -1110,19 +1100,19 @@ export function profileToArgs(
   if (has('--parallel')) a.push('--parallel', String(p.parallel))
   if (p.parallel > 1 && p.kvUnified && has('--kv-unified')) a.push('--kv-unified')
   // nCpuMoeFit: omit --n-cpu-moe so -fit's finer-grained MoE offload strategy decides instead.
-  // Outside auto-fit, pass it explicitly whenever -ngl is ALSO explicit (nglExplicit — the same
-  // gate as the -ngl push above) — including 0 — found 2026-08-06 from a live BeeLlama.cpp repro:
+  // Outside auto-fit, pass it explicitly whenever -ngl is ALSO explicit (the pinned plan's nCpuMoe
+  // is non-null exactly then — the same gate as the -ngl push above) — including 0 — found 2026-08-06 from a live BeeLlama.cpp repro:
   // omitting --n-cpu-moe (on the old assumption that "0" and "absent" are equivalent) while -ngl
   // is explicit leaves it ambiguous whether the engine should auto-fit its own placement or use
   // exactly 0 CPU offload. BeeLlama's fork runs an implicit fit pass whenever --n-cpu-moe is
   // absent, which then aborts on seeing -ngl already pinned ("n_gpu_layers already set by user to
   // N, abort") and falls through to loading every expert on GPU with no real offload — silently
   // spilling to system RAM instead of erroring, so auto-tune's own nCpuMoe=0 search candidate can
-  // look like it fits when it doesn't. Gating on nglExplicit (not unconditional) matters: when
+  // look like it fits when it doesn't. Gating on an explicit -ngl (not unconditional) matters: when
   // -ngl is absent (ngl 0 with no detected GPU) there's no -ngl on the command line to collide
   // with, so forcing --n-cpu-moe 0 there would needlessly suppress a fit pass that runs cleanly
   // on its own.
-  if (m.moe && nglExplicit && has('--n-cpu-moe')) a.push('--n-cpu-moe', String(p.nCpuMoe))
+  if (plan.kind === 'pinned' && plan.nCpuMoe !== null && has('--n-cpu-moe')) a.push('--n-cpu-moe', String(plan.nCpuMoe))
   // Emit a non-default KV cache type only when the engine supports the VALUE, not just
   // the --cache-type-k FLAG: e.g. TurboQuant's turbo2/3/4 must NOT leak into a standard
   // llama.cpp / llamafile engine (which has the flag but rejects the value → launch fails).
@@ -1288,6 +1278,12 @@ export function profileToArgs(
   }
   a.push(...p.extraArgs)
   return a
+}
+
+/** Send Settings' headroom as llama.cpp's fit target only to an engine that probed the flag, and never over the user's
+ *  own `--fit-target`/`-fitt` in extra args. */
+function fitTargetAllowed(fitTargetMb: number | null, caps: Capabilities, extraArgs: string[]): fitTargetMb is number {
+  return fitTargetMb !== null && caps.flags.includes(FIT_TARGET_FLAG) && !extraArgs.some((arg) => arg === '-fitt' || arg === FIT_TARGET_FLAG)
 }
 
 /** Map a profile's vLLM block to vLLM OpenAI-server CLI flags (F-027). The manager injects
