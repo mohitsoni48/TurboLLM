@@ -286,3 +286,13 @@ test('ADR-384: MoE is untouched — partial residency is cheap when experts are 
     'MoE single-GPU must still be offered inside the 0.5–0.6 band',
   )
 })
+
+// A fit load (plan task 5): llama.cpp's fit places the layers itself, so the sweep never derives a split for it and drops
+// a pinned one (a pinned split would abort the fit).
+test('withBalancedSplit: an Auto-fit MoE profile gets no derived split and loses a pinned one', () => {
+  const m = model({ sizeBytes: 36_903_140_320, ...MOE40 })
+  const p = base(t4x2, { ctx: 8192, nCpuMoe: 24, ngl: 99, nCpuMoeFit: true }, m)
+  assert.ok(withBalancedSplit({ ...p, nCpuMoeFit: false }, m, t4x2).gpu.tensorSplit.length === 2, 'precondition: a pinned load would be balanced')
+  assert.deepEqual(withBalancedSplit(p, m, t4x2).gpu.tensorSplit, [])
+  assert.deepEqual(withBalancedSplit({ ...p, gpu: { ...p.gpu, tensorSplit: [1, 1] } }, m, t4x2).gpu.tensorSplit, [])
+})
