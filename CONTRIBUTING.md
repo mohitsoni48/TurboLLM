@@ -57,7 +57,18 @@ skip locally when `TURBOLLM_LLAMA_LIB_DIR`, `TURBOLLM_TEST_GGUF`, `TURBOLLM_LITE
 
 ## Before you open a PR
 
-From `turbollm/`:
+From the repo root, run the same checks PR CI runs, for the parts of the repo your branch changed:
+
+```bash
+node scripts/check.mjs                 # what changed since origin/main; --full runs every area
+node scripts/check.mjs --install-hook  # optional: run it before every git push (skip once with --no-verify)
+```
+
+It skips, with a hint, any check your machine cannot run (no Rust, no JDK, no `node_modules`). PR CI runs checks only;
+the full release builds (every core target, the Android bundle and its emulator smoke) run on `release/**` branches in
+the Release rehearsal workflow and again at the tag.
+
+The individual commands, from `turbollm/`:
 
 ```bash
 npm run typecheck            # must be clean
