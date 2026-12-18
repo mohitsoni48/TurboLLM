@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { NO_AUTO_GC_ARGS } from '../util/git-gc'
 import { tmpDir } from './tmp'
 
 let baseRepo: string | null = null
@@ -27,7 +28,10 @@ function sharedBaseRepo(): string {
 
 /** One commit ("init", holding README.md) on `main`. The branch is named explicitly so tests
  *  never depend on the ambient init.defaultBranch, and the identity is repo-local so commits
- *  work in any CI environment whatever the global git config says. */
+ *  work in any CI environment whatever the global git config says. Built with no automatic gc:
+ *  the commit would otherwise start a detached `git maintenance run --auto` that holds
+ *  .git/objects/maintenance.lock while the first copy is taken (ENOENT on macOS CI). Only these
+ *  commands get the flags, so every copy keeps git's default gc behaviour. */
 function buildBaseRepo(): string {
   const repo = tmpDir('git-base-repo-')
   runGit(repo, 'init', '-q', '-b', 'main', `--template=${tmpDir('git-empty-template-')}`)
@@ -40,5 +44,5 @@ function buildBaseRepo(): string {
 }
 
 function runGit(cwd: string, ...args: string[]): void {
-  execFileSync('git', args, { cwd, stdio: 'pipe', windowsHide: true })
+  execFileSync('git', [...NO_AUTO_GC_ARGS, ...args], { cwd, stdio: 'pipe', windowsHide: true })
 }
