@@ -1,0 +1,386 @@
+// The rig of the GPU hold flows (flow:mgen-swap-once-per-queue and the methods after it in checks.md): a media daemon
+// (media-daemon.ts) whose engine is the stand-in llama-server (gpu-stand-in.ts) with keep-N 1, the fixture models M,
+// X and broken in its library (Scanner mocked, no model file is parsed), the test-backend sharing the GPU, the gate
+// toggle as the flow sets it, and one event subscriber from boot. It counts effects instead of sleeping: model
+// process starts come from the stand-in's starts.log, unloads from the real Manager's stopAndWait, job acceptances
+// from the test-backend, and each is put on one timeline so a test can read their order.
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type { TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { bootDaemon, type BootOptions } from '../../../boot'
+import { type Config, ConfigStore, type Engine } from '../../../config/config'
+import { Manager } from '../../../engines/manager'
+import type { RouteResult } from '../../../gateway/model-router'
+import type { ModelEntry } from '../../../models/scanner'
+import { Scanner } from '../../../models/scanner'
+import { TELEMETRY_ENV } from '../../../telemetry/disabled'
+import { stopDaemonTicks } from '../../../util/daemon-ticks'
+import { ContractClient } from './contract-client'
+import { EventLog, type ReceivedEvent } from './event-log'
+import { bootMediaDaemon, type MediaClock, type MediaDaemon, textToImage } from './media-daemon'
+import { LOAD_OPTIONS_CTX, modelPorts, type ModelStart, StandInEngine } from './gpu-stand-in'
+import { type HeldChatTurn, startChatTurn, track, type Tracked } from './gpu-requests'
+import { type RenderScript, TestBackend } from './test-backend'
+
+export const ENGINE_ID = 'stand-in'
+export const ENGINE_B_ID = 'stand-in-b'
+const WAIT_DEADLINE_MS = 30_000
+const POLL_MS = 20
+
+export interface GpuRigOptions {
+  /** The criterion under test, prefixed to every assertion message of the rig. */
+  criterion: string
+  /** Settings > ComfyUI gate toggle (`comfyui.enabled`); off unless the flow turns it on. */
+  gate?: boolean
+  /** `mediaGeneration.sharesGpu` and the test-backend's own answer; on unless the flow turns it off. */
+  sharesGpu?: boolean
+  /** The ComfyUI backend on this address instead of the test-backend (flow:mgen-own-prompts-skip-gate). */
+  comfyUrl?: string
+  clock?: MediaClock
+  /** "Load the last model at startup". */
+  autoLoadOnStart?: boolean
+  /** A second engine B registered beside the selected one (flow:mgen-restart-waits-on-hold). */
+  engineB?: boolean
+}
+
+export interface UnloadRecord {
+  model: string
+  ended: boolean
+}
+
+/** One booted daemon of a GPU hold flow; `reboot` starts the next one on the same data directory. */
+export class GpuRig {
+  readonly timeline: string[] = []
+  readonly unloads: UnloadRecord[] = []
+  readonly log: EventLog
+  private unloadGate: Promise<void> | null = null
+  private stopping: Promise<void> | null = null
+
+  private constructor(
+    readonly t: TestContext,
+    readonly opts: GpuRigOptions,
+    readonly daemon: MediaDaemon,
+    readonly engine: StandInEngine,
+    readonly backend: TestBackend,
+    private readonly abort: AbortController,
+  ) {
+    this.log = daemon.subscribe()
+    this.watchUnloads()
+    this.watchAcceptances()
+  }
+
+  static async boot(t: TestContext, opts: GpuRigOptions): Promise<GpuRig> {
+    const engine = new StandInEngine()
+    mockLibrary(t, engine)
+    const ports = await modelPorts(engine.models)
+    const backend = new TestBackend()
+    backend.sharesGpuWithChat = opts.sharesGpu ?? true
+    const daemon = await bootMediaDaemon({
+      backends: opts.comfyUrl ? undefined : { test: backend },
+      backend: opts.comfyUrl ? 'comfyui' : 'test',
+      clock: opts.clock,
+      sharesGpu: opts.sharesGpu ?? true,
+      comfyui: { enabled: opts.gate ?? false, url: opts.comfyUrl ?? '' },
+      configure: (c) => configureEngine(c, engine, ports, opts),
+    })
+    return GpuRig.wrap(t, opts, daemon, engine, backend)
+  }
+
+  /** Stops this daemon (its real stop) and starts the next one on the same data directory and engine, with the
+   *  startup auto-load path on (`BootOptions.autoLoad`), so the start reads the swap record and the setting. */
+  async reboot(): Promise<GpuRig> {
+    await this.stop()
+    const backend = new TestBackend()
+    backend.sharesGpuWithChat = this.opts.sharesGpu ?? true
+    const daemon = await bootOnDataDir(this.daemon.dataDir, { backends: { test: backend }, clock: this.opts.clock, platform: 'desktop' })
+    return GpuRig.wrap(this.t, this.opts, daemon, this.engine, backend)
+  }
+
+  private static async wrap(t: TestContext, opts: GpuRigOptions, daemon: MediaDaemon, engine: StandInEngine, backend: TestBackend): Promise<GpuRig> {
+    const abort = new AbortController()
+    const rig = new GpuRig(t, opts, daemon, engine, backend, abort)
+    t.after(async () => {
+      await rig.stop()
+      engine.killLeftovers()
+    })
+    await rig.log.opened
+    return rig
+  }
+
+  /** The daemon's real stop (once, whether a reboot or the test's end asks first). */
+  stop(): Promise<void> {
+    this.abort.abort()
+    this.stopping ??= this.daemon.stop()
+    return this.stopping
+  }
+
+  get models() {
+    return this.engine.models
+  }
+
+  /** The swap record of plan section 4. */
+  get swapRecordPath(): string {
+    return join(this.daemon.dataDir, 'media', 'swap-record.json')
+  }
+
+  swapRecordExists(): boolean {
+    return existsSync(this.swapRecordPath)
+  }
+
+  starts(): ModelStart[] {
+    return this.engine.starts()
+  }
+
+  /** `load_model`: the Load the Models screen sends, with load options (context size) of the caller's own. */
+  async requestLoad(entry: ModelEntry, ctx = LOAD_OPTIONS_CTX): Promise<Response> {
+    return this.post('/api/v1/engine/start', { modelKey: entry.key, profileOverrides: { ctx } })
+  }
+
+  /** Loads `entry` with options O and waits until the engine reports it running. */
+  async loadModel(entry: ModelEntry, ctx = LOAD_OPTIONS_CTX): Promise<void> {
+    const res = await this.requestLoad(entry, ctx)
+    assert.equal(res.status, 202, `${this.opts.criterion}: the load of ${entry.name} answered ${res.status}`)
+    await this.waitLoaded(entry)
+  }
+
+  /** `engine_restart`: the request the Engines card's Restart sends. */
+  restartEngine(): Promise<Response> {
+    return this.post('/api/v1/engine/restart', {})
+  }
+
+  /** `gate_acquire` as the gate node sends it; not awaited when a step needs a release during the unload. */
+  gateAcquire(): Promise<Response> {
+    return this.post('/api/v1/comfyui/acquire', {})
+  }
+
+  gateRelease(): Promise<Response> {
+    return this.post('/api/v1/comfyui/release', {})
+  }
+
+  /** `chat_turn` through the daemon's own chat route, from a client with no deadline of its own. */
+  chatTurn(model?: string): HeldChatTurn {
+    const conversation = this.daemon.deps.db.createConversation({ title: 'held turn' })
+    return startChatTurn(this.daemon.origin, conversation.id, this.abort.signal, model)
+  }
+
+  /** `model_request` through the engine's model router. */
+  modelRequest(entry: ModelEntry): Tracked<RouteResult> {
+    return track(this.daemon.deps.modelRouter.route(entry.key))
+  }
+
+  /** Submits one job (text to image unless `fields` say otherwise) scripted by `script` (a held render:
+   *  `{holdBeforeStep: 0}`). */
+  async submit(prompt: string, script: Partial<RenderScript> = {}, fields: Record<string, unknown> = {}): Promise<string> {
+    this.backend.next(script)
+    const answer = await this.daemon.client.submit(textToImage(prompt, fields))
+    assert.ok(answer.failure === null && typeof answer.body.id === 'string', `${this.opts.criterion}: submit answered ${answer.status} ${JSON.stringify(answer.body)}`)
+    return answer.body.id
+  }
+
+  /** The job's event with stage `stage`. */
+  stage(jobId: string, stage: string): Promise<ReceivedEvent> {
+    return this.log.waitFor((e) => e.event === 'mgen.job' && e.data.id === jobId && e.data.stage === stage, `${jobId} ${stage}`)
+  }
+
+  ended(jobId: string): Promise<ReceivedEvent> {
+    return this.log.waitForEnd(jobId)
+  }
+
+  /** The engine part of `/api/v1/status` (its existing failed-load state is `state: 'error'` with `error`). */
+  async engineStatus(): Promise<{ state: string; error?: { message: string } }> {
+    const res = await fetch(`${this.daemon.origin}/api/v1/status`, { signal: AbortSignal.timeout(WAIT_DEADLINE_MS) })
+    return ((await res.json()) as { engine: { state: string; error?: { message: string } } }).engine
+  }
+
+  /** Resolves once the engine reports `entry` running. */
+  waitLoaded(entry: ModelEntry): Promise<void> {
+    return eventually(() => {
+      const st = this.daemon.deps.manager.status()
+      return st.state === 'running' && st.model?.key === entry.key
+    }, `${this.opts.criterion}: the engine reports ${entry.name} loaded`)
+  }
+
+  /** Resolves once the engine reports nothing running or starting. */
+  waitUnloaded(): Promise<void> {
+    return eventually(() => {
+      const state = this.daemon.deps.manager.status().state
+      return state === 'stopped' || state === 'error'
+    }, `${this.opts.criterion}: the engine reports the model unloaded`)
+  }
+
+  /** Resolves once the stand-in has recorded `count` model process starts. */
+  waitStarts(count: number): Promise<void> {
+    return eventually(() => this.starts().length >= count, `${this.opts.criterion}: ${count} model process starts`)
+  }
+
+  /** Lets a load or restart the daemon has accepted run as far as it goes: returns once no engine start is in
+   *  flight, or after `windowMs` when one stays in flight (a start held inside the load gate). A start that is not
+   *  held spawns its model process before this returns. */
+  async settleStarts(windowMs = 2_000): Promise<void> {
+    const until = performance.now() + windowMs
+    await turn()
+    while (Manager.anyStarting() && performance.now() < until) await turn()
+  }
+
+  /** The observation window of a negative check after a daemon start ("no load within the window"): the startup paths
+   *  run unprompted, so there is no event to wait for. Returns early once a model process start is recorded, then lets
+   *  that start settle. */
+  async watchStarts(windowMs = 3_000): Promise<void> {
+    const from = this.starts().length
+    const until = performance.now() + windowMs
+    while (performance.now() < until && this.starts().length === from) await delay(POLL_MS)
+    await this.settleStarts()
+  }
+
+  /** Every unload from now on waits until the returned function is called (the harness's delayed unload). */
+  holdUnloads(): () => void {
+    let release!: () => void
+    this.unloadGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return () => {
+      this.unloadGate = null
+      release()
+    }
+  }
+
+  /** Index of the first timeline entry starting with `prefix`, or -1. */
+  at(prefix: string): number {
+    return this.timeline.findIndex((entry) => entry.startsWith(prefix))
+  }
+
+  private post(path: string, body: unknown): Promise<Response> {
+    return fetch(`${this.daemon.origin}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: this.abort.signal,
+    })
+  }
+
+  private watchUnloads(): void {
+    const manager = this.daemon.deps.manager
+    const stopAndWait = manager.stopAndWait.bind(manager)
+    this.t.mock.method(manager, 'stopAndWait', async (options?: Parameters<Manager['stopAndWait']>[0]) => {
+      const st = manager.status()
+      const loaded = (st.state === 'running' || st.state === 'starting') && st.model ? st.model : null
+      const record = loaded ? { model: this.nameOf(loaded.key), ended: false } : null
+      if (record) {
+        this.unloads.push(record)
+        this.timeline.push(`unload-begin:${record.model}`)
+        await this.unloadGate
+      }
+      await stopAndWait(options)
+      if (record) {
+        record.ended = true
+        this.timeline.push(`unload-end:${record.model}`)
+      }
+    })
+  }
+
+  private watchAcceptances(): void {
+    const accept = this.backend.accept.bind(this.backend)
+    this.t.mock.method(this.backend, 'accept', (...args: Parameters<TestBackend['accept']>) => {
+      this.timeline.push(`accept:${args[0].id}:starts=${this.starts().length}`)
+      return accept(...args)
+    })
+  }
+
+  private nameOf(key: string): string {
+    return Object.values(this.models).find((m) => m.key === key)?.name ?? key
+  }
+}
+
+/** Polls `done` on every turn of the event loop until it holds, failing with `what` at the deadline. */
+export async function eventually(done: () => boolean, what: string, deadlineMs = WAIT_DEADLINE_MS): Promise<void> {
+  const until = performance.now() + deadlineMs
+  while (!done()) {
+    if (performance.now() > until) assert.fail(`${what}: not reached within ${deadlineMs} ms`)
+    await turn()
+  }
+}
+
+/** One turn of the event loop (I/O included); not a timer, so mocked timers do not stop it. */
+export function turn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
+/** The phases of `mgen.queue` events received from index `from` on, with repeats of the same phase collapsed. */
+export function phaseChanges(log: EventLog, from = 0): string[] {
+  const phases: string[] = []
+  for (const event of log.events.slice(from)) {
+    if (event.event !== 'mgen.queue') continue
+    const phase = String(event.data.phase)
+    if (phases.at(-1) !== phase) phases.push(phase)
+  }
+  return phases
+}
+
+function configureEngine(c: Config, engine: StandInEngine, ports: Record<string, number>, opts: GpuRigOptions): void {
+  const engines: Engine[] = [standInEngine(ENGINE_ID, engine.bin)]
+  if (opts.engineB) engines.push(standInEngine(ENGINE_B_ID, engine.bin))
+  c.engines = engines
+  c.activeEngineId = ENGINE_ID
+  c.gateway.autoSwap = true
+  c.gateway.keepN = 1
+  c.autoLoadOnStart = opts.autoLoadOnStart ?? false
+  c.comfyui.reverseGate = false
+  for (const model of Object.values(engine.models)) {
+    c.modelProfiles[model.key] = Object.fromEntries(engines.map((e) => [e.id, { profile: { port: ports[model.key] }, updatedAt: '' }])) as Config['modelProfiles'][string]
+  }
+}
+
+function standInEngine(id: string, binPath: string): Engine {
+  return { id, name: id, binPath, kind: 'llama-server', version: '', capabilities: { kvTypes: [], flags: [] }, addedAt: '' } as Engine
+}
+
+/** The model library holds exactly the fixture models; no file is scanned. */
+function mockLibrary(t: TestContext, engine: StandInEngine): void {
+  const models = Object.values(engine.models)
+  t.mock.method(Scanner.prototype, 'list', () => ({ models, scanning: false, lastScanAt: '' }))
+  t.mock.method(Scanner.prototype, 'get', (key: string) => models.find((m) => m.key === key))
+  t.mock.method(Scanner.prototype, 'rescan', () => Promise.resolve())
+}
+
+/** A daemon booted the way test-daemon.ts boots one, but on an existing data directory and with the startup auto-load
+ *  path on, as the real start after a stop or a crash runs it. */
+async function bootOnDataDir(dataDir: string, media: Record<string, unknown>): Promise<MediaDaemon> {
+  const telemetryBefore = process.env[TELEMETRY_ENV]
+  process.env[TELEMETRY_ENV] = 'off'
+  const store = ConfigStore.load(join(dataDir, 'config.json'))
+  const booted = await bootDaemon({
+    store,
+    version: 'test',
+    listenPort: 0,
+    openBrowser: false,
+    printToken: false,
+    tunnel: false,
+    autoLoad: true,
+    checkAppUpdates: false,
+    reconcileTailscale: false,
+    media,
+  } as BootOptions)
+  await eventually(() => Boolean(booted.deps.bindPort), 'the restarted daemon binds')
+  const origin = `http://127.0.0.1:${booted.deps.bindPort}`
+  const logs: EventLog[] = []
+  return {
+    ...booted,
+    origin,
+    dataDir,
+    client: new ContractClient(origin),
+    subscribe(headers = {}) {
+      const log = EventLog.subscribe(origin, headers)
+      logs.push(log)
+      return log
+    },
+    async stop() {
+      for (const log of logs) log.close()
+      await booted.close()
+      stopDaemonTicks()
+      if (telemetryBefore === undefined) delete process.env[TELEMETRY_ENV]
+      else process.env[TELEMETRY_ENV] = telemetryBefore
+    },
+  }
+}

@@ -206,11 +206,10 @@ test('the ComfyUI pool stopper reaches a pool slot that is still loading, and th
   claimed = true
   await Promise.all([...r.poolEngineIds()].map((id) => r.stopPoolSlotsOnEngine(id, { force: true })))
   if (slot.status().state === 'starting') { slotState = 'running'; settle?.() } // missed by the stopper: it comes up
-  const result = await routed
 
   assert.equal(stops[0], true, 'force-stopped by the pool stopper')
   assert.equal(slot.status().state, 'stopped')
-  assert.deepEqual(result, { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' })
+  assert.ok(await heldNotRefused(routed), 'MGEN-C-031: the request is held while ComfyUI holds the GPU, not refused')
   assert.equal(r.loadedModelKeys().has('model-b'), false, 'not registered as a pool slot')
 })
 
@@ -646,8 +645,8 @@ test('route: a load that ran and failed is permanent; a ComfyUI-blocked load is 
 
   const comfy = { isBlocked: () => true } as unknown as ConstructorParameters<typeof ModelRouter>[4]
   const scanner = { list: () => ({ models: [entry] }), get: () => undefined } as unknown as Scanner
-  const blocked = await new ModelRouter(fakeFullStore(), {} as never, recordingPrimary().manager, scanner, comfy).route('model-a')
-  assert.deepEqual(blocked, { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' })
+  const blocked = new ModelRouter(fakeFullStore(), {} as never, recordingPrimary().manager, scanner, comfy).route('model-a')
+  assert.ok(await heldNotRefused(blocked), 'MGEN-C-031: a ComfyUI-blocked load is held, not refused')
 })
 
 // Manager.load() rethrows what the engine start threw (no active engine, a model it cannot find, a spawn or port error)
@@ -669,7 +668,7 @@ test('route: a load whose engine start throws is permanent', async () => {
 // then resolves with it stopped) and release() reloads that model, so the refusal clears by itself, as it does for a
 // pool slot. A load that failed on its own during the render ('error') is still permanent.
 for (const [label, endState, expected] of [
-  ['it kills is retryable', 'stopped', { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' }],
+  ['it kills is held, not refused (MGEN-C-031)', 'stopped', 'held'],
   ['fails on its own stays permanent', 'error', { status: 503, message: 'Model failed to become ready.', permanent: true }],
 ] as const) {
   test(`route: during a ComfyUI acquire, a primary load that ${label}`, async () => {
@@ -694,9 +693,10 @@ for (const [label, endState, expected] of [
     const scanner = { list: () => ({ models: [entry] }), get: () => undefined } as unknown as Scanner
     const registry = { active: () => fakeEngine('mlx') } as unknown as Registry
 
-    const result = await new ModelRouter(fakeFullStore(), registry, primary, scanner, comfy).route('model-a')
+    const routed = new ModelRouter(fakeFullStore(), registry, primary, scanner, comfy).route('model-a')
 
-    assert.deepEqual(result, expected)
+    if (expected === 'held') assert.ok(await heldNotRefused(routed), `MGEN-C-031: answered ${inspect(await Promise.race([routed, 'still open']))}`)
+    else assert.deepEqual(await routed, expected)
   })
 }
 
@@ -1661,3 +1661,12 @@ test('loadExplicit: a caller that holds the primary\'s gate itself (holdsGate) c
     routineHold()
   }
 })
+
+/** MGEN-C-031 (model hold rule): a model request while ComfyUI holds the GPU is held, not refused. True when `request`
+ *  is still pending after a turn of the event loop; a refusal is decided in microtasks, so it would have settled. */
+async function heldNotRefused(request: Promise<unknown>): Promise<boolean> {
+  let settled = false
+  void request.then(() => { settled = true }, () => { settled = true })
+  await new Promise((resolve) => setImmediate(resolve))
+  return !settled
+}
