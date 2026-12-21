@@ -26,6 +26,8 @@ export interface JobEnd {
 
 export class JobBook {
   private readonly live = new Map<string, LiveJob>()
+  /** Set at daemon stop: the database closes, and the next boot records every unfinished job as interrupted. */
+  private closed = false
 
   constructor(
     private readonly deps: {
@@ -60,7 +62,7 @@ export class JobBook {
   apply(job: LiveJob, event: JobEvent, end: JobEnd = {}): { changed: boolean; interruptBackend: boolean } {
     const before = job.record.state
     const step = applyJobEvent(before, event)
-    if (!step.changed) return step
+    if (!step.changed || this.closed) return { ...step, changed: false, interruptBackend: false }
     const now = this.deps.clock.now()
     const previousAt = job.record.timestamps[before] ?? null
     job.record = { ...job.record, state: step.state, timestamps: { ...job.record.timestamps, [step.state]: now } }
@@ -110,6 +112,12 @@ export class JobBook {
       const job = this.live.get(id)
       if (job?.record.state === 'queued') this.publish(job)
     }
+  }
+
+  /** Stops recording: work still settling after the daemon stop changes nothing. */
+  close(): void {
+    this.closed = true
+    for (const job of this.live.values()) job.abort.abort()
   }
 
   liveJobs(): LiveJob[] {

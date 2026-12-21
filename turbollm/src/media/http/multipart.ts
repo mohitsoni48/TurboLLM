@@ -76,7 +76,7 @@ class MultipartParser {
   private async step(): Promise<boolean> {
     if (this.state === 'preamble') return this.skipPreamble()
     if (this.state === 'after_delimiter') return this.afterDelimiter()
-    if (this.state === 'headers') return this.headers()
+    if (this.state === 'headers') return await this.headers()
     if (this.state === 'body') return this.body()
     return false
   }
@@ -104,12 +104,15 @@ class MultipartParser {
     return true
   }
 
-  private headers(): boolean {
+  /** Parts are handed on one at a time: a part's handler starts once the previous part's handler is done. */
+  private async headers(): Promise<boolean> {
     const end = this.buffer.indexOf(HEADER_END)
     if (end < 0) {
       if (this.buffer.length > MAX_HEADER_BYTES) throw new MultipartError('multipart part headers are too long')
       return false
     }
+    await this.handlers.at(-1)
+    if (this.failure !== null) return false
     const head = parseHead(this.buffer.subarray(0, end).toString('utf8'))
     this.buffer = this.buffer.subarray(end + HEADER_END.length)
     const stream = new PassThrough()
@@ -148,7 +151,13 @@ class MultipartParser {
 async function write(stream: PassThrough, data: Buffer): Promise<void> {
   if (data.length === 0 || stream.destroyed) return
   if (stream.write(data)) return
-  await Promise.race([once(stream, 'drain'), once(stream, 'close')])
+  // The listener of the event that did not happen is removed, so a long upload does not pile them up.
+  const settled = new AbortController()
+  try {
+    await Promise.race([once(stream, 'drain', { signal: settled.signal }), once(stream, 'close', { signal: settled.signal })])
+  } finally {
+    settled.abort()
+  }
 }
 
 function parseHead(text: string): PartHead {

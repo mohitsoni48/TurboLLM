@@ -106,8 +106,10 @@ export class GenerationQueue {
   cancel(id: string): string | null {
     const job = this.book.liveJob(id)
     if (!job) return this.book.record(id)?.state ?? null
+    // Read before the cancel: ending the job settles the runner, which then no longer names it.
+    const running = this.runner.runningJob() === job
     const step = this.book.apply(job, 'cancel')
-    if (step.interruptBackend && this.runner.runningJob() === job) {
+    if (step.interruptBackend && running) {
       this.deps.backend.interrupt(id).catch((error: unknown) => console.warn(`[media] interrupting job ${id} failed: ${String(error)}`))
     }
     this.removeEnded(id)
@@ -138,7 +140,7 @@ export class GenerationQueue {
   stop(): void {
     this.stopped = true
     this.unlisten()
-    for (const job of this.book.liveJobs()) job.abort.abort()
+    this.book.close()
   }
 
   private pump(): void {
