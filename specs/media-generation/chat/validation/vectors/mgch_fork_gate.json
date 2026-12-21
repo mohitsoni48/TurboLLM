@@ -1,0 +1,86 @@
+{
+  "function": "mgch_fork_gate",
+  "description": "Whether Fork from here is allowed on a reply. Proves MGCH-C-082.5, MGCH-C-082.6, MGCH-C-082.8 (MGCH-C-111).",
+  "cases": [
+    {
+      "id": "fg-001",
+      "note": "MGCH-C-082.5 forced reply while its job renders",
+      "input": {
+        "reply": {
+          "origin": "forced",
+          "is_streaming_text": false,
+          "job_state": "rendering"
+        }
+      },
+      "expect": {
+        "allowed": true,
+        "refusal": null,
+        "model_continues_in_fork": false
+      }
+    },
+    {
+      "id": "fg-002",
+      "note": "MGCH-C-082.6 tool reply paused on its generate_image job",
+      "input": {
+        "reply": {
+          "origin": "tool",
+          "is_streaming_text": false,
+          "job_state": "queued"
+        }
+      },
+      "expect": {
+        "allowed": true,
+        "refusal": null,
+        "model_continues_in_fork": false
+      }
+    },
+    {
+      "id": "fg-003",
+      "note": "MGCH-C-082.8 model streaming text into the reply",
+      "input": {
+        "reply": {
+          "origin": "text",
+          "is_streaming_text": true,
+          "job_state": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "refusal": "generation_in_flight",
+        "model_continues_in_fork": false
+      }
+    },
+    {
+      "id": "fg-004",
+      "note": "tool reply streaming its text after the job ended",
+      "input": {
+        "reply": {
+          "origin": "tool",
+          "is_streaming_text": true,
+          "job_state": "done"
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "refusal": "generation_in_flight",
+        "model_continues_in_fork": false
+      }
+    },
+    {
+      "id": "fg-005",
+      "note": "a reply that has ended",
+      "input": {
+        "reply": {
+          "origin": "tool",
+          "is_streaming_text": false,
+          "job_state": "done"
+        }
+      },
+      "expect": {
+        "allowed": true,
+        "refusal": null,
+        "model_continues_in_fork": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "function": "mggl_type_word",
+  "description": "The {type} word of the tile label, the one-item delete title and the not-included placeholder comes from string:mggl.type.image or string:mggl.type.video. Proves MGGL-C-061.3 (MGGL-C-109, MGGL-C-107).",
+  "cases": [
+    {
+      "id": "ty-001",
+      "note": "MGGL-C-061.3 a video tile's label",
+      "input": {
+        "surface": "tile_label",
+        "type": "video"
+      },
+      "expect": {
+        "key": "mggl.tile.label",
+        "type_key": "mggl.type.video",
+        "type_word": "video"
+      }
+    },
+    {
+      "id": "ty-002",
+      "note": "MGGL-C-061.3 an image tile's label",
+      "input": {
+        "surface": "tile_label",
+        "type": "image"
+      },
+      "expect": {
+        "key": "mggl.tile.label",
+        "type_key": "mggl.type.image",
+        "type_word": "image"
+      }
+    },
+    {
+      "id": "ty-003",
+      "note": "MGGL-C-061.3 a video's delete title",
+      "input": {
+        "surface": "delete_title",
+        "type": "video"
+      },
+      "expect": {
+        "key": "mggl.delete.title_one",
+        "type_key": "mggl.type.video",
+        "type_word": "video"
+      }
+    },
+    {
+      "id": "ty-004",
+      "note": "MGGL-C-061.3 an image's delete title",
+      "input": {
+        "surface": "delete_title",
+        "type": "image"
+      },
+      "expect": {
+        "key": "mggl.delete.title_one",
+        "type_key": "mggl.type.image",
+        "type_word": "image"
+      }
+    },
+    {
+      "id": "ty-005",
+      "note": "MGGL-C-061.3 a video's not-included placeholder",
+      "input": {
+        "surface": "not_included",
+        "type": "video"
+      },
+      "expect": {
+        "key": "mggl.import.not_included",
+        "type_key": "mggl.type.video",
+        "type_word": "video"
+      }
+    },
+    {
+      "id": "ty-006",
+      "note": "MGGL-C-061.3 an image's not-included placeholder",
+      "input": {
+        "surface": "not_included",
+        "type": "image"
+      },
+      "expect": {
+        "key": "mggl.import.not_included",
+        "type_key": "mggl.type.image",
+        "type_word": "image"
+      }
+    }
+  ]
+}

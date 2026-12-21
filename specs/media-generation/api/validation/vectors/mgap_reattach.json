@@ -1,0 +1,920 @@
+{
+ "function": "mgap_reattach",
+ "description": "Open-request counting, the disconnect grace period of value:mgap.disconnect_grace_s (60 s) and reattaching by Idempotency-Key or identical request (MGAP-C-031, MGAP-C-050, MGAP-C-104, MGAP-C-109). Times in seconds; boundary instants are not modelled.",
+ "cases": [
+  {
+   "id": "ra-001",
+   "note": "MGAP-C-031.1 disconnect while queued, no retry: cancelled when the period ends",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 5,
+      "op": "disconnect",
+      "req": "r1"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-002",
+   "note": "MGAP-C-031.2 render still running after the period: cancelled; its late end is absorbed",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 5,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 90,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-003",
+   "note": "MGAP-C-031.2 render finishes within the period: done, not cancelled",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 5,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 40,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-004",
+   "note": "MGAP-C-031.3 disconnect after done changes nothing",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     },
+     {
+      "at": 11,
+      "op": "disconnect",
+      "req": "r1"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-005",
+   "note": "MGAP-C-031.4 two requests on one key, one disconnects: no grace period, the other gets the images",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 1,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 5,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 200,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-006",
+   "note": "MGAP-C-031.5 retry with the same key 30 s after the close reattaches",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 40,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 100,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-007",
+   "note": "MGAP-C-031.6 identical request without a key 30 s after the close reattaches",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 40,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 100,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-008",
+   "note": "MGAP-C-031.7 identical request from another caller makes a new job; the first is still cancelled",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 40,
+      "op": "request",
+      "req": "r2",
+      "caller": "B",
+      "fields": "F1"
+     },
+     {
+      "at": 200,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j2",
+      "new_job": true,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     },
+     "j2": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-009",
+   "note": "MGAP-C-031.8 identical request while the first is connected makes a second job",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 5,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 50,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     },
+     {
+      "at": 100,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": "images"
+     },
+     "r2": {
+      "job": "j2",
+      "new_job": true,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     },
+     "j2": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-010",
+   "note": "MGAP-C-031.9 identical request after the period makes a new job; the first reads cancelled",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 75,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 200,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j2",
+      "new_job": true,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     },
+     "j2": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-011",
+   "note": "MGAP-C-031.10 reattach to a job that ended done within the period",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 30,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     },
+     {
+      "at": 40,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-012",
+   "note": "MGAP-C-031.11 a reattached request that disconnects starts a new full period",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 60,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 65,
+      "op": "disconnect",
+      "req": "r2"
+     },
+     {
+      "at": 120,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": null
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-013",
+   "note": "MGAP-C-031.11 and the new period ends in a cancel",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 60,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 65,
+      "op": "disconnect",
+      "req": "r2"
+     },
+     {
+      "at": 130,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": null
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-014",
+   "note": "MGAP-C-031.12 a different prompt from the same caller makes a new job",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 10,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 20,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F2"
+     },
+     {
+      "at": 200,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j2",
+      "new_job": true,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     },
+     "j2": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-015",
+   "note": "MGAP-C-050.2 the key of a done job answers its images, no job",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 30,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     },
+     {
+      "at": 500,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": "images"
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-016",
+   "note": "MGAP-C-050.3 the same key from another caller is a separate job",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 1,
+      "op": "request",
+      "req": "r2",
+      "caller": "B",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 30,
+      "op": "end",
+      "job_of": "r1",
+      "state": "done"
+     },
+     {
+      "at": 60,
+      "op": "end",
+      "job_of": "r2",
+      "state": "done"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": "images"
+     },
+     "r2": {
+      "job": "j2",
+      "new_job": true,
+      "answer": "images"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "done",
+      "cancelled_by_grace": false
+     },
+     "j2": {
+      "end": "done",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-017",
+   "note": "MGAP-C-032.2 a cancel by someone else answers the open request with the cancel",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1"
+     },
+     {
+      "at": 20,
+      "op": "end",
+      "job_of": "r1",
+      "state": "cancelled"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": "error:cancelled"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": false
+     }
+    }
+   }
+  },
+  {
+   "id": "ra-018",
+   "note": "MGAP-C-109 the key of a job cancelled by its grace period answers the cancel",
+   "input": {
+    "events": [
+     {
+      "at": 0,
+      "op": "request",
+      "req": "r1",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     },
+     {
+      "at": 1,
+      "op": "disconnect",
+      "req": "r1"
+     },
+     {
+      "at": 100,
+      "op": "request",
+      "req": "r2",
+      "caller": "A",
+      "fields": "F1",
+      "key": "k1"
+     }
+    ]
+   },
+   "expect": {
+    "requests": {
+     "r1": {
+      "job": "j1",
+      "new_job": true,
+      "answer": null
+     },
+     "r2": {
+      "job": "j1",
+      "new_job": false,
+      "answer": "error:cancelled"
+     }
+    },
+    "jobs": {
+     "j1": {
+      "end": "cancelled",
+      "cancelled_by_grace": true
+     }
+    }
+   }
+  }
+ ]
+}

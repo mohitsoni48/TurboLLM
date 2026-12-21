@@ -1,0 +1,11 @@
+{
+  "function": "mgen_percent",
+  "description": "The percent sent to clients never decreases and never passes 100, including across several sampling passes whose own step count restarts. Proves MGEN-C-040.2 (MGEN-C-105).",
+  "cases": [
+    {"id": "pc-001", "note": "rising", "input": {"computed": [0, 10, 25, 50, 100]}, "expect": {"sent": [0, 10, 25, 50, 100]}},
+    {"id": "pc-002", "note": "MGEN-C-040.2 second sampling pass computes lower: held", "input": {"computed": [10, 40, 60, 35, 70, 90]}, "expect": {"sent": [10, 40, 60, 60, 70, 90]}},
+    {"id": "pc-003", "note": "repeated value", "input": {"computed": [20, 20, 20]}, "expect": {"sent": [20, 20, 20]}},
+    {"id": "pc-004", "note": "over 100 is clamped", "input": {"computed": [90, 104]}, "expect": {"sent": [90, 100]}},
+    {"id": "pc-005", "note": "fractional values are kept", "input": {"computed": [12.5, 12.25, 33.3]}, "expect": {"sent": [12.5, 12.5, 33.3]}}
+  ]
+}

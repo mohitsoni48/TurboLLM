@@ -1,0 +1,110 @@
+{
+  "function": "mgch_wait_latest",
+  "description": "Newest observation wins between polls and events. Proves MGCH-C-051.1, MGCH-W-001.2 (MGCH-C-106).",
+  "cases": [
+    {
+      "id": "wl-001",
+      "note": "MGCH-C-051.1 stream blocked, poll shows the drop",
+      "input": {
+        "observations": [
+          {
+            "source": "event",
+            "observed_at": 5,
+            "jobs_left": 3,
+            "phase": "running"
+          },
+          {
+            "source": "poll",
+            "observed_at": 6,
+            "jobs_left": 2,
+            "phase": "running"
+          }
+        ]
+      },
+      "expect": {
+        "shown": {
+          "jobs_left": 2,
+          "phase": "running"
+        }
+      }
+    },
+    {
+      "id": "wl-002",
+      "note": "a late poll older than an event is ignored",
+      "input": {
+        "observations": [
+          {
+            "source": "event",
+            "observed_at": 8,
+            "jobs_left": 1,
+            "phase": "running"
+          },
+          {
+            "source": "poll",
+            "observed_at": 7,
+            "jobs_left": 2,
+            "phase": "running"
+          }
+        ]
+      },
+      "expect": {
+        "shown": {
+          "jobs_left": 1,
+          "phase": "running"
+        }
+      }
+    },
+    {
+      "id": "wl-003",
+      "note": "reloading after the last job",
+      "input": {
+        "observations": [
+          {
+            "source": "poll",
+            "observed_at": 9,
+            "jobs_left": 1,
+            "phase": "running"
+          },
+          {
+            "source": "event",
+            "observed_at": 10,
+            "jobs_left": 0,
+            "phase": "reloading"
+          }
+        ]
+      },
+      "expect": {
+        "shown": {
+          "jobs_left": 0,
+          "phase": "reloading"
+        }
+      }
+    },
+    {
+      "id": "wl-004",
+      "note": "MGCH-W-001.2 hidden tab, the read on return is newest",
+      "input": {
+        "observations": [
+          {
+            "source": "event",
+            "observed_at": 2,
+            "jobs_left": 4,
+            "phase": "running"
+          },
+          {
+            "source": "poll",
+            "observed_at": 12,
+            "jobs_left": 1,
+            "phase": "running"
+          }
+        ]
+      },
+      "expect": {
+        "shown": {
+          "jobs_left": 1,
+          "phase": "running"
+        }
+      }
+    }
+  ]
+}

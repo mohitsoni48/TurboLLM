@@ -1,0 +1,130 @@
+{
+  "function": "mgch_reply_parts",
+  "description": "Ordered reply parts. Proves MGCH-C-021.1, MGCH-C-004.1, MGCH-C-037.3 (MGCH-C-103).",
+  "cases": [
+    {
+      "id": "rp-001",
+      "note": "MGCH-C-021.1 text, image, text",
+      "input": {
+        "events": [
+          {
+            "text": "Here "
+          },
+          {
+            "text": "you go."
+          },
+          {
+            "call": "generate_image",
+            "job_id": "j1"
+          },
+          {
+            "done": "j1",
+            "media": [
+              {
+                "id": "m1",
+                "type": "image"
+              }
+            ]
+          },
+          {
+            "text": "Want another?"
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Here you go."
+          },
+          {
+            "type": "image",
+            "job_id": "j1",
+            "media_id": "m1"
+          },
+          {
+            "type": "text",
+            "text": "Want another?"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rp-002",
+      "note": "MGCH-C-004.1 two calls in call order, second ends first",
+      "input": {
+        "events": [
+          {
+            "call": "generate_image",
+            "job_id": "j1"
+          },
+          {
+            "call": "generate_video",
+            "job_id": "j2"
+          },
+          {
+            "done": "j2",
+            "media": [
+              {
+                "id": "m2",
+                "type": "video"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "generation",
+            "job_id": "j1"
+          },
+          {
+            "type": "video",
+            "job_id": "j2",
+            "media_id": "m2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rp-003",
+      "note": "MGCH-C-037.3 two outputs",
+      "input": {
+        "events": [
+          {
+            "call": "generate_image",
+            "job_id": "j1"
+          },
+          {
+            "done": "j1",
+            "media": [
+              {
+                "id": "m1",
+                "type": "image"
+              },
+              {
+                "id": "m2",
+                "type": "image"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "image",
+            "job_id": "j1",
+            "media_id": "m1"
+          },
+          {
+            "type": "image",
+            "job_id": "j1",
+            "media_id": "m2"
+          }
+        ]
+      }
+    }
+  ]
+}

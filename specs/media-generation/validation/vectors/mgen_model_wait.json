@@ -1,0 +1,13 @@
+{
+  "function": "mgen_model_wait",
+  "description": "The model wait state a held request reads: waiting with the jobs left while the queue phase is running, reloading naming the model while it is reloading, ComfyUI rendering during a gate-only hold, including after the queue drained while the gate node still holds, and not held once neither the queue nor the gate node holds the GPU. Proves MGEN-C-030.8, MGEN-C-031.2, MGEN-C-031.4, MGEN-C-031.6, MGEN-C-031.7, MGEN-C-031.8 (MGEN-C-104, MGEN-C-105).",
+  "cases": [
+    {"id": "mw-001", "note": "MGEN-C-031.2 jobs remain: waiting with the jobs left", "input": {"phase": "running", "gate_node_holds": false, "queued": 2, "model": "M"}, "expect": {"held": true, "reads": "mgen.chat.waiting_for_media", "count": 2, "model": null}},
+    {"id": "mw-002", "note": "MGEN-C-031.4 the queue drained and the model is loading again: reloading naming the model", "input": {"phase": "reloading", "gate_node_holds": false, "queued": 0, "model": "M"}, "expect": {"held": true, "reads": "mgen.stage.reloading", "count": null, "model": "M"}},
+    {"id": "mw-003", "note": "MGEN-C-031.8 gate-only hold: ComfyUI rendering", "input": {"phase": "idle", "gate_node_holds": true, "queued": 0, "model": "M"}, "expect": {"held": true, "reads": "mgen.status.comfyui_rendering", "count": null, "model": null}},
+    {"id": "mw-004", "note": "MGEN-C-031.6 MGEN-C-031.7 the gate node released and nothing queued: not held", "input": {"phase": "idle", "gate_node_holds": false, "queued": 0, "model": "M"}, "expect": {"held": false, "reads": null, "count": null, "model": null}},
+    {"id": "mw-005", "note": "MGEN-C-034.2 the gate node holds while jobs run: the queue decides, waiting with the jobs left", "input": {"phase": "running", "gate_node_holds": true, "queued": 1, "model": "M"}, "expect": {"held": true, "reads": "mgen.chat.waiting_for_media", "count": 1, "model": null}},
+    {"id": "mw-006", "note": "MGEN-C-030.8 MGEN-C-031.8 the queue drained while the gate node still holds: the phase is idle, a gate-only hold reading ComfyUI rendering, never reloading", "input": {"phase": "idle", "gate_node_holds": true, "queued": 0, "model": "M"}, "expect": {"held": true, "reads": "mgen.status.comfyui_rendering", "count": null, "model": null}},
+    {"id": "mw-007", "note": "MGEN-C-030.8 MGEN-C-031.4 the gate node released after the queue drained: the phase is reloading, naming the swapped-out model", "input": {"phase": "reloading", "gate_node_holds": false, "queued": 0, "model": "M"}, "expect": {"held": true, "reads": "mgen.stage.reloading", "count": null, "model": "M"}}
+  ]
+}

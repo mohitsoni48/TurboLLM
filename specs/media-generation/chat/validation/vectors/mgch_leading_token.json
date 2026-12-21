@@ -1,0 +1,100 @@
+{
+  "function": "mgch_leading_token",
+  "description": "What a leading /token and @ mentions turn on, given the skills that exist. Proves MGCH-C-010.5, MGCH-C-018.3 (MGCH-C-103, MGCH-C-107).",
+  "cases": [
+    {
+      "id": "lt-001",
+      "note": "MGCH-C-010.5 /image wins over a skill with ID image",
+      "input": {
+        "text": "/image a red fox",
+        "skill_ids": [
+          "image",
+          "wan"
+        ]
+      },
+      "expect": {
+        "command": "image",
+        "skills_turned_on": [],
+        "text": "/image a red fox"
+      }
+    },
+    {
+      "id": "lt-002",
+      "note": "MGCH-C-010.5 /video wins over a skill with ID video",
+      "input": {
+        "text": "/video waves",
+        "skill_ids": [
+          "video"
+        ]
+      },
+      "expect": {
+        "command": "video",
+        "skills_turned_on": [],
+        "text": "/video waves"
+      }
+    },
+    {
+      "id": "lt-003",
+      "note": "MGCH-C-018.3 @image turns the existing skill on and stays in the text",
+      "input": {
+        "text": "@image describe this photo",
+        "skill_ids": [
+          "image"
+        ]
+      },
+      "expect": {
+        "command": null,
+        "skills_turned_on": [
+          "image"
+        ],
+        "text": "@image describe this photo"
+      }
+    },
+    {
+      "id": "lt-004",
+      "note": "contrast: another leading /skill-id keeps today's behaviour",
+      "input": {
+        "text": "/wan a short clip",
+        "skill_ids": [
+          "image",
+          "wan"
+        ]
+      },
+      "expect": {
+        "command": null,
+        "skills_turned_on": [
+          "wan"
+        ],
+        "text": "a short clip"
+      }
+    },
+    {
+      "id": "lt-005",
+      "note": "/image with no skills at all",
+      "input": {
+        "text": "/image a red fox",
+        "skill_ids": []
+      },
+      "expect": {
+        "command": "image",
+        "skills_turned_on": [],
+        "text": "/image a red fox"
+      }
+    },
+    {
+      "id": "lt-006",
+      "note": "a leading /token naming no skill is plain text",
+      "input": {
+        "text": "/imagine a fox",
+        "skill_ids": [
+          "image"
+        ]
+      },
+      "expect": {
+        "command": null,
+        "skills_turned_on": [],
+        "text": "/imagine a fox"
+      }
+    }
+  ]
+}

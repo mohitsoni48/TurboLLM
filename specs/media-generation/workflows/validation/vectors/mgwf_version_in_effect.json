@@ -1,0 +1,192 @@
+{
+ "function": "mgwf_version_in_effect",
+ "description": "The default version in effect after an update: the shipped version when it is ready or there is no ready kept copy, else the kept previous version, which the shipped one replaces when it takes effect; the last decision is reused while the backend is not ready. Proves the rules behind MGWF-C-002.1, MGWF-C-005.1, MGWF-C-005.3, MGWF-C-005.4, MGWF-C-005.5 (MGWF-C-101).",
+ "cases": [
+  {
+   "id": "ve-001",
+   "note": "fresh install: no kept copy, the shipped version is in effect even with models missing (MGWF-C-012 applies)",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 1,
+     "readiness": "models_missing"
+    },
+    "kept": null,
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 1,
+    "waiting": null,
+    "kept_after": 1
+   }
+  },
+  {
+   "id": "ve-002",
+   "note": "MGWF-C-002.1 an update needing no new file: the new version reads ready and takes effect",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 2,
+     "readiness": "ready"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "ready"
+    },
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 2,
+    "waiting": null,
+    "kept_after": 2
+   }
+  },
+  {
+   "id": "ve-003",
+   "note": "MGWF-C-005.1 the new version misses a model and the previous reads ready: the previous stays in effect, the new one waits",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 2,
+     "readiness": "models_missing"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "ready"
+    },
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 1,
+    "waiting": 2,
+    "kept_after": 1
+   }
+  },
+  {
+   "id": "ve-004",
+   "note": "MGWF-C-005.3 once the new version reads ready it takes effect and replaces the kept copy",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 2,
+     "readiness": "ready"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "ready"
+    },
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 2,
+    "waiting": null,
+    "kept_after": 2
+   }
+  },
+  {
+   "id": "ve-005",
+   "note": "the previous version is not ready either: no fallback, the new version is used",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 2,
+     "readiness": "models_missing"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "models_missing"
+    },
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 2,
+    "waiting": null,
+    "kept_after": 2
+   }
+  },
+  {
+   "id": "ve-006",
+   "note": "the previous version misses a node: no fallback",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 2,
+     "readiness": "models_missing"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "nodes_missing"
+    },
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 2,
+    "waiting": null,
+    "kept_after": 2
+   }
+  },
+  {
+   "id": "ve-007",
+   "note": "MGWF-C-005.4 an update from version 1 that skips version 2: the fallback is version 1, the one in effect before",
+   "input": {
+    "backend_ready": true,
+    "new": {
+     "version": 3,
+     "readiness": "models_missing"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "ready"
+    },
+    "last_decision": null
+   },
+   "expect": {
+    "in_effect": 1,
+    "waiting": 3,
+    "kept_after": 1
+   }
+  },
+  {
+   "id": "ve-008",
+   "note": "MGWF-C-005.5 while the backend is not ready the last decision is reused",
+   "input": {
+    "backend_ready": false,
+    "new": {
+     "version": 2,
+     "readiness": "not_checked"
+    },
+    "kept": {
+     "version": 1,
+     "readiness": "not_checked"
+    },
+    "last_decision": 1
+   },
+   "expect": {
+    "in_effect": 1,
+    "waiting": 2,
+    "kept_after": 1
+   }
+  },
+  {
+   "id": "ve-009",
+   "note": "the last decision was the new version: it stays in effect while the backend is not ready",
+   "input": {
+    "backend_ready": false,
+    "new": {
+     "version": 2,
+     "readiness": "not_checked"
+    },
+    "kept": {
+     "version": 2,
+     "readiness": "not_checked"
+    },
+    "last_decision": 2
+   },
+   "expect": {
+    "in_effect": 2,
+    "waiting": null,
+    "kept_after": 2
+   }
+  }
+ ]
+}

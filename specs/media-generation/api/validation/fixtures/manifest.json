@@ -1,0 +1,16 @@
+{
+  "generator": "tools/reference/mgap_fixtures.py",
+  "sha256": {
+    "video-with-metadata.mp4": "26abec94b1ec8e619746ee2392b1df840d866003bd3b833d350f7f7ddecdbf3f"
+  },
+  "bytes": {
+    "video-with-metadata.mp4": 16707
+  },
+  "parent_fixtures_used": [
+    "output-with-metadata.png",
+    "output-second.png",
+    "input-4x4.png",
+    "output-text-named.png",
+    "input-gif-named.png"
+  ]
+}

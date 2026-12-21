@@ -1,0 +1,55 @@
+{
+  "surface": "chat result card, flagged image, setting on, not revealed",
+  "device_pixel_ratio": 1,
+  "media": {
+    "id": "mgnb.surface.card",
+    "x": 0,
+    "y": 0,
+    "w": 216,
+    "h": 384
+  },
+  "blur_sigma_px": 17.28,
+  "masks": [
+    {
+      "name": "edge.top",
+      "x": 0,
+      "y": 0,
+      "w": 216,
+      "h": 52
+    },
+    {
+      "name": "edge.bottom",
+      "x": 0,
+      "y": 332,
+      "w": 216,
+      "h": 52
+    },
+    {
+      "name": "edge.left",
+      "x": 0,
+      "y": 0,
+      "w": 52,
+      "h": 384
+    },
+    {
+      "name": "edge.right",
+      "x": 164,
+      "y": 0,
+      "w": 52,
+      "h": 384
+    }
+  ],
+  "masked_elements": [
+    "mgnb.overlay.label",
+    "mgnb.action.reveal"
+  ],
+  "centred": {
+    "elements": [
+      "mgnb.overlay.label",
+      "mgnb.action.reveal"
+    ],
+    "each_centre_x": 108.0,
+    "group_centre_y": 192.0,
+    "tolerance_px": 1
+  }
+}

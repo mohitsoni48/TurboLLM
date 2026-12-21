@@ -1,0 +1,21 @@
+{
+  "function": "mgwf_import_file",
+  "description": "Whether an imported file is kept or refused, and with which message. Proves MGWF-C-041.1, MGWF-C-042.1, MGWF-C-042.2, MGWF-C-042.3, MGWF-C-042.4, MGWF-C-042.5 (MGWF-C-104).",
+  "cases": [
+    {"id": "if-001", "note": "a valid API-format graph is kept", "input": {"graph": "t2i-basic.json"}, "expect": {"result": "accepted", "nodes": 7}},
+    {"id": "if-002", "note": "MGWF-C-041.1 editor format: nodes and links lists", "input": {"file": "editor-format.json"}, "expect": {"result": "refused", "message": "mgwf.import.error.ui_format", "params": {}}},
+    {"id": "if-003", "note": "MGWF-C-042.1 truncated JSON", "input": {"file": "truncated.json"}, "expect": {"result": "refused", "message": "mgwf.import.error.not_json", "params": {}}},
+    {"id": "if-004", "note": "an empty file is not JSON", "input": {"text": ""}, "expect": {"result": "refused", "message": "mgwf.import.error.not_json", "params": {}}},
+    {"id": "if-005", "note": "MGWF-C-042.2 one byte over value:mgwf.import.max_bytes", "input": {"graph": "t2i-basic.json", "padded_to_bytes": 5242881}, "expect": {"result": "refused", "message": "mgwf.import.error.too_large", "params": {"max": 5242880}}},
+    {"id": "if-006", "note": "boundary: exactly value:mgwf.import.max_bytes is kept", "input": {"graph": "t2i-basic.json", "padded_to_bytes": 5242880}, "expect": {"result": "accepted", "nodes": 7}},
+    {"id": "if-007", "note": "MGWF-C-042.2 an oversized file that is also broken is refused as too large: size is checked before parsing", "input": {"file": "truncated.json", "padded_to_bytes": 5242881}, "expect": {"result": "refused", "message": "mgwf.import.error.too_large", "params": {"max": 5242880}}},
+    {"id": "if-008", "note": "MGWF-C-042.3 value:mgwf.import.max_nodes plus one nodes", "input": {"generated_nodes": 1001}, "expect": {"result": "refused", "message": "mgwf.import.error.too_many_nodes", "params": {"max": 1000}}},
+    {"id": "if-009", "note": "boundary: exactly value:mgwf.import.max_nodes nodes is kept", "input": {"generated_nodes": 1000}, "expect": {"result": "accepted", "nodes": 1000}},
+    {"id": "if-010", "note": "MGWF-C-042.4 a link to a missing node names both nodes", "input": {"graph": "t2i-broken-link.json"}, "expect": {"result": "refused", "message": "mgwf.import.error.broken_link", "params": {"node": "3", "target": "99"}}},
+    {"id": "if-011", "note": "MGWF-C-042.5 entries without a node type", "input": {"graph": "not-a-graph.json"}, "expect": {"result": "refused", "message": "mgwf.import.error.not_a_graph", "params": {}}},
+    {"id": "if-012", "note": "an empty object holds no graph", "input": {"text": "{}"}, "expect": {"result": "refused", "message": "mgwf.import.error.not_a_graph", "params": {}}},
+    {"id": "if-013", "note": "a JSON list holds no graph", "input": {"text": "[1, 2]"}, "expect": {"result": "refused", "message": "mgwf.import.error.not_a_graph", "params": {}}},
+    {"id": "if-014", "note": "a graph with no output node is kept; it reads invalid (MGWF-C-010.3), it is not refused at import", "input": {"graph": "t2i-no-output.json"}, "expect": {"result": "accepted", "nodes": 6}},
+    {"id": "if-015", "note": "a video graph with a link to an output index above 0 is kept", "input": {"graph": "i2v-wan.json"}, "expect": {"result": "accepted", "nodes": 12}}
+  ]
+}

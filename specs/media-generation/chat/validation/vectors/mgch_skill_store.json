@@ -1,0 +1,109 @@
+{
+  "function": "mgch_skill_store",
+  "description": "Reserved skill IDs on create and import. Proves MGCH-C-018.1, MGCH-C-018.2 (MGCH-C-107).",
+  "cases": [
+    {
+      "id": "ss-001",
+      "note": "MGCH-C-018.1 create with ID image",
+      "input": {
+        "operation": "create",
+        "id": "image"
+      },
+      "expect": {
+        "id": "image",
+        "stored": false,
+        "refusal": {
+          "key": "mgch.skill.reserved_id",
+          "id": "image"
+        }
+      }
+    },
+    {
+      "id": "ss-002",
+      "note": "MGCH-C-018.2 import named Video",
+      "input": {
+        "operation": "import",
+        "name": "Video"
+      },
+      "expect": {
+        "id": "video",
+        "stored": false,
+        "refusal": {
+          "key": "mgch.skill.reserved_id",
+          "id": "video"
+        }
+      }
+    },
+    {
+      "id": "ss-003",
+      "note": "MGCH-C-018.2 import whose name derives to video",
+      "input": {
+        "operation": "import",
+        "name": "  VIDEO!! "
+      },
+      "expect": {
+        "id": "video",
+        "stored": false,
+        "refusal": {
+          "key": "mgch.skill.reserved_id",
+          "id": "video"
+        }
+      }
+    },
+    {
+      "id": "ss-004",
+      "note": "create with ID video",
+      "input": {
+        "operation": "create",
+        "id": "video"
+      },
+      "expect": {
+        "id": "video",
+        "stored": false,
+        "refusal": {
+          "key": "mgch.skill.reserved_id",
+          "id": "video"
+        }
+      }
+    },
+    {
+      "id": "ss-005",
+      "note": "boundary: a longer ID is stored",
+      "input": {
+        "operation": "create",
+        "id": "image-tools"
+      },
+      "expect": {
+        "id": "image-tools",
+        "stored": true,
+        "refusal": null
+      }
+    },
+    {
+      "id": "ss-006",
+      "note": "boundary: an import named Videos is stored",
+      "input": {
+        "operation": "import",
+        "name": "Videos"
+      },
+      "expect": {
+        "id": "videos",
+        "stored": true,
+        "refusal": null
+      }
+    },
+    {
+      "id": "ss-007",
+      "note": "an import named Image Editor is stored",
+      "input": {
+        "operation": "import",
+        "name": "Image Editor"
+      },
+      "expect": {
+        "id": "image-editor",
+        "stored": true,
+        "refusal": null
+      }
+    }
+  ]
+}

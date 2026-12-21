@@ -1,0 +1,409 @@
+{
+  "function": "mgch_panel_check",
+  "description": "Panel fields and Generate. Proves MGCH-C-013.1, MGCH-C-013.2, MGCH-C-014.1, MGCH-C-014.2, MGCH-C-014.3, MGCH-C-015.1, MGCH-C-015.2 (MGCH-C-107).",
+  "cases": [
+    {
+      "id": "pc-001",
+      "note": "MGCH-C-013.1, MGCH-C-014.1 image mode, collapsed",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": false,
+        "fields": {
+          "prompt": "fox"
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps",
+            "negative_prompt"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": true,
+        "sends": true
+      }
+    },
+    {
+      "id": "pc-002",
+      "note": "MGCH-C-013.2 video mode shows length",
+      "input": {
+        "mode": "video",
+        "advanced_expanded": false,
+        "fields": {
+          "prompt": "waves",
+          "length_s": 4
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps"
+          ],
+          "length_s": [
+            2,
+            8
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "length_s"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": true,
+        "sends": true
+      }
+    },
+    {
+      "id": "pc-003",
+      "note": "MGCH-C-014.2 expanded",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": true,
+        "fields": {
+          "prompt": "fox"
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps",
+            "negative_prompt"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "seed",
+          "steps",
+          "negative_prompt",
+          "workflow"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": true,
+        "sends": true
+      }
+    },
+    {
+      "id": "pc-004",
+      "note": "MGCH-C-014.3 negative prompt unused",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": true,
+        "fields": {
+          "prompt": "fox"
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "seed",
+          "steps",
+          "negative_prompt",
+          "workflow"
+        ],
+        "unused": [
+          "negative_prompt"
+        ],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": true,
+        "sends": true
+      }
+    },
+    {
+      "id": "pc-005",
+      "note": "MGCH-C-015.1 empty prompt",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": false,
+        "fields": {
+          "prompt": ""
+        },
+        "workflow": {
+          "maps": [],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": false,
+        "sends": false
+      }
+    },
+    {
+      "id": "pc-006",
+      "note": "whitespace prompt",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": false,
+        "fields": {
+          "prompt": "   "
+        },
+        "workflow": {
+          "maps": [],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": false,
+        "sends": false
+      }
+    },
+    {
+      "id": "pc-007",
+      "note": "MGCH-C-015.2 steps 0",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": true,
+        "fields": {
+          "prompt": "fox",
+          "steps": 0
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps",
+            "negative_prompt"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "seed",
+          "steps",
+          "negative_prompt",
+          "workflow"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {
+          "steps": "mgen.error.field_invalid"
+        },
+        "generate_enabled": true,
+        "sends": false
+      }
+    },
+    {
+      "id": "pc-008",
+      "note": "boundary steps 1 and 150 pass",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": true,
+        "fields": {
+          "prompt": "fox",
+          "steps": 150,
+          "seed": 0
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps",
+            "negative_prompt"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "seed",
+          "steps",
+          "negative_prompt",
+          "workflow"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {},
+        "generate_enabled": true,
+        "sends": true
+      }
+    },
+    {
+      "id": "pc-009",
+      "note": "steps 151",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": true,
+        "fields": {
+          "prompt": "fox",
+          "steps": 151
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps",
+            "negative_prompt"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "seed",
+          "steps",
+          "negative_prompt",
+          "workflow"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {
+          "steps": "mgen.error.field_invalid"
+        },
+        "generate_enabled": true,
+        "sends": false
+      }
+    },
+    {
+      "id": "pc-010",
+      "note": "length beyond the workflow's narrower range",
+      "input": {
+        "mode": "video",
+        "advanced_expanded": false,
+        "fields": {
+          "prompt": "waves",
+          "length_s": 9
+        },
+        "workflow": {
+          "maps": [],
+          "length_s": [
+            2,
+            8
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "length_s"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {
+          "length_s": "mgen.error.field_invalid"
+        },
+        "generate_enabled": true,
+        "sends": false
+      }
+    },
+    {
+      "id": "pc-011",
+      "note": "seed above the parent range",
+      "input": {
+        "mode": "image",
+        "advanced_expanded": true,
+        "fields": {
+          "prompt": "fox",
+          "seed": 4294967296
+        },
+        "workflow": {
+          "maps": [
+            "seed",
+            "steps",
+            "negative_prompt"
+          ],
+          "length_s": [
+            1,
+            10
+          ]
+        }
+      },
+      "expect": {
+        "visible": [
+          "prompt",
+          "size",
+          "input_image",
+          "seed",
+          "steps",
+          "negative_prompt",
+          "workflow"
+        ],
+        "unused": [],
+        "unused_text": "mgch.panel.field_unused",
+        "errors": {
+          "seed": "mgen.error.field_invalid"
+        },
+        "generate_enabled": true,
+        "sends": false
+      }
+    }
+  ]
+}

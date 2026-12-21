@@ -1,0 +1,406 @@
+{
+  "function": "mgen_access",
+  "description": "Capability and visibility rules for job, media, summary, notice and settings routes. Proves MGEN-C-070.1, MGEN-C-070.2, MGEN-C-070.3, MGEN-C-070.4, MGEN-C-071.1, MGEN-C-071.2, MGEN-C-057.5, MGEN-C-058.3 (MGEN-C-111).",
+  "cases": [
+    {
+      "id": "ac-001",
+      "note": "owner key with no grant may submit",
+      "input": {
+        "credential": {
+          "kind": "owner",
+          "grant": null,
+          "identity": "owner"
+        },
+        "action": "submit"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-002",
+      "note": "MGEN-C-070.1 remote credential without media:generate submits",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "r1"
+        },
+        "action": "submit"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-003",
+      "note": "MGEN-C-070.2 media read refused",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "r1"
+        },
+        "action": "media_read",
+        "record_identity": "owner"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-004",
+      "note": "MGEN-C-070.2 media list refused",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "r1"
+        },
+        "action": "media_list"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-005",
+      "note": "status, subscribe, cancel and delete need the capability too",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [],
+          "identity": "r1"
+        },
+        "action": "subscribe"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-006",
+      "note": "remote credential with media:generate reads the owner's media",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "r1"
+        },
+        "action": "media_read",
+        "record_identity": "owner"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-007",
+      "note": "MGEN-C-070.3 change of backend without config:write",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "r1"
+        },
+        "action": "settings_write"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "config:write"
+      }
+    },
+    {
+      "id": "ac-008",
+      "note": "change of backend with config:write",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "config:write"
+          ],
+          "identity": "L1"
+        },
+        "action": "settings_write"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-009",
+      "note": "MGEN-C-070.4 link token with media:generate submits",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "models:use",
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "submit"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-010",
+      "note": "MGEN-C-070.4 link token without media:generate",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "L1"
+        },
+        "action": "submit"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-011",
+      "note": "MGEN-C-071.1 link token reading the host chat's media",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "media_read",
+        "record_identity": "owner"
+      },
+      "expect": {
+        "result": "not_found",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-012",
+      "note": "MGEN-C-071.2 link token cancelling the host chat's job",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "cancel",
+        "record_identity": "owner"
+      },
+      "expect": {
+        "result": "not_found",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-013",
+      "note": "link token reading its own media",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "media_read",
+        "record_identity": "L1"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-014",
+      "note": "link token deleting another link's media",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "media_delete",
+        "record_identity": "L2"
+      },
+      "expect": {
+        "result": "not_found",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-015",
+      "note": "an empty grant grants nothing",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [],
+          "identity": "L1"
+        },
+        "action": "status",
+        "record_identity": "L1"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-016",
+      "note": "MGEN-C-057.5 a link token receives the notice of an item it submitted",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "media_notice",
+        "record_identity": "L1"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-017",
+      "note": "MGEN-C-057.5 a link token never receives the notice of the host's own item",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "media_notice",
+        "record_identity": "owner"
+      },
+      "expect": {
+        "result": "not_found",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-018",
+      "note": "an owner key receives every notice",
+      "input": {
+        "credential": {
+          "kind": "owner",
+          "grant": null,
+          "identity": "owner"
+        },
+        "action": "media_notice",
+        "record_identity": "L1"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-019",
+      "note": "a remote credential without media:generate gets no notice",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "r1"
+        },
+        "action": "media_notice",
+        "record_identity": "owner"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-020",
+      "note": "MGEN-C-058.3 a link token may read its summary",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "summary"
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-021",
+      "note": "registering media needs media:generate",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "r1"
+        },
+        "action": "media_register"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-022",
+      "note": "a summary needs media:generate",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "models:use"
+          ],
+          "identity": "L1"
+        },
+        "action": "summary"
+      },
+      "expect": {
+        "result": "permission_denied",
+        "capability": "media:generate"
+      }
+    }
+  ]
+}

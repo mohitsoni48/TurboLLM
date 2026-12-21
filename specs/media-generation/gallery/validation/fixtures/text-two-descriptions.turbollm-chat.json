@@ -1,0 +1,53 @@
+{
+  "turbollm_version": "0.0.0-fixture",
+  "exported_at": "2026-12-01T12:00:00.000Z",
+  "format": "export",
+  "chat_id": "fixture-chat",
+  "title": "Fixture chat",
+  "model": "fixture-model",
+  "persona": "default",
+  "messages": [
+    {
+      "role": "user",
+      "content": "make picture 1",
+      "ts": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "ts": "2026-12-01T10:00:30.000Z",
+      "media": [
+        {
+          "type": "image",
+          "mode": "text_to_image",
+          "prompt": "fixture prompt 1",
+          "created": "2026-12-01T10:00:30.000Z"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "make picture 2",
+      "ts": "2026-12-01T10:01:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "ts": "2026-12-01T10:01:30.000Z",
+      "media": [
+        {
+          "type": "image",
+          "mode": "text_to_image",
+          "prompt": "fixture prompt 2",
+          "created": "2026-12-01T10:01:30.000Z"
+        }
+      ]
+    }
+  ],
+  "settings_snapshot": {
+    "keepN": 1,
+    "autoSwap": true,
+    "tavilyConfigured": false
+  },
+  "files_included": false
+}

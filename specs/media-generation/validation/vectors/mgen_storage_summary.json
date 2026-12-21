@@ -1,0 +1,255 @@
+{
+  "function": "mgen_storage_summary",
+  "description": "The storage summary counts items the caller may read and not deleted, in total and per type. Proves MGEN-C-058.1, MGEN-C-058.2, MGEN-C-058.3 (MGEN-C-108, MGEN-C-111).",
+  "cases": [
+    {
+      "id": "ss-001",
+      "note": "MGEN-C-058.1 three images of 1, 2 and 3 MB and one video of 10 MB",
+      "input": {
+        "caller": {
+          "kind": "owner",
+          "identity": "owner"
+        },
+        "items": [
+          {
+            "type": "image",
+            "bytes": 1000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 2000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 3000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "video",
+            "bytes": 10000000,
+            "identity": "owner",
+            "deleted": false
+          }
+        ]
+      },
+      "expect": {
+        "total": {
+          "count": 4,
+          "bytes": 16000000
+        },
+        "image": {
+          "count": 3,
+          "bytes": 6000000
+        },
+        "video": {
+          "count": 1,
+          "bytes": 10000000
+        }
+      }
+    },
+    {
+      "id": "ss-002",
+      "note": "MGEN-C-058.2 a deleted item leaves the summary before its file is removed",
+      "input": {
+        "caller": {
+          "kind": "owner",
+          "identity": "owner"
+        },
+        "items": [
+          {
+            "type": "image",
+            "bytes": 1000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 2000000,
+            "identity": "owner",
+            "deleted": true
+          },
+          {
+            "type": "image",
+            "bytes": 3000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "video",
+            "bytes": 10000000,
+            "identity": "owner",
+            "deleted": false
+          }
+        ]
+      },
+      "expect": {
+        "total": {
+          "count": 3,
+          "bytes": 14000000
+        },
+        "image": {
+          "count": 2,
+          "bytes": 4000000
+        },
+        "video": {
+          "count": 1,
+          "bytes": 10000000
+        }
+      }
+    },
+    {
+      "id": "ss-003",
+      "note": "MGEN-C-058.3 a link token counts only its own items",
+      "input": {
+        "caller": {
+          "kind": "link",
+          "identity": "L1"
+        },
+        "items": [
+          {
+            "type": "image",
+            "bytes": 1000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 2000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 3000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "video",
+            "bytes": 10000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 500000,
+            "identity": "L1",
+            "deleted": false
+          },
+          {
+            "type": "video",
+            "bytes": 7000000,
+            "identity": "L1",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 900000,
+            "identity": "L2",
+            "deleted": false
+          }
+        ]
+      },
+      "expect": {
+        "total": {
+          "count": 2,
+          "bytes": 7500000
+        },
+        "image": {
+          "count": 1,
+          "bytes": 500000
+        },
+        "video": {
+          "count": 1,
+          "bytes": 7000000
+        }
+      }
+    },
+    {
+      "id": "ss-004",
+      "note": "an empty store",
+      "input": {
+        "caller": {
+          "kind": "owner",
+          "identity": "owner"
+        },
+        "items": []
+      },
+      "expect": {
+        "total": {
+          "count": 0,
+          "bytes": 0
+        },
+        "image": {
+          "count": 0,
+          "bytes": 0
+        },
+        "video": {
+          "count": 0,
+          "bytes": 0
+        }
+      }
+    },
+    {
+      "id": "ss-005",
+      "note": "a remote credential with media:generate counts every item",
+      "input": {
+        "caller": {
+          "kind": "remote",
+          "identity": "r1"
+        },
+        "items": [
+          {
+            "type": "image",
+            "bytes": 1000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 2000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 3000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "video",
+            "bytes": 10000000,
+            "identity": "owner",
+            "deleted": false
+          },
+          {
+            "type": "image",
+            "bytes": 500000,
+            "identity": "L1",
+            "deleted": false
+          }
+        ]
+      },
+      "expect": {
+        "total": {
+          "count": 5,
+          "bytes": 16500000
+        },
+        "image": {
+          "count": 4,
+          "bytes": 6500000
+        },
+        "video": {
+          "count": 1,
+          "bytes": 10000000
+        }
+      }
+    }
+  ]
+}

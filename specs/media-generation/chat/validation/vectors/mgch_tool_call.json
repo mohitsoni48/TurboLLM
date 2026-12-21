@@ -1,0 +1,80 @@
+{
+  "function": "mgch_tool_call",
+  "description": "Job mode and approval text of a generate call. Proves MGCH-C-001.2, MGCH-C-001.3, MGCH-C-002.1 (MGCH-C-101).",
+  "cases": [
+    {
+      "id": "tc-001",
+      "note": "MGCH-C-001.2 text to image",
+      "input": {
+        "tool": "generate_image",
+        "arguments": {
+          "prompt": "fox"
+        }
+      },
+      "expect": {
+        "mode": "text_to_image",
+        "approval": "mgch.tool.approval_image"
+      }
+    },
+    {
+      "id": "tc-002",
+      "note": "MGCH-C-001.2 image to image",
+      "input": {
+        "tool": "generate_image",
+        "arguments": {
+          "prompt": "fox",
+          "input_image": "ref:a1"
+        }
+      },
+      "expect": {
+        "mode": "image_to_image",
+        "approval": "mgch.tool.approval_edit"
+      }
+    },
+    {
+      "id": "tc-003",
+      "note": "MGCH-C-001.3 text to video",
+      "input": {
+        "tool": "generate_video",
+        "arguments": {
+          "prompt": "waves",
+          "length_s": 4
+        }
+      },
+      "expect": {
+        "mode": "text_to_video",
+        "approval": "mgch.tool.approval_video"
+      }
+    },
+    {
+      "id": "tc-004",
+      "note": "MGCH-C-001.3, MGCH-C-002.1 image to video",
+      "input": {
+        "tool": "generate_video",
+        "arguments": {
+          "prompt": "waves",
+          "input_image": "ref:m1"
+        }
+      },
+      "expect": {
+        "mode": "image_to_video",
+        "approval": "mgch.tool.approval_animate"
+      }
+    },
+    {
+      "id": "tc-005",
+      "note": "empty input_image is no input",
+      "input": {
+        "tool": "generate_image",
+        "arguments": {
+          "prompt": "fox",
+          "input_image": ""
+        }
+      },
+      "expect": {
+        "mode": "text_to_image",
+        "approval": "mgch.tool.approval_image"
+      }
+    }
+  ]
+}

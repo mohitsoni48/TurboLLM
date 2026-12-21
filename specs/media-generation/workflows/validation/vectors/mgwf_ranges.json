@@ -1,0 +1,299 @@
+{
+ "function": "mgwf_ranges",
+ "description": "Per-workflow range, default and frame settings, never wider than the parent's bounds or the mode's side range. Proves MGWF-C-046.1, MGWF-C-046.2, MGWF-C-046.3 (MGWF-C-105).",
+ "cases": [
+  {
+   "id": "rg-001",
+   "note": "MGWF-C-046.1 a steps maximum above the parent's maximum",
+   "input": {
+    "mode": "text_to_image",
+    "field": "steps",
+    "set": {
+     "max": 151
+    },
+    "file_value": 25
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "steps",
+     "min": 1,
+     "max": 150
+    }
+   }
+  },
+  {
+   "id": "rg-002",
+   "note": "boundary: a steps maximum equal to the parent's maximum",
+   "input": {
+    "mode": "text_to_image",
+    "field": "steps",
+    "set": {
+     "max": 150
+    },
+    "file_value": 25
+   },
+   "expect": {
+    "range": [
+     1,
+     150
+    ],
+    "default": 25
+   }
+  },
+  {
+   "id": "rg-003",
+   "note": "MGWF-C-046.2 nothing entered: the parent's bounds, and the default is the file's steps value",
+   "input": {
+    "mode": "text_to_image",
+    "field": "steps",
+    "set": {},
+    "file_value": 25
+   },
+   "expect": {
+    "range": [
+     1,
+     150
+    ],
+    "default": 25
+   }
+  },
+  {
+   "id": "rg-004",
+   "note": "a steps minimum below the parent's minimum",
+   "input": {
+    "mode": "text_to_image",
+    "field": "steps",
+    "set": {
+     "min": 0
+    },
+    "file_value": 25
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "steps",
+     "min": 1,
+     "max": 150
+    }
+   }
+  },
+  {
+   "id": "rg-005",
+   "note": "a steps default outside the parent's bounds",
+   "input": {
+    "mode": "text_to_image",
+    "field": "steps",
+    "set": {
+     "default": 200
+    },
+    "file_value": 25
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "steps",
+     "min": 1,
+     "max": 150
+    }
+   }
+  },
+  {
+   "id": "rg-006",
+   "note": "a narrower steps range and default are kept",
+   "input": {
+    "mode": "text_to_image",
+    "field": "steps",
+    "set": {
+     "min": 10,
+     "max": 40,
+     "default": 30
+    },
+    "file_value": 25
+   },
+   "expect": {
+    "range": [
+     10,
+     40
+    ],
+    "default": 30
+   }
+  },
+  {
+   "id": "rg-007",
+   "note": "width of an image mode above value:mgwf.image.side_range",
+   "input": {
+    "mode": "image_to_image",
+    "field": "width",
+    "set": {
+     "max": 2064
+    },
+    "file_value": 1024
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "width",
+     "min": 256,
+     "max": 2048
+    }
+   }
+  },
+  {
+   "id": "rg-008",
+   "note": "boundary: width of an image mode at the top of value:mgwf.image.side_range",
+   "input": {
+    "mode": "image_to_image",
+    "field": "width",
+    "set": {
+     "max": 2048
+    },
+    "file_value": 1024
+   },
+   "expect": {
+    "range": [
+     256,
+     2048
+    ],
+    "default": 1024
+   }
+  },
+  {
+   "id": "rg-009",
+   "note": "height of a video mode above value:mgwf.video.side_range",
+   "input": {
+    "mode": "text_to_video",
+    "field": "height",
+    "set": {
+     "max": 1296
+    },
+    "file_value": 480
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "height",
+     "min": 256,
+     "max": 1280
+    }
+   }
+  },
+  {
+   "id": "rg-010",
+   "note": "a video side below the side range",
+   "input": {
+    "mode": "image_to_video",
+    "field": "width",
+    "set": {
+     "min": 240
+    },
+    "file_value": 832
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "width",
+     "min": 256,
+     "max": 1280
+    }
+   }
+  },
+  {
+   "id": "rg-011",
+   "note": "seed with nothing entered takes the parent's seed range and the file's seed",
+   "input": {
+    "mode": "text_to_image",
+    "field": "seed",
+    "set": {},
+    "file_value": 42
+   },
+   "expect": {
+    "range": [
+     0,
+     4294967295
+    ],
+    "default": 42
+   }
+  },
+  {
+   "id": "rg-012",
+   "note": "a length maximum above value:mgen.video.length_s",
+   "input": {
+    "mode": "text_to_video",
+    "field": "length",
+    "set": {
+     "max": 31,
+     "default": 3
+    },
+    "file_value": 49
+   },
+   "expect": {
+    "refused": "mgwf.range.error.wider",
+    "params": {
+     "field": "length",
+     "min": 1,
+     "max": 30
+    }
+   }
+  },
+  {
+   "id": "rg-013",
+   "note": "a length range in seconds inside the parent's bounds",
+   "input": {
+    "mode": "text_to_video",
+    "field": "length",
+    "set": {
+     "min": 2,
+     "max": 10,
+     "default": 4
+    },
+    "file_value": 49
+   },
+   "expect": {
+    "range": [
+     2,
+     10
+    ],
+    "default": 4
+   }
+  },
+  {
+   "id": "rg-014",
+   "note": "MGWF-C-046.3 a video workflow with no frame settings: value:mgwf.default.fps and any whole frame count",
+   "input": {
+    "mode": "image_to_video",
+    "field": "frame_settings",
+    "set": {}
+   },
+   "expect": {
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 1,
+     "offset": 0
+    }
+   }
+  },
+  {
+   "id": "rg-015",
+   "note": "entered frame settings are kept",
+   "input": {
+    "mode": "text_to_video",
+    "field": "frame_settings",
+    "set": {
+     "fps": 24,
+     "frame_rule": {
+      "multiple": 4,
+      "offset": 1
+     }
+    }
+   },
+   "expect": {
+    "fps": 24,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    }
+   }
+  }
+ ]
+}

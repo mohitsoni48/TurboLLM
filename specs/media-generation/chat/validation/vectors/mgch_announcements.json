@@ -1,0 +1,123 @@
+{
+  "function": "mgch_announcements",
+  "description": "Polite announcements on stage change and end only. Proves MGCH-C-071.3 (MGCH-C-109).",
+  "cases": [
+    {
+      "id": "an-001",
+      "note": "MGCH-C-071.3 steps are not announced",
+      "input": {
+        "events": [
+          {
+            "state": "queued"
+          },
+          {
+            "state": "starting"
+          },
+          {
+            "state": "rendering",
+            "step": 1
+          },
+          {
+            "state": "rendering",
+            "step": 2
+          },
+          {
+            "state": "rendering",
+            "step": 3
+          },
+          {
+            "state": "saving"
+          },
+          {
+            "state": "done"
+          }
+        ]
+      },
+      "expect": {
+        "announcements": [
+          {
+            "state": "queued",
+            "politeness": "polite"
+          },
+          {
+            "state": "starting",
+            "politeness": "polite"
+          },
+          {
+            "state": "rendering",
+            "politeness": "polite"
+          },
+          {
+            "state": "saving",
+            "politeness": "polite"
+          },
+          {
+            "state": "done",
+            "politeness": "polite"
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-002",
+      "note": "a repeated end is announced once",
+      "input": {
+        "events": [
+          {
+            "state": "rendering",
+            "step": 5
+          },
+          {
+            "state": "cancelled"
+          },
+          {
+            "state": "cancelled"
+          }
+        ]
+      },
+      "expect": {
+        "announcements": [
+          {
+            "state": "rendering",
+            "politeness": "polite"
+          },
+          {
+            "state": "cancelled",
+            "politeness": "polite"
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-003",
+      "note": "a late event after the end is silent",
+      "input": {
+        "events": [
+          {
+            "state": "rendering",
+            "step": 1
+          },
+          {
+            "state": "done"
+          },
+          {
+            "state": "rendering",
+            "step": 2
+          }
+        ]
+      },
+      "expect": {
+        "announcements": [
+          {
+            "state": "rendering",
+            "politeness": "polite"
+          },
+          {
+            "state": "done",
+            "politeness": "polite"
+          }
+        ]
+      }
+    }
+  ]
+}

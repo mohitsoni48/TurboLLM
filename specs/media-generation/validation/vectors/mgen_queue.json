@@ -1,0 +1,46 @@
+{
+  "function": "mgen_queue",
+  "description": "One FIFO queue per media host: start order, jobs-ahead counts, the limit value:mgen.queue.max_jobs and request keys per credential. Proves MGEN-C-012.1, MGEN-C-012.2, MGEN-C-020.1, MGEN-C-021.1, MGEN-C-021.2, MGEN-C-022.1 (MGEN-C-103).",
+  "cases": [
+    {"id": "q-001", "note": "MGEN-C-020.1 chat A, chat B, API, linked device start in order", "input": {"ops": [
+      {"op": "submit", "job": "chatA", "credential": "owner"}, {"op": "submit", "job": "chatB", "credential": "owner"},
+      {"op": "submit", "job": "api", "credential": "api-key"}, {"op": "submit", "job": "linked", "credential": "link-1"},
+      {"op": "end", "job": "chatA"}, {"op": "end", "job": "chatB"}, {"op": "end", "job": "api"}]},
+     "expect": {"answers": [{"job": "chatA", "ahead": 0}, {"job": "chatB", "ahead": 1}, {"job": "api", "ahead": 2}, {"job": "linked", "ahead": 3}], "started": ["chatA", "chatB", "api", "linked"], "ahead": {}, "length": 1}},
+    {"id": "q-002", "note": "MGEN-C-021.1 third job reports 2 then 1 ahead", "input": {"ops": [
+      {"op": "submit", "job": "j1", "credential": "owner"}, {"op": "submit", "job": "j2", "credential": "owner"},
+      {"op": "submit", "job": "j3", "credential": "owner"}, {"op": "end", "job": "j1"}]},
+     "expect": {"answers": [{"job": "j1", "ahead": 0}, {"job": "j2", "ahead": 1}, {"job": "j3", "ahead": 2}], "started": ["j1", "j2"], "ahead": {"j3": 1}, "length": 2}},
+    {"id": "q-003", "note": "MGEN-C-021.2 cancelling a queued job lowers every later count by one", "input": {"ops": [
+      {"op": "submit", "job": "j1", "credential": "owner"}, {"op": "submit", "job": "j2", "credential": "owner"},
+      {"op": "submit", "job": "j3", "credential": "owner"}, {"op": "submit", "job": "j4", "credential": "owner"},
+      {"op": "cancel", "job": "j2"}]},
+     "expect": {"answers": [{"job": "j1", "ahead": 0}, {"job": "j2", "ahead": 1}, {"job": "j3", "ahead": 2}, {"job": "j4", "ahead": 3}], "started": ["j1"], "ahead": {"j3": 1, "j4": 2}, "length": 3}},
+    {"id": "q-004", "note": "cancelling the running job starts the next", "input": {"ops": [
+      {"op": "submit", "job": "j1", "credential": "owner"}, {"op": "submit", "job": "j2", "credential": "owner"},
+      {"op": "cancel", "job": "j1"}]},
+     "expect": {"answers": [{"job": "j1", "ahead": 0}, {"job": "j2", "ahead": 1}], "started": ["j1", "j2"], "ahead": {}, "length": 1}},
+    {"id": "q-005", "note": "MGEN-C-022.1 the 50th job is accepted, the 51st refused, length unchanged", "input": {"ops": [
+      {"op": "fill", "count": 49}, {"op": "submit", "job": "last", "credential": "owner"}, {"op": "submit", "job": "over", "credential": "owner"}]},
+     "expect": {"answers": [{"job": "last", "ahead": 49}, {"refused": "queue_full"}], "started": ["fill-1"], "ahead": {"last": 49, "fill-2": 1, "fill-3": 2, "fill-4": 3, "fill-5": 4, "fill-6": 5, "fill-7": 6, "fill-8": 7, "fill-9": 8, "fill-10": 9, "fill-11": 10, "fill-12": 11, "fill-13": 12, "fill-14": 13, "fill-15": 14, "fill-16": 15, "fill-17": 16, "fill-18": 17, "fill-19": 18, "fill-20": 19, "fill-21": 20, "fill-22": 21, "fill-23": 22, "fill-24": 23, "fill-25": 24, "fill-26": 25, "fill-27": 26, "fill-28": 27, "fill-29": 28, "fill-30": 29, "fill-31": 30, "fill-32": 31, "fill-33": 32, "fill-34": 33, "fill-35": 34, "fill-36": 35, "fill-37": 36, "fill-38": 37, "fill-39": 38, "fill-40": 39, "fill-41": 40, "fill-42": 41, "fill-43": 42, "fill-44": 43, "fill-45": 44, "fill-46": 45, "fill-47": 46, "fill-48": 47, "fill-49": 48}, "length": 50}},
+    {"id": "q-006", "note": "a full queue accepts again once a job ends", "input": {"ops": [
+      {"op": "fill", "count": 50}, {"op": "submit", "job": "over", "credential": "owner"}, {"op": "end", "job": "fill-1"},
+      {"op": "submit", "job": "after", "credential": "owner"}]},
+     "expect": {"answers": [{"refused": "queue_full"}, {"job": "after", "ahead": 49}], "started": ["fill-1", "fill-2"], "ahead": {"after": 49, "fill-3": 1, "fill-4": 2, "fill-5": 3, "fill-6": 4, "fill-7": 5, "fill-8": 6, "fill-9": 7, "fill-10": 8, "fill-11": 9, "fill-12": 10, "fill-13": 11, "fill-14": 12, "fill-15": 13, "fill-16": 14, "fill-17": 15, "fill-18": 16, "fill-19": 17, "fill-20": 18, "fill-21": 19, "fill-22": 20, "fill-23": 21, "fill-24": 22, "fill-25": 23, "fill-26": 24, "fill-27": 25, "fill-28": 26, "fill-29": 27, "fill-30": 28, "fill-31": 29, "fill-32": 30, "fill-33": 31, "fill-34": 32, "fill-35": 33, "fill-36": 34, "fill-37": 35, "fill-38": 36, "fill-39": 37, "fill-40": 38, "fill-41": 39, "fill-42": 40, "fill-43": 41, "fill-44": 42, "fill-45": 43, "fill-46": 44, "fill-47": 45, "fill-48": 46, "fill-49": 47, "fill-50": 48}, "length": 50}},
+    {"id": "q-007", "note": "MGEN-C-012.1 one request key twice makes one job", "input": {"ops": [
+      {"op": "submit", "job": "j1", "credential": "owner"},
+      {"op": "submit", "job": "k1", "credential": "owner", "key": "req-7"}, {"op": "submit", "job": "k1-again", "credential": "owner", "key": "req-7"}]},
+     "expect": {"answers": [{"job": "j1", "ahead": 0}, {"job": "k1", "ahead": 1}, {"job": "k1", "ahead": 1}], "started": ["j1"], "ahead": {"k1": 1}, "length": 2}},
+    {"id": "q-008", "note": "MGEN-C-012.2 same key from another credential is another request", "input": {"ops": [
+      {"op": "submit", "job": "a", "credential": "owner", "key": "req-7"}, {"op": "submit", "job": "b", "credential": "link-1", "key": "req-7"}]},
+     "expect": {"answers": [{"job": "a", "ahead": 0}, {"job": "b", "ahead": 1}], "started": ["a"], "ahead": {"b": 1}, "length": 2}},
+    {"id": "q-009", "note": "a repeated key after its job ended still answers that job", "input": {"ops": [
+      {"op": "submit", "job": "a", "credential": "owner", "key": "req-9"}, {"op": "end", "job": "a"},
+      {"op": "submit", "job": "a-again", "credential": "owner", "key": "req-9"}]},
+     "expect": {"answers": [{"job": "a", "ahead": 0}, {"job": "a", "ahead": 0}], "started": ["a"], "ahead": {}, "length": 0}},
+    {"id": "q-010", "note": "a repeated key on a full queue answers the existing job, not queue_full", "input": {"ops": [
+      {"op": "submit", "job": "keyed", "credential": "owner", "key": "req-1"}, {"op": "fill", "count": 49},
+      {"op": "submit", "job": "keyed-again", "credential": "owner", "key": "req-1"}]},
+     "expect": {"answers": [{"job": "keyed", "ahead": 0}, {"job": "keyed", "ahead": 0}], "started": ["keyed"], "ahead": {"fill-1": 1, "fill-2": 2, "fill-3": 3, "fill-4": 4, "fill-5": 5, "fill-6": 6, "fill-7": 7, "fill-8": 8, "fill-9": 9, "fill-10": 10, "fill-11": 11, "fill-12": 12, "fill-13": 13, "fill-14": 14, "fill-15": 15, "fill-16": 16, "fill-17": 17, "fill-18": 18, "fill-19": 19, "fill-20": 20, "fill-21": 21, "fill-22": 22, "fill-23": 23, "fill-24": 24, "fill-25": 25, "fill-26": 26, "fill-27": 27, "fill-28": 28, "fill-29": 29, "fill-30": 30, "fill-31": 31, "fill-32": 32, "fill-33": 33, "fill-34": 34, "fill-35": 35, "fill-36": 36, "fill-37": 37, "fill-38": 38, "fill-39": 39, "fill-40": 40, "fill-41": 41, "fill-42": 42, "fill-43": 43, "fill-44": 44, "fill-45": 45, "fill-46": 46, "fill-47": 47, "fill-48": 48, "fill-49": 49}, "length": 50}}
+  ]
+}

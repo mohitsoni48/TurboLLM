@@ -1,0 +1,192 @@
+{
+  "function": "mgch_send_route",
+  "description": "What the chat API does with a message. Proves MGCH-C-010.1, MGCH-C-010.2, MGCH-C-010.4, MGCH-C-020.1, MGCH-C-020.2, MGCH-C-023.1, MGCH-C-023.2 (MGCH-C-103).",
+  "cases": [
+    {
+      "id": "sr-001",
+      "note": "MGCH-C-010.1",
+      "input": {
+        "text": "/image a red fox",
+        "image_count": 0,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "forced",
+        "mode": "text_to_image",
+        "prompt": "a red fox",
+        "stored": [
+          "user_message",
+          "assistant_reply_with_one_generation_part"
+        ]
+      }
+    },
+    {
+      "id": "sr-002",
+      "note": "MGCH-C-010.2",
+      "input": {
+        "text": "/video a red fox",
+        "image_count": 1,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "forced",
+        "mode": "image_to_video",
+        "prompt": "a red fox",
+        "stored": [
+          "user_message",
+          "assistant_reply_with_one_generation_part"
+        ]
+      }
+    },
+    {
+      "id": "sr-003",
+      "note": "MGCH-C-010.4",
+      "input": {
+        "text": "please /image a fox",
+        "image_count": 0,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "model"
+      }
+    },
+    {
+      "id": "sr-004",
+      "note": "MGCH-C-020.1 no output field",
+      "input": {
+        "text": "hello",
+        "image_count": 0,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "model"
+      }
+    },
+    {
+      "id": "sr-005",
+      "note": "MGCH-C-020.2 output video",
+      "input": {
+        "text": "waves",
+        "output": "video",
+        "image_count": 0,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "forced",
+        "mode": "text_to_video",
+        "prompt": "waves",
+        "stored": [
+          "user_message",
+          "assistant_reply_with_one_generation_part"
+        ]
+      }
+    },
+    {
+      "id": "sr-006",
+      "note": "MGCH-C-023.1",
+      "input": {
+        "text": "a fox",
+        "output": "image",
+        "image_count": 0,
+        "has_media_generate": false
+      },
+      "expect": {
+        "route": "refused",
+        "category": "permission_denied",
+        "stored": []
+      }
+    },
+    {
+      "id": "sr-007",
+      "note": "MGCH-C-023.2 empty prompt",
+      "input": {
+        "text": "  ",
+        "output": "image",
+        "image_count": 0,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "refused",
+        "category": "invalid_input",
+        "field": "prompt",
+        "stored": []
+      }
+    },
+    {
+      "id": "sr-008",
+      "note": "/image alone on the API",
+      "input": {
+        "text": "/image",
+        "image_count": 0,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "refused",
+        "category": "invalid_input",
+        "field": "prompt",
+        "stored": []
+      }
+    },
+    {
+      "id": "sr-009",
+      "note": "two images on a forced send",
+      "input": {
+        "text": "/image a fox",
+        "image_count": 2,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "refused",
+        "category": "invalid_input",
+        "field": "input_image",
+        "stored": []
+      }
+    },
+    {
+      "id": "sr-010",
+      "note": "auto without the capability is the model's",
+      "input": {
+        "text": "/imagine",
+        "output": "auto",
+        "image_count": 0,
+        "has_media_generate": false
+      },
+      "expect": {
+        "route": "model"
+      }
+    },
+    {
+      "id": "sr-011",
+      "note": "/image typed without the capability",
+      "input": {
+        "text": "/image a fox",
+        "image_count": 0,
+        "has_media_generate": false
+      },
+      "expect": {
+        "route": "refused",
+        "category": "permission_denied",
+        "stored": []
+      }
+    },
+    {
+      "id": "sr-012",
+      "note": "output image with one attachment",
+      "input": {
+        "text": "make it blue",
+        "output": "image",
+        "image_count": 1,
+        "has_media_generate": true
+      },
+      "expect": {
+        "route": "forced",
+        "mode": "image_to_image",
+        "prompt": "make it blue",
+        "stored": [
+          "user_message",
+          "assistant_reply_with_one_generation_part"
+        ]
+      }
+    }
+  ]
+}

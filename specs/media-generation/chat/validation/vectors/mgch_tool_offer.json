@@ -1,0 +1,227 @@
+{
+  "function": "mgch_tool_offer",
+  "description": "Which generate tools a turn offers the model. Proves MGCH-C-001.1, MGCH-C-001.4, MGCH-C-001.5, MGCH-C-001.6 (MGCH-C-101).",
+  "cases": [
+    {
+      "id": "to-001",
+      "note": "MGCH-C-001.1 both tools, length_s on video only",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready"
+      },
+      "expect": {
+        "offered": {
+          "generate_image": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image"
+            ]
+          },
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "to-002",
+      "note": "MGCH-C-001.4 per-chat list excludes generate_image",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": [
+          "generate_video",
+          "web_search"
+        ],
+        "has_media_generate": true,
+        "availability": "ready"
+      },
+      "expect": {
+        "offered": {
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "to-003",
+      "note": "MGCH-C-001.5 credential lacks media:generate",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": false,
+        "availability": "ready"
+      },
+      "expect": {
+        "offered": {}
+      }
+    },
+    {
+      "id": "to-004",
+      "note": "MGCH-C-001.6 not_configured still offers both",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "not_configured"
+      },
+      "expect": {
+        "offered": {
+          "generate_image": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image"
+            ]
+          },
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "to-005",
+      "note": "forward_not_configured on the phone still offers both",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "forward_not_configured"
+      },
+      "expect": {
+        "offered": {
+          "generate_image": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image"
+            ]
+          },
+          "generate_video": {
+            "required": [
+              "prompt"
+            ],
+            "fields": [
+              "prompt",
+              "size",
+              "negative_prompt",
+              "seed",
+              "steps",
+              "workflow",
+              "input_image",
+              "length_s"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "to-006",
+      "note": "chat tool settings off",
+      "input": {
+        "chat_allows_tools": false,
+        "model_supports_tools": true,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready"
+      },
+      "expect": {
+        "offered": {}
+      }
+    },
+    {
+      "id": "to-007",
+      "note": "model without tool calls",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": false,
+        "allowed_tools": null,
+        "has_media_generate": true,
+        "availability": "ready"
+      },
+      "expect": {
+        "offered": {}
+      }
+    },
+    {
+      "id": "to-008",
+      "note": "empty per-chat list",
+      "input": {
+        "chat_allows_tools": true,
+        "model_supports_tools": true,
+        "allowed_tools": [],
+        "has_media_generate": true,
+        "availability": "ready"
+      },
+      "expect": {
+        "offered": {}
+      }
+    }
+  ]
+}

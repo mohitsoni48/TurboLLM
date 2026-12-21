@@ -1,0 +1,146 @@
+{
+  "function": "mgch_resubmit",
+  "description": "What Retry and Regenerate submit. Proves MGCH-C-034.1, MGCH-C-034.3, MGCH-C-080.1, MGCH-C-080.3, MGCH-C-080.4 (MGCH-C-104, MGCH-C-111).",
+  "cases": [
+    {
+      "id": "rs-001",
+      "note": "MGCH-C-034.1 retry keeps fields and origin",
+      "input": {
+        "action": "retry",
+        "part": {
+          "forced": false,
+          "requested": {
+            "mode": "text_to_image",
+            "prompt": "fox",
+            "seed": 42,
+            "steps": 20
+          },
+          "origin": "r1",
+          "request_key": "call-1"
+        },
+        "new_version": null
+      },
+      "expect": {
+        "submits": {
+          "mode": "text_to_image",
+          "prompt": "fox",
+          "seed": 42,
+          "steps": 20
+        },
+        "origin": "r1",
+        "calls_model": false,
+        "new_request_key": true,
+        "replaces_part_job": true
+      }
+    },
+    {
+      "id": "rs-002",
+      "note": "MGCH-C-034.3 retry never resumes the model",
+      "input": {
+        "action": "retry",
+        "part": {
+          "forced": false,
+          "requested": {
+            "mode": "image_to_video",
+            "prompt": "waves",
+            "input_image": "a1"
+          },
+          "origin": "r2",
+          "request_key": "call-2"
+        },
+        "new_version": null
+      },
+      "expect": {
+        "submits": {
+          "mode": "image_to_video",
+          "prompt": "waves",
+          "input_image": "a1"
+        },
+        "origin": "r2",
+        "calls_model": false,
+        "new_request_key": true,
+        "replaces_part_job": true
+      }
+    },
+    {
+      "id": "rs-003",
+      "note": "MGCH-C-080.1 regenerate forced",
+      "input": {
+        "action": "regenerate",
+        "part": {
+          "forced": true,
+          "requested": {
+            "mode": "text_to_image",
+            "prompt": "a red fox"
+          },
+          "origin": "r3",
+          "request_key": "k3"
+        },
+        "new_version": "r3b"
+      },
+      "expect": {
+        "submits": {
+          "mode": "text_to_image",
+          "prompt": "a red fox"
+        },
+        "origin": "r3b",
+        "calls_model": false,
+        "new_request_key": true,
+        "replaces_part_job": false
+      }
+    },
+    {
+      "id": "rs-004",
+      "note": "MGCH-C-080.4 empty seed stays empty",
+      "input": {
+        "action": "regenerate",
+        "part": {
+          "forced": true,
+          "requested": {
+            "mode": "text_to_image",
+            "prompt": "a red fox",
+            "seed": null
+          },
+          "origin": "r4",
+          "request_key": "k4"
+        },
+        "new_version": "r4b"
+      },
+      "expect": {
+        "submits": {
+          "mode": "text_to_image",
+          "prompt": "a red fox",
+          "seed": null
+        },
+        "origin": "r4b",
+        "calls_model": false,
+        "new_request_key": true,
+        "replaces_part_job": false
+      }
+    },
+    {
+      "id": "rs-005",
+      "note": "MGCH-C-080.3 regenerate a model reply",
+      "input": {
+        "action": "regenerate",
+        "part": {
+          "forced": false,
+          "requested": {
+            "mode": "text_to_image",
+            "prompt": "fox"
+          },
+          "origin": "r5",
+          "request_key": "call-5"
+        },
+        "new_version": "r5b"
+      },
+      "expect": {
+        "submits": null,
+        "origin": "r5b",
+        "calls_model": true,
+        "new_request_key": true,
+        "replaces_part_job": false
+      }
+    }
+  ]
+}

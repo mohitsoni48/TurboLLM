@@ -1,0 +1,373 @@
+{
+  "function": "mgch_card_view",
+  "description": "What a card shows per job snapshot, for an owning part and for a fork's or an edit's copy. Proves MGCH-C-030.1, MGCH-C-030.2, MGCH-C-030.3, MGCH-C-033.1, MGCH-C-034.4, MGCH-C-035.1, MGCH-C-035.2, MGCH-C-082.5, MGCH-C-082.7, MGCH-A-004.1 (MGCH-C-104).",
+  "cases": [
+    {
+      "id": "cv-001",
+      "note": "MGCH-C-030.1 two ahead",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "queued",
+          "ahead": 2
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.queued",
+          "args": {
+            "ahead": 2
+          }
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-002",
+      "note": "MGCH-C-030.1 one ahead",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "queued",
+          "ahead": 1
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.queued",
+          "args": {
+            "ahead": 1
+          }
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-003",
+      "note": "MGCH-C-030.2 rendering, MGCH-C-034.4 no retry while running",
+      "input": {
+        "kind": "video",
+        "job": {
+          "state": "rendering",
+          "step": 7,
+          "total": 20
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_video",
+        "text": {
+          "key": "mgen.stage.rendering",
+          "args": {
+            "step": 7,
+            "total": 20
+          }
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-004",
+      "note": "MGCH-C-030.3 done while the queue reloads",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "done"
+        },
+        "queue_phase": "reloading"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": null,
+        "shows_result": true,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-005",
+      "note": "MGCH-C-033.1 cancelled",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "cancelled"
+        },
+        "queue_phase": "idle"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.state.cancelled",
+          "args": {}
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": true
+      }
+    },
+    {
+      "id": "cv-006",
+      "note": "MGCH-C-035.1 failed",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "failed",
+          "reason": "ComfyUI reported an error: CUDA out of memory"
+        },
+        "queue_phase": "idle"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.state.failed",
+          "args": {
+            "reason": "ComfyUI reported an error: CUDA out of memory"
+          }
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": true
+      }
+    },
+    {
+      "id": "cv-007",
+      "note": "MGCH-C-035.2 interrupted",
+      "input": {
+        "kind": "video",
+        "job": {
+          "state": "interrupted"
+        },
+        "queue_phase": "idle"
+      },
+      "expect": {
+        "title": "mgch.card.title_video",
+        "text": {
+          "key": "mgen.state.interrupted",
+          "args": {}
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": true
+      }
+    },
+    {
+      "id": "cv-008",
+      "note": "starting",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "starting"
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.starting_backend",
+          "args": {}
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-009",
+      "note": "freeing the GPU",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "freeing_gpu",
+          "model": "qwen3-8b"
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.freeing_gpu",
+          "args": {
+            "model": "qwen3-8b"
+          }
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-010",
+      "note": "saving",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "saving"
+        },
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.saving",
+          "args": {}
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-011",
+      "note": "MGCH-A-004.1 link down mid-render",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "rendering",
+          "step": 3,
+          "total": 20,
+          "machine": "desk-pc"
+        },
+        "link_down": true,
+        "queue_phase": "running"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.reconnecting",
+          "args": {
+            "machine": "desk-pc"
+          }
+        },
+        "shows_result": false,
+        "cancel": true,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-012",
+      "note": "an ended job ignores a down link",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "done",
+          "machine": "desk-pc"
+        },
+        "link_down": true,
+        "queue_phase": "idle"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": null,
+        "shows_result": true,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-013",
+      "note": "MGCH-C-082.5, MGCH-C-082.7 a fork's copy follows a rendering job without Cancel (MGCH-C-111)",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "rendering",
+          "step": 7,
+          "total": 20
+        },
+        "queue_phase": "running",
+        "part": "reference"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.stage.rendering",
+          "args": {
+            "step": 7,
+            "total": 20
+          }
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-014",
+      "note": "MGCH-C-082.7 a fork's copy of a failed job offers no Retry (MGCH-C-111)",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "failed",
+          "reason": "ComfyUI reported an error: CUDA out of memory"
+        },
+        "queue_phase": "idle",
+        "part": "reference"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": {
+          "key": "mgen.state.failed",
+          "args": {
+            "reason": "ComfyUI reported an error: CUDA out of memory"
+          }
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-015",
+      "note": "MGCH-C-082.5 a fork's copy shows the result when the job is done (MGCH-C-111)",
+      "input": {
+        "kind": "image",
+        "job": {
+          "state": "done"
+        },
+        "queue_phase": "idle",
+        "part": "reference"
+      },
+      "expect": {
+        "title": "mgch.card.title_image",
+        "text": null,
+        "shows_result": true,
+        "cancel": false,
+        "retry": false
+      }
+    },
+    {
+      "id": "cv-016",
+      "note": "a fork's copy of a queued job offers no Cancel (MGCH-C-111)",
+      "input": {
+        "kind": "video",
+        "job": {
+          "state": "queued",
+          "ahead": 1
+        },
+        "queue_phase": "running",
+        "part": "reference"
+      },
+      "expect": {
+        "title": "mgch.card.title_video",
+        "text": {
+          "key": "mgen.stage.queued",
+          "args": {
+            "ahead": 1
+          }
+        },
+        "shows_result": false,
+        "cancel": false,
+        "retry": false
+      }
+    }
+  ]
+}

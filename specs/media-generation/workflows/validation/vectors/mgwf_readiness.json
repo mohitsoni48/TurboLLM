@@ -1,0 +1,518 @@
+{
+ "function": "mgwf_readiness",
+ "description": "Readiness from ComfyUI's node definition listing: not_checked, nodes_missing (also naming missing models), models_missing with folder kinds, invalid without an output node, or ready. Proves MGWF-C-010.1, MGWF-C-010.2, MGWF-C-010.3, MGWF-C-010.4, MGWF-C-010.5 and the readiness rules behind MGWF-C-002.3, MGWF-C-011.2, MGWF-C-021.1 (MGWF-C-103).",
+ "cases": [
+  {
+   "id": "rd-001",
+   "note": "every node listed, every model present, a save node: ready",
+   "input": {
+    "graph": "t2i-basic.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "ready",
+    "missing_nodes": [],
+    "missing_models": [],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-002",
+   "note": "MGWF-C-010.1 a default with its one model file absent lists it with its folder kind",
+   "input": {
+    "graph": "t2i-basic.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": [
+     {
+      "name": "mgwf_base_xl.safetensors",
+      "folder_kind": "checkpoints"
+     }
+    ]
+   },
+   "expect": {
+    "readiness": "models_missing",
+    "missing_nodes": [],
+    "missing_models": [
+     {
+      "name": "mgwf_base_xl.safetensors",
+      "folder_kind": "checkpoints"
+     }
+    ],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-003",
+   "note": "MGWF-C-010.2 an imported workflow using a node type ComfyUI lacks names that type",
+   "input": {
+    "graph": "t2i-custom-node.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "nodes_missing",
+    "missing_nodes": [
+     "MgwfUltraSharpen"
+    ],
+    "missing_models": [],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-004",
+   "note": "MGWF-C-010.3 no output node: invalid with the no-output reason",
+   "input": {
+    "graph": "t2i-no-output.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "invalid",
+    "missing_nodes": [],
+    "missing_models": [],
+    "reason": "mgwf.import.error.no_output"
+   }
+  },
+  {
+   "id": "rd-005",
+   "note": "MGWF-C-010.4 with ComfyUI stopped every workflow reads not_checked",
+   "input": {
+    "graph": "t2i-custom-node.json",
+    "backend_ready": false,
+    "available_models": {},
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "not_checked",
+    "missing_nodes": [],
+    "missing_models": [],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-006",
+   "note": "MGWF-C-010.5 a missing node type and a missing model file: nodes_missing, and the model is listed too",
+   "input": {
+    "graph": "t2i-custom-node.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "nodes_missing",
+    "missing_nodes": [
+     "MgwfUltraSharpen"
+    ],
+    "missing_models": [
+     {
+      "name": "mgwf_base_xl.safetensors",
+      "folder_kind": "checkpoints"
+     }
+    ],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-007",
+   "note": "MGWF-C-021.1 a video default with two of three files present lists only the third; an imported or default loader gives the folder kind",
+   "input": {
+    "graph": "t2v-basic.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "models_missing",
+    "missing_nodes": [],
+    "missing_models": [
+     {
+      "name": "mgwf_t2v_1b.safetensors",
+      "folder_kind": "diffusion_models"
+     }
+    ],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-008",
+   "note": "the image to video default with all four files present reads ready",
+   "input": {
+    "graph": "i2v-wan.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "ready",
+    "missing_nodes": [],
+    "missing_models": [],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-009",
+   "note": "MGWF-C-002.3 a new default version needing a LoRA that is absent lists the new file",
+   "input": {
+    "graph": "t2i-lora.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": [
+     {
+      "name": "mgwf_base_xl.safetensors",
+      "folder_kind": "checkpoints"
+     },
+     {
+      "name": "mgwf_detail_lora.safetensors",
+      "folder_kind": "loras"
+     }
+    ]
+   },
+   "expect": {
+    "readiness": "models_missing",
+    "missing_nodes": [],
+    "missing_models": [
+     {
+      "name": "mgwf_detail_lora.safetensors",
+      "folder_kind": "loras"
+     }
+    ],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-010",
+   "note": "several missing files are listed by name",
+   "input": {
+    "graph": "i2v-wan.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [],
+     "clip_vision": []
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "models_missing",
+    "missing_nodes": [],
+    "missing_models": [
+     {
+      "name": "mgwf_clip_vision.safetensors",
+      "folder_kind": "clip_vision"
+     },
+     {
+      "name": "mgwf_video_vae.safetensors",
+      "folder_kind": "vae"
+     }
+    ],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-011",
+   "note": "a built-in node type absent from this ComfyUI's listing is a missing node, not a missing output",
+   "input": {
+    "graph": "t2i-basic.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [
+     "SaveImage"
+    ],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "nodes_missing",
+    "missing_nodes": [
+     "SaveImage"
+    ],
+    "missing_models": [],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-012",
+   "note": "MGWF-C-011.2 once the file is in the folder the listing names it and the workflow reads ready",
+   "input": {
+    "graph": "t2i-lora.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_edit_xl.safetensors"
+     ],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "ready",
+    "missing_nodes": [],
+    "missing_models": [],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-013",
+   "note": "a file present under another folder kind does not count",
+   "input": {
+    "graph": "t2i-basic.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [],
+     "loras": [
+      "mgwf_base_xl.safetensors",
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "models_missing",
+    "missing_nodes": [],
+    "missing_models": [
+     {
+      "name": "mgwf_base_xl.safetensors",
+      "folder_kind": "checkpoints"
+     }
+    ],
+    "reason": null
+   }
+  }
+ ]
+}

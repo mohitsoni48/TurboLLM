@@ -1,0 +1,118 @@
+{
+  "function": "mggl_import_refusal",
+  "description": "A forwarding device's import whose media the host cannot store: dialog by category, nothing kept. Proves MGGL-C-053.1 to MGGL-C-053.4 (MGGL-C-110).",
+  "cases": [
+    {
+      "id": "ir-001",
+      "note": "ready: the import proceeds",
+      "input": {
+        "category": "ready",
+        "machine": "studio-pc",
+        "registered_so_far": []
+      },
+      "expect": {
+        "proceed": true
+      }
+    },
+    {
+      "id": "ir-002",
+      "note": "MGGL-C-053.1 unreachable names the machine",
+      "input": {
+        "category": "forward_unreachable",
+        "machine": "studio-pc",
+        "registered_so_far": []
+      },
+      "expect": {
+        "proceed": false,
+        "chat_created": false,
+        "delete_on_host": [],
+        "message": "mggl.import.media_unreachable",
+        "params": {
+          "machine": "studio-pc"
+        },
+        "settings_link": null,
+        "choices": [
+          "mggl.import.without_media",
+          "mggl.import.retry",
+          "mggl.import.cancel"
+        ]
+      }
+    },
+    {
+      "id": "ir-003",
+      "note": "MGGL-C-053.2 no link chosen offers the link settings",
+      "input": {
+        "category": "forward_not_configured",
+        "machine": null,
+        "registered_so_far": []
+      },
+      "expect": {
+        "proceed": false,
+        "chat_created": false,
+        "delete_on_host": [],
+        "message": "mggl.import.media_not_linked",
+        "params": {},
+        "settings_link": "mgen.setup.open_link_settings",
+        "choices": [
+          "mggl.import.without_media",
+          "mggl.import.retry",
+          "mggl.import.cancel"
+        ]
+      }
+    },
+    {
+      "id": "ir-004",
+      "note": "MGGL-C-053.3 a token without media:generate names the machine",
+      "input": {
+        "category": "forward_forbidden",
+        "machine": "studio-pc",
+        "registered_so_far": []
+      },
+      "expect": {
+        "proceed": false,
+        "chat_created": false,
+        "delete_on_host": [],
+        "message": "mggl.import.media_forbidden",
+        "params": {
+          "machine": "studio-pc"
+        },
+        "settings_link": null,
+        "choices": [
+          "mggl.import.without_media",
+          "mggl.import.retry",
+          "mggl.import.cancel"
+        ]
+      }
+    },
+    {
+      "id": "ir-005",
+      "note": "MGGL-C-053.4 cut after two of five uploads: both are deleted on the host",
+      "input": {
+        "category": "forward_unreachable",
+        "machine": "studio-pc",
+        "registered_so_far": [
+          "h1",
+          "h2"
+        ]
+      },
+      "expect": {
+        "proceed": false,
+        "chat_created": false,
+        "delete_on_host": [
+          "h1",
+          "h2"
+        ],
+        "message": "mggl.import.media_unreachable",
+        "params": {
+          "machine": "studio-pc"
+        },
+        "settings_link": null,
+        "choices": [
+          "mggl.import.without_media",
+          "mggl.import.retry",
+          "mggl.import.cancel"
+        ]
+      }
+    }
+  ]
+}

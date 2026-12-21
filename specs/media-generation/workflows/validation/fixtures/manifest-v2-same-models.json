@@ -1,0 +1,825 @@
+{
+  "comfyui_version": "target",
+  "built_in_listing": "object-info.json",
+  "defaults": [
+    {
+      "id": "default.text_to_image",
+      "version": 2,
+      "name": "TurboLLM text to image",
+      "graph": {
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 42,
+            "steps": 30,
+            "cfg": 7.0,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 1.0,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "KSampler"
+          }
+        },
+        "4": {
+          "class_type": "CheckpointLoaderSimple",
+          "inputs": {
+            "ckpt_name": "mgwf_base_xl.safetensors"
+          },
+          "_meta": {
+            "title": "CheckpointLoaderSimple"
+          }
+        },
+        "5": {
+          "class_type": "EmptyLatentImage",
+          "inputs": {
+            "width": 1024,
+            "height": 1024,
+            "batch_size": 1
+          },
+          "_meta": {
+            "title": "EmptyLatentImage"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "a red fox in snow",
+            "clip": [
+              "4",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "blurry, low quality",
+            "clip": [
+              "4",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "9": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "filename_prefix": "TurboLLM",
+            "images": [
+              "8",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveImage"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "width": [
+          [
+            "5",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "5",
+            "height"
+          ]
+        ]
+      },
+      "models": [
+        {
+          "name": "mgwf_base_xl.safetensors",
+          "folder_kind": "checkpoints",
+          "bytes": 3145728,
+          "sha256": "86235632787b129bff77c74b3d761da98c3b56975bf374f9dd6ad60c7756d277",
+          "address": "http://models.mgwf.test/mgwf_base_xl.safetensors",
+          "licence": "Apache-2.0"
+        }
+      ]
+    },
+    {
+      "id": "default.text_to_video",
+      "version": 1,
+      "name": "TurboLLM text to video",
+      "graph": {
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 1234,
+            "steps": 20,
+            "cfg": 6.0,
+            "sampler_name": "uni_pc",
+            "scheduler": "simple",
+            "denoise": 1.0,
+            "model": [
+              "37",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "40",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "KSampler"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "a red fox runs through snow",
+            "clip": [
+              "38",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "static, blurry",
+            "clip": [
+              "38",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "39",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "28": {
+          "class_type": "SaveWEBM",
+          "inputs": {
+            "images": [
+              "8",
+              0
+            ],
+            "filename_prefix": "TurboLLM",
+            "codec": "vp9",
+            "fps": 16.0,
+            "crf": 32.0
+          },
+          "_meta": {
+            "title": "SaveWEBM"
+          }
+        },
+        "37": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "mgwf_t2v_1b.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader"
+          }
+        },
+        "38": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "mgwf_umt5_text.safetensors",
+            "type": "wan"
+          },
+          "_meta": {
+            "title": "CLIPLoader"
+          }
+        },
+        "39": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "mgwf_video_vae.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader"
+          }
+        },
+        "40": {
+          "class_type": "EmptyHunyuanLatentVideo",
+          "inputs": {
+            "width": 832,
+            "height": 480,
+            "length": 49,
+            "batch_size": 1
+          },
+          "_meta": {
+            "title": "EmptyHunyuanLatentVideo"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "width": [
+          [
+            "40",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "40",
+            "height"
+          ]
+        ],
+        "length": [
+          [
+            "40",
+            "length"
+          ]
+        ]
+      },
+      "models": [
+        {
+          "name": "mgwf_t2v_1b.safetensors",
+          "folder_kind": "diffusion_models",
+          "bytes": 4194304,
+          "sha256": "b85961df127bf443d1a973d2dcbcaedf7b463fcd054b05d8368fad73f32afb5e",
+          "address": "http://models.mgwf.test/mgwf_t2v_1b.safetensors",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "mgwf_umt5_text.safetensors",
+          "folder_kind": "text_encoders",
+          "bytes": 2097152,
+          "sha256": "83e8d6fa7c41a0be92534669e94d98d13757f286ec1bc92f121055fc79629cab",
+          "address": "http://models.mgwf.test/mgwf_umt5_text.safetensors",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "mgwf_video_vae.safetensors",
+          "folder_kind": "vae",
+          "bytes": 1048576,
+          "sha256": "dd59537eb23b83528e89562e71a3aa641383668bd8633923aae1227ed5091ddd",
+          "address": "http://models.mgwf.test/mgwf_video_vae.safetensors",
+          "licence": "Apache-2.0"
+        }
+      ],
+      "frames_per_second": 16,
+      "frame_rule": {
+        "multiple": 4,
+        "offset": 1
+      }
+    },
+    {
+      "id": "default.image_to_image",
+      "version": 1,
+      "name": "TurboLLM image to image",
+      "graph": {
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 42,
+            "steps": 25,
+            "cfg": 7.0,
+            "sampler_name": "euler",
+            "scheduler": "normal",
+            "denoise": 0.6,
+            "model": [
+              "4",
+              0
+            ],
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "latent_image": [
+              "13",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "KSampler"
+          }
+        },
+        "4": {
+          "class_type": "CheckpointLoaderSimple",
+          "inputs": {
+            "ckpt_name": "mgwf_edit_xl.safetensors"
+          },
+          "_meta": {
+            "title": "CheckpointLoaderSimple"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "a red fox in snow",
+            "clip": [
+              "4",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "blurry, low quality",
+            "clip": [
+              "4",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "9": {
+          "class_type": "SaveImage",
+          "inputs": {
+            "filename_prefix": "TurboLLM",
+            "images": [
+              "8",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveImage"
+          }
+        },
+        "12": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "example.png"
+          },
+          "_meta": {
+            "title": "LoadImage"
+          }
+        },
+        "13": {
+          "class_type": "VAEEncode",
+          "inputs": {
+            "pixels": [
+              "12",
+              0
+            ],
+            "vae": [
+              "4",
+              2
+            ]
+          },
+          "_meta": {
+            "title": "VAEEncode"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "input_image": [
+          [
+            "12",
+            "image"
+          ]
+        ]
+      },
+      "models": [
+        {
+          "name": "mgwf_edit_xl.safetensors",
+          "folder_kind": "checkpoints",
+          "bytes": 3145728,
+          "sha256": "12a250cdbc6b9081b22b6b8ed8db37f93e0d61493999438e2fca63bdc1ecce2e",
+          "address": "http://models.mgwf.test/mgwf_edit_xl.safetensors",
+          "licence": "Apache-2.0"
+        }
+      ]
+    },
+    {
+      "id": "default.image_to_video",
+      "version": 1,
+      "name": "TurboLLM image to video",
+      "graph": {
+        "3": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 1234,
+            "steps": 20,
+            "cfg": 6.0,
+            "sampler_name": "uni_pc",
+            "scheduler": "simple",
+            "denoise": 1.0,
+            "model": [
+              "37",
+              0
+            ],
+            "positive": [
+              "50",
+              0
+            ],
+            "negative": [
+              "50",
+              1
+            ],
+            "latent_image": [
+              "50",
+              2
+            ]
+          },
+          "_meta": {
+            "title": "KSampler"
+          }
+        },
+        "6": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "the fox turns its head",
+            "clip": [
+              "38",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "7": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "static, blurry",
+            "clip": [
+              "38",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CLIPTextEncode"
+          }
+        },
+        "8": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "3",
+              0
+            ],
+            "vae": [
+              "39",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "28": {
+          "class_type": "SaveWEBM",
+          "inputs": {
+            "images": [
+              "8",
+              0
+            ],
+            "filename_prefix": "TurboLLM",
+            "codec": "vp9",
+            "fps": 16.0,
+            "crf": 32.0
+          },
+          "_meta": {
+            "title": "SaveWEBM"
+          }
+        },
+        "37": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "mgwf_i2v_14b.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader"
+          }
+        },
+        "38": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "mgwf_umt5_text.safetensors",
+            "type": "wan"
+          },
+          "_meta": {
+            "title": "CLIPLoader"
+          }
+        },
+        "39": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "mgwf_video_vae.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader"
+          }
+        },
+        "49": {
+          "class_type": "CLIPVisionLoader",
+          "inputs": {
+            "clip_name": "mgwf_clip_vision.safetensors"
+          },
+          "_meta": {
+            "title": "CLIPVisionLoader"
+          }
+        },
+        "50": {
+          "class_type": "WanImageToVideo",
+          "inputs": {
+            "positive": [
+              "6",
+              0
+            ],
+            "negative": [
+              "7",
+              0
+            ],
+            "vae": [
+              "39",
+              0
+            ],
+            "clip_vision_output": [
+              "51",
+              0
+            ],
+            "start_image": [
+              "52",
+              0
+            ],
+            "width": 832,
+            "height": 480,
+            "length": 49,
+            "batch_size": 1
+          },
+          "_meta": {
+            "title": "WanImageToVideo"
+          }
+        },
+        "51": {
+          "class_type": "CLIPVisionEncode",
+          "inputs": {
+            "clip_vision": [
+              "49",
+              0
+            ],
+            "image": [
+              "52",
+              0
+            ],
+            "crop": "none"
+          },
+          "_meta": {
+            "title": "CLIPVisionEncode"
+          }
+        },
+        "52": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "start.png"
+          },
+          "_meta": {
+            "title": "LoadImage"
+          }
+        }
+      },
+      "mapping": {
+        "prompt": [
+          [
+            "6",
+            "text"
+          ]
+        ],
+        "negative_prompt": [
+          [
+            "7",
+            "text"
+          ]
+        ],
+        "seed": [
+          [
+            "3",
+            "seed"
+          ]
+        ],
+        "steps": [
+          [
+            "3",
+            "steps"
+          ]
+        ],
+        "input_image": [
+          [
+            "52",
+            "image"
+          ]
+        ],
+        "width": [
+          [
+            "50",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "50",
+            "height"
+          ]
+        ],
+        "length": [
+          [
+            "50",
+            "length"
+          ]
+        ]
+      },
+      "models": [
+        {
+          "name": "mgwf_i2v_14b.safetensors",
+          "folder_kind": "diffusion_models",
+          "bytes": 5242880,
+          "sha256": "a70ccb38f2e5c33feac42b287a9694663de006e2fb3c140574642c3b966e67e0",
+          "address": "http://models.mgwf.test/mgwf_i2v_14b.safetensors",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "mgwf_umt5_text.safetensors",
+          "folder_kind": "text_encoders",
+          "bytes": 2097152,
+          "sha256": "83e8d6fa7c41a0be92534669e94d98d13757f286ec1bc92f121055fc79629cab",
+          "address": "http://models.mgwf.test/mgwf_umt5_text.safetensors",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "mgwf_video_vae.safetensors",
+          "folder_kind": "vae",
+          "bytes": 1048576,
+          "sha256": "dd59537eb23b83528e89562e71a3aa641383668bd8633923aae1227ed5091ddd",
+          "address": "http://models.mgwf.test/mgwf_video_vae.safetensors",
+          "licence": "Apache-2.0"
+        },
+        {
+          "name": "mgwf_clip_vision.safetensors",
+          "folder_kind": "clip_vision",
+          "bytes": 1048576,
+          "sha256": "ba274de5785e5f1958de7749f3d47c1f09d6f3e33c3df7f98d97e7374143ab25",
+          "address": "http://models.mgwf.test/mgwf_clip_vision.safetensors",
+          "licence": "MIT"
+        }
+      ],
+      "frames_per_second": 16,
+      "frame_rule": {
+        "multiple": 4,
+        "offset": 1
+      }
+    }
+  ]
+}

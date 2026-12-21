@@ -1,0 +1,20 @@
+{
+  "function": "mgen_content_type",
+  "description": "A file's type is sniffed from its first bytes, never its name or declared type; inputs accept value:mgen.input.types, backend outputs and registered files accept any image or video type. Proves MGEN-C-011.2, MGEN-C-051.1, MGEN-C-055.2 (MGEN-C-108, MGEN-C-113).",
+  "cases": [
+    {"id": "ct-001", "note": "PNG input", "input": {"head_hex": "89504e470d0a1a0a0000000d49484452", "purpose": "input", "declared": "image/png"}, "expect": {"type": "image/png", "accepted": true}},
+    {"id": "ct-002", "note": "JPEG input", "input": {"head_hex": "ffd8ffe000104a464946", "purpose": "input", "declared": "image/jpeg"}, "expect": {"type": "image/jpeg", "accepted": true}},
+    {"id": "ct-003", "note": "WebP input", "input": {"head_hex": "52494646244000005745425056503820", "purpose": "input", "declared": "image/webp"}, "expect": {"type": "image/webp", "accepted": true}},
+    {"id": "ct-004", "note": "MGEN-C-011.2 GIF input declared as PNG", "input": {"head_hex": "474946383961010001", "purpose": "input", "declared": "image/png"}, "expect": {"type": "image/gif", "accepted": false}},
+    {"id": "ct-005", "note": "MGEN-C-011.2 text input declared as PNG", "input": {"head_hex": "48656c6c6f2c20776f726c64", "purpose": "input", "declared": "image/png"}, "expect": {"type": "unknown", "accepted": false}},
+    {"id": "ct-006", "note": "MGEN-C-011.2 PNG input declared as text keeps the sniffed type", "input": {"head_hex": "89504e470d0a1a0a0000000d49484452", "purpose": "input", "declared": "text/plain"}, "expect": {"type": "image/png", "accepted": true}},
+    {"id": "ct-007", "note": "MGEN-C-051.1 backend output that is text named out.png", "input": {"head_hex": "7b226572726f72223a2022", "purpose": "output", "declared": "image/png"}, "expect": {"type": "unknown", "accepted": false}},
+    {"id": "ct-008", "note": "backend MP4 output", "input": {"head_hex": "0000001866747970697336", "purpose": "output", "declared": "video/mp4"}, "expect": {"type": "video/mp4", "accepted": true}},
+    {"id": "ct-009", "note": "backend WebM output", "input": {"head_hex": "1a45dfa3a3428681", "purpose": "output", "declared": "video/webm"}, "expect": {"type": "video/webm", "accepted": true}},
+    {"id": "ct-010", "note": "backend GIF output is an image", "input": {"head_hex": "474946383961010001", "purpose": "output", "declared": "image/gif"}, "expect": {"type": "image/gif", "accepted": true}},
+    {"id": "ct-011", "note": "MGEN-C-055.2 registered file that is a script", "input": {"head_hex": "3c7363726970743e", "purpose": "register", "declared": "image/png"}, "expect": {"type": "unknown", "accepted": false}},
+    {"id": "ct-012", "note": "registered PNG", "input": {"head_hex": "89504e470d0a1a0a0000000d49484452", "purpose": "register", "declared": "image/png"}, "expect": {"type": "image/png", "accepted": true}},
+    {"id": "ct-013", "note": "empty file", "input": {"head_hex": "", "purpose": "output", "declared": "image/png"}, "expect": {"type": "unknown", "accepted": false}},
+    {"id": "ct-014", "note": "RIFF that is not WebP (WAV audio)", "input": {"head_hex": "524946462400000057415645666d7420", "purpose": "output", "declared": "image/webp"}, "expect": {"type": "unknown", "accepted": false}}
+  ]
+}

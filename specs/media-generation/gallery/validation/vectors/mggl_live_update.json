@@ -1,0 +1,640 @@
+{
+  "function": "mggl_live_update",
+  "description": "An open gallery applies media.added and media.deleted: inserts matching items in order, drops deleted ones, marks an open viewer deleted, ignores repeats. Proves MGGL-C-005.1 to MGGL-C-005.5 (MGGL-C-101).",
+  "cases": [
+    {
+      "id": "lu-001",
+      "note": "MGGL-C-005.1 a finished job's item is added at the top",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "added",
+            "record": {
+              "id": "n1",
+              "type": "image",
+              "created": "2026-12-02T10:00:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "n1",
+          "b2",
+          "b1",
+          "a2",
+          "a1"
+        ],
+        "count": 5,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-002",
+      "note": "MGGL-C-005.2 a chat delete removes each of its items, one summary read for the burst",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "deleted",
+            "id": "a1"
+          },
+          {
+            "kind": "deleted",
+            "id": "a2"
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "b1"
+        ],
+        "count": 2,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-003",
+      "note": "MGGL-C-005.3 a message delete removes only that message's item",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "deleted",
+            "id": "b1"
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "a2",
+          "a1"
+        ],
+        "count": 3,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-004",
+      "note": "MGGL-C-005.4 with a videos filter an image adds no tile and keeps the count; the summary is still re-read",
+      "input": {
+        "filter": {
+          "type": "video",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "added",
+            "record": {
+              "id": "n1",
+              "type": "image",
+              "created": "2026-12-02T10:00:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "a2"
+        ],
+        "count": 2,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-005",
+      "note": "MGGL-C-005.4 control: with a videos filter a video is added",
+      "input": {
+        "filter": {
+          "type": "video",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "added",
+            "record": {
+              "id": "n2",
+              "type": "video",
+              "created": "2026-12-02T10:00:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "n2",
+          "b2",
+          "a2"
+        ],
+        "count": 3,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-006",
+      "note": "MGGL-C-005.5 a viewer open on a deleted item shows it deleted",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": "b1",
+        "notices": [
+          {
+            "kind": "deleted",
+            "id": "b1"
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "a2",
+          "a1"
+        ],
+        "count": 3,
+        "viewer": "deleted",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-007",
+      "note": "repeated notices change nothing twice",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "added",
+            "record": {
+              "id": "n1",
+              "type": "image",
+              "created": "2026-12-02T10:00:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          },
+          {
+            "kind": "added",
+            "record": {
+              "id": "n1",
+              "type": "image",
+              "created": "2026-12-02T10:00:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          },
+          {
+            "kind": "deleted",
+            "id": "a1"
+          },
+          {
+            "kind": "deleted",
+            "id": "a1"
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "n1",
+          "b2",
+          "b1",
+          "a2"
+        ],
+        "count": 4,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-008",
+      "note": "out of order: a delete before its add leaves no tile",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "deleted",
+            "id": "n1"
+          },
+          {
+            "kind": "added",
+            "record": {
+              "id": "n1",
+              "type": "image",
+              "created": "2026-12-02T10:00:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "b1",
+          "a2",
+          "a1"
+        ],
+        "count": 4,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-009",
+      "note": "a delete of an item not shown is a no-op for the grid",
+      "input": {
+        "filter": {
+          "type": "video",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "deleted",
+            "id": "a1"
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "a2"
+        ],
+        "count": 2,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    },
+    {
+      "id": "lu-010",
+      "note": "an added item older than the shown ones is inserted in created-time order",
+      "input": {
+        "filter": {
+          "type": "all",
+          "chat": null
+        },
+        "tiles": [
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "viewer": null,
+        "notices": [
+          {
+            "kind": "added",
+            "record": {
+              "id": "o1",
+              "type": "image",
+              "created": "2026-12-01T10:30:00Z",
+              "chats": [
+                "A"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "b1",
+          "o1",
+          "a2",
+          "a1"
+        ],
+        "count": 5,
+        "viewer": "none",
+        "summary_reads": 1
+      }
+    }
+  ]
+}

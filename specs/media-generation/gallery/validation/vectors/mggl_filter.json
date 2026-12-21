@@ -1,0 +1,579 @@
+{
+  "function": "mggl_filter",
+  "description": "Gallery listing order, type and chat filters (a chat filter lists every item its messages reference, so a shared item is listed under each referencing chat and once unfiltered), result count and empty states. Proves MGGL-C-001.1, MGGL-C-001.3, MGGL-C-002.1 to MGGL-C-002.5 (MGGL-C-101).",
+  "cases": [
+    {
+      "id": "fl-001",
+      "note": "MGGL-C-001.1 chat A's items then chat B's: B's listed first, newest first",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "p1",
+            "type": "image",
+            "created": "2026-12-01T09:00:00Z",
+            "chats": []
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "b1",
+          "a2",
+          "a1",
+          "p1"
+        ],
+        "count": 5,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-002",
+      "note": "MGGL-C-001.3 no items: empty state",
+      "input": {
+        "items": [],
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "ids": [],
+        "count": 0,
+        "state": "empty"
+      }
+    },
+    {
+      "id": "fl-003",
+      "note": "MGGL-C-002.1 videos only",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "p1",
+            "type": "image",
+            "created": "2026-12-01T09:00:00Z",
+            "chats": []
+          }
+        ],
+        "filter": {
+          "type": "video",
+          "chat": null
+        }
+      },
+      "expect": {
+        "ids": [
+          "b2",
+          "a2"
+        ],
+        "count": 2,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-004",
+      "note": "MGGL-C-002.2 one chat only",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "p1",
+            "type": "image",
+            "created": "2026-12-01T09:00:00Z",
+            "chats": []
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": "A"
+        }
+      },
+      "expect": {
+        "ids": [
+          "a2",
+          "a1"
+        ],
+        "count": 2,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-005",
+      "note": "MGGL-C-002.3 images of one chat, count equals matches",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "a2",
+            "type": "video",
+            "created": "2026-12-01T10:01:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "b2",
+            "type": "video",
+            "created": "2026-12-01T11:01:00Z",
+            "chats": [
+              "B"
+            ]
+          },
+          {
+            "id": "p1",
+            "type": "image",
+            "created": "2026-12-01T09:00:00Z",
+            "chats": []
+          }
+        ],
+        "filter": {
+          "type": "image",
+          "chat": "B"
+        }
+      },
+      "expect": {
+        "ids": [
+          "b1"
+        ],
+        "count": 1,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-006",
+      "note": "MGGL-C-002.4 no match shows the no-match state",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          }
+        ],
+        "filter": {
+          "type": "video",
+          "chat": "A"
+        }
+      },
+      "expect": {
+        "ids": [],
+        "count": 0,
+        "state": "no_match"
+      }
+    },
+    {
+      "id": "fl-007",
+      "note": "MGGL-C-002.4 clearing filters lists every item again",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "created": "2026-12-01T11:00:00Z",
+            "chats": [
+              "B"
+            ]
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "ids": [
+          "b1",
+          "a1"
+        ],
+        "count": 2,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-008",
+      "note": "boundary: two items with the same created time order by media ID, descending",
+      "input": {
+        "items": [
+          {
+            "id": "x1",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          },
+          {
+            "id": "x2",
+            "type": "image",
+            "created": "2026-12-01T10:00:00Z",
+            "chats": [
+              "A"
+            ]
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "ids": [
+          "x2",
+          "x1"
+        ],
+        "count": 2,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-009",
+      "note": "MGGL-C-002.5 filtering to the source lists both shared items",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "type": "image",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:00:00Z"
+          },
+          {
+            "id": "s2",
+            "type": "video",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:01:00Z"
+          },
+          {
+            "id": "f1",
+            "type": "image",
+            "chats": [
+              "F"
+            ],
+            "created": "2026-12-01T10:05:00Z"
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "chats": [
+              "B"
+            ],
+            "created": "2026-12-01T11:00:00Z"
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": "S"
+        }
+      },
+      "expect": {
+        "ids": [
+          "s2",
+          "s1"
+        ],
+        "count": 2,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-010",
+      "note": "MGGL-C-002.5 filtering to the fork lists both shared items and its own",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "type": "image",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:00:00Z"
+          },
+          {
+            "id": "s2",
+            "type": "video",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:01:00Z"
+          },
+          {
+            "id": "f1",
+            "type": "image",
+            "chats": [
+              "F"
+            ],
+            "created": "2026-12-01T10:05:00Z"
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "chats": [
+              "B"
+            ],
+            "created": "2026-12-01T11:00:00Z"
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": "F"
+        }
+      },
+      "expect": {
+        "ids": [
+          "f1",
+          "s2",
+          "s1"
+        ],
+        "count": 3,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-011",
+      "note": "MGGL-C-002.5 unfiltered, each shared item is listed once",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "type": "image",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:00:00Z"
+          },
+          {
+            "id": "s2",
+            "type": "video",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:01:00Z"
+          },
+          {
+            "id": "f1",
+            "type": "image",
+            "chats": [
+              "F"
+            ],
+            "created": "2026-12-01T10:05:00Z"
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "chats": [
+              "B"
+            ],
+            "created": "2026-12-01T11:00:00Z"
+          }
+        ],
+        "filter": {
+          "type": "all",
+          "chat": null
+        }
+      },
+      "expect": {
+        "ids": [
+          "b1",
+          "f1",
+          "s2",
+          "s1"
+        ],
+        "count": 4,
+        "state": "listed"
+      }
+    },
+    {
+      "id": "fl-012",
+      "note": "MGGL-C-101 a shared item matches the type filter under the fork too",
+      "input": {
+        "items": [
+          {
+            "id": "s1",
+            "type": "image",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:00:00Z"
+          },
+          {
+            "id": "s2",
+            "type": "video",
+            "chats": [
+              "S",
+              "F"
+            ],
+            "created": "2026-12-01T10:01:00Z"
+          },
+          {
+            "id": "f1",
+            "type": "image",
+            "chats": [
+              "F"
+            ],
+            "created": "2026-12-01T10:05:00Z"
+          },
+          {
+            "id": "b1",
+            "type": "image",
+            "chats": [
+              "B"
+            ],
+            "created": "2026-12-01T11:00:00Z"
+          }
+        ],
+        "filter": {
+          "type": "video",
+          "chat": "F"
+        }
+      },
+      "expect": {
+        "ids": [
+          "s2"
+        ],
+        "count": 1,
+        "state": "listed"
+      }
+    }
+  ]
+}

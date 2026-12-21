@@ -1,0 +1,26 @@
+{
+  "generator": "tools/reference/mgch_fixtures.py",
+  "sha256": {
+    "input-second.png": "65259603d2f4c6c2979ebfd98cc29e709053cb823ebb3003bf9a06f32a3cc611",
+    "output-wide-16x9.png": "2311537caade33f6407eaf68eda076b4990a6cbb4890a8acfc680f67c94c0e80"
+  },
+  "parent_fixtures_used": [
+    "input-4x4.png",
+    "output-with-metadata.png",
+    "output-second.png"
+  ],
+  "generated_at_test_time": {
+    "writer": "comfy-stub harness, test host video encoder",
+    "files": {
+      "output-2s.mp4": {
+        "duration_s": 2,
+        "width": 64,
+        "height": 36,
+        "container": "MP4",
+        "codec": "H.264",
+        "first_frame": "solid red",
+        "later_frames": "solid blue"
+      }
+    }
+  }
+}

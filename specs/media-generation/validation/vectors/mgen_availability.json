@@ -1,0 +1,18 @@
+{
+  "function": "mgen_availability",
+  "description": "Availability state from configuration and a health check, and whether a submission is accepted or refused with it. Proves MGEN-C-002.1, MGEN-C-004.1, MGEN-C-006.1, MGEN-C-006.2, MGEN-C-006.3, MGEN-A-001.3 (MGEN-C-110, MGEN-C-107).",
+  "cases": [
+    {"id": "av-001", "note": "MGEN-C-002.1 no address", "input": {"backend": "comfyui", "address": "", "is_local": false, "install_known": false, "health": "silent"}, "expect": {"availability": "not_configured", "submission": "refused:not_configured"}},
+    {"id": "av-002", "note": "MGEN-C-004.1 stopped local install", "input": {"backend": "comfyui", "address": "http://127.0.0.1:8188", "is_local": true, "install_known": true, "health": "silent"}, "expect": {"availability": "stopped_startable", "submission": "accepted"}},
+    {"id": "av-003", "note": "MGEN-C-004.1 running ComfyUI", "input": {"backend": "comfyui", "address": "http://127.0.0.1:8188", "is_local": true, "install_known": true, "health": "answers"}, "expect": {"availability": "ready", "submission": "accepted"}},
+    {"id": "av-004", "note": "MGEN-C-004.1 silent remote address", "input": {"backend": "comfyui", "address": "http://192.168.1.40:8188", "is_local": false, "install_known": true, "health": "silent"}, "expect": {"availability": "unreachable", "submission": "accepted"}},
+    {"id": "av-005", "note": "silent local address with no known install is not startable", "input": {"backend": "comfyui", "address": "http://127.0.0.1:8188", "is_local": true, "install_known": false, "health": "silent"}, "expect": {"availability": "unreachable", "submission": "accepted"}},
+    {"id": "av-006", "note": "start in progress", "input": {"backend": "comfyui", "address": "http://127.0.0.1:8188", "is_local": true, "install_known": true, "health": "silent", "is_starting": true}, "expect": {"availability": "starting", "submission": "accepted"}},
+    {"id": "av-007", "note": "running remote ComfyUI", "input": {"backend": "comfyui", "address": "http://192.168.1.40:8188", "is_local": false, "install_known": false, "health": "answers"}, "expect": {"availability": "ready", "submission": "accepted"}},
+    {"id": "av-008", "note": "MGEN-C-006.1 MGEN-A-001.3 no link chosen", "input": {"backend": "forward", "link": null}, "expect": {"availability": "forward_not_configured", "submission": "refused:forward_not_configured"}},
+    {"id": "av-009", "note": "MGEN-C-006.2 link offline", "input": {"backend": "forward", "link": {"is_reachable": false, "supports_media": true, "grants_media_generate": true}}, "expect": {"availability": "forward_unreachable", "submission": "refused:forward_unreachable"}},
+    {"id": "av-010", "note": "MGEN-C-006.3 token without media:generate", "input": {"backend": "forward", "link": {"is_reachable": true, "supports_media": true, "grants_media_generate": false}}, "expect": {"availability": "forward_forbidden", "submission": "refused:forward_forbidden"}},
+    {"id": "av-011", "note": "host link API without media generation", "input": {"backend": "forward", "link": {"is_reachable": true, "supports_media": false, "grants_media_generate": true}}, "expect": {"availability": "forward_unreachable", "submission": "refused:forward_unreachable"}},
+    {"id": "av-012", "note": "usable link", "input": {"backend": "forward", "link": {"is_reachable": true, "supports_media": true, "grants_media_generate": true}}, "expect": {"availability": "ready", "submission": "accepted"}}
+  ]
+}

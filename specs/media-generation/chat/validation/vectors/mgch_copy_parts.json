@@ -1,0 +1,140 @@
+{
+  "function": "mgch_copy_parts",
+  "description": "Edit and fork copy references. Proves MGCH-C-081.3, MGCH-C-082.1, MGCH-C-082.2 (MGCH-C-111).",
+  "cases": [
+    {
+      "id": "cy-001",
+      "note": "MGCH-C-082.1, MGCH-C-082.2 fork of an owning part",
+      "input": {
+        "operation": "fork",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Here it is"
+          },
+          {
+            "type": "generation",
+            "kind": "owning",
+            "job_id": "j1",
+            "media_ids": [
+              "m1"
+            ],
+            "origin": "r1"
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "text",
+            "text": "Here it is"
+          },
+          {
+            "type": "generation",
+            "kind": "reference",
+            "job_id": "j1",
+            "media_ids": [
+              "m1"
+            ],
+            "source_origin": "r1"
+          }
+        ],
+        "media_store_calls": []
+      }
+    },
+    {
+      "id": "cy-002",
+      "note": "MGCH-C-081.3 edit copies a reference",
+      "input": {
+        "operation": "edit",
+        "parts": [
+          {
+            "type": "generation",
+            "kind": "owning",
+            "job_id": "j2",
+            "media_ids": [
+              "m2",
+              "m3"
+            ],
+            "origin": "r2"
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "generation",
+            "kind": "reference",
+            "job_id": "j2",
+            "media_ids": [
+              "m2",
+              "m3"
+            ],
+            "source_origin": "r2"
+          }
+        ],
+        "media_store_calls": []
+      }
+    },
+    {
+      "id": "cy-003",
+      "note": "fork of a fork keeps the first source",
+      "input": {
+        "operation": "fork",
+        "parts": [
+          {
+            "type": "generation",
+            "kind": "reference",
+            "job_id": "j1",
+            "media_ids": [
+              "m1"
+            ],
+            "source_origin": "r1"
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "generation",
+            "kind": "reference",
+            "job_id": "j1",
+            "media_ids": [
+              "m1"
+            ],
+            "source_origin": "r1"
+          }
+        ],
+        "media_store_calls": []
+      }
+    },
+    {
+      "id": "cy-004",
+      "note": "a running job's part is copied the same way",
+      "input": {
+        "operation": "fork",
+        "parts": [
+          {
+            "type": "generation",
+            "kind": "owning",
+            "job_id": "j9",
+            "media_ids": [],
+            "origin": "r9"
+          }
+        ]
+      },
+      "expect": {
+        "parts": [
+          {
+            "type": "generation",
+            "kind": "reference",
+            "job_id": "j9",
+            "media_ids": [],
+            "source_origin": "r9"
+          }
+        ],
+        "media_store_calls": []
+      }
+    }
+  ]
+}

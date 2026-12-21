@@ -1,0 +1,1221 @@
+{
+ "function": "mgap_request",
+ "description": "How one media API request is parsed, refused or mapped onto a parent job submission (MGAP-C-102, MGAP-C-107). Installed workflows: flux-dev (text to image), flux-dev-edit (image to image), wan-t2v, wan-i2v. File parts are given by their first bytes and size. Ignored fields compare as a set; they are listed sorted here.",
+ "cases": [
+  {
+   "id": "rq-001",
+   "note": "MGAP-C-010.1 prompt, size 768x512, seed 7",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "size": "768x512",
+     "seed": 7
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox",
+     "width": 768,
+     "height": 512,
+     "seed": 7
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-002",
+   "note": "MGAP-C-011.1 negative_prompt and steps as top-level fields",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "negative_prompt": "blur",
+     "steps": 30
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox",
+     "negative_prompt": "blur",
+     "steps": 30
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-003",
+   "note": "MGAP-C-011.2 model naming an installed text to image workflow",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "model": "flux-dev"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox",
+     "workflow_id": "flux-dev"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-004",
+   "note": "MGAP-C-011.3 model dall-e-3 leaves the mode default and is ignored",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "model": "dall-e-3"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [
+     "model"
+    ],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-005",
+   "note": "MGAP-C-011.3 a workflow of another mode is not this mode's workflow",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "model": "wan-t2v"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [
+     "model"
+    ],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-006",
+   "note": "MGAP-C-011.4 size auto leaves width and height to the workflow",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "size": "auto"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-007",
+   "note": "MGAP-C-011.4 size absent, n absent (MGAP-C-012.1), response_format absent (MGAP-C-013.1)",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-008",
+   "note": "MGAP-C-011.5 size large",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "size": "large"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgap.error.invalid_size",
+     "param": "size"
+    }
+   }
+  },
+  {
+   "id": "rq-009",
+   "note": "MGAP-C-011.5 size 1024*768",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "size": "1024*768"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgap.error.invalid_size",
+     "param": "size"
+    }
+   }
+  },
+  {
+   "id": "rq-010",
+   "note": "MGAP-C-011.5 boundary: size 1024x768 is the accepted form",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "size": "1024x768"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox",
+     "width": 1024,
+     "height": 768
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-011",
+   "note": "MGAP-C-011.6 OpenAI fields TurboLLM does not use",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "quality": "hd",
+     "style": "vivid",
+     "background": "transparent",
+     "output_format": "webp",
+     "user": "u-1"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [
+     "background",
+     "output_format",
+     "quality",
+     "style",
+     "user"
+    ],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-012",
+   "note": "MGAP-C-011.6 the other ignored OpenAI fields and an unknown field",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "output_compression": 80,
+     "moderation": "low",
+     "x_custom": 1
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [
+     "moderation",
+     "output_compression",
+     "x_custom"
+    ],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-013",
+   "note": "MGAP-C-011.7 prompt over value:mgen.prompt.max_chars and steps over value:mgen.steps.range",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": {
+      "repeat": "a",
+      "count": 8001
+     },
+     "steps": 151
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "prompt",
+     "fields": [
+      "prompt",
+      "steps"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-014",
+   "note": "MGAP-C-011.7 boundary: prompt of exactly value:mgen.prompt.max_chars and steps 150",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": {
+      "repeat": "a",
+      "count": 8000
+     },
+     "steps": 150
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "steps": 150
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-015",
+   "note": "empty prompt names prompt",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": ""
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "prompt",
+     "fields": [
+      "prompt"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-016",
+   "note": "MGAP-C-012.1 n 1",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "n": 1
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-017",
+   "note": "MGAP-C-012.2 n 2",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "n": 2
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.n_unsupported",
+     "param": "n"
+    }
+   }
+  },
+  {
+   "id": "rq-018",
+   "note": "MGAP-C-012.3 n 0",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "n": 0
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.n_unsupported",
+     "param": "n"
+    }
+   }
+  },
+  {
+   "id": "rq-019",
+   "note": "MGAP-C-012.3 n two",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "n": "two"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.n_unsupported",
+     "param": "n"
+    }
+   }
+  },
+  {
+   "id": "rq-020",
+   "note": "MGAP-C-013.1 response_format b64_json",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "response_format": "b64_json"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-021",
+   "note": "MGAP-C-013.2 response_format url",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "response_format": "url"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox"
+    },
+    "ignored_fields": [],
+    "response_format": "url"
+   }
+  },
+  {
+   "id": "rq-022",
+   "note": "MGAP-C-013.6 response_format png",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "response_format": "png"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgap.error.invalid_response_format",
+     "param": "response_format"
+    }
+   }
+  },
+  {
+   "id": "rq-023",
+   "note": "MGAP-C-014.1 stream true",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "stream": true
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.unsupported_parameter",
+     "param": "stream"
+    }
+   }
+  },
+  {
+   "id": "rq-024",
+   "note": "MGAP-C-014 partial_images above 0",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox",
+     "partial_images": 2
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.unsupported_parameter",
+     "param": "partial_images"
+    }
+   }
+  },
+  {
+   "id": "rq-025",
+   "note": "MGAP-C-020.1 multipart edit with one PNG in image",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     }
+    ]
+   },
+   "expect": {
+    "submission": {
+     "mode": "image_to_image",
+     "prompt": "night",
+     "input_image": "image"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-026",
+   "note": "MGAP-C-020.1 the file may come as image[]",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image[]",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     }
+    ]
+   },
+   "expect": {
+    "submission": {
+     "mode": "image_to_image",
+     "prompt": "night",
+     "input_image": "image[]"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-027",
+   "note": "MGAP-C-020.3 edit with no image",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": []
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "image",
+     "fields": [
+      "image"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-028",
+   "note": "MGAP-C-020.4 image whose content is text",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "7b226572726f7222",
+      "bytes": 34
+     }
+    ]
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "image",
+     "fields": [
+      "image"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-029",
+   "note": "MGAP-C-020.4 a GIF is outside value:mgen.input.types",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "474946383961",
+      "bytes": 35
+     }
+    ]
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "image",
+     "fields": [
+      "image"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-030",
+   "note": "MGAP-C-020.4 image one byte over value:mgen.input.max_bytes",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 26214401
+     }
+    ]
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "image",
+     "fields": [
+      "image"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-031",
+   "note": "MGAP-C-020.4 boundary: image of exactly value:mgen.input.max_bytes",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 26214400
+     }
+    ]
+   },
+   "expect": {
+    "submission": {
+     "mode": "image_to_image",
+     "prompt": "night",
+     "input_image": "image"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-032",
+   "note": "MGAP-C-021.1 edit with a mask",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     },
+     {
+      "field": "mask",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     }
+    ]
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.unsupported_parameter",
+     "param": "mask"
+    }
+   }
+  },
+  {
+   "id": "rq-033",
+   "note": "MGAP-C-021.2 edit with two image[] files",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night"
+    },
+    "files": [
+     {
+      "field": "image[]",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     },
+     {
+      "field": "image[]",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     }
+    ]
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.unsupported_parameter",
+     "param": "image"
+    }
+   }
+  },
+  {
+   "id": "rq-034",
+   "note": "MGAP-C-022.1 JSON edit naming an image URL",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "json",
+    "body": {
+     "prompt": "night",
+     "image": "http://203.0.113.9/fox.png"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_content_type",
+     "message_key": "mgap.error.invalid_content_type"
+    }
+   }
+  },
+  {
+   "id": "rq-035",
+   "note": "MGAP-C-022.2 generations with a multipart body",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "a red fox"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_content_type",
+     "message_key": "mgap.error.invalid_content_type"
+    }
+   }
+  },
+  {
+   "id": "rq-036",
+   "note": "MGAP-C-102 multipart numeric fields accept numeric strings",
+   "input": {
+    "endpoint": "images.edits",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "night",
+     "seed": "7",
+     "steps": "20",
+     "n": "1"
+    },
+    "files": [
+     {
+      "field": "image",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     }
+    ]
+   },
+   "expect": {
+    "submission": {
+     "mode": "image_to_image",
+     "prompt": "night",
+     "seed": 7,
+     "steps": 20,
+     "input_image": "image"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-037",
+   "note": "MGAP-C-040.2 multipart create with an input_reference PNG",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "waves"
+    },
+    "files": [
+     {
+      "field": "input_reference",
+      "head_hex": "89504e470d0a1a0a",
+      "bytes": 71
+     }
+    ]
+   },
+   "expect": {
+    "submission": {
+     "mode": "image_to_video",
+     "prompt": "waves",
+     "input_image": "input_reference"
+    },
+    "ignored_fields": []
+   }
+  },
+  {
+   "id": "rq-038",
+   "note": "MGAP-C-040.3 JSON create with no input_reference",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_video",
+     "prompt": "waves"
+    },
+    "ignored_fields": []
+   }
+  },
+  {
+   "id": "rq-039",
+   "note": "MGAP-C-040.4 seconds as the string 8",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves",
+     "seconds": "8"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_video",
+     "prompt": "waves",
+     "length_s": 8
+    },
+    "ignored_fields": []
+   }
+  },
+  {
+   "id": "rq-040",
+   "note": "MGAP-C-040.4 seconds as the number 8",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves",
+     "seconds": 8
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_video",
+     "prompt": "waves",
+     "length_s": 8
+    },
+    "ignored_fields": []
+   }
+  },
+  {
+   "id": "rq-041",
+   "note": "MGAP-C-040.4 seconds 8 in a multipart form",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "multipart",
+    "body": {
+     "prompt": "waves",
+     "seconds": "8"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_video",
+     "prompt": "waves",
+     "length_s": 8
+    },
+    "ignored_fields": []
+   }
+  },
+  {
+   "id": "rq-042",
+   "note": "MGAP-C-040.5 seconds above value:mgen.video.length_s",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves",
+     "seconds": 31
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "seconds",
+     "fields": [
+      "seconds"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-043",
+   "note": "MGAP-C-040.5 seconds below value:mgen.video.length_s",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves",
+     "seconds": "0"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgen.error.field_invalid",
+     "param": "seconds",
+     "fields": [
+      "seconds"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rq-044",
+   "note": "MGAP-C-040.5 boundary: seconds 30",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves",
+     "seconds": 30
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_video",
+     "prompt": "waves",
+     "length_s": 30
+    },
+    "ignored_fields": []
+   }
+  },
+  {
+   "id": "rq-045",
+   "note": "MGAP-C-040 a size and model on a video create",
+   "input": {
+    "endpoint": "videos.create",
+    "body_type": "json",
+    "body": {
+     "prompt": "waves",
+     "size": "832x480",
+     "model": "sora-2"
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_video",
+     "prompt": "waves",
+     "width": 832,
+     "height": 480
+    },
+    "ignored_fields": [
+     "model"
+    ]
+   }
+  },
+  {
+   "id": "rq-046",
+   "note": "MGAP-C-042.4 variant thumbnail",
+   "input": {
+    "endpoint": "videos.content",
+    "body_type": "none",
+    "body": null,
+    "query": {
+     "variant": "thumbnail"
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "unsupported_parameter",
+     "message_key": "mgap.error.unsupported_parameter",
+     "param": "variant"
+    }
+   }
+  },
+  {
+   "id": "rq-047",
+   "note": "MGAP-C-112 variant video",
+   "input": {
+    "endpoint": "videos.content",
+    "body_type": "none",
+    "body": null,
+    "query": {
+     "variant": "video"
+    }
+   },
+   "expect": {
+    "accepted": true
+   }
+  },
+  {
+   "id": "rq-048",
+   "note": "MGAP-C-112 variant absent",
+   "input": {
+    "endpoint": "videos.content",
+    "body_type": "none",
+    "body": null,
+    "query": {}
+   },
+   "expect": {
+    "accepted": true
+   }
+  },
+  {
+   "id": "rq-049",
+   "note": "MGAP-C-050.4 empty Idempotency-Key",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox"
+    },
+    "idempotency_key": ""
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgap.error.idempotency_key"
+    }
+   }
+  },
+  {
+   "id": "rq-050",
+   "note": "MGAP-C-050.4 Idempotency-Key longer than value:mgap.idempotency_key.max_chars",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox"
+    },
+    "idempotency_key": {
+     "repeat": "k",
+     "count": 256
+    }
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgap.error.idempotency_key"
+    }
+   }
+  },
+  {
+   "id": "rq-051",
+   "note": "MGAP-C-050.4 boundary: Idempotency-Key of exactly value:mgap.idempotency_key.max_chars",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox"
+    },
+    "idempotency_key": {
+     "repeat": "k",
+     "count": 255
+    }
+   },
+   "expect": {
+    "submission": {
+     "mode": "text_to_image",
+     "prompt": "a red fox",
+     "request_key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    },
+    "ignored_fields": [],
+    "response_format": "b64_json"
+   }
+  },
+  {
+   "id": "rq-052",
+   "note": "MGAP-C-050.4 an Idempotency-Key with a control character is not printable",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": {
+     "prompt": "a red fox"
+    },
+    "idempotency_key": "key\u0007"
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "invalid_request_error",
+     "code": "invalid_input",
+     "message_key": "mgap.error.idempotency_key"
+    }
+   }
+  },
+  {
+   "id": "rq-053",
+   "note": "MGAP-C-060.3 JSON array body keeps the existing invalid_type refusal",
+   "input": {
+    "endpoint": "images.generations",
+    "body_type": "json",
+    "body": [
+     {
+      "prompt": "a red fox"
+     }
+    ]
+   },
+   "expect": {
+    "error": {
+     "status": 400,
+     "type": "existing",
+     "code": "invalid_type",
+     "message_key": null
+    }
+   }
+  }
+ ]
+}

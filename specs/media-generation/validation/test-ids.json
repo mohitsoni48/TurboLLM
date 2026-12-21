@@ -1,0 +1,32 @@
+{
+  "description": "Test IDs the media generation parent's flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) exposes each as a stable test hook. The status IDs inside mgen.status.panel and mgen.status.block are the same, and a flow scopes them with within:. mgen.status.block is the status block in Settings > ComfyUI on a desktop daemon and in Settings > Media generation on the phone (MGEN-A-004). mgen.status.chip.stage, mgen.status.chip.percent and mgen.status.chip.queue_length are the chip's three parts, so a flow can tell that the chip shows ComfyUI rendering with no percent and no queue length during a gate-only hold (MGEN-C-080.8).",
+  "ids": [
+    "mgen.settings.section",
+    "mgen.settings.backend",
+    "mgen.settings.backend.option.comfyui",
+    "mgen.settings.backend.option.forward",
+    "mgen.settings.modes",
+    "mgen.settings.setup.message",
+    "mgen.settings.setup.open_settings",
+    "mgen.settings.setup.open_link_settings",
+    "mgen.settings.shares_gpu",
+    "mgen.settings.link.option",
+    "mgen.settings.link.state",
+    "mgen.settings.availability",
+    "mgen.settings.comfyui_address",
+    "settings.comfyui.section",
+    "mgen.status.chip",
+    "mgen.status.chip.stage",
+    "mgen.status.chip.percent",
+    "mgen.status.chip.queue_length",
+    "mgen.status.panel",
+    "mgen.status.panel.close",
+    "mgen.status.block",
+    "mgen.status.backend_state",
+    "mgen.status.queue_length",
+    "mgen.status.running_job",
+    "mgen.status.gpu_held",
+    "mgen.status.storage",
+    "mgen.status.linked_machine"
+  ]
+}

@@ -1,0 +1,869 @@
+{
+ "function": "mgap_held_wire",
+ "description": "Wire behaviour of /v1 text requests while the chat model is swapped out, by a queue swap or a gate node hold (MGAP-C-080 to MGAP-C-082, MGAP-C-110). Excluded until the owner answers: another local model while only the gate node holds the GPU.",
+ "cases": [
+  {
+   "id": "hw-001",
+   "note": "MGAP-C-080.1 non-streaming chat completion, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-002",
+   "note": "MGAP-C-081.2 streaming chat completion, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": true
+    }
+   }
+  },
+  {
+   "id": "hw-003",
+   "note": "MGAP-C-080.3 held request whose client disconnects, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "client_disconnected"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "dropped",
+     "queue_and_reload_affected": false
+    }
+   }
+  },
+  {
+   "id": "hw-004",
+   "note": "MGAP-C-081.4 held stream whose client disconnects, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "client_disconnected"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "dropped",
+     "queue_and_reload_affected": false
+    }
+   }
+  },
+  {
+   "id": "hw-005",
+   "note": "MGAP-C-080.5 non-streaming messages, queue swap",
+   "input": {
+    "route": "messages",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-006",
+   "note": "MGAP-C-081.3 streaming messages, queue swap",
+   "input": {
+    "route": "messages",
+    "stream": true,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [
+     "message_start"
+    ],
+    "keepalive": "ping",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-007",
+   "note": "MGAP-C-080.6 embeddings, queue swap",
+   "input": {
+    "route": "embeddings",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-008",
+   "note": "MGAP-C-080.8 a credential without models:load is held, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": false,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-009",
+   "note": "MGAP-C-080.4 reload fails, non-streaming chat completion, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "http_error",
+     "status": 503,
+     "envelope": "openai",
+     "type": "model_not_loaded",
+     "code": "reload_failed",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "marks_no_retry": true
+    }
+   }
+  },
+  {
+   "id": "hw-010",
+   "note": "MGAP-C-082.1 reload fails, streaming chat completion, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "stream_error",
+     "frame": "data: {error}",
+     "envelope": "openai",
+     "type": "model_not_loaded",
+     "code": "reload_failed",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-011",
+   "note": "MGAP-C-082.2 reload fails, non-streaming messages, queue swap",
+   "input": {
+    "route": "messages",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "http_error",
+     "status": 503,
+     "envelope": "anthropic",
+     "type": "api_error",
+     "code": null,
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "marks_no_retry": true
+    }
+   }
+  },
+  {
+   "id": "hw-012",
+   "note": "MGAP-C-082.3 reload fails, streaming messages, queue swap",
+   "input": {
+    "route": "messages",
+    "stream": true,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [
+     "message_start"
+    ],
+    "keepalive": "ping",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "stream_error",
+     "frame": "event: error",
+     "envelope": "anthropic",
+     "type": "api_error",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-013",
+   "note": "MGAP-C-082.4 reload fails, embeddings, queue swap",
+   "input": {
+    "route": "embeddings",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "http_error",
+     "status": 503,
+     "envelope": "openai",
+     "type": "model_not_loaded",
+     "code": "reload_failed",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "marks_no_retry": true
+    }
+   }
+  },
+  {
+   "id": "hw-014",
+   "note": "MGAP-C-080.11 a linked machine's model is not held, queue swap",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "queue_running",
+    "target": "linked_machine",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": false,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "as_today"
+    }
+   }
+  },
+  {
+   "id": "hw-015",
+   "note": "MGAP-C-080.1 non-streaming chat completion, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-016",
+   "note": "MGAP-C-081.2 streaming chat completion, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": true
+    }
+   }
+  },
+  {
+   "id": "hw-017",
+   "note": "MGAP-C-080.3 held request whose client disconnects, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "client_disconnected"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "dropped",
+     "queue_and_reload_affected": false
+    }
+   }
+  },
+  {
+   "id": "hw-018",
+   "note": "MGAP-C-081.4 held stream whose client disconnects, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "client_disconnected"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "dropped",
+     "queue_and_reload_affected": false
+    }
+   }
+  },
+  {
+   "id": "hw-019",
+   "note": "MGAP-C-080.5 non-streaming messages, gate node hold",
+   "input": {
+    "route": "messages",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-020",
+   "note": "MGAP-C-081.3 streaming messages, gate node hold",
+   "input": {
+    "route": "messages",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [
+     "message_start"
+    ],
+    "keepalive": "ping",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-021",
+   "note": "MGAP-C-080.6 embeddings, gate node hold",
+   "input": {
+    "route": "embeddings",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-022",
+   "note": "MGAP-C-080.8 a credential without models:load is held, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": false,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-023",
+   "note": "MGAP-C-080.4 reload fails, non-streaming chat completion, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "http_error",
+     "status": 503,
+     "envelope": "openai",
+     "type": "model_not_loaded",
+     "code": "reload_failed",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "marks_no_retry": true
+    }
+   }
+  },
+  {
+   "id": "hw-024",
+   "note": "MGAP-C-082.1 reload fails, streaming chat completion, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "stream_error",
+     "frame": "data: {error}",
+     "envelope": "openai",
+     "type": "model_not_loaded",
+     "code": "reload_failed",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-025",
+   "note": "MGAP-C-082.2 reload fails, non-streaming messages, gate node hold",
+   "input": {
+    "route": "messages",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "http_error",
+     "status": 503,
+     "envelope": "anthropic",
+     "type": "api_error",
+     "code": null,
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "marks_no_retry": true
+    }
+   }
+  },
+  {
+   "id": "hw-026",
+   "note": "MGAP-C-082.3 reload fails, streaming messages, gate node hold",
+   "input": {
+    "route": "messages",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [
+     "message_start"
+    ],
+    "keepalive": "ping",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "stream_error",
+     "frame": "event: error",
+     "envelope": "anthropic",
+     "type": "api_error",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-027",
+   "note": "MGAP-C-082.4 reload fails, embeddings, gate node hold",
+   "input": {
+    "route": "embeddings",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reload_failed"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "http_error",
+     "status": 503,
+     "envelope": "openai",
+     "type": "model_not_loaded",
+     "code": "reload_failed",
+     "message": [
+      "mgen.error.reload_failed"
+     ],
+     "marks_no_retry": true
+    }
+   }
+  },
+  {
+   "id": "hw-028",
+   "note": "MGAP-C-080.11 a linked machine's model is not held, gate node hold",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "linked_machine",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": false,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "as_today"
+    }
+   }
+  },
+  {
+   "id": "hw-029",
+   "note": "MGAP-C-080.9 a request arriving while the queue phase reads reloading",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_reloading",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-030",
+   "note": "MGAP-C-080.9 a stream arriving while the queue phase reads reloading",
+   "input": {
+    "route": "messages",
+    "stream": true,
+    "gpu": "queue_reloading",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [
+     "message_start"
+    ],
+    "keepalive": "ping",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_model_loaded",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-031",
+   "note": "MGAP-C-080.10 another local model during a queue swap waits for phase idle, then is routed as today",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_running",
+    "target": "other_local_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_queue_idle_as_today",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-032",
+   "note": "MGAP-C-081.5 a stream with no swap in progress is not held",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "free",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": false,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "as_today"
+    }
+   }
+  },
+  {
+   "id": "hw-033",
+   "note": "MGAP-C-081.5 a messages stream with no swap in progress is not held",
+   "input": {
+    "route": "messages",
+    "stream": true,
+    "gpu": "free",
+    "target": "swapped_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": false,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "as_today"
+    }
+   }
+  }
+ ]
+}

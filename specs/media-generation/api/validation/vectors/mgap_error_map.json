@@ -1,0 +1,468 @@
+{
+ "function": "mgap_error_map",
+ "description": "The Errors table as one mapping from cause to answer, shared by the image and video endpoints (MGAP-C-060, MGAP-C-107) and by held text requests (MGAP-C-082). message lists the string keys, or parent_reason, the message is built from.",
+ "cases": [
+  {
+   "id": "em-001",
+   "note": "parent invalid_input",
+   "input": {
+    "cause": "invalid_input",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "invalid_input",
+    "message": [
+     "mgen.error.field_invalid"
+    ]
+   }
+  },
+  {
+   "id": "em-002",
+   "note": "bad size",
+   "input": {
+    "cause": "invalid_size",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "invalid_input",
+    "message": [
+     "mgap.error.invalid_size"
+    ]
+   }
+  },
+  {
+   "id": "em-003",
+   "note": "bad response_format",
+   "input": {
+    "cause": "invalid_response_format",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "invalid_input",
+    "message": [
+     "mgap.error.invalid_response_format"
+    ]
+   }
+  },
+  {
+   "id": "em-004",
+   "note": "n other than 1",
+   "input": {
+    "cause": "n_unsupported",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "unsupported_parameter",
+    "message": [
+     "mgap.error.n_unsupported"
+    ]
+   }
+  },
+  {
+   "id": "em-005",
+   "note": "stream, mask, second image, variant",
+   "input": {
+    "cause": "unsupported_parameter",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "unsupported_parameter",
+    "message": [
+     "mgap.error.unsupported_parameter"
+    ]
+   }
+  },
+  {
+   "id": "em-006",
+   "note": "wrong body type",
+   "input": {
+    "cause": "invalid_content_type",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "invalid_content_type",
+    "message": [
+     "mgap.error.invalid_content_type"
+    ]
+   }
+  },
+  {
+   "id": "em-007",
+   "note": "MGAP-C-060.3 JSON that is not an object keeps the existing body",
+   "input": {
+    "cause": "not_a_json_object",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "existing",
+    "type": "existing",
+    "code": "invalid_type",
+    "message": [
+     "existing"
+    ]
+   }
+  },
+  {
+   "id": "em-008",
+   "note": "bad Idempotency-Key",
+   "input": {
+    "cause": "invalid_idempotency_key",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 400,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "invalid_input",
+    "message": [
+     "mgap.error.idempotency_key"
+    ]
+   }
+  },
+  {
+   "id": "em-009",
+   "note": "MGAP-C-070.1 no key from another machine keeps the existing body",
+   "input": {
+    "cause": "no_key_remote",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 401,
+    "envelope": "existing",
+    "type": "existing",
+    "code": "unauthorized",
+    "message": [
+     "existing"
+    ]
+   }
+  },
+  {
+   "id": "em-010",
+   "note": "MGAP-C-070.2 no media:generate keeps the existing body",
+   "input": {
+    "cause": "permission_denied",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 403,
+    "envelope": "existing",
+    "type": "existing",
+    "code": "forbidden",
+    "message": [
+     "existing"
+    ]
+   }
+  },
+  {
+   "id": "em-011",
+   "note": "MGAP-C-046.1 unknown or hidden video",
+   "input": {
+    "cause": "not_found",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 404,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "not_found",
+    "message": [
+     "mgap.error.not_found"
+    ]
+   }
+  },
+  {
+   "id": "em-012",
+   "note": "MGAP-C-001.3 wrong method",
+   "input": {
+    "cause": "method_not_allowed",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 405,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "method_not_allowed",
+    "message": [
+     "mgap.error.method_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "em-013",
+   "note": "MGAP-C-032.2 image job cancelled by someone else",
+   "input": {
+    "cause": "cancelled",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 409,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "cancelled",
+    "message": [
+     "mgap.error.cancelled"
+    ]
+   }
+  },
+  {
+   "id": "em-014",
+   "note": "MGAP-C-042.3 content of a video not completed",
+   "input": {
+    "cause": "video_not_ready",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 409,
+    "envelope": "openai",
+    "type": "invalid_request_error",
+    "code": "video_not_ready",
+    "message": [
+     "mgap.error.video_not_ready"
+    ]
+   }
+  },
+  {
+   "id": "em-015",
+   "note": "MGAP-C-060.4 body over the gateway cap keeps the existing body",
+   "input": {
+    "cause": "body_over_cap",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 413,
+    "envelope": "existing",
+    "type": "existing",
+    "code": "request_too_large",
+    "message": [
+     "existing"
+    ]
+   }
+  },
+  {
+   "id": "em-016",
+   "note": "MGAP-C-060.1 queue full",
+   "input": {
+    "cause": "queue_full",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 429,
+    "envelope": "openai",
+    "type": "rate_limit_error",
+    "code": "queue_full",
+    "message": [
+     "mgen.error.queue_full"
+    ]
+   }
+  },
+  {
+   "id": "em-017",
+   "note": "MGAP-C-032.1 backend_failed passes through",
+   "input": {
+    "cause": "backend_failed",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 502,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "backend_failed",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-018",
+   "note": "output_unsupported",
+   "input": {
+    "cause": "output_unsupported",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 502,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "output_unsupported",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-019",
+   "note": "MGAP-C-032.3 output_too_large",
+   "input": {
+    "cause": "output_too_large",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 502,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "output_too_large",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-020",
+   "note": "forward_forbidden",
+   "input": {
+    "cause": "forward_forbidden",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 502,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "forward_forbidden",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-021",
+   "note": "MGAP-C-001.2 not_configured adds the setup step",
+   "input": {
+    "cause": "not_configured",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "not_configured",
+    "message": [
+     "parent_reason",
+     "mgen.setup.open_settings"
+    ]
+   }
+  },
+  {
+   "id": "em-022",
+   "note": "backend_start_failed",
+   "input": {
+    "cause": "backend_start_failed",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "backend_start_failed",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-023",
+   "note": "MGAP-C-060.2 backend_unreachable",
+   "input": {
+    "cause": "backend_unreachable",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "backend_unreachable",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-024",
+   "note": "forward_not_configured",
+   "input": {
+    "cause": "forward_not_configured",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "forward_not_configured",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-025",
+   "note": "forward_unreachable",
+   "input": {
+    "cause": "forward_unreachable",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "openai",
+    "type": "server_error",
+    "code": "forward_unreachable",
+    "message": [
+     "parent_reason"
+    ]
+   }
+  },
+  {
+   "id": "em-026",
+   "note": "MGAP-C-080.4 reload failed, OpenAI protocol",
+   "input": {
+    "cause": "reload_failed",
+    "protocol": "openai"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "openai",
+    "type": "model_not_loaded",
+    "code": "reload_failed",
+    "message": [
+     "mgen.error.reload_failed"
+    ],
+    "marks_no_retry": true
+   }
+  },
+  {
+   "id": "em-027",
+   "note": "MGAP-C-082.2 reload failed, Anthropic protocol",
+   "input": {
+    "cause": "reload_failed",
+    "protocol": "anthropic"
+   },
+   "expect": {
+    "status": 503,
+    "envelope": "anthropic",
+    "type": "api_error",
+    "code": null,
+    "message": [
+     "mgen.error.reload_failed"
+    ],
+    "marks_no_retry": true
+   }
+  }
+ ]
+}

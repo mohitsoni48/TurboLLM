@@ -1,0 +1,65 @@
+{
+  "generator": "tools/reference/mggl_fixtures.py",
+  "sha256": {
+    "export-three.turbollm-chat.zip": "8fa4e2f6cd09e1d2b13a8cf81a8fed5153270b31f3213478ccb028ae097c9b17",
+    "image-2048x1024.png": "710c7fab4dc35801e18433e3026db7df41be67639c3df4ae787e889ffbc42cb3",
+    "image-undecodable.png": "6ec0ebc720083dab45f744df6115ade3866e5d3f967f427b221c876fb0e4f479",
+    "import-hash-mismatch.turbollm-chat.zip": "fd43d2363129e4d8636558f1425677e8ad3c38717e0a778d04cd7dedac6ef538",
+    "import-no-chat.turbollm-chat.zip": "024f6797930ffa8273c1864350de9f43054fa3a8d085a9d8da6b2a4c79dbc658",
+    "import-outside-names.turbollm-chat.zip": "10f1e92154d6e395f800c3e12992932fc2a2d3a1e7f9a6a038a85212be127970",
+    "import-text-entry.turbollm-chat.zip": "4437f96cf765c2da1950e5ff0aa04e82c4b01fcdbde6430b52dc53e0cec7e3cd",
+    "import-too-many-entries.turbollm-chat.zip": "b226177818efb36b1c0438ad592ecc890a8132f9f61567369e74af1a78e70c0e",
+    "import-unreferenced.turbollm-chat.zip": "2a81ab9cbb6967884bce51b9d7d44215acfaf422cb1dc32fc3b65261f07148bb",
+    "pre-feature.turbollm-chat.json": "08491268bfab9ce9e5ce7e1becdd68883e48c04b8b7b7c02f2203597e21db14a",
+    "text-two-descriptions.turbollm-chat.json": "11974e57338f428ac7b740c49d746e17699454c490a95a8a79e850d1bad9243a"
+  },
+  "reused": {
+    "generator": "tools/reference/mgen_fixtures.py",
+    "files": [
+      "output-with-metadata.png",
+      "output-second.png",
+      "input-4x4.png",
+      "media-at-limit.mp4",
+      "media-over-limit.mp4"
+    ]
+  },
+  "generated_at_test_time": {
+    "command": "python3 -B tools/reference/mggl_fixtures.py --large <dir>",
+    "files": {
+      "video-1gib.mp4": {
+        "bytes": 1073741824,
+        "head_hex": "000000186674797069736f6d0000020069736f6d6d703431",
+        "padding": "zero bytes"
+      },
+      "video-1536mib-a.mp4": {
+        "bytes": 1610612736,
+        "head_hex": "000000186674797069736f6d0000020069736f6d6d703431",
+        "padding": "zero bytes"
+      },
+      "video-1536mib-b.mp4": {
+        "bytes": 1610612736,
+        "head_hex": "000000186674797069736f6d0000020069736f6d6d703431",
+        "padding": "zero bytes"
+      },
+      "video-1536mib-c.mp4": {
+        "bytes": 1610612736,
+        "head_hex": "000000186674797069736f6d0000020069736f6d6d703431",
+        "padding": "zero bytes"
+      }
+    },
+    "archives": [
+      "import-over-cap.turbollm-chat.zip",
+      "import-bomb-declared.turbollm-chat.zip",
+      "import-bomb-lying.turbollm-chat.zip",
+      "import-entry-over-limit.turbollm-chat.zip",
+      "import-entry-at-limit.turbollm-chat.zip",
+      "import-2gib.turbollm-chat.zip"
+    ]
+  },
+  "thumbnail_video": {
+    "file": "video-red-first.mp4",
+    "command": "ffmpeg -f lavfi -i color=c=red:s=1280x720:d=0.04 -f lavfi -i color=c=blue:s=1280x720:d=2 -filter_complex concat=n=2:v=1 -r 25 -pix_fmt yuv420p video-red-first.mp4",
+    "first_frame": "solid red (255, 0, 0) within the encoder's tolerance",
+    "later_frames": "solid blue"
+  }
+}

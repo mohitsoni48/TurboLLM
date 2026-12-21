@@ -1,0 +1,211 @@
+{
+  "function": "mgch_tool_result",
+  "description": "Tool result the model receives. Proves MGCH-C-003.4, MGCH-C-003.5, MGCH-C-003.6, MGCH-C-005.1, MGCH-C-040.3 (MGCH-C-101).",
+  "cases": [
+    {
+      "id": "tr-001",
+      "note": "MGCH-C-003.4 done image",
+      "input": {
+        "job": {
+          "id": "j1",
+          "state": "done",
+          "workflow": {
+            "name": "sdxl-basic",
+            "version": "1"
+          },
+          "resolved": {
+            "seed": 1234567,
+            "steps": 20,
+            "width": 1024,
+            "height": 768
+          },
+          "media": [
+            {
+              "id": "m1",
+              "type": "image",
+              "width": 1024,
+              "height": 768
+            }
+          ]
+        }
+      },
+      "expect": {
+        "status": "done",
+        "job_id": "j1",
+        "media_items": [
+          {
+            "id": "m1",
+            "type": "image",
+            "width": 1024,
+            "height": 768
+          }
+        ],
+        "seed": 1234567,
+        "steps": 20,
+        "size": {
+          "width": 1024,
+          "height": 768
+        },
+        "length_s": null,
+        "workflow": {
+          "name": "sdxl-basic",
+          "version": "1"
+        },
+        "shown_to_user": true
+      }
+    },
+    {
+      "id": "tr-002",
+      "note": "done video carries duration and length",
+      "input": {
+        "job": {
+          "id": "j1",
+          "state": "done",
+          "workflow": {
+            "name": "sdxl-basic",
+            "version": "1"
+          },
+          "resolved": {
+            "seed": 9,
+            "steps": 30,
+            "width": 832,
+            "height": 480,
+            "length_s": 4
+          },
+          "media": [
+            {
+              "id": "m2",
+              "type": "video",
+              "width": 832,
+              "height": 480,
+              "duration_s": 4.0
+            }
+          ]
+        }
+      },
+      "expect": {
+        "status": "done",
+        "job_id": "j1",
+        "media_items": [
+          {
+            "id": "m2",
+            "type": "video",
+            "width": 832,
+            "height": 480,
+            "duration_s": 4.0
+          }
+        ],
+        "seed": 9,
+        "steps": 30,
+        "size": {
+          "width": 832,
+          "height": 480
+        },
+        "length_s": 4,
+        "workflow": {
+          "name": "sdxl-basic",
+          "version": "1"
+        },
+        "shown_to_user": true
+      }
+    },
+    {
+      "id": "tr-003",
+      "note": "MGCH-C-003.5 failed",
+      "input": {
+        "job": {
+          "id": "j2",
+          "state": "failed",
+          "category": "backend_failed",
+          "reason": "ComfyUI reported an error: out of memory"
+        }
+      },
+      "expect": {
+        "status": "failed",
+        "job_id": "j2",
+        "category": "backend_failed",
+        "reason": "ComfyUI reported an error: out of memory"
+      }
+    },
+    {
+      "id": "tr-004",
+      "note": "MGCH-C-003.6 cancelled from the card",
+      "input": {
+        "job": {
+          "id": "j3",
+          "state": "cancelled"
+        }
+      },
+      "expect": {
+        "status": "cancelled",
+        "job_id": "j3",
+        "cancelled_by": "user"
+      }
+    },
+    {
+      "id": "tr-005",
+      "note": "interrupted by a restart",
+      "input": {
+        "job": {
+          "id": "j4",
+          "state": "interrupted"
+        }
+      },
+      "expect": {
+        "status": "interrupted",
+        "job_id": "j4"
+      }
+    },
+    {
+      "id": "tr-006",
+      "note": "MGCH-C-005.1 steps out of range",
+      "input": {
+        "refusal": {
+          "category": "invalid_input",
+          "reason": "steps: 1 to 150",
+          "fields": [
+            "steps"
+          ]
+        }
+      },
+      "expect": {
+        "status": "refused",
+        "category": "invalid_input",
+        "reason": "steps: 1 to 150",
+        "fields": [
+          "steps"
+        ]
+      }
+    },
+    {
+      "id": "tr-007",
+      "note": "MGCH-C-040.3 not configured",
+      "input": {
+        "refusal": {
+          "category": "not_configured",
+          "reason": "ComfyUI is not set up."
+        }
+      },
+      "expect": {
+        "status": "refused",
+        "category": "not_configured",
+        "reason": "ComfyUI is not set up."
+      }
+    },
+    {
+      "id": "tr-008",
+      "note": "queue_full",
+      "input": {
+        "refusal": {
+          "category": "queue_full",
+          "reason": "The generation queue is full. Try again when a job finishes."
+        }
+      },
+      "expect": {
+        "status": "refused",
+        "category": "queue_full",
+        "reason": "The generation queue is full. Try again when a job finishes."
+      }
+    }
+  ]
+}

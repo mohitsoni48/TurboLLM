@@ -1,0 +1,129 @@
+{
+  "function": "mgch_card_percent",
+  "description": "Card percent: the maximum seen, rounded down. Proves MGCH-C-031.1, MGCH-C-031.2, MGCH-C-031.3, MGCH-C-031.4, MGCH-C-071.4 (MGCH-C-104, MGCH-C-109).",
+  "cases": [
+    {
+      "id": "cp-001",
+      "note": "MGCH-C-031.3",
+      "input": {
+        "percents": [
+          42.7
+        ]
+      },
+      "expect": {
+        "shown": [
+          42
+        ],
+        "bar": [
+          42
+        ]
+      }
+    },
+    {
+      "id": "cp-002",
+      "note": "MGCH-C-031.4",
+      "input": {
+        "percents": [
+          99.9
+        ]
+      },
+      "expect": {
+        "shown": [
+          99
+        ],
+        "bar": [
+          99
+        ]
+      }
+    },
+    {
+      "id": "cp-003",
+      "note": "MGCH-C-031.2 second pass reports less",
+      "input": {
+        "percents": [
+          10,
+          48.5,
+          50.2,
+          31.0,
+          55.9
+        ]
+      },
+      "expect": {
+        "shown": [
+          10,
+          48,
+          50,
+          50,
+          55
+        ],
+        "bar": [
+          10,
+          48,
+          50,
+          50,
+          55
+        ]
+      }
+    },
+    {
+      "id": "cp-004",
+      "note": "MGCH-C-031.1 whole numbers pass through",
+      "input": {
+        "percents": [
+          0,
+          25,
+          100
+        ]
+      },
+      "expect": {
+        "shown": [
+          0,
+          25,
+          100
+        ],
+        "bar": [
+          0,
+          25,
+          100
+        ]
+      }
+    },
+    {
+      "id": "cp-005",
+      "note": "below one",
+      "input": {
+        "percents": [
+          0.4
+        ]
+      },
+      "expect": {
+        "shown": [
+          0
+        ],
+        "bar": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "cp-006",
+      "note": "an older status read arriving late",
+      "input": {
+        "percents": [
+          60.0,
+          58.3
+        ]
+      },
+      "expect": {
+        "shown": [
+          60,
+          60
+        ],
+        "bar": [
+          60,
+          60
+        ]
+      }
+    }
+  ]
+}

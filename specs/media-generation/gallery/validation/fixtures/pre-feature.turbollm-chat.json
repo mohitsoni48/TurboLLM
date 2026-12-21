@@ -1,0 +1,27 @@
+{
+  "turbollm_version": "0.0.0-fixture",
+  "exported_at": "2026-12-01T12:00:00.000Z",
+  "format": "export",
+  "chat_id": "fixture-chat",
+  "title": "Fixture chat",
+  "model": "fixture-model",
+  "persona": "default",
+  "messages": [
+    {
+      "role": "user",
+      "content": "hello",
+      "ts": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "hi",
+      "ts": "2026-12-01T10:00:05.000Z"
+    }
+  ],
+  "settings_snapshot": {
+    "keepN": 1,
+    "autoSwap": true,
+    "tavilyConfigured": false
+  },
+  "files_included": false
+}

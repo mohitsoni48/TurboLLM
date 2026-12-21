@@ -1,0 +1,266 @@
+{
+ "function": "mgap_route",
+ "description": "Which media endpoint the single /v1 dispatcher answers, 405 or 404, and the capability the credential middleware asks of a remote-access credential (MGAP-C-101, MGAP-C-108, MGAP-A-001). not_media is every path the dispatcher leaves to its existing branches.",
+ "cases": [
+  {
+   "id": "rt-001",
+   "note": "MGAP-C-001.1 generations is answered by TurboLLM",
+   "input": {
+    "method": "POST",
+    "path": "/v1/images/generations",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "images.generations",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-002",
+   "note": "edits",
+   "input": {
+    "method": "POST",
+    "path": "/v1/images/edits",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "images.edits",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-003",
+   "note": "video create",
+   "input": {
+    "method": "POST",
+    "path": "/v1/videos",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "videos.create",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-004",
+   "note": "video list",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "videos.list",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-005",
+   "note": "video retrieve",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos/job_9a01",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "videos.retrieve",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-006",
+   "note": "MGAP-C-070.4 video content needs media:generate",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos/job_9a01/content",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "videos.content",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-007",
+   "note": "video delete",
+   "input": {
+    "method": "DELETE",
+    "path": "/v1/videos/job_9a01",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "videos.delete",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-008",
+   "note": "one trailing slash forgiven",
+   "input": {
+    "method": "POST",
+    "path": "/v1/images/generations/",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "images.generations",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-009",
+   "note": "one trailing slash forgiven on an ID path",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos/job_9a01/content/",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "videos.content",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-010",
+   "note": "MGAP-C-001.3 GET on generations",
+   "input": {
+    "method": "GET",
+    "path": "/v1/images/generations",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "405",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-011",
+   "note": "PUT on a video",
+   "input": {
+    "method": "PUT",
+    "path": "/v1/videos/job_9a01",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "405",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-012",
+   "note": "DELETE on the video list",
+   "input": {
+    "method": "DELETE",
+    "path": "/v1/videos",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "405",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-013",
+   "note": "MGAP-C-001.4 remix is not served",
+   "input": {
+    "method": "POST",
+    "path": "/v1/videos/job_9a01/remix",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "404",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-014",
+   "note": "two segments after the ID",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos/a/b/content",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "404",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-015",
+   "note": "two trailing slashes are not forgiven",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos//",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "404",
+    "capability": "media:generate"
+   }
+  },
+  {
+   "id": "rt-016",
+   "note": "chat completions keeps the general /v1 mapping",
+   "input": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "not_media",
+    "capability": "models:use"
+   }
+  },
+  {
+   "id": "rt-017",
+   "note": "embeddings keeps the general /v1 mapping",
+   "input": {
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "server": "daemon"
+   },
+   "expect": {
+    "answer": "not_media",
+    "capability": "models:use"
+   }
+  },
+  {
+   "id": "rt-018",
+   "note": "MGAP-C-070.6 the Turbo Link façade dispatches no media path",
+   "input": {
+    "method": "POST",
+    "path": "/api/link/v1/images/generations",
+    "server": "link_facade"
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null
+   }
+  },
+  {
+   "id": "rt-019",
+   "note": "MGAP-A-001.1 the phone's daemon serves no media path",
+   "input": {
+    "method": "POST",
+    "path": "/v1/images/generations",
+    "server": "phone_daemon"
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null
+   }
+  },
+  {
+   "id": "rt-020",
+   "note": "MGAP-A-001 a video route on the phone",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos",
+    "server": "phone_daemon"
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null
+   }
+  }
+ ]
+}

@@ -1,0 +1,390 @@
+{
+ "function": "mgwf_download_plan",
+ "description": "Which files an accepted confirmation starts: present or already-downloading files skipped, a repeated confirmation key ignored, and the disk guard against the set plus every other unfinished download on the disk times value:mgwf.download.disk_margin. Proves MGWF-C-021.1, MGWF-C-021.2, MGWF-C-021.3, MGWF-C-022.1, MGWF-C-022.2 (MGWF-C-107).",
+ "cases": [
+  {
+   "id": "dp-001",
+   "note": "MGWF-C-021.1 a default with two of three files present downloads only the third",
+   "input": {
+    "free_bytes": 1000000000000,
+    "present": [
+     "text_encoders/mgwf_umt5_text.safetensors",
+     "vae/mgwf_video_vae.safetensors"
+    ],
+    "live": [],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_t2v_1b.safetensors",
+        "folder_kind": "diffusion_models",
+        "bytes": 4194304
+       },
+       {
+        "name": "mgwf_umt5_text.safetensors",
+        "folder_kind": "text_encoders",
+        "bytes": 2097152
+       },
+       {
+        "name": "mgwf_video_vae.safetensors",
+        "folder_kind": "vae",
+        "bytes": 1048576
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_t2v_1b.safetensors"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-002",
+   "note": "MGWF-C-021.2 text to video then image to video: the files they share are downloaded once",
+   "input": {
+    "free_bytes": 1000000000000,
+    "present": [],
+    "live": [],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_t2v_1b.safetensors",
+        "folder_kind": "diffusion_models",
+        "bytes": 4194304
+       },
+       {
+        "name": "mgwf_umt5_text.safetensors",
+        "folder_kind": "text_encoders",
+        "bytes": 2097152
+       },
+       {
+        "name": "mgwf_video_vae.safetensors",
+        "folder_kind": "vae",
+        "bytes": 1048576
+       }
+      ]
+     },
+     {
+      "key": "k2",
+      "files": [
+       {
+        "name": "mgwf_i2v_14b.safetensors",
+        "folder_kind": "diffusion_models",
+        "bytes": 5242880
+       },
+       {
+        "name": "mgwf_umt5_text.safetensors",
+        "folder_kind": "text_encoders",
+        "bytes": 2097152
+       },
+       {
+        "name": "mgwf_video_vae.safetensors",
+        "folder_kind": "vae",
+        "bytes": 1048576
+       },
+       {
+        "name": "mgwf_clip_vision.safetensors",
+        "folder_kind": "clip_vision",
+        "bytes": 1048576
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_t2v_1b.safetensors",
+       "mgwf_umt5_text.safetensors",
+       "mgwf_video_vae.safetensors"
+      ]
+     },
+     {
+      "started": [
+       "mgwf_i2v_14b.safetensors",
+       "mgwf_clip_vision.safetensors"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-003",
+   "note": "MGWF-C-021.3 the same confirmation accepted twice creates one download per file",
+   "input": {
+    "free_bytes": 1000000000000,
+    "present": [],
+    "live": [],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     },
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_base_xl.safetensors"
+      ]
+     },
+     {
+      "started": [],
+      "repeat": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-004",
+   "note": "MGWF-C-022.1 free space one byte short of the set's total times value:mgwf.download.disk_margin (3 MiB x 1.1 = 3460300.8)",
+   "input": {
+    "free_bytes": 3460300,
+    "present": [],
+    "live": [],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [],
+      "refused": "insufficient_disk"
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-005",
+   "note": "boundary: free space at the margin starts the set",
+   "input": {
+    "free_bytes": 3460301,
+    "present": [],
+    "live": [],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_base_xl.safetensors"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-006",
+   "note": "MGWF-C-022.2 a set that fits alone but not beside an unfinished chat model download on the same disk is refused",
+   "input": {
+    "free_bytes": 4194304,
+    "present": [],
+    "live": [
+     {
+      "dest": "chat/qwen3-8b-q4.gguf",
+      "remaining": 2097152
+     }
+    ],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [],
+      "refused": "insufficient_disk"
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-007",
+   "note": "the same set with room for both starts",
+   "input": {
+    "free_bytes": 6291456,
+    "present": [],
+    "live": [
+     {
+      "dest": "chat/qwen3-8b-q4.gguf",
+      "remaining": 2097152
+     }
+    ],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_base_xl.safetensors"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-008",
+   "note": "the second of two sets counts the first set's unwritten bytes",
+   "input": {
+    "free_bytes": 4194304,
+    "present": [],
+    "live": [],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     },
+     {
+      "key": "k2",
+      "files": [
+       {
+        "name": "mgwf_edit_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_base_xl.safetensors"
+      ]
+     },
+     {
+      "started": [],
+      "refused": "insufficient_disk"
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-009",
+   "note": "a file another download already targets is not added again",
+   "input": {
+    "free_bytes": 1000000000000,
+    "present": [],
+    "live": [
+     {
+      "dest": "text_encoders/mgwf_umt5_text.safetensors",
+      "remaining": 1048576
+     }
+    ],
+    "confirmations": [
+     {
+      "key": "k2",
+      "files": [
+       {
+        "name": "mgwf_i2v_14b.safetensors",
+        "folder_kind": "diffusion_models",
+        "bytes": 5242880
+       },
+       {
+        "name": "mgwf_umt5_text.safetensors",
+        "folder_kind": "text_encoders",
+        "bytes": 2097152
+       },
+       {
+        "name": "mgwf_video_vae.safetensors",
+        "folder_kind": "vae",
+        "bytes": 1048576
+       },
+       {
+        "name": "mgwf_clip_vision.safetensors",
+        "folder_kind": "clip_vision",
+        "bytes": 1048576
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_i2v_14b.safetensors",
+       "mgwf_video_vae.safetensors",
+       "mgwf_clip_vision.safetensors"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

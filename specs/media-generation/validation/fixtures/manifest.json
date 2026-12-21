@@ -1,0 +1,25 @@
+{
+  "generator": "tools/reference/mgen_fixtures.py",
+  "sha256": {
+    "input-4x4.png": "b08f2c1fd9f90c355427f900a50b265aaff85c8a0234196cfbfb27a42f91c6e0",
+    "input-gif-named.png": "6c63cc5063ac82d8bbc925f9a31adf3a87f1510c021e0fde51854d60484b5019",
+    "output-second.png": "39e1a884d7f327ea09485e3d31b011d2115b4eff0555c11e909ead292a72ae71",
+    "output-text-named.png": "02fc33c9931f50da992dbf3d705bb3c2e89acae8e03ddc3447fd0643d8b63fd0",
+    "output-with-metadata.png": "372010c925257c33db9f9c52366dd8c63930174290ffaf59fc13ed82c4ca6500"
+  },
+  "generated_at_test_time": {
+    "command": "python3 -B tools/reference/mgen_fixtures.py --large <dir>",
+    "files": {
+      "media-at-limit.mp4": {
+        "bytes": 2147483648,
+        "head_hex": "000000186674797069736f6d0000020069736f6d6d703431",
+        "padding": "zero bytes"
+      },
+      "media-over-limit.mp4": {
+        "bytes": 2147483649,
+        "head_hex": "000000186674797069736f6d0000020069736f6d6d703431",
+        "padding": "zero bytes"
+      }
+    }
+  }
+}

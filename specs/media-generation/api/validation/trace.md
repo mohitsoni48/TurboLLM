@@ -1,0 +1,44 @@
+# Trace · media generation API
+
+One line per requirement ID of `common.md` and `android.md`. Refs resolve to `### kind:name` blocks in `checks.md` and to vector cases in `vectors/`, each checked by its reference in `tools/reference/` (`mgap_*.py`). Engineering requirements are traced to the methods that observe them; their rule models are the vector files named on the product requirements they serve. No criterion is deferred at revision 6.
+
+- MGAP-C-001: contract:mgap-dispatch, contract:mgap-not-configured, flow:mgap-autostart-backend, vector:mgap_route/rt-001, vector:mgap_route/rt-002, vector:mgap_route/rt-003, vector:mgap_route/rt-004, vector:mgap_route/rt-005, vector:mgap_route/rt-006, vector:mgap_route/rt-007, vector:mgap_route/rt-008, vector:mgap_route/rt-009, vector:mgap_route/rt-010, vector:mgap_route/rt-011, vector:mgap_route/rt-012, vector:mgap_route/rt-013, vector:mgap_route/rt-014, vector:mgap_route/rt-015, vector:mgap_route/rt-016, vector:mgap_route/rt-017, vector:mgap_error_map/em-021
+- MGAP-C-010: contract:mgap-generations-submission, contract:mgap-image-answer, vector:mgap_request/rq-001
+- MGAP-C-011: contract:mgap-generations-submission, contract:mgap-request-refusals, vector:mgap_request/rq-002, vector:mgap_request/rq-003, vector:mgap_request/rq-004, vector:mgap_request/rq-005, vector:mgap_request/rq-006, vector:mgap_request/rq-007, vector:mgap_request/rq-008, vector:mgap_request/rq-009, vector:mgap_request/rq-010, vector:mgap_request/rq-011, vector:mgap_request/rq-012, vector:mgap_request/rq-013, vector:mgap_request/rq-014, vector:mgap_request/rq-015
+- MGAP-C-012: contract:mgap-generations-submission, contract:mgap-request-refusals, vector:mgap_request/rq-016, vector:mgap_request/rq-017, vector:mgap_request/rq-018, vector:mgap_request/rq-019
+- MGAP-C-013: contract:mgap-image-answer, contract:mgap-url-answer, flow:mgap-url-lifetime, contract:mgap-request-refusals, vector:mgap_request/rq-020, vector:mgap_request/rq-021, vector:mgap_request/rq-022
+- MGAP-C-014: contract:mgap-request-refusals, vector:mgap_request/rq-023, vector:mgap_request/rq-024
+- MGAP-C-020: contract:mgap-edit-upload, contract:mgap-image-answer, contract:mgap-request-refusals, vector:mgap_request/rq-025, vector:mgap_request/rq-026, vector:mgap_request/rq-027, vector:mgap_request/rq-028, vector:mgap_request/rq-029, vector:mgap_request/rq-030, vector:mgap_request/rq-031
+- MGAP-C-021: contract:mgap-request-refusals, vector:mgap_request/rq-032, vector:mgap_request/rq-033
+- MGAP-C-022: contract:mgap-edit-upload, contract:mgap-request-refusals, vector:mgap_request/rq-034, vector:mgap_request/rq-035
+- MGAP-C-030: measure:mgap-long-holds, contract:mgap-image-held-through-swap
+- MGAP-C-031: contract:mgap-grace-period, contract:mgap-reattach, vector:mgap_reattach/ra-001, vector:mgap_reattach/ra-002, vector:mgap_reattach/ra-003, vector:mgap_reattach/ra-004, vector:mgap_reattach/ra-005, vector:mgap_reattach/ra-006, vector:mgap_reattach/ra-007, vector:mgap_reattach/ra-008, vector:mgap_reattach/ra-009, vector:mgap_reattach/ra-010, vector:mgap_reattach/ra-011, vector:mgap_reattach/ra-012, vector:mgap_reattach/ra-013, vector:mgap_reattach/ra-014
+- MGAP-C-032: contract:mgap-image-job-failure, vector:mgap_reattach/ra-017, vector:mgap_error_map/em-013, vector:mgap_error_map/em-017, vector:mgap_error_map/em-019
+- MGAP-C-040: contract:mgap-video-create, contract:mgap-request-refusals, vector:mgap_request/rq-037, vector:mgap_request/rq-038, vector:mgap_request/rq-039, vector:mgap_request/rq-040, vector:mgap_request/rq-041, vector:mgap_request/rq-042, vector:mgap_request/rq-043, vector:mgap_request/rq-044, vector:mgap_request/rq-045, vector:mgap_video_status/vs-001
+- MGAP-C-041: contract:mgap-video-status, flow:mgap-video-restart, vector:mgap_video_status/vs-002, vector:mgap_video_status/vs-003, vector:mgap_video_status/vs-004, vector:mgap_video_status/vs-005, vector:mgap_video_status/vs-006, vector:mgap_video_status/vs-007
+- MGAP-C-042: contract:mgap-video-content, contract:mgap-request-refusals, vector:mgap_request/rq-046, vector:mgap_request/rq-047, vector:mgap_request/rq-048, vector:mgap_byte_range/br-001, vector:mgap_byte_range/br-002, vector:mgap_byte_range/br-003, vector:mgap_byte_range/br-004, vector:mgap_byte_range/br-005, vector:mgap_byte_range/br-006, vector:mgap_byte_range/br-007
+- MGAP-C-043: contract:mgap-video-list, vector:mgap_video_list/vl-001, vector:mgap_video_list/vl-002, vector:mgap_video_list/vl-003, vector:mgap_video_list/vl-004, vector:mgap_video_list/vl-005, vector:mgap_video_list/vl-006, vector:mgap_video_list/vl-007, vector:mgap_video_list/vl-008, vector:mgap_video_list/vl-011
+- MGAP-C-044: contract:mgap-video-delete
+- MGAP-C-045: contract:mgap-video-without-client
+- MGAP-C-046: contract:mgap-video-visibility, vector:mgap_video_list/vl-009, vector:mgap_video_list/vl-010, vector:mgap_error_map/em-011
+- MGAP-C-050: contract:mgap-idempotency-key, contract:mgap-request-refusals, vector:mgap_request/rq-049, vector:mgap_request/rq-050, vector:mgap_request/rq-051, vector:mgap_request/rq-052, vector:mgap_reattach/ra-015, vector:mgap_reattach/ra-016, vector:mgap_reattach/ra-018
+- MGAP-C-060: contract:mgap-error-statuses, contract:mgap-request-refusals, vector:mgap_request/rq-053, vector:mgap_error_map/em-001, vector:mgap_error_map/em-002, vector:mgap_error_map/em-003, vector:mgap_error_map/em-004, vector:mgap_error_map/em-005, vector:mgap_error_map/em-006, vector:mgap_error_map/em-007, vector:mgap_error_map/em-008, vector:mgap_error_map/em-009, vector:mgap_error_map/em-010, vector:mgap_error_map/em-011, vector:mgap_error_map/em-012, vector:mgap_error_map/em-014, vector:mgap_error_map/em-015, vector:mgap_error_map/em-016, vector:mgap_error_map/em-018, vector:mgap_error_map/em-020, vector:mgap_error_map/em-022, vector:mgap_error_map/em-023, vector:mgap_error_map/em-024, vector:mgap_error_map/em-025
+- MGAP-C-070: contract:mgap-access, contract:mgap-link-facade, vector:mgap_route/rt-018, vector:mgap_error_map/em-009, vector:mgap_error_map/em-010
+- MGAP-C-080: contract:mgap-held-text, measure:mgap-long-holds, contract:mgap-held-streams, contract:mgap-reload-failed, vector:mgap_held_wire/hw-001, vector:mgap_held_wire/hw-003, vector:mgap_held_wire/hw-005, vector:mgap_held_wire/hw-007, vector:mgap_held_wire/hw-008, vector:mgap_held_wire/hw-009, vector:mgap_held_wire/hw-014, vector:mgap_held_wire/hw-015, vector:mgap_held_wire/hw-017, vector:mgap_held_wire/hw-019, vector:mgap_held_wire/hw-021, vector:mgap_held_wire/hw-022, vector:mgap_held_wire/hw-023, vector:mgap_held_wire/hw-028, vector:mgap_held_wire/hw-029, vector:mgap_held_wire/hw-031, vector:mgap_error_map/em-026
+- MGAP-C-081: contract:mgap-held-streams, vector:mgap_held_wire/hw-002, vector:mgap_held_wire/hw-004, vector:mgap_held_wire/hw-006, vector:mgap_held_wire/hw-016, vector:mgap_held_wire/hw-018, vector:mgap_held_wire/hw-020, vector:mgap_held_wire/hw-030, vector:mgap_held_wire/hw-032, vector:mgap_held_wire/hw-033
+- MGAP-C-082: contract:mgap-reload-failed, vector:mgap_held_wire/hw-010, vector:mgap_held_wire/hw-011, vector:mgap_held_wire/hw-012, vector:mgap_held_wire/hw-013, vector:mgap_held_wire/hw-024, vector:mgap_held_wire/hw-025, vector:mgap_held_wire/hw-026, vector:mgap_held_wire/hw-027, vector:mgap_error_map/em-027
+- MGAP-C-090: inspect:mgap-log-privacy
+- MGAP-C-091: contract:mgap-request-summary-line
+- MGAP-C-101: contract:mgap-dispatch, contract:mgap-link-facade, flow:mgap-android-not-served
+- MGAP-C-102: contract:mgap-generations-submission, contract:mgap-request-refusals, contract:mgap-edit-upload, contract:mgap-video-create, vector:mgap_request/rq-036
+- MGAP-C-103: contract:mgap-image-answer, contract:mgap-url-answer
+- MGAP-C-104: contract:mgap-grace-period, contract:mgap-image-held-through-swap, measure:mgap-long-holds
+- MGAP-C-105: contract:mgap-video-create, contract:mgap-video-status, contract:mgap-video-list, contract:mgap-video-without-client, contract:mgap-video-visibility
+- MGAP-C-106: contract:mgap-video-delete
+- MGAP-C-107: contract:mgap-error-statuses, contract:mgap-request-refusals, contract:mgap-image-job-failure
+- MGAP-C-108: contract:mgap-access, contract:mgap-video-visibility, contract:mgap-url-answer, contract:mgap-held-text
+- MGAP-C-109: contract:mgap-reattach, contract:mgap-idempotency-key
+- MGAP-C-110: contract:mgap-held-text, contract:mgap-held-streams, contract:mgap-reload-failed
+- MGAP-C-111: inspect:mgap-log-privacy, contract:mgap-request-summary-line
+- MGAP-C-112: contract:mgap-video-content
+- MGAP-A-001: flow:mgap-android-not-served, vector:mgap_route/rt-019, vector:mgap_route/rt-020

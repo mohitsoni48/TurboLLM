@@ -1,0 +1,91 @@
+{
+ "function": "mgwf_destination",
+ "description": "The download destination <install>/models/<folder kind>/<name>, or the manual route when ComfyUI is on another machine or its install location is unknown. Proves MGWF-C-028.1, MGWF-C-028.2 and the destination rule of MGWF-C-107.",
+ "cases": [
+  {
+   "id": "de-001",
+   "note": "a local ComfyUI known from the gate node install: the install is the custom nodes folder's parent",
+   "input": {
+    "comfy_address": "http://127.0.0.1:8188",
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/opt/ComfyUI/models/checkpoints/mgwf_base_xl.safetensors"
+   }
+  },
+  {
+   "id": "de-002",
+   "note": "a local ComfyUI known from Settings > ComfyUI",
+   "input": {
+    "comfy_address": "http://localhost:8188",
+    "gate_custom_nodes": null,
+    "install_location": "/srv/comfy",
+    "file": {
+     "name": "mgwf_video_vae.safetensors",
+     "folder_kind": "vae"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/srv/comfy/models/vae/mgwf_video_vae.safetensors"
+   }
+  },
+  {
+   "id": "de-003",
+   "note": "IPv6 loopback is this machine",
+   "input": {
+    "comfy_address": "http://[::1]:8188",
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_t2v_1b.safetensors",
+     "folder_kind": "diffusion_models"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/opt/ComfyUI/models/diffusion_models/mgwf_t2v_1b.safetensors"
+   }
+  },
+  {
+   "id": "de-004",
+   "note": "MGWF-C-028.1 a ComfyUI address on another machine: files are placed by hand",
+   "input": {
+    "comfy_address": "http://192.168.1.20:8188",
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "manual",
+    "reason": "mgwf.manual.reason_remote"
+   }
+  },
+  {
+   "id": "de-005",
+   "note": "MGWF-C-028.2 a local address with no known install location: files are placed by hand",
+   "input": {
+    "comfy_address": "http://127.0.0.1:8188",
+    "gate_custom_nodes": null,
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "manual",
+    "reason": "mgwf.manual.reason_remote"
+   }
+  }
+ ]
+}

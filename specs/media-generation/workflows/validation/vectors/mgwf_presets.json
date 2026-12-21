@@ -1,0 +1,379 @@
+{
+ "function": "mgwf_presets",
+ "description": "Named size presets per workflow and the default preset; imported workflows scale the standard presets by one factor to fit their range and round each side half up to their multiple. Proves MGWF-C-061.1, MGWF-C-061.2 and the preset values read by MGWF-C-060.2 (MGWF-C-105).",
+ "cases": [
+  {
+   "id": "ps-001",
+   "note": "the default text to image workflow offers value:mgwf.preset.image with square as default",
+   "input": {
+    "kind": "default",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": [
+     1024,
+     1024
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       1024,
+       1024
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       832,
+       1216
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       1216,
+       832
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-002",
+   "note": "MGWF-C-061.1 the default text to video workflow offers value:mgwf.preset.video with landscape as default",
+   "input": {
+    "kind": "default",
+    "mode": "text_to_video",
+    "width": [
+     256,
+     1280
+    ],
+    "height": [
+     256,
+     1280
+    ],
+    "multiple": 16,
+    "file_size": [
+     832,
+     480
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       640,
+       640
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       480,
+       832
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       832,
+       480
+      ]
+     }
+    ],
+    "default": "landscape"
+   }
+  },
+  {
+   "id": "ps-003",
+   "note": "MGWF-C-061.2 an imported image workflow with maximum 768: every preset fits 768 and keeps its aspect within one multiple; the file's 768 x 528 is landscape",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     768
+    ],
+    "height": [
+     256,
+     768
+    ],
+    "multiple": 16,
+    "file_size": [
+     768,
+     528
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       768,
+       768
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       528,
+       768
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       768,
+       528
+      ]
+     }
+    ],
+    "default": "landscape"
+   }
+  },
+  {
+   "id": "ps-004",
+   "note": "an imported workflow whose range holds the standard presets keeps them; its file size 832 x 1216 makes portrait the default",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": [
+     832,
+     1216
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       1024,
+       1024
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       832,
+       1216
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       1216,
+       832
+      ]
+     }
+    ],
+    "default": "portrait"
+   }
+  },
+  {
+   "id": "ps-005",
+   "note": "a file size that is no preset makes square the default",
+   "input": {
+    "kind": "imported",
+    "mode": "image_to_image",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": [
+     640,
+     480
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       1024,
+       1024
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       832,
+       1216
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       1216,
+       832
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-006",
+   "note": "an imported video workflow with maximum 512 scales the video presets",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_video",
+    "width": [
+     256,
+     512
+    ],
+    "height": [
+     256,
+     512
+    ],
+    "multiple": 16,
+    "file_size": [
+     832,
+     480
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       512,
+       512
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       288,
+       512
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       512,
+       288
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-007",
+   "note": "a workflow multiple of 8 rounds to 8",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     1000
+    ],
+    "height": [
+     256,
+     1000
+    ],
+    "multiple": 8,
+    "file_size": [
+     1000,
+     1000
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       1000,
+       1000
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       688,
+       1000
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       1000,
+       688
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-008",
+   "note": "different width and height maxima: one factor per preset fits both sides",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     768
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "file_size": null
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       768,
+       768
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       768,
+       1120
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       768,
+       528
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  }
+ ]
+}

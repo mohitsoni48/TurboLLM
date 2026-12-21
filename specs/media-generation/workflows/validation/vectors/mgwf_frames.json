@@ -1,0 +1,218 @@
+{
+ "function": "mgwf_frames",
+ "description": "Video length checked against the workflow's range and turned into the nearest frame count its frame rule allows (lower on a tie); the recorded length is that count over the frames per second. Proves MGWF-C-063.1, MGWF-C-063.2, MGWF-C-063.3 (MGWF-C-106).",
+ "cases": [
+  {
+   "id": "fr-001",
+   "note": "MGWF-C-063.1 6 seconds on a default video workflow (value:mgwf.default.video_length_s) is refused naming length",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": 6
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "length",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "min": 1,
+      "max": 5,
+      "workflow": "TurboLLM text to video"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fr-002",
+   "note": "boundary: the maximum length is kept; 80 frames is nearest 81",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": 5
+   },
+   "expect": {
+    "frames": 81,
+    "length_s": 5.0625
+   }
+  },
+  {
+   "id": "fr-003",
+   "note": "boundary: the minimum length; 16 frames is nearest 17",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": 1
+   },
+   "expect": {
+    "frames": 17,
+    "length_s": 1.0625
+   }
+  },
+  {
+   "id": "fr-004",
+   "note": "MGWF-C-063.2 3 seconds at 16 frames per second with a multiple of 4 plus 1 writes 49 frames",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": 3
+   },
+   "expect": {
+    "frames": 49,
+    "length_s": 3.0625
+   }
+  },
+  {
+   "id": "fr-005",
+   "note": "MGWF-C-063.3 no length takes the default length's frame count",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": null
+   },
+   "expect": {
+    "frames": 49,
+    "length_s": 3.0625
+   }
+  },
+  {
+   "id": "fr-006",
+   "note": "a tie between two allowed counts takes the lower",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 8,
+     "offset": 4
+    },
+    "request_s": 2
+   },
+   "expect": {
+    "frames": 28,
+    "length_s": 1.75
+   }
+  },
+  {
+   "id": "fr-007",
+   "note": "any whole count (multiple 1, offset 0) keeps length times fps",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 1,
+     "offset": 0
+    },
+    "request_s": 2
+   },
+   "expect": {
+    "frames": 32,
+    "length_s": 2.0
+   }
+  },
+  {
+   "id": "fr-008",
+   "note": "another frame rate",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 24,
+    "frame_rule": {
+     "multiple": 8,
+     "offset": 1
+    },
+    "request_s": 4
+   },
+   "expect": {
+    "frames": 97,
+    "length_s": 4.041666666666667
+   }
+  },
+  {
+   "id": "fr-009",
+   "note": "below the minimum is refused",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": 0
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "length",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "min": 1,
+      "max": 5,
+      "workflow": "TurboLLM text to video"
+     }
+    ]
+   }
+  }
+ ]
+}

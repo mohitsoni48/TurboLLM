@@ -1,0 +1,86 @@
+{
+  "function": "mggl_download_name",
+  "description": "Download file names follow value:mggl.download.name from the record only, in local time, with the content type's extension and never prompt text or a backend name. Proves MGGL-C-020.3 (MGGL-C-104). The {mode} field is the record's mode ID.",
+  "cases": [
+    {
+      "id": "dn-001",
+      "note": "MGGL-C-020.3 a PNG from text to image, UTC",
+      "input": {
+        "mode": "text_to_image",
+        "created_utc": "2026-12-21T09:05:07Z",
+        "utc_offset_minutes": 0,
+        "media_id": "3f9c2a71-8d4e-4b0a-9e1f-2c3d4e5f6a7b",
+        "content_type": "image/png",
+        "prompt": "a red fox in snow",
+        "backend_name": "ComfyUI_00001_.png"
+      },
+      "expect": {
+        "name": "turbollm-text_to_image-20261221-090507-3f9c2a71.png"
+      }
+    },
+    {
+      "id": "dn-002",
+      "note": "MGGL-C-020.3 an MP4 from image to video",
+      "input": {
+        "mode": "image_to_video",
+        "created_utc": "2026-12-21T09:05:07Z",
+        "utc_offset_minutes": 0,
+        "media_id": "3f9c2a71-8d4e-4b0a-9e1f-2c3d4e5f6a7b",
+        "content_type": "video/mp4",
+        "prompt": "a red fox in snow",
+        "backend_name": "ComfyUI_00001_.png"
+      },
+      "expect": {
+        "name": "turbollm-image_to_video-20261221-090507-3f9c2a71.mp4"
+      }
+    },
+    {
+      "id": "dn-003",
+      "note": "local time crosses midnight ahead of UTC",
+      "input": {
+        "mode": "text_to_image",
+        "created_utc": "2026-12-31T23:30:00Z",
+        "utc_offset_minutes": 60,
+        "media_id": "3f9c2a71-8d4e-4b0a-9e1f-2c3d4e5f6a7b",
+        "content_type": "image/webp",
+        "prompt": "a red fox in snow",
+        "backend_name": "ComfyUI_00001_.png"
+      },
+      "expect": {
+        "name": "turbollm-text_to_image-20270101-003000-3f9c2a71.webp"
+      }
+    },
+    {
+      "id": "dn-004",
+      "note": "local time behind UTC",
+      "input": {
+        "mode": "text_to_video",
+        "created_utc": "2026-03-01T02:00:00Z",
+        "utc_offset_minutes": -300,
+        "media_id": "3f9c2a71-8d4e-4b0a-9e1f-2c3d4e5f6a7b",
+        "content_type": "video/webm",
+        "prompt": "a red fox in snow",
+        "backend_name": "ComfyUI_00001_.png"
+      },
+      "expect": {
+        "name": "turbollm-text_to_video-20260228-210000-3f9c2a71.webm"
+      }
+    },
+    {
+      "id": "dn-005",
+      "note": "negative: prompt text with path and quote characters never reaches the name",
+      "input": {
+        "mode": "text_to_image",
+        "created_utc": "2026-12-21T09:05:07Z",
+        "utc_offset_minutes": 0,
+        "media_id": "3f9c2a71-8d4e-4b0a-9e1f-2c3d4e5f6a7b",
+        "content_type": "image/png",
+        "prompt": "../../etc/passwd \"x\"",
+        "backend_name": "../evil.png"
+      },
+      "expect": {
+        "name": "turbollm-text_to_image-20261221-090507-3f9c2a71.png"
+      }
+    }
+  ]
+}
