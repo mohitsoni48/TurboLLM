@@ -418,6 +418,20 @@ export interface ComfyUI {
    *  restore it on reload, so a long prefix isn't re-prefilled. Opt-in; llama.cpp
    *  text-only. See slot-cache.ts. */
   cachePersist: boolean
+  /** The command that starts ComfyUI on this computer when a job needs it (media generation, MGEN-C-003), kept
+   *  exactly as typed. Empty: TurboLLM never starts ComfyUI. Changed only from this computer. */
+  startCommand: string
+  /** The folder the start command runs in. Empty: TurboLLM never starts ComfyUI. Changed only from this computer. */
+  workingFolder: string
+}
+/** Media generation (MGEN-C-001, MGEN-C-032, MGEN-C-006): the selected backend, whether a render shares this
+ *  computer's GPU with the chat model (null: the default rule decides), and the link forwarding uses. */
+export interface MediaGenerationConfig {
+  backend: string
+  sharesGpu: boolean | null
+  linkId: string | null
+  /** The one-time `media:generate` grant migration of full-preset link tokens has run (MGEN-C-070.6). */
+  grantsMigrated: boolean
 }
 /** Guided/1-click compile-from-source settings (ADR-089 + ADR-100). The build runs
  *  `git clone` + `cmake` in the daemon process, which inherits the daemon's PATH. When
@@ -747,6 +761,7 @@ export interface Config {
   modelDefaults: ModelDefaults
   featuredOverrideUrl: string
   comfyui: ComfyUI
+  mediaGeneration: MediaGenerationConfig
   speechToText: SpeechToText
   gateway: Gateway
   requestLog: RequestLogConfig
@@ -915,7 +930,8 @@ export function defaultConfig(): Config {
     gh: { token: '' },
     modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: 99, imageMaxTokens: 0, maxTokens: 0 },
     featuredOverrideUrl: '',
-    comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false },
+    comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false, startCommand: '', workingFolder: '' },
+    mediaGeneration: { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false },
     speechToText: { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' },
     gateway: { autoSwap: true, keepN: 1, maxBodyMb: GATEWAY_MAX_BODY_MB.default },
     requestLog: { enabled: true, captureBodies: false, maxEntries: 500 },
@@ -1412,7 +1428,11 @@ function normalize(c: Config): void {
     // KV prompt-cache persistence (F-014): opt-in. Absent in pre-F-014 configs → false.
     // Reseated like the other known fields so it isn't dropped on every load.
     cachePersist: !!cu.cachePersist,
+    // Media generation's start fields (MGEN-C-003.7): absent before it → empty, kept exactly as typed.
+    startCommand: typeof cu.startCommand === 'string' ? cu.startCommand : '',
+    workingFolder: typeof cu.workingFolder === 'string' ? cu.workingFolder : '',
   }
+  c.mediaGeneration = normalizeMediaGeneration(c.mediaGeneration)
   // Gateway intelligence (v0.6.0): absent in pre-v0.6.0 configs → defaults; never throw.
   const gw = (c.gateway ?? {}) as Partial<Gateway>
   c.gateway = {
@@ -1744,6 +1764,17 @@ export type TelemetryLevel = 'off' | 'anon' | 'full'
  *  leaves the machine, so garbage input must never silently escalate to maximum sharing
  *  (found in the release-2 review: the original one-line catch-all `return 'full'` did exactly
  *  that). Never throws either way (fail-safe on old/garbage config). */
+/** Media generation's settings; absent before it → ComfyUI selected, the shares-GPU default rule, no link. */
+function normalizeMediaGeneration(raw: unknown): MediaGenerationConfig {
+  const mg = (raw ?? {}) as Partial<MediaGenerationConfig>
+  return {
+    backend: typeof mg.backend === 'string' && mg.backend !== '' ? mg.backend : 'comfyui',
+    sharesGpu: typeof mg.sharesGpu === 'boolean' ? mg.sharesGpu : null,
+    linkId: typeof mg.linkId === 'string' && mg.linkId !== '' ? mg.linkId : null,
+    grantsMigrated: mg.grantsMigrated === true,
+  }
+}
+
 function normalizeTelemetryLevel(level: unknown): string {
   if (level === 'off' || level === 'anon' || level === 'full') return level
   if (level === 'benchmarks' || level === 'anonymous') return 'anon' // legacy spec label

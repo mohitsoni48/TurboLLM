@@ -1,7 +1,7 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import type { Config } from '../config/config'
-import { Refusal, hostOnlyChange, parseSettingsPatch, settingsView, type SettingEffect } from '../config/settings-schema'
+import { Refusal, changesComfyStart, hostOnlyChange, parseSettingsPatch, settingsView, type SettingEffect } from '../config/settings-schema'
 import type { RebindInfo, SettingsPatchResponse } from '../contract/settings'
 import type { Deps } from '../deps'
 import { endStaleStreams, hostGate, isLocalRequest } from '../auth'
@@ -55,13 +55,9 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
         return c.json({ error: { code: 'api_key_required', message, field: changed.field } }, 403)
       }
     }
-    // ADR-491, G-2: a key is not enough to make a custom shell path the default, since every new Code session would then
-    // run a program the key holder chose. Only the host may. Judged on the outcome, like the block above, so a Save that
-    // echoes the stored custom default unchanged still works.
-    if (setsCustomDefaultShell(stored, parsed) && !isLocalRequest(c, d)) {
-      const message = 'A custom shell path can only be set as the default from the computer running TurboLLM.'
-      return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
-    }
+    // Settings that name a program this computer runs change only from this computer (hostOnlyRefusal).
+    const hostOnly = hostOnlyRefusal(c, d, stored, parsed)
+    if (hostOnly) return hostOnly
 
     const before = d.store.snapshot()
     d.store.update(parsed.apply)
@@ -127,4 +123,23 @@ function rebindAfterSave(d: Deps, before: Config, after: Config): RebindInfo | u
   // The port the listener ends up on: the configured one only when this save changed it — otherwise the rebind keeps
   // the bound port (`--port`/`--addr`, e.g. the Android app's 7000).
   return { portChanged, port: portChanged ? after.daemon.port : (d.bindPort ?? after.daemon.port), lanBind: after.daemon.lanBind }
+}
+
+/** The refusal of a change only a client on this computer may make, judged on the outcome, so a Save that echoes the
+ *  stored values unchanged still works:
+ *  - ADR-491, G-2: a key is not enough to make a custom shell path the default, since every new Code session would
+ *    then run a program the key holder chose. Only the host may.
+ *  - MGEN-C-003.8: the ComfyUI start command runs a program on this computer, so its command and working folder change
+ *    only from this computer, whatever a remote, LAN or Turbo Link credential is granted. */
+function hostOnlyRefusal(c: Context, d: Deps, stored: Config, parsed: { apply: (cfg: Config) => void }): Response | null {
+  if (isLocalRequest(c, d)) return null
+  if (setsCustomDefaultShell(stored, parsed)) {
+    const message = 'A custom shell path can only be set as the default from the computer running TurboLLM.'
+    return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
+  }
+  const trial = structuredClone(stored)
+  parsed.apply(trial)
+  if (!changesComfyStart(stored, trial)) return null
+  const message = 'The ComfyUI start command and working folder can only be changed on the computer running TurboLLM.'
+  return c.json({ error: { code: 'host_only', message, field: 'comfyui.startCommand' } }, 403)
 }

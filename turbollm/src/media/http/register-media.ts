@@ -1,0 +1,38 @@
+// Mounts media generation on the daemon's app (MGEN-C-111): the job and media routes on `/api/v1` with the credential
+// lanAuth admitted, and the same handlers on the Turbo Link façade `/api/link/v1` with the link token linkAuth
+// resolved, plus the façade's own media event stream.
+import type { Context, Hono } from 'hono'
+import type { ApiKey, DeepReadonly } from '../../config/config'
+import type { Deps } from '../../deps'
+import type { MediaModule } from '../media-module'
+import type { MediaStore } from '../store/media-store'
+import type { MediaClock } from '../clock'
+import { apiCredential, linkCredential } from './credential'
+import { registerFacadeEvents } from './media-events'
+import { registerJobRoutes } from './job-routes'
+import { registerMediaRoutes } from './media-routes'
+import type { MediaMount } from './route-access'
+
+export interface MediaWiring {
+  module: MediaModule
+  /** The media store; the orphan sweep step of the attachment janitor (chat/attachment-janitor.ts). */
+  store: MediaStore
+  clock: MediaClock
+  /** Draws a job's seed when it asks for none (injected so tests can repeat one). */
+  random?: () => number
+}
+
+export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
+  const api: MediaMount = { prefix: '/api/v1', credentialOf: (c) => apiCredential(c, d) }
+  const facade: MediaMount = { prefix: '/api/link/v1', credentialOf: (c) => linkCredential(linkKeyOf(c)) }
+  for (const mount of [api, facade]) {
+    registerJobRoutes(app, media.module, mount, media.random)
+    registerMediaRoutes(app, media.module, mount)
+  }
+  registerFacadeEvents(app, media.module, media.clock, facade)
+}
+
+/** The link token linkAuth put on the request (link/link-auth.ts). */
+function linkKeyOf(c: Context): DeepReadonly<ApiKey> {
+  return (c as unknown as Context<{ Variables: { linkKey: DeepReadonly<ApiKey> } }>).get('linkKey')
+}

@@ -55,6 +55,6 @@ export function applyJobEvent(state: JobState, event: JobEvent): JobStep {
   if (isEnded(state)) return unchanged
   if (event === 'cancel') return { state: 'cancelled', changed: true, interruptBackend: state !== 'queued' }
   const rule = FORWARD[event]
-  if (!rule || !rule.from.includes(state)) return unchanged
+  if (!rule?.from.includes(state)) return unchanged
   return { state: rule.to, changed: true, interruptBackend: false }
 }

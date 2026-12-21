@@ -676,8 +676,20 @@ function tableHasColumn(db: SqlDb, table: string, column: string): boolean {
   return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((r) => r.name === column)
 }
 
+/** Told of every chat write that can drop or copy a message's media references (media generation's reference index,
+ *  MGEN-C-053, MGEN-C-108). */
+export interface ReferenceObserver {
+  /** Inside the fork's transaction: each copied message (old ID to new ID) references what its original does. */
+  messagesCopied(copied: ReadonlyMap<string, string>): void
+  /** After a delete of messages (a message, a chat, routine runs' chats) committed. */
+  messagesDeleted(): void
+}
+
 export class ConversationStore {
   private db: SqlDb
+
+  /** Media generation's reference index, set once at boot; null in a daemon or test without it. */
+  referenceObserver: ReferenceObserver | null = null
 
   /** The usage, routine and agent-run query groups over this same handle (5.7). */
   private readonly usage: UsageStatsQueries
@@ -908,7 +920,9 @@ export class ConversationStore {
   }
 
   deleteConversation(id: string): boolean {
-    return ((this.db.prepare(`DELETE FROM conversations WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    const deleted = ((this.db.prepare(`DELETE FROM conversations WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    if (deleted) this.referenceObserver?.messagesDeleted()
+    return deleted
   }
 
   /** Active-branch messages only — this is the conversation as the user sees it and as
@@ -1025,7 +1039,9 @@ export class ConversationStore {
   }
 
   deleteMessage(id: string): boolean {
-    return ((this.db.prepare(`DELETE FROM messages WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    const deleted = ((this.db.prepare(`DELETE FROM messages WHERE id = $id`).run({ $id: id } as P) as unknown) as Changes).changes > 0
+    if (deleted) this.referenceObserver?.messagesDeleted()
+    return deleted
   }
 
   /** On daemon startup: a chat reply still with its turn's placeholder stats (`{"aborted":false}`, the exact stats
@@ -1391,6 +1407,7 @@ export class ConversationStore {
         }
       })
 
+      this.referenceObserver?.messagesCopied(copiedIds)
       const cut = src.compaction_upto_message_id ? copiedIds.get(src.compaction_upto_message_id) : undefined
       if (cut && src.compaction_summary !== null) {
         this.db.prepare(`UPDATE conversations SET compaction_summary = $s, compaction_upto_message_id = $cut, compaction_tokens_before = $t, compaction_applied_at = $at WHERE id = $id`)
@@ -1573,7 +1590,9 @@ export class ConversationStore {
   }
 
   deleteRoutineRuns(runs: PrunableRoutineRun[]): { runs: number; conversations: number } {
-    return this.routines.deleteRoutineRuns(runs)
+    const deleted = this.routines.deleteRoutineRuns(runs)
+    if (deleted.conversations > 0) this.referenceObserver?.messagesDeleted()
+    return deleted
   }
 
   listParkedRoutineRuns(): RoutineRun[] {

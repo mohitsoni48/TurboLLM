@@ -32,6 +32,7 @@ import type { ApiKey, DeepReadonly } from './config/config'
 import type { Deps } from './deps'
 import { extError, requestId as makeRequestId } from './ext/errors'
 import { hasCapability } from './link/capabilities'
+import { failureBody } from './media/http/refusal'
 import type { LinkCapability, LinkGrant } from './link/types'
 import { fetchJwks, verifyAccessJwt } from './remote/access-jwt'
 import { tailscaleIdentity } from './remote/identity'
@@ -778,6 +779,11 @@ export function grantKind(key: DeepReadonly<Pick<ApiKey, 'grant'>>): 'none' | 'l
  *  happened. Engine add/scan/build appear nowhere here on purpose: ADR-139 settled that no
  *  remote-access token executes a caller-supplied binary, whatever its capabilities, and
  *  isLocalOrAuthenticated refuses one independently (it accepts only an ungranted key). */
+/** A media generation route on the daemon's own API. */
+function isMediaPath(path: string): boolean {
+  return path === '/api/v1/media-generation' || path.startsWith('/api/v1/media-generation/') || path === '/api/v1/media' || path.startsWith('/api/v1/media/')
+}
+
 export function requiredCapability(method: string, path: string): LinkCapability | null {
   const m = method.toUpperCase()
   const read = m === 'GET' || m === 'HEAD'
@@ -823,6 +829,8 @@ export function requiredCapability(method: string, path: string): LinkCapability
   // (which routinely echoes paths too) — a genuine filesystem-detail boundary, not an
   // oversight this fix widens.
   if (path === '/api/v1/sysinfo') return 'models:use'
+  // Media generation (MGEN-C-070, MGEN-C-111): every job, media, summary and notice route takes `media:generate`.
+  if (isMediaPath(path)) return 'media:generate'
   if (path === '/api/v1/tools') return 'models:use'
   if (path === '/api/v1/memory' || path.startsWith('/api/v1/memory/')) return 'models:use'
   if (path === '/api/v1/folders' || path.startsWith('/api/v1/folders/')) return 'models:use'
@@ -1121,7 +1129,12 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     const resolved = ingress ? resolveKey(c, d) : undefined
     if (resolved && grantKind(resolved) === 'remote') {
       const need = requiredCapability(c.req.method, c.req.path)
-      if (!need || !hasCapability(resolved, need)) {
+      // The event channel also carries media events (MGEN-C-105): `media:generate` admits a caller to it as well.
+      const forMedia = c.req.path === '/api/v1/events' && hasCapability(resolved, 'media:generate')
+      if (!forMedia && (need === 'media:generate' || c.req.path === '/api/v1/events') && !(need && hasCapability(resolved, need))) {
+        return c.json(failureBody('permission_denied', { capability: 'media:generate' }), 403)
+      }
+      if (!forMedia && (!need || !hasCapability(resolved, need))) {
         return c.json(
           { error: { code: 'forbidden', message: 'This access token is not allowed to do that.', capability: need } },
           403,

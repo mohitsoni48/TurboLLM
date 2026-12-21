@@ -1,0 +1,199 @@
+// The generation queue (MGEN-C-012, MGEN-C-020-022, MGEN-C-030, MGEN-C-043, MGEN-C-103): one FIFO across every
+// origin and credential, one job on the backend at a time. The queue takes the GPU hold before its first render and
+// gives it back once it has drained, so a run of jobs costs one unload and one reload (MGEN-C-030.2).
+import { randomUUID } from 'node:crypto'
+import type { BackendInputs, MediaBackend } from '../backend/contract'
+import type { MediaClock } from '../clock'
+import { QueueModel } from '../domain/queue-model'
+import { MGEN_LIMITS } from '../domain/values'
+import type { JobBook, LiveJob } from './job-book'
+import type { JobRecord } from './job-record'
+import type { JobRunner } from './job-runner'
+import type { JobRequest } from './submission-intake'
+
+/** The GPU hold as the queue uses it (implemented over the ComfyUI guard's counted holders). */
+export interface QueueGpuHold {
+  /** Takes the queue's hold; `freeing` is called when this takes the chat model's GPU memory. Resolves once free. */
+  acquire(freeing: () => void): Promise<void>
+  /** Gives the queue's hold back (the queue drained). */
+  release(): void
+  /** A sign of life from a render, renewing the hold's lease. */
+  renew(): void
+}
+
+/** Brings a stopped backend up before a job runs on it (MGEN-C-003); false when it did not come up. */
+export type BackendStarter = (job: LiveJob) => Promise<boolean>
+
+export type SubmitResult =
+  | { ok: true; id: string; state: string; jobsAhead: number }
+  | { ok: false; category: 'queue_full' }
+
+export interface QueueListener {
+  /** A job joined the queue. */
+  submitted(): void
+  /** A job left the queue (it ended). */
+  ended(): void
+}
+
+export class GenerationQueue {
+  readonly book: JobBook
+  private readonly model = new QueueModel({ maxJobs: MGEN_LIMITS.queueMaxJobs })
+  private readonly runner: JobRunner
+  private readonly inputs = new Map<string, { inputs: BackendInputs; workflow: unknown }>()
+  private readonly unlisten: () => void
+  private draining: Promise<void> | null = null
+  private stopped = false
+
+  constructor(
+    private readonly deps: {
+      backend: MediaBackend
+      book: JobBook
+      runner: (book: JobBook) => JobRunner
+      hold: QueueGpuHold
+      clock: MediaClock
+      startBackend: BackendStarter
+      listener: QueueListener
+    },
+  ) {
+    this.book = deps.book
+    this.runner = deps.runner(this.book)
+    this.unlisten = this.runner.listen()
+  }
+
+  /** Jobs before `id` in the queue. */
+  aheadOf(id: string): number {
+    return this.model.aheadOf(id)
+  }
+
+  /** Remembers the request keys of stored records, so a key stays taken for its record's life (MGEN-C-012). */
+  rememberKey(id: string, credential: string, requestKey: string): void {
+    this.model.remember(id, credential, requestKey)
+  }
+
+  submit(request: JobRequest, credential: string): SubmitResult {
+    const repeat = this.model.existing(credential, request.requestKey ?? undefined)
+    if (repeat !== null) {
+      const state = this.book.record(repeat)?.state ?? 'queued'
+      return { ok: true, id: repeat, state, jobsAhead: this.model.aheadOf(repeat) }
+    }
+    const id = randomUUID()
+    const answer = this.model.submit(id, credential, request.requestKey ?? undefined)
+    if ('refused' in answer) return { ok: false, category: answer.refused }
+    const record: JobRecord = {
+      id,
+      origin: request.origin,
+      credential,
+      request_key: request.requestKey,
+      mode: request.mode,
+      requested: request.requested,
+      resolved: request.resolved,
+      workflow: { name: request.workflow.name, version: request.workflow.version },
+      ignored_fields: request.ignored,
+      media_ids: [],
+      category: null,
+      reason: null,
+      timestamps: { queued: this.deps.clock.now() },
+      state: 'queued',
+    }
+    this.inputs.set(id, { inputs: { image: request.inputImage }, workflow: request.workflow })
+    this.book.add(record)
+    this.deps.listener.submitted()
+    this.pump()
+    return { ok: true, id, state: 'queued', jobsAhead: answer.ahead }
+  }
+
+  /** Cancels a job (MGEN-C-043, MGEN-C-044): answers the state it is in afterwards, or null for an unknown job. */
+  cancel(id: string): string | null {
+    const job = this.book.liveJob(id)
+    if (!job) return this.book.record(id)?.state ?? null
+    const step = this.book.apply(job, 'cancel')
+    if (step.interruptBackend && this.runner.runningJob() === job) {
+      this.deps.backend.interrupt(id).catch((error: unknown) => console.warn(`[media] interrupting job ${id} failed: ${String(error)}`))
+    }
+    this.removeEnded(id)
+    return job.record.state
+  }
+
+  /** Ends every job still waiting in the queue with `category`: a backend start that failed fails the jobs that were
+   *  waiting on it, after one attempt (MGEN-C-003.4). */
+  failWaiting(category: string): void {
+    for (const id of [...this.model.jobs()]) {
+      const job = this.book.liveJob(id)
+      if (job?.record.state !== 'queued') continue
+      this.book.apply(job, 'fail', { category })
+      this.removeEnded(id)
+    }
+  }
+
+  /** IDs of the jobs queued or running, in order. */
+  order(): readonly string[] {
+    return this.model.jobs()
+  }
+
+  runningId(): string | null {
+    return this.runner.runningJob()?.record.id ?? null
+  }
+
+  /** Stops taking work: the running job's backend work and saving end, and nothing more starts. */
+  stop(): void {
+    this.stopped = true
+    this.unlisten()
+    for (const job of this.book.liveJobs()) job.abort.abort()
+  }
+
+  private pump(): void {
+    if (this.draining || this.stopped) return
+    this.draining = this.drain().finally(() => {
+      this.draining = null
+    })
+  }
+
+  private async drain(): Promise<void> {
+    let held = false
+    try {
+      for (let next = this.nextJob(); next && !this.stopped; next = this.nextJob()) {
+        held = (await this.runOne(next, held)) || held
+      }
+    } finally {
+      if (held) this.deps.hold.release()
+    }
+  }
+
+  private nextJob(): LiveJob | null {
+    for (const id of this.model.jobs()) {
+      const job = this.book.liveJob(id)
+      if (job) return job
+      this.removeEnded(id)
+    }
+    return null
+  }
+
+  /** Runs one job to its end; answers whether the queue now holds the GPU. */
+  private async runOne(job: LiveJob, held: boolean): Promise<boolean> {
+    const id = job.record.id
+    this.book.apply(job, 'start')
+    let holds = held
+    try {
+      if (!(await this.deps.startBackend(job))) return holds
+      if (!holds && this.deps.backend.sharesGpu()) {
+        await this.deps.hold.acquire(() => this.book.apply(job, 'free_gpu'))
+        holds = true
+      }
+      const prepared = this.inputs.get(id)
+      await this.runner.run({ job, inputs: prepared?.inputs ?? {}, workflow: prepared?.workflow ?? null })
+      return holds
+    } finally {
+      this.removeEnded(id)
+    }
+  }
+
+  private removeEnded(id: string): void {
+    if (this.book.liveJob(id)) return
+    const position = this.model.jobs().indexOf(id)
+    if (position < 0) return
+    this.model.remove(id)
+    this.inputs.delete(id)
+    this.book.aheadChanged(this.model.jobs().slice(position))
+    this.deps.listener.ended()
+  }
+}

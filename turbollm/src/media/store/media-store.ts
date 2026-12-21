@@ -1,0 +1,238 @@
+// The media store (MGEN-C-050-058, MGEN-C-108): stores a job's outputs, registers files from outside a job, reads,
+// lists, deletes and sums items, follows chat deletes through the reference index, and removes the files of deleted
+// items once the orphan grace has passed. Every change is announced after it is committed (MGEN-C-057).
+import { randomUUID } from 'node:crypto'
+import type { Readable } from 'node:stream'
+import type { ConversationStore } from '../../chat/db'
+import type { MediaClock } from '../clock'
+import type { MediaCredential } from '../domain/access'
+import { isAcceptedContent, sniffContentType } from '../domain/content-type'
+import { emptySummary, type StorageSummary } from '../domain/storage-summary'
+import { MGEN_LIMITS } from '../domain/values'
+import type { MediaEventSink } from '../events/media-event-hub'
+import { imageDimensions } from './image-dimensions'
+import { type MediaFiles, MediaTooLargeError, type StagedFile } from './media-files'
+import { type ListQuery, type MediaItem, MediaRepository } from './media-repository'
+
+/** Why a file was not stored: not an image or video, or past the per-file cap. */
+export class MediaRejectedError extends Error {
+  constructor(readonly reason: 'unsupported' | 'too_large') {
+    super(reason === 'unsupported' ? 'the file is not an image or video' : 'the file is larger than the allowed size')
+  }
+}
+
+/** The job facts a stored output carries (MGEN-C-050.3). */
+export interface JobFacts {
+  id: string
+  origin: Record<string, unknown>
+  credential: string
+  mode: string
+  resolved: Record<string, unknown>
+  workflow: { name: string; version: string } | null
+}
+
+export interface RegisterInput {
+  source: ReadableStream<Uint8Array> | Readable
+  origin: Record<string, unknown>
+  credential: string
+  prompt: string | null
+  mode: string | null
+}
+
+export interface ListPage {
+  items: MediaItem[]
+  nextCursor: string | null
+}
+
+const DEFAULT_PAGE = 50
+const MAX_PAGE = 200
+
+export class MediaStore {
+  readonly repo: MediaRepository
+  private readonly db: ConversationStore
+
+  constructor(
+    db: ConversationStore,
+    private readonly files: MediaFiles,
+    private readonly clock: MediaClock,
+    private readonly events: MediaEventSink,
+  ) {
+    this.db = db
+    this.repo = new MediaRepository(db.handle)
+  }
+
+  /** Stages every output, and only when each is an image or video within the cap moves them all into place and
+   *  records them, referenced by every message that references the job. Nothing is kept on any failure or abort. */
+  async storeOutputs(job: JobFacts, sources: (() => Promise<ReadableStream<Uint8Array>>)[], signal: AbortSignal): Promise<MediaItem[]> {
+    const staged: StagedFile[] = []
+    try {
+      for (const open of sources) staged.push(await this.stageMedia(await open(), signal))
+      signal.throwIfAborted()
+      const items = await Promise.all(staged.map((file) => this.describe(file, job.origin, job.credential, { job, prompt: promptOf(job.resolved), mode: job.mode })))
+      for (const [index, item] of items.entries()) await this.files.commit(staged[index], item.id)
+      this.db.transaction(() => {
+        for (const item of items) this.repo.insert(item)
+        this.repo.refsFollowJob(job.id, items.map((item) => item.id))
+      })
+      for (const item of items) this.announce('media.added', item)
+      return items
+    } catch (error) {
+      await Promise.all(staged.map((file) => this.files.discard(file)))
+      throw error
+    }
+  }
+
+  /** Registers one file under an origin (MGEN-C-055); a chat origin's message then references it. */
+  async register(input: RegisterInput, signal?: AbortSignal): Promise<MediaItem> {
+    const staged = await this.stageMedia(input.source, signal)
+    try {
+      const item = await this.describe(staged, input.origin, input.credential, { job: null, prompt: input.prompt, mode: input.mode })
+      await this.files.commit(staged, item.id)
+      this.db.transaction(() => {
+        this.repo.insert(item)
+        if (input.origin.kind === 'chat') this.repo.addRef(String(input.origin.message), 'media', item.id)
+      })
+      this.announce('media.added', item)
+      return item
+    } catch (error) {
+      await this.files.discard(staged)
+      throw error
+    }
+  }
+
+  get(id: string): MediaItem | null {
+    return this.repo.get(id)
+  }
+
+  /** The item as a reader sees it: listed, or deleted (with its remaining details), or unknown. */
+  view(id: string): { item: MediaItem; deleted: boolean } | null {
+    const item = this.repo.get(id)
+    if (!item) return null
+    return { item, deleted: !this.repo.isLive(id) }
+  }
+
+  file(id: string): Readable | null {
+    return this.repo.isLive(id) && this.files.exists(id) ? this.files.read(id) : null
+  }
+
+  /** Deletes one item (MGEN-C-054); deleting an item already deleted changes nothing. */
+  delete(id: string): boolean {
+    const item = this.repo.get(id)
+    if (!item) return false
+    if (this.repo.markDeleted(id, this.clock.now())) this.announce('media.deleted', item)
+    return true
+  }
+
+  list(query: Omit<ListQuery, 'after' | 'limit'> & { cursor?: string; limit?: number }): ListPage {
+    const limit = Math.min(MAX_PAGE, Math.max(1, query.limit ?? DEFAULT_PAGE))
+    const after = query.cursor ? decodeCursor(query.cursor) : undefined
+    const items = this.repo.list({ ...query, after, limit: limit + 1 })
+    const page = items.slice(0, limit)
+    const last = page.at(-1)
+    return { items: page, nextCursor: items.length > limit && last ? encodeCursor(last) : null }
+  }
+
+  summary(viewer: MediaCredential): StorageSummary {
+    const summary = emptySummary()
+    for (const row of this.repo.summary(viewer.kind === 'link' ? viewer.identity : undefined)) {
+      const kind = row.kind === 'video' ? summary.video : summary.image
+      kind.count += Number(row.count)
+      kind.bytes += Number(row.bytes)
+      summary.total.count += Number(row.count)
+      summary.total.bytes += Number(row.bytes)
+    }
+    return summary
+  }
+
+  /** After a chat write that can drop references: marks every chat item no message references deleted and
+   *  announces it (MGEN-C-053, MGEN-C-057.4). */
+  afterChatWrite(): void {
+    const now = this.clock.now()
+    for (const item of this.repo.unreferencedChatItems()) {
+      if (this.repo.markDeleted(item.id, now)) this.announce('media.deleted', item)
+    }
+  }
+
+  /** The media step of the orphan sweep (chat/attachment-janitor.ts): removes the file of every item deleted at least
+   *  `graceMs` ago, and every file in place that no record names. */
+  async sweepOrphans(graceMs: number): Promise<number> {
+    const before = this.clock.now() - graceMs
+    let removed = 0
+    for (const id of this.repo.deletedWithFiles(before)) {
+      await this.files.remove(id)
+      this.repo.markFileGone(id)
+      removed++
+    }
+    const stored = this.files.storedIds()
+    const known = this.repo.knownIds(stored)
+    for (const id of stored.filter((each) => !known.has(each))) {
+      await this.files.remove(id)
+      removed++
+    }
+    return removed
+  }
+
+  private async stageMedia(source: ReadableStream<Uint8Array> | Readable, signal?: AbortSignal): Promise<StagedFile> {
+    let staged: StagedFile
+    try {
+      staged = await this.files.stage(source, MGEN_LIMITS.mediaMaxBytes, signal)
+    } catch (error) {
+      if (error instanceof MediaTooLargeError) throw new MediaRejectedError('too_large')
+      throw error
+    }
+    if (!isAcceptedContent(sniffContentType(staged.head), 'output')) {
+      await this.files.discard(staged)
+      throw new MediaRejectedError('unsupported')
+    }
+    return staged
+  }
+
+  private async describe(
+    staged: StagedFile,
+    origin: Record<string, unknown>,
+    credential: string,
+    from: { job: JobFacts | null; prompt: string | null; mode: string | null },
+  ): Promise<MediaItem> {
+    const mediaType = sniffContentType(staged.head)
+    const size = await this.files.withReader(staged.path, (read) => imageDimensions(mediaType, read))
+    return {
+      id: randomUUID(),
+      origin,
+      credential,
+      jobId: from.job?.id ?? null,
+      mode: from.mode,
+      resolved: from.job?.resolved ?? null,
+      prompt: from.prompt,
+      workflow: from.job?.workflow ?? null,
+      mediaType,
+      bytes: staged.bytes,
+      width: size?.width ?? null,
+      height: size?.height ?? null,
+      durationS: null,
+      createdAt: this.clock.now(),
+      deletedAt: null,
+    }
+  }
+
+  private announce(name: 'media.added' | 'media.deleted', item: MediaItem): void {
+    this.events.publish({ name, data: { id: item.id, origin: item.origin }, credential: item.credential })
+  }
+}
+
+function promptOf(resolved: Record<string, unknown>): string | null {
+  return typeof resolved.prompt === 'string' ? resolved.prompt : null
+}
+
+function encodeCursor(item: MediaItem): string {
+  return Buffer.from(JSON.stringify([item.createdAt, item.id])).toString('base64url')
+}
+
+function decodeCursor(cursor: string): { createdAt: number; id: string } | undefined {
+  try {
+    const [createdAt, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as [number, string]
+    return typeof createdAt === 'number' && typeof id === 'string' ? { createdAt, id } : undefined
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined
+    throw error
+  }
+}

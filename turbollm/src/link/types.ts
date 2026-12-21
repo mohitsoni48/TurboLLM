@@ -13,6 +13,7 @@ export const LINK_CAPABILITIES = [
   'downloads:write',
   'config:read',
   'config:write',
+  'media:generate',
 ] as const
 
 export type LinkCapability = (typeof LINK_CAPABILITIES)[number]

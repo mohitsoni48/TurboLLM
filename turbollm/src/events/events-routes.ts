@@ -1,7 +1,7 @@
 // GET /api/v1/events (scalability review 4.14 / 5.10): one Server-Sent Events stream per open page,
 // carrying invalidation keys from the daemon's bus. The page refetches what a key names, so its many
 // short polls become slow safety nets. Payload-free by design: see bus.ts.
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { holdOpen } from '../auth'
 import { eventBus, type EventBus } from './bus'
@@ -26,6 +26,17 @@ export interface InvalidationSink {
 export interface EventsRouteOptions {
   bus?: EventBus
   heartbeatMs?: number
+  /** Further events a caller may hear on the same channel (media generation's, MGEN-C-105): a feed that writes its
+   *  snapshot first, or null when the caller hears none. */
+  feed?: (c: Context, sink: InvalidationSink) => ChannelFeed | null
+  /** Whether the caller hears the invalidations (a remote credential admitted for the feed alone does not). */
+  hearsInvalidations?: (c: Context) => boolean
+}
+
+/** Events another module sends on this channel. */
+export interface ChannelFeed {
+  start(): Promise<void>
+  close(): void
 }
 
 export function registerEventsRoutes(app: Hono, opts: EventsRouteOptions = {}): void {
@@ -35,14 +46,17 @@ export function registerEventsRoutes(app: Hono, opts: EventsRouteOptions = {}): 
     // holdOpen: the key or the open LAN that let it in can go while it runs (auth.ts endStaleStreams).
     streamSSE(c, holdOpen(c, async (stream) => {
       const relay = new InvalidationRelay(stream)
-      const unsubscribe = bus.subscribe((keys) => relay.hear(keys))
+      const feed = opts.feed?.(c, stream) ?? null
+      const unsubscribe = opts.hearsInvalidations?.(c) === false ? () => undefined : bus.subscribe((keys) => relay.hear(keys))
       const heartbeat = setInterval(() => relay.heartbeat(), heartbeatMs)
       try {
         await stream.write(': connected\n\n')
+        await feed?.start()
         await untilClientLeaves(stream)
       } finally {
         clearInterval(heartbeat)
         unsubscribe()
+        feed?.close()
       }
     })),
   )

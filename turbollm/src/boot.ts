@@ -54,6 +54,7 @@ import { getSysInfo } from './sysinfo/sysinfo'
 import { daemonTick } from './util/daemon-ticks'
 import { ConversationStore } from './chat/db'
 import { announceChatStoreChanges } from './events/chat-store-announcer'
+import { bootMedia, type MediaBootOptions } from './media/media-boot'
 import { ChatTurns } from './chat/chat-turns'
 import { ChatRuns } from './chat/chat-runs'
 import { preloadSqlJs } from './chat/store/sqlite-adapter'
@@ -125,6 +126,8 @@ export interface BootOptions {
   checkAppUpdates?: boolean
   /** Turn off a Tailscale serve/funnel a previous run left on the ingress port (default). Off only in tests. */
   reconcileTailscale?: boolean
+  /** Media generation's platform backends and clock; tests hand it the test backend and a manual clock. */
+  media?: MediaBootOptions
 }
 
 export interface TeardownOptions {
@@ -384,6 +387,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   }
   // `requestRestart` is attached after the server is created (it must close over it).
   const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
+  // Media generation (media/media-boot.ts): its store, queue and backends, and boot recovery of an interrupted run.
+  deps.media = await bootMedia({ db, store, media: opts.media })
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
@@ -829,6 +834,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   const attachmentJanitor = new AttachmentJanitor({
     db,
     folderFiles,
+    media: deps.media.store,
     log: (line) => console.log(line),
   })
   attachmentJanitor.start()
@@ -1274,6 +1280,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     attachmentJanitor.stop()
     searchIndexBackfill.stop()
     clearInterval(cliInteractiveSweepTimer)
+    deps.media?.module.stop()
     comfy.stop()
     toolRegistry.disconnectAll()
     const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]

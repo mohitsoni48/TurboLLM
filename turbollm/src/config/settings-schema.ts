@@ -36,6 +36,7 @@ import {
 import type { DaemonSettings } from '../contract/settings'
 import { checkCustomShellPathShape, formatShellRef, parseShellRef } from '../code/shells/shell-ref'
 import { isWhisperLanguage, WHISPER_MODEL_FILE, whisperCatalogModel } from '../voice/whisper-catalog'
+import { resolvedSharesGpu } from '../media/shares-gpu'
 
 /** Why a PATCH is refused: the route answers `status` with `{ error: { code, message } }`. */
 export class Refusal {
@@ -139,6 +140,16 @@ function stringList(raw: unknown): string[] | undefined {
 const ABSOLUTE_PATH = /^([a-zA-Z]:[\\/]|[\\/])/
 
 // ── escape hatches: rules beyond a type and a bound ──
+
+/** Settings > Media generation as read: the stored setting, with "shares GPU" resolved. */
+function mediaGenerationView(c: Config): { backend: string; sharesGpu: boolean; linkId: string | null } {
+  return { backend: c.mediaGeneration.backend, sharesGpu: resolvedSharesGpu(c), linkId: c.mediaGeneration.linkId }
+}
+
+/** Whether a patch changes the ComfyUI start command or working folder (MGEN-C-003.8). */
+export function changesComfyStart(before: Config, after: Config): boolean {
+  return before.comfyui.startCommand !== after.comfyui.startCommand || before.comfyui.workingFolder !== after.comfyui.workingFolder
+}
 
 /** Listen port (spec 08 §2). config.validate() enforces 1024–65535 and would throw on update(); refused here for a clean
  *  400. The remote-access ingress port is fixed per boot (cli.ts resolves it against the port the main listener bound),
@@ -313,6 +324,26 @@ export const SETTINGS = [
         return u && !/^https?:\/\//i.test(u) ? invalid('comfyui.url must be an http(s):// origin (e.g. http://127.0.0.1:8188).') : u
       },
       set: (c, v) => { c.comfyui.url = v },
+    }),
+    // Media generation's start fields (MGEN-C-003.7, .8): kept exactly as typed; the route refuses a change of either
+    // from anywhere but this computer (api/settings-routes.ts, changesComfyStart).
+    field<string>('comfyui.startCommand', { type: 'string', set: (c, v) => { c.comfyui.startCommand = v } }),
+    field<string>('comfyui.workingFolder', { type: 'string', set: (c, v) => { c.comfyui.workingFolder = v } }),
+  ]),
+  // Media generation (MGEN-C-001, MGEN-C-032): the selected backend, "shares this computer's GPU" (read resolved: a
+  // stored null reads as the default rule's answer, MGEN-C-032.3) and the link forwarding uses.
+  row('mediaGeneration', (c) => mediaGenerationView(c), [
+    field<string>('mediaGeneration.backend', {
+      parse: (raw) => (raw === 'comfyui' || raw === 'forward' ? raw : invalid('mediaGeneration.backend must be comfyui or forward.')),
+      set: (c, v) => { c.mediaGeneration.backend = v },
+    }),
+    field<boolean | null>('mediaGeneration.sharesGpu', {
+      parse: (raw) => (raw === null || typeof raw === 'boolean' ? raw : invalid('mediaGeneration.sharesGpu must be true, false or null.')),
+      set: (c, v) => { c.mediaGeneration.sharesGpu = v },
+    }),
+    field<string | null>('mediaGeneration.linkId', {
+      parse: (raw) => (raw === null || typeof raw === 'string' ? raw || null : invalid('mediaGeneration.linkId must be a link ID or null.')),
+      set: (c, v) => { c.mediaGeneration.linkId = v },
     }),
   ]),
   // Speech-to-text (Settings → Voice, voice/voice-service.ts). Read at each transcription, so a change needs no

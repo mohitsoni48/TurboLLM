@@ -32,6 +32,9 @@ export interface AttachmentJanitorDeps {
   scanWindow?: number
   /** Chat folder files (GitHub #341): their orphaned blobs are swept after the attachment collection. */
   folderFiles?: Pick<FolderFileService, 'sweepOrphans'>
+  /** Generated and registered media (MGEN-C-053, MGEN-C-054): the files of items deleted longer ago than the grace
+   *  period, and files no item names, are removed after the attachment collection. */
+  media?: { sweepOrphans(graceMs: number): Promise<number> }
 }
 
 export interface AttachmentJanitorSummary {
@@ -79,7 +82,10 @@ export class AttachmentJanitor {
 
   private async work(): Promise<AttachmentJanitorSummary | null> {
     const summary: AttachmentJanitorSummary = { converted: 0, deleted: 0, batches: 0 }
-    if (!this.d.db.attachments.enabled) return summary
+    if (!this.d.db.attachments.enabled) {
+      await this.sweepMedia()
+      return summary
+    }
     try {
       await this.backfill(summary)
       await this.collect(summary)
@@ -92,6 +98,18 @@ export class AttachmentJanitor {
       return null
     } finally {
       await this.sweepFolderFiles()
+      await this.sweepMedia()
+    }
+  }
+
+  /** Its own failure is logged and never fails the attachment run. */
+  private async sweepMedia(): Promise<void> {
+    if (!this.d.media) return
+    try {
+      const deleted = await this.d.media.sweepOrphans(this.d.graceMs ?? DEFAULT_GRACE_MS)
+      if (deleted) this.d.log(`[media] deleted ${deleted} media files no item keeps`)
+    } catch (e) {
+      this.d.log(`[media] orphan sweep failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 

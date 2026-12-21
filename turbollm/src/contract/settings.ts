@@ -39,6 +39,19 @@ export type ComfyUiSettings = {
    *  ComfyUI-forced unload and restore it on reload, so a long prefix isn't re-prefilled.
    *  Opt-in; llama.cpp text-only. */
   cachePersist: boolean
+  /** The command that starts ComfyUI on this computer for media generation, exactly as typed ('' = never start it).
+   *  Changed only from this computer. Absent from daemons before media generation. */
+  startCommand?: string
+  /** The folder the start command runs in ('' = never start ComfyUI). Absent from daemons before media generation. */
+  workingFolder?: string
+}
+
+/** Settings > Media generation: the selected backend, whether ComfyUI shares this computer's GPU (resolved: the
+ *  default rule's answer until one is chosen) and the link forwarding uses. */
+export type MediaGenerationSettings = {
+  backend: string
+  sharesGpu: boolean
+  linkId: string | null
 }
 
 export type McpServer = {
@@ -111,6 +124,8 @@ export type DaemonSettings = {
   modelDefaults: ModelDefaults
   /** ComfyUI GPU coordination settings. */
   comfyui: ComfyUiSettings
+  /** Media generation settings. Absent from daemons before media generation. */
+  mediaGeneration?: MediaGenerationSettings
   /** Speech-to-text through whisper.cpp (Settings → Voice). Absent from daemons that predate voice input. */
   speechToText?: SpeechToTextSettings
   /** Gateway intelligence settings (ADR-06x): model auto-swap + keep-N pool, and the `/v1/*` request-body cap in MB
@@ -191,9 +206,11 @@ export type DaemonSettings = {
 
 /** Settings patch: the persisted {@link DaemonSettings} fields plus write-only credentials. Every nested block is
  *  patchable per field: the daemon applies each member independently, so a patch sends only what it changes. */
-export type DaemonSettingsPatch = Partial<Omit<DaemonSettings, 'comfyui' | 'speechToText' | 'tavilyKeySet' | 'search' | 'mcp' | 'experimental' | 'code' | 'requestLog' | 'retention' | 'remoteAccess' | 'modelDefaults' | 'gateway'>> & {
+export type DaemonSettingsPatch = Partial<Omit<DaemonSettings, 'comfyui' | 'mediaGeneration' | 'speechToText' | 'tavilyKeySet' | 'search' | 'mcp' | 'experimental' | 'code' | 'requestLog' | 'retention' | 'remoteAccess' | 'modelDefaults' | 'gateway'>> & {
   /** `gatePath` is owned by the ComfyUI install endpoints. */
   comfyui?: Partial<ComfyUiSettings>
+  /** `sharesGpu: null` goes back to the default rule. */
+  mediaGeneration?: Partial<Omit<MediaGenerationSettings, 'sharesGpu'>> & { sharesGpu?: boolean | null }
   speechToText?: Partial<SpeechToTextSettings>
   modelDefaults?: Partial<ModelDefaults>
   gateway?: Partial<DaemonSettings['gateway']>

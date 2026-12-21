@@ -1,0 +1,59 @@
+// The media tables, in the chat database so the reference index changes in the same database as the chat write that
+// moves it (MGEN-C-108). Owned by the media module and created when it starts, apart from the chat store's migration
+// ladder: a reference row names its message and goes with it (ON DELETE CASCADE), so a chat, message or routine-run
+// delete drops the references in the same statement.
+import { inTransaction, type SqlDb } from '../../chat/store/sqlite-adapter.js'
+
+/** One step per schema version, appended only; a database at an older version gets the missing steps. */
+const SCHEMA_STEPS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS generation_jobs (
+     id          TEXT PRIMARY KEY,
+     state       TEXT NOT NULL,
+     credential  TEXT NOT NULL,
+     request_key TEXT,
+     record      TEXT NOT NULL,
+     created_at  INTEGER NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS idx_generation_jobs_state ON generation_jobs(state);
+   CREATE TABLE IF NOT EXISTS media_items (
+     id          TEXT PRIMARY KEY,
+     origin_kind TEXT NOT NULL,
+     origin      TEXT NOT NULL,
+     credential  TEXT NOT NULL,
+     job_id      TEXT,
+     mode        TEXT,
+     resolved    TEXT,
+     prompt      TEXT,
+     workflow    TEXT,
+     media_type  TEXT NOT NULL,
+     bytes       INTEGER NOT NULL,
+     width       INTEGER,
+     height      INTEGER,
+     duration_s  REAL,
+     created_at  INTEGER NOT NULL,
+     deleted_at  INTEGER,
+     file_gone   INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE INDEX IF NOT EXISTS idx_media_items_listed ON media_items(deleted_at, created_at, id);
+   CREATE INDEX IF NOT EXISTS idx_media_items_job ON media_items(job_id);
+   CREATE TABLE IF NOT EXISTS media_refs (
+     message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+     kind       TEXT NOT NULL,
+     target_id  TEXT NOT NULL,
+     PRIMARY KEY (message_id, kind, target_id)
+   );
+   CREATE INDEX IF NOT EXISTS idx_media_refs_target ON media_refs(kind, target_id);`,
+]
+
+export function ensureMediaSchema(db: SqlDb): void {
+  db.exec('CREATE TABLE IF NOT EXISTS media_schema (version INTEGER NOT NULL)')
+  const row = db.prepare('SELECT version FROM media_schema').get() as { version: number } | undefined
+  const current = row?.version ?? 0
+  for (let step = current; step < SCHEMA_STEPS.length; step++) {
+    inTransaction(db, () => {
+      db.exec(SCHEMA_STEPS[step])
+      db.exec('DELETE FROM media_schema')
+      db.prepare('INSERT INTO media_schema (version) VALUES (?)').run(step + 1)
+    })
+  }
+}

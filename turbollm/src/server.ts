@@ -18,6 +18,8 @@ import { featureForPath } from './telemetry/feature-map'
 import { registerTerminalRoutes } from './terminal/terminal-routes'
 import { registerRoutineRoutes } from './routines/routine-routes'
 import { registerEventsRoutes } from './events/events-routes'
+import { mediaChannel } from './media/http/media-channel'
+import { registerMedia } from './media/http/register-media'
 import { invalidateOnWrite } from './events/write-invalidation'
 import { lanAuth, codeAuth, appSecretProof, isTunneled, localPort } from './auth'
 import { registerLinkApi, registerLinkAuth } from './link/link-routes'
@@ -180,7 +182,8 @@ export function createApp(d: Deps): Hono {
   registerTerminalRoutes(app, d)
   registerRoutineRoutes(app, d)
   registerGateway(app, d)
-  registerEventsRoutes(app)
+  registerEventsRoutes(app, mediaChannel(d))
+  if (d.media) registerMedia(app, d, d.media)
 
   // External chat API (spec 27) — flag-gated off by default (config.ts's `api.ext.enabled`);
   // mountExtApi registers nothing at all when the flag is off, so this is a true no-op for
