@@ -227,9 +227,8 @@ test('a render that begins during a pool-slot load\'s vLLM preflight: the slot e
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  const result = await pending
 
-  assert.deepEqual(result, RENDERING)
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: held during the render, not refused')
   assert.deepEqual(r.spawned(), [r.a.path], 'model-b was never started under the render')
   assert.deepEqual(r.router.aliveSlots(), [])
 })
@@ -243,9 +242,8 @@ test('a render that begins during a gateway load\'s vLLM preflight into the prim
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  const result = await pending
 
-  assert.deepEqual(result, RENDERING, 'not served during the render')
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: not served during the render, and held, not refused')
   assert.deepEqual(r.spawned(), [])
   assert.equal(r.manager.status().state, 'error')
   assert.equal(r.guard.modelKeyLoadedOnRelease(), r.b.key, 'the load is paused, and resumed when the render ends')
@@ -276,7 +274,7 @@ test('a gateway load a render pauses in its vLLM preflight is the model last loa
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  assert.deepEqual(await pending, RENDERING)
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: held during the render, not refused')
   r.fastPreflight()
   await r.guard.release()
 
@@ -295,7 +293,7 @@ test('a gateway load a render pauses in its pre-start hook is the model last loa
   // refused by the pre-start hook once the call returns.
   comfyFree.hook = () => guard!.acquire()
 
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
   assert.equal(guard!.modelKeyLoadedOnRelease(), otherModel.key)
   assert.deepEqual(store.snapshot().lastLoaded, { modelKey: userModel.key, engineId: 'fake' }, 'nothing is recorded while it is paused')
   await guard!.release()
@@ -324,7 +322,7 @@ test('a gateway load a render kills while it starts is the model last loaded onc
   }, 5)
   t.after(() => clearInterval(watch))
 
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
   await acquired
   assert.equal(guard!.modelKeyLoadedOnRelease(), otherModel.key)
   await guard!.release()
@@ -342,7 +340,7 @@ test('a paused gateway load whose resume the next render kills is the model last
   store.update((c) => { c.gateway.autoSwap = true })
   assert.ok('target' in (await modelRouter.route(userModel.key)))
   comfyFree.hook = () => guard!.acquire()
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
   let acquired: Promise<void> | undefined
   const watch = setInterval(() => {
     const st = manager.status()
@@ -393,7 +391,7 @@ test('a gateway load a render paused whose model left the library meanwhile is n
   const pending = r.router.route(r.b.key)
   await r.preflightBegun()
   await r.guard.acquire()
-  assert.deepEqual(await pending, RENDERING)
+  assert.ok(await heldDuringRender(pending), 'MGEN-C-031: held during the render, not refused')
   r.library.splice(r.library.indexOf(r.b), 1)
   r.fastPreflight()
   await r.guard.release()
@@ -420,7 +418,7 @@ test('a manual Load made while release() resumes a paused gateway load stays the
   app.post('/start', async (c) => startEngine(c, d, await c.req.json<EngineStartBody>()))
   assert.ok('target' in (await modelRouter.route(userModel.key)))
   comfyFree.hook = () => guard!.acquire()
-  assert.deepEqual(await modelRouter.route(otherModel.key), RENDERING)
+  assert.ok(await heldDuringRender(modelRouter.route(otherModel.key)), 'MGEN-C-031: held during the render, not refused')
 
   const released = guard!.release()
   assert.equal(guard!.modelKeyReloading(), otherModel.key, 'the resume is under way')
@@ -433,3 +431,16 @@ test('a manual Load made while release() resumes a paused gateway load stays the
 
   assert.deepEqual(store.snapshot().lastLoaded, { modelKey: userModel.key, engineId: 'fake' })
 })
+
+/** MGEN-C-031 (model hold rule): a gateway request made while a render holds the GPU is held, not refused. True when
+ *  `request` is still pending once no engine start is in flight (a refused start settles it), or after a bounded
+ *  window while a held start stays in flight. */
+async function heldDuringRender(request: Promise<unknown>): Promise<boolean> {
+  let settled = false
+  void request.then(() => { settled = true }, () => { settled = true })
+  const until = Date.now() + 5_000
+  do await new Promise((resolve) => setImmediate(resolve))
+  while (!settled && Manager.anyStarting() && Date.now() < until)
+  await new Promise((resolve) => setImmediate(resolve))
+  return !settled
+}

@@ -223,9 +223,8 @@ test('a second load while one is in flight serializes through the existing swap 
 test('the ComfyUI guard applies to a remote caller exactly as it does locally', async () => {
   const h = mkDeps([key('tllm-a', ['models:load'])], [entry({})], { comfyBlocked: true })
   const res = await post(app(h.d), '/api/link/v1/models/load', 'tllm-a', { modelKey: 'qwen3-35b' })
-  assert.equal(res.status, 409)
-  const body = await res.json() as { error: { code: string } }
-  assert.equal(body.error.code, 'comfyui_busy')
+  // MGEN-C-031.3 / MGEN-C-035: a load during the hold waits and takes the place of the reload; never a busy refusal.
+  assert.equal(res.status, 202, `held, not refused: ${await res.text()}`)
 })
 
 // A model the host's selected engine cannot run is hidden on the host (its Models screen and pickers) unless the
