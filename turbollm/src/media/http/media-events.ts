@@ -2,17 +2,13 @@
 // carries them beside its invalidations for a credential holding `media:generate`, and the Turbo Link façade has a
 // stream of its own for a link token.
 import type { Hono } from 'hono'
-import { streamSSE } from 'hono/streaming'
-import { holdOpen } from '../../auth'
+import { serveEventChannel } from '../../events/events-routes'
 import type { MediaCredential } from '../domain/access'
 import { MEDIA_CAPABILITY } from '../domain/access'
 import { MediaRelay, type MediaSink } from '../events/media-relay'
 import type { MediaModule } from '../media-module'
 import type { MediaClock } from '../clock'
 import { denied, type MediaMount } from './route-access'
-
-/** Heartbeat of the façade's own stream, as the daemon's event channel sends one. */
-const HEARTBEAT_MS = 25_000
 
 export interface MediaFeed {
   /** Writes the snapshot; resolves once it is out. */
@@ -38,27 +34,13 @@ export function mediaFeed(media: MediaModule, clock: MediaClock, sink: MediaSink
   }
 }
 
-/** The façade's media event stream (`/api/link/v1/media-generation/events`). */
+/** The façade's media event stream (`/api/link/v1/media-generation/events`): the event channel's connection, with
+ *  the media feed alone. */
 export function registerFacadeEvents(app: Hono, media: MediaModule, clock: MediaClock, mount: MediaMount): void {
   app.get(`${mount.prefix}/media-generation/events`, (c) => {
     const credential = mount.credentialOf(c)
     const refusal = denied(c, credential, 'subscribe')
     if (refusal) return refusal
-    return streamSSE(
-      c,
-      holdOpen(c, async (stream) => {
-        const feed = mediaFeed(media, clock, stream, credential)
-        const heartbeat = setInterval(() => void stream.write(': keep-alive\n\n').catch(() => undefined), HEARTBEAT_MS)
-        heartbeat.unref()
-        try {
-          await stream.write(': connected\n\n')
-          await feed.start()
-          await new Promise<void>((resolve) => stream.onAbort(resolve))
-        } finally {
-          clearInterval(heartbeat)
-          feed.close()
-        }
-      }),
-    )
+    return serveEventChannel(c, { feed: (_c, sink) => mediaFeed(media, clock, sink, credential), hearsInvalidations: () => false })
   })
 }

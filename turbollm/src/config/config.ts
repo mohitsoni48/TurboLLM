@@ -887,6 +887,15 @@ export function migrateLegacyDataDir(): void {
   }
 }
 
+/** Settings > Media generation before anything is chosen: ComfyUI, "shares GPU" by the address rule, no link. */
+export const DEFAULT_MEDIA_GENERATION: Readonly<MediaGenerationConfig> = { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false }
+
+/** The media generation block of `c`, or its defaults for a config object built without normalize() (a caller's own
+ *  partial config, from before the block existed). */
+export function mediaGenerationOf(c: DeepReadonly<Config>): DeepReadonly<MediaGenerationConfig> {
+  return (c as { mediaGeneration?: DeepReadonly<MediaGenerationConfig> }).mediaGeneration ?? DEFAULT_MEDIA_GENERATION
+}
+
 export function defaultConfig(): Config {
   return {
     version: SCHEMA_VERSION,
@@ -931,7 +940,7 @@ export function defaultConfig(): Config {
     modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: 99, imageMaxTokens: 0, maxTokens: 0 },
     featuredOverrideUrl: '',
     comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false, startCommand: '', workingFolder: '' },
-    mediaGeneration: { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false },
+    mediaGeneration: { ...DEFAULT_MEDIA_GENERATION },
     speechToText: { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' },
     gateway: { autoSwap: true, keepN: 1, maxBodyMb: GATEWAY_MAX_BODY_MB.default },
     requestLog: { enabled: true, captureBodies: false, maxEntries: 500 },

@@ -83,3 +83,7 @@ These are left failing; the implementation follows the spec. Each needs the test
 ### SF-9: Wording of the `media:generate` capability in the Turbo Link screens (needs an owner decision)
 
 The web's `CAPABILITY_VERB` (`web/src/lib/capability-ui.ts`) and `CAPABILITY_NOTES` (`web/src/screens/settings/TurboLinkSection.tsx`) are typed `Record<LinkCapability, string>`, so adding `media:generate` (MGEN-C-070) needs a text for each, and the spec gives none. Provisional texts were added so the web compiles: "Generating images and videos on" and "Generate images and videos with this machine’s media generation, and read, list and delete the media it made for you." Please confirm or replace them (or add `string:` keys for them).
+
+### SF-10: The raw-spawn guard does not list the ComfyUI start (MGEN-C-003)
+
+`src/test-support/raw-spawn-guard.test.ts` fails on `media/backend/comfyui/comfy-launcher.ts#launch:spawn`. MGEN-C-003 says the start command runs "detached from TurboLLM" and TurboLLM "never stops a ComfyUI it started", so it must not be tethered (util/tether.ts kills tethered programs with the daemon). The site needs adding to `RAW_SPAWN_SITES` with that reason; the list lives in the test file.

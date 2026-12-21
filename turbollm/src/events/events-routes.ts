@@ -40,28 +40,33 @@ export interface ChannelFeed {
 }
 
 export function registerEventsRoutes(app: Hono, opts: EventsRouteOptions = {}): void {
+  app.get('/api/v1/events', (c) => serveEventChannel(c, opts))
+}
+
+/** One event channel connection: the invalidations (unless `opts.hearsInvalidations` says the caller hears none),
+ *  `opts.feed`'s events after its snapshot, and a heartbeat, until the client leaves. Also the Turbo Link façade's
+ *  media stream (media/http/media-events.ts), which hears the feed alone. */
+export function serveEventChannel(c: Context, opts: EventsRouteOptions = {}): Response {
   const bus = opts.bus ?? eventBus
   const heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS
-  app.get('/api/v1/events', (c) =>
-    // holdOpen: the key or the open LAN that let it in can go while it runs (auth.ts endStaleStreams).
-    streamSSE(c, holdOpen(c, async (stream) => {
-      const relay = new InvalidationRelay(stream)
-      const feed = opts.feed?.(c, stream) ?? null
-      const unsubscribe = opts.hearsInvalidations?.(c) === false ? () => undefined : bus.subscribe((keys) => relay.hear(keys))
-      const heartbeat = setInterval(() => relay.heartbeat(), heartbeatMs)
-      // A stream whose client never told it it left (an in-process request) must not hold the daemon's exit.
-      heartbeat.unref()
-      try {
-        await stream.write(': connected\n\n')
-        await feed?.start()
-        await untilClientLeaves(stream)
-      } finally {
-        clearInterval(heartbeat)
-        unsubscribe()
-        feed?.close()
-      }
-    })),
-  )
+  // holdOpen: the key or the open LAN that let it in can go while it runs (auth.ts endStaleStreams).
+  return streamSSE(c, holdOpen(c, async (stream) => {
+    const relay = new InvalidationRelay(stream)
+    const feed = opts.feed?.(c, stream) ?? null
+    const unsubscribe = opts.hearsInvalidations?.(c) === false ? () => undefined : bus.subscribe((keys) => relay.hear(keys))
+    const heartbeat = setInterval(() => relay.heartbeat(), heartbeatMs)
+    // A stream whose client never told it it left (an in-process request) must not hold the daemon's exit.
+    heartbeat.unref()
+    try {
+      await stream.write(': connected\n\n')
+      await feed?.start()
+      await untilClientLeaves(stream)
+    } finally {
+      clearInterval(heartbeat)
+      unsubscribe()
+      feed?.close()
+    }
+  }))
 }
 
 function untilClientLeaves(stream: { onAbort(listener: () => void): void }): Promise<void> {

@@ -26,7 +26,7 @@
  *  the route (api/settings-routes.ts), which shapes the response around it. */
 import { maskMcpEnv } from '../api/mcp-routes'
 import {
-  normalizeProvider, resolveIngressPort, VRAM_HEADROOM_MAX_MB, VRAM_HEADROOM_MIN_MB, VRAM_HEADROOM_SPILL_MB,
+  mediaGenerationOf, normalizeProvider, resolveIngressPort, VRAM_HEADROOM_MAX_MB, VRAM_HEADROOM_MIN_MB, VRAM_HEADROOM_SPILL_MB,
   type Config, type SearchConfig,
 } from './config'
 import {
@@ -143,7 +143,8 @@ const ABSOLUTE_PATH = /^([a-zA-Z]:[\\/]|[\\/])/
 
 /** Settings > Media generation as read: the stored setting, with "shares GPU" resolved. */
 function mediaGenerationView(c: Config): { backend: string; sharesGpu: boolean; linkId: string | null } {
-  return { backend: c.mediaGeneration.backend, sharesGpu: resolvedSharesGpu(c), linkId: c.mediaGeneration.linkId }
+  const media = mediaGenerationOf(c)
+  return { backend: media.backend, sharesGpu: resolvedSharesGpu(c), linkId: media.linkId }
 }
 
 /** Whether a patch changes the ComfyUI start command or working folder (MGEN-C-003.8). */
