@@ -1,0 +1,63 @@
+# Spec feedback
+
+## media-generation · web-typescript (contract revision 38)
+
+Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). No production code exists for any of these. Each one waits for the owner's decision.
+
+### SF-1: How a stopped local ComfyUI is started (MGEN-C-003, MGEN-C-110; blocks C-003.1, C-003.2, C-003.4, C-004.2)
+
+- **Open question:**
+  - The spec says TurboLLM "starts ComfyUI" from its install location, "known from Settings > ComfyUI or the gate node install", but it does not say *how* ComfyUI is started.
+  - The existing Settings > ComfyUI has no install-location field: it has enabled, address, reverse gate and the gate-node install path (`comfyui.gatePath` = `<ComfyUI>/custom_nodes/turbollm_gate`). The parent "adds only its status block" to that section.
+  - The harness's comfy-install has "a launcher", but ComfyUI installs differ: a git clone run with `python main.py` and some Python environment, the Windows portable build's `run_nvidia_gpu.bat`/`python_embeded`, the ComfyUI Desktop app.
+  - Users will notice which process starts, with which Python, which arguments (`--listen`, `--port` taken from the configured address?), where its console and logs go, and whether TurboLLM stops it again.
+- **Options:**
+  1. Take the install location only from `gatePath` (two levels up). Run a fixed per-platform launcher looked up in that folder (`main.py` through a Python found by rule X). The port comes from the configured address. The process is detached and never stopped by TurboLLM. Consequence: no new setting, but several install types cannot be started.
+  2. Add a "Start command" field to Settings > ComfyUI (the user pastes their own launcher), used as given. Consequence: works for every install type, but contradicts "adds only its status block" and needs a config-write capability check.
+  3. Support only installs the gate node was installed into, and look for known launchers in order (portable `.bat`, `main.py` with the bundled venv). Consequence: an unknown layout reads `unreachable`, not `stopped_startable`.
+- **Decision needed:** the start rule and where the install location comes from.
+
+### SF-2: The retention sweep never removes ordinary chats (MGEN-C-053.3, MGEN-C-057.4, vectors ri-011, ri-012)
+
+- **Open question:**
+  - flow:mgen-origin-lifecycle and flow:mgen-media-notices use "C2/C4/C6 older than the retention period … the retention sweep removes C2".
+  - The existing sweep (`turbollm/src/chat/retention.ts:1-22`, `:111-127`) folds gateway usage rows and prunes routine runs (and their conversations) beyond the newest `routineRunsKept` per routine, by count, not age. Its header says: "Left alone on purpose: … the messages of ordinary chats."
+  - No chat is ever removed by age, so the precondition cannot be built from ordinary chats.
+- **Options:**
+  1. Read "a chat removed by the retention sweep" as a routine-run conversation pruned beyond `routineRunsKept`. Rewrite the checks' preconditions in those terms; no product change.
+  2. Add an age-based retention for ordinary chats. Consequence: a new user-visible data-deletion rule, outside this feature's scope.
+- **Decision needed:** which one. Option 1 needs a checks.md edit by the validation author.
+
+### SF-3: Parent lifecycle checks depend on the media-generation/chat routes (MGEN-C-053.*, C-055.7, C-056.3-.5, C-057.4, C-057.8, C-058 fork half)
+
+- **Open question:**
+  - The harness's chat fixture makes referencing messages only "through the daemon's own chat routes as media-generation/chat specifies them: a forced `/image` reply … Fork from here, message edit and Regenerate make copies", "never by a direct store call".
+  - The `/image` command and the message parts that carry media IDs belong to media-generation/chat, a later target.
+  - In this target the parent can provide the reference column (`messages.media_refs`), its triggers and fork's copy of it, but no chat route writes a media reference yet. The checks above cannot run, and so cannot fail for the right reason, until the chat target lands.
+- **Options:**
+  1. Sequence the chat sub-feature's message-part write before QA of these parent criteria, and mark them `block` for this target until then.
+  2. Allow a parent-owned seam in the checks: a chat write that adds a media reference (for example registering media under an origin message, which MGEN-C-055 already allows) as the way referencing messages are built in parent flows.
+  3. Move these criteria's verification to the chat target.
+- **Decision needed:** how these criteria are verified in this target.
+
+### SF-4: The gate node acquires for TurboLLM's own ComfyUI prompts (MGEN-C-030.8, C-034, C-080.8-.10)
+
+- **Open question:**
+  - The installed gate node (`turbollm/src/comfyui/gate-template.ts`) hooks ComfyUI's `PromptQueue.put`/`task_done`, so it calls `/api/v1/comfyui/acquire` for every prompt, including the ones the generation queue submits. With the gate toggle on, each TurboLLM job makes the gate node a second GPU holder.
+  - If the node's `release` (sent when ComfyUI's own queue drains) reaches TurboLLM after the job's `saving` ends, the queue phase goes `idle` with hold reason "gate node". The chip then briefly shows "ComfyUI rendering" (a gate-only hold) after every TurboLLM job, and the reload waits for that release.
+  - The spec defines a gate-only hold as "a render started directly in ComfyUI"; it does not say how TurboLLM tells its own prompts apart.
+- **Options:**
+  1. Ignore gate-node acquires while the queue holds and a TurboLLM prompt is executing (identified by its client ID). Consequence: a user render queued in ComfyUI during a TurboLLM job is not counted until its own next acquire (gate node v4 acquires per prompt).
+  2. Count every acquire as the spec reads today. Consequence: a short "ComfyUI rendering" phase after each job.
+  3. Ship gate node v5, which skips TurboLLM's client ID. Consequence: users must update the node.
+- **Decision needed:** which behaviour users should see.
+
+### SF-5: Where Settings > Media generation sits (MGEN-C-001, C-002.3, C-084.1)
+
+- **Open question:**
+  - The spec names "Settings > Media generation" but not its place in the two-pane Settings layout (`SettingsScreen.tsx:125-133`: General, Models & loading, Voice, Tools & safety, Network & sharing, Experimental, System).
+  - Settings > ComfyUI lives in "Network & sharing".
+- **Options:**
+  1. A new category "Media generation" in the rail. Consequence: changes the Settings navigation for every user.
+  2. A section in "Network & sharing", directly above ComfyUI. Consequence: no navigation change; the setup link and the ComfyUI section share a pane.
+- **Decision needed:** placement.
