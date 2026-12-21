@@ -79,3 +79,7 @@ These are left failing; the implementation follows the spec. Each needs the test
 ### SF-8: MGEN-C-034.3's control run cannot observe the backstop
 
 `src/media/test/gpu-lease.test.ts` enables mocked timers only after the silent job reaches `rendering`. The queue's lease is armed when the queue takes the GPU, before that, so it is a real 1-minute timer and `t.mock.timers.tick(2 * 60_000)` never fires it; the test then waits 30 s real time for a reload. The first half of the test (a progress event every 5 s renews the lease, no reload) runs on mocked timers and is satisfied. Suggested fix: enable the mocked timers before submitting the silent job, or advance real time.
+
+### SF-9: Wording of the `media:generate` capability in the Turbo Link screens (needs an owner decision)
+
+The web's `CAPABILITY_VERB` (`web/src/lib/capability-ui.ts`) and `CAPABILITY_NOTES` (`web/src/screens/settings/TurboLinkSection.tsx`) are typed `Record<LinkCapability, string>`, so adding `media:generate` (MGEN-C-070) needs a text for each, and the spec gives none. Provisional texts were added so the web compiles: "Generating images and videos on" and "Generate images and videos with this machine’s media generation, and read, list and delete the media it made for you." Please confirm or replace them (or add `string:` keys for them).

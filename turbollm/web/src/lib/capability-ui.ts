@@ -28,6 +28,7 @@ const CAPABILITY_VERB: Record<LinkCapability, string> = {
   'downloads:write': 'Starting downloads on',
   'config:read': 'Reading settings on',
   'config:write': 'Changing settings on',
+  'media:generate': 'Generating images and videos on',
 }
 
 /** The connectivity/lifecycle half of the answer: a reason a NON-online link cannot do
