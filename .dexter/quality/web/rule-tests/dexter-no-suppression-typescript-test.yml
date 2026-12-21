@@ -1,0 +1,20 @@
+id: dexter-no-suppression-typescript
+valid:
+  - |
+    // a plain comment about ignoring whitespace
+    const x = 1
+invalid:
+  - |
+    // biome-ignore lint/suspicious/noExplicitAny: legacy
+    const x: any = 1
+  - |
+    // @ts-expect-error wrong type on purpose
+    const y: number = 'a'
+  - |
+    /* eslint-disable react-hooks/exhaustive-deps */
+  - |
+    // ast-grep-ignore
+    let z = 1
+  - |
+    // @ts-ignore
+    run()

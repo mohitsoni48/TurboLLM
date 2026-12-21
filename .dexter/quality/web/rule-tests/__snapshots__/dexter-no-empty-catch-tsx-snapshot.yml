@@ -1,0 +1,26 @@
+id: dexter-no-empty-catch-tsx
+snapshots:
+  "try { run() } catch (e) {\n}\n":
+    labels:
+    - source: |-
+        {
+        }
+      style: primary
+      start: 24
+      end: 27
+    - source: |-
+        catch (e) {
+        }
+      style: secondary
+      start: 14
+      end: 27
+  "try { run() } catch {}\n":
+    labels:
+    - source: "{}"
+      style: primary
+      start: 20
+      end: 22
+    - source: catch {}
+      style: secondary
+      start: 14
+      end: 22

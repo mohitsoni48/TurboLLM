@@ -1,0 +1,41 @@
+id: dexter-effect-cleanup-tsx
+language: Tsx
+severity: error
+message: This effect subscribes, listens, polls or opens a connection; return a cleanup function that undoes it.
+note: React runs an effect's cleanup before it runs again and on unmount; without one every re-render or remount adds a listener, timer or connection. RESEARCH.md R-W2.
+files:
+  - "turbollm/web/src/**/*.ts"
+  - "turbollm/web/src/**/*.tsx"
+ignores:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '^(React\.)?(useEffect|useLayoutEffect)$'
+  all:
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          any:
+            - kind: arrow_function
+            - kind: function_expression
+          has:
+            field: body
+            kind: statement_block
+            all:
+              - has:
+                  stopBy: end
+                  any:
+                    - pattern: $T.addEventListener($$$X)
+                    - pattern: setInterval($$$X)
+                    - pattern: $T.subscribe($$$X)
+                    - pattern: new EventSource($$$X)
+                    - pattern: new WebSocket($$$X)
+                    - pattern: $T.observe($$$X)
+              - not:
+                  has:
+                    kind: return_statement
+                    regex: '^return\s+\S'

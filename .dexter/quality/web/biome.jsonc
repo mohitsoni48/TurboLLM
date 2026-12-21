@@ -1,0 +1,70 @@
+{
+  // Dexter quality profile for the web platform (daemon turbollm/src and UI turbollm/web/src).
+  // Used only by the profile's `biome` check, which runs on changed files with a per-file ratchet.
+  // It keeps every rule the project's own turbollm/biome.jsonc sets (recommended, with the three
+  // house-style rules that file turns off) and adds the rules RESEARCH.md maps to anti-patterns.
+  // Every added rule is an error. Sources and reasons: .dexter/quality/web/RESEARCH.md.
+  "$schema": "../../../turbollm/node_modules/@biomejs/biome/configuration_schema.json",
+  "root": true,
+  "vcs": { "enabled": false },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "domains": { "react": "recommended" },
+    "rules": {
+      "recommended": true,
+      "style": {
+        // Kept off as in turbollm/biome.jsonc (house style, see its comments).
+        "noNonNullAssertion": "off",
+        "useThrowOnlyError": "error",
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 300, "skipBlankLines": true } }
+      },
+      "suspicious": {
+        // Kept off as in turbollm/biome.jsonc (house style, see its comments).
+        "noAssignInExpressions": "off",
+        "noExplicitAny": "off",
+        "noTsIgnore": "error",
+        "noAsyncPromiseExecutor": "error",
+        "noConsole": { "level": "error", "options": { "allow": ["log", "info", "warn", "error"] } },
+        "noArrayIndexKey": "error"
+      },
+      "complexity": {
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 50, "skipBlankLines": true, "skipIifes": false } },
+        "noExcessiveCognitiveComplexity": "error",
+        "noUselessCatch": "error"
+      },
+      "correctness": {
+        "useExhaustiveDependencies": "error",
+        "useHookAtTopLevel": "error",
+        "noNestedComponentDefinitions": "error",
+        "noReactPropAssignments": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      }
+    }
+  },
+  // Override globs are matched against paths relative to turbollm/, where biome.sh runs Biome. A later override wins.
+  "overrides": [
+    {
+      // The browser UI has no operational log: console.log, info, debug, trace, dir and table there are debug output.
+      "includes": ["**/web/src/**"],
+      "linter": {
+        "rules": { "suspicious": { "noConsole": { "level": "error", "options": { "allow": ["warn", "error"] } } } }
+      }
+    },
+    {
+      // Tests may be long and use whatever output they need; size and console rules apply to production code.
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/test-support/**", "**/web/src/test/**"],
+      "linter": {
+        "rules": {
+          "style": { "noExcessiveLinesPerFile": "off" },
+          "complexity": { "noExcessiveLinesPerFunction": "off", "noExcessiveCognitiveComplexity": "off" },
+          "suspicious": { "noConsole": "off" }
+        }
+      }
+    }
+  ]
+}

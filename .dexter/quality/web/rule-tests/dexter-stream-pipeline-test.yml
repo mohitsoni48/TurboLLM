@@ -1,0 +1,9 @@
+id: dexter-stream-pipeline
+valid:
+  - |
+    await pipeline(createReadStream(src), createWriteStream(dst), { signal })
+invalid:
+  - |
+    createReadStream(src).pipe(createWriteStream(dst))
+  - |
+    body.pipe(res)

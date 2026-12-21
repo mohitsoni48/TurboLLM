@@ -70,6 +70,7 @@
     "node-pty": "^1.1.0"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.4",
     "@biomejs/biome": "^2.5.15",
     "@napi-rs/cli": "3.10.11",
     "@types/node": "^22.10.0",

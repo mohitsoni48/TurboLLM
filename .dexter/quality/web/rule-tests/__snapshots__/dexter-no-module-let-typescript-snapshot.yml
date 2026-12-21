@@ -1,0 +1,28 @@
+id: dexter-no-module-let-typescript
+snapshots:
+  "export let counter = 0\n":
+    labels:
+    - source: let counter = 0
+      style: primary
+      start: 7
+      end: 22
+    - source: |
+        export let counter = 0
+      style: secondary
+      start: 0
+      end: 23
+    - source: export let counter = 0
+      style: secondary
+      start: 0
+      end: 22
+  "let current: string | null = null\n":
+    labels:
+    - source: "let current: string | null = null"
+      style: primary
+      start: 0
+      end: 33
+    - source: |
+        let current: string | null = null
+      style: secondary
+      start: 0
+      end: 34

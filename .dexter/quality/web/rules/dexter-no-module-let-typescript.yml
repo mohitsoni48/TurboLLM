@@ -1,0 +1,24 @@
+id: dexter-no-module-let-typescript
+language: TypeScript
+severity: error
+message: Do not keep mutable state in a module-level let; own it in an instance, a closure passed in, or a store.
+note: Module-level mutable state is shared by every caller and every test in the process, and survives what should reset it. RESEARCH.md R-G1.
+files:
+  - "turbollm/src/**/*.ts"
+  - "turbollm/web/src/**/*.ts"
+  - "turbollm/web/src/**/*.tsx"
+ignores:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "turbollm/src/test-support/**"
+  - "turbollm/web/src/test/**"
+rule:
+  kind: lexical_declaration
+  regex: '^let\b'
+  any:
+    - inside:
+        kind: program
+    - inside:
+        kind: export_statement
+        inside:
+          kind: program

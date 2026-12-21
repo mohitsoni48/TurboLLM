@@ -1,0 +1,13 @@
+id: dexter-stream-file-response
+valid:
+  - |
+    return new Response(Readable.toWeb(createReadStream(file, { start, end })), { status: 206, headers })
+  - |
+    return c.body(JSON.stringify(item))
+invalid:
+  - |
+    return new Response(readFileSync(file), { status: 200, headers })
+  - |
+    return c.body(await readFile(file))
+  - |
+    return c.body(await fs.readFile(file), 200)

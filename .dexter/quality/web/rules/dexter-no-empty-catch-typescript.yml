@@ -1,0 +1,18 @@
+id: dexter-no-empty-catch-typescript
+language: TypeScript
+severity: error
+message: Handle, rethrow or report the error; a catch block may only be empty with a comment saying why the error is safe to drop.
+note: An empty catch hides failures that the spec requires to surface (a failure category and reason for every failed job). RESEARCH.md R-G3.
+files:
+  - "turbollm/src/**/*.ts"
+  - "turbollm/web/src/**/*.ts"
+ignores:
+  - "**/*.test.ts"
+  - "turbollm/src/test-support/**"
+  - "turbollm/web/src/test/**"
+rule:
+  kind: statement_block
+  regex: '^\{\s*\}$'
+  inside:
+    kind: catch_clause
+    field: body

@@ -1,0 +1,26 @@
+id: dexter-atomic-file-write
+snapshots:
+  "await fs.promises.writeFile(path, bytes)\n":
+    labels:
+    - source: fs.promises.writeFile(path, bytes)
+      style: primary
+      start: 6
+      end: 40
+  "await writeFile(path, bytes)\n":
+    labels:
+    - source: writeFile(path, bytes)
+      style: primary
+      start: 6
+      end: 28
+  "fs.writeFileSync(path, data)\n":
+    labels:
+    - source: fs.writeFileSync(path, data)
+      style: primary
+      start: 0
+      end: 28
+  "writeFileSync(path, JSON.stringify(state))\n":
+    labels:
+    - source: writeFileSync(path, JSON.stringify(state))
+      style: primary
+      start: 0
+      end: 42

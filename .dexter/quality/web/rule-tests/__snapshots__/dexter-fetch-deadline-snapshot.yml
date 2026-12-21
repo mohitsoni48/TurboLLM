@@ -1,0 +1,52 @@
+id: dexter-fetch-deadline
+snapshots:
+  "await fetch(`${base}/prompt`, { method: 'POST', body })\n":
+    labels:
+    - source: "fetch(`${base}/prompt`, { method: 'POST', body })"
+      style: primary
+      start: 6
+      end: 55
+    - source: "{ method: 'POST', body }"
+      style: secondary
+      start: 30
+      end: 54
+    - source: "{ method: 'POST', body }"
+      style: secondary
+      start: 30
+      end: 54
+    - source: fetch
+      style: secondary
+      start: 6
+      end: 11
+  "await fetch(url)\n":
+    labels:
+    - source: fetch(url)
+      style: primary
+      start: 6
+      end: 16
+    - source: (url)
+      style: secondary
+      start: 11
+      end: 16
+    - source: fetch
+      style: secondary
+      start: 6
+      end: 11
+  "await globalThis.fetch(url, { method: 'GET' })\n":
+    labels:
+    - source: "globalThis.fetch(url, { method: 'GET' })"
+      style: primary
+      start: 6
+      end: 46
+    - source: "{ method: 'GET' }"
+      style: secondary
+      start: 28
+      end: 45
+    - source: "{ method: 'GET' }"
+      style: secondary
+      start: 28
+      end: 45
+    - source: globalThis.fetch
+      style: secondary
+      start: 6
+      end: 22

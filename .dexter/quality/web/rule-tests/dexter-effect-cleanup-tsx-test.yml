@@ -1,0 +1,35 @@
+id: dexter-effect-cleanup-tsx
+valid:
+  - |
+    useEffect(() => {
+      window.addEventListener('online', onOnline)
+      return () => window.removeEventListener('online', onOnline)
+    }, [onOnline])
+  - |
+    useEffect(() => bus.subscribe(onKeys), [onKeys])
+  - |
+    useEffect(() => {
+      const id = setInterval(tick, 1000)
+      return () => clearInterval(id)
+    }, [])
+  - |
+    useEffect(() => { document.title = title }, [title])
+invalid:
+  - |
+    useEffect(() => {
+      window.addEventListener('online', onOnline)
+    }, [onOnline])
+  - |
+    useEffect(() => {
+      if (!enabled) return
+      const id = setInterval(tick, 1000)
+    }, [enabled])
+  - |
+    React.useLayoutEffect(function () {
+      observer.observe(node)
+    }, [node])
+  - |
+    useEffect(() => {
+      const source = new EventSource('/api/v1/events')
+      source.onmessage = onMessage
+    }, [])

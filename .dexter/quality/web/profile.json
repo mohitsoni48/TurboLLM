@@ -1,0 +1,77 @@
+{
+  "platform": "web",
+  "research": "RESEARCH.md",
+  "config_files": ["turbollm/biome.jsonc", "turbollm/tsconfig.json", "turbollm/web/tsconfig.json"],
+  "checks": {
+    "typecheck": {"run": "cd turbollm && npm run typecheck"},
+    "lint": {"run": "cd turbollm && npm run lint"},
+    "web-typecheck": {"run": "cd turbollm/web && node_modules/.bin/tsc"},
+    "biome": {
+      "run": "sh .dexter/quality/web/biome.sh {files}",
+      "applies_to": ["turbollm/src/*.ts", "turbollm/web/src/*.ts", "turbollm/web/src/*.tsx"]
+    },
+    "react": {
+      "run": "sh .dexter/quality/web/eslint.sh {files}",
+      "applies_to": ["turbollm/web/src/*.ts", "turbollm/web/src/*.tsx"]
+    },
+    "rules": {
+      "run": "turbollm/node_modules/.bin/ast-grep scan --config .dexter/quality/web/sgconfig.yml --report-style short {files}",
+      "applies_to": ["turbollm/src/*.ts", "turbollm/web/src/*.ts", "turbollm/web/src/*.tsx"]
+    },
+    "rule-tests": {"run": "turbollm/node_modules/.bin/ast-grep test --config .dexter/quality/web/sgconfig.yml"}
+  },
+  "file_checks": {
+    "*.ts": "rules",
+    "*.tsx": "rules",
+    "turbollm/src/*.ts": "biome",
+    "turbollm/web/src/*.ts": "biome",
+    "turbollm/web/src/*.tsx": "biome",
+    "turbollm/web/*.ts": "react",
+    "turbollm/web/*.tsx": "react"
+  },
+  "candidates": [
+    {"name": "TypeScript compiler, strict (turbollm/tsconfig.json)", "covers": "TypeScript, daemon", "decision": "adopted", "check": "typecheck"},
+    {"name": "TypeScript compiler, strict (turbollm/web/tsconfig.json)", "covers": "TypeScript, React web UI", "decision": "adopted", "check": "web-typecheck"},
+    {"name": "Biome 2.5.15 recommended (turbollm/biome.jsonc, npm run lint)", "covers": "TypeScript, daemon", "decision": "adopted", "check": "lint"},
+    {"name": "Biome 2.5.15 recommended + added rules (.dexter/quality/web/biome.jsonc)", "covers": "TypeScript daemon and web UI: promises, size, complexity, console, suppressions", "decision": "adopted", "check": "biome"},
+    {"name": "Biome react domain (useHookAtTopLevel, useExhaustiveDependencies, noNestedComponentDefinitions, noArrayIndexKey)", "covers": "React 19", "decision": "adopted", "check": "biome"},
+    {"name": "Biome types domain (noFloatingPromises, noMisusedPromises)", "covers": "async/await, Promises in daemon and web", "decision": "adopted", "check": "biome"},
+    {"name": "eslint-plugin-react-hooks 7.1.1 recommended (incl. React Compiler diagnostics)", "covers": "React 19 hooks, effects, refs, purity", "decision": "adopted", "check": "react"},
+    {"name": "@tanstack/eslint-plugin-query 5.108.9 flat/recommended", "covers": "@tanstack/react-query 5", "decision": "adopted", "check": "react"},
+    {"name": "ast-grep 0.51.4 project rules (.dexter/quality/web/rules)", "covers": "Project invariants: SSE holdOpen, fetch deadlines, atomic writes, stream pipeline, streamed file responses, module state, suppressions, empty catch, web network layer, effect cleanup", "decision": "adopted", "check": "rules"},
+    {"name": "ast-grep rule tests", "covers": "The project rules themselves", "decision": "adopted", "check": "rule-tests"},
+    {"name": "typescript-eslint no-floating-promises / no-misused-promises (typed linting)", "covers": "Promises in daemon and web", "decision": "skipped",
+     "reason": "Duplicates Biome's noFloatingPromises and noMisusedPromises, which already run in the existing tool; typed linting builds a full TypeScript program per run, too slow for per-edit checks on 464 daemon files, and would add a second linter to the daemon package.",
+     "alternatives_tried": ["Biome nursery noFloatingPromises and noMisusedPromises (adopted; verified on a probe that they report cross-module async calls)"]},
+    {"name": "typescript-eslint strict-type-checked / recommended presets", "covers": "TypeScript", "decision": "skipped",
+     "reason": "Biome recommended already covers the non-type rules, tsc strict covers the type errors; the typed presets need a full program per run and would flag house-style choices the project turned off on purpose (noNonNullAssertion, noExplicitAny).",
+     "alternatives_tried": ["Biome recommended (adopted)", "tsc strict (adopted)"]},
+    {"name": "eslint-plugin-react (jsx-eslint)", "covers": "React JSX", "decision": "skipped",
+     "reason": "Its correctness rules that matter here (jsx-key, no-array-index-key, no-children-prop, no-danger) are ported into Biome's recommended and react-domain rules, which run already.",
+     "alternatives_tried": ["Biome react domain (adopted)"]},
+    {"name": "eslint-plugin-jsx-a11y", "covers": "Accessibility of JSX", "decision": "skipped",
+     "reason": "Biome recommended includes the a11y group (useButtonType, noLabelWithoutControl, useKeyWithClickEvents, ...), which the biome check runs as errors.",
+     "alternatives_tried": ["Biome a11y group (adopted through recommended)"]},
+    {"name": "eslint-plugin-n (Node.js rules)", "covers": "Node.js APIs in the daemon", "decision": "skipped",
+     "reason": "Its rules target CommonJS, deprecated APIs and missing imports, which tsc and Biome (useNodejsImportProtocol) cover; the Node hazards that matter here (sync I/O in responses, .pipe without error handling, non-atomic writes) are not in it and are project rules.",
+     "alternatives_tried": ["ast-grep project rules dexter-stream-pipeline, dexter-stream-file-response, dexter-atomic-file-write (adopted)"]},
+    {"name": "@hono/eslint-config 2.1.0", "covers": "hono 4.13", "decision": "skipped",
+     "reason": "It is the shared style config of the Hono organisation's own repositories (typescript-eslint plus formatting), not rules about using Hono; it would add a second general-purpose linter to the daemon beside Biome. No documented Hono pitfall is encoded in it.",
+     "alternatives_tried": ["Biome recommended (adopted)", "ast-grep project rule dexter-sse-hold-open (adopted)"]},
+    {"name": "eslint-plugin-hono (community, alpha)", "covers": "hono 4.13 routes", "decision": "skipped",
+     "reason": "Alpha release with one style rule (route-grouping); it catches no correctness problem and is not pinned to a stable version.",
+     "alternatives_tried": ["ast-grep project rule dexter-sse-hold-open (adopted) for the documented streaming pitfalls"]},
+    {"name": "eslint-plugin-zustand-rules 1.0.2 (community)", "covers": "zustand 5 stores", "decision": "skipped",
+     "reason": "The Zustand maintainers publish no lint plugin; the only rule documented for this third-party one (no-multiple-stores) is a style choice, not a bug pattern. Store hooks are covered by the React hooks rules.",
+     "alternatives_tried": ["eslint-plugin-react-hooks (adopted)", "Biome useHookAtTopLevel (adopted)"]},
+    {"name": "node:sqlite / sql.js lint rules", "covers": "Chat store persistence", "decision": "skipped",
+     "reason": "No maintained rule set exists for node:sqlite or sql.js; the store's transaction discipline (reference index in the same step as the chat write) is behaviour, covered by tests, not by a lint rule.",
+     "alternatives_tried": []},
+    {"name": "Biome noEmptyBlockStatements", "covers": "Empty catch blocks", "decision": "skipped",
+     "reason": "It also flags every empty function body (1450 findings, mostly no-op callbacks), so it would push no-op lambdas into comments without finding bugs; empty catch blocks are caught by the narrower project rule dexter-no-empty-catch.",
+     "alternatives_tried": ["ast-grep project rule dexter-no-empty-catch (adopted)"]},
+    {"name": "Biome noAwaitInLoops", "covers": "Sequential awaits", "decision": "skipped",
+     "reason": "The media queue runs one job at a time on purpose (MGEN-C-020/103), so awaiting in a loop is the intended pattern there; the rule would flag correct code.",
+     "alternatives_tried": []}
+  ]
+}
