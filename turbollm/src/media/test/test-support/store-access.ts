@@ -1,0 +1,259 @@
+// Credentials of the store's access checks (MGEN-C-070, MGEN-C-071, MGEN-C-072): a remote-access credential reaching
+// the daemon on its remote-access ingress socket (the only place a remote-kind grant is honoured, see
+// server.systemone-job.test.ts), the Server-Sent Events such a caller reads, Turbo Link tokens minted through the
+// existing link administration routes, and a daemon booted from a configuration directory written before boot (the
+// previous release's configuration of flow:mgen-link-token-migration).
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { provisionRemoteApiKey } from '../../../auth'
+import { bootDaemon, type BootedDaemon } from '../../../boot'
+import { ConfigStore } from '../../../config/config'
+import { decodeLinkString } from '../../../link/link-string'
+import type { LinkCapability } from '../../../link/types'
+import { TELEMETRY_ENV } from '../../../telemetry/disabled'
+import type { TestDaemon } from '../../../test-support/test-daemon'
+import { stopDaemonTicks } from '../../../util/daemon-ticks'
+import { writeFileAtomicSync } from '../../../util/atomic-write'
+import { ContractClient, type CallResult } from './contract-client'
+import type { ReceivedEvent } from './event-log'
+
+const INGRESS_PORT = 46_997
+const TUNNEL_HOST = 'quick-tunnel.trycloudflare.com'
+const CALL_DEADLINE_MS = 30_000
+
+type Caller = Pick<TestDaemon, 'deps' | 'app'>
+
+/** A remote-access credential with `capabilities`, calling the daemon in process as if through its tunnel. */
+export class IngressCaller {
+  private constructor(
+    private readonly daemon: Caller,
+    private token: string,
+    private readonly restoreRemote: () => void,
+  ) {}
+
+  /** Marks INGRESS_PORT as the daemon's remote-access ingress (until `close`) and mints the credential. */
+  static open(daemon: Caller, capabilities: string[]): IngressCaller {
+    const caller = IngressCaller.forToken(daemon, '')
+    caller.token = provisionRemoteApiKey(daemon.deps, { kind: 'remote', capabilities: capabilities as LinkCapability[] })
+    return caller
+  }
+
+  /** Marks INGRESS_PORT as the daemon's remote-access ingress (until `close`) for a credential already stored. */
+  static forToken(daemon: Caller, token: string): IngressCaller {
+    daemon.deps.store.update((c) => {
+      c.remoteAccess.provider = 'cloudflare-quick'
+    })
+    const deps = daemon.deps as unknown as { remote?: unknown }
+    const original = deps.remote
+    deps.remote = {
+      ingressPort: () => INGRESS_PORT,
+      activeProvider: () => 'cloudflare-quick',
+      url: () => `https://${TUNNEL_HOST}`,
+      state: () => ({ kind: 'connected' }),
+    }
+    return new IngressCaller(daemon, token, () => {
+      deps.remote = original
+    })
+  }
+
+  /** A raw response to `method path` sent on the ingress socket with the credential. */
+  response(method: string, path: string, init: { body?: string; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response> {
+    const headers = { Host: TUNNEL_HOST, Authorization: `Bearer ${this.token}`, ...init.headers }
+    const socket = { localPort: INGRESS_PORT, remoteAddress: '127.0.0.1', remotePort: 55_555, remoteFamily: 'IPv4' }
+    const request = { method, headers, body: init.body, signal: init.signal ?? AbortSignal.timeout(CALL_DEADLINE_MS) }
+    return Promise.resolve(this.daemon.app.request(path, request, { incoming: { socket } } as never))
+  }
+
+  /** A JSON call, answered like ContractClient.call. */
+  async call<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<CallResult<T>> {
+    const init = body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
+    const res = await this.response(method, path, init)
+    const parsed = parseBody(await res.text())
+    const failure = (parsed.error as CallResult['failure']) ?? null
+    return { status: res.status, body: parsed as T, failure }
+  }
+
+  /** The bytes and type of a media file read through the tunnel. */
+  async mediaFile(mediaId: string): Promise<{ status: number; type: string; bytes: Buffer }> {
+    const res = await this.response('GET', `/api/v1/media/${encodeURIComponent(mediaId)}/file`)
+    return { status: res.status, type: res.headers.get('content-type') ?? '', bytes: Buffer.from(await res.arrayBuffer()) }
+  }
+
+  /** Subscribes to the daemon event channel through the tunnel. */
+  async subscribe(): Promise<StreamedEvents> {
+    const abort = new AbortController()
+    const res = await this.response('GET', '/api/v1/events', { headers: { accept: 'text/event-stream' }, signal: abort.signal })
+    return new StreamedEvents(res, abort)
+  }
+
+  close(): void {
+    this.restoreRemote()
+  }
+}
+
+type Waiter = { match: (e: ReceivedEvent) => boolean; resolve: (e: ReceivedEvent) => void }
+
+/** The Server-Sent Events of one in-process response, read into a list (the event log of checks.md). */
+export class StreamedEvents {
+  readonly events: ReceivedEvent[] = []
+  readonly status: number
+  private readonly waiters = new Set<Waiter>()
+
+  constructor(
+    response: Response,
+    private readonly abort: AbortController,
+  ) {
+    this.status = response.status
+    if (response.ok && response.body) {
+      this.pump(response.body.getReader()).catch((error: unknown) => {
+        if (!abort.signal.aborted) throw error
+      })
+    }
+  }
+
+  forJob(jobId: string, name = 'mgen.job'): ReceivedEvent[] {
+    return this.events.filter((e) => e.event === name && (e.data.id === jobId || e.data.job === jobId))
+  }
+
+  /** The first event `match` accepts, received or still to come, or a failure at `deadlineMs`. */
+  waitFor(match: (e: ReceivedEvent) => boolean, what: string, deadlineMs = 15_000): Promise<ReceivedEvent> {
+    const seen = this.events.find(match)
+    if (seen) return Promise.resolve(seen)
+    return new Promise<ReceivedEvent>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiters.delete(waiter)
+        reject(new Error(`no event for "${what}" within ${deadlineMs} ms; received: [${this.events.map((e) => e.event).join(', ')}]`))
+      }, deadlineMs)
+      const waiter: Waiter = {
+        match,
+        resolve: (e) => {
+          clearTimeout(timer)
+          resolve(e)
+        },
+      }
+      this.waiters.add(waiter)
+    })
+  }
+
+  close(): void {
+    this.abort.abort()
+  }
+
+  private async pump(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+    const decoder = new TextDecoder()
+    let buffer = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      buffer += decoder.decode(value, { stream: true })
+      for (let split = buffer.indexOf('\n\n'); split >= 0; split = buffer.indexOf('\n\n')) {
+        this.take(buffer.slice(0, split))
+        buffer = buffer.slice(split + 2)
+      }
+    }
+  }
+
+  private take(block: string): void {
+    const lines = block.split('\n')
+    const event = lines.find((line) => line.startsWith('event:'))?.slice(6).trim() ?? 'message'
+    const data = lines.filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart())
+    if (data.length === 0) return
+    const received: ReceivedEvent = { event, data: parseEventData(data.join('\n')), at: Date.now() }
+    this.events.push(received)
+    for (const waiter of this.waiters) {
+      if (!waiter.match(received)) continue
+      this.waiters.delete(waiter)
+      waiter.resolve(received)
+    }
+  }
+}
+
+/** A JSON object answer, or `{ raw }` when the answer is not JSON. */
+export function parseBody(text: string): Record<string, unknown> {
+  if (!text) return {}
+  try {
+    return JSON.parse(text) as Record<string, unknown>
+  } catch (error) {
+    if (error instanceof SyntaxError) return { raw: text.slice(0, 200) }
+    throw error
+  }
+}
+
+function parseEventData(text: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : { value: parsed }
+  } catch (error) {
+    if (error instanceof SyntaxError) return { raw: text }
+    throw error
+  }
+}
+
+/** Turns Turbo Link on (it ships behind `daemon.experimental.turboLink`). */
+export function enableTurboLink(config: unknown): void {
+  ;(config as { daemon: { experimental: { turboLink: boolean } } }).daemon.experimental.turboLink = true
+}
+
+/** Mints a link token through POST /api/v1/links/mint as the owner on loopback; answers its key ID and raw token. */
+export async function mintLinkToken(origin: string, name: string, capabilities: readonly string[], preset?: string): Promise<{ keyId: string; token: string }> {
+  const res = await fetch(`${origin}/api/v1/links/mint`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, capabilities, preset }),
+    signal: AbortSignal.timeout(CALL_DEADLINE_MS),
+  })
+  const body = (await res.json()) as { keyId?: string; linkString?: string; error?: unknown }
+  assert.equal(res.status, 200, `minting link token ${name} answered ${res.status} ${JSON.stringify(body)}`)
+  const decoded = decodeLinkString(body.linkString ?? '')
+  assert.ok(decoded && body.keyId, `minting link token ${name} gave no link string`)
+  return { keyId: body.keyId, token: decoded.token }
+}
+
+export interface InboundGrant {
+  id: string
+  name: string
+  capabilities: string[]
+}
+
+/** The link grants as GET /api/v1/links/inbound lists them (`link_grants`). */
+export async function inboundGrants(origin: string): Promise<InboundGrant[]> {
+  const res = await fetch(`${origin}/api/v1/links/inbound`, { signal: AbortSignal.timeout(CALL_DEADLINE_MS) })
+  assert.equal(res.status, 200, `reading link grants answered ${res.status}`)
+  return ((await res.json()) as { inbound: InboundGrant[] }).inbound
+}
+
+export interface ConfigDirDaemon extends BootedDaemon {
+  origin: string
+  client: ContractClient
+  stop(): Promise<void>
+}
+
+/** Writes `config` as `<dataDir>/config.json` before any boot reads it (a configuration of an earlier release). */
+export function writeConfigBeforeBoot(dataDir: string, config: Record<string, unknown>): void {
+  writeFileAtomicSync(join(dataDir, 'config.json'), JSON.stringify(config, null, 2))
+}
+
+/** Boots the daemon on an existing data directory, inert like test-support/test-daemon.ts, with the media boot seam. */
+export async function bootFromConfigDir(dataDir: string, media: Record<string, unknown>): Promise<ConfigDirDaemon> {
+  const telemetryBefore = process.env[TELEMETRY_ENV]
+  process.env[TELEMETRY_ENV] = 'off'
+  const store = ConfigStore.load(join(dataDir, 'config.json'))
+  const options = { store, version: 'test', listenPort: 0, openBrowser: false, printToken: false, tunnel: false, autoLoad: false, checkAppUpdates: false, reconcileTailscale: false, media }
+  const daemon = await bootDaemon(options as Parameters<typeof bootDaemon>[0])
+  const listener = daemon.listener()
+  if (!listener.listening) await once(listener, 'listening')
+  const origin = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`
+  return {
+    ...daemon,
+    origin,
+    client: new ContractClient(origin),
+    async stop() {
+      await daemon.close()
+      stopDaemonTicks()
+      if (telemetryBefore === undefined) delete process.env[TELEMETRY_ENV]
+      else process.env[TELEMETRY_ENV] = telemetryBefore
+    },
+  }
+}
