@@ -34,7 +34,7 @@ export interface MediaModuleOptions {
 }
 
 /** A GPU hold for a daemon without one (no chat engines to free): taken and given back at once. */
-export const NO_GPU_HOLD: QueueGpuHold = { acquire: async () => undefined, release: () => undefined, renew: () => undefined }
+export const NO_GPU_HOLD: QueueGpuHold = { acquire: async () => undefined, release: () => undefined, renew: () => undefined, stop: () => undefined }
 
 export class MediaModule {
   readonly events = new MediaEventHub()
@@ -54,7 +54,7 @@ export class MediaModule {
     this.backend = new BackendSwitch(this.backendTable(), () => options.config().mediaGeneration.backend)
     const log = new JobLog({ capturesBodies: () => options.config().requestLog.captureBodies, write: (line) => console.info(line) })
     const book = new JobBook({ repo: this.repo, clock: options.clock, events: this.events, log, aheadOf: (id) => this.queue.aheadOf(id) })
-    this.status = new QueueStatus(this.events, () => this.queue.order().length)
+    this.status = new QueueStatus(this.events, () => this.queue.waitingCount())
     const starter = new BackendStarter(this.backend, () => this.jobs, () => this.queue)
     this.queue = new GenerationQueue({
       backend: this.backend,
@@ -63,7 +63,7 @@ export class MediaModule {
       hold: options.gpu,
       clock: options.clock,
       startBackend: (job) => starter.ready(job),
-      listener: { submitted: () => this.status.apply('submit'), ended: () => this.status.apply('end') },
+      listener: { submitted: () => this.status.apply('submit'), ended: () => this.status.apply('end'), started: () => this.status.publish() },
     })
     this.jobs = new MediaJobs({ backend: this.backend, queue: this.queue, status: this.status, events: this.events, media: this.store.repo, clock: options.clock })
   }

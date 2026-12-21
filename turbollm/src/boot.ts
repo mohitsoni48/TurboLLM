@@ -55,6 +55,7 @@ import { daemonTick } from './util/daemon-ticks'
 import { ConversationStore } from './chat/db'
 import { announceChatStoreChanges } from './events/chat-store-announcer'
 import { bootMedia, type MediaBootOptions } from './media/media-boot'
+import { reloadSwappedModel } from './media/swap-reload'
 import { ChatTurns } from './chat/chat-turns'
 import { ChatRuns } from './chat/chat-runs'
 import { preloadSqlJs } from './chat/store/sqlite-adapter'
@@ -331,6 +332,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // That reload loads on the Manager, which records nothing: a gateway load the render refused or killed is recorded as
   // the model last loaded by the router once it runs.
   comfy.setOnReloaded((modelKey, engineId) => modelRouter.reloadedAfterRender(modelKey, engineId))
+  // Requests held while the GPU is held (the generation queue or the gate node) look again whenever the hold changes.
+  comfy.onChange(() => modelRouter.gpuHoldChanged())
   // Auto-tune and the pool keep out of each other's way (scalability review 1.7): a tune does not start beside a pool
   // model, whose VRAM its probes would count as their own, and the router loads nothing while a tune runs.
   bench.setPool(modelRouter)
@@ -388,7 +391,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // `requestRestart` is attached after the server is created (it must close over it).
   const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
   // Media generation (media/media-boot.ts): its store, queue and backends, and boot recovery of an interrupted run.
-  deps.media = await bootMedia({ db, store, media: opts.media })
+  deps.media = await bootMedia({ db, store, gpu: { guard: comfy, manager }, media: opts.media })
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
@@ -1224,7 +1227,12 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // activates; the decision and every skip line live in engines/auto-load.ts.
   // Started after the rebind is wired and before cli.ts wires the restart and the signal shutdown, as it always was:
   // runAutoLoad awaits the boot scan before it does anything, so cli.ts's wiring is in place before any load starts.
-  if (opts.autoLoad !== false) {
+  // A stop in the middle of a media generation swap: the model it took out is loaded again with its options, in place
+  // of the startup auto-load, so exactly one model loads (MGEN-C-060.3, MGEN-C-060.5).
+  const swapped = deps.media.swapRecord?.read() ?? null
+  if (swapped && opts.autoLoad !== false) {
+    void reloadSwappedModel(swapped, { manager, modelRouter, comfy, initialScan, swapRecord: deps.media.swapRecord })
+  } else if (opts.autoLoad !== false) {
     void runAutoLoad({
       initialScan,
       engineSetup: androidEngineSetup,

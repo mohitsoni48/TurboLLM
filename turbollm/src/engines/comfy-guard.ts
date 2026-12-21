@@ -59,6 +59,10 @@ const LEASE_MINUTES = (() => {
   return Number.isFinite(v) && v > 0 ? v : 30
 })()
 
+/** Who holds the GPU: the generation queue (media generation) and the ComfyUI gate node. One hold, counted: the first
+ *  holder unloads the model, the last release reloads it (MGEN-C-034). */
+export type GpuHolder = 'queue' | 'gateNode'
+
 /** What the guard exposes to /status so the UI can explain a paused/unloaded engine. */
 export interface ComfyStatus {
   enabled: boolean
@@ -74,17 +78,29 @@ export interface ComfyStatus {
   /** ms since the last acquire (a queue's first prompt, or the gate's per-prompt heartbeat) or release from
    *  ComfyUI, or null if none yet. */
   lastSignalAgoMs: number | null
+  /** Who holds the GPU now. */
+  holders: GpuHolder[]
 }
 
 export class ComfyGuard {
+  // The unload for the holders is done and at least one holder remains.
   private held = false
+  // Who holds the GPU. The gate node's hold obeys the gate toggle; the queue's does not.
+  private readonly holders = new Set<GpuHolder>()
+  // A model load asked for while the GPU is held (the Load the Models screen, a restart): it waits and takes the place
+  // of the reload, with no failed-load state meanwhile (MGEN-C-031.3, MGEN-C-035).
+  private pendingLoad: StartOpts | null = null
+  // Told whenever the holders or the reload change, so held requests and the queue phase can follow.
+  private readonly listeners = new Set<() => void>()
+  // The daemon is closing: a reload still waiting to spawn spawns nothing (its engine would outlive the close).
+  private stopped = false
   // The model we unloaded because ComfyUI started: release() reloads it unless a load the render
   // paused takes its place.
   private suspended: StartOpts | null = null
   // `suspended` is a load the render stopped while it started (or up and not yet reported), which reported nothing:
   // release()'s reload reports it (Manager.start's `report`).
   private suspendedLoad = false
-  private leaseTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly leases = new Map<GpuHolder, ReturnType<typeof setTimeout>>()
   private lastSignalAt = 0
   // Serialize concurrent acquire() calls (rapid-fire enqueues) onto one unload.
   private acquiring: Promise<void> | null = null
@@ -161,26 +177,106 @@ export class ComfyGuard {
   /** True when a model load should be refused right now (ComfyUI holds the GPU). The
    *  HTTP load route, bench route, and startup auto-load all consult this. */
   isBlocked(): boolean {
-    return this.enabled() && this.held
+    return this.held && this.holdCounts()
+  }
+
+  /** The queue's hold counts whatever the gate toggle says; the gate node's only while the gate is on. */
+  private holdCounts(): boolean {
+    return this.holders.has('queue') || this.enabled()
+  }
+
+  /** Who holds the GPU now. */
+  holderList(): GpuHolder[] {
+    return [...this.holders]
+  }
+
+  /** Calls `listener` whenever the holders or the reload change; returns the unsubscribe. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener()
+  }
+
+  /** Resolves once no holder claims the GPU and no reload of the guard's is under way (MGEN-C-031): what every request
+   *  that needs a chat model waits on instead of a busy refusal. No time limit; `signal` ends the wait early. */
+  whenFree(signal?: AbortSignal): Promise<void> {
+    if (!this.waitsForGpu()) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        off()
+        signal?.removeEventListener('abort', done)
+        resolve()
+      }
+      const off = this.onChange(() => {
+        if (!this.waitsForGpu()) done()
+      })
+      signal?.addEventListener('abort', done, { once: true })
+    })
+  }
+
+  /** A request needing a chat model waits: a holder claims the GPU, or the guard is loading the model back. */
+  waitsForGpu(): boolean {
+    return this.gpuClaimed() || this.reloading !== null
+  }
+
+  /** A model load asked for while the GPU is held: it is recorded to run in place of the reload, and starts nothing
+   *  now (MGEN-C-031.3). Returns false when nothing holds the GPU (the caller loads at once). */
+  deferLoad(opts: StartOpts): boolean {
+    if (!this.gpuClaimed()) return false
+    this.pendingLoad = opts
+    this.changed()
+    return true
+  }
+
+  /** The load deferLoad recorded, if any. */
+  deferredLoad(): StartOpts | null {
+    return this.pendingLoad
+  }
+
+  /** Renews `holder`'s crash-recovery lease (the queue does on every progress event, MGEN-C-034.3). */
+  renew(holder: GpuHolder): void {
+    if (this.holders.has(holder)) this.armLease(holder)
   }
 
   /** Whether ComfyUI holds the GPU, as /status shows it (`comfyui.held`): announced, since nothing else says so. */
   private holdGpu(held: boolean): void {
     this.held = held
     emitInvalidation('status')
+    this.changed()
   }
 
   /** ComfyUI is starting/continuing a render: free the GPU and block loads. Resolves
    *  once VRAM is actually free, so the caller (ComfyUI) can safely begin executing.
    *  Idempotent — repeated calls just refresh the crash-recovery lease. */
-  async acquire(): Promise<void> {
-    if (!this.enabled()) return
+  async acquire(holder: GpuHolder = 'gateNode'): Promise<void> {
+    if (holder === 'gateNode' && !this.enabled()) return
     this.acquires++
     this.lastSignalAt = Date.now()
-    this.armLease()
+    this.armLease(holder)
+    if (!this.holders.has(holder)) {
+      this.holders.add(holder)
+      this.changed()
+    }
     if (this.held) return
-    if (this.acquiring) return this.acquiring
-    this.acquiring = (async () => {
+    if (this.acquiring !== null) return this.acquiring
+    this.acquiring = this.unloadForHolders()
+    try {
+      await this.acquiring
+    } finally {
+      this.acquiring = null
+      this.changed()
+    }
+    // Every holder released while the unload ran (SB-2): the release is counted against this acquire, so the model is
+    // loaded again now that unloading has ended, and nothing stays held.
+    if (this.holders.size === 0 && (this.suspended || this.pendingLoad || this.hasPausedLoad())) await this.releaseAll()
+  }
+
+  /** The first holder's unload: frees the GPU, then holds it for the holders that remain. */
+  private unloadForHolders(): Promise<void> {
+    return (async () => {
       // Auto-tune starts its probes with Manager.start, which runs no pre-start hook, so nothing would refuse its next
       // probe mid-render: the run is cancelled, as a model load or an engine stop cancels it (its next start is then
       // refused inside the load gate). Its probe is never the model to reload either: a run starts only with nothing
@@ -237,13 +333,8 @@ export class ComfyGuard {
       // reloads it on demand, which takes auto-swap on and a caller allowed to load models. Otherwise
       // it stays unloaded after the render until the user loads it again.
       await this.stopPoolSlots?.()
-      this.holdGpu(true)
+      if (this.holders.size > 0) this.holdGpu(true)
     })()
-    try {
-      await this.acquiring
-    } finally {
-      this.acquiring = null
-    }
   }
 
   /** ComfyUI's queue drained: unblock loads at once (before the first await), then start the load the render paused,
@@ -252,11 +343,40 @@ export class ComfyGuard {
    *  call, and a prompt ComfyUI queues meanwhile (every "Run (Instant)" auto-queue iteration) waits for that lock on
    *  ComfyUI's server thread, so answering only after the LLM reloaded froze ComfyUI for up to the node's 10 s
    *  timeout, after which that prompt's acquire killed the reload anyway. */
-  release(): Promise<void> {
-    this.clearLease()
+  release(holder: GpuHolder = 'gateNode'): Promise<void> {
+    this.clearLease(holder)
     this.lastSignalAt = Date.now()
-    if (!this.held && !this.suspended) return Promise.resolve()
-    this.holdGpu(false)
+    const removed = this.holders.delete(holder)
+    // The last holder with something to load: releaseAll announces the change once its reload is under way.
+    if (this.holders.size === 0 && this.acquiring === null && (this.held || this.suspended || this.pendingLoad)) return this.releaseAll()
+    // Another holder still needs the GPU, or the unload is still running (its acquire reloads once it ends).
+    if (removed) this.changed()
+    return Promise.resolve()
+  }
+
+  /** The last holder is gone: unblock loads at once, then load the user's deferred load, else the paused one, else
+   *  the model we unloaded. */
+  private releaseAll(): Promise<void> {
+    // Unblocked at once, but announced to the hold's followers only once the reload is under way: a request woken in
+    // between found neither a hold nor a reload, and went on before the model was back.
+    this.held = false
+    emitInvalidation('status')
+    const reloading = this.reloadForRelease()
+    this.changed()
+    return reloading
+  }
+
+  /** The load releaseAll starts: the user's deferred load, else the paused one or the model we unloaded (reload()). */
+  private reloadForRelease(): Promise<void> {
+    const deferred = this.pendingLoad
+    this.pendingLoad = null
+    if (deferred) {
+      if (this.hasPausedLoad()) this.manager.clearError()
+      this.suspended = null
+      this.suspendedLoad = false
+      this.cachedFile = null
+      return this.reload(deferred, null, true)
+    }
     const opts = this.suspended
     const report = this.suspendedLoad
     this.suspended = null
@@ -281,6 +401,7 @@ export class ComfyGuard {
     // The engine the reload starts on, set once it is known which load that is.
     let engine: Engine | undefined
     const refuse = () => {
+      if (this.stopped) throw new Error('the daemon is stopping')
       refused = this.gpuClaimed()
       this.refuseLoadWhileHeld()
       // An engine update, delete or purge does not wait for a render (the model is already unloaded). A delete or
@@ -307,9 +428,15 @@ export class ComfyGuard {
     // `modelKey` is named by modelKeyReloading() from here until the start or restart settles.
     const underSwapLock = (modelKey: string | undefined, fn: () => Promise<void>): Promise<void> => {
       const mine = modelKey ? { modelKey } : null
-      if (mine) this.reloading = mine
+      if (mine) {
+        this.reloading = mine
+        this.changed()
+      }
       return (this.swapLock ? this.swapLock(fn) : fn()).finally(() => {
-        if (mine && this.reloading === mine) this.reloading = null
+        if (mine && this.reloading === mine) {
+          this.reloading = null
+          this.changed()
+        }
       })
     }
     // The Manager's load, restart and start record nothing as the model last loaded, so a gateway load the render
@@ -525,7 +652,7 @@ export class ComfyGuard {
   /** True from the moment an acquire begins until release. isBlocked() turns true only once the acquire has freed
    *  VRAM; a load that comes up in between (the gateway's pool slots) must not serve during the render either. */
   gpuClaimed(): boolean {
-    return this.enabled() && (this.held || this.acquiring !== null)
+    return (this.held || this.acquiring !== null || this.holders.size > 0) && this.holdCounts()
   }
 
   /** REVERSE gate (F-011): TurboLLM is about to load a model — ask ComfyUI to drop its
@@ -542,8 +669,8 @@ export class ComfyGuard {
    *  LLM↔image alternation) collapse onto one in-flight POST so we never double-free. */
   private async requestComfyUIFree(): Promise<void> {
     const cfg = this.store.snapshot().comfyui
-    if (!cfg.enabled || !cfg.reverseGate || !cfg.url || this.held) return
-    if (this.freeing) return this.freeing
+    if (!cfg.enabled || !cfg.reverseGate || !cfg.url || this.gpuClaimed()) return
+    if (this.freeing !== null) return this.freeing
     this.freeing = (async () => {
       const url = `${cfg.url.replace(/\/+$/, '')}/free`
       try {
@@ -577,29 +704,33 @@ export class ComfyGuard {
     return {
       enabled: cfg.enabled,
       installed: !!cfg.gatePath,
-      held: cfg.enabled && this.held,
-      blocked: cfg.enabled && this.held,
+      held: this.isBlocked(),
+      blocked: this.isBlocked(),
       suspendedModelKey: this.suspended?.model.key ?? null,
       lastSignalAgoMs: this.lastSignalAt ? Date.now() - this.lastSignalAt : null,
+      holders: this.holderList(),
     }
   }
 
   /** Stop the lease timer (daemon shutdown/restart) so a backstop can't fire mid-teardown. */
   stop(): void {
-    this.clearLease()
+    this.stopped = true
+    for (const holder of [...this.leases.keys()]) this.clearLease(holder)
   }
 
-  private armLease(): void {
-    this.clearLease()
-    this.leaseTimer = setTimeout(() => {
-      console.warn('[comfy-guard] no ComfyUI signal before lease expiry — auto-releasing (assuming ComfyUI exited).')
-      void this.release()
+  private armLease(holder: GpuHolder): void {
+    this.clearLease(holder)
+    const timer = setTimeout(() => {
+      console.warn(`[comfy-guard] no ${holder} signal before lease expiry — auto-releasing (assuming it exited).`)
+      this.release(holder).catch((e: unknown) => console.warn(`[comfy-guard] lease release failed: ${String(e)}`))
     }, this.leaseMs)
-    this.leaseTimer.unref?.()
+    timer.unref?.()
+    this.leases.set(holder, timer)
   }
 
-  private clearLease(): void {
-    if (this.leaseTimer) clearTimeout(this.leaseTimer)
-    this.leaseTimer = null
+  private clearLease(holder: GpuHolder): void {
+    const timer = this.leases.get(holder)
+    if (timer) clearTimeout(timer)
+    this.leases.delete(holder)
   }
 }

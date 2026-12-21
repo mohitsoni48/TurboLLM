@@ -68,9 +68,6 @@ export async function startEngine(c: Context, d: Deps, b: EngineStartBody): Prom
     const refused = launchFieldsRefusal(c, d, b.profileOverrides, loadsWithNow(d, entry.key, active.id))
     if (refused) return refused
   }
-  // ComfyUI guard: while ComfyUI is rendering it owns the GPU, so refuse to load a
-  // model (it would thrash/OOM VRAM). The guard reloads automatically once idle.
-  if (d.comfy?.isBlocked()) return err(c, 409, 'comfyui_busy', 'ComfyUI is rendering — model loading is paused until its queue finishes.')
   const selectedPath = entry?.path || b.modelPath || cfg.devModel?.modelPath
   // After the cheap checks below would refuse it anyway, so an incomplete or unreadable file never starts Strata's Python.
   const refusedBelow = entry && (entry.incomplete || entry.parseError || manualLoadRefusal(active, entry))
@@ -125,9 +122,12 @@ export async function startEngine(c: Context, d: Deps, b: EngineStartBody): Prom
     // Kill switch: loading a model takes over the primary engine — cancel any auto-tune
     // and abort in-flight chats, then wait for auto-tune to release the engine so the
     // load can't race the runner's teardown.
-    d.bench.cancel()
-    d.chatTurns.abortAll()
-    await d.bench.waitIdle()
+    // While the GPU is held nothing is going away yet: the load waits for the hold (heldOrLoad).
+    if (!d.comfy?.isBlocked()) {
+      d.bench.cancel()
+      d.chatTurns.abortAll()
+      await d.bench.waitIdle()
+    }
 
     const opts = buildStartOpts({ entry, engine: active, cfg, sys, overrides: b.profileOverrides, trigger: 'manual' })
     // Single chokepoint (rule 3): load() stops the current model, runs the reverse
@@ -144,7 +144,7 @@ export async function startEngine(c: Context, d: Deps, b: EngineStartBody): Prom
     // which prevents a double-SPAWN but not a second caller silently overriding which model
     // ends up loaded — the model-router.ts withSwapLock doc comment has the full trace.
     void d.modelRouter
-      .withSwapLock(() => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() }))
+      .withSwapLock(() => heldOrLoad(d, opts, () => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() })))
       .then(() => d.modelRouter.markPrimaryLoaded())
       .catch((e) => console.warn(`engine load failed: ${e}`))
     // Recorded through the router: this load may be queued behind the swap lock that release()'s resume of a gateway
@@ -180,10 +180,18 @@ export async function startEngine(c: Context, d: Deps, b: EngineStartBody): Prom
   // Same single-chokepoint, fire-and-forget, swap-lock-coordinated load as the
   // resolved-model branch above.
   void d.modelRouter
-    .withSwapLock(() => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() }))
+    .withSwapLock(() => heldOrLoad(d, opts, () => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() })))
     .then(() => d.modelRouter.markPrimaryLoaded())
     .catch((e) => console.warn(`engine load failed: ${e}`))
   return c.json({ ok: true }, 202)
+}
+
+/** A model start, decided under the router's swap lock: while the GPU is held for a render (the generation queue or
+ *  the ComfyUI gate node) it starts nothing, and is recorded to run in place of the reload once no holder remains,
+ *  with no failed-load state meanwhile (MGEN-C-031.3, MGEN-C-035); otherwise `start` runs now. */
+async function heldOrLoad(d: Deps, opts: StartOpts, start: () => Promise<void>): Promise<void> {
+  if (d.comfy?.deferLoad(opts)) return
+  await start()
 }
 
 /** `POST /api/v1/engine/restart`, the Engines card's Restart (shown while the primary runs or after its load failed):
@@ -209,19 +217,26 @@ export function restartEngine(c: Context, d: Deps): Response {
       : { ...o, engine: selected }
   // Kill switch: cancel auto-tune + abort chats, wait for the runner to release the engine,
   // then restart — so the reload doesn't race auto-tune's teardown.
-  d.bench.cancel()
-  d.chatTurns.abortAll()
+  // While the GPU is held nothing is going away yet: the restart waits for the hold (heldOrLoad), on either engine,
+  // and a failure then shows as the failed-load state (MGEN-C-035, SB-1).
+  if (!d.comfy?.isBlocked()) {
+    d.bench.cancel()
+    d.chatTurns.abortAll()
+  }
   if (!opts) {
+    // Under the router's swap lock with the GPU hold's pre-start hook, as every other load (SB-1): a hold taken while
+    // it waits pauses it rather than spawning under a render. A failure shows as the engine's failed-load state.
     void (async () => {
       await d.bench.waitIdle()
-      await d.manager.restart()
-    })().catch(() => {})
+      const hooks = { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() }
+      await d.modelRouter.withSwapLock(() => (o ? heldOrLoad(d, o, () => d.manager.restart(hooks)) : d.manager.restart(hooks)))
+    })().catch((e: unknown) => console.warn(`engine restart failed: ${e}`))
     return c.json({ ok: true }, 202)
   }
   // Under the router's swap lock with the ComfyUI reverse gate, as startEngine's load is (see there).
   void (async () => {
     await d.bench.waitIdle()
-    await d.modelRouter.withSwapLock(() => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() }))
+    await d.modelRouter.withSwapLock(() => heldOrLoad(d, opts, () => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() })))
     d.modelRouter.markPrimaryLoaded()
   })().catch((e) => console.warn(`engine load failed: ${e}`))
   if (entry) d.modelRouter.recordManualLoad(entry.key, opts.engine.id)

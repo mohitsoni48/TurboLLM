@@ -61,3 +61,21 @@ Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). N
   1. A new category "Media generation" in the rail. Consequence: changes the Settings navigation for every user.
   2. A section in "Network & sharing", directly above ComfyUI. Consequence: no navigation change; the setup link and the ComfyUI section share a pane.
 - **Decision needed:** placement.
+
+## media-generation · web-typescript (implementation, contract revision 43): tests that disagree with the approved spec
+
+These are left failing; the implementation follows the spec. Each needs the test author's update.
+
+### SF-6: Golden tests that pin the settings and capability lists from before this feature
+
+- `src/link/types.test.ts` expects exactly eight `LINK_CAPABILITIES`; MGEN-C-070.5 / C-111 add `media:generate` (nine).
+- `src/contract/settings.test.ts` (`DECLARED`) and `src/api/settings-equivalence.test.ts` (`NEW_KEYS`, the ComfyUI object shape) do not know `mediaGeneration` or `comfyui.startCommand` / `comfyui.workingFolder` (MGEN-C-001, MGEN-C-003.7). They also fail `npm run typecheck` (TS2741 / TS2322 in those two test files only).
+
+### SF-7: Pre-existing guard and router tests that encode the refusals MGEN-C-031 / MGEN-C-034.4 replace
+
+- `src/engines/comfy-guard.swap.test.ts` "a release landing while the render kills a starting load still has the reload of it reported once" asserts the SB-2 behaviour: a release that lands during the acquire's unload leaves the model unloaded and suspended until a second release. MGEN-C-034.4 (owner decision on SB-2) requires the model to be loaded again once the unload ends, with no holder left.
+- `src/gateway/model-router.test.ts` "route: a load refused by the ComfyUI pre-start hook is a retryable 503" expects a 503 when a render acquires during the load's pre-start hook; MGEN-C-031 holds that request instead (the test author changed the equivalent real-guard test in `model-router.comfy-reload.test.ts` to "held"). Its ComfyGuard double also lacks `gpuClaimed()`, so the held path rejects with a TypeError there.
+
+### SF-8: MGEN-C-034.3's control run cannot observe the backstop
+
+`src/media/test/gpu-lease.test.ts` enables mocked timers only after the silent job reaches `rendering`. The queue's lease is armed when the queue takes the GPU, before that, so it is a real 1-minute timer and `t.mock.timers.tick(2 * 60_000)` never fires it; the test then waits 30 s real time for a reload. The first half of the test (a progress event every 5 s renews the lease, no reload) runs on mocked timers and is satisfied. Suggested fix: enable the mocked timers before submitting the silent job, or advance real time.

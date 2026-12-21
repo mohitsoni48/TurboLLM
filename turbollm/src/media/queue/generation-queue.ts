@@ -19,6 +19,9 @@ export interface QueueGpuHold {
   release(): void
   /** A sign of life from a render, renewing the hold's lease. */
   renew(): void
+  /** The daemon is stopping: the hold is kept as it is, so the swapped-out model is loaded at the next start from the
+   *  swap record, not now (MGEN-C-060.3). */
+  stop(): void
 }
 
 /** Brings a stopped backend up before a job runs on it (MGEN-C-003); false when it did not come up. */
@@ -33,6 +36,8 @@ export interface QueueListener {
   submitted(): void
   /** A job left the queue (it ended). */
   ended(): void
+  /** The next job started, so one fewer job waits. */
+  started(): void
 }
 
 export class GenerationQueue {
@@ -127,6 +132,11 @@ export class GenerationQueue {
     }
   }
 
+  /** How many jobs wait in the queue, the running one not counted (the model-wait count, MGEN-C-031.2). */
+  waitingCount(): number {
+    return this.model.jobs().filter((id) => this.book.liveJob(id)?.record.state === 'queued').length
+  }
+
   /** IDs of the jobs queued or running, in order. */
   order(): readonly string[] {
     return this.model.jobs()
@@ -139,6 +149,7 @@ export class GenerationQueue {
   /** Stops taking work: the running job's backend work and saving end, and nothing more starts. */
   stop(): void {
     this.stopped = true
+    this.deps.hold.stop()
     this.unlisten()
     this.book.close()
   }
@@ -174,6 +185,7 @@ export class GenerationQueue {
   private async runOne(job: LiveJob, held: boolean): Promise<boolean> {
     const id = job.record.id
     this.book.apply(job, 'start')
+    this.deps.listener.started()
     let holds = held
     try {
       if (!(await this.deps.startBackend(job))) return holds

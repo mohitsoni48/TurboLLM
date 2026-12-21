@@ -49,6 +49,7 @@ export function registerFacadeEvents(app: Hono, media: MediaModule, clock: Media
       holdOpen(c, async (stream) => {
         const feed = mediaFeed(media, clock, stream, credential)
         const heartbeat = setInterval(() => void stream.write(': keep-alive\n\n').catch(() => undefined), HEARTBEAT_MS)
+        heartbeat.unref()
         try {
           await stream.write(': connected\n\n')
           await feed.start()

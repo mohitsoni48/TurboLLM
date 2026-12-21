@@ -20,7 +20,7 @@ export class QueueStatus {
 
   constructor(
     private readonly events: MediaEventSink,
-    /** Jobs queued or running, for the model-wait count. */
+    /** Jobs waiting behind the running one, for the model-wait count. */
     private readonly jobsLeft: () => number,
   ) {
     const status = this

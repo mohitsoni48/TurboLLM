@@ -277,6 +277,7 @@ export class Manager {
   }
 
   private engineState: State = 'stopped'
+  private readonly stateListeners = new Set<(state: State) => void>()
   /** Every state change is announced: /status and the models list (its `loaded` flags) both read it. */
   private get state(): State {
     return this.engineState
@@ -285,6 +286,14 @@ export class Manager {
     if (next === this.engineState) return
     this.engineState = next
     announceEngineChange()
+    for (const listener of this.stateListeners) listener(next)
+  }
+
+  /** Calls `listener` at every state change, as it happens (media generation's queue phase follows the reload,
+   *  MGEN-C-030.7); returns the unsubscribe. */
+  onStateChange(listener: (state: State) => void): () => void {
+    this.stateListeners.add(listener)
+    return () => this.stateListeners.delete(listener)
   }
   private opts: StartOpts | null = null
   private port = 0

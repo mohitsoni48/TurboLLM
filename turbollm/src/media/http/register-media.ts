@@ -4,6 +4,7 @@
 import type { Context, Hono } from 'hono'
 import type { ApiKey, DeepReadonly } from '../../config/config'
 import type { Deps } from '../../deps'
+import type { SwapRecord } from '../queue/swap-record'
 import type { MediaModule } from '../media-module'
 import type { MediaStore } from '../store/media-store'
 import type { MediaClock } from '../clock'
@@ -20,6 +21,8 @@ export interface MediaWiring {
   clock: MediaClock
   /** Draws a job's seed when it asks for none (injected so tests can repeat one). */
   random?: () => number
+  /** The chat model a swap took out, kept across a stop mid-swap (MGEN-C-060.3); absent where nothing swaps. */
+  swapRecord?: SwapRecord
 }
 
 export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {

@@ -38,6 +38,8 @@ import { ALWAYS_ASK_TOOLS } from '../tools/tool-policy'
 import type { TurnTool } from '../tools/turn-tool'
 import { contentDisposition } from '../api/http'
 import { folderFilesTurnTool } from './folder-files/folder-files-tool'
+import type { ComfyGuard } from '../engines/comfy-guard'
+import { type ChatHold, chatHold, reloadFailedMessage, whenChatModelMayLoad } from '../media/chat-hold'
 
 /** The per-request code-routine trust decision. Exported ONLY so it can be behaviourally
  *  pinned — both generation entry points must call this, never inline the expression.
@@ -108,6 +110,28 @@ function startDetachedTurn(c: Context, d: Deps, convId: string, ac: AbortControl
     })
   d.chatTurns.trackTurn(turn)
   return run
+}
+
+/** Stands for the upstream of a held turn in the checks before it starts; those checks never refuse a plain text turn,
+ *  and the turn resolves its real upstream once the hold ends (heldTurn). */
+const HELD_UPSTREAM: ChatUpstream = { modelField: '', modelName: '', ctxMax: 0, target: '' }
+
+type TurnBody = (sink: EmitSink, transient: TransientSink) => Promise<void>
+
+/** A turn held while the GPU is held for media generation (MGEN-C-031): its stream is open (keep-alives as for any
+ *  run) and it waits with no time limit, then runs on the model the hold's end brought back, or ends with
+ *  `mgen.error.reload_failed` naming that model when it did not come back (MGEN-C-033). */
+function heldTurn(d: Deps, guard: ComfyGuard, hold: ChatHold, signal: AbortSignal, model: string | undefined, turnOn: (upstream: ChatUpstream) => TurnBody): TurnBody {
+  return async (sink, transient) => {
+    await whenChatModelMayLoad(guard, signal)
+    if (signal.aborted) return
+    const resolved = resolveChatUpstream(d, model)
+    if (!resolved.ok) {
+      await sink({ event: 'error', data: { code: 'reload_failed', message: reloadFailedMessage(hold) } })
+      return
+    }
+    await turnOn(resolved.upstream)(sink, transient)
+  }
 }
 
 /** How often a viewer's stream gets an SSE comment while no frame is due (a turn waiting on an
@@ -695,8 +719,13 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // (including a local key that happens to contain a slash) takes the unchanged local
     // path, which is what these same two checks did inline before.
     const resolved = resolveChatUpstream(d, b.model)
-    if (!resolved.ok) return err(c, resolved.status, resolved.code, resolved.message)
-    const upstream = resolved.upstream
+    // The chat model is swapped out for media generation (or the ComfyUI gate node holds the GPU): a plain text turn is
+    // held, not refused, and resolves its model once the hold ends (MGEN-C-031).
+    const hold = !resolved.ok && resolved.code === 'model_not_loaded' && audio.length === 0 && images.length === 0 && !replyAudio
+      ? chatHold(d.comfy, (key) => d.scanner.get(key)?.name)
+      : null
+    if (!resolved.ok && !hold) return err(c, resolved.status, resolved.code, resolved.message)
+    const upstream = resolved.ok ? resolved.upstream : HELD_UPSTREAM
     // Refused here rather than left to the engine, which answers audio it cannot take with an opaque 500 after the
     // turn is already on the page. The composer only offers "send as audio" for a model that hears, so this is a
     // model swapped between the recording and the send, or an API caller.
@@ -750,7 +779,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     // The turn runs in the daemon (startDetachedTurn); this response is its first viewer. Its
     // `meta` (frame 0) is the run's own, pushed before anything else.
-    const run = startDetachedTurn(c, d, convId, ac, { userMessageId: userMsg.id, assistantMessageId: assistantMsg.id }, async (sink, transient) => {
+    const turnOn = (upstream: ChatUpstream) => async (sink: EmitSink, transient: TransientSink) => {
       // Auto-compact (ADR-420): checked BEFORE this turn's messages are built, using the
       // history as it stood before this turn's own user+placeholder rows were added —
       // exactly the "last completed turn's usage" the 80% threshold is meant to judge.
@@ -783,7 +812,9 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       await db.attachments.resolveMedia(engineMessages)
 
       await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
-    })
+    }
+    const meta = { userMessageId: userMsg.id, assistantMessageId: assistantMsg.id }
+    const run = startDetachedTurn(c, d, convId, ac, meta, hold && d.comfy ? heldTurn(d, d.comfy, hold, ac.signal, b.model, turnOn) : turnOn(upstream))
     return respondWithChatRun(c, d, run, 0, { synthMeta: false, audio: streamAudio })
   })
 

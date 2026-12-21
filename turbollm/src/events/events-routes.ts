@@ -49,6 +49,8 @@ export function registerEventsRoutes(app: Hono, opts: EventsRouteOptions = {}): 
       const feed = opts.feed?.(c, stream) ?? null
       const unsubscribe = opts.hearsInvalidations?.(c) === false ? () => undefined : bus.subscribe((keys) => relay.hear(keys))
       const heartbeat = setInterval(() => relay.heartbeat(), heartbeatMs)
+      // A stream whose client never told it it left (an in-process request) must not hold the daemon's exit.
+      heartbeat.unref()
       try {
         await stream.write(': connected\n\n')
         await feed?.start()

@@ -109,6 +109,11 @@ interface EvictionCandidate {
 
 const UNLOADED_WHILE_LOADING = 'The model was unloaded while it was loading.'
 
+/** doLoad's answer while the GPU is held for a render (the generation queue or the ComfyUI gate node). route() and
+ *  routeTo() hold the request until the hold ends and route it again (MGEN-C-031); loadExplicit's callers read it as
+ *  the retryable refusal it was. Compared by identity. */
+const HELD_FOR_GPU: RouteResult = { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' }
+
 /** A Laya load that has begun and not yet settled (ADR-443). `cancelled` is set by an eject while it loads. */
 interface LayaLoad {
   manager: Manager
@@ -161,6 +166,8 @@ export class ModelRouter {
   private autoTune?: { isRunning(): boolean }
   /** Each engine's GenerationGate (EngineGates, via Deps.gateFor), set in cli.ts by setGates. Absent: no gates. */
   private gateFor?: (engine: Manager) => GateLoad
+  /** Requests held while the GPU is held, woken by gpuHoldChanged() to look again. */
+  private readonly heldRequests = new Set<() => void>()
 
   constructor(
     private store: ConfigStore,
@@ -197,6 +204,35 @@ export class ModelRouter {
     this.gateFor = gateFor
   }
 
+  /** The GPU hold changed (ComfyGuard.onChange, wired at boot): every held request looks again. */
+  gpuHoldChanged(): void {
+    const waiting = [...this.heldRequests]
+    this.heldRequests.clear()
+    for (const wake of waiting) wake()
+  }
+
+  /** Resolves once no holder claims the GPU (MGEN-C-031): no time limit, as the spec has it. */
+  private async whileGpuHeld(): Promise<void> {
+    while (this.gpuHeld()) {
+      await new Promise<void>((resolve) => this.heldRequests.add(resolve))
+    }
+  }
+
+  /** The GPU is held for a render, or an acquire is still unloading for one. */
+  private gpuHeld(): boolean {
+    return this.comfy ? this.comfy.isBlocked() || this.comfy.gpuClaimed() : false
+  }
+
+  /** A load under the swap lock that, while the GPU is held, waits for the hold to end and runs again: held, not
+   *  refused (MGEN-C-031). */
+  private async loadWhenFree(entry: ModelEntry): Promise<RouteResult> {
+    for (;;) {
+      const result = await this.withSwapLock(() => this.doLoad(entry))
+      if (result !== HELD_FOR_GPU) return result
+      await this.whileGpuHeld()
+    }
+  }
+
   /** Route a request to the correct model target URL.
    *  - If autoSwap is off: returns whatever the primary manager has loaded, except that an embeddings request
    *    (`request.embeddings`) naming a model already running in a pool slot gets that slot.
@@ -228,7 +264,13 @@ export class ModelRouter {
       const alive = named && this.routeResolved(named)
       if (alive) return alive
       const t = this.manager.target()
-      return t ? { target: t } : { status: 503, message: 'No model loaded. Load one in TurboLLM.' }
+      if (t) return { target: t }
+      // The primary is swapped out for a render: the request waits for it to come back (MGEN-C-031).
+      if (this.gpuHeld()) {
+        await this.whileGpuHeld()
+        return this.route(requestedModel, request)
+      }
+      return { status: 503, message: 'No model loaded. Load one in TurboLLM.' }
     }
 
     const entry = this.resolveEntry(requestedModel)
@@ -245,8 +287,8 @@ export class ModelRouter {
     if (modelLoadsRefused()) return this.notLoadedForCaller(entry)
 
     // Need to load / swap. Serialise so concurrent requests for different models
-    // queue rather than racing to start/stop the same engine simultaneously.
-    return this.withSwapLock(() => this.doLoad(entry))
+    // queue rather than racing to start/stop the same engine simultaneously. Held while the GPU is held.
+    return this.loadWhenFree(entry)
   }
 
   /** Route to exactly `entry` — never to a different model (ADR-434). Unlike
@@ -259,7 +301,7 @@ export class ModelRouter {
       return { status: 503, message: `'${entry.name}' is not loaded. Load it from Models, or turn on auto-swap.` }
     }
     if (modelLoadsRefused()) return this.notLoadedForCaller(entry)
-    return this.withSwapLock(() => this.doLoad(entry))
+    return this.loadWhenFree(entry)
   }
 
   /** The local entry `requested` names — exact key → exact name → ci name → substring. No remote,
@@ -665,7 +707,7 @@ export class ModelRouter {
     if (explicit?.runningOnly) return { status: 503, message: `'${entry.name}' is not running.` }
 
     if (this.comfy?.isBlocked()) {
-      return { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' }
+      return HELD_FOR_GPU
     }
     // Checked under the swap lock, like the render above, and as retryable: it clears when the tune ends.
     if (this.autoTune?.isRunning()) {
@@ -831,7 +873,7 @@ export class ModelRouter {
       // may retry.
       if (comfyRefused) {
         this.notePausedLoad(entry, targetManager, explicit)
-        return { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' }
+        return HELD_FOR_GPU
       }
       return { status: 503, message: `Engine start failed: ${(e as Error).message}`, permanent: true }
     }
@@ -848,7 +890,7 @@ export class ModelRouter {
     // during the render, so it is stopped and not registered, and like doLoad's isBlocked() refusal the client may retry.
     if (targetManager !== this.manager && this.comfy?.gpuClaimed()) {
       await targetManager.stopAndWait({ force: true })
-      return { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' }
+      return HELD_FOR_GPU
     }
 
     const s = targetManager.status()
@@ -858,7 +900,7 @@ export class ModelRouter {
       // retry. A load that failed on its own leaves the engine in 'error' and stays permanent.
       if (s.state !== 'error' && this.comfy?.gpuClaimed()) {
         this.notePausedLoad(entry, targetManager, explicit)
-        return { status: 503, message: 'ComfyUI is rendering — model swap paused until its queue finishes.' }
+        return HELD_FOR_GPU
       }
       return { status: 503, message: s.err?.message ?? 'Model failed to become ready.', permanent: true }
     }

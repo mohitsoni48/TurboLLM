@@ -146,3 +146,50 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** `test-daemon.test.ts`.
 - **Size and risk:** small; test support only.
 - **Blocks this feature?** No.
+
+## RP-15: Split `ComfyGuard` (now about 720 lines) into a hold, a reload and a reverse-gate module
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`acquire` / `unloadForHolders` cognitive complexity 34, `reload` 18 and 56 lines, `requestComfyUIFree` 16; the file was 605 lines before this feature and is over the 300-line budget either way).
+- **Problem:** One class owns the counted holders, the leases, the unload with the prompt-cache save, the reload policy (paused load, deferred user load, suspended model, engine moved or removed), the reverse `/free` call and the setter-injected ports. The counted-holder refactor (plan 7.1) had to be added inside it.
+- **Evidence:** biome `noExcessiveLinesPerFile`, `noExcessiveCognitiveComplexity` on `unloadForHolders`, `reload`, `requestComfyUIFree`; `restoreAfterReady` is a 500 ms polling loop with an empty `catch {}` (pre-existing).
+- **Proposal:** `GpuHolders` (holders, leases, `whenFree`, `onChange`), `ModelReload` (the reload decision and start), `ReverseGate` (`/free`), wired through constructor ports (supersedes RP-3). Replace the readiness poll with `Manager.onStateChange` (added by this feature).
+- **Safety net:** `comfy-guard.test.ts`, `comfy-guard.swap.test.ts`, `model-router.comfy-reload.test.ts`, `src/media/test/gpu-*.test.ts`.
+- **Size and risk:** medium; behaviour-preserving.
+- **Blocks this feature?** No.
+
+## RP-16: Manager readiness and start settle by polling
+
+- **Where:** `turbollm/src/engines/manager.ts` (`awaitNotStarting`, 200 ms `loadTiming.sleep` loop; static `loadGate` / `startsInFlight`).
+- **Problem:** A start resolves up to 200 ms after the engine reports running, so anything chained on the start (the guard's reload end, `modelKeyReloading()`) lags the real state. The media queue phase had to follow `Manager.onStateChange` instead. The load gate is process-wide static state (also noted by the test author).
+- **Proposal:** resolve starts from the readiness transition itself (a promise settled by the `state` setter), and make the load gate an injected instance.
+- **Safety net:** `manager*.test.ts`, `model-router*.test.ts`, the GPU hold tests.
+- **Size and risk:** medium.
+- **Blocks this feature?** No.
+
+## RP-17: The chat send route's handler
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (the `POST /api/v1/conversations/:id/messages` handler, cognitive complexity 74, about 150 lines; the file is 1 780 lines with three `biome-ignore` suppressions flagged by `dexter-no-suppression-typescript`).
+- **Problem:** Validation, upstream resolution, audio and vision refusals, persistence and the turn body live in one closure. The model hold (MGEN-C-031) had to be threaded through it as a `turnOn(upstream)` factory and a held branch.
+- **Proposal:** a `SendTurn` service with `validate`, `resolveUpstream` (held or not), `persist` and `run` steps.
+- **Safety net:** `chat-routes*.test.ts`, `gpu-model-hold.test.ts`.
+- **Size and risk:** large.
+- **Blocks this feature?** No.
+
+## RP-18: `startEngine` / `restartEngine` complexity
+
+- **Where:** `turbollm/src/services/engine-lifecycle.ts` (`startEngine` cognitive complexity 46, 63 lines).
+- **Problem:** Validation, refusal mapping, side-model routing, the kill switch and three fire-and-forget load chains in one function; the hold (`heldOrLoad`) is the fourth concern added to it.
+- **Proposal:** one `LoadRequest` decision (pure) plus one `runLoad(chain)` executor shared by start and restart.
+- **Safety net:** `engine-lifecycle*.test.ts`, `lifecycle-routes.test.ts`, `link-routes.load.test.ts`, `gpu-start-paths.test.ts`.
+- **Size and risk:** medium.
+- **Blocks this feature?** No.
+
+## RP-19: Test-author proposals carried over
+
+- `comfy-guard.ts` reads `TURBOLLM_COMFY_LEASE_MIN` at module load (also RP-12): the lease test has to import the daemon after setting it. Proposal: read it in the constructor default.
+- `manager.ts` static load gate (see RP-16).
+- `chat-upstream.ts` answers 409 `model_not_loaded` while the GPU is held; the send route now holds plain text turns (MGEN-C-031), but `/continue`, regenerate, voice and image turns still refuse. Proposal: move the hold into `resolveChatUpstream` once RP-17 makes it awaitable.
+- `settings-schema.ts` PATCH accepts unknown fields silently; proposal: refuse them with `invalid_input`.
+- `config.ts` writes its backup non-atomically (ast-grep `dexter-atomic-file-write` at `config.ts:884`, `:1125`); proposal: `writeFileAtomicSync`.
+- `auth.ts` drops errors from key verification paths; proposal: log them with the key id.
+- Pre-existing anti-patterns seen while working: `boot.ts` 1 300 lines with a 460-line `bootDaemon`; `auth.ts` 1 347 lines; `chat-store-announcer.ts` monkey-patches the store; `sqlite-adapter.ts` module-level `let androidOpenFn`; `MediaReferences.afterChatWrite` scans every unreferenced chat item after each chat write (fine at today's sizes, an index on `media_items(origin_kind, deleted_at)` would bound it); `config.ts` `normalize` complexity 145; `settings-schema.ts` 470 lines; `server.ts` `createApp` 68 lines and an unpiped file response (`server.ts:262`, ast-grep `dexter-stream-file-response`); `model-router.ts` 1 240 lines (`doLoad` complexity 39).
