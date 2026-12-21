@@ -4,6 +4,8 @@
 // every field this file declares (a field it sends that is not declared here fails to compile on its side).
 // Declare nothing here that needs a runtime import: contract.test.ts rejects it.
 
+import type { MediaGenerationStatus } from './media-status'
+
 /** Mirrors the daemon's `FAIL_REASONS` (src/telemetry/core/enums.ts), which is what
  *  `classifyLoadFailure` returns. `screens/onboarding/recovery.ts` checks its runtime
  *  array against this union rather than re-declaring it, so the two cannot drift. */
@@ -217,6 +219,8 @@ export type Status = {
   terminalAvailable?: boolean
   /** ComfyUI GPU coordination state (null when the feature is off / not wired). */
   comfyui?: ComfyRuntime | null
+  /** Media generation's status (MGEN-C-112). Absent from daemons before media generation. */
+  mediaGeneration?: MediaGenerationStatus
   /** Background agent tasks (reviewer + skill distill) — running + recently finished. */
   agentTasks?: AgentTask[]
   /** The loaded Jev model, or null when none is (ADR-434 (i)(1)). Absent from an older

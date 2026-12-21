@@ -87,3 +87,19 @@ The web's `CAPABILITY_VERB` (`web/src/lib/capability-ui.ts`) and `CAPABILITY_NOT
 ### SF-10: The raw-spawn guard does not list the ComfyUI start (MGEN-C-003)
 
 `src/test-support/raw-spawn-guard.test.ts` fails on `media/backend/comfyui/comfy-launcher.ts#launch:spawn`. MGEN-C-003 says the start command runs "detached from TurboLLM" and TurboLLM "never stops a ComfyUI it started", so it must not be tethered (util/tether.ts kills tethered programs with the daemon). The site needs adding to `RAW_SPAWN_SITES` with that reason; the list lives in the test file.
+
+### SF-11: MGEN-C-006.3 grants a "full" link token that now includes `media:generate`
+
+`src/media/test/forward-setup.test.ts` (MGEN-C-006.3) builds the token it expects to lack `media:generate` from `[...LINK_PRESETS.full]`. MGEN-C-070 puts `media:generate` into the full preset (`link/capabilities.ts`), so that token has the capability, H accepts the submission, and the test fails. Suggested fix: grant `LINK_PRESETS.full` minus `media:generate` (the inverse of the harness's `fullGrant()`).
+
+### SF-12: No `string:` keys for the mode names and the status panel's close control (MGEN-C-001.2, MGEN-C-083.1, MGEN-C-084)
+
+MGEN-C-001.2 needs Settings > Media generation to list "text to image", "text to video", "image to image" and "image to video", and MGEN-C-083.1 needs every visible text there to come from an `mgen.` key, but common.md's Strings table has no mode names (the children have `mggl.mode.*` and `mgwf.mode.*`). The status panel's close control needs a label (MGEN-C-084), and there is no key for it either. Provisional keys were added to `web/src/media/mgen-strings.ts`: `mgen.mode.text_to_image` "Text to image", `mgen.mode.text_to_video` "Text to video", `mgen.mode.image_to_image` "Image to image", `mgen.mode.image_to_video` "Image to video", `mgen.status.close` "Close". Please add them to common.md or name the keys to use.
+
+### SF-13: The forward-pair harness never selects the fake engine (MGEN-C-005.4)
+
+`src/media/test/forward-queue.test.ts` (MGEN-C-005.4, through `test-support/forward-pair.ts`) expects H to load the chat model again after the forwarded render. H's guard does reload it only while the engine it was unloaded from is the selected one (`ComfyGuard` / `isOnSelectedEngine`, logged as "not reloading host-chat: Fake engine is no longer the selected engine"). The other rigs (`gpu-rig.ts`, `jobs-daemon.ts`) set `config.activeEngineId = 'fake-engine'`; `forward-pair.ts` does not. Suggested fix: set it in the pair's host config.
+
+### SF-14: `SettingsScreen.test.tsx` renders the Network & sharing category with no QueryClient
+
+Four tests of `web/src/screens/SettingsScreen.test.tsx` (the drafts, port, open LAN and key-required ones that open Network & sharing) now fail with "No QueryClient set". MGEN-C-080 puts the live media status block inside Settings > ComfyUI, which reads the media status query (`lib/mgen-queries.ts`); the file mocks `../lib/queries` wholesale and renders without a provider. Suggested fix: render under a `QueryClientProvider`, or also mock `../lib/mgen-queries` (`useMediaGenerationStatus: () => ({ data: undefined })`).

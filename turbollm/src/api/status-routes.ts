@@ -123,6 +123,9 @@ export function registerStatusRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
         const installedVersion = gateVersion(d.store.read().comfyui.gatePath)
         return { ...snap, installedVersion, currentVersion: GATE_VERSION }
       })(),
+      // Media generation (MGEN-C-112): the status the header chip, the status panel and the Settings > ComfyUI block
+      // render, from what the media module last heard (this handler answers at once). Absent where it is not wired.
+      ...(d.media ? { mediaGeneration: d.media.module.statusBoard.known() } : {}),
       telemetryLevel: d.store.read().telemetry.level,
       uptimeSec: Math.floor((Date.now() - d.startedAt) / 1000),
       // Cloud Launch tunnel (ADR-045/152): null until --tunnel is active.

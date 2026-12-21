@@ -63,6 +63,6 @@ export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMou
 
   app.get(`${base}/status`, async (c) => {
     const credential = mount.credentialOf(c)
-    return denied(c, credential, 'status') ?? c.json(await media.jobs.snapshot(credential))
+    return denied(c, credential, 'status') ?? c.json(await media.statusBoard.read(credential))
   })
 }

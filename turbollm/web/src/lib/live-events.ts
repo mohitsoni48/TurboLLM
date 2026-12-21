@@ -12,6 +12,7 @@
 // the stream and refetches everything once.
 import { useQueryClient, type InvalidateQueryFilters, type Query, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { applyMgenEvent, isMgenEvent } from './mgen-stream'
 import { subscribeSse, type SseMessage } from './sse'
 
 export const eventsStreamUrl = '/api/v1/events'
@@ -111,7 +112,7 @@ function tabHidden(): boolean {
 function openStream(qc: QueryClient, resyncOnOpen: boolean): () => void {
   let resync = resyncOnOpen
   let lettingGo = false
-  const close = subscribeSse(eventsStreamUrl, (msg) => applyInvalidation(qc, msg), {
+  const close = subscribeSse(eventsStreamUrl, (msg) => applyMessage(qc, msg), {
     onOpen: () => {
       streamOpen = true
       if (resync) void qc.invalidateQueries()
@@ -126,6 +127,13 @@ function openStream(qc: QueryClient, resyncOnOpen: boolean): () => void {
     lettingGo = true
     close()
   }
+}
+
+/** The stream also carries media generation's events for a credential that may follow it (MGEN-C-105): each one
+ *  changes the media status query in place rather than invalidating it. */
+function applyMessage(qc: QueryClient, msg: SseMessage): void {
+  if (isMgenEvent(msg.event)) applyMgenEvent(qc, msg.event, msg.data)
+  else applyInvalidation(qc, msg)
 }
 
 function applyInvalidation(qc: QueryClient, msg: SseMessage): void {

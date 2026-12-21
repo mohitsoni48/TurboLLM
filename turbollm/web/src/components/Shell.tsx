@@ -15,6 +15,7 @@ import { RemoteChip } from './RemoteChip'
 import { EngineProvisionBanner } from './EngineProvisionBanner'
 import { EngineLoadErrorBanner } from './EngineLoadErrorBanner'
 import { AppUpdateRailSlot } from './AppUpdateControl'
+import { MediaStatusChip } from '../media/MediaStatusChip'
 import {
   Tooltip,
   TooltipContent,
@@ -109,6 +110,8 @@ export function Shell({
             padding here, on the shared ancestor of every banner and screen header, beats
             chasing the inset onto each header/banner separately as new ones get added. */}
         <div style={{ paddingTop: 'var(--tllm-safe-top)' }}>
+          {/* The media generation status chip (MGEN-C-080): the header row of every shell screen. */}
+          {!onOnboarding && <MediaStatusChip />}
           <EngineProvisionBanner status={status} />
           <EngineLoadErrorBanner status={status} />
         </div>

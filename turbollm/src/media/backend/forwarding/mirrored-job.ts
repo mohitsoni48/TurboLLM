@@ -84,7 +84,8 @@ export class MirroredJob {
   }
 
   runningView(): Record<string, unknown> {
-    return { id: this.record.id, stage: this.view.stage ?? this.record.state, percent: this.view.percent ?? null }
+    const { stage, step, total, percent } = this.view
+    return { id: this.record.id, stage: stage ?? this.record.state, step: step ?? null, total: total ?? null, percent: percent ?? null }
   }
 
   private recordView(): Record<string, unknown> {

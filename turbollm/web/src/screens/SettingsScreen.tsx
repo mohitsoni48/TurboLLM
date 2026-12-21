@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Moon, Sun, Monitor, Save, ExternalLink, ShieldAlert, RefreshCw, Check, X, Loader2, AlertTriangle, SlidersHorizontal, Boxes, ShieldCheck, Wifi, Cpu, ChevronRight, FlaskConical, Mic } from 'lucide-react'
+import { Moon, Sun, Monitor, Save, ExternalLink, ShieldAlert, RefreshCw, Check, X, Loader2, AlertTriangle, SlidersHorizontal, Boxes, ShieldCheck, Wifi, Cpu, ChevronRight, FlaskConical, Mic, Sparkles } from 'lucide-react'
 import { getPersonalization, savePersonalization, type Personalization } from '../lib/personas'
 import { ScreenHeader } from '../components/common'
 import { AppUpdateSettingsBlock } from '../components/AppUpdateControl'
@@ -35,6 +35,10 @@ import { RemoteAccessSection } from './settings/RemoteAccessSection'
 import { HardwareSection } from './settings/HardwareSection'
 import { RetentionSection } from './settings/RetentionSection'
 import { VoiceSection } from './settings/VoiceSection'
+import { MediaGenerationSection } from '../media/MediaGenerationSection'
+import { MediaStatusBlock } from '../media/MediaStatusBlock'
+import { ComfyUiStartFields } from '../media/ComfyUiStartFields'
+import { useMgenText } from '../media/mgen-strings'
 
 import { ApiError, authHeaders, getAuthToken, track, type DaemonSettings, type DaemonSettingsPatch, type TelemetryLevel } from '../lib/api'
 import { TELEMETRY_UI_ENABLED } from '../lib/flags'
@@ -121,7 +125,7 @@ const clampN = (n: number, min: number, max: number) => Math.max(min, Math.min(m
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** Settings categories for the two-pane layout. Each maps to one pane of sections. */
-type CatId = 'general' | 'models' | 'voice' | 'tools' | 'network' | 'experimental' | 'system'
+type CatId = 'general' | 'models' | 'voice' | 'tools' | 'network' | 'media_generation' | 'experimental' | 'system'
 
 const SETTINGS_CATS: { id: CatId; label: string; icon: React.ElementType }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
@@ -129,6 +133,8 @@ const SETTINGS_CATS: { id: CatId; label: string; icon: React.ElementType }[] = [
   { id: 'voice', label: 'Voice', icon: Mic },
   { id: 'tools', label: 'Tools & safety', icon: ShieldCheck },
   { id: 'network', label: 'Network & sharing', icon: Wifi },
+  // Its label is media generation's own string (mgen.settings.title), shown through its catalogue (MGEN-C-001, C-083).
+  { id: 'media_generation', label: 'mgen.settings.title', icon: Sparkles },
   { id: 'experimental', label: 'Experimental', icon: FlaskConical },
   { id: 'system', label: 'System', icon: Cpu },
 ]
@@ -222,10 +228,18 @@ export function SettingsScreen() {
 
   // Active category for the two-pane settings layout. `?section=<category>` opens on that one: the chat's
   // microphone sends the user here for the Voice setup, and landing on General would leave them to find it.
-  const [activeCat, setActiveCat] = useState<CatId>(() => {
-    const wanted = new URLSearchParams(window.location.search).get('section')
-    return SETTINGS_CATS.find((c) => c.id === wanted)?.id ?? 'general'
-  })
+  const wantedSection = new URLSearchParams(window.location.search).get('section')
+  const [activeCat, setActiveCat] = useState<CatId>(() => SETTINGS_CATS.find((c) => c.id === wantedSection)?.id ?? 'general')
+  // A link to another category while Settings already shows (Settings > ComfyUI from elsewhere) selects it too.
+  const [seenSection, setSeenSection] = useState(wantedSection)
+  if (wantedSection !== seenSection) {
+    setSeenSection(wantedSection)
+    const wantedCat = SETTINGS_CATS.find((c) => c.id === wantedSection)?.id
+    if (wantedCat) setActiveCat(wantedCat)
+  }
+  // Set by Settings > Media generation's "Open Settings > ComfyUI": the ComfyUI section takes focus when it shows.
+  const [focusComfyUi, setFocusComfyUi] = useState(false)
+  const mgenText = useMgenText()
 
   // Whether the Code-only sections under "Tools & safety" render at all — see the gate there.
   const codeEnabled = useCodeFeatureEnabled()
@@ -426,7 +440,7 @@ export function SettingsScreen() {
           horizontal, scrollable tab strip (same pattern as Customize). */}
       <div className="relative flex flex-col gap-4 md:flex-row md:gap-6">
         {/* Category nav: vertical rail at md+, horizontal scroller on mobile. */}
-        <nav className="shrink-0 md:w-44">
+        <nav data-testid="settings.sidebar" className="shrink-0 md:w-44">
           {/* Wraps below md rather than scrolling: the three pills need ~430px, so on a 360px
               phone "Tools & safety" was cut to "Tools &" at the screen edge with nothing marking
               the strip as scrollable — a whole settings category you had to guess was there
@@ -437,14 +451,15 @@ export function SettingsScreen() {
               <button
                 key={id}
                 type="button"
-                onClick={() => { track('settings', 'switch_settings_tab'); setActiveCat(id) }}
+                data-testid={`settings.category.${id}`}
+                onClick={() => { track('settings', 'switch_settings_tab'); setFocusComfyUi(false); setActiveCat(id) }}
                 className={cn(
                   'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors md:w-full',
                   activeCat === id ? 'bg-accent/12 text-accent' : 'text-muted hover:text-ink',
                 )}
               >
-                <Icon size={15} className="shrink-0" />
-                {label}
+                <Icon size={15} className="shrink-0" aria-hidden="true" />
+                {id === 'media_generation' ? mgenText(label) : label}
               </button>
             ))}
           </div>
@@ -817,6 +832,7 @@ export function SettingsScreen() {
                 setUrl={setComfyUrl}
                 reverseGate={comfyReverseGate}
                 setReverseGate={setComfyReverseGate}
+                takeFocus={focusComfyUi}
               />
 
               {/* Turbo Link (ADR-376): mint scoped tokens for other machines + manage
@@ -831,6 +847,10 @@ export function SettingsScreen() {
                   Settings → Experimental's Remote access row is on. */}
               {settings?.experimental?.remoteAccess && <RemoteAccessSection />}
             </>
+          )}
+
+          {activeCat === 'media_generation' && (
+            <MediaGenerationSection onOpenComfyUi={() => { setActiveCat('network'); setFocusComfyUi(true) }} />
           )}
 
           {activeCat === 'experimental' && (
@@ -904,6 +924,7 @@ function ComfyUiSection({
   setUrl,
   reverseGate,
   setReverseGate,
+  takeFocus,
 }: {
   enabled: boolean
   setEnabled: (v: boolean) => void
@@ -912,7 +933,13 @@ function ComfyUiSection({
   setUrl: (v: string) => void
   reverseGate: boolean
   setReverseGate: (v: boolean) => void
+  /** Focus the section once it shows (reached from Settings > Media generation's setup, MGEN-C-002.3). */
+  takeFocus: boolean
 }) {
+  const sectionRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (takeFocus) sectionRef.current?.focus()
+  }, [takeFocus])
   const { data: status } = useStatus()
   const { install, uninstall } = useComfyGate()
   const [path, setPath] = useState('')
@@ -953,8 +980,10 @@ function ComfyUiSection({
   })()
 
   return (
-    <section className="rounded-lg border border-border bg-panel p-4">
+    <section ref={sectionRef} tabIndex={-1} data-testid="settings.comfyui.section" className="rounded-lg border border-border bg-panel p-4 outline-none">
       <h2 className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-faint">ComfyUI</h2>
+      {/* Media generation's status, live (MGEN-C-080). */}
+      <MediaStatusBlock />
       <p className="mb-3 text-[12px] text-muted">
         Share the GPU with ComfyUI. The instant ComfyUI starts a render, TurboLLM unloads its
         model and pauses new loads so they don't fight over VRAM — then reloads the model when
@@ -1078,6 +1107,9 @@ function ComfyUiSection({
           )}
         </div>
       )}
+
+      {/* How media generation starts a stopped ComfyUI on this computer (MGEN-C-003). */}
+      <ComfyUiStartFields />
     </section>
   )
 }

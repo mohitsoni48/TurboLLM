@@ -23,6 +23,8 @@ import { ensureMediaSchema } from './store/media-schema'
 import { MediaStore } from './store/media-store'
 import type { ConversationStore } from '../chat/db'
 import type { Config, DeepReadonly } from '../config/config'
+import type { MediaCredential } from './domain/access'
+import { MediaStatusBoard } from './media-status'
 import { resolvedSharesGpu } from './shares-gpu'
 
 export interface MediaModuleOptions {
@@ -51,6 +53,8 @@ export class MediaModule {
   readonly queue: GenerationQueue
   readonly status: QueueStatus
   readonly backend: BackendSwitch
+  /** The status the chip, panel and Settings block render (MGEN-C-112). */
+  readonly statusBoard: MediaStatusBoard
   private readonly files: MediaFiles
   private readonly repo: JobRepository
 
@@ -76,6 +80,13 @@ export class MediaModule {
     const local = new MediaJobs({ backend: this.backend, queue: this.queue, status: this.status, events: this.events, media: this.store.repo, clock: options.clock })
     this.forwarding = options.platform === 'android' ? this.forwardingFor(options) : null
     this.jobs = this.forwarding?.jobs ?? local
+    this.statusBoard = new MediaStatusBoard({ jobs: this.jobs, store: this.store, forwarding: this.forwarding, backend: () => options.config().mediaGeneration.backend })
+    this.events.subscribe(this.statusBoard)
+  }
+
+  /** The snapshot a subscriber gets first: the jobs' snapshot and the status (MGEN-C-041, MGEN-C-112). */
+  async snapshot(viewer: MediaCredential): Promise<Record<string, unknown>> {
+    return { ...(await this.jobs.snapshot(viewer)), status: await this.statusBoard.read(viewer) }
   }
 
   /** What follows a chat write that left items or jobs unreferenced (MGEN-C-053). */

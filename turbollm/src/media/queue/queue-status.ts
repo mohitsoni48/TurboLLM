@@ -58,14 +58,14 @@ export class QueueStatus {
     return modelWaitState({ phase: this.tracker.current(), gateNodeHolds: this.holds.gateNode, queued: this.jobsLeft(), model: this.swapped })
   }
 
-  /** Sends the queue status and model-wait state when they changed (the job count moves the model-wait count). */
+  /** Sends the queue status, with the number of jobs waiting, and the model-wait state when they changed. */
   publish(): void {
-    const view = this.view()
+    const view = { ...this.view(), queued: this.jobsLeft() }
     const wait = this.modelWait()
     const key = JSON.stringify([view, wait])
     if (key === this.last) return
     this.last = key
-    this.events.publish({ name: 'mgen.queue', credential: null, data: { ...view } })
+    this.events.publish({ name: 'mgen.queue', credential: null, data: view })
     this.events.publish({ name: 'mgen.model_wait', credential: null, data: { ...wait } })
   }
 

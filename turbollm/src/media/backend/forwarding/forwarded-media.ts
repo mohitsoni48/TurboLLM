@@ -71,6 +71,11 @@ export class ForwardedMedia {
     return opened.kind === 'stream' ? { kind: 'ok', value: opened.body } : { kind: 'not_found' }
   }
 
+  /** The machine name of the link chosen for media generation, or null when none is chosen. */
+  chosenMachine(): string | null {
+    return this.deps.link.chosen()?.machine ?? null
+  }
+
   /** The host's storage summary for this device's link (MGEN-C-058.4). */
   async summary(): Promise<HostRead<HostAnswer & { kind: 'answer' }>> {
     const link = this.deps.link.chosen()

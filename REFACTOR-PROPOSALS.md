@@ -193,3 +193,27 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - `config.ts` writes its backup non-atomically (ast-grep `dexter-atomic-file-write` at `config.ts:884`, `:1125`); proposal: `writeFileAtomicSync`.
 - `auth.ts` drops errors from key verification paths; proposal: log them with the key id.
 - Pre-existing anti-patterns seen while working: `boot.ts` 1 300 lines with a 460-line `bootDaemon`; `auth.ts` 1 347 lines; `chat-store-announcer.ts` monkey-patches the store; `sqlite-adapter.ts` module-level `let androidOpenFn`; `MediaReferences.afterChatWrite` scans every unreferenced chat item after each chat write (fine at today's sizes, an index on `media_items(origin_kind, deleted_at)` would bound it); `config.ts` `normalize` complexity 145; `settings-schema.ts` 470 lines; `server.ts` `createApp` 68 lines and an unpiped file response (`server.ts:262`, ast-grep `dexter-stream-file-response`); `model-router.ts` 1 240 lines (`doLoad` complexity 39).
+
+## RP-20: The rest of the chat-model hold (MGEN-C-031): `/continue`, regenerate, edit-and-resend, voice and image turns
+
+- **Where:** `turbollm/src/chat/chat-routes.ts`: `POST /api/v1/conversations/:id/continue` (line ~840, `resolveChatUpstream` then an immediate `err(...)`), which serves regenerate and Save & Resend too; the send route's hold (line ~723) excludes turns with audio, images or a spoken reply (`audio.length === 0 && images.length === 0 && !replyAudio`); `POST .../compact` (line ~1096) and `runRoutine`-style callers at lines ~1677 and ~1777.
+- **Problem:** MGEN-C-031 holds every request that needs the chat model during a swap or gate-only hold. Only a plain text send is held; the routes above still answer 409 `model_not_loaded`. Their pre-turn checks (`hearsAudio`, `localEngineWithholdsVision`, the spoken-reply checks, `unheard`) need the real upstream, which is not known until the hold ends, so the hold cannot be bolted on without moving those checks after the wait.
+- **Proposal:** make upstream resolution awaitable (`await resolveHeldUpstream(d, model, signal)`, built on `chat-hold.ts`) and move the capability checks into the turn body, where a refusal is sent as an `error` frame. Then `/continue`, compact and the media-bearing sends use the same `heldTurn`. Depends on RP-17.
+- **Safety net:** `chat-routes*.test.ts`, `gpu-model-hold.test.ts`, the media-generation/api `/v1` hold tests. No bound test of this target covers these routes (all MGEN-C-031 checks pass on the plain text send).
+- **Size and risk:** medium to large; touches the chat send path.
+- **Blocks this feature?** Not the bound tests; MGEN-C-031 is incomplete until done.
+
+## RP-21: `/api/v1/status.mediaGeneration` comes from a last-heard board
+
+- **Where:** `turbollm/src/media/media-status.ts` (`MediaStatusBoard.known`), `turbollm/src/api/status-routes.ts`.
+- **Problem:** `/api/v1/status` is synchronous and polled every few seconds, so its media part uses the availability last published on `mgen.availability` and, on a forwarding device, the host summary last read (null until the first full read). The first call starts a read and answers `starting`. No test covers this field.
+- **Proposal:** have the backend switch and `ForwardLink` keep one brief-cached availability (MGEN-C-110), read by both the route and the board, and refresh the host summary on `media.added` / `media.deleted`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-22: Pre-existing findings in the web files this pass edited
+
+- `web/src/lib/live-events.ts:27` module-level `let streamOpen` (ast-grep `dexter-no-module-let`); proposal: a small store (zustand, as `stores/ui`) the stream writes and `pollWhileLive` reads.
+- `web/src/screens/SettingsScreen.tsx`: 1 900+ lines, `SettingsScreen` about 720 lines with cognitive complexity over the limit, `NumberField` sets state in an effect, two `eslint-disable` comments (`exhaustive-deps`), a raw `fetch` in the restart overlay (`dexter-web-network-in-lib`). This pass added only wiring there (category, test IDs, focus) and put the new UI in `web/src/media/*`. Proposal: one file per category pane, the draft/save machinery in a `useSettingsDrafts` hook, the restart poll in `lib/`.
+- `web/src/components/Shell.tsx`: `NavRail` complexity and length over the limit; proposal: split the rail's badges into their own components.
+- `web/src/screens/SettingsScreen.tsx` reads `?section=` from `window.location` during render (it has no router hook, and its tests render it without a router); proposal: take the category from `useSearchParams` once its tests render it in a router.
