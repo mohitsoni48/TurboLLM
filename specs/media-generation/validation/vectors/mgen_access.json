@@ -1,6 +1,6 @@
 {
   "function": "mgen_access",
-  "description": "Capability and visibility rules for job, media, summary, notice and settings routes. Proves MGEN-C-070.1, MGEN-C-070.2, MGEN-C-070.3, MGEN-C-070.4, MGEN-C-071.1, MGEN-C-071.2, MGEN-C-057.5, MGEN-C-058.3 (MGEN-C-111).",
+  "description": "Capability and visibility rules for job, media, summary, notice and settings routes. Proves MGEN-C-070.1, MGEN-C-070.2, MGEN-C-070.3, MGEN-C-070.4, MGEN-C-003.8, MGEN-C-071.1, MGEN-C-071.2, MGEN-C-057.5, MGEN-C-058.3 (MGEN-C-111).",
   "cases": [
     {
       "id": "ac-001",
@@ -400,6 +400,80 @@
       "expect": {
         "result": "permission_denied",
         "capability": "media:generate"
+      }
+    },
+    {
+      "id": "ac-023",
+      "note": "MGEN-C-003.8 the local browser on this computer changes the start command",
+      "input": {
+        "credential": {
+          "kind": "owner",
+          "grant": null,
+          "identity": "owner"
+        },
+        "action": "start_settings_write",
+        "from_this_computer": true
+      },
+      "expect": {
+        "result": "allowed",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-024",
+      "note": "MGEN-C-003.8 a remote browser with config:write is refused the start command",
+      "input": {
+        "credential": {
+          "kind": "remote",
+          "grant": [
+            "config:write",
+            "media:generate"
+          ],
+          "identity": "r1"
+        },
+        "action": "start_settings_write",
+        "from_this_computer": false
+      },
+      "expect": {
+        "result": "local_only",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-025",
+      "note": "MGEN-C-003.8 a LAN browser with the owner key is refused the start command",
+      "input": {
+        "credential": {
+          "kind": "owner",
+          "grant": null,
+          "identity": "owner"
+        },
+        "action": "start_settings_write",
+        "from_this_computer": false
+      },
+      "expect": {
+        "result": "local_only",
+        "capability": null
+      }
+    },
+    {
+      "id": "ac-026",
+      "note": "MGEN-C-003.8 a Turbo Link token with config:write is refused the working folder",
+      "input": {
+        "credential": {
+          "kind": "link",
+          "grant": [
+            "config:write",
+            "media:generate"
+          ],
+          "identity": "L1"
+        },
+        "action": "start_settings_write",
+        "from_this_computer": false
+      },
+      "expect": {
+        "result": "local_only",
+        "capability": null
       }
     }
   ]

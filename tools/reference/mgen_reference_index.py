@@ -8,14 +8,17 @@ device forwards to the media host (MGEN-C-107).
 Input: {"items": [{"id", "origin": "chat" | "api"}],
         "jobs": [job IDs that have not ended],
         "messages": [{"chat", "message", "shown": bool, "refs": [item or job IDs]}],
+        "routine_runs": [{"chat", "routine", "started": order of the run's start}], absent when there are none,
         "ops": [{"op": "delete_chat", "chat"} | {"op": "delete_message", "chat", "message"}
-                | {"op": "retention_sweep", "chats": [...]}]}.
+                | {"op": "retention_sweep", "runs_kept": runs kept per routine}]}.
 Output: {"deleted": item IDs in the order their `media.deleted` notices go out, sorted within one operation,
          "cancelled": job IDs cancelled as by MGEN-C-043, in the same order,
          "listed": item IDs of an unfiltered listing, each once, sorted,
          "running": unfinished job IDs still referenced, sorted,
          "by_chat": {chat: item IDs of the listing filtered by that referencing chat, sorted}}.
-Only items whose origin is a chat message follow message deletes; an API request's items do not.
+Only items whose origin is a chat message follow message deletes; an API request's items do not. The retention sweep
+removes the conversations of each routine's runs older than its newest `runs_kept`, as chat deletes, and never removes
+a chat that is not a routine run's conversation, however old.
 """
 
 
@@ -32,15 +35,31 @@ class ReferenceIndex:
         self.listed = {item["id"] for item in store["items"]}
         self.running = set(store["jobs"])
         self.messages = [dict(message) for message in store["messages"]]
+        self.routine_runs = [dict(run) for run in store.get("routine_runs", [])]
         self.deleted: list[str] = []
         self.cancelled: list[str] = []
 
     def apply(self, operation: dict) -> None:
+        if operation["op"] == "retention_sweep":
+            operation = {"op": "retention_sweep", "chats": self.sweep_routine_runs(operation["runs_kept"])}
         before = self.referenced()
         self.messages = [message for message in self.messages if not removes(operation, message)]
         lost = before - self.referenced()
         self.release_items(sorted(lost & self.message_items & self.listed))
         self.cancel_jobs(sorted(lost & self.running))
+
+    def sweep_routine_runs(self, runs_kept: int) -> set[str]:
+        newest_first = sorted(self.routine_runs, key=lambda run: run["started"], reverse=True)
+        kept_per_routine: dict[str, int] = {}
+        swept = set()
+        for run in newest_first:
+            kept = kept_per_routine.get(run["routine"], 0)
+            if kept < runs_kept:
+                kept_per_routine[run["routine"]] = kept + 1
+            else:
+                swept.add(run["chat"])
+        self.routine_runs = [run for run in self.routine_runs if run["chat"] not in swept]
+        return swept
 
     def referenced(self) -> set[str]:
         return {ref for message in self.messages for ref in message["refs"]}

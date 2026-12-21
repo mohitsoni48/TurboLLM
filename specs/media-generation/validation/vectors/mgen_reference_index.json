@@ -1,22 +1,1208 @@
 {
   "function": "mgen_reference_index",
-  "description": "Last-reference lifetime: a media item made for a chat message is deleted, with one media.deleted notice, only when no remaining message in any chat, branch or version references it; an unfinished job is cancelled only when no message references its job ID; the referencing chat filter returns every item any message of the chat references; an unfiltered listing holds each item once. On a forwarding device the same rule decides which deletes are forwarded to the media host. Proves MGEN-C-053.1, MGEN-C-053.3, MGEN-C-053.4, MGEN-C-053.5, MGEN-C-053.6, MGEN-C-053.7, MGEN-C-053.8, MGEN-C-053.9, MGEN-C-055.7, MGEN-C-056.3, MGEN-C-056.4, MGEN-C-056.5, MGEN-C-057.4, MGEN-C-057.8 (MGEN-C-107, MGEN-C-108).",
+  "description": "Last-reference lifetime: a media item made for a chat message is deleted, with one media.deleted notice, only when no remaining message in any chat, branch or version references it; an unfinished job is cancelled only when no message references its job ID; the referencing chat filter returns every item any message of the chat references; an unfiltered listing holds each item once. On a forwarding device the same rule decides which deletes are forwarded to the media host. Proves MGEN-C-053.1, MGEN-C-053.3, MGEN-C-053.4, MGEN-C-053.5, MGEN-C-053.6, MGEN-C-053.7, MGEN-C-053.8, MGEN-C-053.9, MGEN-C-053.10, MGEN-C-055.7, MGEN-C-056.3, MGEN-C-056.4, MGEN-C-056.5, MGEN-C-057.4, MGEN-C-057.8 (MGEN-C-107, MGEN-C-108).",
   "cases": [
-    {"id": "ri-001", "note": "MGEN-C-053.1 MGEN-C-057.4 deleting a chat whose three items no other chat references deletes all three, one notice each", "input": {"items": [{"id": "a", "origin": "chat"}, {"id": "b", "origin": "chat"}, {"id": "c", "origin": "chat"}, {"id": "k", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["a", "b"]}, {"chat": "C1", "message": "m2", "shown": true, "refs": ["c"]}, {"chat": "C2", "message": "n1", "shown": true, "refs": ["k"]}], "ops": [{"op": "delete_chat", "chat": "C1"}]}, "expect": {"deleted": ["a", "b", "c"], "cancelled": [], "listed": ["k"], "running": [], "by_chat": {"C2": ["k"]}}},
-    {"id": "ri-002", "note": "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-057.8 deleting the source chat keeps the item a fork references, and deleting the fork afterwards deletes it", "input": {"items": [{"id": "a", "origin": "chat"}, {"id": "b", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["a"]}, {"chat": "C1", "message": "m2", "shown": true, "refs": ["b"]}, {"chat": "F1", "message": "f1", "shown": true, "refs": ["a"]}], "ops": [{"op": "delete_chat", "chat": "C1"}, {"op": "delete_chat", "chat": "F1"}]}, "expect": {"deleted": ["b", "a"], "cancelled": [], "listed": [], "running": [], "by_chat": {}}},
-    {"id": "ri-003", "note": "MGEN-C-053.6 after the source chat is deleted the fork still lists the item", "input": {"items": [{"id": "a", "origin": "chat"}, {"id": "b", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["a"]}, {"chat": "C1", "message": "m2", "shown": true, "refs": ["b"]}, {"chat": "F1", "message": "f1", "shown": true, "refs": ["a"]}], "ops": [{"op": "delete_chat", "chat": "C1"}]}, "expect": {"deleted": ["b"], "cancelled": [], "listed": ["a"], "running": [], "by_chat": {"F1": ["a"]}}},
-    {"id": "ri-004", "note": "MGEN-C-053.4 MGEN-C-057.4 deleting one message deletes only the items no other message references", "input": {"items": [{"id": "a", "origin": "chat"}, {"id": "s", "origin": "chat"}, {"id": "t", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C3", "message": "m1", "shown": true, "refs": ["a", "s"]}, {"chat": "C3", "message": "m2", "shown": true, "refs": ["s"]}, {"chat": "C3", "message": "m3", "shown": true, "refs": ["t"]}], "ops": [{"op": "delete_message", "chat": "C3", "message": "m1"}]}, "expect": {"deleted": ["a"], "cancelled": [], "listed": ["s", "t"], "running": [], "by_chat": {"C3": ["s", "t"]}}},
-    {"id": "ri-005", "note": "MGEN-C-053.7 deleting the origin chat of a running job that a fork references leaves the job running", "input": {"items": [], "jobs": ["j1"], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["j1"]}, {"chat": "F1", "message": "f1", "shown": true, "refs": ["j1"]}], "ops": [{"op": "delete_chat", "chat": "C1"}]}, "expect": {"deleted": [], "cancelled": [], "listed": [], "running": ["j1"], "by_chat": {"F1": []}}},
-    {"id": "ri-006", "note": "MGEN-C-053.8 deleting the origin chat of a running job no other message references cancels it", "input": {"items": [], "jobs": ["j2"], "messages": [{"chat": "C2", "message": "m1", "shown": true, "refs": ["j2"]}, {"chat": "C3", "message": "n1", "shown": true, "refs": []}], "ops": [{"op": "delete_chat", "chat": "C2"}]}, "expect": {"deleted": [], "cancelled": ["j2"], "listed": [], "running": [], "by_chat": {"C3": []}}},
-    {"id": "ri-007", "note": "MGEN-C-053.7 MGEN-C-053.8 the job survives its origin chat and is cancelled when the fork goes too", "input": {"items": [], "jobs": ["j1"], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["j1"]}, {"chat": "F1", "message": "f1", "shown": true, "refs": ["j1"]}], "ops": [{"op": "delete_chat", "chat": "C1"}, {"op": "delete_chat", "chat": "F1"}]}, "expect": {"deleted": [], "cancelled": ["j1"], "listed": [], "running": [], "by_chat": {}}},
-    {"id": "ri-008", "note": "MGEN-C-056.4 an item referenced by two chats is listed once, and under each chat's filter", "input": {"items": [{"id": "x", "origin": "chat"}, {"id": "y", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["x", "y"]}, {"chat": "F1", "message": "f1", "shown": true, "refs": ["x"]}, {"chat": "F1", "message": "f2", "shown": true, "refs": ["x"]}], "ops": []}, "expect": {"deleted": [], "cancelled": [], "listed": ["x", "y"], "running": [], "by_chat": {"C1": ["x", "y"], "F1": ["x"]}}},
-    {"id": "ri-009", "note": "MGEN-C-056.5 an item referenced only from a branch that is not shown is in its chat's filter", "input": {"items": [{"id": "v1", "origin": "chat"}, {"id": "v2", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "r1", "shown": false, "refs": ["v1"]}, {"chat": "C1", "message": "r2", "shown": true, "refs": ["v2"]}], "ops": []}, "expect": {"deleted": [], "cancelled": [], "listed": ["v1", "v2"], "running": [], "by_chat": {"C1": ["v1", "v2"]}}},
-    {"id": "ri-010", "note": "MGEN-C-056.3 a chat's filter returns an item made in another chat and copied in by a fork, and no other item", "input": {"items": [{"id": "a", "origin": "chat"}, {"id": "b", "origin": "chat"}, {"id": "own", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["a"]}, {"chat": "C1", "message": "m2", "shown": true, "refs": ["b"]}, {"chat": "F1", "message": "f1", "shown": true, "refs": ["a"]}, {"chat": "F1", "message": "f2", "shown": true, "refs": ["own"]}], "ops": []}, "expect": {"deleted": [], "cancelled": [], "listed": ["a", "b", "own"], "running": [], "by_chat": {"C1": ["a", "b"], "F1": ["a", "own"]}}},
-    {"id": "ri-011", "note": "MGEN-C-053.3 MGEN-C-057.4 the retention sweep deletes like a chat delete and keeps items a kept chat references", "input": {"items": [{"id": "old", "origin": "chat"}, {"id": "shared", "origin": "chat"}, {"id": "keep", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C4", "message": "m1", "shown": true, "refs": ["old", "shared"]}, {"chat": "C5", "message": "n1", "shown": true, "refs": ["shared", "keep"]}], "ops": [{"op": "retention_sweep", "chats": ["C4"]}]}, "expect": {"deleted": ["old"], "cancelled": [], "listed": ["keep", "shared"], "running": [], "by_chat": {"C5": ["keep", "shared"]}}},
-    {"id": "ri-012", "note": "MGEN-C-057.4 an item referenced twice inside the deleted chat gets one notice", "input": {"items": [{"id": "a", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["a"]}, {"chat": "C1", "message": "m2", "shown": true, "refs": ["a"]}, {"chat": "C1", "message": "m3", "shown": false, "refs": ["a"]}], "ops": [{"op": "delete_chat", "chat": "C1"}]}, "expect": {"deleted": ["a"], "cancelled": [], "listed": [], "running": [], "by_chat": {}}},
-    {"id": "ri-013", "note": "an API request's item is untouched by message and chat deletes", "input": {"items": [{"id": "api1", "origin": "api"}, {"id": "a", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "m1", "shown": true, "refs": ["a"]}], "ops": [{"op": "delete_chat", "chat": "C1"}]}, "expect": {"deleted": ["a"], "cancelled": [], "listed": ["api1"], "running": [], "by_chat": {}}},
-    {"id": "ri-014", "note": "MGEN-C-053.9 on a forwarding device: deleting a chat whose forwarded item a fork on the device references forwards no delete", "input": {"items": [{"id": "fw1", "origin": "chat"}], "jobs": [], "messages": [{"chat": "D1", "message": "m1", "shown": true, "refs": ["fw1"]}, {"chat": "DF", "message": "f1", "shown": true, "refs": ["fw1"]}], "ops": [{"op": "delete_chat", "chat": "D1"}]}, "expect": {"deleted": [], "cancelled": [], "listed": ["fw1"], "running": [], "by_chat": {"DF": ["fw1"]}}},
-    {"id": "ri-015", "note": "MGEN-C-053.5 MGEN-C-055.7 on a forwarding device: deleting the only chat that references a forwarded item forwards its delete", "input": {"items": [{"id": "fw1", "origin": "chat"}, {"id": "reg1", "origin": "chat"}], "jobs": [], "messages": [{"chat": "D1", "message": "m1", "shown": true, "refs": ["fw1"]}, {"chat": "D1", "message": "m2", "shown": true, "refs": ["reg1"]}], "ops": [{"op": "delete_chat", "chat": "D1"}]}, "expect": {"deleted": ["fw1", "reg1"], "cancelled": [], "listed": [], "running": [], "by_chat": {}}},
-    {"id": "ri-016", "note": "MGEN-C-053.4 deleting the edited copy keeps the item its original message still references", "input": {"items": [{"id": "a", "origin": "chat"}], "jobs": [], "messages": [{"chat": "C1", "message": "orig", "shown": false, "refs": ["a"]}, {"chat": "C1", "message": "edit", "shown": true, "refs": ["a"]}], "ops": [{"op": "delete_message", "chat": "C1", "message": "edit"}]}, "expect": {"deleted": [], "cancelled": [], "listed": ["a"], "running": [], "by_chat": {"C1": ["a"]}}}
+    {
+      "id": "ri-001",
+      "note": "MGEN-C-053.1 MGEN-C-057.4 deleting a chat whose three items no other chat references deletes all three, one notice each",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          },
+          {
+            "id": "b",
+            "origin": "chat"
+          },
+          {
+            "id": "c",
+            "origin": "chat"
+          },
+          {
+            "id": "k",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "c"
+            ]
+          },
+          {
+            "chat": "C2",
+            "message": "n1",
+            "shown": true,
+            "refs": [
+              "k"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "a",
+          "b",
+          "c"
+        ],
+        "cancelled": [],
+        "listed": [
+          "k"
+        ],
+        "running": [],
+        "by_chat": {
+          "C2": [
+            "k"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-002",
+      "note": "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-057.8 deleting the source chat keeps the item a fork references, and deleting the fork afterwards deletes it",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          },
+          {
+            "id": "b",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "b"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          },
+          {
+            "op": "delete_chat",
+            "chat": "F1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "b",
+          "a"
+        ],
+        "cancelled": [],
+        "listed": [],
+        "running": [],
+        "by_chat": {}
+      }
+    },
+    {
+      "id": "ri-003",
+      "note": "MGEN-C-053.6 after the source chat is deleted the fork still lists the item",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          },
+          {
+            "id": "b",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "b"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "b"
+        ],
+        "cancelled": [],
+        "listed": [
+          "a"
+        ],
+        "running": [],
+        "by_chat": {
+          "F1": [
+            "a"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-004",
+      "note": "MGEN-C-053.4 MGEN-C-057.4 deleting one message deletes only the items no other message references",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          },
+          {
+            "id": "s",
+            "origin": "chat"
+          },
+          {
+            "id": "t",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C3",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a",
+              "s"
+            ]
+          },
+          {
+            "chat": "C3",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "s"
+            ]
+          },
+          {
+            "chat": "C3",
+            "message": "m3",
+            "shown": true,
+            "refs": [
+              "t"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_message",
+            "chat": "C3",
+            "message": "m1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "a"
+        ],
+        "cancelled": [],
+        "listed": [
+          "s",
+          "t"
+        ],
+        "running": [],
+        "by_chat": {
+          "C3": [
+            "s",
+            "t"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-005",
+      "note": "MGEN-C-053.7 deleting the origin chat of a running job that a fork references leaves the job running",
+      "input": {
+        "items": [],
+        "jobs": [
+          "j1"
+        ],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "j1"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "j1"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [],
+        "running": [
+          "j1"
+        ],
+        "by_chat": {
+          "F1": []
+        }
+      }
+    },
+    {
+      "id": "ri-006",
+      "note": "MGEN-C-053.8 deleting the origin chat of a running job no other message references cancels it",
+      "input": {
+        "items": [],
+        "jobs": [
+          "j2"
+        ],
+        "messages": [
+          {
+            "chat": "C2",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "j2"
+            ]
+          },
+          {
+            "chat": "C3",
+            "message": "n1",
+            "shown": true,
+            "refs": []
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C2"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [
+          "j2"
+        ],
+        "listed": [],
+        "running": [],
+        "by_chat": {
+          "C3": []
+        }
+      }
+    },
+    {
+      "id": "ri-007",
+      "note": "MGEN-C-053.7 MGEN-C-053.8 the job survives its origin chat and is cancelled when the fork goes too",
+      "input": {
+        "items": [],
+        "jobs": [
+          "j1"
+        ],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "j1"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "j1"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          },
+          {
+            "op": "delete_chat",
+            "chat": "F1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [
+          "j1"
+        ],
+        "listed": [],
+        "running": [],
+        "by_chat": {}
+      }
+    },
+    {
+      "id": "ri-008",
+      "note": "MGEN-C-056.4 an item referenced by two chats is listed once, and under each chat's filter",
+      "input": {
+        "items": [
+          {
+            "id": "x",
+            "origin": "chat"
+          },
+          {
+            "id": "y",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "x",
+              "y"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "x"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f2",
+            "shown": true,
+            "refs": [
+              "x"
+            ]
+          }
+        ],
+        "ops": []
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [
+          "x",
+          "y"
+        ],
+        "running": [],
+        "by_chat": {
+          "C1": [
+            "x",
+            "y"
+          ],
+          "F1": [
+            "x"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-009",
+      "note": "MGEN-C-056.5 an item referenced only from a branch that is not shown is in its chat's filter",
+      "input": {
+        "items": [
+          {
+            "id": "v1",
+            "origin": "chat"
+          },
+          {
+            "id": "v2",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "r1",
+            "shown": false,
+            "refs": [
+              "v1"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "r2",
+            "shown": true,
+            "refs": [
+              "v2"
+            ]
+          }
+        ],
+        "ops": []
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [
+          "v1",
+          "v2"
+        ],
+        "running": [],
+        "by_chat": {
+          "C1": [
+            "v1",
+            "v2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-010",
+      "note": "MGEN-C-056.3 a chat's filter returns an item made in another chat and copied in by a fork, and no other item",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          },
+          {
+            "id": "b",
+            "origin": "chat"
+          },
+          {
+            "id": "own",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "b"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "F1",
+            "message": "f2",
+            "shown": true,
+            "refs": [
+              "own"
+            ]
+          }
+        ],
+        "ops": []
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [
+          "a",
+          "b",
+          "own"
+        ],
+        "running": [],
+        "by_chat": {
+          "C1": [
+            "a",
+            "b"
+          ],
+          "F1": [
+            "a",
+            "own"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-011",
+      "note": "MGEN-C-053.3 MGEN-C-057.4 the retention sweep removes a routine-run conversation beyond the runs kept like a chat delete, and keeps items a remaining message references",
+      "input": {
+        "items": [
+          {
+            "id": "old",
+            "origin": "chat"
+          },
+          {
+            "id": "shared",
+            "origin": "chat"
+          },
+          {
+            "id": "keep",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "R1-run1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "old",
+              "shared"
+            ]
+          },
+          {
+            "chat": "R1-run2",
+            "message": "n1",
+            "shown": true,
+            "refs": [
+              "keep"
+            ]
+          },
+          {
+            "chat": "Fk",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "shared"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "retention_sweep",
+            "runs_kept": 1
+          }
+        ],
+        "routine_runs": [
+          {
+            "chat": "R1-run1",
+            "routine": "R1",
+            "started": 1
+          },
+          {
+            "chat": "R1-run2",
+            "routine": "R1",
+            "started": 2
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "old"
+        ],
+        "cancelled": [],
+        "listed": [
+          "keep",
+          "shared"
+        ],
+        "running": [],
+        "by_chat": {
+          "Fk": [
+            "shared"
+          ],
+          "R1-run2": [
+            "keep"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-012",
+      "note": "MGEN-C-057.4 an item referenced twice inside the deleted chat gets one notice",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "m3",
+            "shown": false,
+            "refs": [
+              "a"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "a"
+        ],
+        "cancelled": [],
+        "listed": [],
+        "running": [],
+        "by_chat": {}
+      }
+    },
+    {
+      "id": "ri-013",
+      "note": "an API request's item is untouched by message and chat deletes",
+      "input": {
+        "items": [
+          {
+            "id": "api1",
+            "origin": "api"
+          },
+          {
+            "id": "a",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "C1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "a"
+        ],
+        "cancelled": [],
+        "listed": [
+          "api1"
+        ],
+        "running": [],
+        "by_chat": {}
+      }
+    },
+    {
+      "id": "ri-014",
+      "note": "MGEN-C-053.9 on a forwarding device: deleting a chat whose forwarded item a fork on the device references forwards no delete",
+      "input": {
+        "items": [
+          {
+            "id": "fw1",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "D1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "fw1"
+            ]
+          },
+          {
+            "chat": "DF",
+            "message": "f1",
+            "shown": true,
+            "refs": [
+              "fw1"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "D1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [
+          "fw1"
+        ],
+        "running": [],
+        "by_chat": {
+          "DF": [
+            "fw1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-015",
+      "note": "MGEN-C-053.5 MGEN-C-055.7 on a forwarding device: deleting the only chat that references a forwarded item forwards its delete",
+      "input": {
+        "items": [
+          {
+            "id": "fw1",
+            "origin": "chat"
+          },
+          {
+            "id": "reg1",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "D1",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "fw1"
+            ]
+          },
+          {
+            "chat": "D1",
+            "message": "m2",
+            "shown": true,
+            "refs": [
+              "reg1"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_chat",
+            "chat": "D1"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "fw1",
+          "reg1"
+        ],
+        "cancelled": [],
+        "listed": [],
+        "running": [],
+        "by_chat": {}
+      }
+    },
+    {
+      "id": "ri-016",
+      "note": "MGEN-C-053.4 deleting the edited copy keeps the item its original message still references",
+      "input": {
+        "items": [
+          {
+            "id": "a",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "C1",
+            "message": "orig",
+            "shown": false,
+            "refs": [
+              "a"
+            ]
+          },
+          {
+            "chat": "C1",
+            "message": "edit",
+            "shown": true,
+            "refs": [
+              "a"
+            ]
+          }
+        ],
+        "ops": [
+          {
+            "op": "delete_message",
+            "chat": "C1",
+            "message": "edit"
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [
+          "a"
+        ],
+        "running": [],
+        "by_chat": {
+          "C1": [
+            "a"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-017",
+      "note": "MGEN-C-053.10 the retention sweep leaves every ordinary chat, however old, with all its items; only the routine run beyond the runs kept loses its item",
+      "input": {
+        "items": [
+          {
+            "id": "o1",
+            "origin": "chat"
+          },
+          {
+            "id": "o2",
+            "origin": "chat"
+          },
+          {
+            "id": "r",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "Old2019",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "o1"
+            ]
+          },
+          {
+            "chat": "Old2019",
+            "message": "m2",
+            "shown": false,
+            "refs": [
+              "o2"
+            ]
+          },
+          {
+            "chat": "R1-run1",
+            "message": "r1",
+            "shown": true,
+            "refs": [
+              "r"
+            ]
+          },
+          {
+            "chat": "R1-run2",
+            "message": "r2",
+            "shown": true,
+            "refs": []
+          }
+        ],
+        "routine_runs": [
+          {
+            "chat": "R1-run1",
+            "routine": "R1",
+            "started": 1
+          },
+          {
+            "chat": "R1-run2",
+            "routine": "R1",
+            "started": 2
+          }
+        ],
+        "ops": [
+          {
+            "op": "retention_sweep",
+            "runs_kept": 1
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "r"
+        ],
+        "cancelled": [],
+        "listed": [
+          "o1",
+          "o2"
+        ],
+        "running": [],
+        "by_chat": {
+          "Old2019": [
+            "o1",
+            "o2"
+          ],
+          "R1-run2": []
+        }
+      }
+    },
+    {
+      "id": "ri-018",
+      "note": "MGEN-C-053.10 a sweep with every routine within its runs kept removes nothing",
+      "input": {
+        "items": [
+          {
+            "id": "o1",
+            "origin": "chat"
+          },
+          {
+            "id": "o2",
+            "origin": "chat"
+          },
+          {
+            "id": "r",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "Old2019",
+            "message": "m1",
+            "shown": true,
+            "refs": [
+              "o1",
+              "o2"
+            ]
+          },
+          {
+            "chat": "R1-run1",
+            "message": "r1",
+            "shown": true,
+            "refs": [
+              "r"
+            ]
+          }
+        ],
+        "routine_runs": [
+          {
+            "chat": "R1-run1",
+            "routine": "R1",
+            "started": 1
+          }
+        ],
+        "ops": [
+          {
+            "op": "retention_sweep",
+            "runs_kept": 1
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [],
+        "cancelled": [],
+        "listed": [
+          "o1",
+          "o2",
+          "r"
+        ],
+        "running": [],
+        "by_chat": {
+          "Old2019": [
+            "o1",
+            "o2"
+          ],
+          "R1-run1": [
+            "r"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ri-019",
+      "note": "MGEN-C-053.3 MGEN-C-057.4 runs are kept per routine: two routines each keep their newest run, and only each one's older run is swept",
+      "input": {
+        "items": [
+          {
+            "id": "a1",
+            "origin": "chat"
+          },
+          {
+            "id": "a2",
+            "origin": "chat"
+          },
+          {
+            "id": "b1",
+            "origin": "chat"
+          },
+          {
+            "id": "b2",
+            "origin": "chat"
+          }
+        ],
+        "jobs": [],
+        "messages": [
+          {
+            "chat": "A-run1",
+            "message": "m",
+            "shown": true,
+            "refs": [
+              "a1"
+            ]
+          },
+          {
+            "chat": "A-run2",
+            "message": "m",
+            "shown": true,
+            "refs": [
+              "a2"
+            ]
+          },
+          {
+            "chat": "B-run1",
+            "message": "m",
+            "shown": true,
+            "refs": [
+              "b1"
+            ]
+          },
+          {
+            "chat": "B-run2",
+            "message": "m",
+            "shown": true,
+            "refs": [
+              "b2"
+            ]
+          }
+        ],
+        "routine_runs": [
+          {
+            "chat": "A-run1",
+            "routine": "A",
+            "started": 1
+          },
+          {
+            "chat": "B-run1",
+            "routine": "B",
+            "started": 2
+          },
+          {
+            "chat": "A-run2",
+            "routine": "A",
+            "started": 3
+          },
+          {
+            "chat": "B-run2",
+            "routine": "B",
+            "started": 4
+          }
+        ],
+        "ops": [
+          {
+            "op": "retention_sweep",
+            "runs_kept": 1
+          }
+        ]
+      },
+      "expect": {
+        "deleted": [
+          "a1",
+          "b1"
+        ],
+        "cancelled": [],
+        "listed": [
+          "a2",
+          "b2"
+        ],
+        "running": [],
+        "by_chat": {
+          "A-run2": [
+            "a2"
+          ],
+          "B-run2": [
+            "b2"
+          ]
+        }
+      }
+    }
   ]
 }

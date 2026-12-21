@@ -8,9 +8,10 @@ Pass rules for every method: a criterion passes only when every listed observati
 
 - **comfy-stub**: a ComfyUI protocol stub on a free local port. It implements the prompt, upload, view, interrupt, queue delete and history endpoints and the event socket (progress, executing, executed, preview frames, execution error). Each test scripts its renders: steps per pass, number of sampling passes, delay per step, preview frames, output files (from `fixtures/`, or one of the size-limit files below, streamed from disk), or an execution error with a given message. It can hold a render before any step until the test releases it (`stub: {release: <job>, toStep: n}`). It records every request it receives, with arrival time. It can be stopped, restarted, and made silent (accepts no connection).
 - **size-limit files**: `media-at-limit.mp4` (exactly `value:mgen.media.max_bytes`) and `media-over-limit.mp4` (one byte more), written at test time by `python3 -B tools/reference/mgen_fixtures.py --large <temporary dir>` as an MP4 header padded with zero bytes (sparse where the file system allows). They are never committed; `fixtures/manifest.json` lists their sizes and header.
-- **comfy-install**: a fixture ComfyUI install folder whose launcher starts comfy-stub after a set delay, or never answers. It records each launch. Set in Settings > ComfyUI as the install location.
+- **comfy-launcher**: a fixture working folder holding a start program that, run as the start command in that folder, starts comfy-stub on the configured port after a set delay, or never answers. It records each run with its working directory, its full command line and the user it ran as. Its command line is typed into Settings > ComfyUI as `${string:mgen.settings.comfyui_start_command}` and its folder as `${string:mgen.settings.comfyui_working_folder}` through the local browser (`config: {set: {comfyui_start_command, comfyui_working_folder}}`). Broken variants: a start command whose program does not exist, and a working folder path that does not exist.
+- **process probe**: lists every process the daemon starts, with start time, command line and working directory, and every model process the engine starts, with start time.
 - **test-backend**: an in-process backend implementing only the backend contract (availability, modes, accept, ordered events, interrupt, remove, shares GPU). Scripted like comfy-stub, with no ComfyUI present on the machine.
-- **chat-model**: the project's smallest chat model fixture, loaded with recorded load options (context size and the rest, set to a non-default context size so a reload with default options is visible). The harness reads the engine's load and unload events with timestamps, and can delay a model load by a set time (a slow-loading wrapper around the fixture) so the queue phase `reloading` lasts long enough to observe.
+- **chat-model**: the project's smallest chat model fixture, loaded with recorded load options (context size and the rest, set to a non-default context size so a reload with default options is visible). The harness reads the engine's load and unload events with timestamps, and can delay a model load by a set time (a slow-loading wrapper around the fixture) so the queue phase `reloading` lasts long enough to observe, and can delay an unload (the step that frees the GPU, prompt-cache save included) by a set time, so a release can arrive while an acquire is still unloading. It can also be made to fail its next load (its file made unreadable, or removed from the model library) for failure runs.
 - **link-pair**: two daemons, host H (desktop, ComfyUI backend on comfy-stub) and forwarding device F (forwarding backend), paired over Turbo Link through a network proxy the test can cut and restore. F is always the phone daemon, the only one that offers the forwarding backend (MGEN-W-001, MGEN-A-001): the Android app on a device or emulator in Android flows, and the same daemon build run on the test host with its Android configuration elsewhere.
 - **contract client**: calls the contract surface of `common.md` (submit, availability read, queue snapshot including the queue phase, job status read, job event stream, cancel, model wait state, media read, list, delete, register, storage summary, and the `media.added` and `media.deleted` notices on the daemon event channel) as a chosen credential: owner key, remote-access credential with a grant, or link token.
 - **chat turn**: a chat request through the daemon's own chat route, the one the web UI sends (`call: chat_turn`), and a model request made through the engine's model router by the contract client (`call: model_request`). Neither is a `/v1` route: how `/v1` routes carry a held request on the wire belongs to media-generation/api and is validated there.
@@ -18,9 +19,12 @@ Pass rules for every method: a criterion passes only when every listed observati
 - **net-capture**: records every outbound connection the daemon process opens (destination, time, bytes), and every request a browser makes.
 - **storage probe**: lists the daemon's private media storage and temporary files, and ComfyUI's input folder of comfy-stub.
 - **browser driver**: opens the web UI in a desktop browser (local, or remote over LAN access with a chosen credential) or the Android app view, selects elements by test ID only (`within:` scopes a selector to a container), sets the browser or device locale, drives the keyboard, takes accessibility tree snapshots, and records the live region log (every announcement with its politeness). A page-lifetime marker set by the test before an action proves the page was not reloaded when it is still present after.
-- **chat fixture**: builds chats through the daemon's own chat routes as media-generation/chat specifies them: a forced `/image` reply makes an owning generation part whose job's origin is that reply; Fork from here, message edit and Regenerate make copies (media references naming the same job ID and media item IDs) and branches; the shown branch can be switched; messages and chats are deleted through the existing delete routes, and the existing retention sweep can be run on demand (`run: retention_sweep`). Every flow that needs a referencing message makes it this way, so the reference index is fed by real chat writes, never by a direct store call.
-- **gate-node driver**: calls the existing ComfyUI gate acquire and release routes exactly as the gate node does when the user renders in ComfyUI directly (`gate_acquire`, `gate_release`), with the Settings > ComfyUI gate toggle on, so a gate-only hold is the shipped gate's own hold.
+- **chat fixture**: builds chats whose messages reference media, so the reference index is always fed by a chat write, never by a direct store call. Messages that reference media are written by the test-only reference hook of MGEN-C-115 (`call: test_reference`, present in test builds only): it adds a message to a chat, or a copy of a given message, referencing given media item IDs, through the same chat write that feeds the reference index. A message's media come from a job submitted with that message as origin (`origin: {kind: chat, message}`), from a registration under it (MGEN-C-055), or from the hook naming existing item IDs. Copies and branches use the real chat routes: Fork from here copies a chat's messages with their references, and message edit makes a new version or branch; the shown branch can be switched; messages and chats are deleted through the existing delete routes. Routine-run conversations come from a routine run on demand through the existing run-now route with the chat-model fixture, and their media are registered under the run's own reply message: the fixture never adds a message to a run's conversation, because a message written after a run ended makes it a continued run that the sweep keeps. The existing runs-kept setting is set to its smallest allowed value, called N below, and the existing retention sweep is run on demand (`run: retention_sweep`). Ordinary chats can be written while the daemon's clock reads a date years earlier (a test clock at boot), so they are older than anything the sweep could measure. The full path from a `/image` or `/video` reply, fork, edit and regenerate to a media reference is verified by media-generation/chat, not here.
+- **gate-node driver**: calls the existing ComfyUI gate acquire and release routes exactly as the gate node does when the user renders in ComfyUI directly (`gate_acquire`, `gate_release`), with the Settings > ComfyUI gate toggle on, so a gate-only hold is the shipped gate's own hold. `gate_acquire` is sent without waiting for its answer when a step needs a release to arrive while the acquire is still unloading.
+- **gate-node host**: comfy-stub runs the gate node exactly as this release installs it through the existing Settings > ComfyUI gate node install (the installed file, unmodified) inside a prompt queue shaped like ComfyUI's, so every prompt comfy-stub receives passes through the gate node's enqueue and task-done hooks with its own client ID and extra data: TurboLLM's prompts, and prompts the test posts directly to comfy-stub as a user rendering in ComfyUI would (`stub: {direct_prompt: true}`). The daemon's request log records every gate acquire and release call with its time.
+- **engine restart**: `call: engine_restart` sends the request the Engines card's Restart sends, on the engine the model last ran on unless a step names another engine; `ui` steps press `engines.card.restart` on the existing Engines card and read its existing failed-load state, `engines.card.load_error`.
 - **notification probe**: reads the Android engine foreground service notification (title and text) from the system notification service, with the time of every post.
+- **build inspector**: unpacks the release build of the daemon and the web UI exactly as shipped and searches every file in it, and lists the routes the started release daemon answers.
 - Restarts use the daemon's real stop, and a hard kill for crash cases.
 
 ## Feasibility in the shipped app
@@ -37,6 +41,17 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - `turbollm/src/link/capabilities.ts`, `turbollm/src/link/types.ts`: a grant stores its capability list and a kind (absent means link), never a preset name; the previous full preset is all eight capabilities. A customised grant that ticks all eight cannot be told apart from the full preset and gains `media:generate` by MGEN-C-111, so flow:mgen-link-token-migration uses a customised grant that differs from it.
 - `android/composeApp/src/androidMain/kotlin/com/turbollm/app/EngineService.kt` and its `AndroidManifest.xml`: the engine foreground service notification exists, is rebuilt from the daemon status poll and posted only when its content changes; its existing title and text are what MGEN-A-002.5 returns to. The activity declares its configuration changes, so no rotation case is needed.
 - `turbollm/src/events/`: the daemon event channel the notices and phase changes ride on exists.
+
+Checked again at revision 41 for the criteria added or reworded then:
+
+- `turbollm/src/config/config.ts` (`ComfyUI`, lines 404-420, defaults line 918): the ComfyUI settings hold enabled, gate path, address, reverse gate and cache persist, and no start command or working folder, so flow:mgen-start-settings fails until the two fields exist and are stored with them (MGEN-C-003.7, MGEN-C-110).
+- `turbollm/src/auth.ts` (lines 1-20): the daemon already tells a loopback caller on this computer from a LAN, remote-access or provider-ingress caller that also arrives on loopback, which is the distinction contract:mgen-start-settings-local-only needs (MGEN-C-003.8, MGEN-C-111).
+- `turbollm/src/services/engine-lifecycle.ts` (`restartEngine`, lines 198-231): the same-engine branch calls the manager's restart with no ComfyUI hook, no hold check and no swap lock, and discards its failure (`.catch(() => {})`), while the other-engine branch runs under the swap lock with the reverse gate. flow:mgen-restart-waits-on-hold fails on the same-engine branch today (a model process starts during the hold) and flow:mgen-restart-failure fails on its discarded error, so both can fail for the reason MGEN-C-035 names.
+- `turbollm/src/engines/comfy-guard.ts` (`acquire` lines 176-247, `release` lines 255-269): `held` is set only when the acquire ends and a release during the unload clears the lease and loses its reload, leaving the GPU held with no lease; flow:mgen-release-during-unload drives exactly that overlap with a slow unload, so it fails on the shipped gate (MGEN-C-034.4, MGEN-C-034.5).
+- `turbollm/src/comfyui/gate-template.ts` (lines 104-156) and `turbollm/src/comfyui/gate-version.ts`: the installed gate node wraps ComfyUI's prompt queue enqueue and task-done and calls acquire for every prompt, TurboLLM's included; each enqueued prompt carries its client ID and extra data, so a marked prompt can be told apart, and the version check reads the node's version stamp. flow:mgen-own-prompts-skip-gate fails with the shipped node (one acquire per TurboLLM job) until the node skips marked prompts (MGEN-C-034.6, MGEN-C-080.11).
+- `turbollm/web/src/screens/SettingsScreen.tsx` (`SETTINGS_CATS`, lines 123-133): the sidebar lists General, Models & loading, Voice, Tools & safety, Network & sharing, Experimental, System, and shows only the active category's sections; flow:mgen-settings-category reads the order there (MGEN-C-001.4).
+- `turbollm/src/chat/retention.ts` (lines 1-22) and `turbollm/src/chat/routine-repo.ts` (`ROUTINE_RUN_CONTINUED`, lines 10-24): the sweep keeps the newest runs per routine by count (`routineRunsKept`, smallest allowed value 10), never removes ordinary chats, and keeps a run whose conversation got a message after it ended; the chat fixture's routine runs respect that (MGEN-C-053.3, MGEN-C-053.10, MGEN-C-057.4).
+- `turbollm/src/routines/`: the run-now route exists, so routine runs can be made on demand.
 
 ## Methods
 
@@ -64,6 +79,24 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - assertVisible: {id: mgen.settings.modes}
 ```
 **Observed:** the backend list has exactly one option, the ComfyUI one, marked selected (MGEN-W-001.1); `mgen.settings.modes` lists text to image, text to video, image to image and image to video, the modes the backend reports (MGEN-C-001.2). Repeated from a remote browser with the same result.
+
+### flow:mgen-settings-category
+**Criteria:** MGEN-C-001.4
+**Preconditions:** desktop browser on this computer, and the same check from a remote browser over LAN access with the owner key; ComfyUI backend selected.
+**Steps:**
+```yaml
+- ui: {open: Settings}
+- readText: {id: settings.sidebar, save: categories}
+- assertVisible: {id: settings.category.media_generation, within: settings.sidebar, text: "${string:mgen.settings.title}"}
+- tapOn: {id: settings.category.media_generation}
+- assertVisible: {id: mgen.settings.section}
+- assertVisible: {id: mgen.settings.backend, within: mgen.settings.section}
+- assertNotVisible: {id: settings.comfyui.section}
+- tapOn: {id: settings.category.network}
+- assertVisible: {id: settings.comfyui.section}
+- assertNotVisible: {id: mgen.settings.section}
+```
+**Observed:** `categories`, read in order, holds `${string:mgen.settings.title}` exactly once and directly after Network & sharing, with every existing category still listed in its existing order; selecting it shows the Media generation backend section and no section of any other category (no ComfyUI section, no network section, no section of General or System); selecting Network & sharing shows the ComfyUI section and not the Media generation section (MGEN-C-001.4). Opening Settings with the Media generation category's own deep link selects it the same way. Negative: no other category lists the Media generation section.
 
 ### contract:mgen-job-record-backend-parity
 **Criteria:** MGEN-C-001.3
@@ -93,7 +126,7 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 
 ### flow:mgen-autostart-local
 **Criteria:** MGEN-C-003.1, MGEN-C-004.2
-**Preconditions:** address `http://127.0.0.1:<port>`; comfy-install set as install location, launcher starts comfy-stub after 3 s; comfy-stub not running; a subscriber on the event stream before anything starts.
+**Preconditions:** address `http://127.0.0.1:<port>`; comfy-launcher's start command and working folder set in Settings > ComfyUI, its program starting comfy-stub on that port after 3 s; comfy-stub not running; process probe on; a subscriber on the event stream before anything starts.
 **Steps:**
 ```yaml
 - events: {subscribe: s1, as: owner}
@@ -101,11 +134,11 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - api: {call: submit, body: {mode: text_to_image, prompt: "fox"}}
 - waitForEvent: {job: $job, end: true}
 ```
-**Observed:** comfy-install recorded one launch; the job's stages are `${string:mgen.stage.starting_backend}` before any render step, then rendering, then done (MGEN-C-003.1); s1 received an availability change `stopped_startable` → `starting` → `ready` without the client issuing any read after subscribing (MGEN-C-004.2).
+**Observed:** comfy-launcher recorded exactly one run, whose command line is the start command exactly as typed and whose working directory is the working folder, run as the user running the daemon; process probe shows that one process started by the daemon, and it is still running after the job ends (TurboLLM does not stop it); the job's stages are `${string:mgen.stage.starting_backend}` before any render step, then rendering, then done (MGEN-C-003.1, vectors `mgen_comfy_start/cs-001`, `cs-002`); s1 received an availability change `stopped_startable` → `starting` → `ready` without the client issuing any read after subscribing (MGEN-C-004.2). Control: a second job after the first finds ComfyUI answering and comfy-launcher records no second run.
 
 ### flow:mgen-autostart-timeout
 **Criteria:** MGEN-C-003.2, MGEN-C-003.4
-**Preconditions:** as flow:mgen-autostart-local, but the launcher never answers; manual clock for the start wait where the build allows it, otherwise real time.
+**Preconditions:** as flow:mgen-autostart-local, but the start program never answers; manual clock for the start wait where the build allows it, otherwise real time.
 **Steps:**
 ```yaml
 - api: {call: submit, body: {mode: text_to_image, prompt: "one"}}
@@ -116,28 +149,96 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - clock: {advance: "2 s"}
 - waitForEvent: {job: [one, two, three], end: true}
 ```
-**Observed:** one second before the timeout the first job is still starting (boundary); after it, the first job ends failed with `backend_start_failed` and `${string:mgen.error.backend_start_failed}` (MGEN-C-003.2); comfy-install recorded exactly one launch and all three jobs end failed with `backend_start_failed` (MGEN-C-003.4).
+**Observed:** one second before the timeout the first job is still starting (boundary); after it, the first job ends failed with `backend_start_failed` and `${string:mgen.error.backend_start_failed}` (MGEN-C-003.2, vectors `mgen_comfy_start/cs-003`, `cs-004`); comfy-launcher recorded exactly one run and all three jobs end failed with `backend_start_failed` (MGEN-C-003.4, `cs-005`).
 
 ### flow:mgen-remote-unreachable
 **Criteria:** MGEN-C-003.3
-**Preconditions:** address of another machine (a non-local address routed by the harness to a silent port); comfy-install also set, so a wrong start would be visible.
+**Preconditions:** address of another machine (a non-local address routed by the harness to a silent port); comfy-launcher's start command and working folder both set, so a wrong start would be visible; process probe on.
 **Steps:**
 ```yaml
+- api: {call: availability, save: before}
 - api: {call: submit, body: {mode: text_to_image, prompt: "fox"}}
 - waitForEvent: {job: $job, end: true}
 ```
-**Observed:** the job ends failed with `backend_unreachable` and `${string:mgen.error.backend_unreachable}`; comfy-install recorded no launch and no new process was started by the daemon; the job never showed stage starting_backend.
+**Observed:** `before` reads `unreachable` (vector `mgen_availability/av-015`); the job ends failed with `backend_unreachable` and `${string:mgen.error.backend_unreachable}`; comfy-launcher recorded no run and process probe shows no process started by the daemon; the job never showed stage starting_backend (vector `mgen_comfy_start/cs-006`).
+
+### flow:mgen-autostart-not-set
+**Criteria:** MGEN-C-003.5
+**Preconditions:** address `http://127.0.0.1:<port>` with comfy-stub stopped; process probe on; three runs: start command empty and working folder set; start command set and working folder empty; both empty (the fresh configuration).
+**Steps:**
+```yaml
+- forEach: {fields: [no_command, no_folder, neither]}
+  do:
+    - config: {set: $fields}
+    - api: {call: availability, save: state}
+    - api: {call: submit, body: {mode: text_to_image, prompt: "fox"}}
+    - api: {call: submit, body: {mode: text_to_image, prompt: "fox again"}}
+    - waitForEvent: {job: all, end: true}
+```
+**Observed:** in every run `state` reads `unreachable`, never `stopped_startable` (vectors `mgen_availability/av-005`, `av-013`, `av-014`); both jobs end failed with `backend_unreachable` and `${string:mgen.error.backend_unreachable}` without showing stage starting_backend; comfy-launcher recorded no run and process probe shows no process started by the daemon (MGEN-C-003.5, `mgen_comfy_start/cs-007`, `cs-008`, `cs-012`). Control: the same run with both fields set starts comfy-launcher (flow:mgen-autostart-local), so the check can fail.
+
+### flow:mgen-autostart-cannot-run
+**Criteria:** MGEN-C-003.6
+**Preconditions:** address `http://127.0.0.1:<port>` with comfy-stub stopped; manual clock for the start wait, never advanced in this flow (where the build has no manual clock, real time with the job's end measured from its acceptance); two runs: comfy-launcher's broken start command (its program does not exist) with the real working folder; the real start command with the working folder path that does not exist.
+**Steps:**
+```yaml
+- forEach: {broken: [missing_program, missing_folder]}
+  do:
+    - config: {set: $broken}
+    - api: {call: availability, save: state}
+    - api: {call: submit, body: {mode: text_to_image, prompt: "one"}}
+    - api: {call: submit, body: {mode: text_to_image, prompt: "two"}}
+    - waitForEvent: {job: all, end: true}
+```
+**Observed:** in each run both jobs end failed with `backend_start_failed` and `${string:mgen.error.backend_start_failed}` with the clock not advanced at all (with real time: each within 10 s of acceptance, far below `value:mgen.backend.start_timeout_s`), so neither waited for the start timeout; process probe shows no ComfyUI process running afterwards and comfy-launcher recorded no run (MGEN-C-003.6, vectors `mgen_comfy_start/cs-009`, `cs-010`, `cs-011`). `state` reads `stopped_startable` before the attempt, as both fields are set (MGEN-C-004 rule). Control: the same flow with the real command and folder, and a start program that never answers, leaves the first job in starting_backend while the clock is not advanced (flow:mgen-autostart-timeout), so the check can fail.
+
+### flow:mgen-start-settings
+**Criteria:** MGEN-C-003.7
+**Preconditions:** desktop browser on this computer; a fresh configuration directory; comfy-launcher available.
+**Steps:**
+```yaml
+- ui: {open: "Settings > ComfyUI"}
+- assertVisible: {id: mgen.settings.comfyui_start_command, within: settings.comfyui.section, text: "${string:mgen.settings.comfyui_start_command}"}
+- assertVisible: {id: mgen.settings.comfyui_working_folder, within: settings.comfyui.section, text: "${string:mgen.settings.comfyui_working_folder}"}
+- assertVisible: {id: mgen.settings.comfyui_start_hint, within: settings.comfyui.section, text: "${string:mgen.settings.comfyui_start_hint}"}
+- readText: {id: mgen.settings.comfyui_start_command, save: fresh_command}
+- readText: {id: mgen.settings.comfyui_working_folder, save: fresh_folder}
+- inputText: {id: mgen.settings.comfyui_start_command, text: "comfy-launcher's start command, with two spaces and a quoted argument"}
+- inputText: {id: mgen.settings.comfyui_working_folder, text: "comfy-launcher's working folder, with a space in its path"}
+- ui: {save: "Settings > ComfyUI"}
+- daemon: restart
+- ui: {open: "Settings > ComfyUI"}
+- readText: {id: mgen.settings.comfyui_start_command, save: after_command}
+- readText: {id: mgen.settings.comfyui_working_folder, save: after_folder}
+- api: {call: settings_read, keys: [comfyui_start_command, comfyui_working_folder], save: stored}
+```
+**Observed:** both fields are shown in the ComfyUI section with their labels and the hint, and `fresh_command` and `fresh_folder` are empty; after the restart `after_command`, `after_folder` and `stored` equal the typed values character for character (spaces and quotes kept, nothing trimmed or rewritten) (MGEN-C-003.7). Repeated with a hard kill in place of the restart: same values.
+
+### contract:mgen-start-settings-local-only
+**Criteria:** MGEN-C-003.8
+**Preconditions:** start command and working folder saved from the local browser; credentials: a remote-access credential with config write and `media:generate`, the owner key used from a LAN browser, a Turbo Link token whose grant includes config write; a remote browser over LAN access with the owner key.
+**Steps:**
+```yaml
+- forEach: {credential: [remote_with_config_write, lan_owner_key, link_token_with_config_write]}
+  do:
+    - api: {call: settings_write, as: $credential, set: {comfyui_start_command: "other-program", comfyui_working_folder: "/tmp"}}
+    - api: {call: settings_read, as: owner, keys: [comfyui_start_command, comfyui_working_folder]}
+- ui: {on: remote, open: "Settings > ComfyUI"}
+- assertVisible: {on: remote, id: mgen.settings.local_only, within: settings.comfyui.section, text: "${string:mgen.settings.local_only}"}
+- api: {call: settings_write, as: local_browser, set: {comfyui_start_command: "comfy-launcher"}}
+```
+**Observed:** every write from a remote, LAN or Turbo Link client is refused although the credential carries config write, and the saved values read unchanged after each one (MGEN-C-003.8, vectors `mgen_access/ac-024` to `ac-026`); in the remote browser both fields are shown read-only with `${string:mgen.settings.local_only}` and cannot be edited; a write carrying other settings beside the two fields changes neither field. Control: the same write from the local browser on this computer is accepted (`ac-023`), so the check can fail.
 
 ### contract:mgen-availability-states
 **Criteria:** MGEN-C-004.1
-**Preconditions:** four configurations set in turn: no address; local address with comfy-install and comfy-stub stopped; local address with comfy-stub running; silent non-local address.
+**Preconditions:** six configurations set in turn: no address; local address with comfy-launcher's start command and working folder set and comfy-stub stopped; local address with comfy-stub running; silent non-local address; local address with comfy-stub stopped and the start command empty; the same with the working folder empty.
 **Steps:**
 ```yaml
-- forEach: {configuration: [none, stopped_local, running_local, silent_remote]}
+- forEach: {configuration: [none, stopped_local, running_local, silent_remote, stopped_local_no_command, stopped_local_no_folder]}
   do:
     - api: {call: availability, as: owner}
 ```
-**Observed:** the reads are `not_configured`, `stopped_startable`, `ready` (with the four modes), `unreachable`, matching vectors `mgen_availability/av-001` to `av-004`; the same values appear in the subscriber snapshot.
+**Observed:** the reads are `not_configured`, `stopped_startable`, `ready` (with the four modes), `unreachable`, `unreachable`, `unreachable`, matching vectors `mgen_availability/av-001` to `av-004`, `av-013` and `av-014`; the same values appear in the subscriber snapshot.
 
 ### flow:mgen-forward-queue-order
 **Criteria:** MGEN-C-005.1, MGEN-C-022.2
@@ -442,11 +543,135 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 ```
 **Observed:** in A one unload (from the gate acquire), none when the job starts, and the load comes only after both the job ended and the gate released (MGEN-C-034.1); in B one unload (from the queue), none at the gate acquire, and no load at the queue's drain while the gate holds, one load after the gate release (MGEN-C-034.2). Model: `mgen_gpu_hold/gh-005` to `gh-007`.
 
+### flow:mgen-release-during-unload
+**Criteria:** MGEN-C-034.4, MGEN-C-034.5
+**Preconditions:** chat-model M loaded with options O; a second model fixture X; ComfyUI address local and `${string:mgen.settings.shares_gpu}` on; the gate toggle on; every unload delayed by 5 s; comfy-stub holds renders until released; the harness samples the status read's GPU hold reason every 100 ms and reads the engine's load and unload events.
+**Steps:**
+```yaml
+- run: own_acquire
+  do:
+    - gate_acquire
+    - wait: {until: "engine reports the unload of M started"}
+    - gate_release
+    - wait: {until: "engine reports M loaded"}
+    - api: {call: status, save: hold_after}
+    - api: {call: load_model, model: X, save: later_load}
+    - await: later_load
+- run: queue_acquire
+  do:
+    - api: {call: submit, save: j1}
+    - waitForEvent: {job: j1, stage: freeing_gpu}
+    - gate_acquire
+    - gate_release
+    - wait: {until: "engine reports the unload of M ended"}
+    - wait: {seconds: 10}
+    - api: {call: status, save: hold_queue}
+    - stub: {release: j1}
+    - waitForEvent: {job: j1, end: true}
+    - wait: {until: "engine reports M loaded"}
+- run: stray_release
+  do:
+    - api: {call: submit, save: j2}
+    - waitForEvent: {job: j2, stage: freeing_gpu}
+    - gate_release
+    - wait: {seconds: 10}
+    - stub: {release: j2}
+    - waitForEvent: {job: j2, end: true}
+```
+**Observed:** in own_acquire the engine loads M again with options O once the unload ends, with no further gate signal; `hold_after` reads no holder and the queue phase idle, and the load of X starts at once, is not held and gets no busy refusal (MGEN-C-034.4, vectors `mgen_gpu_hold/gh-014`, `gh-015`). In queue_acquire, from the end of the unload until j1 ends, every sample reads the hold reason as the queue alone, the engine starts no load of any model, and j1 renders; after j1 ends the engine loads M with options O once (MGEN-C-034.5, `gh-016`). In stray_release the same holds with no gate acquire at all (`gh-017`). Boundary: the release sent 100 ms after the unload ends gives the same outcome as one sent during it (`gh-015`). Control: in own_acquire without the release, the GPU stays held and the load of X waits, so the check can fail.
+
+### flow:mgen-own-prompts-skip-gate
+**Criteria:** MGEN-C-034.6, MGEN-C-080.11
+**Preconditions:** gate-node host with the gate toggle on and the gate node of this release installed; chat-model M loaded with options O, every load of M delayed by 5 s; `${string:mgen.settings.shares_gpu}` on; comfy-stub renders 20 steps at 200 ms; no render started directly in ComfyUI; desktop browser on the chat screen with a page-lifetime marker and a second tab showing Settings > ComfyUI with the status block, the status panel opened from the chip; the harness samples the status read's GPU hold reason, the chip, the panel and the block every 100 ms; subscriber s1 on the event channel.
+**Steps:**
+```yaml
+- api: {call: submit, save: j1}
+- api: {call: submit, save: j2}
+- waitForEvent: {job: [j1, j2], end: true}
+- wait: {until: "engine reports M loaded"}
+- wait: {seconds: 5}
+- run: control_direct_render
+  do:
+    - stub: {direct_prompt: true}
+    - wait: {until: "comfy-stub finished the direct prompt"}
+```
+**Observed:** from j1's acceptance until M is loaded again, the daemon's request log holds no gate acquire and no gate release call, every hold reason sample reads the queue alone (never the gate node, never both) while the GPU is held, and s1 receives no hold reason naming the gate node (MGEN-C-034.6). Through the same run the chip, the panel and the block show j1's and j2's stages, then `${string:mgen.stage.reloading}` naming M, then the chip is gone and the panel and block read `${string:mgen.status.idle}`, and no sample of any of them ever shows `${string:mgen.status.comfyui_rendering}` (MGEN-C-080.11, vector `mgen_status_view/sv-008`). Control: in control_direct_render the gate node sends an acquire and a release for the prompt posted directly to comfy-stub, and the hold reason reads the gate node during it, so the check can fail; a run with the previous release's gate node installed shows one acquire per TurboLLM job and fails.
+
 ### measure:mgen-long-render-lease
 **Criteria:** MGEN-C-034.3
 **Device:** desktop reference machine. **Build:** release build with the gate's lease backstop shortened to 1 minute through its existing override.
 **Procedure:** chat-model loaded; submit a text to video job whose comfy-stub render lasts 3 minutes and sends a progress event every 5 s; record engine load events and the job's end.
 **Reports:** pass when no engine load occurs before the job ends and the job ends done. A control run with comfy-stub silent for 2 minutes mid-render shows the backstop does fire, proving the shortened lease is in force.
+
+### flow:mgen-restart-waits-on-hold
+**Criteria:** MGEN-C-035.1, MGEN-C-035.2, MGEN-C-035.3
+**Preconditions:** chat-model M loaded with options O on engine A; a second engine B registered that can run M; a second model fixture X; ComfyUI address local and `${string:mgen.settings.shares_gpu}` on; comfy-stub holds renders until released; process probe records every model process start; the gate-node driver with the gate toggle on.
+**Steps:**
+```yaml
+- run: same_engine_during_queue
+  do:
+    - api: {call: submit, save: j1}
+    - api: {call: submit, save: j2}
+    - waitForEvent: {job: j1, stage: rendering}
+    - ui: {open: Engines}
+    - tapOn: {id: engines.card.restart}
+    - wait: {seconds: 10}
+    - stub: {release: j1}
+    - waitForEvent: {job: j2, stage: rendering}
+    - wait: {seconds: 5}
+    - stub: {release: j2}
+    - waitForEvent: {job: j2, end: true}
+    - wait: {until: "engine reports M loaded"}
+- run: same_engine_during_gate_only_hold
+  do:
+    - gate_acquire
+    - wait: {until: "engine reports M unloaded"}
+    - api: {call: engine_restart, save: restart}
+    - wait: {seconds: 30}
+    - gate_release
+    - wait: {until: "engine reports M loaded"}
+- run: each_path_during_queue
+  do:
+    - forEach: {start: [{call: load_model, model: X}, {call: engine_restart, engine: B}, {call: engine_restart}]}
+      do:
+        - api: {call: submit, save: jn}
+        - waitForEvent: {job: jn, stage: rendering}
+        - api: $start
+        - wait: {seconds: 10}
+        - gate_acquire
+        - stub: {release: jn}
+        - waitForEvent: {job: jn, end: true}
+        - wait: {seconds: 5}
+        - gate_release
+        - wait: {until: "engine reports a model loaded"}
+```
+**Observed:** in same_engine_during_queue, process probe shows no model process started from the press of Restart until j2, the last job, has ended, although j1 ended in between; after j2 ends exactly one model process starts, M is loaded once with options O, and there is no second load (the restart took the place of the reload); the Engines card shows no failed-load state (MGEN-C-035.1, vector `mgen_gpu_hold/gh-018`). In same_engine_during_gate_only_hold, no model process starts during the 30 s or before the gate release, and one starts after it, loading M (MGEN-C-035.2, `gh-019`). In each_path_during_queue, for the load of X, the restart on engine B and the restart on engine A, no model process starts while the job renders, nor after the job ends while the gate node still holds, and one starts only after the gate release, loading what that path asked for (X; M on B; M on A) (MGEN-C-035.3, `gh-020` to `gh-022`). Boundary: a restart pressed while the queue's unload is still in progress also waits (`gh-023`). Control: the same restart with no hold starts a model process at once, so the check can fail.
+
+### flow:mgen-restart-failure
+**Criteria:** MGEN-C-035.4
+**Preconditions:** chat-model M loaded on engine A; desktop browser on the Engines screen; subscriber s1 on the event channel; comfy-stub holds renders until released; two runs, each after the harness makes M's next load fail: no_hold (nothing holds the GPU) and held (one job rendering, so the queue holds).
+**Steps:**
+```yaml
+- run: no_hold
+  do:
+    - tapOn: {id: engines.card.restart}
+    - wait: {until: "engine reports the load of M ended"}
+    - assertVisible: {id: engines.card.load_error}
+    - api: {call: status, save: after_no_hold}
+- run: held
+  do:
+    - api: {call: submit, save: j1}
+    - waitForEvent: {job: j1, stage: rendering}
+    - tapOn: {id: engines.card.restart}
+    - wait: {seconds: 5}
+    - api: {call: status, save: while_held}
+    - stub: {release: j1}
+    - waitForEvent: {job: j1, end: true}
+    - wait: {until: "engine reports the load of M ended"}
+    - assertVisible: {id: engines.card.load_error}
+    - api: {call: status, save: after_held}
+```
+**Observed:** in both runs the Engines card shows the existing failed-load state with the load's own reason, the same state and wording a failed manual load shows, and the status read reports the failure (`after_no_hold`, `after_held`); no status read, event or Engines card text reports M loaded or the restart succeeded at any point, and s1 receives no event saying so (MGEN-C-035.4, vectors `mgen_gpu_hold/gh-024`, `gh-025`). In held, `while_held` reports neither a failed load nor a loaded model and the card shows no failed-load state yet; the failure appears only once the load runs after the job ends, and the swapped-out model is not loaded in its place. Control: the same restart with a loadable M ends loaded with no failed-load state, so the check can fail.
 
 ### flow:mgen-progress-events
 **Criteria:** MGEN-C-040.1, MGEN-C-040.2, MGEN-C-040.3
@@ -547,7 +772,7 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 
 ### flow:mgen-origin-lifecycle
 **Criteria:** MGEN-C-053.1, MGEN-C-053.2, MGEN-C-053.3, MGEN-C-053.4, MGEN-C-053.6
-**Preconditions:** chat fixture; the orphan grace period shortened through its existing test setting; storage probe on. Chats: C1 with reply r1 (items a1, a2) and reply r2 (item b); F1, a Fork from here of C1 at r1, so F1's copy of r1 references a1 and a2; C2 older than the retention period with one item c, and C5 (kept, recent) forked from C2 so it references c; C6 older than the retention period with one item f that no other chat references; C3 with reply m1 (item d) and an edit of m1's turn whose copied part m1' also references d, and reply m2 (item e). Every item ID, record and file hash captured before the first delete.
+**Preconditions:** chat fixture; the orphan grace period shortened through its existing test setting; storage probe on. Chats: C1 with reply r1 (items a1, a2, from a job whose origin is r1) and reply r2 (item b), both written by the reference hook; F1, a Fork from here of C1 at r1 through the real fork route, so F1's copy of r1 references a1 and a2; routine R run N + 2 times through run-now, its oldest run's conversation RO1 holding item c (registered under its reply) and the next RO2 holding item f, each beyond the N runs kept, and the N newer runs holding no media; C5, a Fork from here of RO1 through the real fork route, so it references c; C3 with reply m1 (item d) and an edit of m1 through the real message edit route whose copied version m1' also references d, and reply m2 (item e). Every item ID, record and file hash captured before the first delete.
 **Steps:**
 ```yaml
 - api: {call: delete_chat, chat: C1}
@@ -564,11 +789,11 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - api: {call: media_list, pages: all, save: after_f1}
 - clock: {advance: "orphan grace period plus one sweep"}
 ```
-**Observed:** `after_c1`, the first listing after C1's delete, omits b and still holds a1 and a2, judged by `mgen_listing_judge` with b marked deleted (MGEN-C-053.1, vector `mgen_listing_judge/ls-008`, rule `mgen_reference_index/ri-002`); before the grace period b's file still exists (boundary), after it b's file is gone while a1's and a2's files remain with unchanged hashes (MGEN-C-053.2); the retention sweep removes C2, and c stays listed and readable because C5 references it, while a control chat C6 swept with its only reference loses its item from listings at once and its file after the grace period (MGEN-C-053.3, `ri-011`); deleting m2 removes e, and deleting m1 keeps d, which the edited copy m1' still references, listed and readable (MGEN-C-053.4, `ri-004`, `ri-016`). `kept_reads` return a1 and a2 with the same media item IDs, bytes and records, origin still C1's r1, `fork_list` holds both (`ls-013` is the failing case), and `b_read` answers deleted; after F1 is deleted, `after_f1` omits a1 and a2 and their files are gone after the grace period (MGEN-C-053.6, `ri-002`, `ri-003`). An item made by an API request and present throughout stays listed after every delete (`ri-013`). Concurrent: C1 and F1 deleted at the same moment in a second run leave a1 and a2 deleted exactly once each, never kept.
+**Observed:** `after_c1`, the first listing after C1's delete, omits b and still holds a1 and a2, judged by `mgen_listing_judge` with b marked deleted (MGEN-C-053.1, vector `mgen_listing_judge/ls-008`, rule `mgen_reference_index/ri-002`); before the grace period b's file still exists (boundary), after it b's file is gone while a1's and a2's files remain with unchanged hashes (MGEN-C-053.2); the retention sweep removes RO1 and RO2, the routine-run conversations older than the N runs kept for R, and keeps R's N newer runs; c stays listed and readable with its origin unchanged because C5 references it, while f, whose only reference was RO2, leaves listings at once and its file goes after the grace period (MGEN-C-053.3, `ri-011`, `ri-019`); deleting m2 removes e, and deleting m1 keeps d, which the edited copy m1' still references, listed and readable (MGEN-C-053.4, `ri-004`, `ri-016`). `kept_reads` return a1 and a2 with the same media item IDs, bytes and records, origin still C1's r1, `fork_list` holds both (`ls-013` is the failing case), and `b_read` answers deleted; after F1 is deleted, `after_f1` omits a1 and a2 and their files are gone after the grace period (MGEN-C-053.6, `ri-002`, `ri-003`). An item made by an API request and present throughout stays listed after every delete (`ri-013`). Concurrent: C1 and F1 deleted at the same moment in a second run leave a1 and a2 deleted exactly once each, never kept.
 
 ### flow:mgen-origin-running-job
 **Criteria:** MGEN-C-053.7, MGEN-C-053.8
-**Preconditions:** chat fixture; comfy-stub holds every render at step 5 until released; storage probe on; subscriber s1 on the event channel. Chat C1 with a forced `/image` reply whose job j1 is rendering, and F1, a Fork from here of C1 at that reply made while j1 renders, whose copied part names j1; chat C2 with a forced `/image` reply whose job j2 is rendering behind j1 in the queue; chat C3 with a forced reply whose job j3 is queued.
+**Preconditions:** chat fixture; comfy-stub holds every render at step 5 until released; storage probe on; subscriber s1 on the event channel. Chat C1 with a reply written by the reference hook and job j1 submitted with that reply as origin, rendering, and F1, a Fork from here of C1 at that reply through the real fork route made while j1 renders, so F1's copy references j1; chat C2 with a hook-written reply that is the origin of job j2, queued behind j1; chat C3 with a hook-written reply that is the origin of job j3, queued.
 **Steps:**
 ```yaml
 - api: {call: delete_chat, chat: C1}
@@ -583,6 +808,26 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - waitForEvent: {job: j3, end: true}
 ```
 **Observed:** `j1_after_delete` reads rendering, comfy-stub received no interrupt for j1, and j1 ends done with its media stored, its origin unchanged, readable and present in `fork_list` and in the unfiltered listing (MGEN-C-053.7, vector `mgen_reference_index/ri-005`); deleting C2, the only chat referencing j2, sends comfy-stub one interrupt for j2's prompt, j2 ends cancelled, s1 receives no `media.added` for it, and storage probe finds no media item, output or temporary file of it (MGEN-C-053.8, `ri-006`); queued j3 leaves the queue and ends cancelled, and comfy-stub never receives its prompt (MGEN-C-053.8, as MGEN-C-043.1). A second run with chat C4, its rendering job j4 and F4, a fork of C4 made while j4 renders: deleting C4 leaves j4 rendering, and deleting F4 afterwards sends one interrupt and j4 ends cancelled with no item (`ri-007`). Interruption: C2 deleted while j2 is saving still leaves j2 cancelled with no item and no file.
+
+### flow:mgen-retention-keeps-ordinary-chats
+**Criteria:** MGEN-C-053.10
+**Preconditions:** chat fixture with the runs-kept setting at N; storage probe on; orphan grace period shortened; ordinary chats O1 and O2 written by the reference hook while the daemon's clock read a date five years earlier, O1 with items o1 (shown branch) and o2 (a branch that is not shown, made with the real message edit route), O2 with item o3 and an unchanged title, folder and pin state; ordinary chat O3 written today with item o4; routine R run N + 1 times, its oldest run's conversation RO holding item r; every listing, record and file hash captured before the sweep.
+**Steps:**
+```yaml
+- run: retention_sweep
+- clock: {advance: "orphan grace period plus one sweep"}
+- run: retention_sweep
+- api: {call: media_list, pages: all, save: after}
+- api: {call: media_list, filter: {chat: O1}, pages: all, save: by_o1}
+- api: {call: media_read, items: [o1, o2, o3, o4], save: reads}
+- api: {call: chat_list, save: chats}
+```
+**Observed:** O1, O2 and O3 are all still listed with every message, branch and title as before; `after` holds o1, o2, o3 and o4, `by_o1` holds o1 and o2, every read returns the same bytes and record as before, and storage probe finds their files with unchanged hashes after the grace period; only r, whose run lies beyond the N runs kept, has left the listings (MGEN-C-053.10, vectors `mgen_reference_index/ri-017`, `ri-018`). Control: r's removal shows the sweep did run, so the check can fail; a second run with the retention setting turned off removes nothing at all.
+
+### inspect:mgen-release-has-no-reference-hook
+**Criteria:** MGEN-C-053.11
+**Procedure:** build inspector on the release build of the daemon and the web UI, and on the test build as a control. In the test build, record the hook's route path, its handler and module names, and every setting, flag and environment name that reaches it. Search every file of the release build for each of them; start the release daemon with each of those settings, flags and environment names set, list the routes it answers and call the hook's route as the owner key with a valid body, then list media and read the target chat.
+**Observed:** no recorded name occurs anywhere in the release build; the release daemon answers no route that adds a media reference other than the chat writes of media-generation/chat, the hook's route answers not found under every setting, flag and environment value, and no message and no reference index entry was added (media listing and the chat unchanged) (MGEN-C-053.11, MGEN-C-115). Control: the same search on the test build finds every name and the same call adds the message, so the check can fail.
 
 ### flow:mgen-forward-delete-offline
 **Criteria:** MGEN-C-053.5, MGEN-C-053.9
@@ -627,7 +872,7 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 
 ### contract:mgen-media-read-and-list
 **Criteria:** MGEN-C-056.1, MGEN-C-056.2, MGEN-C-056.3, MGEN-C-056.4, MGEN-C-056.5
-**Preconditions:** chat fixture; 2000 media items registered across three chats K1, K2 and K3, 1500 images and 500 videos, with created times including ties; F2, a Fork from here of K1 that copies 10 of K1's items, plus 5 items made in F2 itself; in K2, a forced `/image` reply regenerated once, so its first version's item v1 is referenced only from a version that is not shown and the shown version holds item v2; the referencing chats of every item recorded as the `chats` field the listing judge reads.
+**Preconditions:** chat fixture; 2000 media items registered across three chats K1, K2 and K3 under messages written by the reference hook, 1500 images and 500 videos, with created times including ties; F2, a Fork from here of K1 through the real fork route that copies 10 of K1's items, plus 5 items registered in F2 itself; in K2, a user message u and a hook-written reply referencing item v1, then the real message edit route on u, which makes a new shown branch on which the hook writes a reply referencing item v2, so v1 is referenced only from the branch that is not shown; the referencing chats of every item recorded as the `chats` field the listing judge reads.
 **Steps:**
 ```yaml
 - api: {call: media_read, item: any_image}
@@ -753,6 +998,26 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 ```
 **Observed:** the live region log shows exactly one polite announcement for the change from starting to ready, and none while availability stays the same.
 
+### a11y:mgen-start-fields-and-category-keyboard
+**Criteria:** MGEN-C-084.6
+**Preconditions:** desktop browser on this computer; Settings open on General; screen reader capture (accessibility tree snapshots) on.
+**Steps:**
+```yaml
+- keyboard: {tabUntilFocused: settings.category.media_generation}
+- a11yTree: {snapshot: settings.sidebar}
+- keyboard: {press: Enter}
+- assertVisible: {id: mgen.settings.section}
+- keyboard: {tabUntilFocused: settings.category.network}
+- keyboard: {press: Enter}
+- keyboard: {tabUntilFocused: mgen.settings.comfyui_start_command}
+- keyboard: {type: "comfy-launcher"}
+- keyboard: {press: Tab}
+- a11yTree: {snapshot: settings.comfyui.section}
+- keyboard: {type: "/work/comfy"}
+- keyboard: {press: Tab}
+```
+**Observed:** the Media generation category entry is reached by Tab in the sidebar's visual order, directly after Network & sharing, its accessible name is `${string:mgen.settings.title}`, and Enter (and Space, in a repeat) selects it; the start command field is reached by Tab, takes typed text, and Tab moves focus straight to the working folder field, which takes typed text too; each field's accessible name is `${string:mgen.settings.comfyui_start_command}` and `${string:mgen.settings.comfyui_working_folder}`, with `${string:mgen.settings.comfyui_start_hint}` as its description; the typed values are saved by the section's keyboard-operable save control; an automated accessibility scan of the sidebar and the ComfyUI section reports no violations at the project's configured level (MGEN-C-084.6). In a remote browser the read-only fields are still reached by Tab and expose `${string:mgen.settings.local_only}` in their description.
+
 ### flow:mgen-web-tab-catch-up
 **Criteria:** MGEN-W-002.1
 **Preconditions:** desktop browser following a running job; the browser's connection to the daemon cut by the harness.
@@ -775,12 +1040,14 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - assertVisible: {id: mgen.settings.backend.option.forward, text: "${string:mgen.settings.backend_forward}", selected: true}
 - assertNotVisible: {id: mgen.settings.backend.option.comfyui}
 - assertNotVisible: {id: mgen.settings.comfyui_address}
+- assertNotVisible: {id: mgen.settings.comfyui_start_command}
+- assertNotVisible: {id: mgen.settings.comfyui_working_folder}
 - assertVisible: {id: mgen.settings.link.option, count: 2}
 - assertVisible: {id: mgen.settings.link.state}
 - api: {call: availability, on: phone}
 - tapOn: {id: mgen.settings.setup.open_link_settings}
 ```
-**Observed:** only the forwarding backend is listed and no ComfyUI address field exists (MGEN-A-001.1); both links are listed with their link states, online and offline (MGEN-A-001.2); availability reads `forward_not_configured`, and activating `${string:mgen.setup.open_link_settings}` opens Settings > Media generation (MGEN-A-001.3). The phone daemon never launches a ComfyUI process (process list).
+**Observed:** only the forwarding backend is listed and no ComfyUI address, start command or working folder field exists anywhere in the phone's Settings (MGEN-A-001.1); both links are listed with their link states, online and offline (MGEN-A-001.2); availability reads `forward_not_configured`, and activating `${string:mgen.setup.open_link_settings}` opens Settings > Media generation (MGEN-A-001.3). The phone daemon never launches a ComfyUI process (process list).
 
 ### flow:mgen-android-background-follow
 **Criteria:** MGEN-A-002.1
@@ -946,7 +1213,7 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 
 ### flow:mgen-media-notices
 **Criteria:** MGEN-C-057.1, MGEN-C-057.2, MGEN-C-057.3, MGEN-C-057.4, MGEN-C-057.6, MGEN-C-057.8
-**Preconditions:** chat fixture; owner subscriber s1 on the daemon event channel; the harness's notice handler reads or lists media the moment a notice arrives; chats C1 (message m1), C2 (messages a, b, c with one item each, and an edit of b's turn whose copy b' references b's item), C3 (three items no other chat references), C4 (one item, older than the retention period), C7 (two items x and y) and F7, a Fork from here of C7 that copies only the reply holding x; every prompt is `NOTICE-CANARY-5e1d` with seed 913577.
+**Preconditions:** chat fixture; owner subscriber s1 on the daemon event channel; the harness's notice handler reads or lists media the moment a notice arrives; chats written by the reference hook: C1 (message m1), C2 (messages a, b, c with one item each, and an edit of b through the real message edit route whose copy b' references b's item), C3 (three items no other chat references), C7 (two items x and y) and F7, a Fork from here of C7 through the real fork route that copies only the reply holding x; routine R run N + 1 times, its oldest run's conversation RO4 holding items g and h registered under its reply, and the N newer runs holding none; every prompt is `NOTICE-CANARY-5e1d` with seed 913577.
 **Steps:**
 ```yaml
 - events: {subscribe: s1, onNotice: {media.added: media_read, media.deleted: media_list}}
@@ -961,7 +1228,7 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 - api: {call: delete_chat, chat: C7}
 - wait: {seconds: 5}
 ```
-**Observed:** the job sends one `media.added` per item, two in all, each naming the item ID and its origin reference, and each read made on arrival succeeds (MGEN-C-057.1); the registration sends exactly one `media.added` naming `reg` (MGEN-C-057.2); the delete sends exactly one `media.deleted` naming `reg`, and the listing made on its arrival omits it (MGEN-C-057.3); deleting message a sends one `media.deleted` for a's item only, deleting message b sends none because b' still references b's item, deleting C3 sends one for each of its three items, and the retention sweep sends one for C4's item; no item is named twice (MGEN-C-057.4, vector `mgen_reference_index/ri-001`, `ri-004`, `ri-011`, `ri-012`); deleting C7 sends one `media.deleted` for y and none for x, which F7 still references, within the 5 s wait and the listing made on y's notice still holds x (MGEN-C-057.8, `ri-002`). Every raw notice payload holds only the notice type, item ID and origin reference: none contains the canary, the seed, any parameter value, or any bytes of the media (by hash) (MGEN-C-057.6).
+**Observed:** the job sends one `media.added` per item, two in all, each naming the item ID and its origin reference, and each read made on arrival succeeds (MGEN-C-057.1); the registration sends exactly one `media.added` naming `reg` (MGEN-C-057.2); the delete sends exactly one `media.deleted` naming `reg`, and the listing made on its arrival omits it (MGEN-C-057.3); deleting message a sends one `media.deleted` for a's item only, deleting message b sends none because b' still references b's item, deleting C3 sends one for each of its three items, and the retention sweep, removing RO4 as the routine run beyond the N kept, sends one each for g and h and none for any item of R's kept runs or of an ordinary chat; no item is named twice (MGEN-C-057.4, vector `mgen_reference_index/ri-001`, `ri-004`, `ri-011`, `ri-012`, `ri-019`); deleting C7 sends one `media.deleted` for y and none for x, which F7 still references, within the 5 s wait and the listing made on y's notice still holds x (MGEN-C-057.8, `ri-002`). Every raw notice payload holds only the notice type, item ID and origin reference: none contains the canary, the seed, any parameter value, or any bytes of the media (by hash) (MGEN-C-057.6).
 
 ### contract:mgen-notice-visibility
 **Criteria:** MGEN-C-057.5
@@ -1173,8 +1440,8 @@ Checked at revision 32 against the code the criteria touch, so every check can f
 
 ### inspect:mgen-status-strings-from-keys
 **Criteria:** MGEN-C-083.1
-**Procedure:** run the web UI with a pseudo-locale catalogue in which every `mgen.` string is wrapped in the markers `⟦` and `⟧` and lengthened by a third; show each parent-owned surface in each of its states: Settings > Media generation (ComfyUI ready, not configured; on the phone, forwarding with and without a link), the status chip (rendering, reloading, ComfyUI rendering during a gate-only hold), the status panel (desktop and phone), and the Settings > ComfyUI status block (also during a gate-only hold); collect every visible text node and accessible name inside `mgen.settings.section`, `mgen.status.chip`, `mgen.status.panel` and `mgen.status.block`.
-**Observed:** every collected text is inside markers, apart from the values filled into placeholders (numbers, percents, sizes, model names, machine names, link and availability states); any unmarked word fails and is listed with its test ID. A control run with one string hard-coded by the harness is reported as a failure, so the check can fail.
+**Procedure:** run the web UI with a pseudo-locale catalogue in which every `mgen.` string is wrapped in the markers `⟦` and `⟧` and lengthened by a third; show each parent-owned surface in each of its states: the Settings > Media generation category (its sidebar entry `settings.category.media_generation`, and its section with ComfyUI ready, not configured; on the phone, forwarding with and without a link), the status chip (rendering, reloading, ComfyUI rendering during a gate-only hold), the status panel (desktop and phone), the Settings > ComfyUI status block (also during a gate-only hold), and the start command and working folder fields in Settings > ComfyUI (empty, filled, and read-only in a remote browser with `${string:mgen.settings.local_only}`); collect every visible text node and accessible name inside `settings.category.media_generation`, `mgen.settings.section`, `mgen.status.chip`, `mgen.status.panel`, `mgen.status.block`, `mgen.settings.comfyui_start_command`, `mgen.settings.comfyui_working_folder`, `mgen.settings.comfyui_start_hint` and `mgen.settings.local_only`.
+**Observed:** every collected text is inside markers, apart from the values filled into placeholders (numbers, percents, sizes, model names, machine names, link and availability states) and the user's own typed start command and folder; any unmarked word fails and is listed with its test ID. A control run with one string hard-coded by the harness is reported as a failure, so the check can fail.
 
 ### flow:mgen-status-locale
 **Criteria:** MGEN-C-083.2

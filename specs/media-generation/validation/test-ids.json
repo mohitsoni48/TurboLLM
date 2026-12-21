@@ -1,5 +1,5 @@
 {
-  "description": "Test IDs the media generation parent's flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) exposes each as a stable test hook. The status IDs inside mgen.status.panel and mgen.status.block are the same, and a flow scopes them with within:. mgen.status.block is the status block in Settings > ComfyUI on a desktop daemon and in Settings > Media generation on the phone (MGEN-A-004). mgen.status.chip.stage, mgen.status.chip.percent and mgen.status.chip.queue_length are the chip's three parts, so a flow can tell that the chip shows ComfyUI rendering with no percent and no queue length during a gate-only hold (MGEN-C-080.8).",
+  "description": "Test IDs the media generation parent's flows select by. Owned by this feature's validation; the web UI (desktop, remote and the Android app view) exposes each as a stable test hook. The status IDs inside mgen.status.panel and mgen.status.block are the same, and a flow scopes them with within:. mgen.status.block is the status block in Settings > ComfyUI on a desktop daemon and in Settings > Media generation on the phone (MGEN-A-004). mgen.status.chip.stage, mgen.status.chip.percent and mgen.status.chip.queue_length are the chip's three parts, so a flow can tell that the chip shows ComfyUI rendering with no percent and no queue length during a gate-only hold (MGEN-C-080.8). settings.sidebar is the Settings category list and settings.category.<id> each entry of it, so a flow can read the place of the Media generation category (MGEN-C-001.4). mgen.settings.comfyui_start_command, mgen.settings.comfyui_working_folder, mgen.settings.comfyui_start_hint and mgen.settings.local_only are the start command and working folder fields this feature adds to Settings > ComfyUI, inside settings.comfyui.section (MGEN-C-003). engines.card.restart and engines.card.load_error are test hooks on the existing Engines card's Restart and its existing failed-load state, which MGEN-C-035 observes; the card itself is not owned here.",
   "ids": [
     "mgen.settings.section",
     "mgen.settings.backend",
@@ -27,6 +27,15 @@
     "mgen.status.running_job",
     "mgen.status.gpu_held",
     "mgen.status.storage",
-    "mgen.status.linked_machine"
+    "mgen.status.linked_machine",
+    "settings.sidebar",
+    "settings.category.network",
+    "settings.category.media_generation",
+    "mgen.settings.comfyui_start_command",
+    "mgen.settings.comfyui_working_folder",
+    "mgen.settings.comfyui_start_hint",
+    "mgen.settings.local_only",
+    "engines.card.restart",
+    "engines.card.load_error"
   ]
 }

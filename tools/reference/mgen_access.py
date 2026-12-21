@@ -2,9 +2,12 @@
 
 Input: {"credential": {"kind": "owner" | "remote" | "link", "grant": null | [capabilities], "identity"},
         "action": "submit" | "cancel" | "status" | "subscribe" | "media_read" | "media_list" | "media_delete"
-                  | "media_register" | "summary" | "media_notice" | "settings_write",
-        "record_identity": the submitting identity of the job or media addressed, or absent}.
-Output: {"result": "allowed" | "permission_denied" | "not_found", "capability": the missing one or null}.
+                  | "media_register" | "summary" | "media_notice" | "settings_write" | "start_settings_write",
+        "record_identity": the submitting identity of the job or media addressed, or absent,
+        "from_this_computer": whether the client is on this computer (loopback), for "start_settings_write"}.
+Output: {"result": "allowed" | "permission_denied" | "not_found" | "local_only", "capability": the missing one or
+null}. A change of the ComfyUI start command or working folder runs a program on this computer, so it is accepted
+only from a client on this computer, whatever the credential's grant (MGEN-C-003, MGEN-C-111).
 A credential with no grant is an owner key and is allowed; the capability check runs before record filtering.
 For "media_notice", "not_found" means the notice is not delivered to that subscriber (MGEN-C-057).
 """
@@ -12,6 +15,18 @@ SETTINGS_ACTIONS = {"settings_write"}
 
 
 def evaluate(request: dict) -> dict:
+    if request["action"] == "start_settings_write":
+        return start_settings_write(request)
+    return capability_check(request)
+
+
+def start_settings_write(request: dict) -> dict:
+    if request["from_this_computer"]:
+        return {"result": "allowed", "capability": None}
+    return {"result": "local_only", "capability": None}
+
+
+def capability_check(request: dict) -> dict:
     credential = request["credential"]
     needed = "config:write" if request["action"] in SETTINGS_ACTIONS else "media:generate"
     grant = credential.get("grant")

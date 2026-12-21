@@ -1,0 +1,262 @@
+{
+  "function": "mgen_comfy_start",
+  "description": "What jobs at the front of the queue do while ComfyUI does not answer: whether the start command is run, how many processes start, each job's outcome and when the first job fails. Proves MGEN-C-003.1, MGEN-C-003.2, MGEN-C-003.3, MGEN-C-003.4, MGEN-C-003.5, MGEN-C-003.6 (MGEN-C-110).",
+  "cases": [
+    {
+      "id": "cs-001",
+      "note": "MGEN-C-003.1 local, both fields set, ComfyUI answers 3 s after the start: one start, the job renders",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": 3,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 1,
+        "outcomes": [
+          "rendering"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-002",
+      "note": "MGEN-C-003.1 boundary: ComfyUI answers one second before the start timeout",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": 119,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 1,
+        "outcomes": [
+          "rendering"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-003",
+      "note": "MGEN-C-003.2 started ComfyUI never answers: the job fails backend_start_failed at the timeout",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 1,
+        "outcomes": [
+          "failed:backend_start_failed"
+        ],
+        "waits_for_start_timeout": true
+      }
+    },
+    {
+      "id": "cs-004",
+      "note": "MGEN-C-003.2 ComfyUI answering only after the timeout is too late",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": 121,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 1,
+        "outcomes": [
+          "failed:backend_start_failed"
+        ],
+        "waits_for_start_timeout": true
+      }
+    },
+    {
+      "id": "cs-005",
+      "note": "MGEN-C-003.4 three jobs behind a failed start: one attempt, all three fail with the same category",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 3
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 1,
+        "outcomes": [
+          "failed:backend_start_failed",
+          "failed:backend_start_failed",
+          "failed:backend_start_failed"
+        ],
+        "waits_for_start_timeout": true
+      }
+    },
+    {
+      "id": "cs-006",
+      "note": "MGEN-C-003.3 address on another machine with both fields set: no start, unreachable",
+      "input": {
+        "is_local": false,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 0,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_unreachable"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-007",
+      "note": "MGEN-C-003.5 local with an empty start command: no start, unreachable",
+      "input": {
+        "is_local": true,
+        "start_command": "",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 0,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_unreachable"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-008",
+      "note": "MGEN-C-003.5 local with an empty working folder: no start, unreachable",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 0,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_unreachable"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-009",
+      "note": "MGEN-C-003.6 a start command whose program does not exist fails at once, without waiting for the timeout",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": false,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_start_failed"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-010",
+      "note": "MGEN-C-003.6 a working folder that does not exist fails at once, without waiting for the timeout",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": true,
+        "folder_exists": false,
+        "answers_after_s": null,
+        "jobs": 1
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_start_failed"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-011",
+      "note": "MGEN-C-003.4 MGEN-C-003.6 two jobs behind a command that cannot be run both fail at once after one attempt",
+      "input": {
+        "is_local": true,
+        "start_command": "python main.py --port 8188",
+        "working_folder": "/home/user/ComfyUI",
+        "program_exists": false,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 2
+      },
+      "expect": {
+        "start_attempts": 1,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_start_failed",
+          "failed:backend_start_failed"
+        ],
+        "waits_for_start_timeout": false
+      }
+    },
+    {
+      "id": "cs-012",
+      "note": "MGEN-C-003.5 two jobs on a local address with no start fields both fail unreachable, nothing run",
+      "input": {
+        "is_local": true,
+        "start_command": "",
+        "working_folder": "",
+        "program_exists": true,
+        "folder_exists": true,
+        "answers_after_s": null,
+        "jobs": 2
+      },
+      "expect": {
+        "start_attempts": 0,
+        "processes_started": 0,
+        "outcomes": [
+          "failed:backend_unreachable",
+          "failed:backend_unreachable"
+        ],
+        "waits_for_start_timeout": false
+      }
+    }
+  ]
+}

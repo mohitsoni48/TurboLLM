@@ -1,19 +1,997 @@
 {
   "function": "mgen_gpu_hold",
-  "description": "The counted GPU hold shared by the generation queue and the ComfyUI gate node: one unload for the first holder, one reload (same model, same options, or the load requested meanwhile) when the last holder releases. Proves MGEN-C-030.2, MGEN-C-030.3, MGEN-C-030.4, MGEN-C-030.5, MGEN-C-030.8, MGEN-C-031.3, MGEN-C-031.6, MGEN-C-032.1, MGEN-C-032.2, MGEN-C-034.1, MGEN-C-034.2, MGEN-C-043.4 (MGEN-C-104).",
+  "description": "The counted GPU hold shared by the generation queue and the ComfyUI gate node: one unload for the first holder, one reload (same model, same options, or the start requested meanwhile) when the last holder releases; a release during an unload in progress is applied when the unload ends; every model start path waits while any holder remains and reports its failure. Proves MGEN-C-030.2, MGEN-C-030.3, MGEN-C-030.4, MGEN-C-030.5, MGEN-C-030.8, MGEN-C-031.3, MGEN-C-031.6, MGEN-C-032.1, MGEN-C-032.2, MGEN-C-034.1, MGEN-C-034.2, MGEN-C-034.4, MGEN-C-034.5, MGEN-C-035.1, MGEN-C-035.2, MGEN-C-035.3, MGEN-C-035.4, MGEN-C-043.4 (MGEN-C-104).",
   "cases": [
-    {"id": "gh-001", "note": "MGEN-C-030.2 MGEN-C-030.4 one queue of three jobs: one unload, one reload with same options", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-002", "note": "MGEN-C-030.3 MGEN-C-030.5 the queue re-acquiring for later jobs never unloads again", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "acquire", "holder": "queue"}, {"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-003", "note": "MGEN-C-032.1 no model loaded: no unload, no load", "input": {"loaded": null, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": [], "loaded": null}},
-    {"id": "gh-004", "note": "MGEN-C-032.2 shares_gpu off: the model stays loaded", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": false, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": [], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-005", "note": "MGEN-C-034.1 a job starting while the gate node holds causes no unload; reload after both release", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "gate_node"}, {"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}, {"op": "release", "holder": "gate_node"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-006", "note": "MGEN-C-034.1 the gate node releasing first still waits for the queue", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "gate_node"}, {"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "gate_node"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-007", "note": "MGEN-C-034.2 MGEN-C-030.8 a gate node acquire during a queue: no unload, and no load starts at the queue's drain, only once the gate node releases", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "acquire", "holder": "gate_node"}, {"op": "release", "holder": "queue"}, {"op": "release", "holder": "gate_node"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-008", "note": "MGEN-C-031.3 a load of X during the queue replaces the reload", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "user_load", "model": "X", "options": "ctx4096"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "load X ctx4096"], "loaded": {"model": "X", "options": "ctx4096"}}},
-    {"id": "gh-009", "note": "the latest of two loads requested meanwhile wins", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "user_load", "model": "X", "options": "ctx4096"}, {"op": "user_load", "model": "Y", "options": "ctx2048"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "load Y ctx2048"], "loaded": {"model": "Y", "options": "ctx2048"}}},
-    {"id": "gh-010", "note": "MGEN-C-043.4 cancelling the only job releases and reloads", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-011", "note": "a second queue run swaps again", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}, {"op": "acquire", "holder": "queue"}, {"op": "release", "holder": "queue"}]}, "expect": {"effects": ["unload M", "reload M ctx8192", "unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-012", "note": "MGEN-C-031.6 a gate-only hold: the gate node's acquire unloads and its release reloads the same model and options", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "gate_node"}, {"op": "release", "holder": "gate_node"}]}, "expect": {"effects": ["unload M", "reload M ctx8192"], "loaded": {"model": "M", "options": "ctx8192"}}},
-    {"id": "gh-013", "note": "MGEN-C-031 a load the user starts during a gate-only hold waits and takes the place of the reload", "input": {"loaded": {"model": "M", "options": "ctx8192"}, "shares_gpu": true, "ops": [{"op": "acquire", "holder": "gate_node"}, {"op": "user_load", "model": "X", "options": "ctx4096"}, {"op": "release", "holder": "gate_node"}]}, "expect": {"effects": ["unload M", "load X ctx4096"], "loaded": {"model": "X", "options": "ctx4096"}}}
+    {
+      "id": "gh-001",
+      "note": "MGEN-C-030.2 MGEN-C-030.4 one queue of three jobs: one unload, one reload with same options",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-002",
+      "note": "MGEN-C-030.3 MGEN-C-030.5 the queue re-acquiring for later jobs never unloads again",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-003",
+      "note": "MGEN-C-032.1 no model loaded: no unload, no load",
+      "input": {
+        "loaded": null,
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [],
+        "loaded": null
+      }
+    },
+    {
+      "id": "gh-004",
+      "note": "MGEN-C-032.2 shares_gpu off: the model stays loaded",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": false,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-005",
+      "note": "MGEN-C-034.1 a job starting while the gate node holds causes no unload; reload after both release",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-006",
+      "note": "MGEN-C-034.1 the gate node releasing first still waits for the queue",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-007",
+      "note": "MGEN-C-034.2 MGEN-C-030.8 a gate node acquire during a queue: no unload, and no load starts at the queue's drain, only once the gate node releases",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-008",
+      "note": "MGEN-C-031.3 a load of X during the queue replaces the reload",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "user_load",
+            "model": "X",
+            "options": "ctx4096"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "load X ctx4096"
+        ],
+        "loaded": {
+          "model": "X",
+          "options": "ctx4096"
+        }
+      }
+    },
+    {
+      "id": "gh-009",
+      "note": "the latest of two loads requested meanwhile wins",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "user_load",
+            "model": "X",
+            "options": "ctx4096"
+          },
+          {
+            "op": "user_load",
+            "model": "Y",
+            "options": "ctx2048"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "load Y ctx2048"
+        ],
+        "loaded": {
+          "model": "Y",
+          "options": "ctx2048"
+        }
+      }
+    },
+    {
+      "id": "gh-010",
+      "note": "MGEN-C-043.4 cancelling the only job releases and reloads",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-011",
+      "note": "a second queue run swaps again",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192",
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-012",
+      "note": "MGEN-C-031.6 a gate-only hold: the gate node's acquire unloads and its release reloads the same model and options",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-013",
+      "note": "MGEN-C-031 a load the user starts during a gate-only hold waits and takes the place of the reload",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "user_load",
+            "model": "X",
+            "options": "ctx4096"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "load X ctx4096"
+        ],
+        "loaded": {
+          "model": "X",
+          "options": "ctx4096"
+        }
+      }
+    },
+    {
+      "id": "gh-014",
+      "note": "MGEN-C-034.4 a gate node release arriving while its own acquire is still unloading leaves no holder: the model is loaded again once unloading ends, and a later load is not held",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node",
+            "unloading": true
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "unload_done"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "user_load",
+            "model": "X",
+            "options": "ctx4096"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192",
+          "hold none",
+          "load X ctx4096"
+        ],
+        "loaded": {
+          "model": "X",
+          "options": "ctx4096"
+        }
+      }
+    },
+    {
+      "id": "gh-015",
+      "note": "MGEN-C-034.4 boundary: the same release arriving just after unloading ends gives the same result",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node",
+            "unloading": true
+          },
+          {
+            "op": "unload_done"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "read_hold"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "reload M ctx8192",
+          "hold none"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-016",
+      "note": "MGEN-C-034.5 a gate node release arriving while the queue's acquire is still unloading leaves the queue the only holder; the queue's release reloads",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue",
+            "unloading": true
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "unload_done"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "read_hold"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold queue",
+          "reload M ctx8192",
+          "hold none"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-017",
+      "note": "MGEN-C-034.5 a stray gate node release during the queue's unload changes nothing",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue",
+            "unloading": true
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          },
+          {
+            "op": "unload_done"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold queue",
+          "reload M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-018",
+      "note": "MGEN-C-035.1 a same-engine restart during a queue starts nothing until the queue releases, then loads once in place of the reload",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "model_start",
+            "path": "restart_same_engine",
+            "model": "M",
+            "options": "ctx8192"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold queue",
+          "load M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-019",
+      "note": "MGEN-C-035.2 a same-engine restart during a gate-only hold starts nothing until the gate node releases",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "model_start",
+            "path": "restart_same_engine",
+            "model": "M",
+            "options": "ctx8192"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold gate_node",
+          "load M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-020",
+      "note": "MGEN-C-035.3 a load while the queue holds starts nothing before the release",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "model_start",
+            "path": "load",
+            "model": "X",
+            "options": "ctx4096"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold queue",
+          "load X ctx4096"
+        ],
+        "loaded": {
+          "model": "X",
+          "options": "ctx4096"
+        }
+      }
+    },
+    {
+      "id": "gh-021",
+      "note": "MGEN-C-035.3 a restart on another engine while the queue holds starts nothing before the release",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "model_start",
+            "path": "restart_other_engine",
+            "model": "M",
+            "options": "ctx8192 engine-B"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold queue",
+          "load M ctx8192 engine-B"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192 engine-B"
+        }
+      }
+    },
+    {
+      "id": "gh-022",
+      "note": "MGEN-C-035.3 with the queue and the gate node both holding, a restart waits for the last of them",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "model_start",
+            "path": "restart_same_engine",
+            "model": "M",
+            "options": "ctx8192"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold gate_node",
+          "load M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-023",
+      "note": "MGEN-C-035.3 a start during an unload in progress waits for the unload and the release",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue",
+            "unloading": true
+          },
+          {
+            "op": "model_start",
+            "path": "restart_same_engine",
+            "model": "M",
+            "options": "ctx8192"
+          },
+          {
+            "op": "unload_done"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold queue",
+          "load M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    },
+    {
+      "id": "gh-024",
+      "note": "MGEN-C-035.4 a same-engine restart that fails with no hold reads failed, never loaded",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "model_start",
+            "path": "restart_same_engine",
+            "model": "M",
+            "options": "ctx8192",
+            "fails": true
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "failed_load M"
+        ],
+        "loaded": null
+      }
+    },
+    {
+      "id": "gh-025",
+      "note": "MGEN-C-035.4 a same-engine restart held by the queue that fails after the release reads failed, and the unloaded model is not loaded instead",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "queue"
+          },
+          {
+            "op": "model_start",
+            "path": "restart_same_engine",
+            "model": "M",
+            "options": "ctx8192",
+            "fails": true
+          },
+          {
+            "op": "release",
+            "holder": "queue"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "failed_load M"
+        ],
+        "loaded": null
+      }
+    },
+    {
+      "id": "gh-026",
+      "note": "MGEN-C-035 the startup auto-load during a gate hold waits like any other start",
+      "input": {
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        },
+        "shares_gpu": true,
+        "ops": [
+          {
+            "op": "acquire",
+            "holder": "gate_node"
+          },
+          {
+            "op": "model_start",
+            "path": "startup_auto_load",
+            "model": "M",
+            "options": "ctx8192"
+          },
+          {
+            "op": "read_hold"
+          },
+          {
+            "op": "release",
+            "holder": "gate_node"
+          }
+        ]
+      },
+      "expect": {
+        "effects": [
+          "unload M",
+          "hold gate_node",
+          "load M ctx8192"
+        ],
+        "loaded": {
+          "model": "M",
+          "options": "ctx8192"
+        }
+      }
+    }
   ]
 }
