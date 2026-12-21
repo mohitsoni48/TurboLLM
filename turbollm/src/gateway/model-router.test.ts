@@ -613,27 +613,51 @@ test("with \"Show models for every engine\" on, a routine's restore of a .litert
 })
 
 // A load that an acquire overtook while it waited (for the load gate or ComfyUI's /free) is refused by the guard's
-// pre-start hook. That clears by itself, like doLoad's isBlocked() refusal, so it is a retryable (not permanent) 503.
-test('route: a load refused by the ComfyUI pre-start hook is a retryable 503', async () => {
+// pre-start hook. MGEN-C-031 holds that request, with no time limit, until no holder claims the GPU, and then routes it
+// again, in place of the retryable 503 it was before.
+test('MGEN-C-031 route: a load refused by the ComfyUI pre-start hook is held until the render ends, then loaded', async () => {
   const entry = fakeEntry('model-a')
+  let state: Status['state'] = 'stopped'
+  let loads = 0
   const primary = {
-    status: (): Status => ({ state: 'stopped', err: null, port: 0, pid: 0, model: null, loadElapsedMs: 0 }),
-    load: async (_opts: unknown, hooks?: { beforeStart?: () => Promise<void> }) => { await hooks?.beforeStart?.() },
-    target: () => null,
+    status: (): Status => ({
+      state, err: null, port: 0, pid: 0, loadElapsedMs: 0,
+      model: state === 'running' ? { key: entry.key, name: entry.name, quant: 'Q4', ctx: 4096, vision: false } : null,
+    }),
+    load: async (_opts: unknown, hooks?: { beforeStart?: () => Promise<void> }) => {
+      loads++
+      await hooks?.beforeStart?.()
+      state = 'running'
+    },
+    target: () => (state === 'running' ? 'http://127.0.0.1:9999' : null),
     touch: () => {},
   } as unknown as Manager
+  let rendering = false
   const comfy = {
     isBlocked: () => false, // the acquire landed after doLoad's check
-    freeComfyUIBeforeLoad: async () => { throw new Error('ComfyUI is rendering — model loading is paused until its queue finishes.') },
+    gpuClaimed: () => rendering,
+    freeComfyUIBeforeLoad: async () => {
+      if (loads > 1) return
+      rendering = true
+      throw new Error('ComfyUI is rendering — model loading is paused until its queue finishes.')
+    },
   } as unknown as ConstructorParameters<typeof ModelRouter>[4]
   const scanner = { list: () => ({ models: [entry] }), get: () => undefined } as unknown as Scanner
   const registry = { active: () => fakeEngine('mlx') } as unknown as Registry
   const r = new ModelRouter(fakeFullStore(), registry, primary, scanner, comfy)
 
-  const result = await r.route('model-a')
+  const routed = r.route('model-a')
+  let settled = false
+  void routed.then(() => { settled = true }, () => { settled = true })
+  for (let turn = 0; turn < 20; turn++) await tick()
+  assert.equal(settled, false, 'MGEN-C-031: held while the render claims the GPU, not refused')
+  assert.equal(loads, 1, 'nothing is loaded again while the render claims the GPU')
 
-  assert.ok('status' in result, JSON.stringify(result))
-  assert.equal(result.permanent, undefined, JSON.stringify(result))
+  rendering = false
+  r.gpuHoldChanged()
+  const result = await routed
+  assert.ok('target' in result, `MGEN-C-031: routed once the render ends, got ${JSON.stringify(result)}`)
+  assert.equal(loads, 2)
 })
 
 // The gateway tells clients not to retry only a `permanent` refusal. A load that ran and failed is one (a retry evicts
