@@ -1,0 +1,43 @@
+// Answers for media a forwarding device keeps on its media host (MGEN-C-008, MGEN-C-058.4, MGEN-C-107): the record
+// and the bytes once the host confirms it has them, the host's storage summary for this device's link, and, while
+// the host cannot be reached, `host_unreachable` naming its machine.
+import type { Context } from 'hono'
+import type { Forwarding } from '../backend/forwarding/forwarding'
+import type { MediaItem } from '../store/media-repository'
+import { fillString } from '../strings'
+import { mediaView } from './media-views'
+import { refuse } from './refusal'
+import { notFound } from './route-access'
+
+export async function hostRecord(c: Context, forwarding: Forwarding, item: MediaItem): Promise<Response> {
+  const read = await forwarding.media.read(item)
+  if (read.kind === 'host_unreachable') return hostUnreachable(c, read.machine)
+  return read.kind === 'ok' ? c.json(mediaView(read.value)) : notFound(c)
+}
+
+export async function hostFile(c: Context, forwarding: Forwarding, item: MediaItem): Promise<Response> {
+  const read = await forwarding.media.file(item.id, c.req.raw.signal)
+  if (read.kind === 'host_unreachable') return hostUnreachable(c, read.machine)
+  if (read.kind === 'not_found') return notFound(c)
+  const headers = { 'content-type': item.mediaType, 'content-length': String(item.bytes), 'x-content-type-options': 'nosniff' }
+  return c.body(read.value, 200, headers)
+}
+
+export async function hostSummary(c: Context, forwarding: Forwarding): Promise<Response> {
+  const read = await forwarding.media.summary()
+  if (read.kind === 'host_unreachable') return hostUnreachable(c, read.machine)
+  if (read.kind === 'not_found') return refuse(c, 'forward_not_configured')
+  return c.json(read.value.body, read.value.status === 200 ? 200 : 502)
+}
+
+/** The forwarded item or summary is on a machine that cannot be reached now. */
+function hostUnreachable(c: Context, machine: string): Response {
+  const reason = fillString('mgen.media.host_unreachable', { machine })
+  return c.json(
+    {
+      error: { category: 'host_unreachable', code: 'mgen.media.host_unreachable', reason, machine },
+      host_unreachable: { machine, reason },
+    },
+    503,
+  )
+}

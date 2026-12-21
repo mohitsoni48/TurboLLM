@@ -41,11 +41,11 @@ type Row = Record<string, unknown>
 export class MediaRepository {
   constructor(private readonly db: SqlDb) {}
 
-  insert(item: MediaItem): void {
+  insert(item: MediaItem, requestKey: string | null = null): void {
     this.db
       .prepare(
-        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         item.id,
@@ -63,7 +63,14 @@ export class MediaRepository {
         item.height,
         item.durationS,
         item.createdAt,
+        requestKey,
       )
+  }
+
+  /** The item a registration with this request key from this credential already made, deleted or not. */
+  byRequestKey(credential: string, requestKey: string): MediaItem | null {
+    const row = this.db.prepare('SELECT * FROM media_items WHERE credential = ? AND request_key = ?').get(credential, requestKey)
+    return row ? toItem(row) : null
   }
 
   get(id: string): MediaItem | null {

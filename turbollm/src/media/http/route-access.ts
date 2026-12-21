@@ -11,6 +11,8 @@ export interface MediaMount {
   /** `/api/v1` or `/api/link/v1`. */
   prefix: string
   credentialOf: CredentialOf
+  /** The origin a job or registration is recorded with: a forwarded one names the link it came through. */
+  originOf(c: Context, origin: Record<string, unknown>): Record<string, unknown>
 }
 
 /** The refusal for `action`, or null when the credential may do it. */

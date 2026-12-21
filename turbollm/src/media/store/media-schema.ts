@@ -43,6 +43,27 @@ const SCHEMA_STEPS: readonly string[] = [
      PRIMARY KEY (message_id, kind, target_id)
    );
    CREATE INDEX IF NOT EXISTS idx_media_refs_target ON media_refs(kind, target_id);`,
+  // A registration's request key (MGEN-C-055.5), and the forwarding device's own records (MGEN-C-107): its mirror of
+  // each forwarded job, which of its items live on the media host, and the deletes still to be sent there.
+  `ALTER TABLE media_items ADD COLUMN request_key TEXT;
+   CREATE INDEX IF NOT EXISTS idx_media_items_request_key ON media_items(credential, request_key);
+   CREATE TABLE IF NOT EXISTS forwarded_jobs (
+     id             TEXT PRIMARY KEY,
+     link_id        TEXT NOT NULL,
+     record         TEXT NOT NULL,
+     ended          INTEGER NOT NULL DEFAULT 0,
+     cancel_pending INTEGER NOT NULL DEFAULT 0,
+     created_at     INTEGER NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS forwarded_media (
+     media_id TEXT PRIMARY KEY,
+     link_id  TEXT NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS forwarded_deletes (
+     media_id  TEXT PRIMARY KEY,
+     link_id   TEXT NOT NULL,
+     queued_at INTEGER NOT NULL
+   );`,
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {

@@ -12,18 +12,9 @@ import type { JobRecord } from './queue/job-record'
 import type { JobRequest } from './queue/submission-intake'
 import type { QueueStatus } from './queue/queue-status'
 import type { MediaRepository } from './store/media-repository'
+import type { AvailabilityView, JobService, SubmitOutcome } from './job-service'
 
-export interface AvailabilityView {
-  state: string
-  modes: string[]
-  machine?: string
-}
-
-export type SubmitOutcome =
-  | { ok: true; id: string; state: string; jobs_ahead: number }
-  | { ok: false; category: string; machine?: string }
-
-export class MediaJobs {
+export class MediaJobs implements JobService {
   private lastAvailability: string | null = null
 
   constructor(
@@ -37,7 +28,6 @@ export class MediaJobs {
     },
   ) {}
 
-  /** The selected backend's availability; a change from the last one read is sent to subscribers (MGEN-C-004.2). */
   async availability(): Promise<AvailabilityView> {
     const read = await this.deps.backend.availability()
     const view: AvailabilityView = { state: read.state, modes: read.state === 'ready' ? [...this.deps.backend.modes()] : [], ...(read.machine ? { machine: read.machine } : {}) }
@@ -62,19 +52,16 @@ export class MediaJobs {
     return { ok: true, id: answer.id, state: answer.state, jobs_ahead: answer.jobsAhead }
   }
 
-  /** The job's snapshot, or null when it does not exist or the viewer may not see it. */
   status(id: string, viewer: MediaCredential): Record<string, unknown> | null {
     const record = this.visibleRecord(id, viewer)
     return record ? this.deps.queue.book.snapshot(record) : null
   }
 
-  /** Cancels a job the viewer may see; answers its state afterwards, or null for not found. */
-  cancel(id: string, viewer: MediaCredential): string | null {
-    if (!this.visibleRecord(id, viewer)) return null
-    return this.deps.queue.cancel(id)
+  cancel(id: string, viewer: MediaCredential): Promise<string | null> {
+    if (!this.visibleRecord(id, viewer)) return Promise.resolve(null)
+    return Promise.resolve(this.deps.queue.cancel(id))
   }
 
-  /** The latest preview frame of a live job the viewer may see. */
   preview(id: string, viewer: MediaCredential): { mime: string; bytes: Uint8Array } | null {
     if (!this.visibleRecord(id, viewer)) return null
     return this.deps.queue.book.liveJob(id)?.progress.preview ?? null
@@ -97,7 +84,6 @@ export class MediaJobs {
     }
   }
 
-  /** What a subscriber receives first (MGEN-C-041.2, MGEN-C-105). */
   async snapshot(viewer: MediaCredential): Promise<Record<string, unknown>> {
     return { availability: await this.availability(), queue: this.queueSnapshot(viewer), model_wait: this.deps.status.modelWait() }
   }

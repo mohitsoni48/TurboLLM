@@ -8,7 +8,7 @@ import type { SwapRecord } from '../queue/swap-record'
 import type { MediaModule } from '../media-module'
 import type { MediaStore } from '../store/media-store'
 import type { MediaClock } from '../clock'
-import { apiCredential, linkCredential } from './credential'
+import { apiCredential, linkCredential, linkOrigin } from './credential'
 import { registerFacadeEvents } from './media-events'
 import { registerJobRoutes } from './job-routes'
 import { registerMediaRoutes } from './media-routes'
@@ -26,8 +26,12 @@ export interface MediaWiring {
 }
 
 export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
-  const api: MediaMount = { prefix: '/api/v1', credentialOf: (c) => apiCredential(c, d) }
-  const facade: MediaMount = { prefix: '/api/link/v1', credentialOf: (c) => linkCredential(linkKeyOf(c)) }
+  const api: MediaMount = { prefix: '/api/v1', credentialOf: (c) => apiCredential(c, d), originOf: (_c, origin) => origin }
+  const facade: MediaMount = {
+    prefix: '/api/link/v1',
+    credentialOf: (c) => linkCredential(linkKeyOf(c)),
+    originOf: (c, origin) => linkOrigin(linkKeyOf(c), origin),
+  }
   for (const mount of [api, facade]) {
     registerJobRoutes(app, media.module, mount, media.random)
     registerMediaRoutes(app, media.module, mount)

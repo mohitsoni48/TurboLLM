@@ -41,10 +41,11 @@ export async function bootMedia(opts: { db: ConversationStore; store: ConfigStor
     clock,
     backends: (opts.media?.backends ?? {}) as Record<string, MediaBackend>,
     gpu: hold ?? NO_GPU_HOLD,
+    platform: opts.media?.platform ?? (process.platform === 'android' ? 'android' : 'desktop'),
   })
   hold?.follow(module.status)
   await module.recover()
-  opts.db.referenceObserver = new MediaReferences(module.store, module.queue)
+  opts.db.referenceObserver = new MediaReferences(module.store, module.orphanFollower())
   return { module, store: module.store, clock, swapRecord }
 }
 

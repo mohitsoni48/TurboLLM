@@ -2,7 +2,8 @@
 // lists, deletes and sums items, follows chat deletes through the reference index, and removes the files of deleted
 // items once the orphan grace has passed. Every change is announced after it is committed (MGEN-C-057).
 import { randomUUID } from 'node:crypto'
-import type { Readable } from 'node:stream'
+import { Readable } from 'node:stream'
+import { finished } from 'node:stream/promises'
 import type { ConversationStore } from '../../chat/db'
 import type { MediaClock } from '../clock'
 import type { MediaCredential } from '../domain/access'
@@ -37,6 +38,8 @@ export interface RegisterInput {
   credential: string
   prompt: string | null
   mode: string | null
+  /** A retried registration with the same key from the same credential answers the item already made (MGEN-C-055.5). */
+  requestKey?: string | null
 }
 
 export interface ListPage {
@@ -84,12 +87,17 @@ export class MediaStore {
 
   /** Registers one file under an origin (MGEN-C-055); a chat origin's message then references it. */
   async register(input: RegisterInput, signal?: AbortSignal): Promise<MediaItem> {
+    const earlier = input.requestKey ? this.repo.byRequestKey(input.credential, input.requestKey) : null
+    if (earlier) {
+      await drain(input.source)
+      return earlier
+    }
     const staged = await this.stageMedia(input.source, signal)
     try {
       const item = await this.describe(staged, input.origin, input.credential, { job: null, prompt: input.prompt, mode: input.mode })
       await this.files.commit(staged, item.id)
       this.db.transaction(() => {
-        this.repo.insert(item)
+        this.repo.insert(item, input.requestKey ?? null)
         if (input.origin.kind === 'chat') this.repo.addRef(String(input.origin.message), 'media', item.id)
       })
       this.announce('media.added', item)
@@ -98,6 +106,30 @@ export class MediaStore {
       await this.files.discard(staged)
       throw error
     }
+  }
+
+  /** Records an item whose file another machine stores (a forwarded item on its media host, MGEN-C-107), referenced
+   *  by the messages that reference its job or, for a chat registration, by its message; announced when new. */
+  adoptRemote(item: MediaItem): boolean {
+    const added = this.db.transaction(() => {
+      if (this.repo.get(item.id)) return false
+      this.repo.insert(item)
+      if (item.jobId) this.repo.refsFollowJob(item.jobId, [item.id])
+      else if (item.origin.kind === 'chat') this.repo.addRef(String(item.origin.message), 'media', item.id)
+      return true
+    })
+    if (added) this.announce('media.added', item)
+    return added
+  }
+
+  /** Stages an upload as a media file (an image or video within the cap) without storing it, for a forwarding device
+   *  that sends it on to its media host. */
+  stageUpload(source: ReadableStream<Uint8Array> | Readable, signal?: AbortSignal): Promise<StagedFile> {
+    return this.stageMedia(source, signal)
+  }
+
+  discardUpload(staged: StagedFile): Promise<void> {
+    return this.files.discard(staged)
   }
 
   get(id: string): MediaItem | null {
@@ -146,11 +178,11 @@ export class MediaStore {
 
   /** After a chat write that can drop references: marks every chat item no message references deleted and
    *  announces it (MGEN-C-053, MGEN-C-057.4). */
-  afterChatWrite(): void {
+  afterChatWrite(): MediaItem[] {
     const now = this.clock.now()
-    for (const item of this.repo.unreferencedChatItems()) {
-      if (this.repo.markDeleted(item.id, now)) this.announce('media.deleted', item)
-    }
+    const deleted = this.repo.unreferencedChatItems().filter((item) => this.repo.markDeleted(item.id, now))
+    for (const item of deleted) this.announce('media.deleted', item)
+    return deleted
   }
 
   /** The media step of the orphan sweep (chat/attachment-janitor.ts): removes the file of every item deleted at least
@@ -217,6 +249,16 @@ export class MediaStore {
   private announce(name: 'media.added' | 'media.deleted', item: MediaItem): void {
     this.events.publish({ name, data: { id: item.id, origin: item.origin }, credential: item.credential })
   }
+}
+
+/** Reads an upload to its end without keeping it, so the request that carried it completes. */
+async function drain(source: ReadableStream<Uint8Array> | Readable): Promise<void> {
+  if (source instanceof Readable) {
+    source.resume()
+    await finished(source)
+    return
+  }
+  await source.pipeTo(new WritableStream())
 }
 
 function promptOf(resolved: Record<string, unknown>): string | null {

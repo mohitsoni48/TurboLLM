@@ -10,6 +10,8 @@ import { deletedView, mediaView } from './media-views'
 import { refuse } from './refusal'
 import { denied, type MediaMount, notFound } from './route-access'
 import { readRegistration } from './registration-body'
+import { ForwardRefusal } from '../backend/forwarding/forwarded-media'
+import { hostFile, hostRecord, hostSummary } from './host-media'
 
 export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaMount): void {
   const base = `${mount.prefix}/media`
@@ -31,27 +33,31 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
     return c.json({ items: page.items.map(mediaView), next_cursor: page.nextCursor })
   })
 
-  app.get(`${base}/summary`, (c) => {
+  app.get(`${base}/summary`, async (c) => {
     const credential = mount.credentialOf(c)
-    return denied(c, credential, 'summary') ?? c.json(media.store.summary(credential))
+    const refusal = denied(c, credential, 'summary')
+    if (refusal) return refusal
+    return media.forwarding ? hostSummary(c, media.forwarding) : c.json(media.store.summary(credential))
   })
 
   app.post(base, async (c) => {
     const credential = mount.credentialOf(c)
     const refusal = denied(c, credential, 'media_register')
     if (refusal) return refusal
-    return register(c, media, credential)
+    return register(c, media, credential, mount)
   })
 
-  app.get(`${base}/:id`, (c) => {
+  app.get(`${base}/:id`, async (c) => {
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_read')
     if (found instanceof Response) return found
-    return c.json(media.store.repo.isLive(found.id) ? mediaView(found) : deletedView(found))
+    if (!media.store.repo.isLive(found.id)) return c.json(deletedView(found))
+    return media.forwarding?.media.isOnHost(found.id) ? hostRecord(c, media.forwarding, found) : c.json(mediaView(found))
   })
 
-  app.get(`${base}/:id/file`, (c) => {
+  app.get(`${base}/:id/file`, async (c) => {
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_read')
     if (found instanceof Response) return found
+    if (media.forwarding?.media.isOnHost(found.id) && media.store.repo.isLive(found.id)) return hostFile(c, media.forwarding, found)
     const file = media.store.file(found.id)
     if (!file) return notFound(c)
     const headers = { 'content-type': found.mediaType, 'content-length': String(found.bytes), 'x-content-type-options': 'nosniff' }
@@ -62,6 +68,7 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_delete')
     if (found instanceof Response) return found
     media.store.delete(found.id)
+    media.forwarding?.media.followDeleted([found])
     const item = media.store.get(found.id) ?? found
     return c.json(deletedView(item))
   })
@@ -76,15 +83,19 @@ function visibleItem(c: Context, media: MediaModule, credential: MediaCredential
   return denied(c, credential, action, item.credential) ?? item
 }
 
-async function register(c: Context, media: MediaModule, credential: MediaCredential): Promise<Response> {
+async function register(c: Context, media: MediaModule, credential: MediaCredential, mount: MediaMount): Promise<Response> {
+  const forwarding = media.forwarding
   try {
-    const outcome = await readRegistration(c.req.raw, (details, file) =>
-      media.store.register({ source: file, origin: details.origin, credential: credential.identity, prompt: details.prompt, mode: details.mode }),
-    )
+    const outcome = await readRegistration(c.req.raw, (details, file) => {
+      if (forwarding) return forwarding.media.register(details, file, credential.identity)
+      const origin = mount.originOf(c, details.origin)
+      return media.store.register({ source: file, origin, credential: credential.identity, prompt: details.prompt, mode: details.mode, requestKey: details.requestKey })
+    })
     if (!outcome.ok) return refuse(c, 'invalid_input', { fields: outcome.fields })
     return c.json(mediaView(outcome.item), 201)
   } catch (error) {
     if (error instanceof MediaRejectedError) return refuse(c, error.reason === 'too_large' ? 'output_too_large' : 'output_unsupported')
+    if (error instanceof ForwardRefusal) return refuse(c, error.category, { machine: error.machine })
     throw error
   }
 }

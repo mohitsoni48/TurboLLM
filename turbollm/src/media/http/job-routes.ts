@@ -23,8 +23,9 @@ export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMou
     if (!received.ok) return refuse(c, 'invalid_input', { fields: received.fields })
     const intake = await takeSubmission(received.body, received.image, () => drawSeed(random))
     if (!intake.ok) return refuse(c, 'invalid_input', { fields: intake.fields })
-    const outcome = await media.jobs.submit(intake.request, credential.identity)
-    if (!outcome.ok) return refuse(c, outcome.category, { machine: outcome.machine })
+    const request = { ...intake.request, origin: mount.originOf(c, intake.request.origin) }
+    const outcome = await media.jobs.submit(request, credential.identity)
+    if (!outcome.ok) return refuse(c, outcome.category, { machine: outcome.machine, fields: outcome.fields })
     return c.json({ id: outcome.id, state: outcome.state, jobs_ahead: outcome.jobs_ahead }, 202)
   })
 
@@ -45,11 +46,11 @@ export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMou
     return c.body(Buffer.from(frame.bytes), 200, { 'content-type': frame.mime, 'cache-control': 'no-store' })
   })
 
-  app.post(`${base}/jobs/:id/cancel`, (c) => {
+  app.post(`${base}/jobs/:id/cancel`, async (c) => {
     const credential = mount.credentialOf(c)
     const refusal = denied(c, credential, 'cancel')
     if (refusal) return refusal
-    const state = media.jobs.cancel(c.req.param('id'), credential)
+    const state = await media.jobs.cancel(c.req.param('id'), credential)
     return state === null ? notFound(c) : c.json({ state })
   })
 

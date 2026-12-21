@@ -4,7 +4,12 @@
  *  This is the whole reason Turbo Link uses a façade rather than the internal API: two
  *  machines running `npx turbollm` WILL drift in app version, and this is the one place
  *  the contract between them lives (ADR-376). */
-export const LINK_API_VERSIONS: readonly number[] = [1]
+export const LINK_API_VERSIONS: readonly number[] = [1, 2]
+
+/** The first link-API version whose façade serves media generation (MGEN-C-107): version 1 plus the
+ *  `/api/link/v1/media-generation/*` and `/api/link/v1/media*` routes. A peer forwards media only to a host that
+ *  speaks it; everything else on the façade is unchanged, so a version-1 peer still links. */
+export const MEDIA_LINK_API_VERSION = 2
 
 /** Highest version both sides speak, or null when there is no overlap.
  *

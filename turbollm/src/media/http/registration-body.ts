@@ -9,6 +9,7 @@ export interface RegistrationDetails {
   origin: Record<string, unknown>
   prompt: string | null
   mode: string | null
+  requestKey: string | null
 }
 
 export type Registration = { ok: true; item: MediaItem } | { ok: false; fields: FieldFailure[] }
@@ -41,13 +42,14 @@ function refused(field: string, rule: string): Registration {
 
 function parseDetails(raw: string): RegistrationDetails | null {
   try {
-    const value = JSON.parse(raw) as { origin?: unknown; prompt?: unknown; mode?: unknown }
+    const value = JSON.parse(raw) as { origin?: unknown; prompt?: unknown; mode?: unknown; request_key?: unknown }
     const origin = value.origin
     if (origin === null || typeof origin !== 'object' || typeof (origin as { kind?: unknown }).kind !== 'string') return null
     return {
       origin: origin as Record<string, unknown>,
       prompt: typeof value.prompt === 'string' ? value.prompt : null,
       mode: typeof value.mode === 'string' ? value.mode : null,
+      requestKey: typeof value.request_key === 'string' && value.request_key !== '' ? value.request_key : null,
     }
   } catch (error) {
     if (error instanceof SyntaxError) return null

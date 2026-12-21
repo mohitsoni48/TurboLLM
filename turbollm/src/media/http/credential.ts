@@ -19,3 +19,9 @@ export function apiCredential(c: Context, d: Deps): MediaCredential {
 export function linkCredential(key: DeepReadonly<ApiKey>): MediaCredential {
   return { kind: 'link', grant: key.grant ? [...key.grant.capabilities] : null, identity: key.id }
 }
+
+/** A forwarded origin as the media host records it: naming the link token it came through, by ID and name
+ *  (MGEN-C-005.5, MGEN-C-055.4). Any other origin is kept as sent. */
+export function linkOrigin(key: DeepReadonly<ApiKey>, origin: Record<string, unknown>): Record<string, unknown> {
+  return origin.kind === 'forwarded' ? { ...origin, link: key.id, link_name: key.name } : origin
+}

@@ -1,0 +1,90 @@
+// The forwarding backend as a forwarding device wires it (MGEN-C-005-008, MGEN-C-107): the chosen link, the job and
+// media services the routes use in place of the local queue and store, and the connection to the media host's event
+// stream. Host events, the reconnect steps and job adoptions run one at a time, in order. It never shares the GPU.
+import type { SqlDb } from '../../../chat/store/sqlite-adapter.js'
+import type { Config, DeepReadonly } from '../../../config/config'
+import type { MediaClock } from '../../clock'
+import type { MediaEventSink } from '../../events/media-event-hub'
+import type { QueueStatus } from '../../queue/queue-status'
+import type { MediaItem } from '../../store/media-repository'
+import type { MediaStore } from '../../store/media-store'
+import { ForwardedJobs } from './forwarded-jobs'
+import { ForwardedMedia } from './forwarded-media'
+import { ForwardedRepository } from './forwarded-repository'
+import { ForwardLink } from './forward-link'
+import { HostConnection } from './host-connection'
+
+export interface ForwardingOptions {
+  db: SqlDb
+  config: () => DeepReadonly<Config>
+  clock: MediaClock
+  store: MediaStore
+  events: MediaEventSink
+  status: QueueStatus
+  fetchImpl?: typeof fetch
+}
+
+export class Forwarding {
+  readonly jobs: ForwardedJobs
+  readonly media: ForwardedMedia
+  private readonly connection: HostConnection
+  private tail: Promise<unknown> = Promise.resolve()
+  /** Set at daemon stop: work still queued then is dropped, as the database closes. */
+  private stopped = false
+
+  constructor(options: ForwardingOptions) {
+    const link = new ForwardLink(options.config, options.clock, options.fetchImpl)
+    const repo = new ForwardedRepository(options.db)
+    this.media = new ForwardedMedia({ store: options.store, repo, link, clock: options.clock })
+    this.connection = new HostConnection(link, options.clock, {
+      event: (event) => this.takeInOrder('a host event', () => this.jobs.hostEvent(event)),
+      opened: (opened) => {
+        this.takeInOrder('the reconnect', async () => {
+          await this.jobs.linkRestored(opened)
+          await this.media.flushDeletes()
+        })
+      },
+      dropped: (dropped) => this.takeInOrder('the link drop', () => this.jobs.linkDropped(dropped.id, dropped.machine)),
+    })
+    this.jobs = new ForwardedJobs({
+      link,
+      repo,
+      media: this.media,
+      references: options.store.repo,
+      events: options.events,
+      status: options.status,
+      clock: options.clock,
+      inOrder: (work) => this.inOrder(work),
+      whenListening: () => this.connection.whenListening(),
+    })
+  }
+
+  start(): void {
+    this.connection.start()
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.connection.stop()
+    this.media.stop()
+  }
+
+  /** After a chat write on this device: deletes of host items no message references go to the host, and chat jobs
+   *  no message references are cancelled there (MGEN-C-053). */
+  afterChatWrite(deleted: readonly MediaItem[]): void {
+    this.media.followDeleted(deleted)
+    this.takeInOrder('cancelling unreferenced jobs', () => this.jobs.cancelUnreferenced())
+  }
+
+  private inOrder<T>(work: () => Promise<T> | T): Promise<T> {
+    const result = this.tail.then(() => (this.stopped ? Promise.reject(new Error('media generation has stopped')) : work()))
+    this.tail = result.catch(() => undefined)
+    return result
+  }
+
+  private takeInOrder(what: string, work: () => Promise<void> | void): void {
+    this.inOrder(work).catch((error: unknown) => {
+      if (!this.stopped) console.warn(`[media] ${what} failed: ${String(error)}`)
+    })
+  }
+}

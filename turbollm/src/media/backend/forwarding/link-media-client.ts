@@ -1,0 +1,130 @@
+// The forwarding device's HTTP client for the media host's Turbo Link façade (MGEN-C-107): job submit, status and
+// cancel, the media read, file, delete, register and summary, and the façade's media event stream. Every call is
+// authorised by the link token, has a deadline, and answers either the host's status and body or `unreachable`; it
+// never throws for a network failure, so a link that drops never fails a local request with an exception.
+import { openAsBlob } from 'node:fs'
+import { buildUpstream, linkHeaders } from '../../../link/link-proxy'
+import type { LinkRecord } from '../../../link/types'
+
+export type HostAnswer<T = Record<string, unknown>> = { kind: 'answer'; status: number; body: T } | { kind: 'unreachable' }
+
+export type HostStream = { kind: 'stream'; body: ReadableStream<Uint8Array> } | { kind: 'refused'; status: number } | { kind: 'unreachable' }
+
+/** The file to register on the host: staged on this device until the host answers. */
+export interface RegisterUpload {
+  path: string
+  mediaType: string
+  details: Record<string, unknown>
+}
+
+const CALL_DEADLINE_MS = 8000
+/** A file transfer may take long on a slow link; the deadline only stops one that has stalled for good. */
+const TRANSFER_DEADLINE_MS = 30 * 60_000
+const JOBS = '/v1/media-generation/jobs'
+const MEDIA = '/v1/media'
+
+export class LinkMediaClient {
+  constructor(
+    private readonly link: Pick<LinkRecord, 'baseUrl' | 'token'>,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  availability(): Promise<HostAnswer> {
+    return this.json('GET', '/v1/media-generation/availability')
+  }
+
+  /** Submits a job; `image` is sent as the `input_image` part of a multipart body. */
+  submit(request: Record<string, unknown>, image: { bytes: Uint8Array; type: string } | null): Promise<HostAnswer> {
+    if (!image) return this.json('POST', JOBS, request)
+    const form = new FormData()
+    form.set('request', JSON.stringify(request))
+    form.set('input_image', new Blob([Buffer.from(image.bytes)], { type: image.type }), 'input')
+    return this.send('POST', JOBS, form, CALL_DEADLINE_MS)
+  }
+
+  job(hostJobId: string): Promise<HostAnswer> {
+    return this.json('GET', `${JOBS}/${encodeURIComponent(hostJobId)}`)
+  }
+
+  cancel(hostJobId: string): Promise<HostAnswer> {
+    return this.json('POST', `${JOBS}/${encodeURIComponent(hostJobId)}/cancel`)
+  }
+
+  mediaRecord(mediaId: string): Promise<HostAnswer> {
+    return this.json('GET', `${MEDIA}/${encodeURIComponent(mediaId)}`)
+  }
+
+  deleteMedia(mediaId: string): Promise<HostAnswer> {
+    return this.json('DELETE', `${MEDIA}/${encodeURIComponent(mediaId)}`)
+  }
+
+  summary(): Promise<HostAnswer> {
+    return this.json('GET', `${MEDIA}/summary`)
+  }
+
+  async register(upload: RegisterUpload): Promise<HostAnswer> {
+    const form = new FormData()
+    form.set('details', JSON.stringify(upload.details))
+    form.set('file', await openAsBlob(upload.path, { type: upload.mediaType }), 'media')
+    return this.send('POST', MEDIA, form, TRANSFER_DEADLINE_MS)
+  }
+
+  /** The item's bytes as the host streams them, or why they cannot be had. */
+  async mediaFile(mediaId: string, signal: AbortSignal): Promise<HostStream> {
+    return this.open(`${MEDIA}/${encodeURIComponent(mediaId)}/file`, AbortSignal.any([signal, AbortSignal.timeout(TRANSFER_DEADLINE_MS)]))
+  }
+
+  /** The façade's media event stream; it stays open until `signal` aborts or the link drops. */
+  events(signal: AbortSignal): Promise<HostStream> {
+    return this.open('/v1/media-generation/events', signal)
+  }
+
+  private async open(path: string, signal: AbortSignal): Promise<HostStream> {
+    try {
+      const response = await this.fetchImpl(buildUpstream(this.link, path), { headers: linkHeaders(this.link), signal })
+      if (!response.ok || !response.body) {
+        await response.body?.cancel()
+        return { kind: 'refused', status: response.status }
+      }
+      return { kind: 'stream', body: response.body }
+    } catch (error) {
+      if (isNetworkFailure(error)) return { kind: 'unreachable' }
+      throw error
+    }
+  }
+
+  private json(method: string, path: string, body?: unknown): Promise<HostAnswer> {
+    return this.send(method, path, body === undefined ? undefined : JSON.stringify(body), CALL_DEADLINE_MS)
+  }
+
+  private async send(method: string, path: string, body: string | FormData | undefined, deadlineMs: number): Promise<HostAnswer> {
+    const headers = linkHeaders(this.link)
+    if (typeof body === 'string') headers.set('content-type', 'application/json')
+    try {
+      const response = await this.fetchImpl(buildUpstream(this.link, path), { method, headers, body, signal: AbortSignal.timeout(deadlineMs) })
+      return { kind: 'answer', status: response.status, body: await jsonBody(response) }
+    } catch (error) {
+      if (isNetworkFailure(error)) return { kind: 'unreachable' }
+      throw error
+    }
+  }
+}
+
+async function jsonBody(response: Response): Promise<Record<string, unknown>> {
+  const text = await response.text()
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
+  } catch (error) {
+    if (error instanceof SyntaxError) return {}
+    throw error
+  }
+}
+
+/** A failure to reach the host or to hear its whole answer: refused, reset, timed out or cut mid-body. */
+export function isNetworkFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return true
+  if (error instanceof TypeError) return error.message === 'fetch failed' || error.message === 'terminated'
+  return typeof (error as NodeJS.ErrnoException).code === 'string'
+}
