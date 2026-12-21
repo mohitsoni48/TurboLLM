@@ -108,6 +108,8 @@ export async function mockChatTurn(page: Page, script: ReplyScript): Promise<Cha
   })
   await new Promise<void>((resolve) => sse.listen(0, '127.0.0.1', resolve))
   const ssePort = (sse.address() as AddressInfo).port
+  // If a spec fails before `finish()`, the held conversation reads wait on `turnEnded`: the page close at
+  // the end of the test is what ends that turn, and it closes this server.
   page.once('close', () => { sse.closeAllConnections(); sse.close() })
 
   await page.route(

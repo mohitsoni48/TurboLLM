@@ -111,6 +111,7 @@ const CHECKS_BY_AREA = {
   },
   web: ({ full, base }) => [
     check('web: typecheck', 'turbollm/web', 'npx tsc', 'deps:web'),
+    check('web: e2e typecheck', 'turbollm/web', 'npx tsc -p e2e', 'deps:web'),
     check('web: unit tests', 'turbollm/web', full ? 'npx vitest run' : `npx vitest run --changed ${base}`, 'deps:web'),
   ],
   core: () => [
