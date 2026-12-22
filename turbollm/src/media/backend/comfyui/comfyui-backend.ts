@@ -46,6 +46,8 @@ export class ComfyBackend implements MediaBackend {
   private executing: string | null = null
   /** Messages about a prompt whose /prompt answer has not arrived yet (ComfyUI can start it first). */
   private readonly early = new Map<string, ComfyMessage[]>()
+  /** The latest preview frame of such a prompt, so a fast first step still shows one once the prompt is known. */
+  private readonly earlyPreview = new Map<string, Uint8Array>()
 
   constructor(
     private readonly settings: () => ComfySettings,
@@ -104,6 +106,9 @@ export class ComfyBackend implements MediaBackend {
     const early = this.early.get(promptId) ?? []
     this.early.delete(promptId)
     for (const message of early) this.hear(message)
+    const preview = this.earlyPreview.get(promptId)
+    this.earlyPreview.delete(promptId)
+    if (preview) this.preview(preview)
   }
 
   async interrupt(jobId: string): Promise<void> {
@@ -163,8 +168,12 @@ export class ComfyBackend implements MediaBackend {
   }
 
   private preview(bytes: Uint8Array): void {
-    const run = this.executing ? this.prompts.get(this.executing) : undefined
-    if (!run || bytes.length < 8) return
+    if (!this.executing || bytes.length < 8) return
+    const run = this.prompts.get(this.executing)
+    if (!run) {
+      this.earlyPreview.set(this.executing, bytes)
+      return
+    }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     const mime = PREVIEW_MIME[view.getUint32(4)]
     if (view.getUint32(0) !== PREVIEW_EVENT || !mime) return

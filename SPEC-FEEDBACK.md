@@ -2,9 +2,11 @@
 
 ## media-generation · web-typescript (contract revision 38)
 
-Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). No production code exists for any of these. Each one waits for the owner's decision.
+Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). All five are resolved by contract 43.
 
 ### SF-1: How a stopped local ComfyUI is started (MGEN-C-003, MGEN-C-110; blocks C-003.1, C-003.2, C-003.4, C-004.2)
+
+- **Status:** Resolved: the owner chose the start command and working folder fields in Settings > ComfyUI (contract 43, MGEN-C-003.7).
 
 - **Open question:**
   - The spec says TurboLLM "starts ComfyUI" from its install location, "known from Settings > ComfyUI or the gate node install", but it does not say *how* ComfyUI is started.
@@ -19,6 +21,8 @@ Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). N
 
 ### SF-2: The retention sweep never removes ordinary chats (MGEN-C-053.3, MGEN-C-057.4, vectors ri-011, ri-012)
 
+- **Status:** Resolved by the owner in contract 43.
+
 - **Open question:**
   - flow:mgen-origin-lifecycle and flow:mgen-media-notices use "C2/C4/C6 older than the retention period … the retention sweep removes C2".
   - The existing sweep (`turbollm/src/chat/retention.ts:1-22`, `:111-127`) folds gateway usage rows and prunes routine runs (and their conversations) beyond the newest `routineRunsKept` per routine, by count, not age. Its header says: "Left alone on purpose: … the messages of ordinary chats."
@@ -29,6 +33,8 @@ Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). N
 - **Decision needed:** which one. Option 1 needs a checks.md edit by the validation author.
 
 ### SF-3: Parent lifecycle checks depend on the media-generation/chat routes (MGEN-C-053.*, C-055.7, C-056.3-.5, C-057.4, C-057.8, C-058 fork half)
+
+- **Status:** Resolved by the owner in contract 43.
 
 - **Open question:**
   - The harness's chat fixture makes referencing messages only "through the daemon's own chat routes as media-generation/chat specifies them: a forced `/image` reply … Fork from here, message edit and Regenerate make copies", "never by a direct store call".
@@ -42,6 +48,8 @@ Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). N
 
 ### SF-4: The gate node acquires for TurboLLM's own ComfyUI prompts (MGEN-C-030.8, C-034, C-080.8-.10)
 
+- **Status:** Resolved: TurboLLM marks its own prompts (`extra_data.turbollm`) and the gate node leaves the hold to the queue (contract 43, MGEN-C-034.6).
+
 - **Open question:**
   - The installed gate node (`turbollm/src/comfyui/gate-template.ts`) hooks ComfyUI's `PromptQueue.put`/`task_done`, so it calls `/api/v1/comfyui/acquire` for every prompt, including the ones the generation queue submits. With the gate toggle on, each TurboLLM job makes the gate node a second GPU holder.
   - If the node's `release` (sent when ComfyUI's own queue drains) reaches TurboLLM after the job's `saving` ends, the queue phase goes `idle` with hold reason "gate node". The chip then briefly shows "ComfyUI rendering" (a gate-only hold) after every TurboLLM job, and the reload waits for that release.
@@ -54,6 +62,8 @@ Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). N
 
 ### SF-5: Where Settings > Media generation sits (MGEN-C-001, C-002.3, C-084.1)
 
+- **Status:** Resolved: Settings > Media generation sits directly after Network & sharing (contract 43).
+
 - **Open question:**
   - The spec names "Settings > Media generation" but not its place in the two-pane Settings layout (`SettingsScreen.tsx:125-133`: General, Models & loading, Voice, Tools & safety, Network & sharing, Experimental, System).
   - Settings > ComfyUI lives in "Network & sharing".
@@ -64,27 +74,35 @@ Raised while planning (`docs/dexter/media-generation-web-typescript-plan.md`). N
 
 ## media-generation · web-typescript (implementation, contract revision 43): tests that disagree with the approved spec
 
-These are left failing; the implementation follows the spec. Each needs the test author's update.
+SF-6 to SF-10 are resolved. SF-11 to SF-14 are still open: those tests are left failing, the implementation follows the spec, and each needs the test author's update (SF-12 needs the owner's or spec author's keys).
 
 ### SF-6: Golden tests that pin the settings and capability lists from before this feature
+
+- **Status:** Resolved: test author commit 3539c618.
 
 - `src/link/types.test.ts` expects exactly eight `LINK_CAPABILITIES`; MGEN-C-070.5 / C-111 add `media:generate` (nine).
 - `src/contract/settings.test.ts` (`DECLARED`) and `src/api/settings-equivalence.test.ts` (`NEW_KEYS`, the ComfyUI object shape) do not know `mediaGeneration` or `comfyui.startCommand` / `comfyui.workingFolder` (MGEN-C-001, MGEN-C-003.7). They also fail `npm run typecheck` (TS2741 / TS2322 in those two test files only).
 
 ### SF-7: Pre-existing guard and router tests that encode the refusals MGEN-C-031 / MGEN-C-034.4 replace
 
+- **Status:** Resolved: test author commit 3539c618.
+
 - `src/engines/comfy-guard.swap.test.ts` "a release landing while the render kills a starting load still has the reload of it reported once" asserts the SB-2 behaviour: a release that lands during the acquire's unload leaves the model unloaded and suspended until a second release. MGEN-C-034.4 (owner decision on SB-2) requires the model to be loaded again once the unload ends, with no holder left.
 - `src/gateway/model-router.test.ts` "route: a load refused by the ComfyUI pre-start hook is a retryable 503" expects a 503 when a render acquires during the load's pre-start hook; MGEN-C-031 holds that request instead (the test author changed the equivalent real-guard test in `model-router.comfy-reload.test.ts` to "held"). Its ComfyGuard double also lacks `gpuClaimed()`, so the held path rejects with a TypeError there.
 
 ### SF-8: MGEN-C-034.3's control run cannot observe the backstop
 
+- **Status:** Resolved: test author commit 3539c618.
+
 `src/media/test/gpu-lease.test.ts` enables mocked timers only after the silent job reaches `rendering`. The queue's lease is armed when the queue takes the GPU, before that, so it is a real 1-minute timer and `t.mock.timers.tick(2 * 60_000)` never fires it; the test then waits 30 s real time for a reload. The first half of the test (a progress event every 5 s renews the lease, no reload) runs on mocked timers and is satisfied. Suggested fix: enable the mocked timers before submitting the silent job, or advance real time.
 
-### SF-9: Wording of the `media:generate` capability in the Turbo Link screens (needs an owner decision)
+### SF-9: Wording of the `media:generate` capability in the Turbo Link screens
 
-The web's `CAPABILITY_VERB` (`web/src/lib/capability-ui.ts`) and `CAPABILITY_NOTES` (`web/src/screens/settings/TurboLinkSection.tsx`) are typed `Record<LinkCapability, string>`, so adding `media:generate` (MGEN-C-070) needs a text for each, and the spec gives none. Provisional texts were added so the web compiles: "Generating images and videos on" and "Generate images and videos with this machine’s media generation, and read, list and delete the media it made for you." Please confirm or replace them (or add `string:` keys for them).
+- **Status:** Resolved: the owner kept the texts as they are ("Generating images and videos on"; "Generate images and videos with this machine’s media generation, and read, list and delete the media it made for you."). No longer open.
 
 ### SF-10: The raw-spawn guard does not list the ComfyUI start (MGEN-C-003)
+
+- **Status:** Resolved: test author commit 3539c618.
 
 `src/test-support/raw-spawn-guard.test.ts` fails on `media/backend/comfyui/comfy-launcher.ts#launch:spawn`. MGEN-C-003 says the start command runs "detached from TurboLLM" and TurboLLM "never stops a ComfyUI it started", so it must not be tethered (util/tether.ts kills tethered programs with the daemon). The site needs adding to `RAW_SPAWN_SITES` with that reason; the list lives in the test file.
 

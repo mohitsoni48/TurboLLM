@@ -118,20 +118,50 @@ const HELD_UPSTREAM: ChatUpstream = { modelField: '', modelName: '', ctxMax: 0, 
 
 type TurnBody = (sink: EmitSink, transient: TransientSink) => Promise<void>
 
+/** The hold a turn waits on when its chat model is swapped out for media generation or the ComfyUI gate node holds
+ *  the GPU (MGEN-C-031), or null when its model is missing for another reason (the refusal stands). */
+function modelHold(d: Deps, resolved: ReturnType<typeof resolveChatUpstream>): ChatHold | null {
+  if (resolved.ok || resolved.code !== 'model_not_loaded') return null
+  return chatHold(d.comfy, (key) => d.scanner.get(key)?.name)
+}
+
+/** What a held turn needs besides the hold: its Stop, the model it asked for, and what to undo when it is not answered. */
+interface HeldTurn {
+  signal: AbortSignal
+  model: string | undefined
+  unanswered: () => void
+}
+
+/** The turn's body: held until the hold ends when there is one (heldTurn), otherwise run at once on `upstream`. */
+function turnUnlessHeld(d: Deps, hold: ChatHold | null, held: HeldTurn, turnOn: (upstream: ChatUpstream) => TurnBody, upstream: ChatUpstream): TurnBody {
+  return hold && d.comfy ? heldTurn(d, { ...held, guard: d.comfy, hold }, turnOn) : turnOn(upstream)
+}
+
 /** A turn held while the GPU is held for media generation (MGEN-C-031): its stream is open (keep-alives as for any
  *  run) and it waits with no time limit, then runs on the model the hold's end brought back, or ends with
- *  `mgen.error.reload_failed` naming that model when it did not come back (MGEN-C-033). */
-function heldTurn(d: Deps, guard: ComfyGuard, hold: ChatHold, signal: AbortSignal, model: string | undefined, turnOn: (upstream: ChatUpstream) => TurnBody): TurnBody {
+ *  `mgen.error.reload_failed` naming that model when it did not come back (MGEN-C-033). `unanswered` runs before that
+ *  error is sent: a Regenerate or Save & Resend shows what it set aside again, as an engine refusal does. */
+function heldTurn(d: Deps, held: HeldTurn & { guard: ComfyGuard; hold: ChatHold }, turnOn: (upstream: ChatUpstream) => TurnBody): TurnBody {
   return async (sink, transient) => {
-    await whenChatModelMayLoad(guard, signal)
-    if (signal.aborted) return
-    const resolved = resolveChatUpstream(d, model)
+    await whenChatModelMayLoad(held.guard, held.signal)
+    if (held.signal.aborted) return
+    const resolved = resolveChatUpstream(d, held.model)
     if (!resolved.ok) {
-      await sink({ event: 'error', data: { code: 'reload_failed', message: reloadFailedMessage(hold) } })
+      held.unanswered()
+      await sink({ event: 'error', data: { code: 'reload_failed', message: reloadFailedMessage(held.hold) } })
       return
     }
     await turnOn(resolved.upstream)(sink, transient)
   }
+}
+
+/** /continue's refusal of a turn whose question is a voice recording the model cannot hear. A held turn cannot know
+ *  yet whether the model that comes back hears audio, so it keeps the refusal it had before the hold (RP-20). */
+function voiceRecordingRefusal(c: Context, question: Message, resolved: ReturnType<typeof resolveChatUpstream>): Response | null {
+  if (!(question.attachments ?? []).some(isAudioAttachment)) return null
+  if (!resolved.ok) return err(c, resolved.status, resolved.code, resolved.message)
+  if (resolved.upstream.hearsAudio) return null
+  return err(c, 409, 'audio_unsupported', `${resolved.upstream.modelName} cannot take audio, and this message is a voice recording. Load a model that hears audio to answer it again.`)
 }
 
 /** How often a viewer's stream gets an SSE comment while no frame is due (a turn waiting on an
@@ -721,9 +751,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const resolved = resolveChatUpstream(d, b.model)
     // The chat model is swapped out for media generation (or the ComfyUI gate node holds the GPU): a plain text turn is
     // held, not refused, and resolves its model once the hold ends (MGEN-C-031).
-    const hold = !resolved.ok && resolved.code === 'model_not_loaded' && audio.length === 0 && images.length === 0 && !replyAudio
-      ? chatHold(d.comfy, (key) => d.scanner.get(key)?.name)
-      : null
+    const hold = audio.length === 0 && images.length === 0 && !replyAudio ? modelHold(d, resolved) : null
     if (!resolved.ok && !hold) return err(c, resolved.status, resolved.code, resolved.message)
     const upstream = resolved.ok ? resolved.upstream : HELD_UPSTREAM
     // Refused here rather than left to the engine, which answers audio it cannot take with an opaque 500 after the
@@ -814,7 +842,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     }
     const meta = { userMessageId: userMsg.id, assistantMessageId: assistantMsg.id }
-    const run = startDetachedTurn(c, d, convId, ac, meta, hold && d.comfy ? heldTurn(d, d.comfy, hold, ac.signal, b.model, turnOn) : turnOn(upstream))
+    const turn = turnUnlessHeld(d, hold, { signal: ac.signal, model: b.model, unanswered: () => undefined }, turnOn, upstream)
+    const run = startDetachedTurn(c, d, convId, ac, meta, turn)
     return respondWithChatRun(c, d, run, 0, { synthMeta: false, audio: streamAudio })
   })
 
@@ -836,10 +865,12 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
     const pendingHeardChars = d.chatTurns.pendingHeardSnapshot()
 
-    // Same remote-or-local resolution as the /messages route above (C-1).
+    // Same remote-or-local resolution as the /messages route above (C-1), held as there while the GPU is held for
+    // media generation (MGEN-C-031): Regenerate and Save & Resend wait for the model, then answer.
     const resolved = resolveChatUpstream(d, b.model)
-    if (!resolved.ok) return err(c, resolved.status, resolved.code, resolved.message)
-    const upstream = resolved.upstream
+    const hold = modelHold(d, resolved)
+    if (!resolved.ok && !hold) return err(c, resolved.status, resolved.code, resolved.message)
+    const upstream = resolved.ok ? resolved.upstream : HELD_UPSTREAM
 
     const busy = inflightRefusal(c, d, convId, 'A generation is already running for this conversation.')
     if (busy) return busy
@@ -847,9 +878,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // The turn being answered goes out with its voice clips, as POST /messages first sent it (buildEngineMessages),
     // so that route's refusal applies here too: a model swapped since, or a Turbo Link machine's, would be handed
     // audio it cannot take. Asked before the question is branched or the old reply set aside.
-    const unheard = (m: Message) => !upstream.hearsAudio && (m.attachments ?? []).some(isAudioAttachment)
-      ? err(c, 409, 'audio_unsupported', `${upstream.modelName} cannot take audio, and this message is a voice recording. Load a model that hears audio to answer it again.`)
-      : null
+    const unheard = (m: Message) => voiceRecordingRefusal(c, m, resolved)
 
     // Save & Resend (`edit`): the question is branched only here, once nothing above refused the
     // turn, as Regenerate sets its reply aside below. Sent first as its own request (PUT), a
@@ -931,7 +960,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const isCodeAuthorized = chatCodeAuthorization(c, d)
 
     // Run in the daemon, as the /messages route's (its meta reuses the existing last user message id).
-    const run = startDetachedTurn(c, d, convId, ac, { userMessageId: lastUser.id, assistantMessageId: assistantMsg.id }, async (sink) => {
+    const replacedId = replaced?.role === 'assistant' ? replaced.id : undefined
+    const turnOn = (upstream: ChatUpstream): TurnBody => async (sink) => {
       // Auto-compact (ADR-420): checked BEFORE this turn's messages are built, using the
       // history as it stood before this turn's own user+placeholder rows were added —
       // exactly the "last completed turn's usage" the 80% threshold is meant to judge.
@@ -950,8 +980,11 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // Its stored images and clips as the bytes the first send carried (a local engine and a Turbo Link host alike).
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId: replaced?.role === 'assistant' ? replaced.id : undefined, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
-    })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
+    }
+    const meta = { userMessageId: lastUser.id, assistantMessageId: assistantMsg.id }
+    const unanswered = () => { restoreSetAside(db, { assistantMsg, replacedId, edited }) }
+    const run = startDetachedTurn(c, d, convId, ac, meta, turnUnlessHeld(d, hold, { signal: ac.signal, model: b.model, unanswered }, turnOn, upstream))
     return respondWithChatRun(c, d, run, 0, { synthMeta: false })
   })
 
@@ -1530,6 +1563,50 @@ function isTurnTool(tool: TurnTool | undefined): tool is TurnTool {
   return tool !== undefined
 }
 
+/** Regenerate (`ctx.replacedId`): /continue sets the old reply aside only once the turn can run,
+ *  but the engine or a linked host can still refuse it after that: an HTTP error (a 503 while a
+ *  model loads, a host that unloaded it), a fetch that throws (a host asleep since its last probe,
+ *  an engine that died), an error chunk in the stream. Such a turn left the old reply behind the
+ *  version switcher and an empty reply shown in its place. When the turn produced nothing (no
+ *  text, reasoning or tool call, nothing still held back by the parser), the empty placeholder is
+ *  deleted and the old reply shown again, before the error is sent, so the client's refetch on it
+ *  already sees the reply back. Only while both rows are as this turn left them (a DELETE of
+ *  either during the turn stands). Never throws: the core's catch calls it, where nothing may.
+ *  Save & Resend (`ctx.edited`) the same: such a turn left the new question shown with an empty
+ *  reply, and the old version and its replies behind the question's switcher. The new version is
+ *  deleted with the placeholder, not kept beside the old one: switched to, it would show a
+ *  question with no reply, and the next send would go out as user, user. */
+function restoreSetAside(db: Deps['db'], ctx: Pick<GenerationCtx, 'assistantMsg' | 'replacedId' | 'edited'>): boolean {
+  if (!ctx.replacedId && !ctx.edited) return false
+  try {
+    const placeholder = db.getMessage(ctx.assistantMsg.id)
+    if (!placeholder?.isActive) return false
+    if (ctx.edited) {
+      const from = db.getMessage(ctx.edited.from)
+      const to = db.getMessage(ctx.edited.to)
+      const group = from?.variantGroup
+      if (!group || from.isActive || !to?.isActive || to.variantGroup !== group) return false
+      db.transaction(() => {
+        db.deleteMessage(ctx.assistantMsg.id)
+        db.deleteMessage(to.id)
+        db.restoreTail(from.id)
+        db.setActiveVariant(group, from.id)
+      })
+      return true
+    }
+    const replaced = db.getMessage(ctx.replacedId!)
+    const group = replaced?.variantGroup
+    if (!group || placeholder.variantGroup !== group) return false
+    db.transaction(() => {
+      db.deleteMessage(ctx.assistantMsg.id)
+      db.setActiveVariant(group, replaced.id)
+    })
+    return true
+  } catch {
+    return false // rolled back: the turn ends as before, its empty reply shown
+  }
+}
+
 /** The whole generation turn: engine call(s), tool loop, and the ONE write-back that persists
  *  the reply. Exported ONLY so tests can drive it with a sink of their own — the persistence
  *  invariant this function owns (GitHub #177: generated output must survive a failing sink, an
@@ -1540,50 +1617,6 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
   const { convId, conv, assistantMsg, upstream, ac } = ctx
   // A remote turn's approval wait is not this machine's engine work (chatTurns.setApprovalWait).
   const localAccounting = !upstream.remote
-
-  /** Regenerate (`ctx.replacedId`): /continue sets the old reply aside only once the turn can run,
-   *  but the engine or a linked host can still refuse it after that: an HTTP error (a 503 while a
-   *  model loads, a host that unloaded it), a fetch that throws (a host asleep since its last probe,
-   *  an engine that died), an error chunk in the stream. Such a turn left the old reply behind the
-   *  version switcher and an empty reply shown in its place. When the turn produced nothing (no
-   *  text, reasoning or tool call, nothing still held back by the parser), the empty placeholder is
-   *  deleted and the old reply shown again, before the error is sent, so the client's refetch on it
-   *  already sees the reply back. Only while both rows are as this turn left them (a DELETE of
-   *  either during the turn stands). Never throws: the core's catch calls it, where nothing may.
-   *  Save & Resend (`ctx.edited`) the same: such a turn left the new question shown with an empty
-   *  reply, and the old version and its replies behind the question's switcher. The new version is
-   *  deleted with the placeholder, not kept beside the old one: switched to, it would show a
-   *  question with no reply, and the next send would go out as user, user. */
-  const restoreUnproduced = (): boolean => {
-    if (!ctx.replacedId && !ctx.edited) return false
-    try {
-      const placeholder = db.getMessage(assistantMsg.id)
-      if (!placeholder?.isActive) return false
-      if (ctx.edited) {
-        const from = db.getMessage(ctx.edited.from)
-        const to = db.getMessage(ctx.edited.to)
-        const group = from?.variantGroup
-        if (!group || from.isActive || !to?.isActive || to.variantGroup !== group) return false
-        db.transaction(() => {
-          db.deleteMessage(assistantMsg.id)
-          db.deleteMessage(to.id)
-          db.restoreTail(from.id)
-          db.setActiveVariant(group, from.id)
-        })
-        return true
-      }
-      const replaced = db.getMessage(ctx.replacedId!)
-      const group = replaced?.variantGroup
-      if (!group || placeholder.variantGroup !== group) return false
-      db.transaction(() => {
-        db.deleteMessage(assistantMsg.id)
-        db.setActiveVariant(group, replaced.id)
-      })
-      return true
-    } catch {
-      return false // rolled back: the turn ends as before, its empty reply shown
-    }
-  }
 
   // The reply row names the images its run_python calls handed back (ToolCallRecord.files): the attachment janitor keeps
   // only files some row's attachments name, so a deleted reply or chat frees them (GitHub #52).
@@ -1599,7 +1632,7 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
         d.chatTurns.addReplySave(save, ac)
         return () => d.chatTurns.removeReplySave(save)
       },
-      restoreUnproduced,
+      restoreUnproduced: () => restoreSetAside(db, ctx),
       finalize: (reply) => {
         // A heard note lands before this line (cut here) or after it, onto the saved row (POST …/heard cuts it).
         // Nothing awaits between the two, so none is lost (ADR-486 PG-4).
