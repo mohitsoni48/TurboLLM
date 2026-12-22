@@ -43,6 +43,12 @@ export interface LinkPairOptions {
   forwarderClock?: MediaClock
   /** H's gallery seam (`BootOptions.media.gallery`). */
   hostGallery?: { clock?: MediaClock; thumbnailMaker?: unknown }
+  /** H's and F's NSFW blur seams (`BootOptions.media.nsfw`: classifier install and runtime). */
+  hostNsfw?: { install?: string; runtime?: unknown }
+  forwarderNsfw?: { install?: string; runtime?: unknown }
+  /** Further config of H and of F, after the pairing is written (for example a setting on from the start). */
+  configureHost?: (c: Config) => void
+  configureForwarder?: (c: Config) => void
 }
 
 export interface LinkPair {
@@ -65,6 +71,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
   const host = await bootMediaDaemon({
     backends: { test: hostBackend },
     gallery: opts.hostGallery,
+    nsfw: opts.hostNsfw,
     configure: (c) => {
       enableTurboLink(c, HOST_MACHINE)
       selectChatEngine(c)
@@ -77,6 +84,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
         lastUsedAt: null,
         grant: { kind: 'link', capabilities: (opts.grant ?? fullGrant()) as LinkCapability[] },
       })
+      opts.configureHost?.(c)
     },
   })
   const proxy = await LinkProxy.start(host.origin)
@@ -86,9 +94,11 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
     backend: 'forward',
     clock: opts.forwarderClock,
     linkId: opts.linkChosen === false ? null : LINK_ID,
+    nsfw: opts.forwarderNsfw,
     configure: (c) => {
       enableTurboLink(c, FORWARDER_MACHINE)
       c.links.push(record)
+      opts.configureForwarder?.(c)
     },
   })
   const pair: LinkPair = {

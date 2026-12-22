@@ -1069,3 +1069,43 @@ Raised while planning `docs/dexter/media-generation-nsfw-blur-web-typescript-pla
 - **Safety net:** the parent's progress-preview and preview-judge suites.
 - **Size and risk:** small.
 - **Blocks this feature?** No.
+
+## RP-10 (daemon tests): `captureDaemonLog` records each console line twice
+
+- **Where:** `turbollm/src/media/test/test-support/jobs-capture.ts:96-125` (`captureDaemonLog`).
+- **Problem:** it wraps both the console methods and `process.stdout`/`stderr.write`; the console writes through the wrapped stream, so every console line is recorded twice (a hidden side effect that makes counts wrong).
+- **Evidence:** a check of "exactly one log line" (MGNB-C-014.1, MGGL-C-105) would count two. The nsfw tests use their own stream-only capture (`nsfw/test/test-support/judge-log.ts`) for that reason.
+- **Proposal:** capture the two streams only, split into lines with their write time, and let both suites share it.
+- **Safety net:** the parent's log privacy tests and the gallery's log-line tests, which only look for presence or absence today.
+- **Size and risk:** small; test support only.
+- **Blocks this feature?** No.
+
+## RP-11 (daemon tests): `writeFileAtomicSync` takes text only
+
+- **Where:** `turbollm/src/util/atomic-write.ts:10`.
+- **Problem:** the one sanctioned whole-file writer accepts a `string`, so binary files (a model file, an image) cannot be written through it; callers either encode bytes as text or fall back to a raw write the quality rule forbids.
+- **Evidence:** the nsfw test install writes its fake model as text to stay inside the rule.
+- **Proposal:** accept `string | Uint8Array`.
+- **Safety net:** the atomic-write tests with a binary case.
+- **Size and risk:** small; every caller keeps working.
+- **Blocks this feature?** No.
+
+## RP-12 (daemon tests): Tests reach into `ConversationStore`'s private database handle
+
+- **Where:** `turbollm/src/media/test/test-support/store-fixture.ts:278` (`rawDb`), `turbollm/src/media/nsfw/test/worker-order.test.ts` (`storedVerdict`, the storage probe of SF-11).
+- **Problem:** hidden dependency on a private field through a type cast; a rename of the field breaks the storage probes with a runtime error instead of a type error.
+- **Evidence:** every storage probe of the media suites uses this cast.
+- **Proposal:** one test-only probe (`test-support/storage-probe.ts`) that opens the data folder's `turbollm.db` read-only, used by every suite.
+- **Safety net:** the store and gallery suites that probe storage.
+- **Size and risk:** small; test support only.
+- **Blocks this feature?** No.
+
+## RP-13 (daemon tests): The media boot seam is assembled three different ways in test support
+
+- **Where:** `turbollm/src/media/test/test-support/media-daemon.ts` (`bootMediaDaemon`: builds `media`, then `...opts.boot` can replace it whole), `forward-restart.ts` (`MediaSeam`: no gallery or workflows seam, so a restart drops them), `forward-pair.ts` (`restartForwarder` passes only the platform, dropping F's clock and nsfw seam).
+- **Problem:** one concept with three shapes (one word per concept); a restart silently boots without seams the first boot had.
+- **Evidence:** this target had to add the `nsfw` seam in all three; a restarted forwarding device runs without its fake classifier.
+- **Proposal:** one `MediaSeam` type and one builder used by boot, restart and the link-pair, keeping every seam across a restart.
+- **Safety net:** the forwarding restart and progress restart suites.
+- **Size and risk:** small; test support only.
+- **Blocks this feature?** No.

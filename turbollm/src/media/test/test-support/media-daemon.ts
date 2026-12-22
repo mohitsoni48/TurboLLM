@@ -90,6 +90,9 @@ export interface MediaBootOptions {
   /** The gallery's boot seam (media-generation/gallery plan, section 5: `BootOptions.media.gallery`): the clock of the
    *  transfer addresses and, in unit-level checks only, a thumbnail maker in place of the real one. */
   gallery?: { clock?: MediaClock; thumbnailMaker?: unknown }
+  /** The NSFW blur boot seam (media-generation/nsfw-blur plan, section 5.3: `BootOptions.media.nsfw`): the classifier
+   *  install directory and the classifier runtime (the fake classifier in tests). */
+  nsfw?: { install?: string; runtime?: unknown }
   /** Any other boot option of the test daemon. */
   boot?: Record<string, unknown>
 }
@@ -102,7 +105,7 @@ export interface MediaDaemon extends TestDaemon {
 /** Boots a test daemon whose media module uses the given backends, clock and platform. */
 export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<MediaDaemon> {
   const backend = opts.backend ?? (opts.backends?.test ? 'test' : 'comfyui')
-  const media = { backends: opts.backends, clock: opts.clock, platform: opts.platform ?? 'desktop', workflows: opts.workflows, gallery: opts.gallery }
+  const media = { backends: opts.backends, clock: opts.clock, platform: opts.platform ?? 'desktop', workflows: opts.workflows, gallery: opts.gallery, nsfw: opts.nsfw }
   const daemon = await bootTestDaemon(
     (c) => {
       const config = c as unknown as Record<string, Record<string, unknown>>

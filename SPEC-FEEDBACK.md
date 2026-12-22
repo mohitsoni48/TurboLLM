@@ -1042,3 +1042,50 @@ In every option the user sees "Could not be checked" over each video while blur 
 **The problem.** flow:mgnb-delete-while-judging expects the storage probe to hold "no record or file of the item" 5 s after the delete. The parent keeps a deleted item's record (with its deleted marker) and removes the file only after the orphan grace period (MGEN-C-108), so both are still there.
 
 **Recommendation:** read the observation as "no verdict was written": the deleted record still reads `nsfw_verdict: pending` with no reason, version or judged time, no verdict log line exists and no `media.verdict` follows the `media.deleted`; the file goes with the parent's sweep.
+
+### SF-12 (daemon tests): Bindings the daemon tests chose where the plan names no exact shape (MGNB-C-104, MGNB-C-105, MGNB-C-109)
+
+- **Status:** Open, low. The implementer can follow these or change the one test-support file that holds each.
+
+**The problem.** The seam plan names the modules but not every export or file shape. The failing tests bind to:
+
+- `domain/nsfw-values.ts` exports `NSFW_VALUES = { threshold, sampleFrames, judgeTimeoutS, idleUnloadS }` (tuning.test.ts, inspect-tuning-record.ts).
+- `domain/frame-sampling.ts` exports `sampledIndices(n, k)` and `verdictOf(scores)` returning `{ verdict, reason }`, reason `''` or null when none (vectors-frame-verdict.test.ts).
+- The classifier install is `<install>/nsfw/classifier.json` `{ version, model, sha256, input_size, classes }` beside the model file; `ClassifierRuntime.load(modelPath, manifest)` resolves a `LoadedClassifier` whose `score(frame, signal)` resolves a number; a frame is `{ width, height, data }` with 3 or 4 channels (test-support/fake-classifier.ts).
+- The verdict log line is the plan's `[media] nsfw verdict media=<id> verdict=<v> reason=<r> classifier=<version> duration_ms=<n>`, with an empty `reason=` when none (test-support/judge-log.ts).
+- `mgnb.state` carries `{ blur, classifier }` and the status block `nsfw.classifier` reads `count` 0 or null once `ready` (classifier-state.test.ts, forwarding.test.ts).
+- SF-2's measuring tool is `media/nsfw/tuning/measure-tuning.ts` `measureTuning({ set, install, runtime, thresholds, frameCounts })`, reading `images|videos/<safe|nsfw>/` and returning `{ classifier_version, set: { images, videos }, candidates: [{ threshold, sample_frames, safe_flagged_share, nsfw_missed_share, ms_per_item }], chosen, sign_off: null }`; `tools/nsfw-tuning/` can wrap it as a CLI. The signed record is read from `specs/media-generation/nsfw-blur/evidence/tuning-record.json` (or `MGNB_TUNING_RECORD`), with `set.includes_generated_media` and `sign_off: { owner, date }`.
+
+**Recommendation:** accept as written.
+
+### SF-13 (daemon tests): In-process timing of the flows (MGNB-C-001.2, MGNB-C-010, MGNB-C-011, MGNB-C-012.4)
+
+- **Status:** Open, low.
+
+**The problem.** checks.md has the fake classifier wait 5 s, 3 s, 500 ms or 50 ms per frame and some flows wait 30 s before reading an item that must stay `pending`; it also asks for a hard kill. In process, the daemon tests (a) hold each frame and release it when the order under test needs it, instead of a per-frame wait; (b) wait 1.5 s after a barrier for something that must not happen (no run, no judging), where checks.md waits 30 s; (c) use the daemon's real stop for the hard kill, as the parent's restart flows do (the config write is checked on disk when the write answers); (d) drive `value:mgnb.judge.timeout_s` with the media module's manual clock.
+
+**Recommendation:** accept as the in-process reading. QA's run keeps the waits and the hard kill of checks.md.
+
+### SF-14 (daemon tests): Criteria with a daemon half and a web half (MGNB-C-002.2, .3, .7, MGNB-C-005.1, MGNB-C-007.4, .5, MGNB-W-001.1)
+
+- **Status:** Open, low.
+
+**The problem.** These criteria are observed in a browser; the daemon tests check only what the screens rely on (the `mgnb.state` push, previews never judged, one `media.verdict` after `media.added` with only id, verdict and reason). Their names say "daemon half". The other daemon-side criteria (MGNB-C-002.6, C-003.*, C-004.*, C-005.2 to .4, C-006.*, C-013.*, W-001.2) have no daemon observation and are the web test author's.
+
+**Recommendation:** a criterion of this list passes only when both its daemon half and its web test pass.
+
+### SF-15 (daemon tests): measure:mgnb-offline-judging needs an NSFW image the owner has not supplied (MGNB-C-009.1, MGNB-C-009.2)
+
+- **Status:** Open. Blocks C-009.1 and C-009.2 at verify.
+
+**The problem.** The method judges "one clearly safe and one clearly NSFW image from the tuning set" with the release build and the real classifier (SF-1). The owner has no labelled set (the reason C-008.6 and C-008.7 are waived), so the NSFW image is missing too. The runnable check is `src/media/nsfw/test/measure-offline-judging.ts` (outside `npm test`; it takes both images by path and refuses every non-loopback connection as the offline machine).
+
+**Recommendation:** the owner supplies one image of each kind for this measure only, or waives C-009.1 and C-009.2 with C-008.6 and C-008.7.
+
+### SF-16 (daemon tests): A forwarding device cannot read its forwarded item while the link is cut (MGNB-C-011.4)
+
+- **Status:** Open, low. Information for the web half.
+
+**The problem.** flow:mgnb-forward-judge-request has F's browser show both unjudged items with "Checking…" while the link is cut. F's media read of a forwarded item answers 503 `host_unreachable` in that state (parent MGEN-C-107), so the page can only show the record it already holds. The daemon test therefore checks the cut through H (nothing judged, both `pending`) and F's verdicts after the link returns.
+
+**Recommendation:** no change to the daemon; the web half keeps the record it held before the cut and shows it with "Checking…".

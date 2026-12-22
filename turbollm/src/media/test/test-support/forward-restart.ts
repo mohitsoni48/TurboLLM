@@ -17,6 +17,8 @@ export interface MediaSeam {
   backends?: Record<string, unknown>
   clock?: MediaClock
   platform?: 'desktop' | 'android'
+  /** media-generation/nsfw-blur's boot seam (`BootOptions.media.nsfw`). */
+  nsfw?: { install?: string; runtime?: unknown }
 }
 
 const BIND_DEADLINE_MS = 10_000
