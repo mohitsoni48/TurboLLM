@@ -226,6 +226,12 @@ export class BenchRunner {
   private engineSwitched: string | null = null
   /** Settings' VRAM headroom for this run, passed to every candidate's command line as llama.cpp's fit target. */
   private headroomMb: number | undefined
+  /** The host memory this run's searches measured as the model's fixed cost (spill.ts spillFloor); null until a probe
+   *  with VRAM to spare showed it. */
+  private runFloorMb: number | null = null
+  /** This run's fit when its reading counts as a spill with no floor known: the searches may still show that the memory
+   *  is a fixed cost (withReadmittedFit). */
+  private refusedFit: { found: { cand: BenchCandidate; profile: LoadProfile }; spillsPast: (floorMb: number) => boolean } | null = null
   private deadline = 0
   // For a single-GPU tune where the engine may number the cards otherwise than nvidia-smi (vramCardFor undefined): the
   // card the engine's loads at a `--main-gpu` were seen to go to in this run (readLoadVram), by binary and main GPU.
@@ -603,6 +609,8 @@ export class BenchRunner {
     this.engine = active
     this.engineSwitched = null
     this.loadCards.clear()
+    this.runFloorMb = null
+    this.refusedFit = null
     this.abort = new AbortController()
     this.winning = null
     this.dropHeld()
@@ -701,6 +709,7 @@ export class BenchRunner {
       if (found && (!best || betterBySpeed(found.cand, best.cand))) best = found
       if (best) this.state = { ...this.state, bestTps: best.cand.tps ?? undefined }
     }
+    best = this.withReadmittedFit(best)
 
     // Engine is always left stopped at the end of a run (AC#3 for cancel; also tidy
     // for a normal finish — the user explicitly loads afterward).
@@ -860,6 +869,7 @@ export class BenchRunner {
         // Learn this config's fixed host-memory cost from probes that had VRAM to spare, so the
         // near-the-ceiling candidate the search is heading for isn't rejected for it (see spillFloor).
         spillFloorMb = spillFloor(spillFloorMb, probe.spillMb, probe.vramAbsMb, budgetMb, pooled)
+        this.keepRunFloor(spillFloorMb)
         const verdict = probeVerdict(probe, budgetMb, headroomMb, spillFloorMb, pooled, unified)
         if (verdict.decision === 'fits') {
           bestNgl = mid // fits with headroom AND isn't spilling → record, try MORE GPU layers
@@ -976,6 +986,7 @@ export class BenchRunner {
       // Learn this config's fixed host-memory cost from probes that had VRAM to spare, so the
       // near-the-ceiling candidate the search is heading for isn't rejected for it (see spillFloor).
       spillFloorMb = spillFloor(spillFloorMb, probe.spillMb, probe.vramAbsMb, budgetMb, pooled)
+      this.keepRunFloor(spillFloorMb)
       const verdict = probeVerdict(probe, budgetMb, headroomMb, spillFloorMb, pooled, unified)
       if (verdict.decision === 'fits') {
         bestN = mid // fits with headroom AND isn't spilling → record, try FEWER CPU experts
@@ -1065,7 +1076,8 @@ export class BenchRunner {
   }
 
   /** llama.cpp's own fit, measured once as a candidate: `null` when there is none (fitCandidate), when it failed to
-   *  measure, or when it spilled (ADR-349/354 rules: spill is judged as the searches judge it). */
+   *  measure, or when it spilled (ADR-349/354 rules). It runs before any probe, so no floor is known yet and a spill
+   *  verdict is provisional: that fit is kept for withReadmittedFit. */
   private async fitCandidateRun(
     entry: ModelEntry,
     sys: SysInfo,
@@ -1082,11 +1094,28 @@ export class BenchRunner {
     const found = await this.benchAt(entry, sys, fitBase, caps, results, 'auto-fit (llama.cpp)')
     if (!found) return null
     const pooled = sys.gpus.length > 1 && fitBase.gpu.splitMode !== 'none'
-    if (isSpilling(found.cand.spillMb, found.cand.vramAbsMb, this.budgetFor(sys, fitBase), null, pooled, unifiedMemoryOnly(sys))) {
-      this.emit(`auto-fit spilled ${found.cand.spillMb} MB — not eligible`)
+    const spillsPast = (floorMb: number | null) =>
+      isSpilling(found.cand.spillMb, found.cand.vramAbsMb, this.budgetFor(sys, fitBase), floorMb, pooled, unifiedMemoryOnly(sys))
+    if (spillsPast(null)) {
+      this.emit(`auto-fit spilled ${found.cand.spillMb} MB — not eligible, unless the search shows this model always keeps that much in system RAM`)
+      this.refusedFit = { found, spillsPast }
       return null
     }
     return found
+  }
+
+  private keepRunFloor(floorMb: number | null): void {
+    if (floorMb !== null) this.runFloorMb = Math.min(this.runFloorMb ?? floorMb, floorMb)
+  }
+
+  /** The sweep's winner once a refused fit is judged with the floor the searches learned, as they judge their own
+   *  candidates. A floor only ever clears a reading, so a fit accepted without one needs no second look. A tie goes to
+   *  the fit; with no floor learned the first verdict stands. */
+  private withReadmittedFit(best: { cand: BenchCandidate; profile: LoadProfile } | null): { cand: BenchCandidate; profile: LoadProfile } | null {
+    const fit = this.refusedFit
+    if (!fit || this.runFloorMb === null || fit.spillsPast(this.runFloorMb)) return best
+    this.emit(`auto-fit's ${fit.found.cand.spillMb} MB in system RAM is memory this model always keeps there — eligible after all`)
+    return best && betterBySpeed(best.cand, fit.found.cand) ? best : fit.found
   }
 
   /** A cheap VRAM probe (Phase 1 of a search): load the candidate, wait for readiness — by which

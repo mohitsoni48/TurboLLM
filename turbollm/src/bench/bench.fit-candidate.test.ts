@@ -52,7 +52,7 @@ function measured(p: LoadProfile, label: string, timing: { ttftMs: number; tps: 
 interface RunnerInternals {
   fitCandidateRun: (entry: ModelEntry, sys: SysInfo, resolved: LoadProfile, caps: Engine['capabilities'], results: BenchCandidate[], explicit: boolean | undefined) => Promise<Found | null>
   benchAt: (entry: ModelEntry, sys: SysInfo, p: LoadProfile, caps: Engine['capabilities'], results: BenchCandidate[], label: string) => Promise<Found | null>
-  probeVram: (...a: unknown[]) => Promise<{ outcome: 'oom'; vramAbsMb: null; spillMb: null }>
+  probeVram: (...a: unknown[]) => Promise<{ outcome: 'ok' | 'oom'; vramAbsMb: number | null; spillMb: number | null }>
   settleGpu: (...a: unknown[]) => Promise<void>
   denseSearch: (entry: ModelEntry, sys: SysInfo, base: LoadProfile, ...rest: unknown[]) => Promise<Found | null>
   moeSearch: (entry: ModelEntry, sys: SysInfo, base: LoadProfile, ...rest: unknown[]) => Promise<Found | null>
@@ -254,6 +254,72 @@ test('run: an old whole profile and the dialog\'s base with its numbers are no e
   h.bench.start(MOE.key, { ctx: 4096, ngl: oldWhole.ngl, nCpuMoe: oldWhole.nCpuMoe, userSetOnly: true })
   await h.settled()
   assert.deepEqual(h.fitExplicit, [undefined])
+})
+
+// A NextN/MTP model pins about 594 MB of host memory at any offload (spill.ts). The fit packs the card up to the headroom,
+// so its reading alone looks like a spill; only the searches' roomy probes show that the memory is a fixed cost.
+const CARD_16303 = host('win32/x64', [{ ...nvidia, vramMb: 16303 }])
+const PINNED_MB = 594
+const NEARLY_FULL_MB = 15928
+
+/** The real fit stage and searches, on one 16,303 MB card whatever this machine has. */
+function oneCardHarness() {
+  const h = harness()
+  const { fitCandidateRun, denseSearch, moeSearch } = h.r
+  h.r.fitCandidateRun = (entry, _sys, ...rest) => fitCandidateRun.call(h.bench, entry, CARD_16303, ...rest)
+  h.r.denseSearch = (entry, _sys, ...rest) => denseSearch.call(h.bench, entry, CARD_16303, ...rest)
+  h.r.moeSearch = (entry, _sys, ...rest) => moeSearch.call(h.bench, entry, CARD_16303, ...rest)
+  h.r.settleGpu = async () => {}
+  return h
+}
+
+/** A run on that card: the fit measured with `fitSpillMb` on a nearly full card, then the real search,
+ *  whose probes have room to spare and read `probeSpillMb` (null: no reading, so no floor is learned). */
+async function runWithSpillingFit(o: { fitSpillMb: number; probeSpillMb: number | null; fitTiming: { ttftMs: number; tps: number }; entry?: ModelEntry }, h = oneCardHarness()) {
+  const entry = o.entry ?? DENSE
+  h.r.probeVram = async () => ({ outcome: 'ok', vramAbsMb: 9000, spillMb: o.probeSpillMb })
+  const measuredLabels: string[] = []
+  h.r.benchAt = async (_e, _s, p, _c, _r, label) => {
+    measuredLabels.push(label)
+    return label.startsWith('auto-fit')
+      ? measured(p, label, o.fitTiming, { spillMb: o.fitSpillMb, vramAbsMb: NEARLY_FULL_MB })
+      : measured(p, label, SAME, { spillMb: o.probeSpillMb, vramAbsMb: 9000 })
+  }
+  h.bench.start(entry.key)
+  await h.settled()
+  assert.equal(h.bench.saveResult(), true)
+  const saved = getModelProfile(h.store.snapshot(), entry.key, 'cuda') as Partial<LoadProfile>
+  return { measuredLabels, fitWon: saved.nglFit === true, bestTps: h.bench.status().bestTps }
+}
+
+for (const entry of [DENSE, MOE]) {
+  test(`run: a fit that holds only the memory the searches measured as fixed is eligible, and wins when faster (${entry.moe ? 'MoE' : 'dense'})`, async () => {
+    const r = await runWithSpillingFit({ fitSpillMb: PINNED_MB, probeSpillMb: PINNED_MB, fitTiming: FASTER, entry })
+    assert.equal(r.measuredLabels[0], 'auto-fit (llama.cpp)', 'the fit is still measured first')
+    assert.equal(r.fitWon, true)
+    assert.equal(r.bestTps, FASTER.tps)
+  })
+}
+
+test('run: such a fit keeps a tie, and loses to a faster search winner', async () => {
+  assert.equal((await runWithSpillingFit({ fitSpillMb: PINNED_MB, probeSpillMb: PINNED_MB, fitTiming: SAME })).fitWon, true)
+  const slower = { ttftMs: 200, tps: 20 }
+  assert.equal((await runWithSpillingFit({ fitSpillMb: PINNED_MB, probeSpillMb: PINNED_MB, fitTiming: slower })).fitWon, false)
+})
+
+test('run: a fit that spilled 2,000 MB stays out, however fast, with a 594 MB floor learned', async () => {
+  assert.equal((await runWithSpillingFit({ fitSpillMb: 2000, probeSpillMb: PINNED_MB, fitTiming: FASTER })).fitWon, false)
+})
+
+test('run: with no floor learned a 594 MB reading on a nearly full card counts as a spill', async () => {
+  assert.equal((await runWithSpillingFit({ fitSpillMb: PINNED_MB, probeSpillMb: null, fitTiming: FASTER })).fitWon, false)
+})
+
+test('run: a floor learned in one run does not judge the next run\'s fit', async () => {
+  const h = oneCardHarness()
+  const fit = { fitSpillMb: PINNED_MB, fitTiming: FASTER }
+  assert.equal((await runWithSpillingFit({ ...fit, probeSpillMb: PINNED_MB }, h)).fitWon, true)
+  assert.equal((await runWithSpillingFit({ ...fit, probeSpillMb: null }, h)).fitWon, false)
 })
 
 const AUTO = deriveDefault(MOE, WIN_NVIDIA)
