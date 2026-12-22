@@ -97,6 +97,13 @@ test('a daemon change runs typecheck, lint and only the affected unit tests', ()
   assert.match(checks[2].command, /src\/code\/git\.test\.ts/);
 });
 
+test('a web change typechecks the app and the Playwright specs', () => {
+  const checks = planChecks({ changedFiles: ['turbollm/web/e2e/fixtures/models-mocks.ts'], trackedFiles: [], full: false });
+
+  assert.deepEqual(names(checks), ['web: typecheck', 'web: e2e typecheck', 'web: unit tests']);
+  assert.equal(checks[1].command, 'npx tsc -p e2e');
+});
+
 test('--full runs every area and the whole daemon unit suite', () => {
   const checks = planChecks({ changedFiles: [], trackedFiles: [], full: true });
 
