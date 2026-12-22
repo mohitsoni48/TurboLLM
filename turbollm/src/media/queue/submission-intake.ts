@@ -5,7 +5,7 @@ import { sniffContentType } from '../domain/content-type'
 import { type FieldFailure, validateSubmission } from '../domain/submission'
 import { isMode, MGEN_LIMITS, type Mode } from '../domain/values'
 import { bufferReader, imageDimensions } from '../store/image-dimensions'
-import { defaultWorkflow, ignoredFields, type WorkflowDefinition } from './workflows'
+import { ignoredFields, type WorkflowCatalogue, type WorkflowDefinition } from './workflows'
 
 const REQUESTED_FIELDS = ['prompt', 'negative_prompt', 'width', 'height', 'length_s', 'seed', 'steps', 'workflow_id'] as const
 const NUMBER_FIELDS: Record<string, string> = { length_s: 'length', steps: 'steps', seed: 'seed', width: 'width', height: 'height' }
@@ -29,8 +29,14 @@ export interface JobRequest {
 
 export type Intake = { ok: true; request: JobRequest } | { ok: false; fields: FieldFailure[] }
 
-/** Checks and resolves a submission; `randomSeed` draws the seed of a job that asked for none. */
-export async function takeSubmission(body: Record<string, unknown>, image: ReceivedImage | null, randomSeed: () => number): Promise<Intake> {
+/** How a submission is resolved: the seed of a job that asked for none, and the workflow each mode runs. */
+export interface IntakeRules {
+  randomSeed: () => number
+  workflowFor: WorkflowCatalogue
+}
+
+/** Checks and resolves a submission. */
+export async function takeSubmission(body: Record<string, unknown>, image: ReceivedImage | null, rules: IntakeRules): Promise<Intake> {
   const typeFailures = Object.entries(NUMBER_FIELDS)
     .filter(([field]) => body[field] !== undefined && body[field] !== null && typeof body[field] !== 'number')
     .map(([, name]) => ({ field: name, rule: 'must be a number' }))
@@ -49,8 +55,8 @@ export async function takeSubmission(body: Record<string, unknown>, image: Recei
   if (fields.length > 0 || !isMode(body.mode)) return { ok: false, fields }
   const mode = body.mode
   const requested = Object.fromEntries(REQUESTED_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]))
-  const workflow = defaultWorkflow(mode)
-  const resolved = resolve(workflow, requested, facts, randomSeed)
+  const workflow = rules.workflowFor(mode)
+  const resolved = resolve(workflow, requested, facts, rules.randomSeed)
   const inputImage = image && facts ? { bytes: image.bytes, type: facts.contentType } : null
   const requestKey = typeof body.request_key === 'string' && body.request_key !== '' ? body.request_key : null
   return { ok: true, request: { mode, origin: body.origin as Record<string, unknown>, requestKey, requested, resolved, workflow, ignored: ignoredFields(workflow, requested), inputImage } }
@@ -68,7 +74,9 @@ function resolve(
   image: { width: number; height: number } | null,
   randomSeed: () => number,
 ): Record<string, unknown> {
-  const resolved: Record<string, unknown> = { prompt: requested.prompt, negative_prompt: requested.negative_prompt ?? '' }
+  // A field the workflow does not read is recorded as ignored and never sent to the backend (MGEN-C-013.4).
+  const resolved: Record<string, unknown> = { prompt: requested.prompt }
+  if (workflow.fields.includes('negative_prompt')) resolved.negative_prompt = requested.negative_prompt ?? ''
   for (const [field, fallback] of Object.entries(workflow.defaults)) resolved[field] = numberOrUndefined(requested[field]) ?? fallback
   if (image) Object.assign(resolved, { width: image.width, height: image.height })
   resolved.seed = numberOrUndefined(requested.seed) ?? randomSeed()

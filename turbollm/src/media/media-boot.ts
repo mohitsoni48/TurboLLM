@@ -14,6 +14,7 @@ import { MediaModule, NO_GPU_HOLD } from './media-module'
 import { MediaReferences } from './media-references'
 import { GuardGpuHold } from './gpu-hold'
 import { SwapRecord } from './queue/swap-record'
+import { type GivenWorkflow, workflowCatalogue } from './queue/workflows'
 
 /** What a boot (or a test) hands media generation. */
 export interface MediaBootOptions {
@@ -21,6 +22,8 @@ export interface MediaBootOptions {
   backends?: Record<string, unknown>
   clock?: MediaClock
   platform?: 'desktop' | 'android'
+  /** Test builds only: workflows used in place of their mode's default (a flow's precondition, MGEN-C-013.4). */
+  workflows?: readonly GivenWorkflow[]
 }
 
 /** The GPU the queue shares with the chat model: the guard both hold it through, and the engine it swaps out. */
@@ -42,6 +45,7 @@ export async function bootMedia(opts: { db: ConversationStore; store: ConfigStor
     backends: (opts.media?.backends ?? {}) as Record<string, MediaBackend>,
     gpu: hold ?? NO_GPU_HOLD,
     platform: opts.media?.platform ?? (process.platform === 'android' ? 'android' : 'desktop'),
+    workflowFor: workflowCatalogue(opts.media?.workflows),
   })
   hold?.follow(module.status)
   await module.recover()

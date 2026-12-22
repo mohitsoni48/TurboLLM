@@ -21,7 +21,7 @@ export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMou
     if (refusal) return refusal
     const received = await readSubmission(c.req.raw)
     if (!received.ok) return refuse(c, 'invalid_input', { fields: received.fields })
-    const intake = await takeSubmission(received.body, received.image, () => drawSeed(random))
+    const intake = await takeSubmission(received.body, received.image, { randomSeed: () => drawSeed(random), workflowFor: media.workflowFor })
     if (!intake.ok) return refuse(c, 'invalid_input', { fields: intake.fields })
     const request = { ...intake.request, origin: mount.originOf(c, intake.request.origin) }
     const outcome = await media.jobs.submit(request, credential.identity)

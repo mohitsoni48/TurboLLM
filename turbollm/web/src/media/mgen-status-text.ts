@@ -2,8 +2,9 @@
 // and the details rows the status panel and the Settings > ComfyUI block share. Built from the one status query with
 // the same rules as the daemon (mgen-status-view.ts), text from the `mgen.*` keys and numbers in the browser's locale.
 import type { MediaGenerationStatus } from '@contract/media-status'
-import { useMediaGenerationStatus } from '../lib/mgen-queries'
+import { useFollowedMediaJobs, useMediaGenerationStatus } from '../lib/mgen-queries'
 import { browserLocale, formatCount, formatSize, formatWholePercent, type MgenText, useMgenText } from './mgen-strings'
+import type { RecentJob } from './mgen-recent-jobs'
 import { type GpuHoldReason, statusView, type StatusView } from './mgen-status-view'
 
 export interface ChipText {
@@ -23,6 +24,15 @@ export interface DetailsText {
   gpuHeld: string | null
   storage: string | null
   linkedMachine: string | null
+  /** Jobs the page saw end, the latest first (MGEN-W-002). */
+  recentJobs: RecentJobText[]
+}
+
+export interface RecentJobText {
+  id: string
+  /** The job's end state (`mgen.state.*`). */
+  state: string
+  mediaIds: string[]
 }
 
 export interface MediaStatusText {
@@ -34,6 +44,7 @@ export interface MediaStatusText {
 export function useMediaStatusText(): MediaStatusText {
   const t = useMgenText()
   const status = useMediaGenerationStatus().data
+  const { recent } = useFollowedMediaJobs()
   if (!status) return { chip: null, details: null }
   const locale = browserLocale()
   const view = statusView({
@@ -45,7 +56,11 @@ export function useMediaStatusText(): MediaStatusText {
     model: status.model,
   })
   const words = new StatusWords(t, status, locale)
-  return { chip: words.chip(view), details: words.details(view) }
+  return { chip: words.chip(view), details: { ...words.details(view), recentJobs: recent.map((job) => recentJobText(t, job)) } }
+}
+
+function recentJobText(t: MgenText, job: RecentJob): RecentJobText {
+  return { id: job.id, state: t(`mgen.state.${job.state}`, { reason: job.reason ?? '' }), mediaIds: job.mediaIds }
 }
 
 class StatusWords {
@@ -69,7 +84,7 @@ class StatusWords {
     }
   }
 
-  details(view: StatusView): DetailsText {
+  details(view: StatusView): Omit<DetailsText, 'recentJobs'> {
     const { panel } = view
     const count = formatCount(this.status.queued, this.locale)
     return {

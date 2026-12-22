@@ -7,11 +7,12 @@ import { finished } from 'node:stream/promises'
 import type { ConversationStore } from '../../chat/db'
 import type { MediaClock } from '../clock'
 import type { MediaCredential } from '../domain/access'
-import { isAcceptedContent, sniffContentType } from '../domain/content-type'
+import { isAcceptedContent, mediaKind, sniffContentType } from '../domain/content-type'
 import { emptySummary, type StorageSummary } from '../domain/storage-summary'
 import { MGEN_LIMITS } from '../domain/values'
 import type { MediaEventSink } from '../events/media-event-hub'
-import { imageDimensions } from './image-dimensions'
+import { type ByteReader, imageDimensions } from './image-dimensions'
+import { videoFacts } from './video-facts'
 import { type MediaFiles, MediaTooLargeError, type StagedFile } from './media-files'
 import { type ListQuery, type MediaItem, MediaRepository } from './media-repository'
 
@@ -226,7 +227,7 @@ export class MediaStore {
     from: { job: JobFacts | null; prompt: string | null; mode: string | null },
   ): Promise<MediaItem> {
     const mediaType = sniffContentType(staged.head)
-    const size = await this.files.withReader(staged.path, (read) => imageDimensions(mediaType, read))
+    const size = await this.files.withReader(staged.path, (read) => sizeAndDuration(mediaType, read))
     return {
       id: randomUUID(),
       origin,
@@ -240,7 +241,7 @@ export class MediaStore {
       bytes: staged.bytes,
       width: size?.width ?? null,
       height: size?.height ?? null,
-      durationS: null,
+      durationS: size?.durationS ?? null,
       createdAt: this.clock.now(),
       deletedAt: null,
     }
@@ -249,6 +250,13 @@ export class MediaStore {
   private announce(name: 'media.added' | 'media.deleted', item: MediaItem): void {
     this.events.publish({ name, data: { id: item.id, origin: item.origin }, credential: item.credential })
   }
+}
+
+/** Width and height of an image, or width, height and duration of a video (MGEN-C-050.3), or null when unreadable. */
+async function sizeAndDuration(mediaType: string, read: ByteReader): Promise<{ width: number; height: number; durationS: number | null } | null> {
+  if (mediaKind(mediaType) === 'video') return videoFacts(mediaType, read)
+  const size = await imageDimensions(mediaType, read)
+  return size ? { ...size, durationS: null } : null
 }
 
 /** Reads an upload to its end without keeping it, so the request that carried it completes. */

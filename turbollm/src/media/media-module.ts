@@ -18,6 +18,7 @@ import { JobBook } from './queue/job-book'
 import { JobRepository } from './queue/job-repository'
 import { JobRunner } from './queue/job-runner'
 import { QueueStatus } from './queue/queue-status'
+import type { WorkflowCatalogue } from './queue/workflows'
 import { MediaFiles } from './store/media-files'
 import { ensureMediaSchema } from './store/media-schema'
 import { MediaStore } from './store/media-store'
@@ -38,6 +39,8 @@ export interface MediaModuleOptions {
   gpu: QueueGpuHold
   /** A forwarding device (the Android daemon) hands every job and media item to its linked media host (MGEN-W-001). */
   platform: 'desktop' | 'android'
+  /** The workflow a job of each mode runs (MGEN-C-013.4). */
+  workflowFor: WorkflowCatalogue
 }
 
 /** A GPU hold for a daemon without one (no chat engines to free): taken and given back at once. */
@@ -55,11 +58,14 @@ export class MediaModule {
   readonly backend: BackendSwitch
   /** The status the chip, panel and Settings block render (MGEN-C-112). */
   readonly statusBoard: MediaStatusBoard
+  /** The workflow a submitted job of each mode runs. */
+  readonly workflowFor: WorkflowCatalogue
   private readonly files: MediaFiles
   private readonly repo: JobRepository
 
   constructor(private readonly options: MediaModuleOptions) {
     ensureMediaSchema(options.db.handle)
+    this.workflowFor = options.workflowFor
     this.files = new MediaFiles(options.dataDir)
     this.store = new MediaStore(options.db, this.files, options.clock, this.events)
     this.repo = new JobRepository(options.db.handle)
