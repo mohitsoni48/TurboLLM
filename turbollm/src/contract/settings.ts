@@ -52,6 +52,8 @@ export type MediaGenerationSettings = {
   backend: string
   sharesGpu: boolean
   linkId: string | null
+  /** "Blur NSFW results" (media-generation/nsfw-blur MGNB-C-002); off until turned on. */
+  blurNsfw: boolean
 }
 
 export type McpServer = {

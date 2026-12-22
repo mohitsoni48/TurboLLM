@@ -1291,6 +1291,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     attachmentJanitor.stop()
     searchIndexBackfill.stop()
     clearInterval(cliInteractiveSweepTimer)
+    deps.media?.nsfw?.stop()
     deps.media?.module.stop()
     comfy.stop()
     toolRegistry.disconnectAll()

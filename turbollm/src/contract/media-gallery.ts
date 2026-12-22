@@ -25,10 +25,13 @@
 //   archive, told apart by content → 201 ImportAnswer; 413 `too_large`; 400 `invalid`; 409 `forward_unreachable`,
 //   `forward_not_configured` or `forward_forbidden` (with `machine` where known)
 
+import type { NsfwRecordFields } from './media-nsfw'
+
 export type MediaKind = 'image' | 'video'
 
-/** The parent's media record (media-views.ts) as the gallery serves it, plus its content hash. Times are epoch ms. */
-export interface GalleryMediaRecord {
+/** The parent's media record (media-views.ts) as the gallery serves it, plus its content hash. Times are epoch ms. The
+ *  NSFW verdict fields are media-generation/nsfw-blur's (absent from a daemon before it). */
+export interface GalleryMediaRecord extends Partial<NsfwRecordFields> {
   id: string
   origin: Record<string, unknown>
   job_id: string | null

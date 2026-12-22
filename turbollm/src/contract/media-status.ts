@@ -42,4 +42,21 @@ export type MediaGenerationStatus = {
   storage: MediaStorageSummary | null
   /** The media host, on a forwarding device. */
   link: { machine: string; state: 'reachable' | 'unreachable' } | null
+  /** media-generation/nsfw-blur (MGNB-C-105, MGNB-C-106): this daemon's "Blur NSFW results" and the on-device
+   *  classifier's state; on a forwarding device the media host's state, naming it. */
+  nsfw: MediaNsfwStatus
+}
+
+export type MediaClassifierState = 'off' | 'checking' | 'ready' | 'unavailable' | 'unreachable'
+
+export type MediaNsfwStatus = {
+  blur: boolean
+  classifier: {
+    state: MediaClassifierState
+    /** Pending items left to judge while `checking`, else null. */
+    count: number | null
+    /** The media host's machine on a forwarding device, else null. */
+    machine: string | null
+    forwarded: boolean
+  }
 }

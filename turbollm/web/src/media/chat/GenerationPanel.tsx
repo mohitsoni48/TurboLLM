@@ -11,7 +11,8 @@ import { SetupCard } from './SetupCard'
 import { setupCategoryOfAvailability, setupForCategory } from './setup-card'
 import type { ForcedSend } from './useForcedSend'
 import type { MediaAccess } from './useMediaAccess'
-import { useMediaFileUrl } from './useMediaItem'
+import { useMediaFileUrl, useMediaRecord } from './useMediaItem'
+import { BlurredMedia } from '../nsfw/BlurredMedia'
 import { usePanelForm } from './usePanelForm'
 
 type PanelForm = ReturnType<typeof usePanelForm>
@@ -42,9 +43,22 @@ function Field({ id, testId, label, error, note, children }: { id: string; testI
 }
 
 function InputPreview({ input, alt }: { input: PanelInputImage; alt: string }) {
-  const mediaUrl = useMediaFileUrl(input.kind === 'media' ? input.mediaId : '', input.kind === 'media')
-  const src = input.kind === 'file' ? input.dataUrl : (mediaUrl ?? undefined)
-  return <img src={src} data-media-id={input.kind === 'media' ? input.mediaId : undefined} alt={alt} className="h-16 w-16 rounded-md bg-panel-2 object-cover" />
+  if (input.kind === 'file') return <img src={input.dataUrl} alt={alt} className="h-16 w-16 rounded-md bg-panel-2 object-cover" />
+  return <MediaInputPreview mediaId={input.mediaId} alt={alt} />
+}
+
+/** A stored item chosen as the input image, blurred as its verdict and the setting say (MGNB-C-003.4). */
+function MediaInputPreview({ mediaId, alt }: { mediaId: string; alt: string }) {
+  const mediaUrl = useMediaFileUrl(mediaId, true)
+  const record = useMediaRecord(mediaId)
+  const verdict = record ? (record.nsfw_verdict ?? 'pending') : undefined
+  return (
+    <BlurredMedia surface="composer_input" mediaId={mediaId} jobId={record?.job_id ?? null} verdict={verdict} media="image" className="h-16 w-16 shrink-0 rounded-md">
+      {({ blurred, withheld }) => (
+        <img src={withheld ? undefined : (mediaUrl ?? undefined)} data-media-id={mediaId} alt={blurred ? '' : alt} className="h-16 w-16 bg-panel-2 object-cover" />
+      )}
+    </BlurredMedia>
+  )
 }
 
 function BasicFields({ form, fieldId }: { form: PanelForm; fieldId: (field: string) => string }) {

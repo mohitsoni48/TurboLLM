@@ -8,6 +8,7 @@ import { isEndState, nextAnnouncement } from './announcements'
 import { type CardJob, type CardJobState, cardView } from './card-view'
 import type { GenerationMediaItem, GenerationPart } from './generation-types'
 import { GenerationResult } from './GenerationResult'
+import { BlurredMedia } from '../nsfw/BlurredMedia'
 import { useMgchText } from './mgch-strings'
 import { SetupCard } from './SetupCard'
 import { setupForCategory } from './setup-card'
@@ -109,8 +110,14 @@ function CardProgress({ card, part, partRef, view, stage, running }: {
     <>
       {view.text && <p data-testid="mgch.card.stage" className="mt-1.5 text-ink">{stage}</p>}
       {running && <CardPercent entry={card.entry} label={t(view.title)} />}
-      {card.preview && <img data-testid="mgch.card.preview" src={card.preview.src} alt={t('mgch.card.preview_alt', { kind })} className="mt-2 max-h-64 rounded-lg object-contain" />}
-      {view.showsResult && <GenerationResult items={doneItems(part, snapshot?.media_ids ?? snapshot?.end?.media_ids ?? [], kind)} prompt={prompt} part={partRef} canUseAsInput />}
+      {card.preview && (
+        <BlurredMedia surface="preview" jobId={card.jobId ?? part.jobId} media="image" className="mt-2 inline-block max-w-full rounded-lg align-top">
+          {({ blurred, withheld }) => (
+            <img data-testid="mgch.card.preview" src={withheld ? undefined : card.preview?.src} alt={blurred ? '' : t('mgch.card.preview_alt', { kind })} className="block max-h-64 object-contain" />
+          )}
+        </BlurredMedia>
+      )}
+      {view.showsResult && <GenerationResult items={doneItems(part, snapshot?.media_ids ?? snapshot?.end?.media_ids ?? [], kind)} prompt={prompt} part={partRef} canUseAsInput jobId={card.jobId ?? part.jobId} />}
     </>
   )
 }

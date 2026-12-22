@@ -1121,3 +1121,63 @@ In every option the user sees "Could not be checked" over each video while blur 
 **The problem.** flow:mgnb-forward-judge-request has F's browser show both unjudged items with "Checking…" while the link is cut. F's media read of a forwarded item answers 503 `host_unreachable` in that state (parent MGEN-C-107), so the page can only show the record it already holds. The daemon test therefore checks the cut through H (nothing judged, both `pending`) and F's verdicts after the link returns.
 
 **Recommendation:** no change to the daemon; the web half keeps the record it held before the cut and shows it with "Checking…".
+
+## media-generation/nsfw-blur · web-typescript (implementation, contract revision 8): tests that disagree with the spec or with each other
+
+Raised while building against 1a21e956. Tests were not changed. Numbering continues from SF-33.
+
+### SF-34 (test bug): MGNB-C-005.1 scores the default output, not the flagged image
+
+- **Status:** Open. Leaves MGNB-C-005.1's daemon half red.
+
+**The problem.** `judging.test.ts:122` scripts the backend with `w.backend.next({ stepsPerPass: 4, previews: 4 })`, then `runJob` (`nsfw/test/test-support/nsfw-daemon.ts:119`) scripts a second `next({ outputs: [...] })`. The test backend queues scripts, one per job, so the job runs the first script, which has previews but no outputs. It saves the backend's default output (red 200), not `image-flagged.png` (red 229), and `only the output was scored` reads `[200]`. The behaviour under test holds: one frame was scored, the job's output, and no preview frame.
+
+**Recommendation:** merge the two scripts into one `next` (for example, give `runJob` an optional script to merge with its outputs).
+
+### SF-35 (test bug, racy): MGNB-C-010.7 expects the next queued item not to start between two DELETEs
+
+- **Status:** Open. Leaves MGNB-C-010.7 red most runs.
+
+**The problem.** The test deletes the running item, then the queued item, in two separate HTTP calls. When the first DELETE arrives the worker drops the running item (MGNB-C-010.7) and, still wanted, starts the newest pending item (MGNB-C-010.8), which is the queued item: it is not deleted yet. The second DELETE then stops it (`outcome: 'aborted'`, no verdict, no log line, no `media.verdict`), but `framesOfRed(61)` is not empty. Whether the second DELETE arrives before the worker picks the next item depends on timing. Every other assertion of the test holds.
+
+**Recommendation:** delete the queued item first, then the running one, or read "never started" as "never given a verdict, a notice or a log line".
+
+### SF-36 (test bug): the worker-log check of MGNB-C-010.8 to .11 part two counts items before they existed and a same-millisecond turn-off
+
+- **Status:** Open. Leaves the combined MGNB-C-010.8 to .11 test red on its last assertion only.
+
+**The problem.** Every behavioural assertion of `worker-order.test.ts:111` holds (order 42, 43, 41, 40; Y3 finishes; Y1 and Y2 are not started while off; only they are judged after turning on again; verdicts are kept). The final `judgeWorkerLog(partTwo)` reports `not_newest` and `unwanted_start`. (1) `itemsMadeMinutesApart` gives the Y items `availableMs` 0, so the checker treats them as pending during the X runs of part one, which happened before the Ys were registered. (2) `secondOff` is read in the same millisecond as Y3's frame start, and the wanted intervals are half-open, so Y3's start lands outside `[secondOn, secondOff)`.
+
+**Recommendation:** log each Y with the time it was registered, and take `secondOff` after the frame start (or make the interval closed).
+
+### SF-37 (test bug): the nsfw strings reader skips every `mgnb.a11y.*` key
+
+- **Status:** Open. Leaves MGNB-C-013.1 (both tests) and MGNB-C-013.4 (the overlay test) red.
+
+**The problem.** `web/src/test/mgnb-spec.ts` reads common.md's Strings table with `/^\| \`string:(mgnb\.[a-z_.]+)\` \| (.+) \|$/gm`. The class has no digits, so `mgnb.a11y.hidden`, `mgnb.a11y.type_image` and `mgnb.a11y.type_video` are never read. `blurText('mgnb.a11y.type_image')` throws "common.md has no string", and `showsKey(…, 'mgnb.a11y.hidden')` calls `pseudoLocalised(undefined)`. The page shows the name these tests expect: with the reader fixed, the expected name is "Image hidden: May contain sensitive content".
+
+**Recommendation:** use `[a-z0-9_.]+` in the reader.
+
+### SF-38 (tests disagree): the blur switch must be inside `mgen.settings.section`, and that section may show only `mgen.` text
+
+- **Status:** Open. Leaves the parent's MGEN-C-083.1 red.
+
+**The problem.** The nsfw setting tests find `mgnb.settings.blur`, its help and the state line inside `mgen.settings.section` (`blur-setting.test.tsx:32`). The parent's MGEN-C-083.1 (`media/mgen-strings.test.tsx`) builds its marker catalogue from the `mgen.` keys only and requires every text of `mgen.settings.section` to be marked, so the switch's `mgnb.` text counts as unmarked. A separate section after the parent's fails the nsfw tests and the parent's MGEN-C-001.4 ("shows the backend section and no other"). The build keeps the switch inside the parent's section, as the nsfw tests and the plan ask.
+
+**Recommendation:** have MGEN-C-083.1 accept the keys of the sub-features that place text in the section (`mgnb.`), or exclude the sub-feature's subtree.
+
+### SF-39 (gap): no string names the card's play control
+
+- **Status:** Open, low.
+
+**The problem.** MGNB-C-004.2 and MGNB-C-002.6 need a play control (`mgnb.video.play`) on the card, but no `mgnb.` or `mgch.` key names it. The gallery's `mggl.viewer.play` is not in the gallery's Strings table, so the parent's MGCH-C-070.1 marker test counts it as unmarked text. The build names the control with `string:mgch.result.video_label` (the video's own name), which every catalogue marks.
+
+**Recommendation:** add `string:mgnb.action.play` (English "Play") and name the control with it.
+
+### SF-40 (not this feature): MGGL-C-061.1 fails on viewer keys missing from the gallery's Strings table
+
+- **Status:** Open, information.
+
+**The problem.** `gallery-strings.test.tsx` MGGL-C-061.1 reports "Previous", "Next", "Play", "Pause", "Position" and "Volume" as unmarked in `mggl.viewer`. It fails the same way with this build's viewer change taken out: those `mggl.viewer.*` keys are in `mggl-strings.ts` and test-ids.json but not in the gallery's common.md Strings table, so the marker catalogue has no text for them.
+
+**Recommendation:** add those keys to the gallery's Strings table (gallery owner).

@@ -1138,3 +1138,37 @@ Raised while planning `docs/dexter/media-generation-nsfw-blur-web-typescript-pla
 - **Safety net:** the forwarding restart and progress restart suites.
 - **Size and risk:** small; test support only.
 - **Blocks this feature?** No.
+
+# Raised while building media-generation/nsfw-blur · web-typescript
+
+Recorded during implementation (contract revision 8). Numbering continues from the nsfw-blur planning entries (RP-1 to RP-9), as RP-40 onwards so it does not collide with the test authors' RP-10 to RP-32. None blocks the feature.
+
+## RP-40: `media-store.ts` is over the 300-line cap
+
+- **Where:** `turbollm/src/media/store/media-store.ts` (321 lines before this build, 323 after: the nsfw build adds `verdict: PENDING` to `describe`).
+- **Problem:** the store holds item registration, the file layout, the orphan sweep and the delete path in one class.
+- **Evidence:** quality rule noExcessiveLinesPerFile (300). Each sub-feature that adds a record field edits it.
+- **Proposal:** move the orphan sweep and the file layout into their own modules; the store keeps registration and delete.
+- **Safety net:** `src/media/store` tests and the gallery's sweep tests.
+- **Size and risk:** small; one file, internal callers only.
+- **Blocks this feature?** No.
+
+## RP-41: The media status board takes the nsfw block by a setter
+
+- **Where:** `turbollm/src/media/media-status.ts` (`showNsfw`), called from `src/media/nsfw/nsfw-module.ts`.
+- **Problem:** the board is built before the nsfw module exists, so the nsfw block is injected after construction (setter injection), with an "off" default until then.
+- **Evidence:** `MediaStatusBoard.read` reads `NSFW_OFF` if a status is read before `bootNsfw` runs.
+- **Proposal:** build the nsfw state source first and pass it to the board's constructor in `media-boot.ts`.
+- **Safety net:** `src/media/nsfw/test/setting.test.ts`, `classifier-state.test.ts` and the parent's status tests.
+- **Size and risk:** small; boot order only.
+- **Blocks this feature?** No.
+
+## RP-42: `live-events.ts` keeps the stream state in a module-level `let`
+
+- **Where:** `turbollm/web/src/lib/live-events.ts:30` (`streamOpen`), reported by the ast-grep rule `dexter-no-module-let-typescript`.
+- **Problem:** module state shared by every hook instance and every test in a run.
+- **Evidence:** existing finding; this build only adds one routing branch (`isMgnbEvent`) to `applyMessage`, as RP-5 describes.
+- **Proposal:** keep the open state in the hook's ref or a small store passed to it; route sub-feature events through a registry (RP-5).
+- **Safety net:** `lib/live-events.test.ts` and the sub-features' stream tests.
+- **Size and risk:** small.
+- **Blocks this feature?** No.

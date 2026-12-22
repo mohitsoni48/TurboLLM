@@ -2,6 +2,7 @@
 // rows, the paged listing by created time and ID, and the references from chat messages to items and jobs. A chat
 // item is listed while any message references it; an item of another origin while it is not deleted.
 import type { SqlDb, SqlValue } from '../../chat/store/sqlite-adapter.js'
+import { type StoredVerdict, verdictFromFields } from '../nsfw/domain/verdict'
 
 export interface MediaItem {
   id: string
@@ -21,6 +22,8 @@ export interface MediaItem {
   deletedAt: number | null
   /** SHA-256 of the stored file, hex; null for an item stored before hashes were recorded or kept on another machine. */
   sha256?: string | null
+  /** Its NSFW verdict (media-generation/nsfw-blur MGNB-C-102); `pending` until judged. */
+  verdict: StoredVerdict
 }
 
 export interface ListQuery {
@@ -46,8 +49,9 @@ export class MediaRepository {
   insert(item: MediaItem, requestKey: string | null = null): void {
     this.db
       .prepare(
-        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key, sha256)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key, sha256,
+                                  nsfw_verdict, nsfw_reason, nsfw_classifier_version, nsfw_judged_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         item.id,
@@ -67,6 +71,10 @@ export class MediaRepository {
         item.createdAt,
         requestKey,
         item.sha256 ?? null,
+        item.verdict.verdict,
+        item.verdict.reason,
+        item.verdict.classifierVersion,
+        item.verdict.judgedAt,
       )
   }
 
@@ -214,5 +222,6 @@ function toItem(row: Row): MediaItem {
     createdAt: Number(row.created_at),
     deletedAt: row.deleted_at === null ? null : Number(row.deleted_at),
     sha256: typeof row.sha256 === 'string' ? row.sha256 : null,
+    verdict: verdictFromFields(row),
   }
 }

@@ -67,6 +67,14 @@ const SCHEMA_STEPS: readonly string[] = [
   // Each stored file's SHA-256 (media-generation/gallery P2: a with-media export describes every file by it, and an
   // import checks the file against it). Null for items stored before; the gallery fills them in when it reads one.
   `ALTER TABLE media_items ADD COLUMN sha256 TEXT;`,
+  // media-generation/nsfw-blur (MGNB-C-102): each item's verdict, `pending` until judged (every item stored before
+  // reads pending), why it could not be judged, the classifier version and when. The index serves the judge worker's
+  // newest pending item and the pending count.
+  `ALTER TABLE media_items ADD COLUMN nsfw_verdict TEXT NOT NULL DEFAULT 'pending';
+   ALTER TABLE media_items ADD COLUMN nsfw_reason TEXT;
+   ALTER TABLE media_items ADD COLUMN nsfw_classifier_version TEXT;
+   ALTER TABLE media_items ADD COLUMN nsfw_judged_at INTEGER;
+   CREATE INDEX IF NOT EXISTS idx_media_items_nsfw ON media_items(nsfw_verdict, created_at, id);`,
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {

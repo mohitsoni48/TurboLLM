@@ -13,6 +13,8 @@ export type MediaEventName =
   | 'media.deleted'
   | 'mgwf.capabilities'
   | 'mgwf.download'
+  | 'media.verdict'
+  | 'mgnb.state'
 
 export interface MediaEvent {
   name: MediaEventName

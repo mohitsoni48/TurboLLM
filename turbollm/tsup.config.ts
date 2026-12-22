@@ -45,6 +45,11 @@ export default defineConfig({
     // media-generation/gallery's thumbnail decoder runs in a worker of the same shape (thumbnail-maker.ts), so a
     // large image never blocks the daemon's main thread.
     'thumbnail-worker': 'src/media/gallery/thumbnails/thumbnail-worker.ts',
+    // media-generation/nsfw-blur: the judge's picture decoder thread and the decoder it loads by URL (frame-reader.ts),
+    // and the classifier's own low-priority process (onnx-classifier.ts), each a real file beside cli.js.
+    'nsfw-frame-worker': 'src/media/nsfw/frames/nsfw-frame-worker.ts',
+    'nsfw-picture-decode': 'src/media/nsfw/frames/nsfw-picture-decode.ts',
+    'nsfw-classifier-child': 'src/media/nsfw/classifier/nsfw-classifier-child.ts',
     // The Code/Agents feature's entries, imported lazily by cli.js (see the top of this file).
     'code-routes': 'src/code/code-routes.ts',
     'code-run-manager': 'src/code/code-run-manager.ts',

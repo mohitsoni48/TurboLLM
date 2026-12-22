@@ -142,9 +142,9 @@ const ABSOLUTE_PATH = /^([a-zA-Z]:[\\/]|[\\/])/
 // ── escape hatches: rules beyond a type and a bound ──
 
 /** Settings > Media generation as read: the stored setting, with "shares GPU" resolved. */
-function mediaGenerationView(c: Config): { backend: string; sharesGpu: boolean; linkId: string | null } {
+function mediaGenerationView(c: Config): { backend: string; sharesGpu: boolean; linkId: string | null; blurNsfw: boolean } {
   const media = mediaGenerationOf(c)
-  return { backend: media.backend, sharesGpu: resolvedSharesGpu(c), linkId: media.linkId }
+  return { backend: media.backend, sharesGpu: resolvedSharesGpu(c), linkId: media.linkId, blurNsfw: media.blurNsfw === true }
 }
 
 /** Whether a patch changes the ComfyUI start command or working folder (MGEN-C-003.8). */
@@ -332,7 +332,7 @@ export const SETTINGS = [
     field<string>('comfyui.workingFolder', { type: 'string', set: (c, v) => { c.comfyui.workingFolder = v } }),
   ]),
   // Media generation (MGEN-C-001, MGEN-C-032): the selected backend, "shares this computer's GPU" (read resolved: a
-  // stored null reads as the default rule's answer, MGEN-C-032.3) and the link forwarding uses.
+  // stored null reads as the default rule's answer, MGEN-C-032.3), the link forwarding uses and "Blur NSFW results".
   row('mediaGeneration', (c) => mediaGenerationView(c), [
     field<string>('mediaGeneration.backend', {
       parse: (raw) => (raw === 'comfyui' || raw === 'forward' ? raw : invalid('mediaGeneration.backend must be comfyui or forward.')),
@@ -346,6 +346,8 @@ export const SETTINGS = [
       parse: (raw) => (raw === null || typeof raw === 'string' ? raw || null : invalid('mediaGeneration.linkId must be a link ID or null.')),
       set: (c, v) => { c.mediaGeneration.linkId = v },
     }),
+    // media-generation/nsfw-blur (MGNB-C-002): "Blur NSFW results", this daemon's own setting.
+    bool('mediaGeneration.blurNsfw', (c, v) => { c.mediaGeneration.blurNsfw = v }),
   ]),
   // Speech-to-text (Settings → Voice, voice/voice-service.ts). Read at each transcription, so a change needs no
   // restart. `model` is a catalog id or a ggml file name, never a path; `serverPath` names a program the daemon will

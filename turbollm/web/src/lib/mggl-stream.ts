@@ -139,6 +139,17 @@ export function markDeleted(qc: QueryClient, id: string): void {
   qc.setQueryData<{ deleted?: boolean }>(mgchKeys.media(id), (record) => (record ? { ...record, deleted: true } : record))
 }
 
+/** Changes fields of item `id`'s record wherever the page holds it: every gallery list, its viewer and its chat
+ *  results (media-generation/nsfw-blur's verdict arrives this way). A deleted item's marker is left as it is. */
+export function patchMediaRecord(qc: QueryClient, id: string, patch: Partial<GalleryItem>): void {
+  const patched = (item: GalleryItem): GalleryItem => (item.id === id ? { ...item, ...patch } : item)
+  qc.setQueriesData<LoadedPages>({ queryKey: mgglKeys.items }, (data) =>
+    data ? { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.map(patched) })) } : data,
+  )
+  qc.setQueryData<GalleryItemAnswer>(mgglKeys.item(id), (item) => (item && !isDeletedItem(item) ? patched(item) : item))
+  qc.setQueryData<Record<string, unknown>>(mgchKeys.media(id), (record) => (record && record.deleted !== true ? { ...record, ...patch } : record))
+}
+
 function rereadLoaded(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: mgglKeys.items })
   void qc.invalidateQueries({ queryKey: mgglKeys.summary })

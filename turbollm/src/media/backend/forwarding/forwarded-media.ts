@@ -9,6 +9,7 @@ import type { MediaClock } from '../../clock'
 import { sniffContentType } from '../../domain/content-type'
 import type { MediaItem } from '../../store/media-repository'
 import { drainSource, type MediaStore } from '../../store/media-store'
+import { verdictFromFields } from '../../nsfw/domain/verdict'
 import type { RegistrationDetails } from '../../http/registration-body'
 import type { ForwardedRecord, ForwardedRepository } from './forwarded-repository'
 import type { ChosenLink, ForwardLink } from './forward-link'
@@ -229,5 +230,6 @@ function localItem(
     durationS: numberOrNull(host.duration_s),
     createdAt: typeof host.created_at === 'number' ? host.created_at : own.now,
     deletedAt: null,
+    verdict: verdictFromFields(host),
   }
 }

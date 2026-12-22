@@ -435,6 +435,8 @@ export interface MediaGenerationConfig {
   /** The active workflow ID per mode (media-generation/workflows MGWF-C-050, MGWF-C-101); a mode absent here, or
    *  naming a workflow that no longer exists, uses its default. Changed only through the workflows routes. */
   activeWorkflows: Record<string, string>
+  /** "Blur NSFW results" (media-generation/nsfw-blur MGNB-C-002): off until turned on; this daemon's own setting. */
+  blurNsfw: boolean
 }
 /** Guided/1-click compile-from-source settings (ADR-089 + ADR-100). The build runs
  *  `git clone` + `cmake` in the daemon process, which inherits the daemon's PATH. When
@@ -891,7 +893,7 @@ export function migrateLegacyDataDir(): void {
 }
 
 /** Settings > Media generation before anything is chosen: ComfyUI, "shares GPU" by the address rule, no link. */
-export const DEFAULT_MEDIA_GENERATION: Readonly<MediaGenerationConfig> = { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false, activeWorkflows: {} }
+export const DEFAULT_MEDIA_GENERATION: Readonly<MediaGenerationConfig> = { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false, activeWorkflows: {}, blurNsfw: false }
 
 /** The media generation block of `c`, or its defaults for a config object built without normalize() (a caller's own
  *  partial config, from before the block existed). */
@@ -1785,6 +1787,7 @@ function normalizeMediaGeneration(raw: unknown): MediaGenerationConfig {
     linkId: typeof mg.linkId === 'string' && mg.linkId !== '' ? mg.linkId : null,
     grantsMigrated: mg.grantsMigrated === true,
     activeWorkflows: normalizeActiveWorkflows(mg.activeWorkflows),
+    blurNsfw: mg.blurNsfw === true,
   }
 }
 

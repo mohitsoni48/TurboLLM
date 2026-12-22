@@ -43,6 +43,11 @@ export class HostConnection {
     for (const wake of this.waiting) wake()
   }
 
+  /** Whether the stream to link `linkId` is open now. */
+  isListening(linkId: string): boolean {
+    return this.listening === linkId
+  }
+
   /** Resolves once the stream to the chosen link is open, or after a short wait; an attempt waiting out its backoff
    *  is made at once. */
   whenListening(): Promise<void> {

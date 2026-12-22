@@ -1,6 +1,8 @@
 // One tile of the grid (MGGL-C-001, MGGL-C-003.3, MGGL-C-004.4, MGGL-C-050.2, MGGL-C-060.1): the thumbnail only (never
 // the file, never a playing video), the type mark, a video's duration, the origin label and the item's chat, named
-// for a screen reader by type, mode, prompt and date. Its menu is a pointer shortcut to what the viewer offers.
+// for a screen reader by type, mode, prompt and date. Its menu is a pointer shortcut to what the viewer offers. The
+// thumbnail sits in media-generation/nsfw-blur's blur wrapper; while it is blurred the tile is named by the hidden name,
+// not by its prompt (SF-7).
 import { Check, Film, Image as ImageIcon } from 'lucide-react'
 import { type KeyboardEvent, type MouseEvent, useRef } from 'react'
 import type { GalleryItem } from '@contract/media-gallery'
@@ -12,6 +14,9 @@ import { useMgglText } from './mggl-strings'
 import { useInWindow } from './thumbnail-window'
 import { type TileActions, TileMenu } from './TileMenu'
 import { type ThumbnailState, useThumbnail } from './useThumbnail'
+import { BlurredMedia } from '../nsfw/BlurredMedia'
+import { hiddenName, useMgnbText } from '../nsfw/mgnb-strings'
+import { useBlur } from '../nsfw/use-blur'
 
 export interface TileProps {
   item: GalleryItem
@@ -37,13 +42,15 @@ export function GalleryTile({ item, index, selected, isTabStop, unreachableHost,
   const t = useMgglText()
   const ref = useRef<HTMLLIElement>(null)
   const thumbnail = useThumbnail(item.id, useInWindow(ref, index), unreachableHost !== null)
+  const blurTarget = { surface: 'tile' as const, mediaId: item.id, jobId: item.job_id, verdict: item.nsfw_verdict ?? 'pending', media: kindOf(item) }
+  const label = useTileLabel(item, blurTarget)
   return (
     <li
       ref={ref}
       data-testid="mggl.tile"
       data-media-id={item.id}
       tabIndex={isTabStop ? 0 : -1}
-      aria-label={tileLabel(t, item, browserLocale())}
+      aria-label={label}
       onClick={(event) => onTile(event) && onActivate(item, event)}
       onKeyDown={(event) => event.target === event.currentTarget && onKey(item, event)}
       onFocus={(event) => event.target === event.currentTarget && onFocused(item)}
@@ -52,7 +59,9 @@ export function GalleryTile({ item, index, selected, isTabStop, unreachableHost,
         selected ? 'border-accent' : 'border-border',
       )}
     >
-      <TileThumbnail thumbnail={thumbnail} unreachableHost={unreachableHost} t={t} />
+      <BlurredMedia {...blurTarget} className="h-full w-full">
+        {({ withheld }) => <TileThumbnail thumbnail={withheld ? { kind: 'none' } : thumbnail} unreachableHost={unreachableHost} t={t} />}
+      </BlurredMedia>
       <TileMarks item={item} t={t} />
       {selected && (
         <span data-testid="mggl.tile.selected" className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-accent text-[color:var(--on-accent)]">
@@ -62,6 +71,14 @@ export function GalleryTile({ item, index, selected, isTabStop, unreachableHost,
       <TileMenu item={item} actions={actions} />
     </li>
   )
+}
+
+/** The tile's name: the hidden name while its thumbnail is blurred, else its type, mode, prompt and date. */
+function useTileLabel(item: GalleryItem, target: Parameters<typeof useBlur>[0]): string {
+  const t = useMgglText()
+  const mgnbText = useMgnbText()
+  const { blurred, overlay } = useBlur(target).decision
+  return blurred && overlay ? hiddenName(mgnbText, target.media, overlay) : tileLabel(t, item, browserLocale())
 }
 
 function TileThumbnail({ thumbnail, unreachableHost, t }: { thumbnail: ThumbnailState; unreachableHost: string | null; t: MgenText }) {

@@ -22,7 +22,9 @@ export const MAX_PENDING_EVENTS = 1000
 /** Media notices one subscriber may hold unsent before it is closed (SB-19). */
 export const MAX_PENDING_NOTICES = 50_000
 
-const NOTICES = new Set(['media.added', 'media.deleted'])
+// A verdict is a media notice too (media-generation/nsfw-blur MGNB-C-102): a resync must not lose it, as the snapshot
+// does not carry it.
+const NOTICES = new Set(['media.added', 'media.deleted', 'media.verdict'])
 
 type Entry = { kind: 'event'; name: string; data: Record<string, unknown> } | { kind: 'preview' } | { kind: 'snapshot' }
 

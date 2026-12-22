@@ -1,5 +1,6 @@
 // The forwarding device's HTTP client for the media host's Turbo Link façade (MGEN-C-107): job submit, status and
-// cancel, the media read, file, delete, register and summary, and the façade's media event stream. Every call is
+// cancel, the media read, list, file, delete, register and summary, the status, the NSFW judge lease, and the
+// façade's media event stream. Every call is
 // authorised by the link token, has a deadline, and answers either the host's status and body or `unreachable`; it
 // never throws for a network failure, so a link that drops never fails a local request with an exception.
 import { openAsBlob } from 'node:fs'
@@ -65,6 +66,22 @@ export class LinkMediaClient {
 
   summary(): Promise<HostAnswer> {
     return this.json('GET', `${MEDIA}/summary`)
+  }
+
+  /** One page of this link identity's items on the host, with their verdict fields (media-generation/nsfw-blur). */
+  mediaList(cursor: string | null): Promise<HostAnswer> {
+    const query = new URLSearchParams({ limit: '200', ...(cursor ? { cursor } : {}) })
+    return this.json('GET', `${MEDIA}?${query}`)
+  }
+
+  /** The host's media generation status, with its `nsfw` block. */
+  status(): Promise<HostAnswer> {
+    return this.json('GET', '/v1/media-generation/status')
+  }
+
+  /** Starts or withdraws this device's judge lease on the host (media-generation/nsfw-blur SF-5). */
+  judge(request: { items?: string[]; wanted: boolean }): Promise<HostAnswer> {
+    return this.json('POST', '/v1/media-generation/nsfw/judge', request)
   }
 
   async register(upload: RegisterUpload): Promise<HostAnswer> {

@@ -14,6 +14,16 @@ import { ForwardedMedia } from './forwarded-media'
 import { ForwardedRepository } from './forwarded-repository'
 import { ForwardLink } from './forward-link'
 import { HostConnection } from './host-connection'
+import type { ChosenLink } from './forward-link'
+import type { HostEvent } from './server-sent-events'
+
+/** Another part of the forwarding device following its media host (media-generation/nsfw-blur's verdicts and state):
+ *  each call is taken in order after the jobs' own handling of the same event, reconnect or drop. */
+export interface HostObserver {
+  hostEvent(event: HostEvent): Promise<void> | void
+  opened(link: ChosenLink): Promise<void> | void
+  dropped(link: ChosenLink): void
+}
 
 export interface ForwardingOptions {
   db: SqlDb
@@ -30,13 +40,17 @@ export class Forwarding {
   readonly media: ForwardedMedia
   /** The media host's workflow capabilities and its `mgwf.*` events (media-generation/workflows MGWF-C-060.3). */
   readonly capabilities: ForwardedCapabilities
+  /** The link chosen for media generation, and the host's own answers through it. */
+  readonly link: ForwardLink
   private readonly connection: HostConnection
+  private readonly observers: HostObserver[] = []
   private tail: Promise<unknown> = Promise.resolve()
   /** Set at daemon stop: work still queued then is dropped, as the database closes. */
   private stopped = false
 
   constructor(options: ForwardingOptions) {
     const link = new ForwardLink(options.config, options.clock, options.fetchImpl)
+    this.link = link
     const repo = new ForwardedRepository(options.db)
     this.media = new ForwardedMedia({ store: options.store, repo, link, clock: options.clock })
     this.capabilities = new ForwardedCapabilities(link, options.events)
@@ -44,14 +58,19 @@ export class Forwarding {
       event: (event) => {
         this.capabilities.hostEvent(event)
         this.takeInOrder('a host event', () => this.jobs.hostEvent(event))
+        for (const observer of this.observers) this.takeInOrder('a host event', () => observer.hostEvent(event))
       },
       opened: (opened) => {
         this.takeInOrder('the reconnect', async () => {
           await this.jobs.linkRestored(opened)
           await this.media.flushDeletes()
         })
+        for (const observer of this.observers) this.takeInOrder('the reconnect', () => observer.opened(opened))
       },
-      dropped: (dropped) => this.takeInOrder('the link drop', () => this.jobs.linkDropped(dropped.id, dropped.machine)),
+      dropped: (dropped) => {
+        this.takeInOrder('the link drop', () => this.jobs.linkDropped(dropped.id, dropped.machine))
+        for (const observer of this.observers) this.takeInOrder('the link drop', () => observer.dropped(dropped))
+      },
     })
     this.jobs = new ForwardedJobs({
       link,
@@ -68,6 +87,13 @@ export class Forwarding {
 
   start(): void {
     this.connection.start()
+  }
+
+  /** `observer` follows the host from now on; a link already open is reported to it as opened. */
+  follow(observer: HostObserver): void {
+    this.observers.push(observer)
+    const link = this.link.chosen()
+    if (link && this.connection.isListening(link.id)) this.takeInOrder('the reconnect', () => observer.opened(link))
   }
 
   stop(): void {

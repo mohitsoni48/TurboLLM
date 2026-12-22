@@ -10,6 +10,7 @@ import type { MediaCredential } from '../domain/access'
 import { isAcceptedContent, mediaKind, sniffContentType } from '../domain/content-type'
 import { emptySummary, type StorageSummary } from '../domain/storage-summary'
 import { MGEN_LIMITS } from '../domain/values'
+import { PENDING } from '../nsfw/domain/verdict'
 import type { MediaEventSink } from '../events/media-event-hub'
 import { type ByteReader, imageDimensions } from './image-dimensions'
 import { videoFacts } from './video-facts'
@@ -272,6 +273,7 @@ export class MediaStore {
       createdAt: from.createdAt ?? this.clock.now(),
       deletedAt: null,
       sha256: staged.sha256,
+      verdict: PENDING,
     }
   }
 

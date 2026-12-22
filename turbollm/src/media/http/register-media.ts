@@ -10,6 +10,8 @@ import type { MediaStore } from '../store/media-store'
 import type { MediaClock } from '../clock'
 import type { GalleryModule } from '../gallery/gallery-module'
 import { registerGallery } from '../gallery/register-gallery'
+import type { NsfwModule } from '../nsfw/nsfw-module'
+import { registerJudgeRoute } from '../nsfw/http/judge-routes'
 import { apiCredential, linkCredential, linkOrigin } from './credential'
 import { registerFacadeEvents } from './media-events'
 import { registerJobRoutes } from './job-routes'
@@ -27,6 +29,8 @@ export interface MediaWiring {
   /** media-generation/gallery: its listing, thumbnails, transfers, exports and imports; the orphan sweep's thumbnail
    *  step is `gallery.thumbnails`. Absent in tests that wire media by hand. */
   gallery?: GalleryModule
+  /** media-generation/nsfw-blur: judging, verdicts and the classifier state. Absent in tests that wire media by hand. */
+  nsfw?: NsfwModule
 }
 
 export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
@@ -47,6 +51,8 @@ export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
   registerWorkflowWrites(app, media.module, api)
   registerModelRoutes(app, media.module, api)
   registerFacadeEvents(app, media.module, media.clock, facade)
+  // A forwarding device's judge lease, on a media host's façade only (media-generation/nsfw-blur SF-5).
+  if (media.nsfw?.wants) registerJudgeRoute(app, media.nsfw.wants, facade)
 }
 
 /** The link token linkAuth put on the request (link/link-auth.ts). */

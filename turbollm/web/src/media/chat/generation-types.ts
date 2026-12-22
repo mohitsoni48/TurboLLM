@@ -2,6 +2,7 @@
 // that report them, the parent's job snapshot and model wait state as the chat reads them, and the media and Details
 // reads a result shows. Types only.
 import type { NotIncludedMedia } from '@contract/media-gallery'
+import type { NsfwVerdict } from '@contract/media-nsfw'
 
 export type GenerationMode = 'text_to_image' | 'text_to_video' | 'image_to_image' | 'image_to_video'
 
@@ -71,6 +72,10 @@ export interface MediaRecord {
   prompt?: string
   deleted?: boolean
   reason?: string
+  job_id?: string | null
+  /** media-generation/nsfw-blur's verdict (absent from a daemon before it). */
+  nsfw_verdict?: NsfwVerdict
+  nsfw_reason?: string
 }
 
 /** A part's Details (`GET .../parts/:partId/details`): the parent's job record and media views. */

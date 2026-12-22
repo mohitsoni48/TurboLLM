@@ -15,6 +15,7 @@ import { AuthGate } from './components/AuthGate'
 import { JevLoadConfirmHost } from './components/JevLoadConfirmHost'
 import { useStatus, useSettings, useDownloads, useModels } from './lib/queries'
 import { useLiveInvalidation } from './lib/live-events'
+import { RevealSetProvider } from './media/nsfw/reveal-set'
 import { useVoiceNotices } from './lib/voice/use-tts'
 import {
   LEGACY_JEV_PATH,
@@ -364,6 +365,9 @@ export function App() {
 
   return (
     <TooltipProvider delayDuration={300}>
+      {/* What this tab has revealed of blurred media (media-generation/nsfw-blur): above the routes, so it lasts while
+          moving between chat and gallery, and is gone with the tab. */}
+      <RevealSetProvider>
       <Shell status={statusQ.data} online={online} version={version}>
         <Suspense fallback={<ScreenFallback />}>
           <OnboardingGate shouldOnboard={shouldOnboard}>
@@ -443,6 +447,7 @@ export function App() {
           </OnboardingGate>
         </Suspense>
       </Shell>
+      </RevealSetProvider>
       {/* Renders nothing until a Jev load actually has something to interrupt (ADR-434 (i)(3)).
           App-level because ModelDetailDialog closes itself in the same click that fires the load. */}
       <JevLoadConfirmHost />

@@ -190,3 +190,36 @@ the model it names.
 Evidence: `web/src/media/gallery/transfer/chat-export.test.tsx`, `chat-import.test.tsx`,
 `chat-import-characterisation.test.tsx`.
 
+
+## media-generation/nsfw-blur (`docs/dexter/media-generation-nsfw-blur-web-typescript-plan.md`)
+
+### The on-device classifier (MGNB-C-009, MGNB-C-105, MGNB-C-109, SF-1)
+How: an ONNX image classifier run by `onnxruntime-web` (WASM, CPU only, one thread) in a child process
+(`src/media/nsfw/classifier/nsfw-classifier-child.ts`, its own tsup entry) started with the lowest OS priority and
+spoken to as JSON lines; it is loaded at the first item to judge and unloaded after `value:mgnb.idle_unload_s` idle. The
+model is installed beside the daemon as `nsfw/classifier.json` (version, model file name, SHA-256, input size, class
+labels, normalisation) and the model file; the daemon checks the SHA-256 before loading and treats a missing or wrong
+file, or a failed load, as "unavailable" (new results then stay blurred as not checked). The tests drive the same port
+(`ClassifierRuntime`) with a fake classifier.
+Open: `onnxruntime-web` is pinned (1.31.1) in the web UI's `package.json` only. Adding it to the daemon's dependencies
+needs an install against the shared `node_modules`, so this build did not add it; until it is added and the owner pins
+the model file (SF-1), the shipped daemon reports the classifier as unavailable and fails closed.
+Alternatives: `onnxruntime-node` was rejected for its native binary per platform (Android under Termux, Docker); a
+browser-side classifier was rejected because a forwarding device's page would judge the host's items.
+Evidence: `src/media/nsfw/test/classifier-install.test.ts`, `classifier-state.test.ts`, `judging.test.ts`.
+
+### Frames to judge (MGNB-C-007, MGNB-C-008, SF-2, SF-4)
+How: PNG and JPEG are decoded with the gallery's `pngjs` and `jpeg-js` (small ones inline, larger ones in a
+`worker_threads` worker, `nsfw-frame-worker.ts` and `nsfw-picture-decode.ts`, both tsup entries), scaled to the input
+size over white. Videos and other image types read `value:mgnb.sample_frames` evenly spaced frames as raw RGB from the
+host's `ffmpeg` (PATH lookup, argument array, 30 s limit). No ffmpeg, an undecodable file or a source over 64 Mi pixels
+gives "unchecked". No dependency added.
+Evidence: `src/media/nsfw/test/frames.test.ts`, `vectors-frame-verdict.test.ts`.
+
+### The blur in the page (MGNB-C-003, MGNB-C-004, MGNB-C-005)
+How: a CSS `filter: blur()` of `value:mgnb.blur.strength` times the shorter displayed side over the media, with the
+overlay and Show on top; while blurred the wrapper is one named group and the media's own alternative text is dropped.
+The blurred layer carries `will-change: transform` so Chrome draws the blur on its own compositing layer: painted with
+the page, the same filter came out measurably sharper in the chat card than in isolation (it failed the portrait golden
+by 0.6 % of pixels above ΔE 5; composited, it matches the golden). No dependency added.
+Evidence: `e2e/mgnb-card-blur.spec.ts`, `web/src/media/nsfw/*.test.tsx`.
