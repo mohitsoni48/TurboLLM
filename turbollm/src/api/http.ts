@@ -2,6 +2,7 @@
 import type { Context } from 'hono'
 import { ValueError } from '../config/config'
 import { NotFoundError } from '../engines/registry'
+import { nonStringField } from '../util/string-fields'
 
 export type Status = 200 | 201 | 202 | 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 501 | 502 | 503
 
@@ -40,10 +41,7 @@ export function contentDisposition(name: string): string {
  *  array), else undefined. An absent or null field is left to the route, which reads it as empty. A non-string reached
  *  the handlers' `.trim()` and the caller got a bare 500 (`b.dir.trim is not a function`) where `{}` got a 400. */
 export function stringFieldRefusal(c: Context, b: object, ...fields: string[]) {
-  const bad = fields.find((f) => {
-    const v = (b as Record<string, unknown>)[f]
-    return v != null && typeof v !== 'string'
-  })
+  const bad = nonStringField(b, fields)
   return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
 }
 
