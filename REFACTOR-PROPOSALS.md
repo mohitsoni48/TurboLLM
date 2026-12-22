@@ -825,4 +825,25 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Proposal:** `IngressCaller.revoke()` removes only this caller's key, and `close()` stays as it is.
 - **Safety net:** the store-access users in `src/media/test`.
 - **Size and risk:** one test-support file.
+
+## RP-16: `ChatScreen.handleImportFile` loses the parse error and opens the chat by state only
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx:703-735` (`catch {` around `file.text()` and `JSON.parse`), and `handleSelect` (`:749-765`).
+- **Problem:**
+  - Errors: the parse `catch` keeps no cause, so an unreadable file and a JSON syntax error show the same text and log nothing.
+  - Navigation: the imported chat opens through `setActiveId`, so the address does not change (SF-32).
+- **Evidence:** the R4 characterisation test (`media/gallery/transfer/chat-import-characterisation.test.tsx`) has to detect the opened chat from its read, not from the address.
+- **Proposal:** R4 moves import into `useChatImport`, where the daemon answers `invalid` (MGGL-C-042.7) and the page no longer parses. Navigating to the address is left to the owner (SF-32).
+- **Safety net:** the R4 characterisation test, plus `chat-import.test.tsx`.
+- **Size and risk:** removed by R4.
+- **Blocks this feature?** No.
+
+## RP-17: The gallery test daemon is one large module
+
+- **Where:** `turbollm/web/src/test/mggl-gallery-daemon.ts` (about 650 lines, written by the web test author).
+- **Problem:** it holds the item store, listing and cursor rules, transfer addresses, export plans, import queue, branch routes and the fake `XMLHttpRequest` in one closure (Structure).
+- **Evidence:** every gallery test file depends on it. Its routes follow the plan's section 5 wire shapes, which the implementer may adjust.
+- **Proposal:** once the wire shapes settle, split it into `gallery-store`, `gallery-routes`, `transfer-routes` and `fake-xhr` modules behind the same `installGalleryDaemon` entry point.
+- **Safety net:** the gallery test files themselves.
+- **Size and risk:** test support only.
 - **Blocks this feature?** No.
