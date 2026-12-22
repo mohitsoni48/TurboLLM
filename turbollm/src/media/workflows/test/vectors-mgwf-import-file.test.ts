@@ -63,5 +63,5 @@ for (const entry of vectors.cases) {
 test('MGWF-C-042.6 SF-36 a too-deeply nested file within the size cap is refused with the existing invalid-file refusal', async () => {
   const checkImportFile = await seamFunction<CheckImportFile>('media/workflows/domain/import-file.ts', 'checkImportFile', 'MGWF-C-042.6')
   const deep = readFileSync(join(largeFiles(), 'deep-nesting.json'))
-  assert.deepEqual(checkImportFile(new Uint8Array(deep)), { result: 'refused', message: 'mgwf.import.error.not_json', params: {} })
+  assert.deepEqual(checkImportFile(new Uint8Array(deep)), { result: 'refused', message: 'mgwf.import.error.not_a_graph', params: {} })
 })
