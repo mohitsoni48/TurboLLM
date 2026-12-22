@@ -11,7 +11,7 @@ import { loadModeFor } from '../../lib/load-mode'
 import { LAZY_AUTO_THRESHOLD_BYTES, loadsTableIntoRam, locksTableIntoRam, MMAP_LOCKING_LOAD_MODES, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
 import { isChatModel } from '../../lib/model-kind'
 import { estimateVram, gpuBudgetMb } from '../../lib/vram'
-import { fitBlocker, fullGpuProfile, requestsFit } from '../../lib/offload'
+import { engineSupportsFit, fitBlocker, fullGpuProfile, withInferredPin } from '../../lib/offload'
 import { tokenizeExtraArgs } from '../../lib/argv'
 import { Button } from '../../components/ui/button'
 import { CopyButton } from '../../components/ui/copy-button'
@@ -361,7 +361,7 @@ export function ModelDetailDialog({
   const flags = activeEngine?.capabilities.flags ?? []
   const hasFlag = (f: string) => flags.length === 0 || flags.includes(f)
   // Strict, unlike hasFlag: an engine that did not probe --fit gets pinned numbers, so it shows no Auto-fit toggles.
-  const engineFits = flags.includes('--fit')
+  const engineFits = engineSupportsFit(flags)
   // Whether the engine accepts a given `--spec-type` value (probe captures these
   // as `spec-type:<value>`). Official llama.cpp lacks `nextn`; forks may add it.
   const specAccepts = (v: string) => flags.length === 0 || flags.includes(`spec-type:${v}`)
@@ -431,7 +431,9 @@ export function ModelDetailDialog({
     specOptions.push('dflash')
 
   // Whether this load really uses llama.cpp's fit (the daemon's planOffload, mirrored in lib/offload.ts).
-  const fitOn = !!(engineFits && detail?.gpu && draft && requestsFit(draft, detail) && !fitBlocker(draft, detail, flags))
+  // Read from the draft with the pin a set offload number implies, as the daemon resolves it.
+  const asLoaded = draft && withInferredPin(draft, userSet)
+  const fitOn = !!detail && !!asLoaded && fitBlocker(asLoaded, detail, flags) === null
   const fit = useMemo(() => {
     if (!detail || !draft) return null
     // In fit mode llama.cpp places the model itself, so the bar estimates the whole model on the GPU (ADR-190).
@@ -742,7 +744,7 @@ export function ModelDetailDialog({
                     <Toggle
                       label="Auto-fit GPU layers"
                       hint="Let llama.cpp decide how many layers fit on the GPU at load time. On by default for a separate NVIDIA or AMD GPU when this engine supports it."
-                      value={draft.nglFit ?? false}
+                      value={asLoaded?.nglFit ?? false}
                       onChange={(v) => set('nglFit', v)}
                     />
                   )}
@@ -766,7 +768,7 @@ export function ModelDetailDialog({
                     <Toggle
                       label="Auto-fit MoE CPU offload"
                       hint="Let llama.cpp decide the GPU/CPU split for MoE experts at load time. On by default for a separate NVIDIA or AMD GPU when this engine supports it."
-                      value={draft.nCpuMoeFit ?? false}
+                      value={asLoaded?.nCpuMoeFit ?? false}
                       onChange={(v) => set('nCpuMoeFit', v)}
                     />
                   )}

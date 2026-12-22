@@ -53,7 +53,7 @@ test('GET /models/:key: an earlier build\'s whole draft comes back as the fields
   const auto = automaticProfile(M, getSysInfo(), cfg.modelDefaults)
   setModelProfile(cfg, M.key, 'e1', { ...legacySeedProfile(M, getSysInfo(), cfg.modelDefaults, auto), flashAttn: 'off', sampling: { ...auto.sampling, temp: 0.3 } })
   const d = await detail(cfg)
-  assert.deepEqual(d.saved, { flashAttn: 'off', sampling: { temp: 0.3 } })
+  assert.deepEqual(d.saved, { ngl: auto.ngl, nCpuMoe: auto.nCpuMoe, flashAttn: 'off', sampling: { temp: 0.3 } })
   assert.equal(d.profile.flashAttn, 'off')
   assert.equal(d.profile.ctx, auto.ctx)
 })

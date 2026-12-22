@@ -892,6 +892,10 @@ export function legacySeedProfile(m: ModelEntry, sys: SysInfo, defaults?: ModelD
 /** The groups {@link resolveProfile} merges key by key, so a user-set view keeps only their set keys. */
 const NESTED_PROFILE_GROUPS = new Set(['sampling', 'gpu', 'vllm', 'litertLm'])
 
+/** The offload numbers. An old whole draft keeps them in its view even when they equal the automatic profile: they are
+ *  what keeps it loading pinned ({@link pinOffload}), and a view without them, saved again, would load with the fit. */
+const OFFLOAD_NUMBERS = new Set(['ngl', 'nCpuMoe'])
+
 function sameProfileValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -909,7 +913,8 @@ function sameProfileValue(a: unknown, b: unknown): boolean {
  *  llama.cpp set over a model's own defaults (a LiteRT-LM bundle's context and sampler) for every
  *  user who once saved a backend. Nothing is lost by it: the stored file is never rewritten, a field
  *  read as not set takes the value it equals wherever the automatic one has not changed, every field
- *  that differs stays the user's, and moving the control again saves it as the user's for good.
+ *  that differs stays the user's, and moving the control again saves it as the user's for good. The
+ *  offload numbers are the exception and always kept ({@link OFFLOAD_NUMBERS}).
  *  `tunedBy` is provenance, not a setting, and always kept; the marker itself is left out of the view. */
 export function userSetProfile(saved: Partial<LoadProfile> | undefined, auto: LoadProfile): Partial<LoadProfile> | undefined {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return undefined
@@ -918,7 +923,7 @@ export function userSetProfile(saved: Partial<LoadProfile> | undefined, auto: Lo
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined || k === 'userSetOnly') continue
-    if (marked || k === 'tunedBy') {
+    if (marked || k === 'tunedBy' || OFFLOAD_NUMBERS.has(k)) {
       out[k] = v
       continue
     }

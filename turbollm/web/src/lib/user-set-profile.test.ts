@@ -16,9 +16,9 @@ function auto(over: Partial<LoadProfile> = {}): LoadProfile {
 }
 
 describe('user-set-profile', () => {
-  it('reads a profile an earlier build stored whole as the fields that differ from the automatic profile', () => {
+  it('reads a profile an earlier build stored whole as the fields that differ from the automatic profile, and its offload numbers', () => {
     const whole = { ...auto(), ctx: 4096, sampling: { ...auto().sampling, topK: 20 }, litertLm: { backend: 'gpu' as const } }
-    expect(userSetView(whole, auto())).toEqual({ ctx: 4096, sampling: { topK: 20 }, litertLm: { backend: 'gpu' } })
+    expect(userSetView(whole, auto())).toEqual({ ctx: 4096, ngl: 99, nCpuMoe: 0, sampling: { topK: 20 }, litertLm: { backend: 'gpu' } })
   })
 
   it('reads a marked profile as the user\'s in every field', () => {
@@ -48,13 +48,23 @@ describe('user-set-profile', () => {
     const fitAuto = () => auto({ nglFit: true, nCpuMoeFit: true, nCpuMoe: 6 })
     const fitKeysOf = (u: UserSetProfile) => ({ nglFit: u.nglFit, nCpuMoeFit: u.nCpuMoeFit })
 
-    it('(a) an old whole draft gets no fit keys, and nCpuMoe only when it differs', () => {
+    it('(a) an old whole draft keeps its offload numbers, equal to the automatic ones or not, and gets no fit keys', () => {
       const sameAsAuto = userSetView({ ...auto(), ngl: 99, nCpuMoe: 6 }, fitAuto())
       expect(fitKeysOf(sameAsAuto)).toEqual({ nglFit: undefined, nCpuMoeFit: undefined })
-      expect('nCpuMoe' in sameAsAuto).toBe(false)
+      expect(sameAsAuto).toMatchObject({ ngl: 99, nCpuMoe: 6 })
       const moved = userSetView({ ...auto(), ngl: 99, nCpuMoe: 9 }, fitAuto())
       expect(moved.nCpuMoe).toBe(9)
       expect(fitKeysOf(moved)).toEqual({ nglFit: undefined, nCpuMoeFit: undefined })
+    })
+
+    // The daemon's re-save rows (src/models/profile.user-set.test.ts): the stored numbers are what keeps the load pinned.
+    it.each([
+      ['dense', 0, { ctx: 16384, ngl: 99, nCpuMoe: 0 }],
+      ['MoE with nCpuMoe equal to the automatic one', 6, { ctx: 16384, ngl: 99, nCpuMoe: 6 }],
+      ['MoE with nCpuMoe moved off the automatic one', 6, { ctx: 16384, ngl: 99, nCpuMoe: 9 }],
+    ])('an old whole draft is sent back with its stored numbers and no fit keys: %s', (_name, automaticNCpuMoe, stored) => {
+      const automatic = { ...fitAuto(), nCpuMoe: automaticNCpuMoe }
+      expect(userSetPayload(userSetView({ ...auto(), ...stored }, automatic))).toEqual({ ...stored, userSetOnly: true })
     })
 
     it('(a′) an old whole draft keeps a stored Auto-fit off', () => {

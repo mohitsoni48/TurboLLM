@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { BenchRunner, fitCandidate, fitCompatibleGpu, tunedSaveProfile, type BenchCandidate } from './bench'
 import { ConfigStore, getModelProfile, setModelProfile, type Engine } from '../config/config'
-import { defaultGpu, deriveDefault, type GpuProfile, type LoadProfile } from '../models/profile'
+import { defaultGpu, deriveDefault, legacySeedProfile, type GpuProfile, type LoadProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import type { GpuInfo, SysInfo } from '../sysinfo/sysinfo'
 import { tmpDir } from '../test-support/tmp'
@@ -243,6 +243,15 @@ test('run: a saved offload number is an inferred pin, not an explicit choice', a
   const h = stubbedRun(() => null, (p) => measured(p, 'search', SAME))
   h.store.update((c) => setModelProfile(c, MOE.key, 'cuda', { nCpuMoe: 3, userSetOnly: true }))
   h.bench.start(MOE.key)
+  await h.settled()
+  assert.deepEqual(h.fitExplicit, [undefined])
+})
+
+test('run: an old whole profile and the dialog\'s base with its numbers are no explicit choice', async () => {
+  const h = stubbedRun(() => null, (p) => measured(p, 'search', SAME))
+  const oldWhole = { ...legacySeedProfile(MOE, WIN_NVIDIA), ctx: 4096 }
+  h.store.update((c) => setModelProfile(c, MOE.key, 'cuda', oldWhole))
+  h.bench.start(MOE.key, { ctx: 4096, ngl: oldWhole.ngl, nCpuMoe: oldWhole.nCpuMoe, userSetOnly: true })
   await h.settled()
   assert.deepEqual(h.fitExplicit, [undefined])
 })

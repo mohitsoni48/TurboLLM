@@ -8,10 +8,12 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ModelDetailDialog } from './ModelDetailDialog'
 import { defaultGpu, defaultLitertLm, defaultVllm } from '../../lib/types'
-import type { LoadProfile, ModelDetail, UserSetProfile } from '../../lib/types'
+import type { LoadProfile, ModelDetail, ModelPreset, UserSetProfile } from '../../lib/types'
+import { userSetView } from '../../lib/user-set-profile'
 
 const saveMutate = vi.fn()
 const requestLoad = vi.fn()
+const applyPreset = vi.fn()
 
 function auto(over: Partial<LoadProfile> = {}): LoadProfile {
   return {
@@ -49,8 +51,24 @@ const MOE_FIT_SPLIT = detailFor(auto({ nglFit: true, nCpuMoeFit: true, gpu: { ..
 const DENSE_FIT = detailFor(auto({ nglFit: true, nCpuMoe: 0 }), { moe: false })
 const MOE_FIT_HUGE = detailFor(auto({ nglFit: true, nCpuMoeFit: true }), { moe: true, sizeBytes: 30e9 })
 
+// What the daemon serves for a profile an earlier build saved whole: resolved pinned, the automatic profile still asking
+// for the fit, and `saved` read with the rule both sides share.
+const OLD_WHOLE_NUMBERS = { ctx: 16384, ngl: 99, nCpuMoe: 6 }
+const MOE_OLD_WHOLE = {
+  ...detailFor(auto({ ...OLD_WHOLE_NUMBERS, nglFit: false, nCpuMoeFit: false }), { moe: true }),
+  saved: userSetView(auto(OLD_WHOLE_NUMBERS), auto()),
+  autoProfile: auto({ nglFit: true, nCpuMoeFit: true }),
+} as ModelDetail
+const MOE_FIT_BLOCKED_BY_ARG = {
+  ...detailFor(auto({ nglFit: true, nCpuMoeFit: true, extraArgs: ['-ot', 'exps=CPU'] }), { moe: true }),
+  saved: { extraArgs: ['-ot', 'exps=CPU'] },
+  autoProfile: auto({ nglFit: true, nCpuMoeFit: true }),
+} as ModelDetail
+const MOE_FIT_NO_GPU = { ...detailFor(auto({ nCpuMoeFit: true }), { moe: true }), gpu: null, gpus: [] } as unknown as ModelDetail
+
 let detail: ModelDetail = MOE_FIT
 let engines = FIT_ENGINE
+let presets: ModelPreset[] = []
 
 vi.mock('../../lib/queries', () => ({
   useEngines: () => ({ data: engines }),
@@ -68,9 +86,9 @@ vi.mock('../../lib/queries', () => ({
   }),
   useBenchState: () => null,
   useStatus: () => ({ data: { engine: { state: 'stopped' } } }),
-  useModelPresets: () => ({ data: { presets: [], pinnedId: null } }),
+  useModelPresets: () => ({ data: { presets, pinnedId: null } }),
   useModelPresetMutations: () => ({
-    apply: { mutate: vi.fn() }, create: { mutate: vi.fn(), isPending: false },
+    apply: { mutate: applyPreset }, create: { mutate: vi.fn(), isPending: false },
     update: { mutate: vi.fn(), isPending: false }, remove: { mutate: vi.fn() },
   }),
   useModels: () => ({ data: { models: [{ key: 'qwen-moe', loaded: false }] } }),
@@ -86,8 +104,11 @@ vi.mock('../../lib/api', async (importOriginal) => ({
 beforeEach(() => {
   saveMutate.mockReset()
   requestLoad.mockReset()
+  applyPreset.mockReset()
+  applyPreset.mockImplementation((_id: string, opts: { onSuccess: () => void }) => opts.onSuccess())
   detail = MOE_FIT
   engines = FIT_ENGINE
+  presets = []
 })
 
 async function open(d: ModelDetail, e = FIT_ENGINE): Promise<void> {
@@ -118,6 +139,23 @@ async function loadOverrides(): Promise<UserSetProfile> {
   saveMutate.mock.calls.at(-1)![1].onSuccess()
   return requestLoad.mock.calls[0][1].overrides
 }
+
+async function pickPreset(name: string): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: 'No preset applied' }))
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }))
+}
+
+const preset = (name: string, profile: UserSetProfile): ModelPreset =>
+  ({ id: name, name, engineId: '', origin: 'manual', updatedAt: '', profile })
+
+/** Backspace in the empty field drops the last chip. */
+async function removeBothExtraArgs(): Promise<void> {
+  await userEvent.click(screen.getByPlaceholderText('Add another…'))
+  await userEvent.keyboard('{Backspace}{Backspace}')
+  expect(screen.queryByText('exps=CPU')).toBeNull()
+}
+
+const isAutoFitOn = () => (toggle(/Auto-fit MoE CPU offload/) as HTMLInputElement).checked
 
 function expectPinnedView(): void {
   expect(screen.queryByText(FIT_TITLE)).toBeNull()
@@ -192,5 +230,52 @@ describe('ModelDetailDialog: llama.cpp\'s fit', () => {
     await open(DENSE_FIT)
     expect(screen.getByText('Let llama.cpp decide how many layers fit on the GPU at load time. On by default for a separate NVIDIA or AMD GPU when this engine supports it.')).toBeTruthy()
     expect(screen.queryByText(/off by default/i)).toBeNull()
+  })
+})
+
+describe('ModelDetailDialog: settings the daemon loads pinned', () => {
+  it('loading an old whole profile untouched saves its stored numbers and no fit keys', async () => {
+    await open(MOE_OLD_WHOLE)
+    expectPinnedView()
+    await loadOverrides()
+    expect(saveMutate.mock.calls.at(-1)![0].profile).toEqual({ ...OLD_WHOLE_NUMBERS, userSetOnly: true })
+  })
+
+  it.each<[string, UserSetProfile, UserSetProfile]>([
+    ['a tuned preset with pinned numbers', { ctx: 8192, ngl: 99, nCpuMoe: 3, userSetOnly: true, tunedBy: 'bench' }, { ctx: 8192, ngl: 99, nCpuMoe: 3, tunedBy: 'bench' }],
+    ['a preset an earlier build stored whole, equal to the automatic profile', auto(), { ngl: 99, nCpuMoe: 6 }],
+  ])('%s shows the pinned view with Auto-fit off, and sends no fit keys', async (_name, profile, sent) => {
+    presets = [preset('Mine', profile)]
+    await open(MOE_FIT)
+    await pickPreset('Mine')
+    expectPinnedView()
+    expect(isAutoFitOn()).toBe(false)
+    expect(await loadOverrides()).toEqual({ ...sent, userSetOnly: true })
+  })
+
+  it('a number set while an extra arg blocked the fit stays pinned once that arg is gone', async () => {
+    await open(MOE_FIT_BLOCKED_BY_ARG)
+    fireEvent.change(slider('MoE experts on CPU'), { target: { value: '12' } })
+    await removeBothExtraArgs()
+    expectPinnedView()
+    expect(slider('MoE experts on CPU').value).toBe('12')
+    expect(isAutoFitOn()).toBe(false)
+    const overrides = await loadOverrides()
+    expect(overrides.nCpuMoe).toBe(12)
+    expect('nglFit' in overrides || 'nCpuMoeFit' in overrides).toBe(false)
+  })
+
+  it('turning Auto-fit on over pinned numbers shows and sends the fit', async () => {
+    await open(MOE_OLD_WHOLE)
+    await userEvent.click(toggle(/Auto-fit MoE CPU offload/))
+    expect(screen.getByText(FIT_TITLE)).toBeTruthy()
+    expect(isAutoFitOn()).toBe(true)
+    expect((await loadOverrides()).nCpuMoeFit).toBe(true)
+  })
+
+  it('with no GPU an Auto-fit the engine takes hides the MoE slider, which would do nothing', async () => {
+    await open(MOE_FIT_NO_GPU)
+    expect(isAutoFitOn()).toBe(true)
+    expect(screen.queryByText('MoE experts on CPU')).toBeNull()
   })
 })

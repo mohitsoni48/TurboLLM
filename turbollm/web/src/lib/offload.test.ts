@@ -2,7 +2,7 @@
 // code (vram-parity.test.ts), so this mirrors src/models/offload.ts and checks it against the daemon's own case table:
 // a row's plan is 'fit' exactly when the web fitBlocker finds nothing in the way.
 import { describe, expect, it } from 'vitest'
-import { OFFLOAD_ARG_TOKENS, engineSupportsFit, fitBlocker, fullGpuProfile, requestsFit } from './offload'
+import { OFFLOAD_ARG_TOKENS, engineSupportsFit, fitBlocker, fullGpuProfile, requestsFit, withInferredPin } from './offload'
 import type { GpuProfile, LoadProfile, ModelEntry } from './types'
 
 type OffloadPlan =
@@ -96,6 +96,17 @@ describe('the rest of the mirror', () => {
     expect(fitBlocker(requested, moe, FIT_FLAGS)).toBe('split-mode')
     expect(fitBlocker({ ...requested, gpu: layerSplit([3, 1]) }, moe, FIT_FLAGS)).toBe('tensor-split')
     expect(fitBlocker({ ...requested, gpu: layerSplit([]) }, moe, FIT_FLAGS)).toBe('extra-args')
+  })
+
+  // The daemon's pinOffload: a layer that sets an offload number loads pinned unless it asks for the fit itself.
+  it.each([
+    ['no number: the shown profile\'s own flags', { ctx: 4096 }, { nglFit: true, nCpuMoeFit: true }],
+    ['a set ngl pins', { ngl: 99 }, { nglFit: false, nCpuMoeFit: false }],
+    ['a set nCpuMoe of 0 pins', { nCpuMoe: 0 }, { nglFit: false, nCpuMoeFit: false }],
+    ['an Auto-fit the user turned on wins over the number', { nCpuMoe: 3, nCpuMoeFit: true }, { nglFit: false, nCpuMoeFit: true }],
+  ])('withInferredPin: %s', (_name, userSet, flags) => {
+    const shown = profileFor({ nglFit: true, nCpuMoeFit: true })
+    expect(withInferredPin(shown, userSet)).toEqual({ ...shown, ...flags })
   })
 
   it('fullGpuProfile: every layer on the GPU, no experts on the CPU', () => {
