@@ -15,16 +15,25 @@ interface VideoPage {
   has_more: boolean
 }
 
-/** Creates `count` API videos one after another; answers their IDs oldest first. */
+/** Fewer creates than the parent queue holds (value:mgen.queue.max_jobs, 50), so no batch meets 429 queue_full. */
+const BATCH_UNDER_QUEUE_CAP = 40
+
+/** Creates `count` API videos one after another; answers their IDs oldest first. Every `BATCH_UNDER_QUEUE_CAP`
+ *  creates it waits for the batch's jobs to end, so the parent queue never fills whatever the machine's speed. */
 async function createVideos(world: ApiWorld, clock: ManualClock, count: number): Promise<string[]> {
   const ids: string[] = []
   for (let index = 0; index < count; index++) {
+    if (index > 0 && index % BATCH_UNDER_QUEUE_CAP === 0) await awaitEnded(world, ids.slice(-BATCH_UNDER_QUEUE_CAP))
     clock.advance(1_000)
     const created = await world.loopback.json('POST', '/v1/videos', { prompt: `waves ${index}` }).answer
     assert.equal(created.status, 200, `create ${index} answered ${created.status} ${created.text.slice(0, 300)}`)
     ids.push(String(created.body.id))
   }
   return ids
+}
+
+async function awaitEnded(world: ApiWorld, ids: string[]): Promise<void> {
+  for (const id of ids) await world.events.waitForEnd(id)
 }
 
 /** Three videos made from chat through the parent contract. */

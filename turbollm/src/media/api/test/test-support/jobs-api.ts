@@ -149,6 +149,12 @@ export class ApiClient {
     return this.open('GET', path, { headers }).answer
   }
 
+  /** A GET whose body is binary (video content): the status, the headers and the exact bytes, read once. */
+  async download(path: string, headers: Record<string, string> = {}): Promise<{ status: number; headers: Headers; bytes: Buffer }> {
+    const res = await this.send('GET', path, { headers: { ...this.credential, ...headers }, signal: new AbortController().signal })
+    return { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) }
+  }
+
   delete(path: string): Promise<ApiAnswer> {
     return this.open('DELETE', path, { headers: {} }).answer
   }

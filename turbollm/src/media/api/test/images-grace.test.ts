@@ -2,7 +2,10 @@
 // for value:mgap.disconnect_grace_s, then the job is cancelled through the parent cancel unless a request attached
 // (MGAP-C-031.1 to .4, .11, .12, MGAP-C-104, MGAP-C-109). The grace timer runs on the media module's injected clock
 // (plan section 2: every timer goes through MediaClock), here a manual clock the test moves on, so a period passes
-// without waiting. A timer is seen to start when the clock's pending timers grow after the close.
+// without waiting. A grace timer is told from the media module's other timers (the parent's availability watch
+// reschedules its own timer while the event channel is subscribed) by its length: it is the only one set for exactly
+// value:mgap.disconnect_grace_s. It is seen to start when the live timers of that length grow after a close, and to
+// stop when they shrink.
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -24,12 +27,36 @@ import {
 const GRACE_MS = MGAP_VALUES.disconnectGraceS * 1000
 const GENERATIONS = '/v1/images/generations'
 
+/** The manual media clock, also counting the live timers set for exactly one grace period. */
+class GraceClock extends ManualClock {
+  private readonly graceTimers = new Set<unknown>()
+
+  override setTimeout(fn: () => void, ms: number): number {
+    if (ms !== GRACE_MS) return super.setTimeout(fn, ms)
+    const id = super.setTimeout(() => {
+      this.graceTimers.delete(id)
+      fn()
+    }, ms)
+    this.graceTimers.add(id)
+    return id
+  }
+
+  override clearTimeout(handle: unknown): void {
+    this.graceTimers.delete(handle)
+    super.clearTimeout(handle)
+  }
+
+  pendingGraceTimers(): number {
+    return this.graceTimers.size
+  }
+}
+
 interface GraceWorld extends ApiWorld {
-  clock: ManualClock
+  clock: GraceClock
 }
 
 async function graceWorld(t: TestContext): Promise<GraceWorld> {
-  const clock = new ManualClock()
+  const clock = new GraceClock()
   const world = await bootApiWorld(t, { clock })
   return { ...world, clock }
 }
@@ -51,9 +78,9 @@ async function imageRequest(world: ApiWorld, body: Record<string, unknown>, head
 
 /** Closes the request from the client side and waits until the daemon started the grace timer. */
 async function closeAndAwaitGrace(world: GraceWorld, request: OpenRequest, what: string): Promise<void> {
-  const timers = world.clock.pending()
+  const timers = world.clock.pendingGraceTimers()
   request.abort()
-  await until(() => world.clock.pending() > timers, `${what}: a grace timer starts on the media clock after the close`)
+  await until(() => world.clock.pendingGraceTimers() > timers, `${what}: a grace timer starts on the media clock after the close`)
 }
 
 async function stateOf(world: ApiWorld, job: string): Promise<string> {
@@ -123,10 +150,10 @@ test('MGAP-C-031.4 two open requests on one Idempotency-Key: one closing starts 
   const k2 = world.loopback.json('POST', GENERATIONS, { prompt: 'shared' }, { 'Idempotency-Key': 'K' })
   await delay(NEGATIVE_WINDOW_MS)
   assert.equal((await jobFootprint(world)).queued.length, 1, 'k2 joined the job of k1')
-  const timers = world.clock.pending()
+  const timers = world.clock.pendingGraceTimers()
   k1.request.abort()
   await delay(NEGATIVE_WINDOW_MS)
-  assert.equal(world.clock.pending(), timers, 'no grace timer started')
+  assert.equal(world.clock.pendingGraceTimers(), timers, 'no grace timer started')
   world.clock.advance(GRACE_MS * 2)
   await delay(NEGATIVE_WINDOW_MS)
   assert.notEqual(await stateOf(world, k1.job), 'cancelled', 'the job is never cancelled')
@@ -142,15 +169,15 @@ test('MGAP-C-031.11 a request that reattached and then closes starts a new full 
   const s1 = await imageRequest(world, { prompt: 'second period', seed: 5 })
   await closeAndAwaitGrace(world, s1.request, 's1')
   world.clock.advance(50_000)
-  const timers = world.clock.pending()
+  const timers = world.clock.pendingGraceTimers()
   const s2 = world.loopback.json('POST', GENERATIONS, { prompt: 'second period', seed: 5 })
-  await until(() => world.clock.pending() < timers, 's2 reattached and stopped the timer')
+  await until(() => world.clock.pendingGraceTimers() < timers, 's2 reattached and stopped the grace timer')
   assert.equal((await jobFootprint(world)).queued.length, 1, 's2 made no job')
   world.clock.advance(5_000)
   await closeAndAwaitGrace(world, s2, 's2')
   world.clock.advance(10_000)
   await delay(NEGATIVE_WINDOW_MS)
-  assert.equal(await stateOf(world, s1.job), 'queued', 'not cancelled 65 s after the first close')
+  assert.notEqual(await stateOf(world, s1.job), 'cancelled', 'not cancelled 65 s after the first close')
   world.clock.advance(GRACE_MS - 10_000 + 1_000)
   await awaitState(world, s1.job, 'cancelled')
 })

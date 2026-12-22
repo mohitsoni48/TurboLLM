@@ -1111,14 +1111,20 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 
 **Recommendation:** have the test observe the reattach some other way. For example: wait until `pending()` is no higher than before s1 closed, take the reading after a checkpoint that lets the watch reschedule, or advance by less than the watch interval. Left red. The test was not changed.
 
+**Outcome (test author, fix mode):** test defect, fixed in the test. `images-grace.test.ts` now uses a `GraceClock` (a `ManualClock` that also counts the live timers set for exactly `value:mgap.disconnect_grace_s`), and every grace observation in the file (start after a close, none for a shared key, stop on reattach) reads that count instead of `pending()`, so the availability watch's timers cannot mask or fake it. With the race gone a second defect showed: the test expected s1 to read `queued` 65 s after the first close, but s1 has no job ahead, so its held job is at test-backend and reads `rendering`. The method's observation is "not cancelled", so the check is now `!== 'cancelled'`. The check is as strong as before: a timer not stopped on reattach, or a second period not counted in full from s2's close, still cancels s1 within the 65 s window or misses the final cancel. Green twice against e73823ef.
+
 ### SF-96: media tests: `videos-content.test.ts` reads a response body twice (MGAP-C-042.1 to .3)
 
 `ApiClient.open()` (test-support/jobs-api.ts:156-167) chains `headers.then(res => res.text())` as soon as the request starts. The test then awaits `.headers` and calls `res.arrayBuffer()` on the same Response. That `.then` was registered first, so the body is already being read and undici throws `TypeError: Body is unusable: Body has already been read` before any assertion. This happens whatever the daemon answers.
 
 **Recommendation:** read the content through `.answer` (it would need the bytes, not text), or give `open()` a raw variant that does not read the body. Left red. The test was not changed.
 
+**Outcome (test author, fix mode):** test defect, fixed in the test. `ApiClient` (test-support/jobs-api.ts) has a new `download(path, headers)` that sends one GET and reads its body once as bytes; `videos-content.test.ts` reads the whole content and every byte-range vector through it. The assertions are unchanged. Green twice against e73823ef.
+
 ### SF-97: media tests: `MGAP-C-043.3` creates 120 videos against a queue of `value:mgen.queue.max_jobs` 50 (videos-list.test.ts)
 
 `createVideos(world, clock, 120)` creates 120 API videos one after another and expects every create to answer 200. A create is answered at once (MGAP-C-040.1), but each job still goes through the parent queue. Only the throughput of the in-process test-backend (render, then saving) keeps the queue under 50. On this machine create 68 answered `429 queue_full`, which is the parent's rule (MGEN-C-012) applied correctly. Whether the test passes depends on how fast the machine is.
 
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
+
+**Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.

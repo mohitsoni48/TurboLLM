@@ -27,8 +27,8 @@ test('MGAP-C-042.1 MGAP-C-042.2 MGAP-C-042.3 content is the stored video byte fo
   const videoC = String(created.body.id)
   await world.events.waitForEnd(videoC)
 
-  const whole = await world.loopback.open('GET', `/v1/videos/${videoC}/content`, { headers: {} }).headers
-  const bytes = Buffer.from(await whole.arrayBuffer())
+  const whole = await world.loopback.download(`/v1/videos/${videoC}/content`)
+  const bytes = whole.bytes
   assert.equal(whole.status, 200)
   assert.equal(whole.headers.get('content-type'), 'video/mp4')
   assert.equal(whole.headers.get('content-length'), String(FIXTURE.length))
@@ -39,8 +39,8 @@ test('MGAP-C-042.1 MGAP-C-042.2 MGAP-C-042.3 content is the stored video byte fo
   const vectors = loadApiVectors<RangeInput, RangeExpect>('mgap_byte_range')
   for (const entry of vectors.cases) {
     const headers: Record<string, string> = entry.input.range ? { Range: entry.input.range } : {}
-    const res = await world.loopback.open('GET', `/v1/videos/${videoC}/content`, { headers }).headers
-    const body = Buffer.from(await res.arrayBuffer())
+    const res = await world.loopback.download(`/v1/videos/${videoC}/content`, headers)
+    const body = res.bytes
     assert.equal(res.status, entry.expect.status, `${entry.id} ${entry.note}`)
     if (entry.expect.status === 206) {
       const { first, last, length } = entry.expect as Required<RangeExpect>
