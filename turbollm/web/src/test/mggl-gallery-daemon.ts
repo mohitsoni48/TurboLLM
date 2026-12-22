@@ -5,36 +5,28 @@
 // and the `invalidate ["conversations"]` key a chat change sends, records every request the page makes (fetch and
 // XMLHttpRequest alike), and answers nothing from a real host.
 //
-// Assumed wire shapes the implementer binds to (plan section 5 names the routes, not every field):
-// - gallery listing `GET /api/v1/media-generation/gallery/items?type=&chat=&cursor=&limit=` answers
-//   `{ items: GalleryRecord[], next_cursor: string | null }`. A GalleryRecord is the parent's media view
-//   (media-views.ts: id, origin, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s,
-//   created_at in ms) plus `sha256`, `chat: { id, title, message_id, branch_path } | null`,
-//   `referencing_chats: { count, title? }` and `origin_label: { kind: 'api' } | { kind: 'forwarded', device } | null`.
-//   `resolved` carries `seed`, `steps` and `negative_prompt`.
-// - one item `GET /api/v1/media-generation/gallery/items/:id`: the GalleryRecord, or the parent's deleted view
-//   (`deleted: true`, `reason`) with status 200.
-// - item chats re-resolved `POST /api/v1/media-generation/gallery/chats { ids }` answers
-//   `{ items: [{ id, chat, referencing_chats }] }`.
-// - chat filter options `GET /api/v1/media-generation/gallery/chat-options` answers `{ chats: [{ id, title }] }`: chats
-//   with at least one listed item, most recently updated first (SF-15).
-// - thumbnail `GET /api/v1/media/:id/thumbnail`: image bytes; 404 `not_found` when unavailable or deleted; 503
-//   `host_unreachable { machine }` on a forwarding device whose link is cut.
-// - address `POST /api/v1/media/:id/address { purpose: 'download' | 'view', tz }` answers
-//   `{ url: '/api/v1/media-transfer/<token>', expires_at }`, or 410 `deleted` (reason `mgen.media.deleted`), 503
-//   `host_unreachable`, 403 `permission_denied`.
-// - export plan `GET /api/v1/conversations/:id/export-plan` answers `{ files, bytes, entries, archive_bytes, decision,
-//   machine?, max_bytes?, max_entries? }`; export address `POST /api/v1/conversations/:id/export-address
-//   { include_media, tz }` answers `{ url }` or 409 `too_large { max_bytes, max_entries }`, 503 `host_unreachable
-//   { machine }`, 403 `permission_denied`.
-// - import `POST /api/v1/conversations/import` (`?media=skip` for without media) answers `201 { id, skipped }`,
-//   `413 too_large { max_bytes, max_entries }`, `400 invalid`, or `409 forward_unreachable | forward_not_configured |
-//   forward_forbidden { machine? }`.
-// Refusals are `{ error: { code, category, message, reason, ... } }`, as the parent's are.
+// The gallery routes answer the wire contract the daemon answers (src/contract/media-gallery.ts, through the
+// `@contract/*` alias): its types are imported here so the compiler holds every answer to them (SPEC-FEEDBACK gallery
+// SF-56). Imports are answered as the test scripts them (`answerNextImport`), by default `201 ImportAnswer`.
 import { act } from '@testing-library/react'
 import { vi } from 'vitest'
+import type {
+  ChatOptionsAnswer,
+  DeletedGalleryItem,
+  ExportPlan,
+  GalleryMediaRecord,
+  GalleryPage,
+  GalleryRefusal,
+  ImportAnswer,
+  ItemChat,
+  ItemChatsAnswer,
+  OriginLabel,
+  ReferencingChats,
+  TransferAddress,
+  GalleryItem as WireGalleryItem,
+} from '@contract/media-gallery'
 import { type ChatDaemon, type ChatDaemonOptions, installChatDaemon, type MessageWire } from './mgch-chat-daemon'
-import { galleryText } from './mggl-spec'
+import { galleryText, MGGL_VALUES } from './mggl-spec'
 
 const PAGE_ORIGIN = 'http://localhost:3000'
 const GALLERY = '/api/v1/media-generation/gallery'
@@ -74,20 +66,16 @@ export interface GalleryChat {
   updatedAt: number
 }
 
-export interface ExportPlan {
-  files: number
-  bytes: number
-  entries: number
-  archive_bytes: number
-  decision: 'allowed' | 'no_media' | 'too_large' | 'host_unreachable' | 'permission_denied'
-  machine?: string
-  max_bytes?: number
-  max_entries?: number
-}
+/** A chat's export plan as a test seeds it; the import limits default to the spec's values. */
+export type ExportPlanSeed = Omit<ExportPlan, 'max_bytes' | 'max_entries'> & Partial<Pick<ExportPlan, 'max_bytes' | 'max_entries'>>
 
-export interface Answer {
+const IMPORT_LIMITS = { max_bytes: MGGL_VALUES.importMaxBytes, max_entries: MGGL_VALUES.importMaxEntries }
+const NO_MEDIA_PLAN: ExportPlanSeed = { files: 0, bytes: 0, entries: 1, archive_bytes: null, decision: 'no_media' }
+
+/** The answer to one import: `201 ImportAnswer` or a refusal, in the contract's shapes. */
+export interface ImportReply {
   status: number
-  body: unknown
+  body: ImportAnswer | GalleryRefusal
 }
 
 /** One request the page made, with the body as sent (a File stays a File). */
@@ -112,7 +100,7 @@ export interface GalleryDaemon extends ChatDaemon {
   readonly items: Map<string, GalleryItem>
   readonly chats: Map<string, GalleryChat>
   readonly galleryRequests: GalleryRequest[]
-  readonly exportPlans: Map<string, ExportPlan>
+  readonly exportPlans: Map<string, ExportPlanSeed>
   /** Adds a chat (with its messages in the chat daemon) without any notice. */
   addChat(id: string, title: string, updatedAt: number, messages?: MessageWire[]): GalleryChat
   /** Seeds an item without any notice (it existed before the page opened). */
@@ -131,7 +119,7 @@ export interface GalleryDaemon extends ChatDaemon {
   holdListAnswersAfter(count: number): void
   releaseListAnswers(): Promise<void>
   /** Queues the answer to the next import (default: a new empty chat, `201 { id, skipped: 0 }`). */
-  answerNextImport(answer: Answer | ((request: GalleryRequest) => Answer)): void
+  answerNextImport(answer: ImportReply | ((request: GalleryRequest) => ImportReply)): void
   /** Cuts or restores the forwarding device's link to its media host. */
   cutLink(): Promise<void>
   restoreLink(): Promise<void>
@@ -168,8 +156,9 @@ export function galleryItem(fields: Partial<GalleryItem> & { id: string }): Gall
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-function refusal(status: number, code: string, extra: Record<string, unknown> = {}): Response {
-  return json(status, { error: { code, category: code, message: code, reason: code, ...extra } })
+function refusal(status: number, category: string, extra: Partial<GalleryRefusal['error']> = {}, top: Omit<GalleryRefusal, 'error'> = {}): Response {
+  const body: GalleryRefusal = { error: { category, code: category, reason: category, ...extra }, ...top }
+  return json(status, body)
 }
 
 function hostUnreachable(machine: string): Response {
@@ -188,9 +177,9 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
   const mediaAllowed = (options.credential ?? 'owner') !== 'remote_without_media'
   const items = new Map<string, GalleryItem>()
   const chats = new Map<string, GalleryChat>()
-  const exportPlans = new Map<string, ExportPlan>()
+  const exportPlans = new Map<string, ExportPlanSeed>()
   const galleryRequests: GalleryRequest[] = []
-  const importAnswers: (Answer | ((request: GalleryRequest) => Answer))[] = []
+  const importAnswers: (ImportReply | ((request: GalleryRequest) => ImportReply))[] = []
   const held: { after: number | null; served: number; waiting: (() => void)[] } = { after: null, served: 0, waiting: [] }
   let linkUp = true
   let summaryBody: Record<string, unknown> | null = null
@@ -202,7 +191,7 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
   const liveItems = () => [...items.values()].filter(isLive).sort(newestFirst)
 
   const refChats = (item: GalleryItem) => [...new Set(item.refs.map((ref) => ref.chatId))].filter((id) => chats.has(id))
-  const itemChat = (item: GalleryItem): Record<string, unknown> | null => {
+  const itemChat = (item: GalleryItem): ItemChat | null => {
     const originChat = item.origin.kind === 'chat' ? String(item.origin.conversation) : null
     const originRef = item.refs.find((ref) => ref.chatId === originChat && ref.messageId === item.origin.message && chats.has(ref.chatId))
     const chosen =
@@ -211,16 +200,19 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     if (!chosen) return null
     return { id: chosen.chatId, title: chats.get(chosen.chatId)?.title ?? '', message_id: chosen.messageId, branch_path: chosen.branchPath ?? [] }
   }
-  const referencingChats = (item: GalleryItem) => {
+  const referencingChats = (item: GalleryItem): ReferencingChats => {
     const ids = refChats(item)
-    return ids.length === 1 ? { count: 1, title: chats.get(ids[0])?.title } : { count: ids.length }
+    const title = chats.get(ids[0])?.title
+    return ids.length === 1 && title !== undefined ? { count: 1, title } : { count: ids.length }
   }
-  const originLabel = (item: GalleryItem) => {
-    if (item.origin.kind === 'api') return { kind: 'api' }
-    if (item.origin.kind === 'forwarded') return { kind: 'forwarded', device: String(item.origin.link_name ?? '').replace(/^link:/, '') }
+  const originLabel = (item: GalleryItem): OriginLabel | null => {
+    if (item.origin.kind === 'api') return { origin_key: 'mggl.origin.api', origin_params: {} }
+    if (item.origin.kind === 'forwarded') {
+      return { origin_key: 'mggl.origin.forwarded', origin_params: { device: String(item.origin.link_name ?? '').replace(/^link:/, '') } }
+    }
     return null
   }
-  const mediaView = (item: GalleryItem): Record<string, unknown> => ({
+  const mediaView = (item: GalleryItem): Omit<GalleryMediaRecord, 'sha256'> => ({
     id: item.id,
     origin: item.origin,
     job_id: `job-${item.id}`,
@@ -236,20 +228,22 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     created_at: item.createdAt,
   })
   const deletedView = (item: GalleryItem) => ({ ...mediaView(item), deleted: true, reason: galleryText('mgen.media.deleted') })
-  const galleryRecord = (item: GalleryItem) => ({
-    ...mediaView(item),
-    sha256: `sha-${item.id}`,
+  const galleryMediaRecord = (item: GalleryItem): GalleryMediaRecord => ({ ...mediaView(item), sha256: `sha-${item.id}` })
+  const galleryDeletedItem = (item: GalleryItem): DeletedGalleryItem => ({ ...galleryMediaRecord(item), deleted: true, reason: galleryText('mgen.media.deleted') })
+  const galleryRecord = (item: GalleryItem): WireGalleryItem => ({
+    ...galleryMediaRecord(item),
     chat: itemChat(item),
     referencing_chats: referencingChats(item),
     origin_label: originLabel(item),
   })
+  const servedPlan = (chatId: string): ExportPlan => ({ ...IMPORT_LIMITS, ...(exportPlans.get(chatId) ?? NO_MEDIA_PLAN) })
   const summary = () => {
     const live = liveItems()
     const of = (list: GalleryItem[]) => ({ count: list.length, bytes: list.reduce((sum, item) => sum + item.bytes, 0) })
     return { total: of(live), image: of(live.filter((i) => i.type === 'image')), video: of(live.filter((i) => i.type === 'video')) }
   }
 
-  const listing = (query: URLSearchParams) => {
+  const listing = (query: URLSearchParams): GalleryPage => {
     const type = query.get('type')
     const chatId = query.get('chat')
     const limit = Number(query.get('limit') ?? 60)
@@ -298,16 +292,20 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     if (m && method === 'GET') {
       const item = items.get(decodeURIComponent(m[1]))
       if (!item) return refusal(404, 'not_found')
-      return json(200, isLive(item) ? galleryRecord(item) : deletedView(item))
+      return json(200, isLive(item) ? galleryRecord(item) : galleryDeletedItem(item))
     }
     if (method === 'POST' && path === `${GALLERY}/chats`) {
       const ids = ((request.body as { ids?: string[] } | null)?.ids ?? []).filter((id) => items.has(id))
-      return json(200, { items: ids.map((id) => ({ id, chat: itemChat(items.get(id) as GalleryItem), referencing_chats: referencingChats(items.get(id) as GalleryItem) })) })
+      const answer: ItemChatsAnswer = {
+        items: ids.map((id) => ({ id, chat: itemChat(items.get(id) as GalleryItem), referencing_chats: referencingChats(items.get(id) as GalleryItem) })),
+      }
+      return json(200, answer)
     }
     if (method === 'GET' && path === `${GALLERY}/chat-options`) {
       const listed = new Set(liveItems().flatMap((item) => item.refs.map((ref) => ref.chatId)))
       const options = [...chats.values()].filter((c) => listed.has(c.id)).sort((a, b) => b.updatedAt - a.updatedAt)
-      return json(200, { chats: options.map((c) => ({ id: c.id, title: c.title })) })
+      const answer: ChatOptionsAnswer = { chats: options.map((c) => ({ id: c.id, title: c.title })) }
+      return json(200, answer)
     }
     if (method === 'GET' && path === '/api/v1/media/summary') {
       if (forwarding && !linkUp) return hostUnreachable(forwarding.machine)
@@ -324,9 +322,10 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     if (m && method === 'POST') {
       const item = items.get(decodeURIComponent(m[1]))
       if (!item) return refusal(404, 'not_found')
-      if (!isLive(item)) return json(410, { error: { code: 'deleted', category: 'deleted', message: galleryText('mgen.media.deleted'), reason: galleryText('mgen.media.deleted') } })
+      if (!isLive(item)) return refusal(404, 'deleted', { code: 'mgen.media.deleted', reason: galleryText('mgen.media.deleted') })
       if (forwarding && !linkUp) return hostUnreachable(forwarding.machine)
-      return json(200, { url: `/api/v1/media-transfer/tok-${nextToken++}`, expires_at: Date.now() + 60_000 })
+      const address: TransferAddress = { url: `/api/v1/media-transfer/tok-${nextToken++}`, expires_at: Date.now() + 60_000 }
+      return json(200, address)
     }
     m = /^\/api\/v1\/media\/([^/]+)\/file$/.exec(path)
     if (m && method === 'GET') {
@@ -345,7 +344,7 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     }
     if (path.startsWith('/api/v1/media-transfer/')) return new Response(PNG_BYTES, { status: 200, headers: { 'content-type': 'application/octet-stream' } })
     m = /^\/api\/v1\/conversations\/([^/]+)\/export-plan$/.exec(path)
-    if (m && method === 'GET') return json(200, exportPlans.get(decodeURIComponent(m[1])) ?? { files: 0, bytes: 0, entries: 1, archive_bytes: 0, decision: 'no_media' })
+    if (m && method === 'GET') return json(200, servedPlan(decodeURIComponent(m[1])))
     m = /^\/api\/v1\/conversations\/([^/]+)\/export-address$/.exec(path)
     if (m && method === 'POST') return exportAddress(decodeURIComponent(m[1]), request.body as { include_media?: boolean } | null)
     if (method === 'POST' && path === '/api/v1/conversations/import') return importAnswer(request)
@@ -384,16 +383,17 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
   }
 
   const exportAddress = (chatId: string, body: { include_media?: boolean } | null): Response => {
-    const plan = exportPlans.get(chatId)
+    const plan = servedPlan(chatId)
     if (body?.include_media) {
-      if (!mediaAllowed || plan?.decision === 'permission_denied') {
+      if (!mediaAllowed || plan.decision === 'permission_denied') {
         return refusal(403, 'permission_denied', { capability: 'media:generate', reason: galleryText('mgen.error.permission_denied', { capability: 'media:generate' }) })
       }
-      if (plan?.decision === 'too_large') return refusal(409, 'too_large', { max_bytes: plan.max_bytes, max_entries: plan.max_entries })
-      if (plan?.decision === 'host_unreachable') return hostUnreachable(plan.machine ?? 'unknown')
-      if (plan?.decision === 'no_media') return refusal(409, 'no_media')
+      if (plan.decision === 'too_large') return refusal(413, 'too_large', { code: 'mggl.import.too_large' }, { max_bytes: plan.max_bytes, max_entries: plan.max_entries })
+      if (plan.decision === 'host_unreachable') return hostUnreachable(plan.machine ?? 'unknown')
+      if (plan.decision === 'no_media') return refusal(409, 'no_media', { code: 'mggl.export.no_media' })
     }
-    return json(200, { url: `/api/v1/media-transfer/export-${nextToken++}` })
+    const address: TransferAddress = { url: `/api/v1/media-transfer/export-${nextToken++}`, expires_at: Date.now() + 60_000 }
+    return json(200, address)
   }
 
   const importAnswer = (request: GalleryRequest): Response => {
@@ -404,7 +404,8 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     }
     const id = `imported-${nextImport++}`
     chat.addConversation(id, [], { title: `Imported ${id}` })
-    return json(201, { id, skipped: 0 })
+    const answer: ImportAnswer = { id, skipped: 0 }
+    return json(201, answer)
   }
 
   const removeChat = (chatId: string) => {
@@ -447,7 +448,7 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
       chat.media.requests.push({ method, href: href.href, path: href.pathname, body: request.body })
       return handled
     }
-    galleryRequests.pop()
+    galleryRequests.splice(galleryRequests.indexOf(request), 1)
     return chatFetch(input, init)
   })
   vi.stubGlobal('fetch', galleryFetch)
@@ -522,7 +523,7 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
         await settle()
       })
     },
-    answerNextImport(answer: Answer | ((request: GalleryRequest) => Answer)) {
+    answerNextImport(answer: ImportReply | ((request: GalleryRequest) => ImportReply)) {
       importAnswers.push(answer)
     },
     async cutLink() {
