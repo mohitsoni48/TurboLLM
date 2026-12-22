@@ -975,3 +975,122 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Safety net:** the forwarding gallery suites and the transfer suite, plus a forwarded range test.
 - **Size and risk:** medium: the link client, the host's media route and the transfer route.
 - **Blocks this feature?** No (SF-61 recommendation covers the media host; the forwarded case is left to the owner).
+
+# Raised by media-generation/api
+
+These were recorded while planning `docs/dexter/media-generation-api-web-typescript-plan.md`. They are numbered MGAP-RP-n so they do not collide with the other sections' RP-n. None of them is part of the feature diff; the small in-scope moves are R1 to R3 in the plan's section 6. Entries that already exist are not repeated:
+
+- RP-2, RP-3 and RP-15: ComfyGuard
+- RP-5: swallowed errors in the guard and the bus
+- RP-8, and RP-10 of the gallery section: `requiredCapability` as a table
+
+## MGAP-RP-1: Split the two `/v1` handlers into parse, route, call and relay steps
+
+- **Where:** `turbollm/src/gateway/gateway.ts` (2255 lines). `gatewayV1Handler` runs from `:1031` to the end of its relay, more than 600 lines. The `/v1/messages` handler is `:277-945`.
+- **Problem:** each handler is one function that parses, validates, routes, gates, calls upstream, records usage, logs and relays. This breaks "one thing per function" and "one level of abstraction". The plan needs both handlers to open a stream before routing, which is only possible after moving their post-route halves into functions (R1, R2).
+- **Evidence:**
+  - every gateway feature (audio, Jev, Turbo Link, code activity, request log, now held requests) adds branches to the same two functions;
+  - the two protocols already differ by accident: the slot-wait option reaches only one (MGAP-RP-4);
+  - the Anthropic stream opened before the slot wait (ADR-347) while the OpenAI one did not.
+- **Proposal:** a request object per protocol (parsed body, requested model, flags), one `routeRequest`, one `callEngine` and one relay per protocol. Each step goes in its own module under `gateway/v1/`, and the handlers become a short pipeline.
+- **Safety net:** every `gateway*.test.ts`, `anthropic*.test.ts` and `server.*.test.ts` suite, unchanged, plus a characterisation test per protocol of the exact frames and headers of a streamed and a non-streamed reply.
+- **Size and risk:** one large file. Every `/v1` client and the Turbo Link façade depend on it, so the risk is high.
+- **Blocks this feature?** No. R1 and R2 are moves only.
+
+## MGAP-RP-2: Module-level mutable state in the gateway
+
+- **Where:** `turbollm/src/gateway/gateway.ts:1001` (`unappliedLogged`, a process-wide `Set`) and `:1938` (`pendingCodeToolCalls`, a process-wide `Map` keyed by Code session).
+- **Problem:** hidden global mutable state that outlives any daemon instance (Structure: state lives where its lifetime matches).
+- **Evidence:**
+  - two daemons booted in one test process share them;
+  - a note logged once is never logged again after a settings change;
+  - tests must reset them through exported helpers (`pendingCodeToolCallSessionCount`).
+- **Proposal:** move both into a `GatewayState` object that is created per `registerGateway` call and passed to the handlers.
+- **Safety net:** `gateway.code-activity.test.ts`, `code-activity-harness.test.ts`, `gateway.litert-lm-unapplied.test.ts`.
+- **Size and risk:** small, one file.
+- **Blocks this feature?** No.
+
+## MGAP-RP-3: Swallowed errors in the gateway's stream callbacks and the request log
+
+- **Where:**
+  - `turbollm/src/gateway/gateway.ts:770` (`catch { /* swallow — stats are best-effort */ }`), `:776` (`setLiveGen`), `:782` (`observeCodeSessionTurn`), `:807` (`.catch(() => {})` on the last error write);
+  - `turbollm/src/observability/request-log.ts` `notify` (`catch { /* a subscriber's own bug ... */ }`).
+- **Problem:** failures are dropped with no log line (Errors: no swallowed errors).
+- **Evidence:** a failing usage record, a Code-activity bug, or a throwing request-log subscriber leaves the Requests table or the stats silently wrong, with nothing in the daemon log to explain it.
+- **Proposal:** keep the isolation (none of these may break the reply), but log each failure once at warn level with the request ID.
+- **Safety net:** a test per site that injects a throwing callback and asserts both the reply and the log line.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## MGAP-RP-4: The engine-slot wait limit and the keep-alive cadence cannot be set for the OpenAI path or from a booted daemon
+
+- **Where:** `turbollm/src/gateway/gateway.ts:272` (`GatewayOptions.gateAcquireTimeoutMs`, used by `/v1/messages` only), `:1533` (`/v1/chat/completions` hard-codes `600_000`), `:955` (the `/v1/*` mount passes only `clientIdleMs`); `turbollm/src/server.ts:186` (`registerGateway(app, d)` with no options).
+- **Problem:** one rule with two sources of truth, and a test seam that silently does nothing for one protocol (One word per concept; inject every boundary).
+- **Evidence:** checks.md's slot-wait run assumed the option worked for chat completions (SF-62). A test that set it would pass for the wrong reason or time out after 10 minutes.
+- **Proposal:** one `GatewayLimits` value (slot wait, keep-alive, client idle) read by both handlers and passed from `BootOptions`. The plan's R3 does the minimum: it passes the existing options through.
+- **Safety net:** `gateway.queue-ping.test.ts`, plus a test that a short slot limit refuses on both protocols.
+- **Size and risk:** small (`gateway.ts`, `server.ts`, `boot.ts`).
+- **Blocks this feature?** No. R3 is in scope.
+
+## MGAP-RP-5: `ModelRouter.route()` and `routeTo()` cannot be cancelled
+
+- **Where:** `turbollm/src/gateway/model-router.ts:228-234` (`loadWhenFree`), `:241` (`route`), `:297` (`routeTo`); callers `gateway/gateway.ts:392`, `:1182`, the Jev endpoints and `link/link-routes.ts`.
+- **Problem:** a long wait (a held swap, the swap lock, a load) has no `AbortSignal`, so the work continues after its caller is gone (Concurrency: cancel on scope end).
+- **Evidence:** SB-26. A held request whose client left loads its model after the hold and evicts the model just reloaded.
+- **Proposal:** `route(model, { embeddings, signal })`. The held wait and the swap-lock queueing leave on abort; a load that has already started runs to its end, as today.
+- **Safety net:** `model-router*.test.ts` and `gateway.link.test.ts`, plus a test per wait point with an aborted signal.
+- **Size and risk:** medium. The router and its five callers.
+- **Blocks this feature?** No. The plan's hold step already ends the wait for `/v1` before `route()`.
+
+## MGAP-RP-6: The generation queue's drain runs in the async context of the request that started it
+
+- **Where:** `turbollm/src/media/queue/generation-queue.ts` (`pump` and `drain`, called from `submit`); the stores it inherits are `auth.ts` `noModelLoads` and `remoteGrant` (`AsyncLocalStorage`, `:1159-1185`).
+- **Problem:** every later job of the run executes inside the first submitter's request context. This is a hidden dependency: correctness relies on no code on the drain path ever reading those stores (Structure: concurrency is explicit).
+- **Evidence:** today nothing on the path reads them (verified for `GuardGpuHold`, `ComfyGuard` and the backends), so MGAP-C-108 holds. A future check added to the reload path or the backend start would apply a remote credential's "may not load models" to the owner's swap.
+- **Proposal:** create an `AsyncResource` with the queue and run `drain` in its scope, so the queue's work runs in its own context.
+- **Safety net:** a test in which a remote credential without `models:load` starts the run and the reload still loads the model (MGAP-C-070.5, MGAP-C-080.8).
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MGAP-RP-7: `lanAuth` chooses the refusal shape with inline path tests
+
+- **Where:** `turbollm/src/auth.ts:1140-1150` (the remote-grant branch: the media failure body for `need === 'media:generate' || path === '/api/v1/events'`, otherwise the generic `forbidden` body).
+- **Problem:** the refusal policy is spread between `requiredCapability` and ad-hoc conditions in the middleware (One reason to change). The plan must add one more condition (`/v1` media paths keep the generic body).
+- **Evidence:** the `/v1` media paths map to `media:generate` but must answer the existing body (`common.md` Errors table, em-010). Without care they would take the media route body, which a test of either shape would catch only by chance.
+- **Proposal:** the capability table (RP-8) carries the refusal shape per route group, and `lanAuth` only looks it up.
+- **Safety net:** `auth.remote.test.ts`, `auth.lanauth-composed.test.ts`, the parent's `access-capability.test.ts`, and the API's access tests.
+- **Size and risk:** one file, medium (every remote credential goes through it).
+- **Blocks this feature?** No.
+
+## MGAP-RP-8: Three ways to serve a stored media file
+
+- **Where:**
+  - `turbollm/src/media/http/media-routes.ts:61-69` (`/api/v1/media/:id/file`: no `Range`, no ETag);
+  - `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:132-160` (`Range`, `If-Range`, ETag);
+  - the API's `GET /v1/videos/{id}/content`, which this plan adds with `Range` (MGAP-C-112).
+- **Problem:** the same response is built in several places with different capabilities (no copy-paste).
+- **Evidence:** the parent's media read cannot seek a video, the gallery's can, and the API needs a third copy of the header logic.
+- **Proposal:** one `serveMediaFile(c, store, item, { range: boolean, etag: boolean })` in `media/http/`, used by all three. The plan reuses `byteRange` and keeps the API's copy small, ready to fold in.
+- **Safety net:** the gallery transfer suite, the parent media read tests, and the API content tests (`mgap_byte_range`).
+- **Size and risk:** three files, small.
+- **Blocks this feature?** No.
+
+## MGAP-RP-9: `MediaModule`'s constructor is the composition root, with forward references
+
+- **Where:** `turbollm/src/media/media-module.ts:84-113`. Closures read `this.queue` before it is assigned (`aheadOf: (id) => this.queue.aheadOf(id)`, the `BackendStarter`'s `() => this.queue`), and `local` is used in a closure before its `const` line.
+- **Problem:** temporal coupling hidden in construction order (Structure: inject dependencies). Reordering two lines turns a working daemon into a `TypeError` at the first job.
+- **Evidence:** every sub-feature adds wiring here (workflows, gallery, and now the API module). Each addition must know which closures run during construction and which run later.
+- **Proposal:** a `buildMediaModule(options)` function that constructs the parts in dependency order and passes ready objects. The class keeps only the public surface.
+- **Safety net:** `boot.services-wiring.test.ts` and the parent's media suites.
+- **Size and risk:** one file plus `media-boot.ts`, medium.
+- **Blocks this feature?** No. The API module is built after `MediaModule` in `media-boot.ts`.
+
+## MGAP-RP-10: Two hold waits with different predicates
+
+- **Where:** `turbollm/src/gateway/model-router.ts:169-224` (`heldRequests`, `gpuHoldChanged`, `whileGpuHeld` on `isBlocked() || gpuClaimed()`) beside `turbollm/src/engines/comfy-guard.ts:203-223` (`whenFree` on `waitsForGpu()`, which also counts the reload).
+- **Problem:** one rule, "wait until the GPU is free and the model is back", is implemented twice: with a setter-wired wake-up in the router and listeners in the guard (One word per concept; no copy-paste).
+- **Evidence:** SB-22 (the router's version misses the reload) and SB-25.
+- **Proposal:** the router awaits `comfy.whenFree(signal)` and drops its own set and `gpuHoldChanged` wiring (boot's `onChange` subscription).
+- **Safety net:** `model-router.comfy-reload.test.ts` and the parent's `gpu-model-hold*.test.ts`, unchanged, plus the SB-22 test.
+- **Size and risk:** the router and `boot.ts`, small.
+- **Blocks this feature?** No.

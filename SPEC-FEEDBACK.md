@@ -925,3 +925,92 @@ Tests (`turbollm/src/media/gallery/test/transfer.test.ts`): `MGGL-C-020.5 MGGL-C
 - A download address on a forwarding device (item on the media host, MGGL-C-050.6) still ignores `Range` and answers the whole file with 200, without `accept-ranges` or an ETag, as a view address there does (SF-39): the link read of the host file takes no range. Such an address is now also spent only once the response has delivered its last byte, so an interrupted forwarded download can be restarted from the beginning on the same address while it lives. Honouring `Range` there needs a ranged `mediaFile` read on the link client and the host's route.
 - An export address (`kind: 'export'`) is still spent when its request starts, as before: SF-61 speaks of download addresses of media, and an export is built per request, so a resumed range could not be promised the same bytes.
 - Two requests on the same unspent download address at once are both served (the first to deliver the last byte spends it).
+
+## media-generation/api
+
+Raised while planning `docs/dexter/media-generation-api-web-typescript-plan.md` (contract revision 12, target web-typescript revision 2). No production code was written. Each entry has a recommended answer. The owner prefers recommended choices by default, so the build follows the recommendation unless the owner decides otherwise. The suspected bugs SB-22 to SB-26 are in the plan's "Suspected bugs" section.
+
+### SF-62: checks.md's feasibility notes do not match the code after the parent build (informational)
+
+- `validation/checks.md` ("Feasibility", the gateway bullet, and contract:mgap-held-streams) says the engine-slot limit is "overridable through `GatewayV1Options.gateAcquireTimeoutMs`". That option does not exist:
+  - `GatewayOptions.gateAcquireTimeoutMs` reaches only `/v1/messages` (`gateway/gateway.ts:272`);
+  - `/v1/chat/completions` hard-codes 600 000 ms (`:1533`);
+  - `createApp` registers the gateway with no options (`server.ts:186`), so a booted test daemon cannot set it.
+
+  The plan adds the option to `GatewayV1Options`, passes it through the `/v1/*` mount, and adds `BootOptions.gateway` as a test seam. The production value is unchanged.
+- The model-router bullet says that today the router answers the gate-held 503 to every held text request. Since the parent build, `ModelRouter.route()` and `routeTo()` hold a request during a swap (`loadWhenFree`, `whileGpuHeld`, `model-router.ts:214-234`). Some held-text checks may therefore pass before this target is built:
+  - a non-streaming chat completion, message or embeddings request naming the swapped-out model with auto-swap on;
+  - the non-streaming requests of contract:mgap-held-other-model.
+
+  The checks that still fail today are:
+  - streams opening at once with keep-alives (MGAP-C-081);
+  - a credential without `models:load` (`notLoadedForCaller` still refuses "ComfyUI is rendering", MGAP-C-080.8);
+  - the `reload_failed` answers (MGAP-C-082);
+  - auto-swap off (SB-22);
+  - a client that leaves (SB-26).
+
+**Recommendation:** amend the two notes at the next spec revision. The test author should not require every held-text test to fail before the build.
+
+### SF-63: A held request for another local model when the swapped-out model's reload fails (MGAP-C-080.12, MGAP-C-082, MGAP-C-110)
+
+MGAP-C-082 and MGAP-C-110 say "a failed reload ends every held request" with `reload_failed`. MGAP-C-080.12 and MGAP-C-110 also say a request naming a different local model "is then routed normally after the swapped-out model's reload". `mgap_held_wire` models the other-model requests only with `then: reloaded`. When M's reload fails, should a request held for X:
+
+1. be routed by today's rules (X loads with auto-swap on, or gets today's not-loaded refusal)? It never needed M, and it gets the answer it would get with the GPU free.
+2. end with `reload_failed` naming M? This matches the literal "every held request", but tells the client about a model it did not ask for.
+
+**Recommendation:** option 1. `reload_failed` goes only to requests that target the swapped-out model (named, unnamed, or auto-swap off).
+
+### SF-64: The parent category `mode_not_served` has no row in the Errors table (MGAP-C-060, MGAP-C-107)
+
+The parent's submit refuses with `mode_not_served` when the backend is ready but serves no workflow for the mode (`media/media-jobs.ts:46`; the parent route answers 422). `common.md`'s Errors table does not list it, and MGAP-C-107 says every parent failure category passes through as `code`. Options:
+
+1. 503 `server_error`, code `mode_not_served`, the parent reason. It is a setup state on the server, like `not_configured`, and OpenAI clients raise their server error.
+2. 400 `invalid_request_error`. The client cannot fix it.
+3. 422, as the parent's own route answers. OpenAI libraries raise an unprocessable-entity error.
+
+**Recommendation:** option 1.
+
+### SF-65: The value of the Video object's `model` field (Video object, MGAP-C-040, MGAP-C-041)
+
+The example shows `"model": "default"`, and no rule says what it holds. Options:
+
+1. The ID of the workflow the job runs (the job record's `workflow.id`), or `default` when the mode's default workflow has no ID.
+2. The caller's `model` as sent (for example `sora-2`), even when it was ignored.
+3. Always `default`.
+
+**Recommendation:** option 1. It tells the caller what ran, and `turbollm.ignored_fields` already says whether their `model` was used.
+
+### SF-66: Which request-log source the media API entries carry (MGAP-C-111)
+
+"These endpoints write to the existing request log." Its sources are `openai`, `anthropic` and `chat` (`observability/request-log.ts:60`, `web/src/lib/types.ts:958`), and the Requests panel shows and filters by source (`RequestsPanel.tsx:128-246`). Options:
+
+1. `openai`. These are OpenAI-protocol endpoints. The entry's params name the endpoint, size, `n` and `response_format`, and the web is unchanged.
+2. A new source `media`, with a label and filter in the Requests panel. This touches the web and its tests.
+
+**Recommendation:** option 1.
+
+### SF-67: Embeddings during a swap when auto-swap is off (MGAP-C-080.6, MGAP-C-082.4)
+
+An embedding model runs in a pool slot. The swap's unload stops every pool slot (`ComfyGuard.unloadForHolders` calls the pool stopper), and by the parent's decision nothing reloads a pool slot after the swap: only an auto-swap load brings it back (`comfy-guard.ts:332-335`). With auto-swap off, an embeddings request held during a swap cannot be answered "as it would have been had no swap happened". After the release it gets today's not-loaded or wrong-engine answer.
+
+**Recommendation:** run MGAP-C-080.6 and MGAP-C-082.4 with auto-swap on (as checks.md's preconditions already allow). Record the auto-swap-off case as parent follow-up work: reload the pool slots the swap stopped. Do not change it in this target.
+
+### SF-68: The Android daemon runs the same `/v1` dispatcher (MGAP-A-001, not bound to web-typescript)
+
+The phone's daemon is this TypeScript daemon (`media.platform: 'android'`, a forwarding backend). This target adds the media endpoints to `gatewayV1Handler`, which the phone also runs. Without a branch for it, the phone's daemon would serve the media endpoints through its forwarding backend, which MGAP-A-001 forbids. Options:
+
+1. In this target, answer every media route with 404 `string:mgap.error.no_endpoint` when the media module is a forwarding device. The spec decides this behaviour, and it is one branch.
+2. Leave it to the Android target.
+
+**Recommendation:** option 1, with a test bound to MGAP-A-001.3 when the Android target binds it.
+
+### SF-69: The credential identity recorded on API jobs, per caller kind (MGAP-C-010.1, MGAP-C-031.7, MGAP-C-050.3)
+
+The Terms name three kinds of caller: an ungranted key, a remote-access credential, and a loopback request with no key. The parent's `/api/v1` routes record every ungranted key and every loopback request as the single identity `owner` (`media/http/credential.ts`). If the API used the same identity, two different ungranted keys would share `Idempotency-Key` scopes and reattach fingerprints, which MGAP-C-050 ("a key from another caller is a different request") forbids.
+
+**Recommendation:**
+- a loopback request with no key records `owner` (the same as the parent's local requests);
+- an ungranted key records its key ID;
+- a remote credential records its key ID (the same as the parent).
+
+Visibility is unaffected: ungranted keys and loopback see every API video (MGAP-C-046).
