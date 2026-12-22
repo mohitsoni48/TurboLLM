@@ -19,6 +19,17 @@ export interface OutputFile {
   type: string
 }
 
+/** ComfyUI answered a call and refused it (a prompt failing its validation, SB-11): reached, but not accepted. */
+export class ComfyRefusal extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ComfyRefusal'
+  }
+}
+
 export class ComfyClient {
   constructor(private readonly base: () => string) {}
 
@@ -34,9 +45,20 @@ export class ComfyClient {
     }
   }
 
+  /** The node definition listing (`GET /object_info`), or null when ComfyUI gives no usable one (SF-26). */
+  async objectInfo(signal: AbortSignal): Promise<Record<string, unknown> | null> {
+    const res = await fetch(this.url('/object_info'), { signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_DEADLINE_MS)]) })
+    if (!res.ok) {
+      await res.body?.cancel()
+      return null
+    }
+    const listing: unknown = await res.json()
+    return listing !== null && typeof listing === 'object' && !Array.isArray(listing) ? (listing as Record<string, unknown>) : null
+  }
+
   async queuePrompt(clientId: string, graph: unknown, extraData: Record<string, unknown>): Promise<string> {
     const answer = await this.json<{ prompt_id?: string; error?: unknown }>('/prompt', { client_id: clientId, prompt: graph, extra_data: extraData })
-    if (!answer.prompt_id) throw new Error(`ComfyUI refused the prompt: ${JSON.stringify(answer.error ?? answer).slice(0, 300)}`)
+    if (!answer.prompt_id) throw new ComfyRefusal(200, `ComfyUI refused the prompt: ${JSON.stringify(answer.error ?? answer).slice(0, 300)}`)
     return answer.prompt_id
   }
 
@@ -89,7 +111,7 @@ export class ComfyClient {
       signal: AbortSignal.timeout(CALL_DEADLINE_MS),
     })
     const text = await res.text()
-    if (!res.ok) throw new Error(`ComfyUI answered ${res.status} to ${path}: ${text.slice(0, 300)}`)
+    if (!res.ok) throw new ComfyRefusal(res.status, `ComfyUI answered ${res.status} to ${path}: ${text.slice(0, 300)}`)
     return (text ? JSON.parse(text) : {}) as T
   }
 

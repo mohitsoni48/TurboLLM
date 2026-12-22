@@ -31,6 +31,8 @@ export class MediaRelay implements MediaEventListener {
     private readonly viewer: MediaCredential,
     clock: MediaClock,
     private readonly snapshot: (viewer: MediaCredential) => Promise<Record<string, unknown>>,
+    /** Events sent right after every `mgen.snapshot`, such as `mgwf.capabilities { change: 'snapshot' }`. */
+    private readonly afterSnapshot: () => Promise<{ event: string; data: Record<string, unknown> }[]> = async () => [],
   ) {
     this.throttle = new PreviewThrottle({ maxPerSecond: MGEN_LIMITS.previewMaxPerSecond, clock, deliver: (frame) => this.slot(frame) })
   }
@@ -83,8 +85,7 @@ export class MediaRelay implements MediaEventListener {
     this.writing = true
     try {
       for (let entry = this.pending.shift(); entry && !this.closed; entry = this.pending.shift()) {
-        const message = await this.message(entry)
-        if (message) await this.sink.writeSSE(message)
+        for (const message of await this.messages(entry)) await this.sink.writeSSE(message)
       }
     } catch {
       this.close()
@@ -93,13 +94,17 @@ export class MediaRelay implements MediaEventListener {
     }
   }
 
-  private async message(entry: Entry): Promise<{ event: string; data: string } | null> {
-    if (entry.kind === 'snapshot') return { event: 'mgen.snapshot', data: JSON.stringify(await this.snapshot(this.viewer)) }
-    if (entry.kind === 'event') return { event: entry.name, data: JSON.stringify(entry.data) }
+  private async messages(entry: Entry): Promise<{ event: string; data: string }[]> {
+    if (entry.kind === 'snapshot') {
+      const first = { event: 'mgen.snapshot', data: JSON.stringify(await this.snapshot(this.viewer)) }
+      const following = (await this.afterSnapshot()).map((m) => ({ event: m.event, data: JSON.stringify(m.data) }))
+      return [first, ...following]
+    }
+    if (entry.kind === 'event') return [{ event: entry.name, data: JSON.stringify(entry.data) }]
     const frame = this.latestPreview
-    if (!frame) return null
+    if (!frame) return []
     this.latestPreview = null
     const data = { job: frame.job, seq: frame.seq, mime: frame.mime, data: Buffer.from(frame.bytes).toString('base64') }
-    return { event: 'mgen.preview', data: JSON.stringify(data) }
+    return [{ event: 'mgen.preview', data: JSON.stringify(data) }]
   }
 }

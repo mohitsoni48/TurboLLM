@@ -432,6 +432,9 @@ export interface MediaGenerationConfig {
   linkId: string | null
   /** The one-time `media:generate` grant migration of full-preset link tokens has run (MGEN-C-070.6). */
   grantsMigrated: boolean
+  /** The active workflow ID per mode (media-generation/workflows MGWF-C-050, MGWF-C-101); a mode absent here, or
+   *  naming a workflow that no longer exists, uses its default. Changed only through the workflows routes. */
+  activeWorkflows: Record<string, string>
 }
 /** Guided/1-click compile-from-source settings (ADR-089 + ADR-100). The build runs
  *  `git clone` + `cmake` in the daemon process, which inherits the daemon's PATH. When
@@ -888,7 +891,7 @@ export function migrateLegacyDataDir(): void {
 }
 
 /** Settings > Media generation before anything is chosen: ComfyUI, "shares GPU" by the address rule, no link. */
-export const DEFAULT_MEDIA_GENERATION: Readonly<MediaGenerationConfig> = { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false }
+export const DEFAULT_MEDIA_GENERATION: Readonly<MediaGenerationConfig> = { backend: 'comfyui', sharesGpu: null, linkId: null, grantsMigrated: false, activeWorkflows: {} }
 
 /** The media generation block of `c`, or its defaults for a config object built without normalize() (a caller's own
  *  partial config, from before the block existed). */
@@ -940,7 +943,7 @@ export function defaultConfig(): Config {
     modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: 99, imageMaxTokens: 0, maxTokens: 0 },
     featuredOverrideUrl: '',
     comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false, startCommand: '', workingFolder: '' },
-    mediaGeneration: { ...DEFAULT_MEDIA_GENERATION },
+    mediaGeneration: { ...DEFAULT_MEDIA_GENERATION, activeWorkflows: {} },
     speechToText: { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' },
     gateway: { autoSwap: true, keepN: 1, maxBodyMb: GATEWAY_MAX_BODY_MB.default },
     requestLog: { enabled: true, captureBodies: false, maxEntries: 500 },
@@ -1781,7 +1784,13 @@ function normalizeMediaGeneration(raw: unknown): MediaGenerationConfig {
     sharesGpu: typeof mg.sharesGpu === 'boolean' ? mg.sharesGpu : null,
     linkId: typeof mg.linkId === 'string' && mg.linkId !== '' ? mg.linkId : null,
     grantsMigrated: mg.grantsMigrated === true,
+    activeWorkflows: normalizeActiveWorkflows(mg.activeWorkflows),
   }
+}
+
+function normalizeActiveWorkflows(raw: unknown): Record<string, string> {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''))
 }
 
 function normalizeTelemetryLevel(level: unknown): string {

@@ -92,7 +92,7 @@ export class GenerationQueue {
       mode: request.mode,
       requested: request.requested,
       resolved: request.resolved,
-      workflow: { name: request.workflow.name, version: request.workflow.version },
+      workflow: { ...(request.workflow.id ? { id: request.workflow.id } : {}), name: request.workflow.name, version: request.workflow.version },
       ignored_fields: request.ignored,
       media_ids: [],
       category: null,

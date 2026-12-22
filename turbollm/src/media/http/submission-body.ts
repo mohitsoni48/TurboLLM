@@ -47,7 +47,7 @@ function badBody(): SubmissionBody {
 }
 
 /** Reads a part to its end, keeping at most `keep` bytes; `size` counts every byte. */
-async function collect(part: Readable, keep: number): Promise<ReceivedImage & { bytes: Buffer }> {
+export async function collect(part: Readable, keep: number): Promise<ReceivedImage & { bytes: Buffer }> {
   const chunks: Buffer[] = []
   let kept = 0
   let size = 0

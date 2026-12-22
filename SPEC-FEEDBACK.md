@@ -261,3 +261,33 @@ MGWF-W-001 covers a browser with `config:write`. A remote browser with only `med
 - **Status:** Open (low).
 
 MGWF-C-104 asks for a nesting limit; measure:mgwf-import-hostile-files only says the deep file must not be accepted. The message is not given. Options: (1) `string:mgwf.import.error.not_a_graph` (no new string); (2) a new string ("This file is nested too deeply to be a ComfyUI workflow."). Planned: option 1, with a nesting limit of 64.
+
+### SF-37: The replacement test reads problems from a 200 answer through a helper that ignores every answer under 300 (MGWF-C-047.2)
+
+- **Status:** Open (test believed wrong).
+
+`mgwf-edit-delete-active.test.ts` (MGWF-C-047.2, vector mc-014) asserts that `POST /workflows/:id/replacement` answers 200 and then calls `problemNamed(replacement, 'mgwf.mapping.error.missing_target', ...)`. `problemNamed` reads `problemsOf` (`test-support/is-workflow-jobs.ts:64`), which returns no problems for any status below 300, so the assertion cannot pass for any 200 answer, whatever it carries. The daemon answers 200 with `{ replacementId, nodes, mapping, problems: [{ code: 'mgwf.mapping.error.missing_target', field, params: { node, input, ... } }], readiness }`. Options for the test author: (1) read `body.problems` for a 2xx answer in `problemsOf`; (2) expect the replacement to answer 4xx with the flagged targets (it is not a refusal: the user is shown the targets to remove). Option 1 seems intended.
+
+### SF-38: The shipped manifest is a placeholder until the default models are decided (SF-27, MGWF-C-004)
+
+- **Status:** Open (follows SF-27).
+
+The owner decided to build against the test manifest and decide the default models later (MGWF-C-004 waived). The daemon bundles `turbollm/src/media/workflows/manifest/default-workflows.json`, which holds the parent's own built-in graphs (`comfyui-graph.ts`: the SD 1.5 checkpoint loader, KSampler at 20 steps, the image and animated WEBP savers at 8 fps) with no model files to download, so readiness reads `models_missing` only when that checkpoint is absent and the Download models action never appears for a default until real entries replace it. Nothing else depends on its content; tests use `MediaBootOptions.workflowManifest`.
+
+### SF-39: The `models` part of a mode's capabilities: one shape for the web tests and the daemon tests (MGWF-C-028, MGWF-C-060)
+
+- **Status:** Decided by the implementer (please confirm).
+
+The web fixtures (`web/src/test/mgwf-spec.ts` `ModeModels`) read the row's route as `route`, `manualReason` and `manualFiles`; the daemon checks read `modes[mode].models.manual: [{ workflowId, reason, files }]`. `@contract/media-workflows` `ModeModels` carries both: `route`, `manualReason` and `manualFiles` summarise the mode's active workflow (what the row shows), and `manual` lists every manual-route workflow of the mode, plus `download` (the set in progress) and `removable`. Neither test set needs changing.
+
+### SF-40: The parent's storage probe counts the workflow records under `<data>/media/workflows/` as media files (MGEN-C-043.3, MGEN-C-060.4, MGWF-C-101)
+
+- **Status:** Open (parent test helper believed out of date).
+
+The workflows plan (section 4) and the workflows checks (`mgwf-defaults.test.ts:217`, `mgwf-privacy.test.ts:59`, `is-workflow-jobs.ts:54`) keep the kept default copies and imported records under `<data>/media/workflows/`. The parent's `mediaStorageFiles` (`src/media/test/test-support/progress-storage.ts:28`) lists every file under `<data>/media` except `swap-record.json` as a media, partial or temporary file, so `MGEN-C-043.3` (progress-cancel) and `MGEN-C-060.4` (progress-restart) now see `workflows/defaults/<mode>.json` (written the first time a default's version takes effect, which any job or capabilities read does). Both tests otherwise pass. Proposed: the probe's `NOT_MEDIA` also skips `workflows/` (as it skips the swap record, which lives there for the same reason). The other option, moving the workflow records out of `<data>/media`, breaks the workflows checks instead.
+
+### SF-41: The parent's longest video (30 s, `mgen_submission/sub-021`) against the workflows default length range of 1 to 5 s (MGEN-C-011.5, MGWF-C-063.1, SF-34)
+
+- **Status:** Open.
+
+Under SF-34 a manifest entry without a length range gets `value:mgwf.default.video_length_s` (1 to 5 s, default 3), and MGWF-C-063.1 refuses 6 s on the default text to video workflow (test manifest). The parent's verified `MGEN-C-011.5` vector sub-021 accepts 30 s on text to video with the shipped defaults. The placeholder shipped manifest (SF-38) therefore gives its two video defaults an explicit length range of 1 to 30 s, default 3, which keeps the parent's behaviour until the real defaults are chosen; the real manifest must either carry a range up to 30 s or the parent vector must change with it.

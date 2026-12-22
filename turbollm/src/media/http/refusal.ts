@@ -11,7 +11,7 @@ export interface MediaFailureBody {
     category: string
     code: string
     reason: string
-    fields?: { field: string; rule: string; reason: string }[]
+    fields?: { field: string; rule: string; reason: string; code?: string; params?: Record<string, string | number> }[]
     capability?: string
     machine?: string
   }
@@ -36,7 +36,7 @@ const STATUS: Record<string, ContentfulStatusCode> = {
 export function failureBody(category: string, extra: { fields?: FieldFailure[]; capability?: string; machine?: string; detail?: string } = {}): MediaFailureBody {
   const { reasonKey, detail } = failureReason(category, extra.detail ?? null)
   const values: Record<string, string> = { detail: detail ?? '', capability: extra.capability ?? '', machine: extra.machine ?? '' }
-  const fields = extra.fields?.map((f) => ({ field: f.field, rule: f.rule, reason: fillString('mgen.error.field_invalid', { field: f.field, rule: f.rule }) }))
+  const fields = extra.fields?.map(fieldBody)
   const reason = fields?.length ? fields.map((f) => f.reason).join('; ') : fillString(reasonKey, values)
   return {
     error: {
@@ -48,6 +48,11 @@ export function failureBody(category: string, extra: { fields?: FieldFailure[]; 
       ...(extra.machine ? { machine: extra.machine } : {}),
     },
   }
+}
+
+function fieldBody(failure: FieldFailure): NonNullable<MediaFailureBody['error']['fields']>[number] {
+  const reason = fillString('mgen.error.field_invalid', { field: failure.field, rule: failure.rule })
+  return { field: failure.field, rule: failure.rule, reason, ...(failure.code ? { code: failure.code, params: failure.params ?? {} } : {}) }
 }
 
 /** Answers the failure body with the status its category maps to. */

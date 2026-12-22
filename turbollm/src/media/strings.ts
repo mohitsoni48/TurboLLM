@@ -17,6 +17,9 @@ const STRINGS: Record<string, string> = {
   'mgen.error.reload_failed': '{model} could not be loaded again after media generation.',
   'mgen.media.deleted': 'This media was deleted',
   'mgen.media.host_unreachable': 'Stored on {machine}, which cannot be reached now',
+  'mgwf.rule.workflow_unknown': 'no {mode} workflow with this ID',
+  'mgwf.rule.workflow_not_ready': 'the workflow is not ready ({readiness})',
+  'mgwf.rule.out_of_workflow_range': 'must be between {min} and {max} for {workflow}',
 }
 
 /** The English text of `key` with each `{name}` replaced from `values`; the key itself when it has no text. */

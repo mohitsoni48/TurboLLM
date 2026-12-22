@@ -11,6 +11,8 @@ export type MediaEventName =
   | 'mgen.preview'
   | 'media.added'
   | 'media.deleted'
+  | 'mgwf.capabilities'
+  | 'mgwf.download'
 
 export interface MediaEvent {
   name: MediaEventName

@@ -9,7 +9,7 @@ import { availabilityOf } from '../../domain/availability'
 import { isAddressOnThisMachine } from '../../domain/shares-gpu-default'
 import { thisMachineAddresses } from '../../shares-gpu'
 import type { ComfyLauncher } from './comfy-launcher'
-import { ComfyClient, type OutputFile, type UploadedInput } from './comfyui-client'
+import { ComfyClient, ComfyRefusal, type OutputFile, type UploadedInput } from './comfyui-client'
 import { promptGraph } from './comfyui-graph'
 import { ComfySocket, type ComfyMessage } from './comfyui-socket'
 
@@ -76,6 +76,16 @@ export class ComfyBackend implements MediaBackend {
     return { state }
   }
 
+  /** ComfyUI's node definition listing; a listing that cannot be read is none (MGWF-C-103, SF-26). */
+  async nodeListing(signal: AbortSignal): Promise<Record<string, unknown> | null> {
+    try {
+      return await this.client.objectInfo(signal)
+    } catch (error) {
+      if (error instanceof Error) return null
+      throw error
+    }
+  }
+
   /** Runs the start command and waits for ComfyUI to answer (MGEN-C-003). */
   async start(signal: AbortSignal): Promise<boolean> {
     const { startCommand, workingFolder } = this.settings()
@@ -96,11 +106,12 @@ export class ComfyBackend implements MediaBackend {
     return () => this.listeners.delete(listener)
   }
 
-  async accept(job: BackendJob, inputs: BackendInputs): Promise<void> {
+  async accept(job: BackendJob, inputs: BackendInputs, workflow: unknown): Promise<void> {
     await this.socket.open()
     const input = inputs.image ? await this.client.uploadImage(inputs.image.bytes, inputs.image.type) : null
-    const graph = promptGraph(job.mode, job.resolved, input?.name ?? null)
-    const promptId = await this.client.queuePrompt(this.clientId, graph, { turbollm: { job: job.id } })
+    const graph = jobGraph(workflow, input) ?? promptGraph(job.mode, job.resolved, input?.name ?? null)
+    const promptId = await this.queue(job, graph, input)
+    if (promptId === null) return
     this.prompts.set(promptId, { jobId: job.id, input, outputs: [], nodes: new Set(), nodesTotal: Object.keys(graph).length })
     this.byJob.set(job.id, promptId)
     const early = this.early.get(promptId) ?? []
@@ -109,6 +120,18 @@ export class ComfyBackend implements MediaBackend {
     const preview = this.earlyPreview.get(promptId)
     this.earlyPreview.delete(promptId)
     if (preview) this.preview(preview)
+  }
+
+  /** Queues the prompt; a prompt ComfyUI refuses ends the job as its failure and removes the upload (SB-11). */
+  private async queue(job: BackendJob, graph: unknown, input: UploadedInput | null): Promise<string | null> {
+    try {
+      return await this.client.queuePrompt(this.clientId, graph, { turbollm: { job: job.id } })
+    } catch (error) {
+      if (!(error instanceof ComfyRefusal)) throw error
+      if (input) this.removeInput(input)
+      this.emit({ jobId: job.id, type: 'failure', category: 'backend_failed', detail: error.message })
+      return null
+    }
   }
 
   async interrupt(jobId: string): Promise<void> {
@@ -196,10 +219,11 @@ export class ComfyBackend implements MediaBackend {
     this.byJob.delete(run.jobId)
     if (this.executing === promptId) this.executing = null
     report()
-    if (run.input) {
-      const input = run.input
-      this.client.deleteInput(input).catch((error: unknown) => console.warn(`[media] removing ComfyUI input ${input.name} failed: ${String(error)}`))
-    }
+    if (run.input) this.removeInput(run.input)
+  }
+
+  private removeInput(input: UploadedInput): void {
+    this.client.deleteInput(input).catch((error: unknown) => console.warn(`[media] removing ComfyUI input ${input.name} failed: ${String(error)}`))
   }
 
   /** The websocket closed under running prompts: they cannot be followed, so each fails as unreachable. */
@@ -227,4 +251,14 @@ function declaredType(filename: string): string {
   const extension = filename.split('.').pop()?.toLowerCase() ?? ''
   const types: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', webm: 'video/webm' }
   return types[extension] ?? 'application/octet-stream'
+}
+
+/** The graph fixed on the job at acceptance (MGWF-C-106) with the uploaded image's ComfyUI name written into each
+ *  input image target (MGWF-C-065.2); null for a job with no fixed graph (the legacy override). */
+function jobGraph(workflow: unknown, input: UploadedInput | null): Record<string, { class_type: string; inputs: Record<string, unknown> }> | null {
+  const fixed = workflow as { graph?: Record<string, { class_type: string; inputs: Record<string, unknown> }>; inputImageTargets?: [string, string][] } | null
+  if (!fixed?.graph) return null
+  const graph = structuredClone(fixed.graph)
+  if (input) for (const [node, name] of fixed.inputImageTargets ?? []) if (graph[node]) graph[node].inputs[name] = input.name
+  return graph
 }
