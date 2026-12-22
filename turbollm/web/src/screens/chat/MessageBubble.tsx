@@ -1236,7 +1236,7 @@ function VariantSwitcher({ convId, message, disabled }: { convId: string; messag
   }
 
   return (
-    <div className="flex items-center gap-0.5 text-[11px] text-faint">
+    <div data-testid="chat.branch.switcher" className="flex items-center gap-0.5 text-[11px] text-faint">
       <button
         type="button"
         disabled={disabled || switching || index <= 0}

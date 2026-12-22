@@ -2,6 +2,7 @@
 // live parts as its frames report them.
 import type { MessageTimelineBlock } from '../../lib/chat-types'
 import type { LiveGeneration } from '../../lib/live-timeline'
+import { NotIncludedMediaLine } from '../gallery/transfer/NotIncludedMediaLine'
 import { GenerationCard } from './GenerationCard'
 import type { GenerationPart } from './generation-types'
 
@@ -20,7 +21,13 @@ export function MessageGenerations({ parts, timeline, convId, messageId }: {
   if (!parts?.length || !convId) return null
   return (
     <div>
-      {ordered(parts, timeline).map((part) => <GenerationCard key={part.partId} part={part} convId={convId} messageId={messageId} />)}
+      {ordered(parts, timeline).map((part) =>
+        part.notIncluded ? (
+          <NotIncludedMediaLine key={part.partId} media={part.notIncluded} />
+        ) : (
+          <GenerationCard key={part.partId} part={part} convId={convId} messageId={messageId} />
+        ),
+      )}
     </div>
   )
 }

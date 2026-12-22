@@ -11,6 +11,8 @@ export const mgchKeys = {
   preview: (jobId: string) => ['mgch-preview', jobId] as const,
   modelWait: ['mgch-model-wait'] as const,
   failures: ['mgch-job-failures'] as const,
+  /** A result's media record (MGCH-C-037), which the gallery's delete notices mark deleted (MGGL-C-008.3). */
+  media: (mediaId: string) => ['mgch-media', mediaId] as const,
 }
 
 /** The latest preview frame of a running job, as an image source. Only the latest is held (MGCH-C-032). */

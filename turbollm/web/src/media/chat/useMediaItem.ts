@@ -3,10 +3,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { readMedia, readMediaFile } from '../../lib/mgch-api'
+import { mgchKeys } from '../../lib/mgch-stream'
 import type { MediaRecord } from './generation-types'
 
 export function useMediaRecord(mediaId: string): MediaRecord | undefined {
-  return useQuery({ queryKey: ['mgch-media', mediaId], queryFn: ({ signal }) => readMedia(mediaId, signal), retry: false }).data
+  return useQuery({ queryKey: mgchKeys.media(mediaId), queryFn: ({ signal }) => readMedia(mediaId, signal), retry: false }).data
 }
 
 /** The item's file as an object URL once read; null until then or when it cannot be read. */

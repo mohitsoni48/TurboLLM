@@ -2,27 +2,31 @@
 // column so the two cannot drift. Chat | Code | Routines sit in one row; whenever the user has a text classification
 // model, "Text classification" is a full-width second row of the same bordered control (ADR-444, amended
 // 2026-09-25) — the sidebar is 224px wide, too narrow for a fourth segment. While a Jev model has taken the
-// Workspace over (ADR-434 (i)(1)), Chat, Code and Routines are unreachable, so only that row is left.
-import { AlarmClock, FlaskConical, MessageSquare, SquareTerminal, type LucideIcon } from 'lucide-react'
+// Workspace over (ADR-434 (i)(1)), Chat, Code and Routines are unreachable, so only that row is left. Media (the
+// gallery of generated images and videos, media-generation/gallery MGGL-W-001.4) is a full-width row of its own
+// directly below the work row, above the text classification row, and gone with the work row during a takeover.
+import { AlarmClock, FlaskConical, Images, MessageSquare, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { track } from '../lib/api'
 import { TEXT_CLASSIFICATION_PATH, hasTextClassifier, jevPresence, modelsOnceScanned } from '../lib/jev-mode'
 import { useCodeFeatureEnabled } from '../lib/platform'
+import { useMgglText } from '../media/gallery/mggl-strings'
 import { useModels, useSettings, useStatus } from '../lib/queries'
 import { loadedSystemOneModel } from '../lib/systemone-model'
 import type { ModelEntry, Status } from '../lib/types'
 import { cn, readLastChatConvId, readLastCodeSessionId } from '../lib/utils'
-
-type WorkspaceMode = 'chat' | 'code' | 'routines' | 'text-classification'
+import { MEDIA_PATH, type WorkspaceMode, workspaceModeOf } from '../lib/workspace-mode'
 
 type ModeTab = { mode: WorkspaceMode; href: string; label: string; icon: LucideIcon; onOpen?: () => void }
 
 export function WorkspaceModeTabs({ collapsed = false }: { collapsed?: boolean }) {
   const rows = useModeRows()
   const active = workspaceModeOf(useLocation().pathname)
-  if (collapsed) return <RailIcons tabs={rows.flat()} active={active} />
+  // The collapsed rail keeps its Chat | Code | Routines | Text classification icons: Media is specified for the expanded
+  // control only (MGGL-W-001.4), and the rail's own test pins its icons (gallery SPEC-FEEDBACK SF-39).
+  if (collapsed) return <RailIcons tabs={rows.flat().filter((tab) => tab.mode !== 'media')} active={active} />
   return (
-    <div className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border" role="group" aria-label="Workspace mode">
+    <div className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border" role="group" aria-label="Workspace mode" data-testid="workspace.mode.control">
       {rows.map((tabs) => (
         <SegmentRow key={tabs[0].mode} tabs={tabs} active={active} />
       ))}
@@ -35,8 +39,10 @@ function useModeRows(): ModeTab[][] {
   const models = modelsOnceScanned(useModels().data)
   const workTabs = useWorkTabs()
   const textClassificationTab = textClassificationTabFor(status, models)
+  const mediaLabel = useMgglText()('mggl.title')
   if (jevPresence(status, models) === 'loaded') return [[textClassificationTab]]
-  return hasTextClassifier(status, models) ? [workTabs, [textClassificationTab]] : [workTabs]
+  const mediaRow = [mediaTab(mediaLabel)]
+  return hasTextClassifier(status, models) ? [workTabs, mediaRow, [textClassificationTab]] : [workTabs, mediaRow]
 }
 
 /** Switching modes returns to the conversation or session last open in that mode, not to its root. */
@@ -62,6 +68,11 @@ function routinesTab(): ModeTab {
   return { mode: 'routines', href: '/workspace/routines', label: 'Routines', icon: AlarmClock }
 }
 
+/** The gallery's name is the text of its string key (MGGL-C-061). */
+function mediaTab(label: string): ModeTab {
+  return { mode: 'media', href: MEDIA_PATH, label, icon: Images }
+}
+
 function lastPathIn(section: string, lastOpenId: string | null): string {
   return lastOpenId ? `${section}/${lastOpenId}` : section
 }
@@ -75,12 +86,6 @@ function textClassificationTabFor(status: Status | undefined, models: ModelEntry
 
 function layaIsLoaded(status: Status | undefined, models: ModelEntry[] | undefined): boolean {
   return loadedSystemOneModel(status, models)?.checkpoints !== undefined
-}
-
-function workspaceModeOf(pathname: string): WorkspaceMode {
-  if (pathname.startsWith(TEXT_CLASSIFICATION_PATH)) return 'text-classification'
-  if (pathname.startsWith('/workspace/routines')) return 'routines'
-  return pathname.startsWith('/workspace/code') ? 'code' : 'chat'
 }
 
 function SegmentRow({ tabs, active }: { tabs: ModeTab[]; active: WorkspaceMode }) {

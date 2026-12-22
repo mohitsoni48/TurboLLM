@@ -5,6 +5,10 @@
 
 export type SetupAction = 'open_settings' | 'open_link_settings'
 
+/** Where each setup action opens Settings: Network focused on its ComfyUI section, or Media generation for a link.
+ *  The gallery's import refusal dialog opens the link settings too. */
+export const SETTINGS_PATH: Record<SetupAction, string> = { open_settings: '/settings?section=network&focus=comfyui', open_link_settings: '/settings?section=media_generation' }
+
 export interface SetupView {
   /** The parent's string key of the setup text, used when there is no reason to show. */
   key: string
