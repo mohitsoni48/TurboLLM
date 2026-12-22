@@ -925,3 +925,120 @@ Tests (`turbollm/src/media/gallery/test/transfer.test.ts`): `MGGL-C-020.5 MGGL-C
 - A download address on a forwarding device (item on the media host, MGGL-C-050.6) still ignores `Range` and answers the whole file with 200, without `accept-ranges` or an ETag, as a view address there does (SF-39): the link read of the host file takes no range. Such an address is now also spent only once the response has delivered its last byte, so an interrupted forwarded download can be restarted from the beginning on the same address while it lives. Honouring `Range` there needs a ranged `mediaFile` read on the link client and the host's route.
 - An export address (`kind: 'export'`) is still spent when its request starts, as before: SF-61 speaks of download addresses of media, and an export is built per request, so a resumed range could not be promised the same bytes.
 - Two requests on the same unspent download address at once are both served (the first to deliver the last byte spends it).
+
+## media-generation/nsfw-blur · web-typescript (planning)
+
+Raised while planning `docs/dexter/media-generation-nsfw-blur-web-typescript-plan.md` (contract revision 8, target revision 2). Numbering starts again at SF-1 for this section. No production code was written. Each entry gives a recommended answer; the owner's standing preference is the recommended choice unless it causes real harm. The suspected bugs SB-1 to SB-3 are in the plan's "Suspected bugs" section.
+
+### SF-1: Which classifier ships, and how it runs (MGNB-C-009, MGNB-C-105, MGNB-C-109)
+
+- **Status:** Open. Blocks the shipped runtime and the release-build checks (measure:mgnb-offline-judging, inspect:mgnb-shipped-values-match-record). Every other criterion runs on the fake classifier and does not wait for it.
+
+**The problem.** The spec requires a local classifier that ships in the install, is checked against an install manifest, runs on the CPU at low priority, never on the GPU, and opens no network connection. The daemon has no ML runtime today. The web package already pins `onnxruntime-web` 1.31.1 for its speech models, fetched at build time with a SHA-256 check (`web/scripts/fetch-voice-models.mjs`).
+
+**Options:**
+
+1. **`onnxruntime-web` (WASM) in a child Node process at the lowest OS priority, one thread.** CPU only by construction, no native binary per platform (the daemon stays installable on desktop, Termux and Docker as the gallery decided for its decoders), one runtime version shared with the web. Slower than native.
+2. **`onnxruntime-node`.** Faster, but a native binary per platform, and its GPU execution providers would have to be kept off by configuration.
+3. **TensorFlow.js (pure JS CPU backend) with an `nsfwjs`-style model.** Pure JS, slow, and a second ML runtime in the project.
+
+**Model:** a small MobileNet-class NSFW image classifier (permissive licence, fast on the CPU, less accurate) or a ViT-base NSFW classifier (permissive licence, more accurate, much larger download and slower per item). Either is exported to ONNX, pinned by SHA-256, and shipped in `dist/nsfw/` with an install manifest naming its version, input size and which output classes make up the score.
+
+**Recommendation:** option 1 with the small MobileNet-class model; the tuning record (SF-2) then decides whether its error rates are acceptable or the larger model is needed. The choice goes into `docs/stack-decision.md` once made.
+
+### SF-2: The tuning record needs a labelled NSFW set and the owner's sign-off (MGNB-C-008.6, MGNB-C-008.7, MGNB-C-109)
+
+- **Status:** Open. C-008.6 and C-008.7 cannot pass from implementation work alone.
+
+**The problem.** The record must name a labelled image and video set, including generated media, with measured rates per candidate threshold and frame count, and carry the owner's dated sign-off. Collecting and labelling NSFW material is not something the implementer should do unasked.
+
+**Recommendation:** the implementer builds the measuring tool (`tools/nsfw-tuning/`, runs the shipped classifier on a local labelled folder and writes the record) and the single place the values are read from (`src/media/nsfw/domain/nsfw-values.ts`). The owner supplies or approves the labelled set, runs or reviews the measurement, and signs. Until then C-008.6 and C-008.7 stay open, and the starting values (0.5, 8) ship only in test builds.
+
+### SF-3: MGNB-C-001.4 tests endpoints that are not built (MGNB-C-001.4)
+
+- **Status:** Open. Blocks C-001.4.
+
+**The problem.** contract:mgnb-api-unchanged calls `v1_images_generations` and `v1_videos` from media-generation/api. That target is in phase `new`; no such route exists on this branch.
+
+**Recommendation:** mark C-001.4 blocked on media-generation/api and move the check into that target's build as a regression check (its responses carry no verdict and serve the stored bytes). This plan keeps the verdict fields out of anything but the media record view, so the api build has nothing to strip.
+
+### SF-4: Videos, GIF and WebP on a media host without ffmpeg (MGNB-C-008, MGNB-C-104, MGNB-C-007)
+
+- **Status:** Open. Decides the verdict reason and what the user sees on such hosts.
+
+**The problem.** Video frames (and GIF and WebP pictures) can only be decoded with ffmpeg, which TurboLLM does not ship (gallery SF-1/SF-16: found on PATH or not at all). On a host without it every video is judged with all frames undecodable.
+
+**Options:**
+
+1. `unchecked` with reason `undecodable` (MGNB-C-104 read literally); the state line keeps reading "ready" because images are judged.
+2. `unchecked` with reason `classifier_unavailable`, the state line still "ready".
+3. Bundle ffmpeg (size and licence, as gallery SF-1 option 1).
+
+In every option the user sees "Could not be checked" over each video while blur is on.
+
+**Recommendation:** option 1 now, and revisit with gallery SF-1 if the owner bundles ffmpeg. The video criteria (C-004.*, the in-app part of C-008, the video half of C-001.3) and `mgnb_fixtures.py --videos` need ffmpeg on the test machine.
+
+### SF-5: How a forwarding device stops wanting judging, and an older media host (MGNB-C-011, MGNB-C-106, MGNB-C-012.3)
+
+- **Status:** Open. Decides the judge request's shape.
+
+**The problem.** MGNB-C-106 only describes judge requests sent while F's setting is on. Nothing tells the host when F's setting goes off, yet MGNB-C-012.3 reads `off` only when "no forwarding device [is] asking", and MGNB-C-101 stops starting items when judging stops being wanted. Nor does the spec say how long a request holds, or what F shows when its host runs a TurboLLM without this feature.
+
+**Recommendation:**
+
+- The judge request is a lease per link identity: `POST /api/link/v1/media-generation/nsfw/judge { items?, wanted }`. `wanted: true` marks every pending item of that identity as wanted (the `items` list only names the new ones to start sooner); `wanted: false`, sent when F's setting is turned off, withdraws it.
+- The host keeps leases in memory only; F sends the lease again when the link returns, which also covers a host restart. Revoking the link token drops its lease.
+- The link API version moves to 3 for this feature. Against a version-2 host, F's state line reads `unavailable` naming the host and F's items stay `pending`, blurred with "Checking…" (fail closed).
+
+### SF-6: Hide on an item revealed through its job's previews (MGNB-C-005.3, MGNB-C-006.5, MGNB-C-108; vector bd-013)
+
+- **Status:** Open. Decides what Hide does in one case.
+
+**The problem.** bd-013 has an item revealed only through its job ID offer `string:mgnb.action.hide`. MGNB-C-103 defines blur by membership of the reveal set, so hiding that item needs either the job ID removed or a per-item exception.
+
+**Options:**
+
+1. Hide removes the item's ID and its job's ID: every item of that job, and any later preview frame, is blurred again.
+2. Hide adds a per-item "hidden" mark that wins over the job's reveal; the job's other items stay revealed.
+
+**Recommendation:** option 1. It keeps one rule (in the set or not), and a job usually has one output. A job with two outputs re-blurs both, which errs toward blur.
+
+### SF-7: What a blurred gallery tile is called by a screen reader (MGNB-C-013.1, MGNB-C-107; MGGL-C-060.1)
+
+- **Status:** Open. Decides one accessible name.
+
+**The problem.** The gallery tile's own accessible name carries the item's type, mode, prompt and date (`tileLabel`). The blur wrapper sits inside the tile, so a screen reader reaching the tile still hears the prompt of a hidden item, against MGNB-C-013 ("does not expose any description of the hidden content"). a11y:mgnb-blurred-item-name only inspects the wrapper, so it would not catch this.
+
+**Recommendation:** while the tile is blurred, its name becomes `string:mgnb.a11y.hidden` filled as in the wrapper; the prompt returns on reveal. The visible chat title and the date marks stay.
+
+### SF-8: What an item shows before the page knows the setting (MGNB-C-002, MGNB-C-103)
+
+- **Status:** Open. User-visible for a moment on every page load.
+
+**The problem.** The setting reaches the page with the media status (snapshot or status read). Until then the blur decision has no setting. Showing the pixels flashes a flagged item when blur is on; blurring flashes an overlay on every item when blur is off (the default).
+
+**Recommendation:** until the setting is known, an item whose verdict is not `safe` shows its empty media box (no pixels, no overlay, no control); a `safe` item shows normally. The status arrives with the stream's first event, so this lasts a moment.
+
+### SF-9: What "checking earlier items, {count} left" counts, and unavailable with a backlog (MGNB-C-012.4, MGNB-C-105)
+
+- **Status:** Open, low.
+
+**The problem.** MGNB-C-105 counts every `pending` item for which judging is wanted, which includes a result that has just finished. The line then reads "checking earlier items, 1 left" for a few seconds after each job, though nothing earlier is left. The vectors also do not say what shows when the classifier is unavailable and items are pending.
+
+**Recommendation:** count every pending wanted item (MGNB-C-105 as written) and, if the owner wants, reword the string to "checking items, {count} left". When the classifier is unavailable, the line reads `unavailable` whatever the count.
+
+### SF-10: The pre-feature store in the TypeScript harness (MGNB-C-010.4, MGNB-C-012.4)
+
+- **Status:** Open. Decides how two flows set up their data.
+
+**The problem.** The harness's "pre-feature store" is a data folder written by the last release. The TypeScript tests boot the build under test in-process; they cannot run the previous release.
+
+**Recommendation:** build the folder at test time with the media schema at version 3 (the SQL of steps 1 to 3, as the release before this feature leaves it) and the items' files, then start the build under test on it, so schema step 4 and the boot backlog run exactly as on an upgrade. One migration test also opens a version-3 database directly.
+
+### SF-11: "No record or file of the item" after a delete during judging (MGNB-C-010.7, MGEN-C-108)
+
+- **Status:** Open. The observation as written cannot pass.
+
+**The problem.** flow:mgnb-delete-while-judging expects the storage probe to hold "no record or file of the item" 5 s after the delete. The parent keeps a deleted item's record (with its deleted marker) and removes the file only after the orphan grace period (MGEN-C-108), so both are still there.
+
+**Recommendation:** read the observation as "no verdict was written": the deleted record still reads `nsfw_verdict: pending` with no reason, version or judged time, no verdict log line exists and no `media.verdict` follows the `media.deleted`; the file goes with the parent's sweep.

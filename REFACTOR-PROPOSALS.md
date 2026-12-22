@@ -975,3 +975,97 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Safety net:** the forwarding gallery suites and the transfer suite, plus a forwarded range test.
 - **Size and risk:** medium: the link client, the host's media route and the transfer route.
 - **Blocks this feature?** No (SF-61 recommendation covers the media host; the forwarded case is left to the owner).
+
+# Raised by media-generation/nsfw-blur
+
+Raised while planning `docs/dexter/media-generation-nsfw-blur-web-typescript-plan.md`. Numbering starts again at RP-1. None blocks the feature; the plan's in-scope steps R1 to R4 are the small parts it needs.
+
+## RP-1: One media record lives in three query caches
+
+- **Where:** `turbollm/web/src/lib/mggl-stream.ts` (`markDeleted`, `addItem`), `lib/mgch-stream.ts` (`mgchKeys.media`), `media/chat/useMediaItem.ts` (`useMediaRecord`), `media/gallery/use-gallery-queries.ts`.
+- **Problem:** the same item's record is cached under `['mgch-media', id]`, `['mggl-item', id]` and inside every `['mggl-items', …]` page, so each notice must patch all three by hand (one source of truth per piece of state).
+- **Evidence:** a delete notice already needs three writes; the verdict notice needs the same three; a fourth surface reading a fourth key would silently miss updates.
+- **Proposal:** one normalised record cache keyed by media ID; lists and pages hold IDs only. In-scope step for now: R4 extracts `patchMediaRecord(qc, id, patch)`.
+- **Safety net:** the gallery live and delete suites and the chat result suites.
+- **Size and risk:** medium, chat and gallery web code.
+- **Blocks this feature?** No.
+
+## RP-2: `ForwardedMedia.read` and `reachable` ignore what the host answered
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:70-96`; `forwarded-jobs.ts:132-145` (`linkRestored`).
+- **Problem:** two near-copies that treat any status below 300 as "present" and return the device's own record, discarding the host's body (which may say `deleted: true`); link return never reconciles items (one source of truth).
+- **Evidence:** plan SB-1 and SB-2: items deleted on the host stay live on the forwarding device.
+- **Proposal:** one `hostRecord(id)` read returning the parsed host view (`live`, `deleted`, `unreachable`, `forbidden`, `not_found`); `read`, `reachable` and `adoptOutputs` use it; on link return, page the host's list for this identity and mark missing or deleted items deleted.
+- **Safety net:** the parent's forward-media, forward-delete and forward-link-drop suites, plus the SB-1 and SB-2 reproductions.
+- **Size and risk:** medium, forwarding only.
+- **Blocks this feature?** No.
+
+## RP-3: `localItem` copies the host record field by field
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:211-233`.
+- **Problem:** every field a consumer adds to the record (the gallery's `sha256`, this feature's verdict) has to be added here by hand or it is lost on the forwarding device (hidden coupling).
+- **Evidence:** `sha256` is already dropped there; the verdict would be too without R3.
+- **Proposal:** parse the host view once into a `MediaItem` with the same function the media read uses, then override only the device's own origin, credential and job ID.
+- **Safety net:** the parent's forwarding media suites and the gallery's forwarding suite.
+- **Size and risk:** small.
+- **Blocks this feature?** No (R3 adds the verdict fields).
+
+## RP-4: `mediaView` is one hand-built field list for every reader
+
+- **Where:** `turbollm/src/media/http/media-views.ts:6-22`, used by the media routes, `host-media.ts` and `gallery/listing/gallery-listing.ts`.
+- **Problem:** extension fields that consumers own (MGEN-C-108) must be written into the parent's view, coupling the parent to each consumer.
+- **Evidence:** the gallery adds `sha256` outside it in its listing; this feature has to edit the view itself (R1).
+- **Proposal:** a registered list of extension views the media module composes, each owned by its consumer.
+- **Safety net:** the parent's store-listing and media-read suites.
+- **Size and risk:** small to medium.
+- **Blocks this feature?** No.
+
+## RP-5: `applyMessage` grows one branch per sub-feature
+
+- **Where:** `turbollm/web/src/lib/live-events.ts` `applyMessage`.
+- **Problem:** an if-chain by event name or prefix (gallery observe, `mgen.`, `mgwf.`, and now `media.verdict` and `mgnb.`), each sub-feature editing the app's one stream module.
+- **Evidence:** before this plan, a `media.verdict` event would have fallen into `applyInvalidation` and been dropped without a trace.
+- **Proposal:** a table of handlers by event name or prefix, registered by each feature's stream module; an unknown event logged once.
+- **Safety net:** the live-events, mgen-events and gallery live suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-6: `HostConnection` reports no drop when the first open fails
+
+- **Where:** `turbollm/src/media/backend/forwarding/host-connection.ts` (`connect`, `listen`).
+- **Problem:** `dropped` fires only after a stream that was open closes, so a device that starts while its host is down hears neither `opened` nor `dropped` until the host returns; push consumers cannot tell "never connected" from "connected".
+- **Evidence:** anything that shows link state from these callbacks (this feature's unreachable state line) must also read availability to be right at start.
+- **Proposal:** report a `down` state after a failed first attempt, and `opened` on success, as one link-state stream.
+- **Safety net:** the parent's forward-link-drop and forward-setup suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No (the plan reads availability for the initial state).
+
+## RP-7: Comment-only catches in `config.ts`
+
+- **Where:** `turbollm/src/config/config.ts:1082` (`rmSync` of a dead save temp) and `:1154` (`chmodSync`), both `catch { /* best-effort */ }`.
+- **Problem:** swallowed errors (code-quality: no swallowed errors).
+- **Evidence:** a config file left with loose permissions after a failed `chmod`, or a temp file that keeps failing to go, leaves no log line.
+- **Proposal:** log each at warn with the path and error code.
+- **Safety net:** the config read suite with a failing fs stub.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-8: Settings > Media generation renders defaults as stored values
+
+- **Where:** `turbollm/web/src/media/MediaGenerationSection.tsx:16-75`.
+- **Problem:** with no settings data (loading or refused) the section shows defaults as if stored and offers writes against them (plan SB-3). It also holds the platform's backend list and the availability announcer in the same component.
+- **Evidence:** a forwarding device's section first shows "ComfyUI" selected.
+- **Proposal:** an explicit unknown state (controls disabled until the read answers, or the reason it cannot), reading write access as RP-46 (workflows) proposes.
+- **Safety net:** the parent's settings section and status panel suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-9: One preview throttle per subscriber, documented as one per job
+
+- **Where:** `turbollm/src/media/domain/preview-throttle.ts:1-2` (comment), `turbollm/src/media/events/media-relay.ts` (`dropPreviewOf` closes the shared throttle on any job's end).
+- **Problem:** the comment says "one subscriber and one job"; the relay holds one throttle for all jobs and closes it whenever any job ends (misleading documentation; hidden coupling between jobs).
+- **Evidence:** harmless while one job renders at a time; a second concurrent preview source would lose a waiting frame when the other job ends.
+- **Proposal:** one throttle per job inside the relay, dropped with the job.
+- **Safety net:** the parent's progress-preview and preview-judge suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
