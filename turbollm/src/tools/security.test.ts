@@ -152,6 +152,20 @@ test('isPrivateIp: a stray non-zero group before the embedded IPv4 is not decode
   for (const ip of ['0:0:0:0:1:ffff:7f00:1', '64:ff9b:0:0:0:1:7f00:1']) assert.equal(isPrivateIp(ip), false, ip)
 })
 
+// A resolver prints real IP addresses only. A string that is not one has no range to test, so it must not count as
+// public: `::ffff:127.000.000.001` and `010.0.0.1` were both answered "not private".
+test('isPrivateIp: a string that is not an IP address is refused', () => {
+  for (const ip of ['::ffff:127.000.000.001', '010.0.0.1', '1.2.3', '999.1.1.1', ' 8.8.8.8', '[::1]', 'example.com', '']) {
+    assert.equal(isPrivateIp(ip), true, JSON.stringify(ip))
+  }
+})
+
+test('checkSsrf refuses a resolver answer that is not an IP address', async (t) => {
+  t.after(() => _setSsrfResolver(null))
+  _setSsrfResolver(async () => [{ address: '::ffff:127.000.000.001', family: 6 }])
+  assert.match((await checkSsrf('https://odd.example.com/')) ?? 'allowed', /blocked/)
+})
+
 test('checkSsrf blocks 0.0.0.0', async () => {
   assert.match((await checkSsrf('http://0.0.0.0:6996/api/v1/settings'))!, /blocked/)
 })
