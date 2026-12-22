@@ -6,8 +6,14 @@
 //
 // Deleting an uploaded input (MGEN-C-082, MGEN-C-106 "where ComfyUI's API permits") has no ComfyUI core endpoint;
 // the stub serves it as the TurboLLM gate node's route `POST /turbollm/input/delete {filename, subfolder}`.
+//
+// The node definition listing (`GET /object_info`) is opt-in (`serveListing`), as media-generation/workflows' plan
+// section 6 asks: a stub that was not given one answers 404 there, so the parent's flows keep a ComfyUI with no
+// usable listing. With one, each loader input's options are the files present in the install's
+// `models/<folder kind>/` at the moment of each request (workflows checks.md, Harness: comfy-stub listing).
 import { randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { pipeline } from 'node:stream/promises'
@@ -62,6 +68,25 @@ export function defaultStubScript(): StubScript {
   }
 }
 
+/** A node definition listing in ComfyUI's `/object_info` format. */
+export type NodeListing = Record<string, { input: { required?: Record<string, unknown[]>; optional?: Record<string, unknown[]> }; [k: string]: unknown }>
+
+/** The model folder kind each built-in loader input lists (workflows tools/reference/mgwf_graph.py LOADER_FOLDERS). */
+export const LOADER_FOLDERS: Record<string, Record<string, string>> = {
+  CheckpointLoaderSimple: { ckpt_name: 'checkpoints' },
+  LoraLoader: { lora_name: 'loras' },
+  UNETLoader: { unet_name: 'diffusion_models' },
+  CLIPLoader: { clip_name: 'text_encoders' },
+  VAELoader: { vae_name: 'vae' },
+  CLIPVisionLoader: { clip_name: 'clip_vision' },
+}
+
+/** A refusal of `POST /prompt` as ComfyUI sends it for a graph that fails its validation. */
+export interface PromptRefusal {
+  status: number
+  body: Record<string, unknown>
+}
+
 export interface RecordedRequest {
   method: string
   path: string
@@ -94,6 +119,9 @@ export class ComfyStub {
   private server: Server | null = null
   private wss: WebSocketServer | null = null
   private queueTail: Promise<void> = Promise.resolve()
+  private listing: { definitions: NodeListing; installDir: string } | null = null
+  private readonly removedNodeTypes = new Set<string>()
+  private readonly promptRefusals: PromptRefusal[] = []
   port = 0
 
   get url(): string {
@@ -134,6 +162,29 @@ export class ComfyStub {
   /** Scripts the next prompt (scripts queue up in arrival order). */
   next(script: Partial<StubScript>): this {
     this.scripts.push(script)
+    return this
+  }
+
+  /** Serves `GET /object_info` from `definitions`, each loader's options read from `<installDir>/models/<kind>/`. */
+  serveListing(definitions: NodeListing, installDir: string): this {
+    this.listing = { definitions, installDir }
+    return this
+  }
+
+  /** Leaves these node types out of every listing from now on (`comfy: {remove_node_types}`). */
+  removeNodeTypes(types: readonly string[]): this {
+    for (const type of types) this.removedNodeTypes.add(type)
+    return this
+  }
+
+  restoreNodeTypes(): this {
+    this.removedNodeTypes.clear()
+    return this
+  }
+
+  /** Answers the next `POST /prompt` with this refusal instead of queueing it. */
+  refuseNextPrompt(refusal: PromptRefusal): this {
+    this.promptRefusals.push(refusal)
     return this
   }
 
@@ -180,7 +231,15 @@ export class ComfyStub {
     this.record(req.method ?? 'GET', url.pathname, body)
     const route = `${req.method} ${url.pathname}`
     if (route === 'GET /system_stats') return json(res, { system: { os: 'stub', comfyui_version: 'stub' }, devices: [] })
-    if (route === 'POST /prompt') return json(res, this.acceptPrompt(body as Record<string, unknown>))
+    if (route === 'GET /object_info' && this.listing) return json(res, this.currentListing(this.listing))
+    if (route === 'POST /prompt') {
+      const refusal = this.promptRefusals.shift()
+      if (refusal) {
+        res.statusCode = refusal.status
+        return json(res, refusal.body)
+      }
+      return json(res, this.acceptPrompt(body as Record<string, unknown>))
+    }
     if (route === 'POST /upload/image') return json(res, this.upload(raw, String(req.headers['content-type'] ?? '')))
     if (route === 'POST /interrupt') return json(res, this.interrupt())
     if (route === 'POST /queue') return json(res, this.deleteQueued(body as { delete?: string[] }))
@@ -191,6 +250,20 @@ export class ComfyStub {
     if (route === 'GET /view') return this.view(url, res)
     res.statusCode = 404
     res.end('not found')
+  }
+
+  private currentListing(listing: { definitions: NodeListing; installDir: string }): NodeListing {
+    const served: NodeListing = {}
+    for (const [type, definition] of Object.entries(listing.definitions)) {
+      if (this.removedNodeTypes.has(type)) continue
+      const copy = structuredClone(definition)
+      for (const [input, folder] of Object.entries(LOADER_FOLDERS[type] ?? {})) {
+        const spec = copy.input.required?.[input]
+        if (spec) spec[0] = filesIn(join(listing.installDir, 'models', folder))
+      }
+      served[type] = copy
+    }
+    return served
   }
 
   private acceptPrompt(body: Record<string, unknown>): Record<string, unknown> {
@@ -332,6 +405,14 @@ export class ComfyStub {
     }
     res.end(Buffer.from(output.bytes ?? new Uint8Array()))
   }
+}
+
+function filesIn(folder: string): string[] {
+  if (!existsSync(folder)) return []
+  return readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.endsWith('.part'))
+    .map((entry) => entry.name)
+    .sort()
 }
 
 function json(res: ServerResponse, body: unknown): void {
