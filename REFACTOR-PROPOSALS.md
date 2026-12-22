@@ -376,3 +376,53 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the download manager finish and checksum tests.
 - **Size and risk:** small; all download callers (chat models, media models).
 - **Blocks this feature?** No; SB-12's fix is this change.
+
+## RP-39: The Downloads panel hard-codes English, telemetry and per-row rules in one 550-line view
+
+- **Where:** `turbollm/web/src/screens/models/DownloadsPanel.tsx` (whole file; `track(...)` calls at `:157`, `:161`, `:196` and in every row button; literal English at `:303-335`, `:420-470`, `:512-525`; `canPause`/`canResume`/`canDiscard` computed inside `DownloadRow`).
+- **Problem:** presentation, permission rules and telemetry side effects live in one component (code-quality: presentation renders state and forwards intent; every outbound effect behind an injected boundary); row actions are decided by origin only, with no notion of who may act on a row; every text is an English literal; the rows carry no test IDs the specs name (`downloads.panel`, `downloads.item`).
+- **Evidence:** SF-31: a media model row shows Pause, Cancel and Discard to a browser without `config:write` (checked in a probe for this target: a `remote_with_media` credential sees `Pause | Cancel` on `mgwf_t2v_1b.safetensors`); "Pause all" and "Cancel all" act on media rows too. A translation of the panel is impossible without editing the view.
+- **Proposal:** a pure `downloadRowActions(row, viewer)` deciding the offered actions (origin, row group, viewer capabilities), a strings catalogue for the panel's text, `track` injected through a prop or context, and the spec's test IDs on the panel and rows.
+- **Safety net:** `DownloadsPanel.test.tsx` and `ModelsScreen.fleet.test.tsx` as they are, plus characterisation tests of today's per-status controls for local and remote rows.
+- **Size and risk:** one file plus tests; Models > Discover and the fleet view depend on it.
+- **Blocks this feature?** No; SF-31's read-only media rows can be added as a row rule, but the panel test IDs are needed (MGWF-C-023.2).
+
+## RP-40: The web fake daemons cannot tell the page what its credential may do
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:270-283` (`mediaAllowed`, `configAllowed`, 403 on `/api/v1/status`, `/api/v1/settings`), `turbollm/web/src/test/mgwf-fake-daemon.ts:51-52` (`mayRead`, `mayWrite`).
+- **Problem:** the fakes refuse by credential but expose no route the UI can read its own grant from, so a read-only UI (SF-35) can only infer it from refusals of unrelated routes (a hidden dependency between screens and the test double).
+- **Evidence:** the SF-35 web test runs as `remote_with_media`; whatever the implementer chooses to learn the grant from (a capabilities field, a whoami route, a 403 probe) must also be added to the shared fake or the test cannot pass.
+- **Proposal:** the daemon's credential self-description (which capabilities this request holds) as one read the web UI uses everywhere, served by the fakes from their `credential` option.
+- **Safety net:** the parent's remote-browser tests (`mgen-events.test.tsx`, `SettingsScreen.media-generation.test.tsx`).
+- **Size and risk:** small; shared test support and one daemon route.
+- **Blocks this feature?** No, but the SF-35 test needs the implementer's choice mirrored in the shared fake.
+
+## RP-41: The workflows test world changes process-wide state and cannot start ComfyUI
+
+- **Where:** `turbollm/src/media/workflows/test/test-support/workflow-world.ts:173-205` (sets `process.env[TELEMETRY_ENV]` per world, restored only on stop; forces `startCommand: ''`); `reboot()` after `stop()` boots silently while the stub stays stopped.
+- **Problem:** hidden global state in a test helper, and a missing option that makes one scenario untestable (code-quality: no hidden global state, test seams for every boundary).
+- **Evidence:** two worlds in one process would share the telemetry setting; MGWF-C-005.5's "ComfyUI stopped across restart" step (vector ve-008) is skipped because a stopped ComfyUI can never be started.
+- **Proposal:** pass the telemetry sink through boot options; add a `startCommand` option pointing at a launcher that starts the comfy-stub; make `reboot` start the stub or fail loudly.
+- **Safety net:** the workflows defaults and readiness tests.
+- **Size and risk:** tiny; test-support only.
+- **Blocks this feature?** No.
+
+## RP-42: Test-support event and stub plumbing that busy-waits or loses errors
+
+- **Where:** `turbollm/src/media/test/test-support/comfy-stub.ts:205-212` (`waitForPrompts` spins on `setImmediate`), `:157-161` (a handler error becomes a 500 with no record in `requests`); `turbollm/src/media/test/test-support/event-log.ts:662-664` (`pump` rethrows inside a `void` promise: an unhandled rejection); `turbollm/src/media/test/test-support/store-access.ts` `StreamedEvents` constructor (same rethrow); `turbollm/src/media/test/test-support/contract-client.ts` (`JobRecord.workflow` has no `id`, `MediaFailure.fields` has no `code`/`params`).
+- **Problem:** busy waiting, errors that surface as unrelated crashes, and contract types behind the spec (code-quality: no swallowed errors, explicit concurrency, types that say the truth).
+- **Evidence:** the workflows tests cast around the old types; a stub handler failure shows only as a 500 to the daemon.
+- **Proposal:** resolve waiters from the request handler; record handler errors; settle the pump promise into the waiters' rejection; update the contract-client types to the workflows contract.
+- **Safety net:** the parent's comfy-stub and jobs tests.
+- **Size and risk:** small; shared media test-support used by every media test.
+- **Blocks this feature?** No.
+
+## RP-43: `flushRescan` drops a failed library rescan without a trace
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1168-1176`.
+- **Problem:** a swallowed error ("best-effort") with no log (code-quality: no swallowed errors). Covered in part by RP-32; recorded separately because it is a one-line fix.
+- **Evidence:** a chat model that never appears after its download leaves no clue.
+- **Proposal:** log the failure with the download ID at warn level.
+- **Safety net:** the download manager finish tests.
+- **Size and risk:** tiny.
+- **Blocks this feature?** No.
