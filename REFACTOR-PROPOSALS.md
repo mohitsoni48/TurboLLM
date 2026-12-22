@@ -1094,3 +1094,23 @@ These were recorded while planning `docs/dexter/media-generation-api-web-typescr
 - **Safety net:** `model-router.comfy-reload.test.ts` and the parent's `gpu-model-hold*.test.ts`, unchanged, plus the SB-22 test.
 - **Size and risk:** the router and `boot.ts`, small.
 - **Blocks this feature?** No.
+
+## MGAP-RP-11: The parent's GPU test rig cannot take an engine probe or gateway boot options
+
+- **Where:** `turbollm/src/media/test/test-support/gpu-rig.ts` (`GpuRig.boot` builds its own `StandInEngine`; `configureEngine` and `mockLibrary` are private) and `gpu-stand-in.ts` (the engine script is a fixed string).
+- **Problem:** hidden dependencies. The test cannot inject the engine or the daemon's boot options, so `media/api/test/test-support/held-rig.ts` repeats the rig's engine configuration and library mock (no copy-paste). `held-engine.ts` also swaps in its own script by overwriting the stand-in's file on disk.
+- **Evidence:** held-text tests need an engine that records requests and answers embeddings, plus the `gateway` boot seam. Neither can be passed to `GpuRig`.
+- **Proposal:** `GpuRig.boot` takes `engine?: StandInEngine` and `boot?: BootOptions`. `StandInEngine` takes its script as a constructor argument. `HeldRig` then becomes a thin wrapper over `GpuRig`.
+- **Safety net:** the parent's `gpu-*.test.ts` and `media/api/test/held-*.test.ts`, unchanged.
+- **Size and risk:** three test-support files, used by the parent GPU tests and the API tests. Small.
+- **Blocks this feature?** No.
+
+## MGAP-RP-12: `bootMediaDaemon`'s `boot` option is untyped
+
+- **Where:** `turbollm/src/media/test/test-support/media-daemon.ts` (`MediaBootOptions.boot?: Record<string, unknown>`, cast to `BootOptions`).
+- **Problem:** a misspelt boot option (for example `gatway`) is accepted without any error. A test then runs on defaults while believing it set a seam (fail fast at the boundary).
+- **Evidence:** the held-streams slot-wait run and the held-other-model runs depend on `boot.gateway` actually arriving.
+- **Proposal:** type it as `Partial<BootOptions>`.
+- **Safety net:** a type check of every caller.
+- **Size and risk:** one file. Small.
+- **Blocks this feature?** No.
