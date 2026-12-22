@@ -17,7 +17,7 @@ if (!parentPort) {
 // or its platform binary absent), not because of the document: say so, separately from a bad
 // PDF, so a broken install is never reported as an unreadable file.
 type PagesResult = { text: string; blankPages: number[]; ocrPages: number[]; skippedPages: number[] }
-let parsePdfPages: ((data: Uint8Array, langData?: Uint8Array) => Promise<PagesResult | null>) | null = null
+let parsePdfPages: ((data: Uint8Array, langData?: Uint8Array, limits?: { deadline?: number }) => Promise<PagesResult | null>) | null = null
 try {
   parsePdfPages = (await import(EXTRACT_URL.href) as typeof import('./pdf-text-extract.js')).parsePdfPages
 } catch {
@@ -27,10 +27,11 @@ try {
 if (!parsePdfPages) {
   parentPort.postMessage({ unavailable: true })
 } else {
-  const wd = workerData as { data?: unknown; langData?: unknown } | undefined
+  const wd = workerData as { data?: unknown; langData?: unknown; deadline?: unknown } | undefined
   const data = wd?.data instanceof Uint8Array ? wd.data : undefined
   const langData = wd?.langData instanceof Uint8Array ? wd.langData : undefined
-  const result = data ? await parsePdfPages(data, langData) : null
+  const deadline = typeof wd?.deadline === 'number' ? wd.deadline : undefined
+  const result = data ? await parsePdfPages(data, langData, { deadline }) : null
   if (!result) {
     parentPort.postMessage({ text: null })
   } else if (result.blankPages.length > 0 && !langData && data) {

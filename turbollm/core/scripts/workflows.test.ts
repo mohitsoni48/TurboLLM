@@ -7,7 +7,8 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
-import { GLIBC_FLOOR, NPM_TARGETS } from './targets.mjs'
+import { spawnSync } from 'node:child_process'
+import { GLIBC_FLOOR, NPM_TARGETS, PR_CHECK_TARGETS, nodeAddonMatrix } from './targets.mjs'
 
 const CORE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CORE_BUILD = join(CORE_DIR, '..', '..', '.github', 'workflows', 'core-build.yml')
@@ -31,7 +32,7 @@ interface Step {
 interface Job {
   'runs-on': string
   'timeout-minutes'?: number
-  strategy?: { matrix: { include?: Record<string, unknown>[] } }
+  strategy?: { matrix: { include?: Record<string, unknown>[] | string } }
   steps: Step[]
 }
 
@@ -44,17 +45,67 @@ interface Workflow {
 const workflow = parse(readFileSync(CORE_BUILD, 'utf8')) as Workflow
 const jobs = workflow.jobs
 
-test('core-build is only a reusable workflow, with a boolean release input', () => {
+test('core-build is only a reusable workflow, with boolean release and pr_checks inputs', () => {
   assert.deepEqual(Object.keys(workflow.on), ['workflow_call'])
   assert.equal(workflow.on.workflow_call.inputs?.release?.type, 'boolean')
+  assert.equal(workflow.on.workflow_call.inputs?.pr_checks?.type, 'boolean')
 })
 
-test('core-build has the five jobs of arch 2.7', () => {
+// A PR builds only the binaries its test jobs load; the release build and the rehearsal build all nine.
+test('the PR checks build only the core binaries that ci.yml downloads', () => {
+  const downloaded = new Set(
+    JOBS_THAT_LOAD_THE_CORE.flatMap((id) =>
+      matrixCombos(ciJobs[id]).map((combo) => expand(String(coreDownloadStep(id).with?.name), combo)),
+    ),
+  )
+
+  assert.deepEqual([...PR_CHECK_TARGETS].map((suffix) => `core-node-${suffix}`).sort(), [...downloaded].sort())
+})
+
+test('the node-addon matrix comes from targets.mjs through the plan job, narrowed for PR checks', () => {
+  const plan = jobs.plan
+  const planRun = stepRunning(plan, 'core/scripts/ci-matrix.mjs')
+
+  assert.match(String(planRun.run), /\$\{\{ inputs\.pr_checks && '--pr-checks' \|\| '' \}\}/)
+  assert.match(String(planRun.run), />> "\$GITHUB_OUTPUT"/)
+  assert.equal((plan as Job & { outputs?: Record<string, string> }).outputs?.matrix, `\${{ steps.${planRun.id}.outputs.matrix }}`)
+  assert.equal((jobs['node-addon'] as Job & { needs?: string }).needs, 'plan')
+  assert.equal(jobs['node-addon'].strategy?.matrix.include, '${{ fromJSON(needs.plan.outputs.matrix) }}')
+})
+
+test('ci-matrix.mjs prints every target, or with --pr-checks only the PR check targets', () => {
+  const print = (...args: string[]) =>
+    spawnSync(process.execPath, [join(CORE_DIR, 'scripts', 'ci-matrix.mjs'), ...args], { encoding: 'utf8' })
+  const full = print()
+  const pr = print('--pr-checks')
+
+  assert.equal(full.status, 0, full.stderr)
+  assert.equal(full.stdout, `matrix=${JSON.stringify(nodeAddonMatrix(NPM_TARGETS))}\n`)
+  assert.equal(pr.stdout, `matrix=${JSON.stringify(nodeAddonMatrix(NPM_TARGETS.filter((t) => PR_CHECK_TARGETS.includes(t.suffix))))}\n`)
+})
+
+test('the jobs that only feed the release skip in the PR checks', () => {
+  for (const name of ['nodejs-mobile-addon', 'android-library']) {
+    assert.equal((jobs[name] as Job & { if?: string }).if, '${{ !inputs.pr_checks }}', name)
+  }
+})
+
+// A new RustSec advisory against a dependency fails no unrelated PR: it is a warning there, and blocks the release.
+test('cargo-deny advisories warn on PR checks and block every other build', () => {
+  const policy = stepRunning(jobs['rust-checks'], 'cargo deny check bans licenses sources')
+  const advisories = stepRunning(jobs['rust-checks'], 'cargo deny check advisories')
+
+  assert.equal(policy['continue-on-error'], undefined)
+  assert.equal(advisories['continue-on-error'], '${{ inputs.pr_checks }}' as unknown as boolean)
+})
+
+test('core-build has the five jobs of arch 2.7, and the plan job that picks the addon targets', () => {
   assert.deepEqual(Object.keys(jobs).sort(), [
     'android-emulator',
     'android-library',
     'node-addon',
     'nodejs-mobile-addon',
+    'plan',
     'rust-checks',
   ])
 })
@@ -65,13 +116,22 @@ test('every job sets timeout-minutes', () => {
   }
 })
 
-test('the node-addon matrix is the targets.mjs table: suffix, triple and runner', () => {
-  const entries = nodeAddonEntries().map(({ target, triple, runner }) => ({ target, triple, runner }))
 
-  assert.deepEqual(
-    entries,
-    NPM_TARGETS.map(({ suffix, triple, runner }) => ({ target: suffix, triple, runner })),
-  )
+// The build facts each target carried in the YAML matrix before it moved to targets.mjs.
+test('each node-addon target keeps its cross-build, test mode and Node arch', () => {
+  const facts = Object.fromEntries(nodeAddonEntries().map(({ target, triple, runner, ...rest }) => [target, rest]))
+
+  assert.deepEqual(facts, {
+    'win32-x64-msvc': { tests: 'host' },
+    'win32-arm64-msvc': { tests: 'host' },
+    'darwin-x64': { tests: 'host', 'node-arch': 'x64' },
+    'darwin-arm64': { tests: 'host' },
+    'linux-x64-gnu': { tests: 'host', zig: true },
+    'linux-arm64-gnu': { tests: 'host', zig: true },
+    'linux-x64-musl': { tests: 'alpine', zig: true },
+    'linux-arm64-musl': { tests: 'alpine', zig: true },
+    'android-arm64': { tests: 'none', ndk: true },
+  })
 })
 
 test('every node-addon target missing from rust-toolchain.toml gets rustup target add first', () => {
@@ -140,7 +200,8 @@ test('rust-checks runs the whole Rust gate, the script tests and the binding dri
   for (const command of [
     'cargo fmt --all --check',
     'cargo clippy --workspace --all-targets -- -D warnings',
-    'cargo deny check',
+    'cargo deny check bans licenses sources',
+    'cargo deny check advisories',
     'cargo xtask check-version',
     'cargo xtask goldens-check',
     'cargo test --workspace',
@@ -212,8 +273,8 @@ test('android-emulator runs both instrumented suites on an x86_64 API 34 emulato
 
 // The release build at the tag publishes nothing from the emulator job, and the same commit already passed it on the PR
 // and on main. An emulator flake there would only hold npm-publish (which needs core to succeed), so it is skipped.
-test('android-emulator does not run in the release build', () => {
-  assert.equal(jobs['android-emulator'].if, '${{ !inputs.release }}')
+test('android-emulator runs in neither the release build nor the PR checks', () => {
+  assert.equal(jobs['android-emulator'].if, '${{ !inputs.release && !inputs.pr_checks }}')
 })
 
 // T20 (rust-core Phase 2a): the real-native llama tests run on Linux in rust-checks, and the llama instrumented tests
@@ -358,7 +419,7 @@ test('first-party actions use a major tag and every other action a full commit s
 })
 
 function nodeAddonEntries(): Record<string, unknown>[] {
-  return jobs['node-addon'].strategy?.matrix.include ?? []
+  return nodeAddonMatrix(NPM_TARGETS)
 }
 
 function toolchainTargets(): string[] {
@@ -433,12 +494,13 @@ test('ci.yml keeps the job names branch protection requires', () => {
   })
 })
 
-test('ci.yml has a core job that calls core-build.yml as a PR build, not a release build', () => {
+test('ci.yml has a core job that calls core-build.yml as a PR checks build, not a release build', () => {
   const core = ciJobs.core
 
   assert.ok(core, 'ci.yml has no core job')
   assert.equal(core.uses, './.github/workflows/core-build.yml')
   assert.notEqual(core.with?.release, true)
+  assert.equal(core.with?.pr_checks, true)
 })
 
 test('exactly the jobs that run daemon code from source need core; web does not', () => {
@@ -780,7 +842,7 @@ test('rust-checks runs the Rust tests with the LiteRT library and model, and add
 
   assert.equal(tests.env?.TURBOLLM_LITERT_LIB, HOST_LITERT_LIBRARY)
   assert.equal(tests.env?.TURBOLLM_TEST_LITERTLM, download.env?.TURBOLLM_TEST_LITERTLM)
-  assert.equal(Object.keys(jobs).length, 5)
+  assert.equal(Object.keys(jobs).length, 6, "the five build jobs and plan")
 })
 
 test('android-emulator pushes the test .litertlm to the device and passes it as turbollmTestLitertlm', () => {

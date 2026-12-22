@@ -3,7 +3,7 @@
 // resolves its host (checkedLookup).
 import type { LookupAddress, LookupOptions } from 'node:dns'
 import { lookup } from 'node:dns/promises'
-import { isIPv6, type LookupFunction } from 'node:net'
+import { isIP, isIPv6, type LookupFunction } from 'node:net'
 import { Agent } from 'undici'
 
 /** RFC-1918, loopback, link-local and CGNAT IPv4 ranges to block. IPv6 is decided in {@link isPrivateIp}. */
@@ -41,6 +41,8 @@ function ipv6Groups(ip: string): number[] | null {
 
 /** Exported for its tests. */
 export function isPrivateIp(ip: string): boolean {
+  // Fail closed: a string that is not an IP address has no range to test, so nothing shows it is public.
+  if (!isIP(ip)) return true
   const g = ipv6Groups(ip)
   if (!g) return PRIVATE_RANGES.some((fn) => fn(ip))
   const zero = (from: number, to: number) => g.slice(from, to).every((x) => x === 0)

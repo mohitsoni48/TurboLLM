@@ -80,12 +80,12 @@ const build = load('android-build.yml')
 const buildJob = build.workflow.jobs.build
 const core = load('core-build.yml')
 
-test('android-build is only a reusable workflow with exactly the six inputs', () => {
+test('android-build is only a reusable workflow with exactly the seven inputs', () => {
   assert.deepEqual(Object.keys(build.workflow.on), ['workflow_call'])
   const inputs = (build.workflow.on.workflow_call as { inputs: Record<string, { type: string }> }).inputs
   assert.deepEqual(
     Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.type])),
-    { ref: 'string', release: 'boolean', version_code: 'string', vulkan_engine: 'boolean', smoke: 'boolean', rehearsal_version: 'string' },
+    { ref: 'string', release: 'boolean', version_code: 'string', vulkan_engine: 'boolean', smoke: 'boolean', rehearsal_version: 'string', bundle: 'boolean' },
   )
 })
 
@@ -200,6 +200,19 @@ test('smoke and release steps are gated on their inputs; the build gate skips th
   assert.match(runOf(smoke), /--mode=universal/)
 })
 
+// The PR checks run the Kotlin unit tests only; the bundle, which every smoke and release step reads, is built by default.
+test('bundle: false stops after the Kotlin unit tests, and a smoke or release build always bundles', () => {
+  const inputs = (build.workflow.on.workflow_call as { inputs: Record<string, { default?: unknown }> }).inputs
+  const tests = indexOfStep(buildJob, (step) => runOf(step).includes(':turbollm-sdk:testDebugUnitTest'))
+  assert.equal(inputs.bundle.default, true)
+  for (const step of stepsOf(buildJob).slice(tests + 1)) {
+    const gated = /inputs\.(bundle|smoke|release)/.test(step.if ?? '')
+    assert.ok(gated, `${step.name ?? step.uses} runs without a bundle`)
+  }
+  const bundle = stepsOf(buildJob).find((step) => runOf(step).includes('bundleRelease'))
+  assert.equal(bundle?.if, '${{ inputs.bundle || inputs.smoke || inputs.release }}')
+})
+
 test('bundletool is pinned by version and sha256', () => {
   assert.match(build.workflow.env?.BUNDLETOOL_VERSION ?? '', /^\d+\.\d+\.\d+$/)
   assert.match(build.workflow.env?.BUNDLETOOL_SHA256 ?? '', /^[0-9a-f]{64}$/)
@@ -221,7 +234,7 @@ const ciJobs = ci.workflow.jobs
 
 test('ci.yml gains the three Android jobs with their names', () => {
   assert.equal(ciJobs['android-changes']?.name, 'Android changes')
-  assert.equal(ciJobs['android-app']?.name, 'Android app (build + launch smoke)')
+  assert.equal(ciJobs['android-app']?.name, 'Android app (Kotlin unit tests)')
   assert.equal(ciJobs['android-scripts']?.name, 'Android script tests')
   assert.ok(ciJobs['android-bundle'], 'the existing android-bundle job stays')
 })
@@ -243,12 +256,37 @@ test('android-changes diffs the PR and exposes the android output', () => {
   assert.deepEqual((job as { outputs?: Record<string, string> }).outputs, { android: '${{ steps.diff.outputs.android }}' })
 })
 
-test('android-app calls the reusable build with smoke on and nothing released', () => {
+test('android-app runs the Kotlin unit tests only: no bundle, no smoke, nothing released', () => {
   const job = ciJobs['android-app']
   assert.equal(job.uses, './.github/workflows/android-build.yml')
   assert.deepEqual(needsOf(job), ['android-changes'])
   assert.equal(job.if, "needs.android-changes.outputs.android == 'true'")
-  assert.deepEqual(job.with, { ref: '', release: false, version_code: '', vulkan_engine: false, smoke: true })
+  assert.deepEqual(job.with, { ref: '', release: false, version_code: '', vulkan_engine: false, smoke: false, bundle: false })
+})
+
+// ci.yml holds checks only: the Android bundle and launch smoke run in release-rehearsal.yml and at the tag
+// (android-release.yml, ADR-499); nothing in ci.yml uploads to Play.
+test('ci.yml publishes nothing and calls no Play upload', () => {
+  assert.equal(ciJobs['android-publish-testing'], undefined)
+  assert.doesNotMatch(ci.text, /android-publish-testing\.yml|secrets: inherit/)
+})
+
+const rehearsal = load('release-rehearsal.yml')
+
+test('release-rehearsal runs on a release branch push and by hand, and builds what the tag builds', () => {
+  const on = rehearsal.workflow.on as Record<string, { branches?: string[] }>
+  assert.deepEqual(Object.keys(on).sort(), ['push', 'workflow_dispatch'])
+  assert.deepEqual(on.push.branches, ['release/**'])
+  const { core: coreJob, 'android-app': app } = rehearsal.workflow.jobs
+  assert.equal(coreJob.uses, './.github/workflows/core-build.yml')
+  assert.equal(coreJob.with?.pr_checks, undefined, 'the rehearsal builds every core target')
+  assert.equal(coreJob.with?.release, undefined, 'the rehearsal may use the PR caches: it publishes nothing')
+  assert.equal(app.uses, './.github/workflows/android-build.yml')
+  assert.equal(app.with?.smoke, true)
+  assert.notEqual(app.with?.bundle, false)
+  assert.equal(app.with?.release, false)
+  assert.equal(app.with?.vulkan_engine, true, 'android-release.yml packages the Vulkan engine at the tag')
+  assert.doesNotMatch(JSON.stringify(rehearsal.workflow.jobs), /secrets/)
 })
 
 test('android-scripts runs on every PR and push and runs every existing Android test suite', () => {

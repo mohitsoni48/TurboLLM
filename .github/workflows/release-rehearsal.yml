@@ -1,0 +1,35 @@
+name: Release rehearsal
+
+# The release builds, before the tag: every core target (the nine npm addons, the nodejs-mobile addon, the Android
+# library and its emulator tests) and the Android bundle with its launch smoke on an emulator. ci.yml runs checks only,
+# so a break in a cross-built target or the bundle shows up here, on the release PR's branch, and not at publish
+# (ADR-466's reason for building every target before the tag). Runs on every push to a release/** branch, which
+# `release.mjs verify` reads through `gh pr checks`, and by hand on any branch. Builds and publishes nothing for keeps:
+# no secrets, no Play upload, no npm.
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core
+    uses: ./.github/workflows/core-build.yml
+
+  android-app:
+    name: Android app (bundle + launch smoke)
+    uses: ./.github/workflows/android-build.yml
+    with:
+      ref: ''
+      release: false
+      version_code: ''
+      # As android-release.yml builds it at the tag.
+      vulkan_engine: true
+      smoke: true
