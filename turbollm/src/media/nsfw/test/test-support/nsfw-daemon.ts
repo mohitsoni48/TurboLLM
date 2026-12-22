@@ -10,7 +10,7 @@ import type { Config } from '../../../../config/config'
 import type { EventLog, ReceivedEvent } from '../../../test/test-support/event-log'
 import { bootMediaDaemon, type MediaClock, type MediaDaemon, textToImage } from '../../../test/test-support/media-daemon'
 import type { MediaFile } from '../../../test/test-support/store-fixture'
-import { TestBackend } from '../../../test/test-support/test-backend'
+import { type RenderScript, TestBackend } from '../../../test/test-support/test-backend'
 import { classifierInstall, FakeClassifier } from './fake-classifier'
 
 export interface NsfwBootOptions {
@@ -114,9 +114,15 @@ export async function nsfwStatus(daemon: MediaDaemon): Promise<{ blur: unknown; 
   return block
 }
 
-/** Runs one text to image job whose output is `output` to its end and answers its job and media item IDs. */
-export async function runJob(world: Pick<NsfwWorld, 'daemon' | 'backend' | 'events'>, output: MediaFile, prompt = 'a red fox'): Promise<{ jobId: string; mediaId: string }> {
-  world.backend.next({ outputs: [{ name: 'ComfyUI_00001_.png', declaredType: output.declaredType, bytes: output.bytes }] })
+/** Runs one text to image job whose output is `output` to its end and answers its job and media item IDs. `render`
+ *  scripts the rest of that job's render (previews, steps): the test backend takes one script per job. */
+export async function runJob(
+  world: Pick<NsfwWorld, 'daemon' | 'backend' | 'events'>,
+  output: MediaFile,
+  prompt = 'a red fox',
+  render: Partial<RenderScript> = {},
+): Promise<{ jobId: string; mediaId: string }> {
+  world.backend.next({ ...render, outputs: [{ name: 'ComfyUI_00001_.png', declaredType: output.declaredType, bytes: output.bytes }] })
   const answer = await world.daemon.client.submit(textToImage(prompt, { origin: { kind: 'api', request: `nsfw-${randomUUID()}` } }))
   assert.ok(answer.status < 300, `the submission answered ${answer.status} ${JSON.stringify(answer.body)}`)
   const end = await world.events.waitForEnd(answer.body.id, 30_000)

@@ -29,13 +29,16 @@ function notices(w: NsfwWorld): NoticeEvent[] {
     .map((e) => ({ type: e.event as NoticeEvent['type'], body: e.data as NoticeEvent['body'] }))
 }
 
-/** Registers one solid item per red value, one minute apart (oldest first), with the setting as it is. */
+/** Registers one solid item per red value, one minute apart (oldest first), with the setting as it is; each is
+ *  logged as available from the moment its register call answered, so the worker log never counts it as waiting
+ *  before it existed. */
 async function itemsMadeMinutesApart(w: NsfwWorld, reds: number[]): Promise<LoggedItem[]> {
   const base = Date.now() - reds.length * MINUTE_MS
   const items: LoggedItem[] = []
   for (const [index, red] of reds.entries()) {
     const createdAt = base + index * MINUTE_MS
-    items.push({ id: await registerItem(w.daemon, solidImage(red), createdAt), createdAt, availableMs: 0, red })
+    const id = await registerItem(w.daemon, solidImage(red), createdAt)
+    items.push({ id, createdAt, availableMs: Date.now(), red })
   }
   return items
 }
@@ -75,11 +78,17 @@ test('MGNB-C-010.7 flow:mgnb-delete-while-judging an item deleted while it is ju
   w.classifier.hold()
 
   const running = await runJob(w, solidImage(60, 'running.png'))
-  await w.classifier.waitForFrame((frame) => frame.red === 60, 'the running item’s frame')
-  const queuedAt = Date.now()
+  const runningFrame = await w.classifier.waitForFrame((frame) => frame.red === 60, 'the running item’s frame')
+  // Registered after the running frame started, possibly in the same millisecond: logged as available just after it.
+  const queuedAt = Math.max(Date.now(), runningFrame.start + 1)
   const queued = await registerItem(w.daemon, solidImage(61, 'queued.png'))
-  const deletedAt = Date.now()
-  for (const id of [running.mediaId, queued]) assert.equal((await w.daemon.client.deleteMedia(id)).status < 300, true, `deleting ${id}`)
+  // The queued item goes first: deleting the running one first frees the worker, which may then rightly start the
+  // still-queued item before the second delete arrives.
+  const deleted: Record<string, number> = {}
+  for (const id of [queued, running.mediaId]) {
+    deleted[id] = Date.now()
+    assert.equal((await w.daemon.client.deleteMedia(id)).status < 300, true, `deleting ${id}`)
+  }
   w.classifier.open()
   const barrierAt = Date.now()
   const barrier = await registerItem(w.daemon, solidImage(62, 'barrier.png'))
@@ -104,7 +113,6 @@ test('MGNB-C-010.7 flow:mgnb-delete-while-judging an item deleted while it is ju
     { id: queued, createdAt: queuedAt, availableMs: queuedAt, red: 61 },
     { id: barrier, createdAt: barrierAt, availableMs: barrierAt, red: 62 },
   ]
-  const deleted = { [running.mediaId]: deletedAt, [queued]: deletedAt }
   assert.deepEqual(judgeWorkerLog(workerLogOf({ items, classifier: w.classifier, log, deleted, wanted: [[wantedFrom, null]], endMs: now })), PASS, 'wj-010/wj-011')
 })
 
@@ -136,8 +144,9 @@ test('MGNB-C-010.8 MGNB-C-010.9 MGNB-C-010.10 MGNB-C-010.11 flow:mgnb-backlog-or
   w.classifier.hold()
   const secondOn = Date.now()
   await setBlur(w.daemon, true)
-  await w.classifier.waitForFrame((frame) => frame.red === 52, 'Y3’s run started')
-  const secondOff = Date.now()
+  const y3Frame = await w.classifier.waitForFrame((frame) => frame.red === 52, 'Y3’s run started')
+  // Wanted intervals are half-open and the off request goes out after Y3's frame started, possibly in the same ms.
+  const secondOff = Math.max(Date.now(), y3Frame.start + 1)
   await setBlur(w.daemon, false)
   w.classifier.releaseNext()
   const y3 = await finalVerdict(w, ys[2].id)
