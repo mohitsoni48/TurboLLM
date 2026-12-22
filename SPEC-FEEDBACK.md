@@ -1014,3 +1014,37 @@ The Terms name three kinds of caller: an ungranted key, a remote-access credenti
 - a remote credential records its key ID (the same as the parent).
 
 Visibility is unaffected: ungranted keys and loopback see every API video (MGAP-C-046).
+
+### SF-90: media tests: rq-052's key cannot cross HTTP/1.1 (MGAP-C-050.4)
+
+`mgap_request/rq-052` sends `Idempotency-Key: key\u0007`. No HTTP/1.1 client can send BEL in a header: Node refuses it before sending, and the daemon's own parser would answer 400 before any TurboLLM code runs. The pure test (`images-request-vectors.test.ts`) checks BEL on `mediaApiSubmission` and `checkIdempotencyKey`; the daemon test (`images-refusals.test.ts`) sends a TAB inside the key instead, another non-printable character that HTTP allows.
+
+**Recommendation:** at the next revision, give rq-052 a header value HTTP can carry (a TAB), and keep BEL as a pure-only case.
+
+### SF-91: media tests: MGAP-C-041.7 cannot be observed through the daemon (informational)
+
+The parent's percent already never decreases (`media/domain/percent.ts` `clampPercent`, MGEN-C-105), so contract:mgap-video-status's "second sampling pass whose percent restarts lower" cannot happen on the daemon. The API's own floor is proven only by `mgap_video_status/vs-007` on `videoStatus`. The daemon test still checks that no poll goes down across a two-pass render.
+
+**Recommendation:** amend the check's wording at the next revision.
+
+### SF-92: media tests: the `url` origin of a request through the remote-access ingress (MGAP-C-013.2)
+
+MGAP-C-013.2 says the `url` is on "the scheme, host and port the request used". Behind the remote-access tunnel the daemon sees plain HTTP from a local socket, with the tunnel's host in `Host`. The tests check the full origin for a loopback request, and only the path (`/api/v1/media/{id}/file`) for a remote-access request.
+
+**Recommendation:** decide whether a tunnel request's `url` uses its `Host` header and `https` (what the caller can reach), and bind that in the check.
+
+### SF-93: media tests: shapes the plan leaves open, as the tests assume them
+
+- `listVideos` gets records shaped as `mgap_video_list` states them, `{ id, created, origin, creator, deleted }`, and the caller kind `ungranted` for the vector's `ungranted_key`.
+- `mediaApiSubmission`'s refusal `cause` uses the `mgap_error_map` cause names (`invalid_input`, `invalid_size`, `invalid_response_format`, `n_unsupported`, `unsupported_parameter`, `invalid_content_type`, `invalid_idempotency_key`). An accepted answer's `submission` uses the parent wire names (`negative_prompt`, `length_s`, `workflow_id`). The file part that becomes the input image is `imageField`. `responseFormat` is absent on video endpoints. A field the case does not name must be absent from `submission`.
+- `requestFingerprint` itself drops fields that never reach the job (`response_format`, `quality`), since the plan says it "covers only the fields that reach the job, plus `n`".
+- The `ReattachBook` answers `newJob: false` when it attached by fingerprint without calling `jobOf`.
+- The summary line of MGAP-C-091 contains the endpoint path, the method, the status, the code, the caller kind as `loopback`, `ungranted` or `remote`, the job ID, and the duration as `<number>ms`. It is the only console line that names the endpoint path.
+
+**Recommendation:** the implementer follows these shapes, or reports which one differs so the tests are changed.
+
+### SF-94: media tests: measured and long-time criteria run on the in-process daemon (MGAP-C-030.1, MGAP-C-013.5)
+
+- `measure:mgap-long-holds` asks for the release build on the desktop reference machine. `images-long-hold.measure.ts` runs the same procedure on the in-process daemon in real time (default 15 minutes, `MGAP_LONG_HOLD_MINUTES`). The owner's reference-machine run is still needed for the release-build evidence.
+- flow:mgap-url-lifetime's "eight days later" moves the media clock eight days and then does a real stop and restart. The address carries no expiry, so the HTTP server's wall clock plays no part.
+- MGAP-C-032.3 serves the parent's over-limit sparse MP4 from comfy-stub under a PNG name for an image job. This assumes the parent refuses by size (`output_too_large`) before it checks the content type.

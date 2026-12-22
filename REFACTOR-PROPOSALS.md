@@ -1094,3 +1094,33 @@ These were recorded while planning `docs/dexter/media-generation-api-web-typescr
 - **Safety net:** `model-router.comfy-reload.test.ts` and the parent's `gpu-model-hold*.test.ts`, unchanged, plus the SB-22 test.
 - **Size and risk:** the router and `boot.ts`, small.
 - **Blocks this feature?** No.
+
+## MGAP-RP-11: `TestBackend.waitForAccepted` waits with no deadline
+
+- **Where:** `turbollm/src/media/test/test-support/test-backend.ts:136-140` (`waitForAccepted`).
+- **Problem:** a wait without a deadline (Tests: a missing effect is a failure, never a hang). Every other harness wait (`EventLog.waitFor`, `eventually`) fails at a deadline naming what it waited for.
+- **Evidence:** while writing the media API tests, a red run where the endpoint answered at once without making a job hung the whole file until the runner was killed, with no message saying what was missing. The API tests now poll `accepted` with their own deadline instead.
+- **Proposal:** `waitForAccepted(count, deadlineMs = 15_000)` rejects with "test-backend accepted N of M jobs" at the deadline, like `EventLog.waitFor`.
+- **Safety net:** the parent suites that call it (`gpu-*.test.ts`, `jobs-*.test.ts`), unchanged; they pass when jobs arrive.
+- **Size and risk:** one test-support file, used by the parent, workflows, gallery and API suites.
+- **Blocks this feature?** No.
+
+## MGAP-RP-12: `IngressCaller` swaps `deps.remote` on the live daemon and restores it per caller
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:44-59` (`IngressCaller.forToken`).
+- **Problem:** hidden global state in the harness: each caller replaces the daemon's `deps.remote` and remembers the value it found, so two callers must be closed in reverse order or the ingress stays patched (Structure: every outbound effect through an injected boundary).
+- **Evidence:** the API tests open two remote credentials (A and B) in one daemon; their teardown has to close them in reverse order (`bootApiWorld` in `media/api/test/test-support/jobs-api.ts`).
+- **Proposal:** one ingress patch per daemon (`RemoteIngress.install(daemon)`, restored once in teardown), and callers that only mint keys on it.
+- **Safety net:** the store-access users in `src/media/test`, `media/workflows/test`, `media/gallery/test` and `media/api/test`.
+- **Size and risk:** one test-support file and its callers' setup lines.
+- **Blocks this feature?** No.
+
+## MGAP-RP-13: `captureDaemonLog` records each console line twice
+
+- **Where:** `turbollm/src/media/test/test-support/jobs-capture.ts:96-125` (`captureDaemonLog`).
+- **Problem:** it patches both the console methods and `process.stdout/stderr.write`, and a console call writes to the stream, so one log line becomes two entries (Names: the helper says "one entry per write" and gives two per line).
+- **Evidence:** a check that counts lines ("exactly one summary line", MGAP-C-091) cannot use it; the API's log test records the console methods only.
+- **Proposal:** record console calls and direct stream writes separately (`consoleLines`, `streamWrites`), or skip stream writes made from inside a patched console call.
+- **Safety net:** `jobs-privacy.test.ts` and the other users, which search the lines and do not count them.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
