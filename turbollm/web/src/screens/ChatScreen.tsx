@@ -9,7 +9,7 @@ import { isAndroidOs } from '../lib/platform'
 import { copyToClipboard } from '../lib/clipboard'
 import type { Conversation, Message } from '../lib/chat-types'
 import { useChatSession } from '../lib/use-chat-session'
-import { ApiError, authHeaders, downloadChatExport, getDebugSnapshot, getShareUrl, importChat, track } from '../lib/api'
+import { ApiError, authHeaders, getDebugSnapshot, getShareUrl, track } from '../lib/api'
 import { classifyStatusError } from '../lib/connection-state'
 import { useWorkspaceSidebarOpen } from '../lib/workspace-sidebar'
 import { useBackableOverlay } from '../lib/use-backable-overlay'
@@ -81,6 +81,9 @@ import { ModelDetailDialog } from './models/ModelDetailDialog'
 import { ConversationSettingsDialog, type ConversationSettingsDraft } from './chat/ConversationSettingsDialog'
 import { useUiStore } from '../stores/ui'
 import { useIsDesktop } from '../lib/useIsDesktop'
+import { useChatTransfer } from '../media/gallery/transfer/useChatTransfer'
+import { ChatTransferViews } from '../media/gallery/transfer/ChatTransferViews'
+import { MarkedMediaContext, useMarkedFromAddress, useRevealMarkedMessage } from '../media/gallery/open-in-chat'
 import {
   getConvAgentId, getDefaultAgentId, hasExplicitDefaultAgent,
   getPersonalization, resolveAgents, setConvAgentId,
@@ -225,7 +228,6 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const [clipboardFallback, setClipboardFallback] = useState<{ text: string; title: string } | null>(null)
   // Import state (F-024)
   const importFileRef = useRef<HTMLInputElement>(null)
-  const [importError, setImportError] = useState<string | null>(null)
   const [importModelMismatch, setImportModelMismatch] = useState<string | null>(null)
 
   // Android's untouched chat defaults: the Blank agent (below). Thinking used to start "off" there too, for every
@@ -694,45 +696,25 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     }
   }
 
-  const handleExportChat = () => {
-    if (!activeId) return
-    downloadChatExport(activeId).catch(() => toast.error('Could not export this chat.'))
-  }
+  // ── Export and import (F-024; media-generation/gallery MGGL-C-030, MGGL-C-040, R4) ─────────────────────────
 
-  // ── Import handler (F-024) ────────────────────────────────────────────────
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const transfer = useChatTransfer({
+    onImported: (id) => {
+      void qc.invalidateQueries({ queryKey: ['conversations'] })
+      handleSelect(id)
+    },
+    hasModel: (model) => (modelsQ.data?.models ?? []).some((m) => m.key === model),
+    onModelMissing: setImportModelMismatch,
+  })
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    setImportError(null)
     setImportModelMismatch(null)
-    let payload: unknown
-    try {
-      const text = await file.text()
-      payload = JSON.parse(text)
-    } catch {
-      setImportError('Invalid file — could not parse JSON.')
-      return
-    }
-    // Check model mismatch before importing (only applicable to object formats)
-    if (!Array.isArray(payload)) {
-      const exportModel = (payload as Record<string, unknown>)?.model as string | undefined
-      if (exportModel) {
-        const models = modelsQ.data?.models ?? []
-        const found = models.some((m) => m.key === exportModel)
-        if (!found) setImportModelMismatch(exportModel)
-      }
-    }
-    try {
-      const { id } = await importChat(payload)
-      void qc.invalidateQueries({ queryKey: ['conversations'] })
-      handleSelect(id)
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Import failed. Check the file is a valid .turbollm-chat.json or OpenAI-format JSON.'
-      setImportError(msg)
-    }
+    transfer.chatImport.pick(file)
   }
+  const markedMedia = useMarkedFromAddress(searchParams)
+  useRevealMarkedMessage(scrollerRef, markedMedia, messages.length)
 
   const handleNew = () => {
     chatChoices.current++
@@ -1540,7 +1522,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
   return (
     <PanelOpenerProvider value={readonly || mediaAccess.denied ? null : generationPanel.open}>
-    <div className="flex h-full overflow-hidden">
+    <MarkedMediaContext.Provider value={markedMedia}>
+    <div data-testid="chat.screen" className="flex h-full overflow-hidden">
       {/* Sidebar (collapsible, drag-resizable when open). The collapse/expand width
           transition lives in the `tllm-chat-sidebar` CSS class (index.css), not inline,
           so it can be disabled globally while dragging (html.tllm-resizing) without
@@ -1735,13 +1718,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                   Copy debug info
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-[13px]" onSelect={() => { track('chat', 'export_chat'); handleExportChat() }}>
+                <DropdownMenuItem data-testid="chat.export.action" className="text-[13px]" onSelect={() => { track('chat', 'export_chat'); transfer.openExport() }}>
                   <Download size={13} className="text-muted" />
-                  {/* The export carries the messages only (chat-export.ts files_included). */}
-                  <span className="flex flex-col">
-                    Export chat
-                    <span className="text-[11px] text-muted">Images and files are not included</span>
-                  </span>
+                  Export chat
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1792,10 +1771,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               <input
                 ref={importFileRef}
                 type="file"
-                accept=".json,.turbollm-chat.json"
+                accept=".turbollm-chat.json,.json,.turbollm-chat.zip"
                 hidden
-                onChange={(e) => void handleImportFile(e)}
+                data-testid="chat.import.input"
+                onChange={handleImportFile}
               />
+              <ChatTransferViews transfer={transfer} convId={activeId} />
 
               {/* Model mismatch banner (F-024): shown after a successful import when the
                   exported model isn't available on this machine. Inline, not a toast. */}
@@ -1807,14 +1788,6 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                     The chat was imported — select a different model to continue.
                   </span>
                   <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportModelMismatch(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
-                </div>
-              )}
-
-              {/* Import error (F-024): inline, not toast */}
-              {importError && (
-                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--err)] bg-[color-mix(in_srgb,var(--err)_8%,transparent)] px-3 py-2 text-[13px]">
-                  <span className="flex-1 text-[color:var(--err)]">{importError}</span>
-                  <button type="button" onClick={() => { track('chat', 'dismiss_import_banner'); setImportError(null) }} className="shrink-0 text-faint hover:text-ink"><X size={13} /></button>
                 </div>
               )}
 
@@ -1860,7 +1833,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         them identically to live context is what made the divider read as a
                         line dropped at random mid-conversation. Hover restores full contrast
                         so the text stays readable on demand. */}
-                    <div className={cn(compactedThroughIdx >= 0 && i <= compactedThroughIdx && 'opacity-40 transition-opacity duration-150 hover:opacity-100')}>
+                    <div data-testid="chat.message" data-message-id={m.id} className={cn(compactedThroughIdx >= 0 && i <= compactedThroughIdx && 'opacity-40 transition-opacity duration-150 hover:opacity-100')}>
                       <MessageBubble
                         message={m}
                         convId={readonly ? undefined : activeId ?? undefined}
@@ -2174,6 +2147,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
       <ModelDetailDialog modelKey={settingsKey} onClose={() => setSettingsKey(null)} />
     </div>
+    </MarkedMediaContext.Provider>
     </PanelOpenerProvider>
   )
 }

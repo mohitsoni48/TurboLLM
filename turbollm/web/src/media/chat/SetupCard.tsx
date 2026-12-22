@@ -2,10 +2,7 @@
 // not set up, and Retry where a stored part can be submitted again.
 import { useNavigate } from 'react-router-dom'
 import { useMgchText } from './mgch-strings'
-import type { SetupView } from './setup-card'
-
-/** Settings at Network focused on its ComfyUI section, or at Media generation for a link. */
-const SETTINGS_PATH = { open_settings: '/settings?section=network&focus=comfyui', open_link_settings: '/settings?section=media_generation' } as const
+import { SETTINGS_PATH, type SetupView } from './setup-card'
 
 export function SetupCard({ view, reason, values, onRetry, retrying }: {
   view: SetupView

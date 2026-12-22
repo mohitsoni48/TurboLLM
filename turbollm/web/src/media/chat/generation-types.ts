@@ -19,11 +19,20 @@ export interface GenerationRefusalWire {
   reason: string
 }
 
+/** A media description an imported text-only export carries in place of its file (media-generation/gallery
+ *  MGGL-C-041, SF-8). */
+export interface NotIncludedMedia {
+  type: 'image' | 'video'
+  mode?: GenerationMode
+  prompt: string
+  createdAt?: string
+}
+
 /** One generation part of an assistant message. A reference part (a fork's or an edit's copy) follows its job
- *  read-only. */
+ *  read-only; an imported part (`origin: 'imported'`) has no job and may describe media the export left out. */
 export interface GenerationPart {
   partId: string
-  origin: 'forced' | 'tool'
+  origin: 'forced' | 'tool' | 'imported'
   toolCallId?: string
   kind: 'owning' | 'reference'
   jobId: string | null
@@ -31,6 +40,7 @@ export interface GenerationPart {
   requested: { mode?: GenerationMode; prompt?: string; [field: string]: unknown }
   mediaItems: GenerationMediaItem[]
   refusal?: GenerationRefusalWire | null
+  notIncluded?: NotIncludedMedia | null
 }
 
 /** The parent's job snapshot: its status read and its `mgen.job` event (MGEN-C-105). */

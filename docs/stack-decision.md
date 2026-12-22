@@ -167,3 +167,26 @@ carries the authority instead, and is held to the following:
 At most 10 000 tokens are held, oldest first out. The risk that remains is an address seen in a log or the browser
 history during its lifetime; the short expiry and single use for downloads bound it.
 Evidence: `transfer.test.ts`, `forwarding.test.ts` (MGGL-C-010.1, MGGL-C-050.6).
+
+The entries below are built for media-generation/gallery's web half (`docs/dexter/media-generation-gallery-web-typescript-plan.md`).
+
+### The gallery's grid, thumbnail window and live updates (MGGL-C-001, MGGL-C-003, MGGL-C-005; web half)
+How: `web/src/media/gallery/` reads the listing with TanStack Query's `useInfiniteQuery` (`use-gallery-queries.ts`).
+Every loaded tile stays in the document: no virtualisation library, as `value:mggl.page_size` pages arrive only as the
+end nears. The thumbnail window (`thumbnail-window.ts`) is worked out from the grid's scroll position and the first
+tiles' layout. It uses one scroll listener rather than an IntersectionObserver per tile, so thousands of tiles cost one
+listener. The same window starts the next page read. Thumbnails are fetched with the auth header and shown as blob
+URLs. The viewer and a chat video play from a view address (SF-4, SB-20). `media.added`, `media.deleted` and repeat
+`mgen.snapshot` events of the one event stream change the cache in place (`lib/mggl-stream.ts`, `lib/mggl-notice-log.ts`).
+Evidence: `web/src/media/gallery/gallery-paging.test.tsx`, `gallery-live.test.tsx`, `gallery-viewer.test.tsx`,
+`media/chat/chat-video-address.test.tsx`.
+
+### Chat export and import transport in the browser (MGGL-W-002, MGGL-W-003)
+How: an export or download asks the daemon for a short-lived address and hands it to the browser's download manager
+through a temporary `<a download>` (`media/gallery/transfer-address.ts`), so no Blob holds the file. An import sends the
+picked `File` itself with `XMLHttpRequest`, for upload progress events that `fetch` lacks
+(`lib/mggl-api.ts uploadChatImport`). Only a JSON chat file is read in the page, through `FileReader`, and only for
+the model it names.
+Evidence: `web/src/media/gallery/transfer/chat-export.test.tsx`, `chat-import.test.tsx`,
+`chat-import-characterisation.test.tsx`.
+

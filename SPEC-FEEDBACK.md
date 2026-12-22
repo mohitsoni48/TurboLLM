@@ -793,3 +793,80 @@ Both tests build a token as `fullGrant()` without `media:generate`. That list is
 `storedFiles` lists every name in `<data>/media/` except `.tmp`. Since media-generation/workflows, the daemon also writes `<data>/media/workflows/` (defaults in effect, imported workflows, download records), so a test expecting `[]` sees `['workflows']`, and MGGL-C-042.6 counts 2 where it expects 1.
 
 **Recommendation:** filter out `workflows` in `storedFiles` (`src/media/test/test-support/store-fixture.ts`), as it already filters out `.tmp`. The implementer could not check whether the import leaves stored files behind without that change.
+
+### Raised by the web implementer (media-generation/gallery · web-typescript, implementation)
+
+Numbered from SF-50, after the web test author's SF-31 to SF-35. If the daemon implementer's entries take the same numbers when the branches merge, renumber these and the code comments that cite them (`wire.ts`, `mggl-strings.ts`, `WorkspaceModeTabs.tsx`, `gallery-list.ts`).
+
+### SF-50: The listing has no total, so the result count is the loaded count (MGGL-C-002.3, MGGL-C-060.4)
+
+- **Status:** Open. Raised by the web implementer.
+
+`string:mggl.result_count` must equal the matching items. The listing (plan section 5, the fake daemon and the daemon test client) returns `{ items, next_cursor }` with no total. The page shows the count of loaded matching items, which is right until a second page exists. `wire.ts` reads an optional `total` when the daemon sends one.
+
+**Recommendation:** the listing answers `total` (the count of items matching the filters under the credential's visibility rule). The web side already reads it.
+
+### SF-51: The viewer's controls and a few other labels have no string keys (MGGL-C-061.1, MGGL-C-006.2, MGGL-C-006.3)
+
+- **Status:** Open. Raised by the web implementer. Makes the viewer part of MGGL-C-061.1 fail until keys exist.
+
+The viewer must have previous, next, play, pause, seek and volume controls, each with an accessible name. common.md has no keys for them. `mggl-strings.ts` adds provisional `mggl.viewer.previous`, `.next`, `.play`, `.pause`, `.seek` and `.volume` with English text. MGGL-C-061.1 correctly reports them as text outside the catalogue. Other labels with no key reuse existing keys for now:
+
+- selection count: shows `mggl.result_count` with the selected count;
+- viewer and export dialog close: `mgch.panel.close`;
+- viewer detail labels: `mgch.panel.*`;
+- import refusal dialog: its message is its title, so no title key is needed;
+- tile menu trigger: icon only, hidden from screen readers and the tab order, because the viewer offers the same actions.
+
+**Recommendation:** add `mggl.viewer.previous`, `mggl.viewer.next`, `mggl.viewer.play`, `mggl.viewer.pause`, `mggl.viewer.seek`, `mggl.viewer.volume`, `mggl.selection_count` ("{count} selected") and `mggl.close` to common.md's table and to the test catalogue.
+
+### SF-52: MGGL-W-001.3's test cannot see the opened tile without moving the scroll (MGGL-W-001.3)
+
+- **Status:** Open. Raised by the web implementer. For the test author.
+
+The test seeds 120 items and scrolls the grid to 2000. Only the first page (60 tiles, 10 rows of 200 px) is loaded at that moment, so the fake layout clamps the scroll to 1200. The test then waits for `m0060`, the first tile of page 2 (index 60, row 10, top 2000), and records the scroll top (1200). That tile's top is 800 px below the visible top, so `inViewport` is false (`rect.top < 800` fails). After back, the test needs that tile in view and an unchanged scroll top, and no layout can give both. The implementation restores the grid exactly: the viewer is an overlay over the grid, which stays mounted. The assertion that fails is `inViewport(m0060)`.
+
+**Recommendation:** open a tile that is in view at the recorded scroll top, for example `m0065` (row 9), or record the scroll top after scrolling the opened tile into view.
+
+### SF-53: Whether the collapsed sidebar rail gets a Media icon (MGGL-W-001.4)
+
+- **Status:** Open. Raised by the web implementer.
+
+MGGL-W-001.4 places Media as a full-width row in the expanded mode control and says nothing about the collapsed rail's icons. The existing `WorkspaceModeTabs.test.tsx` pins the rail to Chat, Code, Routines and Text classification. The test author did not change that test. The rail therefore leaves Media out, and a collapsed sidebar reaches the gallery only after expanding.
+
+**Recommendation:** add a Media icon to the rail after Routines and update `WorkspaceModeTabs.test.tsx`. Until then, keep the rail as it is.
+
+### SF-54: The fake daemon's items seeded without a type are videos; the page names an item by its mode (MGGL-C-060.1, MGGL-C-008.9, MGGL-C-002.3)
+
+- **Status:** Open. Raised by the web implementer. For the test author.
+
+`seedInOrder` passes `type: spec.type` even when `spec.type` is undefined. `galleryItem` spreads `...fields` after its defaults, so `type` becomes `undefined`. The listing then sends `media_type: 'video/mp4'` for an item whose mode stays `text_to_image`, because the default mode was worked out from the defaulted type. The page names an item's type from its mode first (`*_to_image`, `*_to_video`), then from `media_type`. This keeps the type word and the mode name consistent, and it is how MGGL-C-060.1 and MGGL-C-008.9 see images. The daemon's type filter still drops these items from `type=image`, so MGGL-C-002.3 (images in chat B: `b1`) gets an empty grid, and no page change can fix that.
+
+**Recommendation:** in `seedInOrder`, pass `type` only when given (`...(spec.type ? { type: spec.type } : {})`), or have `galleryItem` default `type` after the spread.
+
+### SF-55: The fake daemon can drop a recorded request when requests overlap (MGGL-C-003.1, MGGL-C-030.2)
+
+- **Status:** Open. Raised by the web implementer. For the test author.
+
+`mggl-gallery-daemon.ts` records every fetch in `galleryRequests`. It then calls `galleryRequests.pop()` when the gallery routes do not handle the fetch, which passes it on to the chat fake. `pop()` removes the last recorded request, not that one. When a request the chat fake answers is in flight at the same moment as a gallery request, which happens with the sidebar's reads on opening, a gallery request recorded after it can be popped instead. The page made the request, and the daemon answered it with its data. The three MGGL-C-003.1 tests then see 0 listing requests while the grid shows the page, and MGGL-C-030.2 sees 0 export plan reads while the detail shows the plan's figures. The storage summary read hit the same problem. The page now reads the summary once the first listing page is in, partly because of this. That is reasonable for the page, but it hides the defect.
+
+**Recommendation:** remove the request itself: `galleryRequests.splice(galleryRequests.indexOf(request), 1)`.
+
+### SF-56: The web fake and the daemon test client disagree on two shapes (plan section 5; SF-19, SF-33)
+
+- **Status:** Open. Raised by the web implementer. For the two implementers and the test author.
+
+The web side follows the web fake (SF-33). The daemon tests' client (`src/media/gallery/test/test-support/gallery-client.ts`) expects different shapes:
+
+- origin label: the web fake has `origin_label: { kind: 'api' } | { kind: 'forwarded', device }`; the daemon client has `{ origin_key, origin_params }`;
+- export plan limits: the web fake has `max_bytes`, `max_entries` and a numeric `archive_bytes`; the daemon client has `limits: { bytes, entries }` and a nullable `archive_bytes`.
+
+**Recommendation:** pick one shape for each in `src/contract/media-gallery.ts` and align the other side's fake or client. `wire.ts` keeps the web shapes in one place so the swap is small.
+
+### SF-57: The sidebar's Import title still names only JSON (MGGL-W-003.1, R4)
+
+- **Status:** Open. Raised by the web implementer.
+
+The plan's R4 renames the sidebar's Import title to mention the `.turbollm-chat.zip` archive. The R3 characterisation test pins `"Import chat (.turbollm-chat.json or OpenAI JSON)"`, so the title is unchanged. The picker accepts the archive.
+
+**Recommendation:** change the title together with the characterisation test once R4 is accepted, for example "Import chat (.turbollm-chat.json, .turbollm-chat.zip or OpenAI JSON)".

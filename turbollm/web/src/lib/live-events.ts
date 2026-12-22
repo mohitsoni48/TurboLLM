@@ -13,6 +13,7 @@
 import { useQueryClient, type InvalidateQueryFilters, type Query, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { applyMgenEvent, isMgenEvent } from './mgen-stream'
+import { followGalleryNotices, type GalleryNoticeFollower } from './mggl-stream'
 import { applyMgwfEvent, isMgwfEvent } from './mgwf-stream'
 import { subscribeSse, type SseMessage } from './sse'
 
@@ -113,9 +114,11 @@ function tabHidden(): boolean {
 function openStream(qc: QueryClient, resyncOnOpen: boolean): () => void {
   let resync = resyncOnOpen
   let lettingGo = false
-  const close = subscribeSse(eventsStreamUrl, (msg) => applyMessage(qc, msg), {
+  const gallery = followGalleryNotices(qc)
+  const close = subscribeSse(eventsStreamUrl, (msg) => applyMessage(qc, msg, gallery), {
     onOpen: () => {
       streamOpen = true
+      gallery.opened()
       if (resync) void qc.invalidateQueries()
       resync = true
     },
@@ -126,13 +129,16 @@ function openStream(qc: QueryClient, resyncOnOpen: boolean): () => void {
   })
   return () => {
     lettingGo = true
+    gallery.dispose()
     close()
   }
 }
 
 /** The stream also carries media generation's events for a credential that may follow it (MGEN-C-105): each one
- *  changes the media status query in place rather than invalidating it. */
-function applyMessage(qc: QueryClient, msg: SseMessage): void {
+ *  changes the media status query in place rather than invalidating it. The gallery sees every message first and takes
+ *  the media notices (MGGL-C-005). */
+function applyMessage(qc: QueryClient, msg: SseMessage, gallery: GalleryNoticeFollower): void {
+  if (gallery.observe(msg.event, msg.data)) return
   if (isMgenEvent(msg.event)) applyMgenEvent(qc, msg.event, msg.data)
   else if (isMgwfEvent(msg.event)) applyMgwfEvent(qc, msg.event, msg.data)
   else applyInvalidation(qc, msg)

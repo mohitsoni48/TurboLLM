@@ -886,4 +886,72 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Proposal:** none further; fixed as SF-20 recommends (media notices are never dropped, a subscriber past a hard bound is closed).
 - **Safety net:** `relay-backlog.test.ts`, `src/media/test/events-*.test.ts`.
 - **Size and risk:** done.
+
+### Status after the web implementation (web implementer)
+
+- **RP-5:** done as R3. `web/src/lib/workspace-mode.ts` exports `workspaceModeOf`, and `WorkspaceModeTabs` and `ConversationSidebar` both use it. Both characterisation suites pass.
+- **RP-9:** done as R4, in a different shape:
+  - `media/gallery/transfer/useChatTransfer` (export dialog state and `useChatImport`) and `ChatTransferViews` hold the export and import;
+  - `ChatScreen` keeps the model-mismatch banner and hands the picked file over;
+  - the import error banner is replaced by the import result line.
+- **RP-12:** done for videos only (SB-20). A chat video plays from a view address. Chat images are still read as Blobs through `useMediaFileUrl`.
+- **RP-3:** the app no longer calls `downloadChatExport`. Export goes through an export address. `downloadWithAuth` and `downloadChatExport` stay because `lib/api.downloads` checks and `downloadBenchLog` use them.
+
+## RP-25: Each Workspace mode screen builds its own two-column shell
+
+- **Where:**
+  - `turbollm/web/src/screens/routines/RoutinesPanel.tsx` (sidebar column, drawer, resize handle);
+  - `turbollm/web/src/screens/ChatScreen.tsx` (the same block, about lines 1545-1600);
+  - the new `turbollm/web/src/components/WorkspaceTwoColumnShell.tsx`, which the gallery uses.
+- **Problem:** the same sidebar layout is copied in three places (Structure: one source of truth). A change to the drawer or the resize handle has to be made three times.
+- **Evidence:** the gallery could not reuse either existing copy, because both are inlined in their screens.
+- **Proposal:** move RoutinesPanel onto `WorkspaceTwoColumnShell`. Then move ChatScreen's sidebar block onto it too, passing its sidebar callbacks and the `embedded` mode through.
+- **Safety net:** the RoutinesPanel and ChatScreen suites, and the gallery's workspace media mode suite.
+- **Size and risk:** two screens. Medium, because the drawer's focus and the resize handle's state move.
+- **Blocks this feature?** No.
+
+## RP-26: `ConversationSidebar.tsx` is one large component with accessibility findings
+
+- **Where:** `turbollm/web/src/screens/chat/ConversationSidebar.tsx`, about 1 040 lines (16 biome and 2 eslint findings before this change, unchanged by it):
+  - `autoFocus` at lines 138, 626, 892 and 1007;
+  - click handlers on static elements at 147, 905, 1000 and 1017;
+  - `role` attributes where a semantic element exists at 117, 227 and 294;
+  - the `ConversationSidebar` function (353) over the length and complexity limits;
+  - `convs` and `folders` built inline and used as `useMemo` dependencies (432, 434).
+- **Problem:** chat, code and routines lists, folder management, and the rename and delete flows all sit in one component (Structure). Keyboard and screen reader use rely on patterns the profile flags (Accessibility).
+- **Proposal:** split it into per-mode list components (`ChatList`, `CodeSessionList`, `RoutineList`) behind the current header, and replace the clickable `div`s with buttons. Memoise `convs` and `folders` at their source.
+- **Safety net:** the ConversationSidebar suites, including the sidebar mode characterisation.
+- **Size and risk:** one large file. Medium.
+- **Blocks this feature?** No.
+
+## RP-27: `App.tsx` sets state synchronously in effects and keeps a suppression
+
+- **Where:** `turbollm/web/src/App.tsx`:
+  - a hook-dependency suppression at lines 158-160 (`downloadsQ` missing);
+  - `setState` called synchronously inside effects at 204, 235 and 350;
+  - `useExhaustiveDependencies` findings at 155, 204 and 348;
+  - an aria property not supported by its role at 63.
+- **Problem:** state worked out in effects renders twice and drifts from its source (Correctness). The suppression hides a stale closure.
+- **Proposal:** work the onboarding and latch values out during render, or with `useSyncExternalStore` for the stored ones. Give the effect at 155 its real dependency list.
+- **Safety net:** the App and onboarding suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## RP-28: The Workspace mode control is a `div role="group"`
+
+- **Where:** `turbollm/web/src/components/WorkspaceModeTabs.tsx:29` (biome `useSemanticElements`, present before this change).
+- **Problem:** a group of navigation links is named by `aria-label` on a `div` (Accessibility). Biome suggests a `fieldset`. For links, a `nav` with `aria-label` is the better fit.
+- **Proposal:** render the control as `<nav aria-label="Workspace mode">`. The suites then query the `navigation` role instead of `group`, so the change needs the test author to update the three suites that query `group`.
+- **Safety net:** the WorkspaceModeTabs, workspace mode characterisation and workspace media mode suites.
+- **Size and risk:** small, but it touches tests.
+- **Blocks this feature?** No.
+
+## RP-29: The gallery keeps its notice log beside React Query's infinite cache
+
+- **Where:** `turbollm/web/src/lib/mggl-notice-log.ts` and `lib/mggl-stream.ts`.
+- **Problem:** React Query's infinite query finishes a page read with the pages as they were when the read started. A `media.added` or `media.deleted` notice applied while a page read is under way is therefore overwritten. The fix keeps a per-stream log of added and deleted items and applies it again after every successful list update. That is a second source of truth beside the cache (Structure), bounded to the last 200 arrivals.
+- **Evidence:** MGGL-C-003.2 (an add and two deletes while the fourth page is held) failed without it.
+- **Proposal:** if more list-changing notices arrive, move the gallery's lists to a normalised store keyed by media ID, with the listing pages holding IDs only.
+- **Safety net:** the gallery live and paging suites.
+- **Size and risk:** small, gallery only.
 - **Blocks this feature?** No.

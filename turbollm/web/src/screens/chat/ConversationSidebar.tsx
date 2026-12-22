@@ -36,6 +36,7 @@ import { ApiError, track } from '../../lib/api'
 import { useRoutinesWithLatestRun, type RoutineWithLatestRun } from '../../lib/routine-queries'
 import { deriveRoutineDisplayStatus } from '../../lib/routine-status'
 import { RoutineStatusBadge } from '../../components/routines/RoutineStatusBadge'
+import { workspaceModeOf } from '../../lib/workspace-mode'
 
 /** localStorage key for the client-only "confirm before deleting a conversation"
  *  preference (mirrors SettingsScreen). Default ON when unset. */
@@ -387,14 +388,12 @@ export const ConversationSidebar = memo(function ConversationSidebar({
   // Only set while viewing an actual Code session (/workspace/code/:sessionId) — used to tell
   // whether a deleted session was the one currently open, so we can navigate away from it.
   const { sessionId: activeCodeSessionId } = useParams<{ sessionId?: string }>()
-  // Workspace has three mutually-exclusive modes sharing this one sidebar column — Chat mode
-  // shows chat folders/conversations, Code mode shows code sessions, Routines mode shows
-  // routines, never more than one at once. Route is the single source of truth for which is
-  // active. Routines lives at /workspace/routines/* (a peer path, not nested under
-  // /workspace/code/*), so this is a plain three-way switch — no exclusion logic needed.
-  const mode: 'chat' | 'code' | 'routines' = pathname.startsWith('/workspace/routines')
-    ? 'routines'
-    : pathname.startsWith('/workspace/code') ? 'code' : 'chat'
+  // Workspace modes sharing this one sidebar column — Chat mode shows chat folders/conversations, Code mode shows code
+  // sessions, Routines mode shows routines, never more than one at once; Media mode (the gallery) shows the chat list
+  // like Chat. Route is the single source of truth for which is active, read through the one mapping the mode control
+  // also uses (lib/workspace-mode.ts).
+  const workspaceMode = workspaceModeOf(pathname)
+  const mode: 'chat' | 'code' | 'routines' = workspaceMode === 'code' || workspaceMode === 'routines' ? workspaceMode : 'chat'
   const isCodeMode = mode === 'code'
   const isRoutinesMode = mode === 'routines'
   // App.tsx's route gates keep a hidden Routines or Code (experimental flag, Android) from ever
@@ -558,7 +557,7 @@ export const ConversationSidebar = memo(function ConversationSidebar({
           <NewIcon size={15} />
         </Button>
         {mode === 'chat' && onImport && (
-          <Button size="icon" variant="ghost" onClick={trackImport} title="Import chat (.turbollm-chat.json or OpenAI JSON)" className="h-7 w-7">
+          <Button size="icon" variant="ghost" data-testid="chat.import.action" onClick={trackImport} title="Import chat (.turbollm-chat.json or OpenAI JSON)" className="h-7 w-7">
             <Download size={15} />
           </Button>
         )}
@@ -613,7 +612,7 @@ export const ConversationSidebar = memo(function ConversationSidebar({
           </Button>
         )}
         {mode === 'chat' && onImport && (
-          <Button size="icon" variant="ghost" onClick={trackImport} title="Import chat (.turbollm-chat.json or OpenAI JSON)" className="h-7 w-7 shrink-0">
+          <Button size="icon" variant="ghost" data-testid="chat.import.action" onClick={trackImport} title="Import chat (.turbollm-chat.json or OpenAI JSON)" className="h-7 w-7 shrink-0">
             <Download size={15} />
           </Button>
         )}
