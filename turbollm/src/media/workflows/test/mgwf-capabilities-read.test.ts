@@ -193,6 +193,49 @@ test('MGWF-C-060.5 while the previous default version is in effect the read repo
   assert.deepEqual({ version: after.version, waiting: after.waiting }, { version: 2, waiting: null }, 'version 2 in effect, nothing waiting')
 })
 
+/** t2i-basic.json with its latent size set to `width` x `height`, as bytes of an API-format file. */
+function t2iSized(width: number, height: number): Buffer {
+  const graph = JSON.parse(mgwfFixtureBytes('graphs/t2i-basic.json').toString('utf8'))
+  graph['5'].inputs.width = width
+  graph['5'].inputs.height = height
+  return Buffer.from(JSON.stringify(graph))
+}
+
+async function importWithSideMaximum(w: WorkflowWorld, name: string, bytes: Buffer, max: number): Promise<string> {
+  const ranges = { width: { max }, height: { max } }
+  const saved = await w.workflows.importAndSave(bytes, `${name}.json`, { mode: 'text_to_image', name, ranges, multiple: 16 })
+  assert.equal(saved.status, 200, `saving ${name} answered ${saved.status} ${JSON.stringify(saved.body)}`)
+  return saved.body.id
+}
+
+test('MGWF-C-061.2 an imported image workflow with a width and height maximum of 768 lists presets that each fit 768 and keep the preset aspect within one multiple, its file size 768 x 528 the default', async (t) => {
+  const w = await world(t)
+  const id = await importWithSideMaximum(w, 'Narrow 768', t2iSized(768, 528), 768)
+  const presets = workflowIn(await read(w, 'MGWF-C-061.2'), 'text_to_image', id).presets
+  assert.deepEqual(presets, [
+    { name: 'square', width: 768, height: 768, default: false },
+    { name: 'portrait', width: 528, height: 768, default: false },
+    { name: 'landscape', width: 768, height: 528, default: true },
+  ], 'vector mgwf_presets/ps-003')
+  for (const preset of presets ?? []) {
+    const standard = IMAGE_PRESETS.find((p) => p.name === preset.name) as { width: number; height: number }
+    const scaledHeight = (preset.width * standard.height) / standard.width
+    assert.ok(Math.abs(scaledHeight - preset.height) <= MGWF_VALUES.sizeMultiple, `${preset.name} keeps its aspect within one multiple`)
+  }
+})
+
+test('MGWF-C-061.3 an imported image workflow with a maximum of 760 and multiple 16 lists the square preset as 752 x 752 and no preset side above 760', async (t) => {
+  const w = await world(t)
+  const id = await importWithSideMaximum(w, 'Narrow 760', mgwfFixtureBytes('graphs/t2i-basic.json'), 760)
+  const presets = workflowIn(await read(w, 'MGWF-C-061.3'), 'text_to_image', id).presets
+  assert.deepEqual(presets, [
+    { name: 'square', width: 752, height: 752, default: true },
+    { name: 'portrait', width: 528, height: 752, default: false },
+    { name: 'landscape', width: 752, height: 528, default: false },
+  ], 'vector mgwf_presets/ps-009: the file size 1024 x 1024 fits no preset, so square is the default')
+  for (const preset of presets ?? []) assert.ok(preset.width <= 760 && preset.height <= 760, `${preset.name} stays within 760`)
+})
+
 test('MGWF-C-060.1 the contract types of the read are published as turbollm/src/contract/media-workflows.ts for the web UI and media-generation/chat', () => {
   const path = srcPath('contract/media-workflows.ts')
   assert.ok(existsSync(path), 'turbollm/src/contract/media-workflows.ts (@contract/media-workflows) does not exist yet')
