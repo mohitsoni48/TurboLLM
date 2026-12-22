@@ -191,3 +191,73 @@ A remote browser without `media:generate` gets refusals on send, and MGCH-W-003.
 - **Status:** Open.
 
 MGCH-C-101 makes the tool call ID the job's request key. The parent scopes request keys by credential only (`media/domain/queue-model.ts:55`), and nothing guarantees that an engine's call IDs are unique across chats (an engine may number them per turn; not checked against each engine in this pass), so the same ID in two chats under one owner key would return the first chat's job. Options: (1) the chat namespaces the key (`chat:<conversation>:<message>:<call id>`; forced: `chat:<conversation>:<client key>`) before it reaches the parent; (2) the parent scopes request keys by origin too. Planned: option 1, which changes no parent behaviour.
+
+## media-generation/workflows · web-typescript (implementation rev 2, planning): questions before building
+
+Raised while planning (`docs/dexter/media-generation-workflows-web-typescript-plan.md`). No production code is written for these until answered; every other criterion can be built.
+
+### SF-26: Readiness when ComfyUI answers but its node listing cannot be read, and for a backend with no listing (MGWF-C-010, MGWF-C-012, MGWF-C-103)
+
+- **Status:** Open. Blocks the parent-compatibility rule (plan section 9).
+
+MGWF-C-103 computes readiness from ComfyUI's node listing and defines `not_checked` only for a backend that is not `ready`. It does not say what a workflow reads when ComfyUI answers its health check but `GET /object_info` fails, times out or returns something that is not a listing (an old ComfyUI, a proxy, a stub), nor for a selected backend that has no listing at all (the parent's test backend). This matters beyond tests: the parent's own verified tests run on a comfy-stub with no listing and on the test backend, and every one of their jobs would be refused if such a workflow read anything that refuses. Options: (1) `not_checked`, so jobs are accepted and a fault shows at render time as the backend reports it (as MGWF-C-012 already allows for a stopped ComfyUI), with one log line naming the listing failure; (2) `invalid` with a new reason string, refusing jobs until the listing can be read; (3) keep the last good listing while ComfyUI answers. Planned: option 1 (with 3 when a listing was read before), which keeps the parent's tests green and the comfy-stub listing opt-in.
+
+### SF-27: The shipped default models (MGWF-C-004)
+
+- **Status:** Open. Blocks MGWF-C-004.1 to .5 and the real shipped manifest; nothing else.
+
+MGWF-C-004 leaves the choice to implementation within four rules (open licence allowing download, use and redistribution; nodes built into the target ComfyUI version; renders within 12 GiB; owner sign-off in a decision record). No candidate was verified in this planning pass. Candidates to evaluate: text to image FLUX.1 [schnell] (Apache-2.0) at fp8; text to video and image to video Wan 2.1 T2V 1.3B, or Wan 2.2 TI2V 5B (Apache-2.0); image to image an instruction-edit model, for which no candidate meeting both the licence rule and 12 GiB was found yet (several edit models carry non-commercial licences, others exceed 12 GiB). Options: (1) the implementer researches and proposes one set with evidence in the decision record, the owner signs off, then the manifest is built; (2) the owner names the models; (3) the image to image default may use a model above 12 GiB or a different licence class (a spec change). The decision record path is proposed as `docs/decisions/media-generation-workflows-defaults.md` (force-added). Everything else of the feature is built and tested on the test manifests.
+
+### SF-28: The parent's verified test submits `workflow_id: 'default'` (MGEN-C-010.2, MGWF-C-051)
+
+- **Status:** Open.
+
+`turbollm/src/media/test/jobs-submission.test.ts:150` (MGEN-C-010.2, verified on the parent) submits `workflow_id: 'default'`, the ID the parent's placeholder catalogue used. MGWF-C-051 refuses an unknown workflow ID with `invalid_input`, and the default IDs this feature uses are `default.<mode>` (the vectors' `default.text_to_image`, `default.image_to_video`). Once this feature lands, that parent test fails. Options: (1) the test author changes the test to `default.text_to_video` (a test edit on the parent's criterion, re-verified with this target); (2) `default` is accepted as an alias of the mode's default workflow (one more ID rule users could see; MGWF-C-051 would need to say so); (3) the default IDs become the bare word `default` per mode (but IDs must be unique across modes for MGWF-C-051.2's "workflow of another mode" refusal). Planned: option 1.
+
+### SF-29: Which setting is "the install location in Settings > ComfyUI" (MGWF-C-028, MGWF-C-107)
+
+- **Status:** Open. Blocks the install-location half of MGWF-C-028 and `mgwf_destination/de-002`.
+
+MGWF-C-107 says the install is "the parent folder of the gate node's custom nodes folder or the location in Settings > ComfyUI", and `de-002` has an `install_location` with no gate node. Settings > ComfyUI has no install location: the approved parent replaced it with a start command and a working folder (MGEN-C-003). Options: (1) the working folder is the install location (often true, but a user may start ComfyUI from a launcher script in another folder, and then models would be written to the wrong place); (2) a new field "ComfyUI folder" in Settings > ComfyUI, changed only from this computer like the start fields; (3) only the gate node install counts (drop `de-002`). Also needed for (1) and (2): which wins when the gate path and the location disagree. Planned if the owner has no preference: option 2, gate path winning, because a wrong destination writes multi-gigabyte files where ComfyUI never looks.
+
+### SF-30: A model download when the free disk space cannot be read (MGWF-C-022, MGWF-C-107)
+
+- **Status:** Open.
+
+The existing guard skips the check when `statfs` fails and starts the download (`downloads.ts:763-770`, SB-9). MGWF-C-022 states the rule only for a known free space. Options: (1) refuse with `string:mgwf.download.insufficient_disk` showing the needed size and "unknown" free (a new string); (2) start, as today, and log; (3) refuse for model downloads only and leave chat model downloads as they are. Planned: none until answered; the disk rule itself is built.
+
+### SF-31: The Downloads panel and the Turbo Link downloads façade can pause, resume, cancel and discard media model downloads without `config:write` (MGWF-C-070, MGWF-C-109)
+
+- **Status:** Open.
+
+Media model files are ordinary rows of the download manager, so they show in the existing Downloads panel (MGWF-C-023.2) and answer its controls, which need `downloads:write` (`auth.ts:810`), not `config:write`; the Turbo Link façade also exposes `DELETE /api/link/v1/downloads/:id` (`link/link-client.ts:228`). MGWF-C-070 says pausing, resuming or cancelling a model download needs `config:write` and is refused to any linked device. Options: (1) the downloads routes check `config:write` (and refuse link tokens) for rows that belong to a media model set; (2) the Downloads panel shows those rows read-only with a pointer to Settings > Media generation > Workflows; (3) accept that the Downloads list follows its own rules. Planned: options 1 and 2 together, if the owner agrees.
+
+### SF-32: This computer's host name as a local address also changes the parent's `shares_gpu` default (MGWF-C-107, MGEN-C-032.3)
+
+- **Status:** Open.
+
+MGWF-C-107 counts this computer's host name as local (`de-007`). The parent's locality helper (`media/domain/shares-gpu-default.ts:10-15`, `media/shares-gpu.ts:14-18`) knows loopback and interface addresses only. Options: (1) one helper for both: a ComfyUI address written as the host name then also defaults "shares this computer's GPU" to on (consistent; a visible change for users who typed their host name); (2) two helpers, the parent unchanged. Planned: option 1.
+
+### SF-33: How quickly the daemon notices a ComfyUI started outside TurboLLM (MGWF-C-011.1, MGEN-C-004)
+
+- **Status:** Open.
+
+MGWF-C-011.1 needs the rows to change when ComfyUI starts while the section is open, and MGWF-C-103 fetches the listing on the backend's `ready` transition. Today the daemon reads availability only when some client asks (SB-8), at worst every 30 s from an open browser. Planned: a daemon-side availability watch with an injected clock; the interval is user-visible as the delay before rows update. Options: (1) every 5 s while any event-channel subscriber is connected, never otherwise; (2) every 5 s always; (3) every 2 s while subscribed. Planned: option 1 unless the owner prefers otherwise.
+
+### SF-34: Manifest entries without ranges, defaults or presets (MGWF-C-102, MGWF-C-060.2, MGWF-C-061.1)
+
+- **Status:** Open (confirmation).
+
+MGWF-C-102 says each manifest entry holds ranges, defaults and presets; the test manifests (`fixtures/manifest-*.json`) hold none. Planned: these fields are optional in the manifest; when absent, ranges are the parent's bounds intersected with the mode's side range (`value:mgwf.image.side_range`, `value:mgwf.video.side_range`), the video length range and default are `value:mgwf.default.video_length_s`, presets are `value:mgwf.preset.image` or `.video`, the fps is the entry's or `value:mgwf.default.fps`, and steps and other defaults are the graph's value at the field's first target (as for an imported workflow). This matches the vectors (`mgwf_resolve/rs-001`, `mgwf_presets/ps-001`, `ps-002`). Please confirm.
+
+### SF-35: What a browser without `config:write` sees in the Workflows section, and the capability of Check again and the edit read (MGWF-C-070, MGWF-W-001)
+
+- **Status:** Open.
+
+MGWF-W-001 covers a browser with `config:write`. A remote browser with only `media:generate` can read the capabilities but every write is refused. Options for the screen: (1) the rows and readiness show, and every write control (import, edit, replace, delete, choose, download, remove, pause, resume, cancel, Check again) is hidden, with a line saying changes need a credential with configuration access; (2) the controls show and answer with the refusal. And for the API: Check again changes nothing stored but makes the daemon fetch from ComfyUI; the edit dialog needs the stored graph's nodes. Planned: (1), with Check again and the edit read both under `config:write`.
+
+### SF-36: The message for a file nested too deeply to be a graph (MGWF-C-042.6, MGWF-C-104)
+
+- **Status:** Open (low).
+
+MGWF-C-104 asks for a nesting limit; measure:mgwf-import-hostile-files only says the deep file must not be accepted. The message is not given. Options: (1) `string:mgwf.import.error.not_a_graph` (no new string); (2) a new string ("This file is nested too deeply to be a ComfyUI workflow."). Planned: option 1, with a nesting limit of 64.
