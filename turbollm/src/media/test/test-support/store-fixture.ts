@@ -190,10 +190,14 @@ export function mediaDir(daemon: MediaDaemon): string {
   return join(daemon.dataDir, 'media')
 }
 
+/** Folders under the media storage that hold no media file: the partial files, and the workflow records
+ *  media-generation/workflows keeps under `<data>/media/workflows/` (its plan, section 4). */
+const NOT_MEDIA_FILES = new Set(['.tmp', 'workflows'])
+
 /** The final media files, by name. */
 export function storedFiles(daemon: MediaDaemon): string[] {
   const dir = mediaDir(daemon)
-  return existsSync(dir) ? readdirSync(dir).filter((name) => name !== '.tmp').sort() : []
+  return existsSync(dir) ? readdirSync(dir).filter((name) => !NOT_MEDIA_FILES.has(name)).sort() : []
 }
 
 /** The partial and temporary files. */

@@ -780,7 +780,7 @@ On the media host a view address answers `Range` with 206. On a forwarding devic
 
 ### SF-40: Two daemon tests use a link grant the parent's migration upgrades (MGGL-C-010.1, MGGL-C-053.3)
 
-- **Status:** Open. Raised by the daemon implementer for the test author.
+- **Status:** Resolved by the test author (the tests were wrong). Both tests in `src/media/gallery/test/forwarding.test.ts` now grant `[...LINK_PRESETS.server]` through `grantWithoutMedia()`, which asserts the grant lacks `media:generate` and notes why the full preset without it cannot be used (MGEN-C-070.6). Both pass on 7e5715c7.
 
 Both tests build a token as `fullGrant()` without `media:generate`. That list is exactly `FULL_PRESET_BEFORE_MEDIA`, so the host's one-time migration (MGEN-C-070.6) adds `media:generate` at boot, and the token can then reach everything. The parent's MGEN-C-006.3 test uses `LINK_PRESETS.server` for this reason, and says so in a comment.
 
@@ -788,7 +788,7 @@ Both tests build a token as `fullGrant()` without `media:generate`. That list is
 
 ### SF-41: `storedFiles` counts the workflows folder (MGGL-C-041.1, MGGL-C-042.3, MGGL-C-042.6, MGGL-C-042.7, MGGL-C-043.2)
 
-- **Status:** Open. Raised by the daemon implementer for the test author.
+- **Status:** Resolved by the test author (the helper was out of date, as the parent's probe was in the workflows section's SF-40). `storedFiles` skips `.tmp` and `workflows`; every other name under `<data>/media/` still counts. The five tests pass on 7e5715c7, including MGGL-C-043.2's stored-file and partial-file checks, so the import leaves nothing behind after a restart.
 
 `storedFiles` lists every name in `<data>/media/` except `.tmp`. Since media-generation/workflows, the daemon also writes `<data>/media/workflows/` (defaults in effect, imported workflows, download records), so a test expecting `[]` sees `['workflows']`, and MGGL-C-042.6 counts 2 where it expects 1.
 

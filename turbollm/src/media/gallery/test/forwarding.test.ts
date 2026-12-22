@@ -8,8 +8,9 @@
 // forward-media.test.ts) and gets no test here.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { LINK_PRESETS } from '../../../link/capabilities'
 import type { MediaClock } from '../../test/test-support/media-daemon'
-import { bootLinkPair, chatWithMessages, fullGrant, HOST_KEY_ID, HOST_MACHINE, type LinkPair, type LinkPairOptions } from '../../test/test-support/forward-pair'
+import { bootLinkPair, chatWithMessages, HOST_KEY_ID, HOST_MACHINE, type LinkPair, type LinkPairOptions } from '../../test/test-support/forward-pair'
 import { copiesOf, filesUnder } from '../../test/test-support/forward-storage'
 import { until } from '../../test/test-support/forward-wait'
 import { assertPermissionDenied } from '../../test/test-support/store-credentials'
@@ -209,7 +210,7 @@ test('MGGL-C-053.2 with no link chosen an import on the device is refused forwar
 })
 
 test('MGGL-C-053.3 with a link token lacking media:generate an import on the device is refused forward_forbidden naming the machine, creating nothing on either side', async (t) => {
-  const pair = await pairFor(t, { grant: fullGrant().filter((c) => c !== 'media:generate') })
+  const pair = await pairFor(t, { grant: grantWithoutMedia() })
   const chats = conversationIds(pair.forwarder)
   const answer = await pair.phone.importFile(galleryFixture('export-three.turbollm-chat.zip'), { contentType: ZIP })
   assert.deepEqual({ status: answer.status, category: answer.failure?.category, machine: answer.failure?.machine ?? answer.body.machine }, { status: 409, category: 'forward_forbidden', machine: HOST_MACHINE })
@@ -279,7 +280,7 @@ test('MGGL-C-035.1 MGGL-C-035.2 with the host offline a with-media export on the
 })
 
 test('MGGL-C-010.1 a Turbo Link token without media:generate is refused thumbnails and addresses on the host’s façade', async (t) => {
-  const pair = await pairFor(t, { grant: fullGrant().filter((c) => c !== 'media:generate') })
+  const pair = await pairFor(t, { grant: grantWithoutMedia() })
   const own = await pair.host.client.register(smallImage(), registration({ kind: 'api', request: 'host-own' }))
   const facade = GalleryClient.linkFacade(pair.host.origin, pair.token)
   const thumb = await facade.thumbnail(own.body.id)
@@ -324,3 +325,11 @@ test('SB-18 a forwarded item whose host refuses the read is reported forward_for
   assert.equal(read.failure?.category, 'forward_forbidden')
   assert.equal(read.failure?.reason, specStrings()['mgen.error.forward_forbidden']?.replace('{machine}', HOST_MACHINE) ?? read.failure?.reason)
 })
+
+/** A link grant without `media:generate` that boot keeps as it is: the full preset without it is the preset from
+ *  before media generation, which the host's one-time migration upgrades (MGEN-C-070.6). */
+function grantWithoutMedia(): string[] {
+  const grant = [...LINK_PRESETS.server]
+  assert.ok(!grant.includes('media:generate'), 'the token lacks media:generate')
+  return grant
+}
