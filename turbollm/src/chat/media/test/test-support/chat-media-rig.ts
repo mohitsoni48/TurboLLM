@@ -289,9 +289,9 @@ export class ChatMediaRig {
     return this.json('POST', '/api/v1/chat/stop', { conversationId: convId, ...(messageId ? { messageId } : {}) })
   }
 
-  /** Answer a pending tool approval: `allow`, `deny`, `allow_chat` or `always` (the existing decisions). */
-  approve(convId: string, toolCallId: string, decision: string): Promise<JsonAnswer> {
-    return this.json('POST', `/api/v1/conversations/${encodeURIComponent(convId)}/tool-calls/${encodeURIComponent(toolCallId)}/approve`, { decision })
+  /** Answer a pending tool approval of `toolName`: `allow`, `deny`, `allow_chat` or `always_allow` (the existing decisions). */
+  approve(convId: string, toolCallId: string, toolName: string, decision: 'allow' | 'deny' | 'allow_chat' | 'always_allow'): Promise<JsonAnswer> {
+    return this.json('POST', `/api/v1/conversations/${encodeURIComponent(convId)}/tool-calls/${encodeURIComponent(toolCallId)}/approve`, { toolName, decision })
   }
 
   fork(convId: string, messageId: string): Promise<JsonAnswer> {
