@@ -11,6 +11,10 @@
 // - `mgen.queue` `{ phase, hold_reason, queued, running, model }`.
 // - `mgen.availability` `{ state, modes, machine?, linkState? }`.
 // - settings: `comfyui.startCommand`, `comfyui.workingFolder`, `mediaGeneration { backend, sharesGpu, linkId }`.
+// - whether the page runs on this computer: the existing `GET /api/v1/settings/network` `isHost`, which the daemon
+//   answers from the same isLocalRequest test that refuses a start command or working folder change from any other
+//   client (api/settings-routes.ts hostOnlyRefusal, MGEN-C-003.8). A remote browser's change of either is refused
+//   with 403 `host_only`, as the daemon refuses it.
 import { vi } from 'vitest'
 
 export type Credential = 'owner' | 'remote_with_media' | 'remote_without_media'
@@ -86,6 +90,8 @@ export const FOUR_ITEMS_16_MB: StorageSummary = {
 
 export interface FakeDaemonOptions {
   credential?: Credential
+  /** Where the page runs: on the computer running TurboLLM (default), or in a remote or LAN browser. */
+  browser?: 'this_computer' | 'remote'
   scene?: Partial<GenerationScene>
   comfyui?: Record<string, unknown>
   /** Extra top-level settings fields. */
@@ -254,14 +260,23 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
   }
 
+  const onThisComputer = (options.browser ?? 'this_computer') === 'this_computer'
+  const networkInfo = () => ({ lanBind: !onThisComputer, lanUrl: 'http://192.168.1.20:6996', hasApiKey: true, requireApiKey: true, isHost: onThisComputer })
+  const changesStartFields = (body: unknown) => {
+    const comfyui = (body as { comfyui?: Record<string, unknown> } | null)?.comfyui
+    return !!comfyui && ('startCommand' in comfyui || 'workingFolder' in comfyui)
+  }
+
   const mediaAllowed = credential !== 'remote_without_media'
   const configAllowed = credential === 'owner'
 
   const route = (method: string, path: string, body: unknown, signal: AbortSignal | null | undefined): Response => {
     if (path === '/api/v1/events') return mediaAllowed || configAllowed ? openEventStream(signal) : refusal(403, 'forbidden')
     if (path === '/api/v1/status') return configAllowed ? json(200, fullStatus()) : refusal(403, 'forbidden')
+    if (path === '/api/v1/settings/network') return configAllowed ? json(200, networkInfo()) : refusal(403, 'forbidden')
     if (path === '/api/v1/settings') {
       if (!configAllowed) return refusal(403, 'forbidden')
+      if (method === 'PATCH' && !onThisComputer && changesStartFields(body)) return refusal(403, 'host_only', { field: 'comfyui.startCommand' })
       if (method === 'PATCH' && body && typeof body === 'object') mergeDeep(settings, body as Record<string, unknown>)
       return json(200, settings)
     }

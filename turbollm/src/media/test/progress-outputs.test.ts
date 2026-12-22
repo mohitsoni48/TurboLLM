@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { tmpDir } from '../../test-support/tmp'
 import { ComfyStub } from './test-support/comfy-stub'
 import type { MediaRecord } from './test-support/contract-client'
@@ -16,6 +17,14 @@ import { fixtureBytes, fixturePath, MGEN_VALUES, specStrings } from './test-supp
 
 const MANIFEST = JSON.parse(readFileSync(fixturePath('manifest.json'), 'utf8')) as { sha256: Record<string, string> }
 const METADATA_PNG = 'output-with-metadata.png'
+/** A 16x8 H.264 MP4 of 2.000 s (4 frames at 2 fps, 1 622 bytes), made with
+ *  `ffmpeg -f lavfi -i color=c=black:s=16x8:d=2:r=2 -c:v libx264 -pix_fmt yuv420p -movflags +faststart`; the
+ *  validation fixtures hold no video. Its size differs from the 8x8 images so a dimension read from an image cannot
+ *  pass for it. */
+const VIDEO_FIXTURE = fileURLToPath(new URL('./fixtures/video-16x8-2s.mp4', import.meta.url))
+const VIDEO_WIDTH = 16
+const VIDEO_HEIGHT = 8
+const VIDEO_DURATION_S = 2
 const SECOND_PNG = 'output-second.png'
 /** The over-limit run may write up to the cap to a temporary file before abandoning it. */
 const DISK_NEEDED_FOR_OVER_LIMIT = MGEN_VALUES.mediaMaxBytes + 512 * 1024 * 1024
@@ -90,6 +99,33 @@ describe('inspect:mgen-media-bytes-and-record', () => {
     assert.equal(body.duration_s, null, 'an image has no duration')
     assert.equal(typeof body.created_at, 'number')
     assert.ok(body.created_at > 0)
+  })
+
+  it('MGEN-C-050.3 a video media item record holds its width, height and duration', async () => {
+    const stub = await new ComfyStub().start()
+    teardown.add(() => stub.stop())
+    const daemon = await bootMediaDaemon({ comfyui: { url: stub.url } })
+    teardown.add(() => daemon.stop())
+    const log = daemon.subscribe()
+    assert.equal(await log.opened, 200)
+    const video = readFileSync(VIDEO_FIXTURE)
+    stub.next({ outputs: [{ filename: 'TurboLLM_00001_.mp4', declaredType: 'video/mp4', bytes: video }] })
+    const job = acceptedJobId(await daemon.client.submit({ ...textToImage('a fox running'), mode: 'text_to_video', length_s: 2 }), 'video job')
+    const end = await log.waitForEnd(job, 30_000)
+    assert.equal(end.data.state, 'done', `the video job ended ${JSON.stringify(end.data).slice(0, 300)}`)
+    const ids = endOf(end).media_ids ?? []
+    assert.equal(ids.length, 1, 'the video job has one media item')
+    const record = await daemon.client.mediaRead(ids[0])
+    assert.equal(record.status, 200)
+    const body: MediaRecord = record.body
+    assert.equal(body.job_id, job)
+    assert.equal(body.mode, 'text_to_video')
+    assert.equal(body.media_type, 'video/mp4')
+    assert.equal(body.bytes, video.length)
+    assert.equal(body.width, VIDEO_WIDTH, 'the video width is recorded')
+    assert.equal(body.height, VIDEO_HEIGHT, 'the video height is recorded')
+    assert.equal(typeof body.duration_s, 'number', `the video duration is recorded, got ${String(body.duration_s)}`)
+    assert.ok(Math.abs((body.duration_s as number) - VIDEO_DURATION_S) < 0.05, `duration ${String(body.duration_s)} s, expected ${VIDEO_DURATION_S} s`)
   })
 
   it('MGEN-C-050.4 a done job is observed only after all of its media items can be read', async () => {

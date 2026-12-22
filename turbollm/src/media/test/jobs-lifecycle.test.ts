@@ -164,6 +164,33 @@ test('MGEN-C-013.4 a done job records the workflow name and version that ran and
   if (given?.name !== undefined) assert.deepEqual({ name: job.workflow.name, version: job.workflow.version }, { name: given.name, version: given.version })
 })
 
+/** The harness's workflow that ignores the negative prompt (flow:mgen-job-lifecycle precondition): a text to image
+ *  workflow that reads every recorded field but `negative_prompt`. */
+const IGNORES_NEGATIVE_PROMPT = {
+  name: 'test-ignores-negative-prompt',
+  version: '3',
+  mode: 'text_to_image',
+  fields: ['prompt', 'seed', 'steps', 'width', 'height', 'workflow_id'],
+  defaults: { steps: 4, width: 8, height: 8 },
+} as const
+
+test('MGEN-C-013.4 a done job run on comfy-stub records the workflow and version it ran and lists negative_prompt among ignored fields', async (t) => {
+  const stub = await new ComfyStub().start()
+  t.after(() => stub.stop())
+  const d = await boot(t, { comfyui: { url: stub.url }, workflows: [IGNORES_NEGATIVE_PROMPT] })
+  const events = await subscribed(d)
+  const jobId = await submitAccepted(d, textToImage('fox', { negative_prompt: 'blurry smudge', seed: null }))
+  const end = await events.waitForEnd(jobId, 30_000)
+  assert.equal(end.data.state, 'done', `the job ended ${JSON.stringify(end.data).slice(0, 300)}`)
+  const job = await record(d, jobId)
+
+  assert.deepEqual(job.workflow, { name: IGNORES_NEGATIVE_PROMPT.name, version: IGNORES_NEGATIVE_PROMPT.version }, 'the record names the workflow comfy-stub ran')
+  assert.ok(job.ignored_fields.includes('negative_prompt'), `negative_prompt is not among the ignored fields: ${JSON.stringify(job.ignored_fields)}`)
+  const prompts = stub.requestsTo('/prompt')
+  assert.equal(prompts.length, 1, 'comfy-stub ran one prompt')
+  assert.ok(!JSON.stringify(prompts[0].body).includes('blurry smudge'), 'the workflow comfy-stub ran received the ignored negative prompt')
+})
+
 /** A backend output event the test sends after the job ended (a late output, MGEN-C-013.5). */
 function lateOutput(jobId: string) {
   const bytes = fixtureBytes('output-second.png')

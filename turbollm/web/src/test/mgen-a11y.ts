@@ -70,3 +70,28 @@ export function describeElement(element: Element): string {
   const id = element.getAttribute('data-testid')
   return `<${element.tagName.toLowerCase()}${id ? ` data-testid="${id}"` : ''}> "${(element.textContent ?? '').trim().slice(0, 40)}"`
 }
+
+/** The level the automated accessibility scan holds the media generation surfaces to: WCAG 2.1 A and AA. The project
+ *  configures no scanner level of its own (no axe, Lighthouse or pa11y configuration in turbollm/web), so this is the
+ *  level the spec's accessibility rules name. */
+const SCAN_LEVEL = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+
+/** The automated accessibility scan (axe-core) of `element` at SCAN_LEVEL: each violation as its rule and the elements
+ *  it found. Before the real scan it plants an unnamed button inside `element` and requires the scan to report it, so
+ *  a scan that cannot see the subtree (or a scanner that is not running) fails instead of passing. Rules that need a
+ *  rendered page (colour contrast, which jsdom cannot compute) come back incomplete, never as violations. */
+export async function accessibilityViolations(element: Element): Promise<string[]> {
+  const { default: axe } = await import('axe-core')
+  const scan = async () => (await axe.run(element, { runOnly: { type: 'tag', values: SCAN_LEVEL }, resultTypes: ['violations'] })).violations
+  const control = document.createElement('button')
+  control.setAttribute('data-axe-control', '')
+  element.appendChild(control)
+  let controlFound: boolean
+  try {
+    controlFound = (await scan()).some((violation) => violation.id === 'button-name')
+  } finally {
+    control.remove()
+  }
+  if (!controlFound) throw new Error(`the accessibility scan did not report an unnamed button planted in ${describeElement(element)}`)
+  return (await scan()).map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`)
+}

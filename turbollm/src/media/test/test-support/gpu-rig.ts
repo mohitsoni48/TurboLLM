@@ -21,7 +21,7 @@ import { ContractClient } from './contract-client'
 import { EventLog, type ReceivedEvent } from './event-log'
 import { bootMediaDaemon, type MediaClock, type MediaDaemon, textToImage } from './media-daemon'
 import { LOAD_OPTIONS_CTX, modelPorts, type ModelStart, StandInEngine } from './gpu-stand-in'
-import { type HeldChatTurn, startChatTurn, track, type Tracked } from './gpu-requests'
+import { type HeldChatTurn, startChatStream, startChatTurn, track, type Tracked } from './gpu-requests'
 import { type RenderScript, TestBackend } from './test-backend'
 
 export const ENGINE_ID = 'stand-in'
@@ -43,6 +43,8 @@ export interface GpuRigOptions {
   autoLoadOnStart?: boolean
   /** A second engine B registered beside the selected one (flow:mgen-restart-waits-on-hold). */
   engineB?: boolean
+  /** Any other configuration the flow needs at boot (an External Chat API key, the API's mount). */
+  configure?: (c: Config) => void
 }
 
 export interface UnloadRecord {
@@ -163,6 +165,31 @@ export class GpuRig {
   chatTurn(model?: string): HeldChatTurn {
     const conversation = this.daemon.deps.db.createConversation({ title: 'held turn' })
     return startChatTurn(this.daemon.origin, conversation.id, this.abort.signal, model)
+  }
+
+  /** A chat route's turn with any body (`POST .../messages` with images, voice clips or a spoken reply asked for,
+   *  `POST .../continue`), in conversation `conversationId` or a new one. */
+  chatStream(body: Record<string, unknown>, options: { conversationId?: string; route?: 'messages' | 'continue' } = {}): HeldChatTurn {
+    const conversationId = options.conversationId ?? this.daemon.deps.db.createConversation({ title: 'held turn' }).id
+    const path = `/api/v1/conversations/${encodeURIComponent(conversationId)}/${options.route ?? 'messages'}`
+    return startChatStream(this.daemon.origin, path, this.abort.signal, body)
+  }
+
+  /** Any other request to the daemon, tracked from its start: still open while held, or answered. */
+  request(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Tracked<Response> {
+    return track(
+      fetch(`${this.daemon.origin}${path}`, {
+        method: init.method ?? 'POST',
+        headers: { 'content-type': 'application/json', ...init.headers },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: this.abort.signal,
+      }),
+    )
+  }
+
+  /** Resolves once the engine reports any model running. */
+  waitRunning(): Promise<void> {
+    return eventually(() => this.daemon.deps.manager.status().state === 'running', `${this.opts.criterion}: the engine reports a model loaded`)
   }
 
   /** `model_request` through the engine's model router. */
@@ -327,6 +354,7 @@ function configureEngine(c: Config, engine: StandInEngine, ports: Record<string,
   c.gateway.keepN = 1
   c.autoLoadOnStart = opts.autoLoadOnStart ?? false
   c.comfyui.reverseGate = false
+  opts.configure?.(c)
   for (const model of Object.values(engine.models)) {
     c.modelProfiles[model.key] = Object.fromEntries(engines.map((e) => [e.id, { profile: { port: ports[model.key] }, updatedAt: '' }])) as Config['modelProfiles'][string]
   }

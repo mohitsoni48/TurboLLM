@@ -72,6 +72,19 @@ function expectCaughtUp(where: string): void {
   expect(chip(), `${where}: chip`).toBeNull()
 }
 
+/** The element of the page that shows a job as done (`mgen.state.done`) together with each of `mediaIds`, as text or
+ *  as a `data-media-id`, or null. validation/test-ids.json names no test ID for a finished job, so the page is
+ *  searched for the smallest element showing both. */
+function finishedJobShown(mediaIds: string[]): Element | null {
+  const done = specText('mgen.state.done')
+  const references = (element: Element, id: string) =>
+    (element.textContent ?? '').includes(id) || element.matches(`[data-media-id="${id}"]`) || element.querySelector(`[data-media-id="${id}"]`) !== null
+  const showing = [...document.body.querySelectorAll('*')].filter(
+    (element) => (element.textContent ?? '').includes(done) && mediaIds.every((id) => references(element, id)),
+  )
+  return showing.find((element) => !showing.some((other) => other !== element && element.contains(other))) ?? null
+}
+
 /** Records every WebSocket and EventSource the page opens, without opening any. */
 function watchSockets(): string[] {
   const opened: string[] = []
@@ -148,6 +161,33 @@ describe('a browser tab following media generation', () => {
     })
     await waitFor(() => expectCaughtUp('after the tab showed again'))
     expect(marker.isConnected).toBe(true)
+  })
+
+  it('MGEN-W-002.1 after the connection returns, the tab shows the job that finished meanwhile as done with its media item IDs, without a page reload', async () => {
+    const fake = await openApp(COMFYUI_SETTINGS)
+    await followRender(fake)
+    expect(finishedJobShown(['m-1', 'm-2']), 'before the cut').toBeNull()
+    const marker = placePageMarker()
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    await act(async () => {
+      fake.dropConnection()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await act(async () => {
+      fake.finishJob('j1', ['m-1', 'm-2'], { ...IDLE, storage: TWO_IMAGES })
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    await act(async () => {
+      fake.restoreConnection()
+      // sse.ts reopens a dropped stream after SSE_RETRY_MS (3 s).
+      await vi.advanceTimersByTimeAsync(3_000)
+      await vi.advanceTimersByTimeAsync(50)
+    })
+    vi.useRealTimers()
+
+    await waitFor(() => expect(finishedJobShown(['m-1', 'm-2']), 'the finished job with its media item IDs').not.toBeNull(), { timeout: 3_000 })
+    expect(marker.isConnected, 'the page was not reloaded').toBe(true)
   })
 
   it('MGEN-W-003.1 a remote and a local browser follow a job through the daemon only and never address ComfyUI', async () => {

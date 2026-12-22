@@ -1,5 +1,5 @@
 // A real test daemon (test-support/test-daemon.ts) booted with the media generation boot seam of the plan
-// (section 5, "Boot and test seams"): `BootOptions.media = { backends, clock, platform }`. The config block
+// (section 5, "Boot and test seams"): `BootOptions.media = { backends, clock, platform, workflows }`. The config block
 // `mediaGeneration` and the ComfyUI start fields are the plan's persisted formats (section 3, config.ts).
 import type { Config } from '../../../config/config'
 import { bootTestDaemon, type TestDaemon } from '../../../test-support/test-daemon'
@@ -55,6 +55,16 @@ export class ManualClock implements MediaClock {
   }
 }
 
+/** A workflow definition as the queue records it (media/queue/workflows.ts WorkflowDefinition): its name and version,
+ *  the mode it serves, the requested fields it reads and the defaults it resolves the rest to. */
+export interface TestWorkflow {
+  name: string
+  version: string
+  mode: string
+  fields: readonly string[]
+  defaults: Record<string, number>
+}
+
 export interface MediaGenerationConfig {
   backend: string
   sharesGpu: boolean | null
@@ -68,6 +78,10 @@ export interface MediaBootOptions {
   backend?: string
   clock?: MediaClock
   platform?: 'desktop' | 'android'
+  /** Workflows the harness adds for a flow's precondition (flow:mgen-job-lifecycle: "a workflow that ignores the
+   *  negative prompt field"), each used for its mode in place of the built-in default. Assumed seam: the media boot
+   *  options' `workflows`, beside `backends` and `clock`; the plan names no other way to give the daemon one. */
+  workflows?: readonly TestWorkflow[]
   /** ComfyUI settings (address, gate toggle, start command and working folder). */
   comfyui?: Partial<{ url: string; enabled: boolean; startCommand: string; workingFolder: string; gatePath: string }>
   sharesGpu?: boolean | null
@@ -85,7 +99,7 @@ export interface MediaDaemon extends TestDaemon {
 /** Boots a test daemon whose media module uses the given backends, clock and platform. */
 export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<MediaDaemon> {
   const backend = opts.backend ?? (opts.backends?.test ? 'test' : 'comfyui')
-  const media = { backends: opts.backends, clock: opts.clock, platform: opts.platform ?? 'desktop' }
+  const media = { backends: opts.backends, clock: opts.clock, platform: opts.platform ?? 'desktop', workflows: opts.workflows }
   const daemon = await bootTestDaemon(
     (c) => {
       const config = c as unknown as Record<string, Record<string, unknown>>

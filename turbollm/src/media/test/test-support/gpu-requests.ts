@@ -27,7 +27,7 @@ export function track<T>(request: Promise<T>): Tracked<T> {
     },
     describe() {
       if (outcome === null) return 'still open'
-      return outcome.ok ? JSON.stringify(outcome.value).slice(0, 400) : String(outcome.error)
+      return outcome.ok ? String(JSON.stringify(outcome.value)).slice(0, 400) : String(outcome.error)
     },
   }
 }
@@ -65,15 +65,21 @@ export interface ChatOutcome {
 /** One chat turn through `POST /api/v1/conversations/:id/messages`, read to the end of its stream. The signal is the
  *  test's own teardown: the client sets no deadline of its own (the method's "timeout: none"). */
 export function startChatTurn(origin: string, conversationId: string, signal: AbortSignal, model?: string): HeldChatTurn {
+  return startChatStream(origin, `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`, signal, { content: 'hello', ...(model ? { model } : {}) })
+}
+
+/** One request of a chat route that answers with the turn's event stream (`POST .../messages` with any body, `POST
+ *  .../continue`), read to the end of its stream, or to its refusal. */
+export function startChatStream(origin: string, path: string, signal: AbortSignal, body: Record<string, unknown>): HeldChatTurn {
   let head!: (value: { status: number; stream: boolean }) => void
   const opened = new Promise<{ status: number; stream: boolean }>((resolve) => {
     head = resolve
   })
   const run = async (): Promise<ChatOutcome> => {
-    const res = await fetch(`${origin}/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    const res = await fetch(`${origin}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify({ content: 'hello', ...(model ? { model } : {}) }),
+      body: JSON.stringify(body),
       signal,
     })
     const stream = (res.headers.get('content-type') ?? '').includes('text/event-stream')

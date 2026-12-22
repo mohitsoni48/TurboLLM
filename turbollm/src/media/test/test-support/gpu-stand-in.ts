@@ -1,7 +1,8 @@
 // The harness's chat-model fixture and process probe for the GPU hold tests (checks.md, Harness): a stand-in
 // llama-server the daemon's real Manager spawns. On every spawn it appends `{model, args, at, pid}` to starts.log
 // (each line is one model process start); it reads control.json on each request, so a test can hold readiness (a slow
-// load the test ends, `holdLoads`) or make a model's next load fail (`failModels`). It answers /health and
+// load the test ends, `holdLoads`), make a model's next load fail (`failModels`) or report a model that hears audio
+// (`hearsAudio`, on /props). It answers /health and
 // /v1/chat/completions (streaming and not) so a held chat turn gets a normal reply once the model is up. The engine
 // registry's capability probes (`--version`, `--help`) are answered and exit; they are not model process starts.
 import { existsSync, readFileSync } from 'node:fs'
@@ -55,6 +56,11 @@ http.createServer((req, res) => {
     res.end(held ? '{"error":{"message":"Loading model"}}' : '{"status":"ok"}')
     return
   }
+  if (req.url === '/props' && control().hearsAudio === true) {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end('{"modalities":{"vision":true,"audio":true}}')
+    return
+  }
   if (req.method === 'POST' && req.url.startsWith('/v1/chat/completions')) return answer(req, res)
   res.writeHead(404, { 'content-type': 'application/json' })
   res.end('{}')
@@ -75,6 +81,9 @@ export interface EngineControl {
   failModels?: string[]
   /** While true, /health answers 503, so a load stays `starting` until the test clears it. */
   holdLoads?: boolean
+  /** While true, /props reports the loaded model takes images and audio (modalities.ts), as a projector that hears
+   *  does; otherwise /props is absent, as before. */
+  hearsAudio?: boolean
 }
 
 /** The models of the GPU hold flows: M (the chat model), X (a second model) and a model whose load always fails. */

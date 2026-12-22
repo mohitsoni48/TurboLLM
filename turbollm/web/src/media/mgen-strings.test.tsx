@@ -146,6 +146,33 @@ describe('parent-owned text and locale', () => {
     await publish(daemon, IDLE)
   })
 
+  it('MGEN-C-083.1 the start fields read-only in a remote browser, with local_only, take their text from mgen. keys, and a hard-coded string is reported (control run)', async () => {
+    const strings = await loadStringsModule()
+    const Provider = strings.MgenStringsProvider
+    if (typeof Provider !== 'function') throw new Error('web/src/media/mgen-strings.ts exports no MgenStringsProvider component')
+    const english = defaultCatalogue(strings)
+    const pseudo = Object.fromEntries(Object.entries(english).map(([key, text]) => [key, pseudoLocalised(text)]))
+    const remoteSettings = async (catalogue: Catalogue) => {
+      daemon = installFakeDaemon({ browser: 'remote', comfyui: { startCommand: 'run comfy', workingFolder: '/work/comfy' } })
+      app = await renderApp('/settings?section=network', (tree) => <Provider catalogue={catalogue}>{tree}</Provider>)
+      await waitForEventStream(daemon)
+      await screen.findByTestId('mgen.settings.local_only', {}, { timeout: 3_000 })
+    }
+
+    await remoteSettings(pseudo)
+    for (const id of ['mgen.settings.comfyui_start_command', 'mgen.settings.comfyui_working_folder', 'mgen.settings.comfyui_start_hint', 'mgen.settings.local_only']) {
+      expectAllFromKeys(id, 'read-only in a remote browser')
+    }
+    app?.unmount()
+    app = undefined
+    daemon?.uninstall()
+    daemon = undefined
+
+    // Control: the harness hard-codes one string (the local-only note in plain English); the collection reports it.
+    await remoteSettings({ ...pseudo, 'mgen.settings.local_only': specText('mgen.settings.local_only') })
+    expect(unmarkedWords(screen.getByTestId('mgen.settings.local_only')), 'the hard-coded string is reported').toEqual([specText('mgen.settings.local_only')])
+  })
+
   /** The storage and running lines of the status panel in a browser whose locale is `locale`. */
   async function panelInLocale(locale: string, options: FakeDaemonOptions): Promise<{ storage: string; running: string }> {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(locale)

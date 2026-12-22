@@ -7,7 +7,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAuthToken } from '../lib/api'
-import { focusTarget, recordAnnouncements, tabUntilFocused } from '../test/mgen-a11y'
+import { accessibilityViolations, focusTarget, recordAnnouncements, tabUntilFocused } from '../test/mgen-a11y'
 import { placePageMarker, type RenderedApp, renderApp, SHELL_SCREENS, shortenElementErrors } from '../test/mgen-app'
 import { type Credential, type FakeDaemon, installFakeDaemon } from '../test/mgen-fake-daemon'
 import { specText, wholePercent } from '../test/mgen-spec-strings'
@@ -168,6 +168,17 @@ describe('media generation status chip in the app shell', () => {
       await waitFor(() => expect(panel()).toBeNull())
       expect(document.activeElement, `focus after Escape (opened with ${key})`).toBe(target)
     }
+  })
+
+  it('MGEN-C-084.3 an automated accessibility scan of the chip and of the open panel reports no violations', async () => {
+    const fake = await openApp()
+    await publish(fake, rendering(12, 20, 42.7, 1))
+    const shown = await findChip()
+    expect(await accessibilityViolations(shown), 'chip').toEqual([])
+
+    await userEvent.setup().click(focusTarget(shown))
+    const opened = await screen.findByTestId('mgen.status.panel')
+    expect(await accessibilityViolations(opened), 'open panel').toEqual([])
   })
 
   it('MGEN-C-084.4 percent changes are not announced; the chip appearing and disappearing are each announced once, politely', async () => {
