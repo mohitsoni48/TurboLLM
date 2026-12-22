@@ -346,3 +346,33 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the parent's autostart and availability vector tests, and the status panel web test.
 - **Size and risk:** small to medium; the status board, the chip and the chat setup card read it.
 - **Blocks this feature?** No; the workflows plan adds the watcher, and moving every reader onto it is the rest.
+
+## RP-36: The download seam cannot be restored, so a test double only resets it to the real client
+
+- **Where:** `turbollm/src/downloads/downloads.ts:122-128` (`setDownloadGetForTests` returns nothing), `turbollm/src/media/workflows/test/test-support/model-host.ts:45-50` (stop resets to `httpGet`).
+- **Problem:** a nested or overlapping double (ModelHost inside a test that already faked the download client) silently replaces the outer one on stop; the seam is hidden module state (code-quality: no hidden global state, deterministic tests).
+- **Evidence:** the workflows tests start one ModelHost per test and depend on nothing else having set the seam; two hosts in one test would leave the second's routing undone wrongly.
+- **Proposal:** `setDownloadGetForTests` returns the previous function (or a restore callback), and ModelHost restores what it replaced; better, RP-32's injected `DownloadGet` removes the module state.
+- **Safety net:** the download manager and http-get test files; the workflows download tests.
+- **Size and risk:** tiny; test seams only.
+- **Blocks this feature?** No.
+
+## RP-37: The remote-access test caller hides its ingress constants and takes only string bodies
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:22-23` (`INGRESS_PORT`, `TUNNEL_HOST` not exported), `:62` (`body?: string`).
+- **Problem:** a multipart import through a remote credential needs a cast (`body: formData as never`), and a second caller cannot reuse the ingress address without copying the literals (code-quality: one source of truth, types that say what is accepted).
+- **Evidence:** the workflows access tests (MGWF-C-070) send `FormData` through `IngressCaller.response` with a cast.
+- **Proposal:** type the body as `BodyInit`; export the two constants or a `remoteIngress()` descriptor.
+- **Safety net:** the parent's store-access and remote-access tests.
+- **Size and risk:** tiny; test-support only.
+- **Blocks this feature?** No.
+
+## RP-38: `finish()` renames over whatever already holds the destination name
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1148` (`renameSync(part, dest)` after verification).
+- **Problem:** a file the user placed under the same name while the download ran is overwritten without a check (code-quality: never destroy user data implicitly). The design side of SB-12.
+- **Evidence:** SB-12; `turbollm/src/downloads/downloads.disk-rule.test.ts` (SB-12 case).
+- **Proposal:** finish with an exclusive link (`linkSync` then unlink the part, or `copyFile` with `COPYFILE_EXCL`) and fail the row with a named code when the name is taken; the media path reports it as present.
+- **Safety net:** the download manager finish and checksum tests.
+- **Size and risk:** small; all download callers (chat models, media models).
+- **Blocks this feature?** No; SB-12's fix is this change.
