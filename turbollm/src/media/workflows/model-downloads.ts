@@ -45,6 +45,8 @@ export class ModelDownloads implements ModeModelsSource {
   private readonly offers = new Map<string, Offered>()
   private readonly accepted = new Set<string>()
   private readonly sent = new Map<Mode, string>()
+  private readonly sentAt = new Map<Mode, number>()
+  private readonly flushes = new Map<Mode, ReturnType<typeof setTimeout>>()
   private readonly lastState = new Map<Mode, DownloadSet['state']>()
   private readonly recordedRows = new Set<string>()
   private ticker: ReturnType<typeof setInterval> | null = null
@@ -139,6 +141,8 @@ export class ModelDownloads implements ModeModelsSource {
 
   stop(): void {
     this.tick(false)
+    for (const timer of this.flushes.values()) clearTimeout(timer)
+    this.flushes.clear()
   }
 
   private apply(row: DownloadRecord, action: SetAction): void {
@@ -170,13 +174,28 @@ export class ModelDownloads implements ModeModelsSource {
     return state === 'downloading' || state === 'paused' || state === 'failed'
   }
 
+  /** Sends the set when it changed; while a file is part-way, at most once a second (MGWF-C-023.1), the change held
+   *  back being sent when the second is up. */
   private send(mode: Mode, view: DownloadSet): void {
     const { files, ...set } = view
     const data = { mode, set, files }
     const text = JSON.stringify(data)
     if (this.sent.get(mode) === text) return
+    const wait = (this.sentAt.get(mode) ?? 0) + TICK_MS - Date.now()
+    if (wait > 0 && files.some((file) => file.received > 0 && file.received < file.total)) return this.flushLater(mode, wait)
     this.sent.set(mode, text)
+    this.sentAt.set(mode, Date.now())
     this.deps.events.publish({ name: 'mgwf.download', credential: null, data })
+  }
+
+  private flushLater(mode: Mode, wait: number): void {
+    if (this.flushes.has(mode)) return
+    const timer = setTimeout(() => {
+      this.flushes.delete(mode)
+      this.rowsChanged()
+    }, wait)
+    timer.unref()
+    this.flushes.set(mode, timer)
   }
 
   /** A changed set state is logged and republished; a set that is done rechecks readiness (MGWF-C-029.1). */

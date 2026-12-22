@@ -925,6 +925,9 @@ export class DownloadManager {
         }
       }
       rec.received = startAt
+      // The disk rule when a file starts, resumes or is retried (MGWF-C-022.4): its remaining bytes beside every other
+      // unfinished download on the volume, before anything is requested.
+      if (rec.total > 0) this.assertDisk(dirname(part), Math.max(0, rec.total - startAt), rec)
 
       // sha256 covers the whole file, so a resume first hashes the prefix already in the .part
       // (streamed, never buffered whole): a stale or corrupt prefix then fails the checksum
@@ -1128,6 +1131,11 @@ export class DownloadManager {
       // Downloads panel, and to its question before a large partial is discarded) while nothing
       // was on disk and its Resume started from byte 0. Not in the manifest: restore() counts the
       // .part on disk.
+      // A media model row whose body ended short kept a good prefix (a dropped connection, MGWF-C-025.1): Try again asks
+      // for the rest, and its checksum decides at the end.
+      if (rec.group !== undefined && rec.total > 0 && rec.received < rec.total) {
+        throw new DownloadError('download_incomplete', 'The connection closed before the whole file arrived. Try again to download the rest.')
+      }
       if (rec.total > 0 && rec.received !== rec.total) {
         rmSync(part, { force: true })
         rec.received = 0
