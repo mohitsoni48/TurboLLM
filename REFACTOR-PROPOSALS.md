@@ -581,3 +581,34 @@ The RP numbers in this section are counted on their own: they come from the work
 - **Safety net:** the cases themselves, run against the port before the move.
 - **Size and risk:** two test files.
 - **Blocks this feature?** No.
+
+## RP-54: `ChatMediaPort.chatReferencesMedia` runs SQL against the chat database inside the media port
+
+- **Where:** `turbollm/src/chat/media/chat-media-port.ts` (`chatReferencesMedia`, a `JOIN` of `media_refs` and `messages` through `d.db.handle`).
+- **Problem:** the port is the chat's door to the parent's media module; a raw query over the chat's own tables in it mixes two boundaries and bypasses the repository layer (`media-repository`, `db`), so a schema change to either table has to find this string.
+- **Evidence:** the only query in the port; the same reference rows are written through `media.store.repo.addRef`.
+- **Proposal:** a `referencesMediaInConversation(mediaId, convId)` read on the media repository (or the chat db), called by the port.
+- **Safety net:** `src/chat/media/test/tool-input-reference.test.ts`, `vectors-input-reference.test.ts`.
+- **Size and risk:** two files; small.
+- **Blocks this feature?** No.
+
+## RP-55: `usePanelForm` holds form values, the send lifecycle and file reading in one hook
+
+- **Where:** `turbollm/web/src/media/chat/usePanelForm.ts` (values and Advanced state, the `SendState` of the last Generate, refusal-to-field mapping, `readImageFile` with `FileReader`).
+- **Problem:** one hook with three reasons to change (form rules, send outcome handling, browser file access); the `FileReader` side effect is not behind an injected boundary, so the panel tests need real files for an input image.
+- **Evidence:** the hook returns eleven members; refusal mapping (`REFUSED_FIELD`) and range text formatting sit beside the file reader.
+- **Proposal:** `usePanelSend` (send state, refusal mapping) and a `readImageFile` in `lib/` passed in; `usePanelForm` keeps values and checks.
+- **Safety net:** `web/src/media/chat/panel-*.test.tsx`.
+- **Size and risk:** three files under `media/chat/`; nothing outside the panel depends on them.
+- **Blocks this feature?** No.
+
+## RP-56: The chat generate tools' type aliases sit between imports in `generate-tools.ts`
+
+- **Where:** `turbollm/src/chat/media/generate-tools.ts` (`type TurnToolCall` and `type TurnToolOutcome` declared between import statements).
+- **Problem:** the file no longer reads top-down (imports, then declarations); an import sorter would move them and split the block.
+- **Evidence:** lines 7 to 10.
+- **Proposal:** export `TurnToolCall` and `TurnToolOutcome` from `tools/turn-tool.ts` and import them.
+- **Safety net:** `npm run typecheck`, `src/chat/media/test/tool-*.test.ts`.
+- **Size and risk:** two files; none.
+- **Blocks this feature?** No.
+

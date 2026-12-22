@@ -57,13 +57,25 @@ How: the existing `GET /api/v1/settings/network` `isHost` (`useNetworkInfo`), wh
 local-request test that refuses a remote change of the ComfyUI start fields.
 Evidence: `web/src/screens/SettingsScreen.media-generation.test.tsx` MGEN-C-003.8, MGEN-C-084.6.
 
-### The chat's generation panel reads workflow capabilities through a seam (MGCH-C-013 to MGCH-C-015; SF-20)
-How: `web/src/media/chat/panel-workflows.ts` mirrors the workflows plan's `WorkflowCapabilities` shape and exposes
-`useWorkflowCapabilitiesSeam()`, which returns the built-in workflow defaults until MGWF-C-060's
-`useWorkflowCapabilities()` (`web/src/lib/mgwf-queries.ts`, `@contract/media-workflows`) lands on this branch; merging
-swaps the hook body only. Panel state is React state plus a context (`panel-context.ts`) for "Use as input", not a
-zustand store: a module store would survive across renders of the app in tests and across chats.
-Evidence: `web/src/media/chat/panel-*.test.tsx` (the SF-20 cases stay red until the seam is replaced).
+### The chat's generation panel reads the workflows capabilities read (MGCH-C-013 to MGCH-C-015, MGCH-C-107; SF-20)
+How: `web/src/media/chat/usePanelForm.ts` reads `useWorkflowCapabilities()` (`web/src/lib/mgwf-queries.ts`, MGWF-C-060,
+types from `@contract/media-workflows`), the same query the Workflows section and the `mgwf.capabilities` event keep
+current. `web/src/media/chat/panel-workflows.ts` `panelWorkflowView` turns one mode's entry into what the panel shows
+(workflow list and selection, the selected workflow's `presets`, `fields.length` and `fields.steps` ranges and default,
+the advanced fields it maps); before the read answers it shows no presets or workflows, marks no field unused and
+checks against the parent's ranges (SF-48). Panel state is React state plus a context (`panel-context.ts`) for "Use
+as input", not a zustand store: a module store would survive across renders of the app in tests and across chats.
+Evidence: `web/src/media/chat/panel-fields.test.tsx`, `panel-validation.test.tsx` (MGCH-C-013.1 and MGCH-C-013.2 read a
+fixture in another shape, SF-41).
+
+### A generate call's or forced send's size preset name becomes the workflow's preset size (MGCH-C-101; SF-23)
+How: `src/chat/media/domain/generation-fields.ts` reads `size` as `<width>x<height>` or a preset name of the workflow
+the job runs; `ChatMediaPort.sizePresets` reads that workflow's presets from the media module's `CapabilitiesSource`
+(the catalog on a media host, the host's read on a forwarding device), only when the size names a preset. Jobs are
+accepted through the parent's `JobIntake.accept` (`ChatMediaPort.accept`), which resolves the workflow and submits
+under the acceptance lock (MGWF-C-106), as the job route does.
+Evidence: `src/chat/media/test/tool-offer.test.ts` (the preset case reads presets at `fields.size.presets`, SF-41),
+`tool-modes.test.ts`, `forced-*.test.ts`, `api-card-retry.test.ts`.
 
 ### Forced sends and their follow-up outside ChatSession (MGCH-C-010, MGCH-C-016; SF-21)
 How: `web/src/media/chat/useForcedSend.ts` posts through `lib/mgch-api.ts` `sendForcedMessage` (the chat SSE reader

@@ -261,6 +261,60 @@ While a reply streams, its timeline puts each generation card where its tool cal
 
 The test mounts the waiting notice (which reads the model wait state at once and schedules the next read `value:mgch.wait.poll_s` later), then calls `vi.useFakeTimers` and waits up to 4 s of fake time for a timed read. A timer scheduled before `vi.useFakeTimers` is a real timer and does not fire on fake time; the 40-step loop takes only milliseconds of real time. No implementation that reads at mount and schedules the next read with `setTimeout`/`setInterval` (or TanStack's `refetchInterval`) passes it. Options: (1) the test author turns on fake timers before the waiting frame arrives, as MGCH-C-051.1 does; (2) the spec asks for something else. Proposed: option 1.
 
+### SF-41 (update after MGWF-C-060 merged, commit a97b1082): the chat tests still read capabilities in another shape
+
+- **Status:** Open. The test author's decision is needed; no production code reads the fixture's shape.
+
+The panel now reads `useWorkflowCapabilities()` and `@contract/media-workflows`, which the workflows feature built and
+tests (MGWF-C-060.2, MGWF-C-061.1): presets on the workflow (`workflow.presets`), length as `fields.length` with
+`min`/`max`/`default`. Three chat tests read another shape and stay red for that reason only:
+- `web/src/media/chat/panel-fields.test.tsx` MGCH-C-013.1 and MGCH-C-013.2: `web/src/test/mgch-composer-daemon.ts`
+  serves presets inside `fields.width`/`fields.height` and length as `fields.length_s` with `range`. The panel shows no
+  presets (`expected [] to deeply equal ['square', 'landscape']`) and no length default (`expected +0 to be 6`).
+- `src/chat/media/test/tool-offer.test.ts` "MGCH-C-001.1 (MGCH-C-101 size, SF-23) ... landscape preset": it reads the
+  real daemon's capabilities and looks for `workflow.fields.size.presets`; the contract has no `size` field (the eight
+  fields are prompt, negative_prompt, input_image, width, height, length, seed, steps) and the daemon answers
+  `presets: [{name: 'landscape', width: 1216, height: 832, ...}]` on the workflow. The test fails at its precondition
+  before the tool call. The daemon maps a preset name to the workflow's preset size (MGCH-C-101), but no test of mine
+  could show it: the test file is read-only to the implementer.
+Options: (1) the test author reads `workflow.presets` and `fields.length` (`min`, `max`, `default`) in both places, as
+proposed in SF-41; (2) the contract changes shape, which reopens MGWF-C-060 and the Workflows section. Proposed: (1).
+MGCH-C-014.2, MGCH-C-014.3 and MGCH-C-015.2 read only IDs, names, `supported` and the steps range, which both shapes
+share.
+
+### SF-48: What the panel shows before the capabilities read answers, or when it fails (MGCH-C-013, MGCH-C-014, MGCH-C-107)
+
+- **Status:** Open.
+
+The panel opens at once; the capabilities read is a network read (on a forwarding device, through the link) that may
+be slow or refused (`retry: false`). The spec says the panel's fields come from the read but not what it shows until
+then. This build, without choosing values of its own: the size field with no choices, no workflow choices, no field
+marked unused, the parent's steps (1 to 150) and length (1 to 30 s) ranges for the local checks; a Generate meanwhile
+sends no size and no workflow, so the daemon uses the active workflow's defaults and checks the ranges itself. A
+failed read leaves the panel in that state with no message. Options: (1) as built; (2) Generate disabled and a
+loading note until the read answers, and an error text (which key?) when it fails; (3) the built-in default
+workflow's values (`value:mgwf.preset.*`, `value:mgwf.default.video_length_s`) until the read answers, which may
+differ from the host's active workflow.
+
+### SF-49: The size field for a workflow without size presets (MGCH-C-013.1, MGWF-C-061)
+
+- **Status:** Open.
+
+The default image to image and image to video workflows report width and height unsupported and `presets: null` (the
+size follows the input image). MGCH-C-013.1 says Image mode shows size, so with an input image the panel shows the size
+field with no choices (and sends none). Options: (1) as built; (2) hide the field for such a workflow; (3) show it
+disabled with `string:mgch.panel.field_unused`, as MGCH-C-014.3 does for advanced fields.
+
+### SF-50: A size preset name when the capabilities read is refused (MGCH-C-101)
+
+- **Status:** Open.
+
+A tool call or forced send with `size: "landscape"` needs the workflow's presets. On a forwarding device whose media
+host is out of reach the read is refused; this build then refuses the size as `invalid_input` on `size` ("must be
+<width>x<height> or a size preset name of the workflow"), while a `<width>x<height>` size needs no read. A preset name
+the workflow does not list is refused the same way. Options: (1) as built; (2) leave the size out and let the job run
+at the workflow default; (3) answer with the parent's link refusal instead.
+
 ## media-generation/workflows · web-typescript (implementation rev 2, planning): questions before building
 
 Raised while planning (`docs/dexter/media-generation-workflows-web-typescript-plan.md`). No production code is written for these until answered; every other criterion can be built.

@@ -56,15 +56,13 @@ function BasicFields({ form, fieldId }: { form: PanelForm; fieldId: (field: stri
       <Field id={fieldId('prompt')} testId="mgch.panel.prompt" label={t('mgch.panel.prompt')} error={errorOf('prompt', t('mgch.panel.prompt'))}>
         <textarea id={fieldId('prompt')} rows={2} value={values.prompt} onChange={(event) => set('prompt', event.target.value)} className={FIELD_CLASS} />
       </Field>
-      {view.presets.length > 0 && (
-        <Field id={fieldId('size')} testId="mgch.panel.size" label={t('mgch.panel.size')} error={errorOf('size', t('mgch.panel.size'))}>
-          <select id={fieldId('size')} value={values.size ?? ''} onChange={(event) => set('size', event.target.value)} className={FIELD_CLASS}>
-            {view.presets.map((preset) => (
-              <option key={preset.name} value={preset.name}>{`${formatCount(preset.width, locale)} × ${formatCount(preset.height, locale)}`}</option>
-            ))}
-          </select>
-        </Field>
-      )}
+      <Field id={fieldId('size')} testId="mgch.panel.size" label={t('mgch.panel.size')} error={errorOf('size', t('mgch.panel.size'))}>
+        <select id={fieldId('size')} value={values.size ?? ''} onChange={(event) => set('size', event.target.value)} className={FIELD_CLASS}>
+          {view.presets.map((preset) => (
+            <option key={preset.name} value={preset.name}>{`${formatCount(preset.width, locale)} × ${formatCount(preset.height, locale)}`}</option>
+          ))}
+        </select>
+      </Field>
       {values.mode === 'video' && (
         <Field id={fieldId('length')} testId="mgch.panel.length" label={t('mgch.panel.length')} error={errorOf('length_s', t('mgch.panel.length'))}>
           <input id={fieldId('length')} type="text" inputMode="numeric" value={values.length} onChange={(event) => set('length', event.target.value)} className={FIELD_CLASS} />

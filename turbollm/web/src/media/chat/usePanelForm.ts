@@ -3,12 +3,13 @@
 // each Generate makes: closed on acceptance, kept with its values on refusal.
 import { useState } from 'react'
 import type { GenerationRefusal } from '../../lib/mgch-api'
+import { useWorkflowCapabilities } from '../../lib/mgwf-queries'
 import { browserLocale, formatCount } from '../mgen-strings'
 import { useMgchText } from './mgch-strings'
 import { type PanelField, panelCheck, SEED_RANGE } from './panel-check'
 import type { PanelSeed } from './panel-context'
 import { checkedFields, panelGenerationMode, panelSendBody, type PanelValues } from './panel-form'
-import { panelWorkflowView, useWorkflowCapabilitiesSeam } from './panel-workflows'
+import { panelWorkflowView } from './panel-workflows'
 import type { ForcedSend } from './useForcedSend'
 
 /** The panel field a refusal names. */
@@ -46,7 +47,7 @@ interface SendState {
 
 export function usePanelForm(seed: PanelSeed, onGenerate: ForcedSend, onAccepted: () => void) {
   const t = useMgchText()
-  const capabilities = useWorkflowCapabilitiesSeam()
+  const capabilities = useWorkflowCapabilities().data
   const [values, setValues] = useState<PanelValues>({ mode: 'image', prompt: seed.prompt, size: null, length: '', input: seed.input, seed: '', steps: '', negativePrompt: '', workflow: null })
   const [advanced, setAdvanced] = useState(false)
   const [send, setSend] = useState<SendState>({ sending: false, attempted: false, refusal: null, failure: null })

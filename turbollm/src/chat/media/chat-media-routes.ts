@@ -62,10 +62,9 @@ async function retry(c: Context, d: Deps, port: ChatMediaPort, message: Message,
   const image = typeof inputRef === 'string' ? await referenceBytes(d.db, port, message.convId, inputRef) : null
   if (typeof inputRef === 'string' && !image) return refusal(c, port, 'invalid_input', { fields: [{ field: 'input_image', rule: 'is no longer available' }] })
   const requestKey = `chat:${message.convId}:${message.id}:${part.partId}:${randomUUID()}`
-  const intake = await port.intake({ ...fields, origin: { kind: 'chat', conversation: message.convId, message: again.origin }, request_key: requestKey }, image)
-  if (!intake.ok) return refusal(c, port, 'invalid_input', { fields: intake.fields })
   const follower = new JobFollower(port)
-  const outcome = await port.submit(intake.request, port.credentialOf(c).identity)
+  const body = { ...fields, origin: { kind: 'chat', conversation: message.convId, message: again.origin }, request_key: requestKey }
+  const outcome = await port.accept(body, image, port.credentialOf(c).identity)
   if (!outcome.ok) {
     follower.close()
     return refusal(c, port, outcome.category, { machine: outcome.machine, fields: outcome.fields })

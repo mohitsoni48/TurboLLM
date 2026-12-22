@@ -49,10 +49,8 @@ export async function submitForced(d: Deps, port: ChatMediaPort, sub: ForcedSubm
   const replyId = randomUUID()
   const requested: Record<string, unknown> = { mode: sub.mode, prompt: sub.prompt, ...sub.fields }
   const origin = { kind: 'chat', conversation: sub.convId, message: replyId }
-  const intake = await port.intake({ ...requested, origin, ...(sub.requestKey ? { request_key: sub.requestKey } : {}) }, sub.image)
-  if (!intake.ok) return forcedRefusal(port, 'invalid_input', { fields: intake.fields })
   const follower = new JobFollower(port)
-  const outcome = await port.submit(intake.request, sub.identity)
+  const outcome = await port.accept({ ...requested, origin, ...(sub.requestKey ? { request_key: sub.requestKey } : {}) }, sub.image, sub.identity)
   if (!outcome.ok && !isSetupCategory(outcome.category)) {
     follower.close()
     return forcedRefusal(port, outcome.category, { machine: outcome.machine, fields: outcome.fields })

@@ -3,6 +3,7 @@
 // reference rows a reply holds. Wraps `deps.media`; nothing else under chat/ imports the parent's internals.
 import type { Readable } from 'node:stream'
 import type { Context } from 'hono'
+import type { SizePreset, WorkflowMode } from '../../contract/media-workflows'
 import type { Deps } from '../../deps'
 import { decideAccess, type MediaCredential } from '../../media/domain/access'
 import type { MediaEvent } from '../../media/events/media-event-hub'
@@ -10,8 +11,8 @@ import { apiCredential, OWNER } from '../../media/http/credential'
 import { failureBody } from '../../media/http/refusal'
 import type { MediaWiring } from '../../media/http/register-media'
 import type { SubmitOutcome } from '../../media/job-service'
-import { drawSeed, type Intake, takeSubmission } from '../../media/queue/submission-intake'
 import type { MediaItem } from '../../media/store/media-repository'
+import { namesSizePreset, requestedWorkflow } from './domain/generation-fields'
 
 /** A job's snapshot as the parent reads it (job-book.ts snapshot). */
 export interface JobSnapshot {
@@ -54,14 +55,23 @@ export class ChatMediaPort {
     return failureBody(category, extra)
   }
 
-  intake(body: Record<string, unknown>, image: Uint8Array | null): Promise<Intake> {
-    const random = this.media.random ?? Math.random
-    const received = image ? { bytes: image, size: image.byteLength } : null
-    return takeSubmission(body, received, { randomSeed: () => drawSeed(random), workflowFor: this.media.module.workflowFor })
+  /** The size presets `given` (a send body or a tool call's arguments) needs: those of the workflow a job of `mode`
+   *  runs, from the workflows capabilities read (MGWF-C-060, MGCH-C-101); none when its size names no preset, the
+   *  workflow has none or the read is refused. */
+  async sizePresets(mode: WorkflowMode, given: Record<string, unknown>): Promise<SizePreset[]> {
+    if (!namesSizePreset(given)) return []
+    const workflowId = requestedWorkflow(given)
+    const read = await this.media.module.capabilities.read()
+    if (!read.ok) return []
+    const { active, workflows } = read.capabilities.modes[mode]
+    return workflows.find((workflow) => workflow.id === (workflowId ?? active))?.presets ?? []
   }
 
-  submit(request: Extract<Intake, { ok: true }>['request'], identity: string): Promise<SubmitOutcome> {
-    return this.media.module.jobs.submit(request, identity)
+  /** Checks, resolves against its workflow and submits one job under the parent's acceptance lock (MGWF-C-106); a
+   *  field refusal answers `invalid_input` with its fields. */
+  accept(body: Record<string, unknown>, image: Uint8Array | null, identity: string): Promise<SubmitOutcome> {
+    const received = image ? { bytes: image, size: image.byteLength } : null
+    return this.media.module.intake.accept(body, received, identity, (origin) => origin)
   }
 
   status(jobId: string): JobSnapshot | null {

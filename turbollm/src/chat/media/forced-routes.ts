@@ -53,7 +53,7 @@ interface FreshSend {
 }
 
 async function freshSend(d: Deps, port: ChatMediaPort, send: FreshSend): Promise<ForcedAnswer> {
-  const { fields, failures } = generationFields(send.b)
+  const { fields, failures } = generationFields(send.b, await port.sizePresets(send.mode, send.b))
   if (failures.length > 0) return forcedRefusal(port, 'invalid_input', { fields: failures })
   const image = send.images[0] ? await sentImageBytes(d.db, send.images[0]) : null
   if (send.images[0] && !image) return forcedRefusal(port, 'invalid_input', { fields: [{ field: 'input_image', rule: 'must be an image' }] })

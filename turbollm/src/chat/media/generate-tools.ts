@@ -67,34 +67,33 @@ interface GenerateCall {
   call: TurnToolCall | undefined
 }
 
-type Intake = Awaited<ReturnType<ChatMediaPort['intake']>>
-
-/** A call's checked request: its submission, what its part records, and its request key. */
+/** A call's checked request: the submission body and input image, what its part records, and its request key. */
 interface CheckedCall {
-  request: Extract<Intake, { ok: true }>['request']
+  body: Record<string, unknown>
+  image: Uint8Array | null
   requested: Record<string, unknown>
   requestKey: string
 }
 
 async function checkCall(d: Deps, port: ChatMediaPort, turn: GenerateTurn, call: GenerateCall): Promise<CheckedCall | TurnToolOutcome> {
   const { args } = call
-  const { fields, failures } = generationFields(args)
+  const mode = generateCallMode(call.name, args)
+  const { fields, failures } = generationFields(args, await port.sizePresets(mode, args))
   if (failures.length > 0) return refused(port, 'invalid_input', failures)
   const inputRef = hasInputImage(args) ? String(args.input_image).trim() : null
   const image = inputRef ? await referenceBytes(d.db, port, turn.convId, inputRef) : null
   if (inputRef && !image) return refused(port, 'invalid_input', [{ field: 'input_image', rule: 'must name an image of this chat' }])
   const requestKey = `chat:${turn.convId}:${turn.replyId}:${call.call?.id ?? ''}`
-  const requested = { mode: generateCallMode(call.name, args), prompt: typeof args.prompt === 'string' ? args.prompt : '', ...fields }
-  const intake = await port.intake({ ...requested, origin: { kind: 'chat', conversation: turn.convId, message: turn.replyId }, request_key: requestKey }, image)
-  if (!intake.ok) return refused(port, 'invalid_input', intake.fields)
-  return { request: intake.request, requested: { ...requested, ...(inputRef ? { input_image: inputRef } : {}) }, requestKey }
+  const requested = { mode, prompt: typeof args.prompt === 'string' ? args.prompt : '', ...fields }
+  const body = { ...requested, origin: { kind: 'chat', conversation: turn.convId, message: turn.replyId }, request_key: requestKey }
+  return { body, image, requested: { ...requested, ...(inputRef ? { input_image: inputRef } : {}) }, requestKey }
 }
 
 async function generateCall(d: Deps, port: ChatMediaPort, turn: GenerateTurn, follow: () => JobFollower, call: GenerateCall): Promise<TurnToolOutcome> {
   const checked = await checkCall(d, port, turn, call)
   if ('result' in checked) return checked
   const follower = follow()
-  const outcome = await port.submit(checked.request, turn.identity)
+  const outcome = await port.accept(checked.body, checked.image, turn.identity)
   if (!outcome.ok && !isSetupCategory(outcome.category)) return refused(port, outcome.category, outcome.fields ?? [], outcome.machine)
   const part = partOf(port, call, checked, outcome)
   d.db.transaction(() => {
@@ -113,7 +112,7 @@ async function generateCall(d: Deps, port: ChatMediaPort, turn: GenerateTurn, fo
   return { result: JSON.stringify({ status: outcome.state, job_id: jobId }), settle }
 }
 
-function partOf(port: ChatMediaPort, call: GenerateCall, checked: CheckedCall, outcome: Awaited<ReturnType<ChatMediaPort['submit']>>): GenerationPart {
+function partOf(port: ChatMediaPort, call: GenerateCall, checked: CheckedCall, outcome: Awaited<ReturnType<ChatMediaPort['accept']>>): GenerationPart {
   const callId = call.call?.id
   return {
     partId: `part-${callId ?? checked.requestKey}`,
