@@ -13,6 +13,7 @@ import { parsePendingToolCall } from './approval'
 import { LOOP_ABORT_AFTER, LOOP_BREAK_AFTER } from './runaway-guard'
 import { lastLocalActivityMs, resetLocalActivity } from '../link/host-idle'
 import type { Deps } from '../deps'
+import { RUN_PYTHON_UNAVAILABLE } from '../sandbox/run-python'
 
 const AGENT = { id: 'agent-1', name: 'Researcher', description: '', systemPrompt: 'You research things.', skillIds: [], tools: ['run_code'] }
 
@@ -164,6 +165,20 @@ test("a call to a tool the agent does not list stalls the run with the round's e
       call: { id: 'c2', name: 'fetch_url', args: { url: 'http://x.invalid' } },
     })
     assert.equal(s.messages().length, 1)
+  } finally { engine.restore() }
+})
+
+test('a run_python call is answered as unavailable at once, never stalled for an approval that could not run it (GitHub #52)', async () => {
+  const t = toolDouble(() => 'ran')
+  const s = setup({ tools: t.tools })
+  const engine = fakeEngine([callRound(null, [['c1', 'run_python', { code: 'print(1)' }]]), answer('No Python here.')])
+  try {
+    const outcome = await runChatRoutine(s.d, s.r, s.run, new AbortController().signal)
+    assert.deepEqual(outcome, { status: 'ok', result: 'No Python here.' })
+    assert.equal(s.d.db.getRoutineRun(s.run.id)!.pendingToolCall ?? null, null, 'no approval is asked for')
+    assert.equal(t.runs.length, 0, 'nothing ran')
+    const toolMessages = (engine.bodies[1].messages as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool')
+    assert.deepEqual(toolMessages.map((m) => m.content), [RUN_PYTHON_UNAVAILABLE])
   } finally { engine.restore() }
 })
 

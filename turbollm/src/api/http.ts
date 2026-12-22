@@ -2,6 +2,7 @@
 import type { Context } from 'hono'
 import { ValueError } from '../config/config'
 import { NotFoundError } from '../engines/registry'
+import { nonStringField } from '../util/string-fields'
 
 export type Status = 200 | 201 | 202 | 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 501 | 502 | 503
 
@@ -26,6 +27,32 @@ export async function jsonBody(c: Context): Promise<unknown> {
 export async function body<T>(c: Context): Promise<T> {
   const b = await jsonBody(c)
   return (typeof b === 'object' && b !== null && !Array.isArray(b) ? b : {}) as T
+}
+
+/** A Content-Disposition that always downloads, under `name` (already cleaned: downloadFileName). `filename` is the
+ *  ASCII fallback for old clients; `filename*` carries the name as written (RFC 6266). */
+export function contentDisposition(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_')
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
+}
+
+/** The route's own 400 when a body field that must be a string holds something else (a number, boolean, object or
+ *  array), else undefined. An absent or null field is left to the route, which reads it as empty. A non-string reached
+ *  the handlers' `.trim()` and the caller got a bare 500 (`b.dir.trim is not a function`) where `{}` got a 400. */
+export function stringFieldRefusal(c: Context, b: object, ...fields: string[]) {
+  const bad = nonStringField(b, fields)
+  return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
+}
+
+/** Like stringFieldRefusal, for a route that reads a field with `!== undefined` and then calls a string method on it:
+ *  there a null crashes too, so null is refused as well. */
+export function stringFieldRefusalNoNull(c: Context, b: object, ...fields: string[]) {
+  const bad = fields.find((f) => {
+    const v = (b as Record<string, unknown>)[f]
+    return v !== undefined && typeof v !== 'string'
+  })
+  return bad ? err(c, 400, 'invalid_config_value', `${bad} must be a string.`) : undefined
 }
 
 export function regErr(c: Context, e: unknown) {

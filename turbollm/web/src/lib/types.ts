@@ -326,7 +326,7 @@ export type CatalogEngine = {
   name: string
   kind: string
   description: string
-  provision: 'github-release' | 'pip' | 'builtin'
+  provision: 'github-release' | 'pip' | 'builtin' | 'source'
   homepage: string
   repo?: string
   platforms: string[]

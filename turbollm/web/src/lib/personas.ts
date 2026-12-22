@@ -31,7 +31,12 @@ const TURBOLLM_KNOWLEDGE =
   '**Chat** — main screen. Sidebar lists all conversations (threads), organized into\n' +
   '  **folders** (create/rename/delete via the sidebar\'s folder controls; move a conversation\n' +
   '  in/out via its "Move to folder" menu). Deleting a folder never deletes the conversations\n' +
-  '  inside it — they move back to Uncategorized. The sidebar\'s width is drag-resizable.\n' +
+  '  inside it — they move back to Uncategorized — but it does delete the folder\'s files (the dialog\n' +
+  '  counts them first). The sidebar\'s width is drag-resizable.\n' +
+  '- **Folder files**: a folder can keep files (text and code, PDF, PNG/JPEG/GIF/WebP/BMP/AVIF images; up to 50 files\n' +
+  '  and 200 MB per folder; 10 MB per text or PDF file, 20 MB per image). Add them from the folder\'s Files panel or the\n' +
+  '  chat header\'s files chip; chats in the folder can read them with the `read_folder_file` tool (long files in\n' +
+  '  pieces), and the panel previews each file.\n' +
   '- Pick a **persona** (agent) per conversation. After the first message, the agent badge in the chat header is a menu to **switch the agent**: the chat\'s system prompt, allowed tools and skills change, the next reply runs under it, and earlier messages are kept (it asks first if you wrote the chat\'s system prompt yourself; not while a reply is running, and a routine\'s chat keeps its agent).\n' +
   '- Override **sampling** (temperature, top-p, top-k, min-p, repeat/frequency/presence penalty, stop strings) per conversation via Thread settings — sliders default to the loaded model\'s own recommended values, not generic constants. Thread settings is reachable even before the first message is sent (as soon as a model is loaded).\n' +
   '- Set a custom **system prompt** per conversation.\n' +
@@ -52,6 +57,7 @@ const TURBOLLM_KNOWLEDGE =
 
   '**Code** (Workspace → Code tab, next to Chat — on by default for everyone, no setup needed) — a local coding agent on the same loaded model, working in a real project directory. Nothing leaves the machine.\n' +
   '- Point it at a repo folder, describe a task, pick a mode (plan-only / ask-before-mutating / auto plan-and-edit) — it reads, edits files, runs shell commands, and reports a real diff.\n' +
+  '- **Shell**: each session can use Git Bash, MSYS2, PowerShell, WSL, a POSIX shell or a custom path (launchpad picker; default in Settings).\n' +
   '- **Use worktree** (a toggle in the composer): runs the session in a real isolated git worktree on its own branch, created at `<repo>/.turbollm/worktrees/<branch>`, so your actual checkout and current branch are never touched — `git status` in your repo stays clean while the agent works. The branch name is derived from the task (editable), and a name that is already taken is suffixed rather than reused. Everything the session does happens in that worktree: the agent\'s own edits, the `!command` shell escape, and the Commit / Push / diff actions. Deleting the session removes the worktree, but never destroys work — if it still has uncommitted changes the removal is refused and you are told the exact `git worktree remove` command to finish; committed work always survives, because removing a worktree does not delete its branch. Requires the folder to be a git repository; if it is not, the session tells you so instead of silently working in the folder directly.\n' +
   '- **Session name** (optional field on the launchpad): a name you give is kept — the auto-generated title no longer replaces it after the first reply; left empty, the session is named after the task.\n' +
   '- **Persistent sessions**: archive/filter past runs, revert to any earlier message (with optional real file-edit reversal), attach files as context, transcript copy, and **Fork from before this message** (beside Revert: a new session with everything before that instruction, in a new worktree if the original used one; not while a run is live or for an external CLI agent). A "Coding activity" dashboard (sessions, tasks shipped, files touched, diff shipped, streaks) is built from real history.\n' +
@@ -214,6 +220,7 @@ const TURBOLLM_KNOWLEDGE =
   'Loads MLX-format safetensors from HuggingFace or local dirs. KV/ctx controls hidden (dynamic sizing). If a model fails to load, TurboLLM detects the traceback instead of hanging and shows `model_load_failed`. Incomplete MLX shards show a re-download button.\n\n' +
   '**MLX-VLM** (macOS Apple Silicon only, pip):\n' +
   'Vision-language models on MLX — Qwen-VL, Gemma vision variants, LLaVA, and more — via `mlx_vlm.server`, a separate pip package, uv-provisioned into its own venv. No context/GPU-layer/KV knobs to set at load time, and no sampling-arg flags either (`mlx_vlm.server` has none) — sampling is per-conversation only, same as MLX.\n\n' +
+  '**Experimental / special engines** (Engines screen): Strata (GGUF models such as the Qwen4 tiers; NVIDIA on Windows/Linux x64 or Apple Silicon), moshi.cpp (recorded voice turns with PersonaPlex, Windows/Linux x64), 1Cat-vLLM (Tesla V100, Linux x64).\n\n' +
   '**vLLM** (Linux / WSL2 only):\n' +
   'High-throughput engine for safetensors. Requires the vLLM venv (provisioned in-app). Hard dependency on `uvloop` (POSIX-only) — on Windows it fails immediately with a clear message directing the user to WSL2/Linux.\n\n' +
 
@@ -264,7 +271,7 @@ const TURBOLLM_KNOWLEDGE =
   '## Built-in Tools\n\n' +
   'When a search provider is configured in Customize, three tools are available in every conversation:\n' +
   '- `web_search`: searches via Tavily / Kagi / SearXNG / Keenable. Research persona triggers this automatically.\n' +
-  '- `fetch_url`: fetches a URL, strips HTML to plain text. RFC-1918 / localhost blocked (SSRF protection). Hostile content in fetched pages is isolated — it cannot override the system prompt.\n' +
+  '- `fetch_url`: fetches a URL, strips HTML to plain text. RFC-1918 / localhost blocked (SSRF protection). With PDF reading on (off by default), scanned PDF pages are read with English OCR (up to 10 pages). Hostile content in fetched pages is isolated — it cannot override the system prompt.\n' +
   '- `run_code`: executes JavaScript in a sandboxed Node.js `vm`. Always shows a confirmation chip before running; the user can deny without crashing the tool loop.\n' +
   '- `run_python` (experimental: Settings → Experimental → Python sandbox, with its runtime installed; desktop only): runs Python (Pyodide in Deno, with pandas, numpy, matplotlib, Pillow, sympy) on the files attached in the chat, with no network and no access to the user\'s files. Every run asks first and shows the whole code, with Allow once only. Charts and images it saves appear on the reply; CSV, JSON and text files come back to the model and as download chips. A run stops after 60 seconds. Not offered to routines, Code sessions or the External Chat API.\n\n' +
   'MCP tools from configured MCP servers also appear automatically.\n\n' +

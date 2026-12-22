@@ -442,6 +442,10 @@ export function installVllm(): Promise<{ accepted: true; engine: 'vllm' }> {
   return request('/api/v1/engines/vllm', { method: 'POST', json: {} })
 }
 
+export function installOneCatVllm(): Promise<{ accepted: true; engine: '1cat-vllm' }> {
+  return request('/api/v1/engines/vllm?variant=1cat', { method: 'POST', json: {} })
+}
+
 export function installSglang(): Promise<{ accepted: true; engine: 'sglang' }> {
   return request('/api/v1/engines/sglang', { method: 'POST', json: {} })
 }
@@ -452,6 +456,16 @@ export function installLitertLm(): Promise<{ accepted: true; engine: 'litert-lm'
 
 export function installTurboquant(): Promise<{ accepted: true; engine: 'turboquant' }> {
   return request('/api/v1/engines/turboquant', { method: 'POST', json: {} })
+}
+
+export function installStrata(): Promise<{ accepted: true; engine: 'strata' }> {
+  return request('/api/v1/engines/strata', { method: 'POST', json: {} })
+}
+
+/** Only after the user accepted PersonaPlex's licence in the Engines screen's dialog: the daemon refuses the install
+ *  without `acceptModelLicense`. */
+export function installMoshi(): Promise<{ accepted: true; engine: 'moshi-cpp' }> {
+  return request('/api/v1/engines/moshi', { method: 'POST', json: { acceptModelLicense: true } })
 }
 
 export function installKoboldcpp(): Promise<{ accepted: true; engine: 'koboldcpp' }> {

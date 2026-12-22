@@ -1,6 +1,7 @@
 name: Android build
 
-# One secret-free Android build, used by CI (ci.yml), testing uploads and releases. It signs nothing and publishes
+# One secret-free Android build, used by the PR checks (ci.yml: Kotlin unit tests only, bundle: false), the release
+# rehearsal (release-rehearsal.yml) and releases. It signs nothing and publishes
 # nothing: the AAB comes out unsigned, and the jobs that hold Play credentials take it from here. The shape of this file
 # is pinned by turbollm/ci-tests/android-workflows.test.ts.
 on:
@@ -30,6 +31,10 @@ on:
         description: 'A rehearsal of a branch (not a vX.Y.Z tag): the version the build is expected to carry.'
         type: string
         default: ''
+      bundle:
+        description: Build the bundle after the Kotlin unit tests. Off for the PR checks; smoke and release always bundle.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -150,6 +155,7 @@ jobs:
       # fetches the speech-detection models into web/.voice-models, and its SHA-256 check is what makes a restored copy
       # safe, so a cache hit is not trusted blindly.
       - name: Restore the voice models
+        if: ${{ inputs.bundle || inputs.smoke || inputs.release }}
         uses: actions/cache@v6
         with:
           path: turbollm/web/.voice-models
@@ -157,6 +163,7 @@ jobs:
           enableCrossOsArchive: true
 
       - name: Build the bundle
+        if: ${{ inputs.bundle || inputs.smoke || inputs.release }}
         shell: bash
         env:
           CPU_READY: ${{ steps.cpu.outputs.ready }}
@@ -172,7 +179,7 @@ jobs:
         working-directory: android
 
       - name: Say which engines this build left out
-        if: ${{ always() }}
+        if: ${{ always() && (inputs.bundle || inputs.smoke || inputs.release) }}
         shell: bash
         env:
           CPU_READY: ${{ steps.cpu.outputs.ready }}
@@ -250,6 +257,7 @@ jobs:
 
       # overwrite: a re-run of a failed job must not die on the artifact its first attempt already uploaded.
       - uses: actions/upload-artifact@v7
+        if: ${{ inputs.bundle || inputs.smoke || inputs.release }}
         with:
           overwrite: true
           name: android-aab-unsigned

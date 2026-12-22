@@ -1,4 +1,5 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
+import { isOneCatVllm } from '../engines/onecat-vllm'
 import type { Hono } from 'hono'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,8 @@ import { ensureMlxEnv } from '../engines/mlx'
 import { ensureRapidMlxEnv } from '../engines/rapid-mlx'
 import { installLayaEngine, layaEngineBusy } from '../engines/laya-install'
 import { ensureMlxVlmEnv } from '../engines/mlx-vlm'
+import { strataInstalled } from '../engines/strata'
+import { moshiBin } from '../engines/moshi'
 import { koboldcppBinPath } from '../engines/koboldcpp'
 import { llamafileBinPath } from '../engines/llamafile'
 import { catalogForPlatform } from '../engines/catalog'
@@ -455,13 +458,19 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
         const pyPath = join(enginesRoot, e.id, 'venv',
           process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
         installed = existsSync(pyPath)
-        enabled = regEngines.some((x) => x.kind === e.kind)
+        enabled = regEngines.some((x) => x.kind === e.kind && (e.kind !== 'vllm' || (e.id === '1cat-vllm') === isOneCatVllm(x)))
       } else if (e.id === 'turboquant') {
         // TurboQuant is a llama-server fork: installed = its dir exists on disk;
         // enabled = a registry engine has a binPath inside engines/turboquant/.
         const tqDir = join(enginesRoot, 'turboquant')
         installed = existsSync(tqDir)
         enabled = regEngines.some((x) => /[\\/]engines[\\/]turboquant[\\/]/.test(x.binPath))
+      } else if (e.id === 'strata') {
+        installed = strataInstalled(enginesRoot)
+        enabled = regEngines.some(x => x.kind === 'strata')
+      } else if (e.id === 'moshi-cpp') {
+        installed = existsSync(moshiBin(enginesRoot))
+        enabled = regEngines.some(x => x.kind === 'moshi-cpp')
       } else if (e.id === 'koboldcpp') {
         // KoboldCpp: single binary under engines/koboldcpp/; enabled = a registered
         // engine of kind 'koboldcpp' exists.

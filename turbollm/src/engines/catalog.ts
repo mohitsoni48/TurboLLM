@@ -21,7 +21,7 @@ import { type BackendId, availableBackends } from './download'
 import type { Arch } from './hardware'
 import type { GpuVendor } from '../sysinfo/sysinfo'
 
-export type ProvisionType = 'github-release' | 'pip' | 'builtin'
+export type ProvisionType = 'github-release' | 'pip' | 'builtin' | 'source'
 
 // ─── Variant model (engine overhaul, Phase 1) ───────────────────────────────
 // A catalog engine can ship several installable *variants* — one per hardware
@@ -264,6 +264,44 @@ const ALL: CatalogEngine[] = [
         hasPrebuilt: false,
       },
     ],
+  },
+  {
+    id: '1cat-vllm',
+    name: '1Cat-vLLM',
+    kind: 'vllm',
+    description: 'OpenAI-compatible vLLM fork for NVIDIA Tesla V100 (Volta / SM70).',
+    provision: 'pip',
+    homepage: 'https://github.com/1CatAI/1Cat-vLLM',
+    platforms: ['linux'],
+    support: 'experimental',
+    installEndpoint: '/api/v1/engines/vllm?variant=1cat',
+    variants: [{
+      id: '1cat-vllm-cu128',
+      label: 'Tesla V100 (CUDA 12.8)',
+      repo: '1CatAI/1Cat-vLLM',
+      requires: { platform: ['linux'], arch: ['x64'], gpuVendor: ['nvidia'] },
+      stability: 'experimental',
+      hasPrebuilt: true,
+    }],
+    note: 'Installs the pinned Linux x86-64 release wheel for Python 3.12 and CUDA 12.8 in a separate environment. Needs glibc 2.38+ / GLIBCXX 3.4.30+ (e.g. Ubuntu 24.04); on older systems it installs but fails to load. Not updated automatically: delete and reinstall to pick up a newer pinned release.',
+  },
+  {
+    id: 'strata',
+    name: 'Strata',
+    kind: 'strata',
+    description: 'Runs GGUF models including the Qwen4 tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini.',
+    homepage: 'https://github.com/Niko1221/Strata',
+    provision: 'github-release',
+    repo: 'Niko1221/Strata',
+    platforms: ['linux', 'darwin', 'win32'],
+    support: 'experimental',
+    installEndpoint: '/api/v1/engines/strata',
+    variants: [
+      { id: 'strata-cuda-windows', label: 'CUDA 12 / 13', repo: 'Niko1221/Strata', requires: { platform: ['win32'], arch: ['x64'], gpuVendor: ['nvidia'] }, stability: 'experimental', hasPrebuilt: true },
+      { id: 'strata-cuda-linux', label: 'CUDA 12 / 13', repo: 'Niko1221/Strata', requires: { platform: ['linux'], arch: ['x64'], gpuVendor: ['nvidia'] }, stability: 'experimental', hasPrebuilt: true },
+      { id: 'strata-metal', label: 'Metal', repo: 'Niko1221/Strata', requires: { platform: ['darwin'], arch: ['arm64'], gpuVendor: ['apple'] }, stability: 'experimental', hasPrebuilt: true },
+    ],
+    note: 'Pinned to Strata v0.2.30. Needs NVIDIA driver 575 or newer (the CUDA 13 build with 580+ on RTX 20 or newer), or Apple Silicon. Downloads about 2.5 to 3.5 GB of engines. The first load of a model checks it and writes Strata\'s run config under engines/strata/models/; the model file is not copied. Tools are not sent to Strata yet.',
   },
   {
     id: 'vllm',
@@ -582,6 +620,16 @@ const ALL: CatalogEngine[] = [
     ],
   },
   {
+    id: 'moshi-cpp', name: 'moshi.cpp', kind: 'moshi-cpp',
+    description: 'Recorded speech in, a spoken answer and transcript out with PersonaPlex.',
+    provision: 'source', platforms: ['linux', 'win32'], support: 'experimental',
+    homepage: 'https://github.com/Codes4Fun/moshi.cpp',
+    sourceCommit: 'f1fabbd14a506076d4d0a9755811598220ee9e13',
+    installEndpoint: '/api/v1/engines/moshi',
+    note: 'Windows x64 and Linux x64 only. Requires CMake and a C++ compiler. Uses CUDA if the local toolkit can build it, with CPU fallback. Select the PersonaPlex LM GGUF alongside its config, Mimi codec, tokenizer and NATF0 preset. PersonaPlex is NVIDIA\'s model, released under the NVIDIA Open Model License, which you accept before installing; it is based on Kyutai\'s Moshi (CC-BY-4.0). A GGUF conversion you download is still under NVIDIA\'s licence.',
+    variants: [{ id: 'moshi-source', label: 'CPU / CUDA', repo: 'Codes4Fun/moshi.cpp', requires: { platform: ['win32','linux'], arch: ['x64'] }, stability: 'experimental', hasPrebuilt: false }],
+  },
+  {
     id: 'koboldcpp',
     name: 'KoboldCpp',
     kind: 'koboldcpp',
@@ -790,7 +838,7 @@ const ALL: CatalogEngine[] = [
  *  it reads as a wall of things that don't apply, burying the one or two that do. Revisit if
  *  Android ever gains more runnable engines. */
 export function catalogForPlatform(platform: NodeJS.Platform = process.platform): Array<CatalogEngine & { supportedHere: boolean }> {
-  const withSupport = ALL.map((e) => ({ ...e, supportedHere: e.platforms.includes(platform) }))
+  const withSupport = ALL.map((e) => ({ ...e, supportedHere: e.platforms.includes(platform) && (e.id !== '1cat-vllm' || process.arch === 'x64') }))
   return platform === 'android' ? withSupport.filter((e) => e.supportedHere) : withSupport
 }
 

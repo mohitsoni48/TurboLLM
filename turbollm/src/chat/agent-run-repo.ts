@@ -8,10 +8,10 @@ import { keysetPage, type Changes, type P, type PageOpts } from './db-support.js
 import type { AgentLesson, AgentRun, AgentSkill, ModelStat, TrackRecordRow } from './db.js'
 import { safeJson } from './db-support.js'
 
-interface AgentRunRow { id: string; conv_id: string; title: string; status: string; allowed_tools: string; agent_id: string | null; error: string | null; created_at: string; updated_at: string; started_at: string | null; ended_at: string | null; archived_at: string | null; completion: string | null; repo_root: string | null; repo_branch: string | null; use_worktree: number | null; worktree_branch: string | null; worktree_base: string | null; worktree_path: string | null; lines_added: number | null; lines_removed: number | null; compaction_summary: string | null; compaction_upto_message_id: string | null; compaction_tokens_before: number | null; cleared_upto_message_id: string | null; reverted_from_message_id: string | null; title_auto_synced: number | null; code_agent: string | null; terminal_launched_once: number | null }
+interface AgentRunRow { id: string; conv_id: string; title: string; status: string; allowed_tools: string; agent_id: string | null; error: string | null; created_at: string; updated_at: string; started_at: string | null; ended_at: string | null; archived_at: string | null; completion: string | null; repo_root: string | null; repo_branch: string | null; use_worktree: number | null; worktree_branch: string | null; worktree_base: string | null; worktree_path: string | null; lines_added: number | null; lines_removed: number | null; compaction_summary: string | null; compaction_upto_message_id: string | null; compaction_tokens_before: number | null; cleared_upto_message_id: string | null; reverted_from_message_id: string | null; title_auto_synced: number | null; code_agent: string | null; terminal_launched_once: number | null; shell: string | null }
 
 /** Agent-run list rows, slimmed the same way (getAgentRun has the summary). */
-const AGENT_RUN_LIST_COLUMNS = `id, conv_id, title, status, allowed_tools, agent_id, error, created_at, updated_at, started_at, ended_at, archived_at, completion, repo_root, repo_branch, use_worktree, worktree_branch, worktree_base, worktree_path, lines_added, lines_removed, NULL AS compaction_summary, compaction_upto_message_id, compaction_tokens_before, cleared_upto_message_id, reverted_from_message_id, title_auto_synced, code_agent, terminal_launched_once`
+const AGENT_RUN_LIST_COLUMNS = `id, conv_id, title, status, allowed_tools, agent_id, error, created_at, updated_at, started_at, ended_at, archived_at, completion, repo_root, repo_branch, use_worktree, worktree_branch, worktree_base, worktree_path, lines_added, lines_removed, NULL AS compaction_summary, compaction_upto_message_id, compaction_tokens_before, cleared_upto_message_id, reverted_from_message_id, title_auto_synced, code_agent, terminal_launched_once, shell`
 
 function rowToAgentRun(r: AgentRunRow): AgentRun {
   return {
@@ -27,6 +27,7 @@ function rowToAgentRun(r: AgentRunRow): AgentRun {
     repoRoot: r.repo_root ?? undefined,
     repoBranch: r.repo_branch ?? undefined,
     codeAgent: (r.code_agent as AgentRun['codeAgent']) ?? undefined,
+    shell: r.shell ?? undefined,
     useWorktree: r.use_worktree === null ? undefined : r.use_worktree === 1,
     worktreeBranch: r.worktree_branch ?? undefined,
     worktreeBase: r.worktree_base ?? undefined,
@@ -49,13 +50,13 @@ export class AgentRunRepo {
 
   // ── Agent run methods (v8 migration) ──────────────────────────────────────
 
-  createAgentRun(params: { convId: string; title: string; allowedTools: string[]; agentId?: string; repoRoot?: string; repoBranch?: string; useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; worktreePath?: string; codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode' }): AgentRun {
+  createAgentRun(params: { convId: string; title: string; allowedTools: string[]; agentId?: string; repoRoot?: string; repoBranch?: string; useWorktree?: boolean; worktreeBranch?: string; worktreeBase?: string; worktreePath?: string; codeAgent?: 'turbollm' | 'pi' | 'claude' | 'opencode'; shell?: string }): AgentRun {
     const id = randomUUID()
     const now = new Date().toISOString()
     const agentId = params.agentId ?? null
     // Code runs carry repo/worktree metadata (v28); background 'agent' runs pass none of it
     // and every code column is written NULL (byte-identical to the pre-v28 insert for them).
-    this.db.prepare(`INSERT INTO agent_runs (id,conv_id,title,status,allowed_tools,agent_id,repo_root,repo_branch,use_worktree,worktree_branch,worktree_base,worktree_path,lines_added,lines_removed,code_agent,created_at,updated_at) VALUES ($id,$cid,$title,'queued',$at,$aid,$rr,$rb,$uw,$wb,$wbase,$wpath,$la,$lr,$ca,$now,$now)`)
+    this.db.prepare(`INSERT INTO agent_runs (id,conv_id,title,status,allowed_tools,agent_id,repo_root,repo_branch,use_worktree,worktree_branch,worktree_base,worktree_path,lines_added,lines_removed,code_agent,shell,created_at,updated_at) VALUES ($id,$cid,$title,'queued',$at,$aid,$rr,$rb,$uw,$wb,$wbase,$wpath,$la,$lr,$ca,$sh,$now,$now)`)
       .run({
         $id: id, $cid: params.convId, $title: params.title, $at: JSON.stringify(params.allowedTools), $aid: agentId,
         $rr: params.repoRoot ?? null,
@@ -69,6 +70,7 @@ export class AgentRunRepo {
         $la: params.repoRoot !== undefined ? 0 : null,
         $lr: params.repoRoot !== undefined ? 0 : null,
         $ca: params.codeAgent ?? null,
+        $sh: params.shell ?? null,
         $now: now,
       } as P)
     return this.getAgentRun(id)!

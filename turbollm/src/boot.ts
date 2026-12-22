@@ -3,6 +3,8 @@
 // config, guards the data dir, and owns what belongs to its process (the restart keeper, signals, the exit net); it
 // calls bootDaemon once. A test boots a real but inert daemon with it (test-support/test-daemon.ts).
 import { stopTethered } from './util/tether'
+import { createShellCatalog } from './code/shells/catalog'
+import { releaseAllWslScopes } from './code/shells/wsl-reaper'
 import { spawn } from 'node:child_process'
 import { serve } from '@hono/node-server'
 import { dirname, join } from 'node:path'
@@ -22,6 +24,8 @@ import { UpdateScheduler } from './engines/update-scheduler'
 import { RoutineScheduler } from './routines/scheduler'
 import { RetentionSweeper } from './chat/retention'
 import { AttachmentJanitor } from './chat/attachment-janitor'
+import { FolderFileBlobs } from './chat/folder-files/folder-file-blobs'
+import { FolderFileService } from './chat/folder-files/folder-file-service'
 import { SearchIndexBackfill } from './chat/search-index-backfill'
 import { executeRoutine } from './routines/execute'
 import { sweepInteractiveCliRuns, terminalLookupsBySession, type CliInteractiveSweepDeps } from './routines/cli-interactive-runner'
@@ -268,6 +272,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // hasn't resolved yet. A no-op on every other platform.
   await preloadSqlJs()
   const db = announceChatStoreChanges(new ConversationStore(store.dir()))
+  // Files kept in chat folders (GitHub #341): rows in `db`, bytes in <data folder>/folder-files (ADR-215).
+  const folderFiles = new FolderFileService({ db, blobs: new FolderFileBlobs(store.dir()), dataDir: store.dir() })
   const hf = new HfClient(() => store.snapshot().hf.token, version)
   // A completed download triggers a rescan so the new model shows up in the library.
   const downloads = new DownloadManager(
@@ -346,6 +352,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // live getter, not a one-time snapshot, so flipping it in Settings → Experimental takes effect
     // on the very next create_routine call with no daemon restart.
     () => store.snapshot().daemon.experimental.routines,
+    store.dir(),
   )
   void (async () => {
     const cfg = store.snapshot()
@@ -376,7 +383,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     process.exit(1)
   }
   // `requestRestart` is attached after the server is created (it must close over it).
-  const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt }
+  const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })
@@ -821,6 +828,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // into files, and deletes files no message names any more. Its first run waits two minutes, clear of boot.
   const attachmentJanitor = new AttachmentJanitor({
     db,
+    folderFiles,
     log: (line) => console.log(line),
   })
   attachmentJanitor.start()
@@ -1247,6 +1255,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //      a provider switch still running `tailscale … off` would otherwise be killed mid-call by the exit net.
   //      voice.stop: whisper-server, when a transcription started one (it is tethered as an engine is, so its owner
   //      stops it).
+  //      releaseAllWslScopes: what Code sessions' WSL commands left running inside their distros (killing wsl.exe
+  //      does not reach them). It never rejects and each wsl.exe call is capped at 5 s, so it cannot hold the close.
   //      stopTethered: everything else tethered (routine runs, Code commands, git, …) gets SIGTERM, then its group is
   //      killed after 3 s; engines and tunnels are their owners' to stop;
   //   6. only then the store closes, every connection is dropped (an SSE stream otherwise holds close() until the
@@ -1266,7 +1276,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     clearInterval(cliInteractiveSweepTimer)
     comfy.stop()
     toolRegistry.disconnectAll()
-    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), stopTethered(), chatTurns.turnsEnded()]
+    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
     if (forRestart) stopping.push(downloads.pauseAll())
     stopping.push(alsoWaitFor())
     return new Promise((closed) => {

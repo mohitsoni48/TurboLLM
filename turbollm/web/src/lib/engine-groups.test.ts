@@ -31,6 +31,13 @@ function eng(over: Partial<Engine> & { id: string }): Engine {
   }
 }
 
+test('stock vLLM and the 1Cat wheel have separate engine groups', () => {
+  const stock = eng({ id: 'stock', kind: 'vllm', version: 'vllm 0.11.2' })
+  const fork = eng({ id: 'fork', kind: 'vllm', version: '1cat-vllm 1.5.4+cu128' })
+  assert.equal(engineGroupKey(stock), 'vllm')
+  assert.equal(engineGroupKey(fork), '1cat-vllm')
+})
+
 // Use a POSIX-style and a Windows-style path to confirm both separators parse.
 const llamaCuda9608 = eng({ id: 'a', binPath: '/root/.turbollm/engines/llama.cpp-b9608-cuda/llama-server' })
 const llamaCuda9736 = eng({ id: 'b', binPath: 'C:\\Users\\x\\.turbollm\\engines\\llama.cpp-b9736-cuda\\llama-server.exe' })

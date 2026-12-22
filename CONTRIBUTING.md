@@ -10,7 +10,7 @@ contributions genuinely move the project.
   failed to load usually leaves a useful error in the Engines screen's log — paste it.
 - **Small fixes** (typos, docs, clear one-file bugs) — open a PR straight away.
 - **Features or bigger changes** — open an issue (or ask in
-  [Discord](https://discord.gg/v6kRbV7nC)) *first*, so we agree on the direction before you
+  [Discord](https://discord.gg/NBzy8cRuGB)) *first*, so we agree on the direction before you
   invest real time. PRs for undiscussed large features may be declined even when the code is
   good — sorry in advance; it keeps the product coherent.
 
@@ -57,7 +57,18 @@ skip locally when `TURBOLLM_LLAMA_LIB_DIR`, `TURBOLLM_TEST_GGUF`, `TURBOLLM_LITE
 
 ## Before you open a PR
 
-From `turbollm/`:
+From the repo root, run the same checks PR CI runs, for the parts of the repo your branch changed:
+
+```bash
+node scripts/check.mjs                 # what changed since origin/main; --full runs every area
+node scripts/check.mjs --install-hook  # optional: run it before every git push (skip once with --no-verify)
+```
+
+It skips, with a hint, any check your machine cannot run (no Rust, no JDK, no `node_modules`). PR CI runs checks only;
+the full release builds (every core target, the Android bundle and its emulator smoke) run on `release/**` branches in
+the Release rehearsal workflow and again at the tag.
+
+The individual commands, from `turbollm/`:
 
 ```bash
 npm run typecheck            # must be clean
@@ -91,4 +102,4 @@ Apache-2.0 future grant.
 
 ## Community
 
-Questions, ideas, show-and-tell: [Discord](https://discord.gg/v6kRbV7nC).
+Questions, ideas, show-and-tell: [Discord](https://discord.gg/NBzy8cRuGB).

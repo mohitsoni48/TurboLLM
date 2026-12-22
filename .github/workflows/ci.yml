@@ -1,10 +1,19 @@
 name: CI
 
+# Checks only: typecheck, lint, tests and the builds the tests need. Nothing here builds a release artifact or publishes.
+# The release builds (all nine core targets, the nodejs-mobile addon, the Android library and emulator tests, the
+# Android bundle and its launch smoke) run in release-rehearsal.yml on a release/** branch, and again at the tag
+# (npm-publish.yml, desktop-release.yml, android-release.yml). Run the same checks locally first: `node scripts/check.mjs`.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+# A new push to a PR supersedes its running checks; main keeps every run (release.mjs waits for the merge commit's).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job that runs tests has a timeout-minutes well above its normal time, and every daemon test step passes node
 # --test-timeout: a test, or a test file whose process does not exit, then fails after that long with its name. The
@@ -13,12 +22,15 @@ on:
 # A pid namespace left by pid1.test.ts under sudo held the unit job, and a hung file each tether job, for 2.5 hours
 # until the run was cancelled, with no name in the log.
 jobs:
-  # The Rust core (turbollm/core): lint, tests and every binary (rust-core arch 2.7). The jobs that run daemon code from
+  # The Rust core (turbollm/core): lint, tests and the binaries the test jobs load (rust-core arch 2.7; the other
+  # targets build in the release rehearsal and at the tag). The jobs that run daemon code from
   # source (unit, unit-windows, tether, android-bundle) need it and download their own runner's core-node-<target>
   # artifact into turbollm/core/bindings/node/, where src/native/load.ts looks for a source build. They install no Rust.
   core:
     name: Core
     uses: ./.github/workflows/core-build.yml
+    with:
+      pr_checks: true
 
   # Fast gate: the checks that need no test run.
   test:
@@ -101,8 +113,16 @@ jobs:
       # code/search-tools.test.ts runs TurboLLM's grep and find against pi's own on real rg and fd (Debian names
       # it fdfind, which both look for); without them those cases are skipped. util/pid1.test.ts runs tini as PID 1
       # of a pid namespace (sudo -n unshare), as the Docker images do.
+      # A third-party apt source on the runner image (packages.microsoft.com answered 403) failed `apt-get update` and
+      # with it the job; the Ubuntu lists still refresh, so a failed update only warns and the install is retried.
       - name: Install ripgrep, fd and tini
-        run: sudo apt-get update && sudo apt-get install -y ripgrep fd-find tini
+        run: |
+          sudo apt-get update -o Acquire::Retries=3 || echo "::warning::apt-get update failed for some source; installing from the lists that did refresh"
+          for delay in 0 15 45; do
+            sleep "$delay"
+            sudo apt-get install -y -o Acquire::Retries=3 ripgrep fd-find tini && exit 0
+          done
+          exit 1
 
       - name: Unit tests (${{ matrix.shard }})
         shell: bash
@@ -152,7 +172,7 @@ jobs:
           path: turbollm/core/bindings/node
 
       - name: Unit tests (Windows smoke)
-        run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts
+        run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
         working-directory: turbollm
 
       # git-actions.test.ts as a whole has known Windows failures (above), but its scaled-down commit-everything case
@@ -516,10 +536,10 @@ jobs:
       - id: diff
         run: node scripts/ci/changed-areas.mjs --base "${{ github.event.pull_request.base.sha || github.event.before }}" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
-  # Kotlin unit tests, the secret-free bundle build and a launch smoke on an emulator (android-build.yml). It does not
-  # need core: the Android build compiles its own copy of the Rust core.
+  # The Kotlin unit tests (android-build.yml with bundle: false). It does not need core: the Android build compiles its
+  # own copy of the Rust core. The bundle and the launch smoke run in release-rehearsal.yml and at the tag.
   android-app:
-    name: Android app (build + launch smoke)
+    name: Android app (Kotlin unit tests)
     needs: android-changes
     if: needs.android-changes.outputs.android == 'true'
     uses: ./.github/workflows/android-build.yml
@@ -528,7 +548,8 @@ jobs:
       release: false
       version_code: ''
       vulkan_engine: false
-      smoke: true
+      smoke: false
+      bundle: false
 
   # Every Android script test and the workflow-shape tests, on every PR and push. The shape tests run here and not in
   # Core on purpose: a failure there must not skip the daemon test jobs.
@@ -560,19 +581,3 @@ jobs:
   # gate on every ordinary PR to main added noise without adding safety: the
   # moment that actually matters is publish, and `preflight`/`publish` now
   # refuse to proceed on a schema/Worker mismatch. See docs/RELEASE.md.
-
-  # Alpha (labelled same-repo PRs) and beta (pushes to main) uploads of the Android bundle (plan T40, ADR-497). The
-  # reusable workflow holds the secrets and the ANDROID_PLAY_UPLOADS switch; with either missing it skips with a notice.
-  android-publish-testing:
-    name: Android publish (alpha/beta)
-    needs: android-app
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'android-alpha'))
-    uses: ./.github/workflows/android-publish-testing.yml
-    with:
-      environment: ${{ github.event_name == 'pull_request' && 'play-alpha' || 'play-beta' }}
-      track: ${{ github.event_name == 'pull_request' && 'alpha' || 'beta' }}
-    secrets: inherit

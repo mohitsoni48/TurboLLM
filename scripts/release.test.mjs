@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   ANDROID_PHASE_MOVED,
+  failedRunIdsAtHead,
   CORE_VERSION_PATHS,
   INDEPENDENT_PATHS,
   NPM_PUBLISH_RUN_WAIT_MS,
@@ -1207,6 +1208,16 @@ test('gate jobs treat skipped as green and an empty job list as not started', ()
 // 2026-12-11: the main run took 30.5 minutes and a 30 minute wait reported a green main as red.
 test('the post-merge wait is comfortably longer than the real main run (about 31 minutes)', () => {
   assert.ok(POST_MERGE_GATE_TIMEOUT_MS >= 60 * 60_000);
+});
+
+// The release branch has two workflows on each push (CI and Release rehearsal): the infra rerun covers every failed run
+// of the branch's newest commit, not only the newest run.
+test('the infra rerun picks every failed run at the branch head and nothing older', () => {
+  const run = (databaseId, headSha, conclusion) => ({ databaseId, headSha, conclusion });
+  const runs = [run(3, 'new', 'failure'), run(2, 'new', 'success'), run(1, 'new', 'failure'), run(0, 'old', 'failure')];
+
+  assert.deepEqual(failedRunIdsAtHead(runs), [3, 1]);
+  assert.deepEqual(failedRunIdsAtHead([]), []);
 });
 
 test('PR checks verdict ignores Android app and publish checks but not the rest', () => {

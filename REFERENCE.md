@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555.svg" alt="platforms" />
   <a href="https://ko-fi.com/mohitsoni"><img src="https://img.shields.io/badge/Ko--fi-support%20us-FF5E5B?logo=kofi&logoColor=white" alt="Ko-fi" /></a>
   <a href="https://github.com/sponsors/mohitsoni48"><img src="https://img.shields.io/badge/GitHub%20Sponsors-support%20us-EA4AAA?logo=githubsponsors&logoColor=white" alt="GitHub Sponsors" /></a>
-  <a href="https://discord.gg/v6kRbV7nC"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
+  <a href="https://discord.gg/NBzy8cRuGB"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
 
 <p align="center">
@@ -819,6 +819,10 @@ Use `--config <file>` to point at an alternate config (its directory becomes the
 - **Windows, macOS, or Linux** for `npx turbollm` (x64 or arm64; Linux on glibc 2.28+ or musl; Android arm64 via Termux). TurboLLM needs its native core package to start and exits with a message on any other system. A native **Android app** also exists, with a
   bundled Vulkan-accelerated engine — currently in closed/open testing, see turbollm.dev.
 - A GPU is recommended but **not required** — a CPU build is provisioned as a fallback.
+- **On Linux, the llama.cpp builds TurboLLM downloads** need a newer system than TurboLLM itself: glibc 2.34+ with
+  GCC 12's libstdc++, and OpenSSL 3 (Ubuntu 22.04+, Debian 12+). They also need `libgomp1` (GNU OpenMP), which minimal
+  server and cloud images leave out, and the Vulkan build needs `libvulkan1`. If an engine can't start, TurboLLM names
+  what is missing and the command that installs it.
 - On Windows, the first time the auto-downloaded `llama-server` runs, SmartScreen/Defender may
   prompt (it's an upstream binary). Allow it once.
 
@@ -1009,7 +1013,7 @@ docker compose -f docker-compose-amd.yaml up -d
 
 ## Community
 
-Questions, ideas, and show-and-tell — join the [Discord](https://discord.gg/v6kRbV7nC).
+Questions, ideas, and show-and-tell — join the [Discord](https://discord.gg/NBzy8cRuGB).
 Want to contribute? See [CONTRIBUTING.md](https://github.com/mohitsoni48/TurboLLM/blob/main/CONTRIBUTING.md).
 
 If TurboLLM saved you flag-hunting time, a ⭐ on the repo helps others find it.

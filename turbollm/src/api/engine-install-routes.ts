@@ -6,9 +6,11 @@ import type { Deps } from '../deps'
 import { provisionTurboquant } from '../engines/download'
 import { computeUpdateStatus, type UpdateStatus } from '../engines/update'
 import { releaseSwapBlockReason } from '../engines/update-apply'
+import { installMoshi, MOSHI_COMMIT, PERSONAPLEX_LICENSE_REQUIRED } from '../engines/moshi'
 import { ensureVllmEnv } from '../engines/vllm'
 import { ensureSglangEnv } from '../engines/sglang'
 import { ensureLitertLmEnv } from '../engines/litert-lm'
+import { installStrata, strataPackages, STRATA_VERSION } from '../engines/strata'
 import { ensureKoboldcpp, koboldcppBinPath } from '../engines/koboldcpp'
 import { ensureLlamafile, llamafileBinPath } from '../engines/llamafile'
 import { catalogEngine } from '../engines/catalog'
@@ -20,6 +22,25 @@ import { engineWork, engineWorkBusy, autoTuneUpdateBlock, type EngineJobs } from
 
 /** One-click installs of the vLLM, SGLang, LiteRT-LM, TurboQuant, KoboldCpp and llamafile engines. */
 export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs): void {
+  app.post('/api/v1/engines/strata', (c) => {
+    const busy = engineWorkBusy(d)
+    if (busy) return err(c, 409, 'engine_already_running', busy)
+    const vendor = primaryVendor(getSysInfo())
+    if (!strataPackages(vendor)) return err(c, 409, 'unsupported_platform', 'Strata needs an NVIDIA GPU on Windows x64 or Linux x64, or an Apple Silicon Mac.')
+    const ac = new AbortController()
+    jobs.provisionAbort = ac
+    d.provision.start('strata', 'user_install')
+    void installStrata(join(d.store.dir(), 'engines'), vendor, p => d.provision.progress(p.phase, p.pct, p.part, p.parts), ac.signal)
+      .then(bin => {
+        const engine = d.registry.addStrata(bin, STRATA_VERSION)
+        d.registry.activate(engine.id)
+        d.provision.done()
+      })
+      .catch(e => ac.signal.aborted ? d.provision.done() : d.provision.fail(`Could not install Strata: ${e.message}`))
+      .finally(() => { if (jobs.provisionAbort === ac) jobs.provisionAbort = null })
+    return c.json({ accepted: true, engine: 'strata' }, 202)
+  })
+
   // Provision the vLLM engine (ADR-044): uv → venv → `uv pip install vllm`, then
   // register as a kind='vllm' engine. 202 + progress via GET /status engineProvision.
   // Not platform-blocked (vLLM fails loudly where unsupported); the catalog marks
@@ -27,20 +48,26 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
   // ?update=1 upgrades vllm to the latest release (passes -U to uv pip install).
   app.post('/api/v1/engines/vllm', (c) => {
     { const busy = engineWorkBusy(d); if (busy) return err(c, 409, 'engine_already_running', busy) }
+    const oneCat = c.req.query('variant') === '1cat'
+    const distribution = oneCat ? '1cat-vllm' : 'vllm'
+    const label = oneCat ? '1Cat-vLLM' : 'vLLM'
+    if (oneCat && (process.platform !== 'linux' || process.arch !== 'x64')) {
+      return err(c, 400, 'unsupported_platform', '1Cat-vLLM requires Linux x86-64 and an NVIDIA CUDA GPU.')
+    }
     const root = join(d.store.dir(), 'engines')
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start('vllm', 'runtime_env')
-        const rt = await ensureVllmEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
-        const eng = d.registry.addVllm(`vLLM (${rt.version})`, rt.python, rt.version)
-        if (!upgrade || d.registry.active()?.kind === 'vllm') d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
+        d.provision.start(distribution, 'runtime_env')
+        const rt = await ensureVllmEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade, distribution)
+        const eng = d.registry.addVllm(`${label} (${rt.version})`, rt.python, rt.version)
+        if (!upgrade || d.registry.active()?.id === eng.id) d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
         d.provision.done()
       } catch (e) {
-        d.provision.fail(`Could not install vLLM: ${e instanceof Error ? e.message : e}`)
+        d.provision.fail(`Could not install ${label}: ${e instanceof Error ? e.message : e}`)
       }
     })()
-    return c.json({ accepted: true, engine: 'vllm' }, 202)
+    return c.json({ accepted: true, engine: distribution }, 202)
   })
 
   // Provision the SGLang engine (ADR-120): uv → venv → `uv pip install sglang[all]`,
@@ -218,6 +245,32 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
       }
     })()
     return c.json({ accepted: true, engine: 'turboquant' }, 202)
+  })
+
+  app.post('/api/v1/engines/moshi', async (c) => {
+    if (!['win32', 'linux'].includes(process.platform) || process.arch !== 'x64') return err(c, 400, 'unsupported_platform', 'moshi.cpp requires Windows or Linux x64.')
+    // The model's licence is accepted here, in the app, because the GGUF files users fetch may come from a conversion
+    // with no click-through of its own (PERSONAPLEX_LICENSE).
+    const b = await c.req.json().catch(() => null) as { acceptModelLicense?: unknown } | null
+    if (b?.acceptModelLicense !== true) return err(c, 400, 'license_not_accepted', PERSONAPLEX_LICENSE_REQUIRED)
+    const busy = engineWorkBusy(d)
+    if (busy) return err(c, 409, 'engine_already_running', busy)
+    const ac = new AbortController()
+    jobs.provisionAbort = ac
+    d.provision.start('moshi-cpp', 'user_install')
+    d.provision.progress('extracting', -1)
+    void (async () => {
+      try {
+        const bin = await installMoshi(join(d.store.dir(), 'engines'), primaryVendor(getSysInfo()) === 'nvidia', ac.signal)
+        const eng = d.registry.addMoshi(bin, MOSHI_COMMIT)
+        d.registry.activate(eng.id)
+        d.provision.done()
+      } catch (e) {
+        if (ac.signal.aborted) d.provision.done()
+        else d.provision.fail('Could not build moshi.cpp: ' + String(e))
+      } finally { if (jobs.provisionAbort === ac) jobs.provisionAbort = null }
+    })()
+    return c.json({ accepted: true, engine: 'moshi-cpp' }, 202)
   })
 
   // Provision KoboldCpp (engine overhaul, Phase 4): download the single platform/GPU-

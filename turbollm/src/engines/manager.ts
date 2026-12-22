@@ -12,9 +12,14 @@ import { RotatingLogStream, readTail } from './engine-log'
 import { rapidMlxServerCommand } from './rapid-mlx'
 import { layaServerCommand } from './laya'
 import { mlxVlmServerCommand } from './mlx-vlm'
+import { randomBytes } from 'node:crypto'
+import { checkStrataModel, strataCommand } from './strata'
+import { registerStrataKey } from './engine-headers'
 import { koboldcppServerCommand } from './koboldcpp'
 import { llamafileServerCommand } from './llamafile'
 import { slotCacheDir } from './slot-cache'
+import { hostFailureMessage } from './host-deps'
+import { nativeEngineEnv } from './native-env'
 import { emitInvalidation } from '../events/bus'
 import { probeAudioInput, probeAudioOutput } from './modalities'
 import { rememberLitertLmModel, type LitertLmRequestInfo } from './litert-lm-request'
@@ -32,6 +37,7 @@ import {
 import { START_TIME_TOLERANCE_MS, processStartTimes } from '../util/process-start-time'
 import { hostUname, vllmModelRunnerEnv, vllmServerCommand, vllmServeBlocker } from './vllm'
 import { sglangServerCommand, sgLangServeBlocker } from './sglang'
+import { moshiServerCommand } from './moshi'
 import {
   isNativeLitertLm,
   litertLmConfigPath,
@@ -363,6 +369,7 @@ export class Manager {
     // whole fallback mechanism exists to fix.
     let effectiveOpts = opts
     await Manager.runCountedStart(async () => {
+      if (opts.engine.kind === 'strata') await checkStrataModel(opts.engine.binPath, opts.modelPath)
       // Synchronous, and in the same tick as the stop below, so nothing can start on the engine between the two.
       hooks?.beforeStop?.()
       const attempt = { paused: false }
@@ -443,6 +450,7 @@ export class Manager {
       const attempt = report ? { paused: false } : null
       this.reporting = attempt
       try {
+        if (opts.engine.kind === 'strata') await checkStrataModel(opts.engine.binPath, opts.modelPath)
         if (hooks?.beforeStart) await hooks.beforeStart()
         await this.startInternal(opts, undefined, hooks?.beforeSpawn)
         await this.awaitNotStarting()
@@ -477,7 +485,7 @@ export class Manager {
    *  flips the state and surfaces errors; this just keeps the load gate held until
    *  that resolves. */
   private async awaitNotStarting(): Promise<void> {
-    const deadline = loadTiming.now() + READINESS_TIMEOUT_MS + 5_000
+    const deadline = loadTiming.now() + readinessBudget(this.opts?.engine.kind) + 5_000
     while (this.state === 'starting' && loadTiming.now() < deadline) await loadTiming.sleep(200)
   }
 
@@ -608,7 +616,10 @@ export class Manager {
     // POSIX the wrapper is a `/bin/sh` that execs the engine, so a llamafile (an Actually Portable Executable that
     // execve refuses with ENOEXEC) runs through sh as the old shellWrapped did. Windows spawns it as before, in libuv's
     // kill-on-close job.
-    const child = spawnTethered(cmd, args, { cwd: dirname(cmd), windowsHide: true, env: pyEngineEnv(opts.engine.kind, this.store.dir(), opts.engine.binPath) }, { kind: 'engine' })
+    const key = opts.engine.kind === 'strata' ? randomBytes(32).toString('hex') : undefined
+    const env = key ? { ...process.env, STRATA_API_KEY: key } : pyEngineEnv(opts.engine.kind, this.store.dir(), opts.engine.binPath)
+    const child = spawnTethered(cmd, args, { cwd: dirname(cmd), windowsHide: true, env }, { kind: 'engine' })
+    if (key) child.once('close', registerStrataKey(`http://127.0.0.1:${port}`, key))
     // end:false — otherwise whichever of stdout/stderr closes first would end the
     // shared log stream and drop the other's output. We close it in onTerminated.
     child.stdout?.pipe(logStream, { end: false })
@@ -648,7 +659,7 @@ export class Manager {
     this.exited = new Promise<void>((res) => {
       this.resolveExited = res
     })
-    this.transport = new SpawnedTransport(child, port, this.exited)
+    this.transport = new SpawnedTransport(child, port, this.exited, opts.engine.kind === 'strata')
 
     child.on('error', (e) => this.onTerminated(child, -1, logStream, e.message))
     child.on('close', (code) => this.onTerminated(child, code ?? -1, logStream, null))
@@ -1082,12 +1093,17 @@ export class Manager {
     if (cleanStop) {
       this.state = 'stopped'
     } else if (!preDiagnosed) {
+      const wasStarting = this.state === 'starting'
       this.state = 'error'
+      const logTail = readTail(this.logPathStr, 20)
       this.errInfo = {
         code: errMsg ? 'engine_spawn_failed' : 'engine_exited',
-        message: errMsg ?? 'The engine process exited unexpectedly.',
+        // An engine that ran before can stop starting (a system upgrade removed a library it needs, or the TurboLLM
+        // folder moved to another machine): say what is missing and how to install it (host-deps.ts). The code
+        // stays, so telemetry still counts it as the start-up crash it is.
+        message: (this.opts ? exitHostFailureMessage(this.opts.engine, wasStarting, logTail) : null) ?? errMsg ?? 'The engine process exited unexpectedly.',
         exitCode: code,
-        logTail: readTail(this.logPathStr, 20),
+        logTail,
       }
     }
     this.child = null
@@ -1103,7 +1119,8 @@ export class Manager {
 
   private async readiness(child: ChildProcess, port: number): Promise<void> {
     const kind = this.opts?.engine.kind ?? 'llama-server'
-    const deadline = loadTiming.now() + READINESS_TIMEOUT_MS
+    const budget = readinessBudget(kind)
+    const deadline = loadTiming.now() + budget
     // Stall watch (review 4.8): the global load lock is held through this loop, so a hung engine would block every
     // other load for the whole cap. Output and probe-answer changes count as progress; see LoadProgress.
     const stallMs = loadStallMs(kind, this.store.read().engineLoadStallSeconds)
@@ -1135,7 +1152,7 @@ export class Manager {
           return
         }
       }
-      const probe = await loadTiming.probe(port)
+      const probe = kind === 'strata' ? await probeHealth(port, true) : await loadTiming.probe(port)
       if (probe.ready) {
         // LiteRT-LM binds its socket and answers /v1/models before any model is loaded (it loads on the first chat
         // request), so the socket is not readiness: load it with a one-token warm-up, which is also where a bad
@@ -1178,11 +1195,12 @@ export class Manager {
           this.state = 'error'
           this.errInfo = {
             code: 'readiness_timeout',
-            message: `The model did not become ready within ${Math.round(READINESS_TIMEOUT_MS / 1000)} seconds.`,
+            message: `The model did not become ready within ${Math.round(budget / 1000)} seconds.`,
             exitCode: -1,
             logTail: readTail(this.logPathStr, 20),
           }
-          child.kill('SIGKILL')
+          if (kind === 'strata') this.transport?.kill()
+          else child.kill('SIGKILL')
         }
         return
       }
@@ -1200,7 +1218,8 @@ export class Manager {
             exitCode: -1,
             logTail: readTail(this.logPathStr, 20),
           }
-          child.kill('SIGKILL')
+          if (kind === 'strata') this.transport?.kill()
+          else child.kill('SIGKILL')
         }
         return
       }
@@ -1270,6 +1289,10 @@ export function engineCommand(opts: StartOpts, port: number, slotSavePath?: stri
     // HF repo id or a local safetensors dir; llama.cpp LoadProfile flags don't apply.
     return sglangServerCommand(opts.engine.binPath, opts.modelPath, port, '127.0.0.1', opts.extraArgs)
   }
+  if (opts.engine.kind === 'strata') return strataCommand(opts.engine.binPath, opts.modelPath, 'serve', port, opts.model.ctx)
+  if (opts.engine.kind === 'moshi-cpp') {
+    return moshiServerCommand(opts.engine.binPath, opts.modelPath, port)
+  }
   if (opts.engine.kind === 'koboldcpp') {
     // KoboldCpp: a single binary with its OWN flag names. opts.extraArgs carries the
     // KoboldCpp arg-map (koboldcppProfileToArgs) built by the router; no slot-save path
@@ -1292,6 +1315,10 @@ export function engineCommand(opts: StartOpts, port: number, slotSavePath?: stri
  *  Strix Halo APU still hadn't finished loading at 120s). Flat-bumped to 600s for every
  *  kind rather than trying to model disk throughput. */
 const READINESS_TIMEOUT_MS = 600_000
+function readinessBudget(kind?: string): number {
+  // The first Strata load also checks and prepares the local model before its engine starts, so it gets two hours.
+  return kind === 'strata' ? 2 * 60 * 60_000 : READINESS_TIMEOUT_MS
+}
 
 const TURBOLLM_SDK = 'turbollm-sdk'
 const SDK_ENGINE_LOG_LINE = 'Engine is managed in-app by the TurboLLM SDK; there is no engine log.'
@@ -1337,8 +1364,13 @@ const MINUTE_MS = 60_000
  *  (WARMUP_MARKER), the engine process's own CPU or disk activity (processActivity), and a failed log stream. */
 function loadStallMs(kind: string, seconds: number): number {
   const native = kind === 'llama-server' || kind === 'koboldcpp' || kind === 'llamafile'
+  if (kind === 'strata') return seconds > 0 ? Math.max(seconds * 1000, STRATA_STALL_MS) : Infinity
   return native && seconds > 0 ? seconds * 1000 : Infinity
 }
+/** Strata's readiness window is two hours (its first load prepares the model), so without a stall watch a hung load would hold
+ *  the load lock that long. Its setup logs each step and its engine logs the load, but loading the experts of a large model can
+ *  be silent for minutes (177 s for an 11.7 GB Inkling-2-Mini on a T4), so it gets a longer window than the native engines. */
+const STRATA_STALL_MS = 30 * MINUTE_MS
 // The Python engines (vLLM, SGLang, the MLX family, LiteRT-LM, Laya) are exempt (Infinity: only the cap applies): they
 // compile kernels (FlashInfer's ninja build, torch.compile, CUDA-graph capture) and run LiteRT-LM's first-request
 // warm-up with no output or probe change for minutes at a time, and a false stall-fail there would discard minutes of
@@ -1407,6 +1439,22 @@ function readProcessActivity(pid: number): number | null {
   return found ? total : null
 }
 
+/** The missing-library message for an engine that exited, or null. The loader refuses a binary before it runs, so only
+ *  a native engine that exits while still starting can be one it refused. A Python engine's libraries come from its
+ *  venv, not the system, and its import error uses the same words ("cannot open shared object file"), so it keeps its
+ *  own message (compat.ts). */
+export function exitHostFailureMessage(engine: Pick<Engine, 'kind' | 'binPath'>, wasStarting: boolean, logTail: string[]): string | null {
+  if (!wasStarting || isPythonEngine(engine.kind, engine.binPath)) return null
+  return hostFailureMessage(logTail.join('\n'))
+}
+
+/** Whether this engine runs in a Python environment (MLX, vLLM, SGLang, Laya, the Python LiteRT-LM server) rather than
+ *  as a native binary. Its libraries then come from its venv, not from the system. */
+export function isPythonEngine(kind: string, binPath: string): boolean {
+  return kind === 'mlx' || kind === 'rapid-mlx' || kind === 'mlx-vlm' || kind === 'vllm' || kind === 'sglang' ||
+    kind === 'laya' || (kind === 'litert-lm' && !isNativeLitertLm(binPath))
+}
+
 /** Environment for a spawned engine. For native engines (llama.cpp, koboldcpp, llamafile) on
  *  Linux and Android, points `LD_LIBRARY_PATH` at the binary's own directory: a source build
  *  compiled with CUDA bundles its runtime `.so` files there (build-runner.ts `copyCudaRuntimeLibs`),
@@ -1425,24 +1473,10 @@ function readProcessActivity(pid: number): number | null {
  *     CacheNotFound when `~/.cache/huggingface/hub` is absent, and
  *   - on WSL, run vLLM's V1 model runner, since V2 cannot start there (`vllmModelRunnerEnv`). */
 export function pyEngineEnv(kind: string, dataDir: string, binPath: string): NodeJS.ProcessEnv | undefined {
-  const python = kind === 'mlx' || kind === 'rapid-mlx' || kind === 'mlx-vlm' || kind === 'vllm' || kind === 'sglang' ||
-    kind === 'laya' || (kind === 'litert-lm' && !isNativeLitertLm(binPath))
-  if (!python) {
-    if (process.platform === 'win32') return undefined
-    const dir = dirname(binPath)
-    // Append the existing value only if it's non-empty — glibc's dynamic linker treats an
-    // empty LD_LIBRARY_PATH entry (a bare trailing ':') as "search the current working
-    // directory", which a trailing `:${undefined ?? ''}` would otherwise produce whenever
-    // LD_LIBRARY_PATH wasn't already set.
-    const existing = process.env.LD_LIBRARY_PATH
-    const env: NodeJS.ProcessEnv = { ...process.env, LD_LIBRARY_PATH: existing ? `${dir}:${existing}` : dir }
-    // macOS's dyld ignores LD_LIBRARY_PATH — the same dir must also go on DYLD_LIBRARY_PATH
-    // or a build without a self-referential rpath can't find its bundled dylibs. probeEnv
-    // (probe.ts) sets the same pair, so probing and launching stay mirrored.
-    if (process.platform === 'darwin') {
-      const dyld = process.env.DYLD_LIBRARY_PATH
-      env.DYLD_LIBRARY_PATH = dyld ? `${dir}:${dyld}` : dir
-    }
+  if (!isPythonEngine(kind, binPath)) {
+    // The same environment the probe and the missing-library check use (native-env.ts), so they never drift apart.
+    const env = nativeEngineEnv(binPath)
+    if (!env) return undefined
     // The native LiteRT-LM server keeps its compiled-model cache (XNNPACK weight packing, GPU programs) next to the
     // model, so a reload skips that work. A model in a folder it cannot write to would recompile on every load; this
     // directory is where it caches instead.
@@ -1559,12 +1593,17 @@ export async function probeReady(port: number): Promise<boolean> {
 
 /** probeReady's verdict plus the probe's answer as a string ('down', '503', '404/200'...), which the load stall watch
  *  compares between polls: a change (the port opening, /health starting to answer) is progress. */
-async function probeHealth(port: number): Promise<ProbeResult> {
+async function probeHealth(port: number, strata = false): Promise<ProbeResult> {
   const base = `http://127.0.0.1:${port}`
   let health: number
   try {
     const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })
     health = r.status
+    if (strata) {
+      const info = health === 200 ? await r.json() as { service?: string; loaded?: boolean; api_key?: boolean } : null
+      const ready = info?.service === 'strata' && info.loaded === true && info.api_key === true
+      return { ready, answer: ready ? 'loaded' : String(health) }
+    }
     if (health === 200) return { ready: true, answer: '200' }
     // 404/501 → this engine has no /health route; fall through to /v1/models below.
     // 503 (still loading) or any other status → not ready yet, keep polling.

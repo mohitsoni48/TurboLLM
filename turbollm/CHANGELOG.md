@@ -35,6 +35,84 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 ### Fixed
 - Turning on Auto-fit on an engine that doesn't support it no longer risks loading the model on the CPU.
 
+## [1.16.5] - 2026-12-22
+
+### Added
+
+- **Files in chat folders.** Add text, code, PDF and image files to a folder (up to 50 files and 200 MB); chats in
+  that folder can read them, asking before each read, and a split view previews them next to the chat (#341).
+- **Choose the Code agent's shell per session**: Git Bash, MSYS2, PowerShell, WSL, a POSIX shell or a custom path,
+  with a default in Settings. A shell that has gone missing is never silently replaced (#52).
+- **1Cat-vLLM engine** for NVIDIA Tesla V100 on Linux x86-64, installed at a pinned, checksum-verified version (#346).
+- **Scanned PDFs can be read.** With "Read PDFs in fetch_url" on (Settings → Tool permissions; off by default),
+  `fetch_url` runs English OCR on scanned pages, up to 10 pages. The OCR model is downloaded once, on first use (#312).
+- **moshi.cpp engine for recorded voice turns (experimental).** Engines → moshi.cpp builds the pinned moshi.cpp from
+  source on Windows x64 or Linux x64 (CUDA when the local toolkit can build it, else CPU) and runs NVIDIA's PersonaPlex:
+  record a message of up to 30 seconds and get a spoken reply with its transcript, saved in the chat. You add the
+  PersonaPlex model files to the Library yourself. PersonaPlex is released under the NVIDIA Open Model License, which
+  the Engines screen shows and asks you to accept before it installs moshi.cpp, and is based on Kyutai's Moshi
+  (CC-BY-4.0). Nothing from a turn is written to disk.
+- **Strata engine (experimental).** Engines → Strata installs the pinned Strata v0.2.30 release, every package
+  checked against its SHA-256 and Strata's own signature, and loads GGUF models including the Qwen4
+  tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini. It needs NVIDIA driver 575 or newer on Windows x64 or
+  Linux x64, or an Apple Silicon Mac. A file it cannot run is refused before loading, with Strata's reason. It
+  listens on 127.0.0.1 with a new key for each load. Tools are not sent to it yet, and Auto-tune does not apply.
+
+### Changed
+
+- **The External Chat API sends a tool call's public fields only**: `id`, `name`, `args`, `result` and `error`, on
+  `include=tool_calls` and on a run's `tool_call` events (with their `status`). Fields the daemon keeps for itself, such
+  as `run_python`'s stored-file references or Code's diffs, no longer go out; the OpenAPI document now lists exactly
+  these fields. No API chat could hold those fields, so no client received them. A field added to a tool call later
+  stays internal until it is made public on purpose.
+
+### Fixed
+
+- **The Discord invite link works again.** The old link had stopped working.
+- **Some addresses could slip past the private-network block in `fetch_url`** when written in an unusual form, and
+  text that is not an IP address was treated as public. Both are now refused.
+- **Updating an MCP server with an empty (null) URL no longer wipes its stored API key**; the update is refused.
+- **Sending the wrong kind of value to the REST API now returns a 400 error** instead of crashing with a 500.
+- **The manual engine build guide works a second time**: each build clones into a fresh folder (#365).
+- **Hidden characters in a tool call to approve are shown and warned about.** A right-to-left override, a zero-width
+  space or another invisible or control character in `run_python`'s code, another tool's details or a routine's
+  blocked call is marked where it sits (`⟨U+202E⟩`), with a warning above it: such characters can make code look
+  different from what runs, and the code is drawn in the order it runs, not the order an override fakes. Emoji like
+  👩‍💻, words in Hindi, Persian and other scripts that write with joiners, and the England, Scotland and Wales flags
+  are not warned about: their invisible characters are part of what shows. Copying the code still copies it exactly.
+  Long lines of code wrap instead of running off the side, `run_code`'s JavaScript is shown whole as `run_python`'s
+  is rather than its first 80 characters, and a routine's blocked call shows its whole arguments rather than the
+  first 240 characters.
+- **This computer's folders are no longer shown in what `run_python` prints.** The sandbox runs from under your home
+  folder, so a Python traceback or stray print could show your account name; those folders now appear as `<sandbox>`,
+  `<turbollm>` and `~`, in its output, its errors and the text files quoted back to the model. Files a run saves are
+  never changed. This covers what the code prints by accident, not code set on finding the name: the sandbox has no
+  network, so what it prints reaches only your model and you.
+- **A routine whose model calls `run_python` is told at once that it cannot run there**, and goes on, instead of
+  stopping to wait for an approval that still would not have run it.
+- **A `run_python` run that saves no files no longer reads the size of every file in the chat**, and a file's size is
+  read from disk once, so long chats with many files do not slow every run.
+- **A Linux system missing a library the engine needs is now told what to install.** On a minimal server or cloud
+  image (a clean Ubuntu 24.04 server, for one), the first start downloaded the CPU build of llama.cpp, could not run
+  it because `libgomp.so.1` was missing, downloaded the Vulkan build, which failed the same way, and ended with
+  "Could not download a default engine", although both downloads had worked. TurboLLM now names every library the
+  build lacks (asking `ldd` about the engine and the libraries it loads later, not only the first one the system
+  refused) and gives the command that installs them on this distribution (refreshing the package lists first, which a
+  fresh container doesn't have, and without `sudo` when TurboLLM runs as root, as in a container). Libraries a zip install or a source build keeps beside the engine are found, as the launch
+  finds them. A missing NVIDIA driver library points at the driver, or at a container started without the GPU, not
+  at a package. A missing library every build needs, or a system too old for the build, stops the first start at
+  once instead of downloading builds that fail the same way; a missing GPU runtime still falls back to the next
+  build, as before. A system whose glibc is older than the build needs is told so before any download. A native
+  engine that ran before and stops starting (a system upgrade removed a library it needs) gets the same message;
+  Python engines (vLLM, SGLang, MLX) keep their own, since their libraries come from their environment.
+
+### Discord
+
+- Chat folders can now hold files that your chats can read and preview.
+- The Code agent lets you pick which shell it uses.
+- Scanned PDFs on the web can now be read, plus new experimental engines and 1Cat-vLLM for Tesla V100.
+- Safety and setup fixes, including clearer help when a Linux system is missing a library.
+
 ## [1.16.4] - 2026-12-14
 
 Gets the 1.16.3 update onto the Android app. Nothing changes in the npm package or the desktop app.

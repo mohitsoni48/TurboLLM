@@ -7,17 +7,43 @@
 // runner: the GitHub-hosted runner that builds this target natively, or the cross-build host (core-build.yml's
 // node-addon matrix must name the same runner; workflows.test.ts checks).
 
+// ci: how core-build.yml's node-addon job builds and tests the target. crossBuild: 'zig' (cargo-zigbuild, glibc targets
+// against GLIBC_FLOOR, musl with -crt-static) or 'ndk'; tests: 'host' (on the runner itself), 'alpine' (in a
+// node:22-alpine container on the same-arch runner) or 'none' (build only: the runner cannot execute the binary);
+// nodeArch: the Node the runner installs to load the binary, when it is not the runner's own.
 export const NPM_TARGETS = Object.freeze([
-  { suffix: 'win32-x64-msvc', triple: 'x86_64-pc-windows-msvc', os: 'win32', cpu: 'x64', libc: null, runner: 'windows-latest' },
-  { suffix: 'win32-arm64-msvc', triple: 'aarch64-pc-windows-msvc', os: 'win32', cpu: 'arm64', libc: null, runner: 'windows-11-arm' },
-  { suffix: 'darwin-x64', triple: 'x86_64-apple-darwin', os: 'darwin', cpu: 'x64', libc: null, runner: 'macos-latest' },
-  { suffix: 'darwin-arm64', triple: 'aarch64-apple-darwin', os: 'darwin', cpu: 'arm64', libc: null, runner: 'macos-latest' },
-  { suffix: 'linux-x64-gnu', triple: 'x86_64-unknown-linux-gnu', os: 'linux', cpu: 'x64', libc: 'glibc', runner: 'ubuntu-latest' },
-  { suffix: 'linux-arm64-gnu', triple: 'aarch64-unknown-linux-gnu', os: 'linux', cpu: 'arm64', libc: 'glibc', runner: 'ubuntu-24.04-arm' },
-  { suffix: 'linux-x64-musl', triple: 'x86_64-unknown-linux-musl', os: 'linux', cpu: 'x64', libc: 'musl', runner: 'ubuntu-latest' },
-  { suffix: 'linux-arm64-musl', triple: 'aarch64-unknown-linux-musl', os: 'linux', cpu: 'arm64', libc: 'musl', runner: 'ubuntu-24.04-arm' },
-  { suffix: 'android-arm64', triple: 'aarch64-linux-android', os: 'android', cpu: 'arm64', libc: null, runner: 'ubuntu-latest' },
+  { suffix: 'win32-x64-msvc', triple: 'x86_64-pc-windows-msvc', os: 'win32', cpu: 'x64', libc: null, runner: 'windows-latest', ci: { tests: 'host' } },
+  // Native Windows on Arm runner. Fallback if it is ever unavailable: build only, cross from windows-latest.
+  { suffix: 'win32-arm64-msvc', triple: 'aarch64-pc-windows-msvc', os: 'win32', cpu: 'arm64', libc: null, runner: 'windows-11-arm', ci: { tests: 'host' } },
+  // Cross-built on Apple silicon; the tests run under Rosetta with an x64 Node. Fallback if a runner image ever lacks
+  // Rosetta: tests 'none'.
+  { suffix: 'darwin-x64', triple: 'x86_64-apple-darwin', os: 'darwin', cpu: 'x64', libc: null, runner: 'macos-latest', ci: { tests: 'host', nodeArch: 'x64' } },
+  { suffix: 'darwin-arm64', triple: 'aarch64-apple-darwin', os: 'darwin', cpu: 'arm64', libc: null, runner: 'macos-latest', ci: { tests: 'host' } },
+  { suffix: 'linux-x64-gnu', triple: 'x86_64-unknown-linux-gnu', os: 'linux', cpu: 'x64', libc: 'glibc', runner: 'ubuntu-latest', ci: { tests: 'host', crossBuild: 'zig' } },
+  { suffix: 'linux-arm64-gnu', triple: 'aarch64-unknown-linux-gnu', os: 'linux', cpu: 'arm64', libc: 'glibc', runner: 'ubuntu-24.04-arm', ci: { tests: 'host', crossBuild: 'zig' } },
+  { suffix: 'linux-x64-musl', triple: 'x86_64-unknown-linux-musl', os: 'linux', cpu: 'x64', libc: 'musl', runner: 'ubuntu-latest', ci: { tests: 'alpine', crossBuild: 'zig' } },
+  { suffix: 'linux-arm64-musl', triple: 'aarch64-unknown-linux-musl', os: 'linux', cpu: 'arm64', libc: 'musl', runner: 'ubuntu-24.04-arm', ci: { tests: 'alpine', crossBuild: 'zig' } },
+  // Termux (npm path): links no libnode.so; on a phone only (Z-7).
+  { suffix: 'android-arm64', triple: 'aarch64-linux-android', os: 'android', cpu: 'arm64', libc: null, runner: 'ubuntu-latest', ci: { tests: 'none', crossBuild: 'ndk' } },
 ])
+
+/**
+ * The targets a PR builds: the binaries ci.yml's test jobs load on their runners (ubuntu, windows and macos-latest).
+ * Every other target is built only by the release and the release rehearsal (workflows.test.ts checks the list).
+ */
+export const PR_CHECK_TARGETS = Object.freeze(['win32-x64-msvc', 'darwin-arm64', 'linux-x64-gnu'])
+
+/** core-build.yml's node-addon matrix `include` for these targets, in the key names its steps read. */
+export function nodeAddonMatrix(targets) {
+  return targets.map(({ suffix, triple, runner, ci }) => ({
+    target: suffix,
+    triple,
+    runner,
+    tests: ci.tests,
+    ...(ci.crossBuild && { [ci.crossBuild]: true }),
+    ...(ci.nodeArch && { 'node-arch': ci.nodeArch }),
+  }))
+}
 
 /** The oldest glibc a linux-*-gnu binary may need (arch 2.7); `cargo xtask check-glibc --max` enforces it in CI. */
 export const GLIBC_FLOOR = '2.28'
