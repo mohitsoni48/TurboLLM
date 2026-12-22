@@ -146,3 +146,98 @@ test('MGGL-C-006.2 a view address of a video plays inline, answers byte ranges, 
   const gone = await w.gallery.transfer(address.body.url)
   assert.deepEqual({ status: gone.status, bytes: gone.bytes.length }, { status: 404, bytes: 0 })
 })
+
+// Resuming a download (MGGL-C-104 "a download can resume"; SF-61): a download address honours `Range` like a view
+// address, with a strong ETag so a browser's download manager may resume with `If-Range`. The address is spent once a
+// response has delivered the file's last byte, or when it expires; a download interrupted before its last byte
+// resumes by `Range` on the same address while it lives, and on a fresh address after it expires. A video of a few
+// MiB with a non-repeating byte pattern stands in for the 1 GiB measure, so a wrong offset shows in the bytes.
+const RESUMABLE_BYTES = 12 * 1024 * 1024
+const INTERRUPT_AFTER_BYTES = 1024 * 1024
+
+function patternedVideo(): { bytes: Buffer; filename: string; declaredType: string } {
+  const video = smallVideo(RESUMABLE_BYTES)
+  const bytes = Buffer.from(video.bytes)
+  for (let offset = 64; offset < bytes.length; offset++) bytes[offset] = offset % 251
+  return { ...video, bytes }
+}
+
+/** Starts a download as the browser's download manager does and drops the connection after `atLeast` bytes. */
+async function interruptedDownload(gallery: GalleryClient, url: string, atLeast: number) {
+  const response = await gallery.transferResponse(url)
+  const etag = response.headers.get('etag')
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader()
+  const chunks: Uint8Array[] = []
+  let received = 0
+  while (received < atLeast) {
+    const next = await reader.read()
+    if (next.done) break
+    chunks.push(next.value)
+    received += next.value.length
+  }
+  await reader.cancel()
+  return { status: response.status, etag, received: Buffer.concat(chunks) }
+}
+
+async function resumableWorld(t: Parameters<typeof bootGalleryWorld>[0], criterion: string, clock?: ManualClock) {
+  const w = await bootGalleryWorld(t, criterion, clock ? { gallery: { clock } } : {})
+  const video = patternedVideo()
+  const item = await w.itemInChat(await w.chat('Fox studies'), video)
+  return { w, video, item }
+}
+
+test('MGGL-C-020.5 MGGL-C-104 a download address answers a byte range with 206, its content-range and exactly those bytes', async (t) => {
+  const { w, video, item } = await resumableWorld(t, 'MGGL-C-020.5')
+  const address = await w.gallery.address(item.record.id, { purpose: 'download', tz: 'UTC' })
+  assert.equal(address.status, 200, `the download address answered ${address.status} ${JSON.stringify(address.body).slice(0, 200)}`)
+
+  const part = await w.gallery.transfer(address.body.url, { range: 'bytes=1048576-2097151' })
+  assert.equal(part.status, 206, `a range request on a download address answers 206, not ${part.status} with ${part.bytes.length} bytes`)
+  assert.equal(part.headers.get('content-range'), `bytes 1048576-2097151/${video.bytes.length}`)
+  assert.equal(part.headers.get('accept-ranges'), 'bytes')
+  assert.equal(part.headers.get('content-length'), String(1024 * 1024))
+  assert.match(part.headers.get('content-disposition') ?? '', /^attachment/, 'still served as an attachment')
+  assert.ok(part.bytes.equals(video.bytes.subarray(1048576, 2097152)), 'exactly the asked bytes')
+})
+
+test('MGGL-C-020.5 MGGL-C-104 SF-61 a download interrupted midway resumes by Range on the same address, and the address is spent once the last byte is delivered', async (t) => {
+  const { w, video, item } = await resumableWorld(t, 'MGGL-C-020.5')
+  const address = await w.gallery.address(item.record.id, { purpose: 'download', tz: 'UTC' })
+  assert.equal(address.status, 200, `the download address answered ${address.status}`)
+
+  const first = await interruptedDownload(w.gallery, address.body.url, INTERRUPT_AFTER_BYTES)
+  assert.equal(first.status, 200, 'the download starts whole')
+  assert.ok(first.received.length >= INTERRUPT_AFTER_BYTES && first.received.length < video.bytes.length, `interrupted midway, after ${first.received.length} bytes`)
+
+  const from = first.received.length
+  const rest = await w.gallery.transfer(address.body.url, { range: `bytes=${from}-`, ...(first.etag ? { 'if-range': first.etag } : {}) })
+  assert.equal(rest.status, 206, `resuming on the same address answers 206, not ${rest.status} with ${rest.bytes.length} bytes`)
+  assert.ok(first.etag && !first.etag.startsWith('W/'), `a strong ETag lets the download manager resume with If-Range, got ${first.etag}`)
+  assert.equal(rest.headers.get('content-range'), `bytes ${from}-${video.bytes.length - 1}/${video.bytes.length}`)
+  assert.equal(rest.headers.get('etag'), first.etag, 'the same validator on the resumed response')
+  assert.equal(sha256(Buffer.concat([first.received, rest.bytes])), sha256(video.bytes), 'the resumed file equals the stored file')
+
+  const again = await w.gallery.transfer(address.body.url)
+  assert.deepEqual({ status: again.status, bytes: again.bytes.length }, { status: 404, bytes: 0 }, 'spent once the last byte was delivered')
+})
+
+test('MGGL-W-002.3 SF-61 an interrupted download’s address still expires after value:mggl.download_address_s, and a fresh address resumes by Range', async (t) => {
+  const clock = new ManualClock(Date.UTC(2026, 11, 22, 12))
+  const { w, video, item } = await resumableWorld(t, 'MGGL-W-002.3', clock)
+  const address = await w.gallery.address(item.record.id, { purpose: 'download', tz: 'UTC' })
+  assert.equal(address.status, 200, `the download address answered ${address.status}`)
+  const first = await interruptedDownload(w.gallery, address.body.url, INTERRUPT_AFTER_BYTES)
+  assert.ok(first.received.length < video.bytes.length, `interrupted midway, after ${first.received.length} bytes`)
+
+  clock.advance(GALLERY_VALUES.downloadAddressS * 1000 + 1)
+  const from = first.received.length
+  const expired = await w.gallery.transfer(address.body.url, { range: `bytes=${from}-` })
+  assert.deepEqual({ status: expired.status, bytes: expired.bytes.length }, { status: 404, bytes: 0 }, 'the expired address serves nothing')
+
+  const fresh = await w.gallery.address(item.record.id, { purpose: 'download', tz: 'UTC' })
+  assert.equal(fresh.status, 200, `a fresh download address answered ${fresh.status}`)
+  const rest = await w.gallery.transfer(fresh.body.url, { range: `bytes=${from}-` })
+  assert.equal(rest.status, 206, `resuming on a fresh address answers 206, not ${rest.status} with ${rest.bytes.length} bytes`)
+  assert.equal(rest.headers.get('content-range'), `bytes ${from}-${video.bytes.length - 1}/${video.bytes.length}`)
+  assert.equal(sha256(Buffer.concat([first.received, rest.bytes])), sha256(video.bytes), 'the resumed file equals the stored file')
+})
