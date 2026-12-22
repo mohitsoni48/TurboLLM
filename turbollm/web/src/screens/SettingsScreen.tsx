@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Moon, Sun, Monitor, Save, ExternalLink, ShieldAlert, RefreshCw, Check, X, Loader2, AlertTriangle, SlidersHorizontal, Boxes, ShieldCheck, Wifi, Cpu, ChevronRight, FlaskConical, Mic, Sparkles } from 'lucide-react'
 import { getPersonalization, savePersonalization, type Personalization } from '../lib/personas'
 import { ScreenHeader } from '../components/common'
@@ -228,7 +229,9 @@ export function SettingsScreen() {
 
   // Active category for the two-pane settings layout. `?section=<category>` opens on that one: the chat's
   // microphone sends the user here for the Voice setup, and landing on General would leave them to find it.
-  const wantedSection = new URLSearchParams(window.location.search).get('section')
+  // Read from the router's location, which a link inside the app moves (window.location follows only a page load).
+  const routeSearch = new URLSearchParams(useLocation().search)
+  const wantedSection = routeSearch.get('section')
   const [activeCat, setActiveCat] = useState<CatId>(() => SETTINGS_CATS.find((c) => c.id === wantedSection)?.id ?? 'general')
   // A link to another category while Settings already shows (Settings > ComfyUI from elsewhere) selects it too.
   const [seenSection, setSeenSection] = useState(wantedSection)
@@ -237,8 +240,9 @@ export function SettingsScreen() {
     const wantedCat = SETTINGS_CATS.find((c) => c.id === wantedSection)?.id
     if (wantedCat) setActiveCat(wantedCat)
   }
-  // Set by Settings > Media generation's "Open Settings > ComfyUI": the ComfyUI section takes focus when it shows.
-  const [focusComfyUi, setFocusComfyUi] = useState(false)
+  // Set by Settings > Media generation's "Open Settings > ComfyUI", or by a link naming `focus=comfyui` (a chat's setup
+  // card, MGCH-C-040.2): the ComfyUI section takes focus when it shows.
+  const [focusComfyUi, setFocusComfyUi] = useState(() => routeSearch.get('focus') === 'comfyui')
   const mgenText = useMgenText()
 
   // Whether the Code-only sections under "Tools & safety" render at all — see the gate there.

@@ -1,3 +1,5 @@
+import type { GenerationPart, PartAddedFrame, PartDoneFrame, WaitingFrame } from '../media/chat/generation-types'
+
 import type { ToolOutput } from '@contract/chat'
 
 export interface MessageStats {
@@ -23,6 +25,8 @@ export interface MessageStats {
   heardChars?: number
   /** The reply answered a spoken turn of a hands-free conversation (ADR-501, ADR-502). */
   voice?: boolean
+  /** Why the turn ended without a reply, as the daemon kept it (a failed reload after media generation, MGCH-C-053). */
+  error?: string
 }
 
 /** A file a run_python call handed back (GitHub #52): the daemon's own declaration, so the two cannot drift. */
@@ -108,6 +112,8 @@ export interface ResearchMeta {
 export type MessageTimelineBlock =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string }
+  /** media-generation/chat: a generation part, by its part id in this message's `generationParts`. */
+  | { type: 'generation'; id: string }
 
 export interface Message {
   id: string
@@ -134,6 +140,8 @@ export interface Message {
   isActive: boolean
   /** True only when a user explicitly edited this assistant reply's text in place. */
   edited: boolean
+  /** media-generation/chat: the media this reply generated or holds, one part per job (plan section 4). */
+  generationParts?: GenerationPart[]
 }
 
 export interface Conversation {
@@ -221,6 +229,13 @@ export type ChatSseEvent =
   /** `message`: the reply as the daemon saved it (null when it was deleted meanwhile). */
   | { event: 'done';      data: { message?: Message | null } }
   | { event: 'error';     data: { code: string; message: string } }
+  /** media-generation/chat (plan section 5): a generation part added to the reply, its end, the reply's parts on an
+   *  attach, a job's progress (the card follows the parent's events instead), and the reply waiting for the model. */
+  | { event: 'part_added'; data: PartAddedFrame }
+  | { event: 'part_done'; data: PartDoneFrame }
+  | { event: 'parts'; data: { parts: PartAddedFrame[] } | PartAddedFrame[] }
+  | { event: 'job_progress'; data: { partId: string; jobId: string } }
+  | { event: 'waiting'; data: WaitingFrame }
 
 /** A frame of a turn's run as a page follows it (chat-api.ts followChatTurn): the daemon's frames carry their seq
  *  (the SSE `id:`), except the meta it sends a viewer attaching to a reply already under way. `reset` is

@@ -56,3 +56,24 @@ Evidence: `src/media/test/gpu-model-hold-requests.test.ts`, `src/media/test/gpu-
 How: the existing `GET /api/v1/settings/network` `isHost` (`useNetworkInfo`), which the daemon answers from the same
 local-request test that refuses a remote change of the ComfyUI start fields.
 Evidence: `web/src/screens/SettingsScreen.media-generation.test.tsx` MGEN-C-003.8, MGEN-C-084.6.
+
+### The chat's generation panel reads workflow capabilities through a seam (MGCH-C-013 to MGCH-C-015; SF-20)
+How: `web/src/media/chat/panel-workflows.ts` mirrors the workflows plan's `WorkflowCapabilities` shape and exposes
+`useWorkflowCapabilitiesSeam()`, which returns the built-in workflow defaults until MGWF-C-060's
+`useWorkflowCapabilities()` (`web/src/lib/mgwf-queries.ts`, `@contract/media-workflows`) lands on this branch; merging
+swaps the hook body only. Panel state is React state plus a context (`panel-context.ts`) for "Use as input", not a
+zustand store: a module store would survive across renders of the app in tests and across chats.
+Evidence: `web/src/media/chat/panel-*.test.tsx` (the SF-20 cases stay red until the seam is replaced).
+
+### Forced sends and their follow-up outside ChatSession (MGCH-C-010, MGCH-C-016; SF-21)
+How: `web/src/media/chat/useForcedSend.ts` posts through `lib/mgch-api.ts` `sendForcedMessage` (the chat SSE reader
+`chatSseEvents` reused), resolves on acceptance or refusal, and follows the turn in the background, re-reading the chat
+on `meta`, `part_added`, `part_done` and `done`. The composer and the chat are never marked live by a forced send.
+Evidence: `web/src/media/chat/composer-*.test.tsx`, `panel-send.test.tsx`.
+
+### Job cards read the parent's event stream through the query cache (MGCH-C-030 to MGCH-C-038)
+How: `web/src/lib/mgch-stream.ts` `applyMgchEvent` (called from `applyMgenEvent`) writes job snapshots, previews,
+the model wait state and job failures into TanStack Query keys (`mgchKeys`); cards read them, poll `GET
+/api/v1/media-generation/jobs/:id` every 2 s only while the event stream is down, and merge reads that are behind an
+event out (`media/chat/job-entry.ts`).
+Evidence: `web/src/media/chat/card-*.test.tsx`, `wait-message.test.tsx`.

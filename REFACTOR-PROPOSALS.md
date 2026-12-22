@@ -368,4 +368,83 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Proposal:** move it into `ChatTurns`, or into a small `ForcedSends` object on `Deps`, next to the other per-chat in-flight state.
 - **Safety net:** `forced-request-key.test.ts`.
 - **Size and risk:** small.
+## RP-45: ChatScreen swallows failures with empty or comment-only catches
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (`catch { /* non-fatal — proceed without memory */ }` around `listMemoryFacts` and `fetchSysInfo` in the agent build and the send path; bare `catch {}` blocks in the reasoning/thinking-budget storage readers and the file-attach reader).
+- **Problem:** a failure leaves no trace (no log, no toast), so a broken memory or hardware read is invisible; the ast-grep rule `no empty catch` would flag each if the file were new.
+- **Proposal:** a small `optionalRead(fn, label)` helper in `lib/` that logs with `console.warn` and returns `undefined`; the storage readers return a typed default after logging once.
+- **Safety net:** `ChatScreen*.test.tsx`, `agent-conversation.test.ts`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-46: `sendMessage` takes 14 positional parameters
+
+- **Where:** `turbollm/web/src/lib/chat-api.ts:180` (`sendMessage`), and its callers in `lib/chat-session.ts`.
+- **Problem:** positional optionals (`images`, `textAttachmentNames`, voice flags, requestKey, ...) are easy to misorder and every new field touches every caller; the chat's forced send needed a separate function (`lib/mgch-api.ts` `sendForcedMessage`) partly for this reason.
+- **Proposal:** one `SendMessageRequest` object; `sendForcedMessage` becomes the same call with `output` set.
+- **Safety net:** `chat-api*.test.ts`, `chat-session*.test.ts`.
+- **Size and risk:** small to medium (mechanical).
+- **Blocks this feature?** No.
+
+## RP-47: MessageBubble's user-facing text is hard-coded English
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx` (action titles, "Save & Resend", the empty-reply text, tool-call labels); `ToolApprovalBar.tsx` buttons ("Deny", "Allow once", ...). This pass keyed only the generate-tool approval summary (`media/chat/tool-approval.ts`).
+- **Problem:** a pseudo-locale check cannot cover the chat bubble; follows RP-30.
+- **Proposal:** a chat string catalogue next to `media/chat/mgch-strings.ts`, read through the same `useMgenText` fallback.
+- **Safety net:** `MessageBubble*.test.tsx`, `ToolApprovalBar*.test.tsx`.
+- **Size and risk:** medium (many strings).
+- **Blocks this feature?** No.
+
+## RP-48: ChatSession's frame handling is one long if/else chain
+
+- **Where:** `turbollm/web/src/lib/chat-session.ts` (the stream loop; Biome cognitive complexity 75, 75 lines; the file is over 300 lines).
+- **Problem:** each new frame (this pass added the generation frames through `isGenerationFrame` / `withGenerationFrame` in `lib/live-generation.ts`) grows the chain; ordering between branches matters silently.
+- **Proposal:** a frame reducer table `Record<event, (live, data) => LiveState>` in its own module, like `live-generation.ts`; the session keeps transport and lifecycle only.
+- **Safety net:** `chat-session*.test.ts`, `live-timeline.test.ts`, the mgch reply tests.
+- **Size and risk:** medium.
+- **Blocks this feature?** No.
+
+## RP-49: `live-events.ts` keeps the stream state in a module-level `let`
+
+- **Where:** `turbollm/web/src/lib/live-events.ts:27` (`let streamOpen = false`, read by `liveEventsConnected()`).
+- **Problem:** module state outlives a render tree (tests, a remount) and is invisible to React; the chat's job card polling (`media/chat/useJobCard.ts`) depends on it to decide whether to poll.
+- **Proposal:** keep the flag in a tiny store (`useSyncExternalStore`) owned by the live-events provider, reset on unmount.
+- **Safety net:** `live-events*.test.ts`, `mgen-events.test.tsx`, `card-reopen.test.tsx`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-50: `mgen-stream.ts` `parseData` swallows malformed frames
+
+- **Where:** `turbollm/web/src/lib/mgen-stream.ts` (`parseData`, `catch { return null }`).
+- **Problem:** a malformed parent event is dropped without a trace, so a daemon/web contract drift shows only as a card that stops moving.
+- **Proposal:** log once per event type with `console.warn` (the frame name and the parse error), then drop.
+- **Safety net:** `mgen-events.test.tsx`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-51: ChatScreen and SettingsScreen carry suppressions, effect-dependency drift and a network call in a screen
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (six `eslint-disable-next-line react-hooks/exhaustive-deps` at lines 292, 461, 625, 662, 949, 1529; one 1096-line component, cognitive complexity 209; `send` alone 97); `turbollm/web/src/screens/SettingsScreen.tsx` (suppressions at 292 and 1696; a raw `fetch('/api/v1/status')` in the restart overlay at 1709; 959 lines).
+- **Problem:** suppressed dependency lists hide stale closures; the screen-level fetch bypasses `lib/` clients (the profile's network-in-lib rule). This pass kept new logic out of ChatScreen (`useComposerCommands`, `useForcedSend`, `useGenerationPanel`, `ComposerSuggestions`, `GenerationPanel`) and removed the old picker's effect, but the rest remains.
+- **Proposal:** extract `useConversationCreation` (the creation block in `send`, which the panel in a new chat also needs: SF-38), `useComposerAttachments`, and `useReasoningPrefs`; move the restart poll into `lib/api.ts`.
+- **Safety net:** `ChatScreen*.test.tsx`, `SettingsScreen*.test.tsx`, the mgch composer tests.
+- **Size and risk:** large; do in steps.
+- **Blocks this feature?** No.
+
+## RP-52: MessageBubble reads refs and the clock during render and resets state in an effect
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx` (`useElapsed` reads `start.current` and `Date.now()` during render, lines 446-449; `useLayoutEffect` sets the edit draft with a suppression at 886-889; index keys at 282, 611, 678, 1030, 1038, 1043, 1165; floating promises at 1243, 1254).
+- **Problem:** React Compiler rules (`react-hooks/refs`, `purity`, `set-state-in-effect`) flag each; index keys remount the wrong rows when a timeline block is inserted, which generation blocks now do.
+- **Proposal:** elapsed time from a ticking state set in the interval; the edit draft seeded by keying the editor on the message id; stable block ids from the timeline.
+- **Safety net:** `MessageBubble*.test.tsx`, the mgch reply tests.
+- **Size and risk:** small to medium.
+- **Blocks this feature?** No.
+
+## RP-53: `chatSseEvents` is one function with cognitive complexity 52
+
+- **Where:** `turbollm/web/src/lib/chat-api.ts:286` (now exported for `lib/mgch-api.ts`).
+- **Problem:** reconnect, replay, parsing and error mapping in one generator; the forced send reuses it whole.
+- **Proposal:** split into a line reader, a frame parser and the reconnect policy.
+- **Safety net:** `chat-api*.test.ts`, `chat-session*.test.ts`.
+- **Size and risk:** medium.
 - **Blocks this feature?** No.

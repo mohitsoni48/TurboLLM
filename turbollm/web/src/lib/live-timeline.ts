@@ -1,3 +1,4 @@
+import type { GenerationMediaItem, GenerationMode, GenerationRefusalWire } from '../media/chat/generation-types'
 import type { LiveToolCall } from './chat-types'
 
 // An ordered, interleaved view of a streaming assistant turn: text the model
@@ -11,6 +12,20 @@ export type LiveBlock =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; call: LiveToolCall }
   | { kind: 'turn'; index: number }
+  /** media-generation/chat: a generation part at its place in the reply (live-generation.ts). */
+  | { kind: 'generation'; part: LiveGeneration }
+
+/** A generation part as a followed reply's frames report it. */
+export interface LiveGeneration {
+  partId: string
+  jobId: string | null
+  origin: 'forced' | 'tool'
+  state: string
+  mode?: GenerationMode
+  prompt?: string
+  mediaItems: GenerationMediaItem[]
+  refusal: GenerationRefusalWire | null
+}
 
 /** Append a content delta, merging into the trailing text block when there is one. */
 export function appendTextDelta(timeline: LiveBlock[], delta: string): LiveBlock[] {

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDown, AudioLines, Copy, Download, Loader2, Mic, PanelLeft, Paperclip, Search, SendHorizontal, Share2, Shrink, SlidersHorizontal, Square, X } from 'lucide-react'
+import { ArrowDown, AudioLines, Copy, Download, ImagePlus, Loader2, Mic, PanelLeft, Paperclip, Search, SendHorizontal, Share2, Shrink, SlidersHorizontal, Square, X } from 'lucide-react'
 import { fetchSysInfo, forkConversation, getConversation, listMemoryFacts, reportHeard } from '../lib/chat-api'
 import { extractPdfText } from '../lib/pdf-extract'
 import { chatKeys, useConversation, useConversationMutations } from '../lib/chat-queries'
@@ -28,9 +28,16 @@ import {
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { skillKeys, fetchSkills } from '../lib/agent-api'
 import { CHAT_UNSUPPORTED_SKILLS, enabledSkillsOf, pendingSkillsFor, skillIdsForNewConversation } from '../lib/chat-skills'
-import { completeMention, dismissMention, findMentionedSkillIds, trailingMentionQuery } from '../lib/skill-mentions'
+import { completeMention, dismissMention, findMentionedSkillIds } from '../lib/skill-mentions'
+import { ComposerSuggestions } from '../media/chat/ComposerSuggestions'
+import { GenerationPanel } from '../media/chat/GenerationPanel'
+import { firstImageInput, PanelOpenerProvider } from '../media/chat/panel-context'
+import { useComposerCommands } from '../media/chat/useComposerCommands'
+import { useGenerationPanel } from '../media/chat/useGenerationPanel'
+import { useMediaAccess } from '../media/chat/useMediaAccess'
+import { useMgchText } from '../media/chat/mgch-strings'
 import { cn, readLastChatConvId, writeLastChatConvId } from '../lib/utils'
-import { useChatInAddress } from '../lib/chat-address'
+import { chatAddress, useChatInAddress } from '../lib/chat-address'
 import { ThinkingBudgetSlider } from '../components/ThinkingBudgetSlider'
 import { ReasoningEffortSelect, type ReasoningEffort } from '../components/ReasoningEffortSelect'
 import { parseStoredReasoningEffort, reasoningControlOf } from '../lib/reasoning-levels'
@@ -134,6 +141,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // /chat/:convId route unmounts and remounts a fresh ChatScreen on navigation instead (App.tsx's
   // <Routes>), which already re-runs the initial useState above.
   useEffect(() => { if (embedded && convIdOverride !== undefined) setActiveId(convIdOverride) }, [embedded, convIdOverride])
+  // The router reuses this screen when its route names another chat (a link, a fork, Back to an earlier chat): that chat
+  // opens. A chat picked in the sidebar changes only the address bar (chat-address.ts), never the route.
+  const [routeSeen, setRouteSeen] = useState(routeConvId)
+  if (!embedded && routeConvId !== routeSeen) {
+    setRouteSeen(routeConvId)
+    if (routeConvId) setActiveId(routeConvId)
+  }
   // Remember this as the last-opened Chat conversation, so switching to Code and back
   // via the Workspace mode pill (ConversationSidebar.tsx) restores it. Skipped when embedded —
   // an embedded routine-run view is not "the chat you were in", and letting it win would make
@@ -415,23 +429,17 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }, [hasConv, modelLoaded, pendingSystemPrompt, pendingSampling, pendingSkillIds, pendingPreserveThinking, draftOnChange])
 
   // Skill picker: typing '/' (optionally followed by letters, at the START of an otherwise-empty
-  // composer) or '@partial' (at the END of the text) shows a filtered skill list. Selecting one
-  // enables that skill for the conversation and completes the token.
+  // composer) or '@partial' (at the END of the text) shows the /image and /video commands and a filtered
+  // skill list (useComposerCommands). Selecting a skill enables it for the conversation and completes the token.
   const skillsQ = useQuery({ queryKey: skillKeys.list(), queryFn: fetchSkills, staleTime: 30_000 })
   const pickableSkills = (skillsQ.data ?? []).filter((s) => !CHAT_UNSUPPORTED_SKILLS.has(s.id))
-  const slashMatch = /^\/([a-z0-9-]*)$/i.exec(input)
-  const mentionQuery = trailingMentionQuery(input)
-  const skillPickerTriggered = slashMatch !== null || mentionQuery !== null
-  const skillPickerQuery = slashMatch?.[1]?.toLowerCase() ?? mentionQuery ?? ''
-  const filteredSkills = skillPickerTriggered
-    ? pickableSkills.filter((s) => !skillPickerQuery || s.id.includes(skillPickerQuery) || s.name.toLowerCase().includes(skillPickerQuery))
-    : []
-  const skillPickerOpen = skillPickerTriggered && filteredSkills.length > 0 && !live
-  const [skillPickerIndex, setSkillPickerIndex] = useState(0)
-  useEffect(() => { setSkillPickerIndex(0) }, [skillPickerQuery, skillPickerOpen])
+  const commands = useComposerCommands({ input, setInput, skills: pickableSkills, enabledSkillIds, live: !!live, onSkillChosen: (skill) => selectSkill(skill) })
+  const mediaAccess = useMediaAccess()
+  const generationPanel = useGenerationPanel()
+  const mgchText = useMgchText()
 
   const selectSkill = (skill: { id: string; name: string }) => {
-    setInput(slashMatch ? `/${skill.id} ` : completeMention(input, skill.id))
+    setInput(commands.slash ? `/${skill.id} ` : completeMention(input, skill.id))
     setTimeout(autoResize, 0)
     if (activeId) {
       const next = Array.from(new Set([...enabledSkillIds, skill.id]))
@@ -948,6 +956,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     const rawText = draftText.trim()
     const outgoing = overrideAttachments ?? attachments
     if (!rawText && outgoing.length === 0) return { started: false, aborted: false }
+    // A leading /image or /video is a forced generation (MGCH-C-010): checked here, sent with no chat model needed.
+    const forced = commands.forcedCommand(rawText)
+    if (forced && !commands.check(rawText, outgoing.filter((a) => a.file.type.startsWith('image/')).length)) return { started: false, aborted: false }
     if (live) {
       // Voice input may arrive after a reply became live. Keep the spoken text or
       // clip in the composer instead of dropping it without an explanation.
@@ -956,7 +967,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       toast.error('Wait for the current reply to finish, or stop it before sending.', { duration: Infinity, closeButton: true })
       return { started: false, aborted: false }
     }
-    if (!ready) { toast.error('Load a model first.'); return { started: false, aborted: false } }
+    if (!ready && !forced) { toast.error('Load a model first.'); return { started: false, aborted: false } }
 
     // `/compact` — a composer command, not a real turn: it never reaches the engine as a
     // message, it just runs the same manual-compaction call as the header button (mirrors
@@ -974,10 +985,10 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     // literal token is stripped before it reaches the model (the skill's own instructions
     // may define a different natural-language trigger, e.g. "wan <url>" not "/wan <url>").
     const skillMatch = /^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/.exec(rawText)
-    const matchedSkill = skillMatch ? pickableSkills.find((s) => s.id === skillMatch[1]) : undefined
+    const matchedSkill = skillMatch && !forced ? pickableSkills.find((s) => s.id === skillMatch[1]) : undefined
     const text = matchedSkill ? (skillMatch?.[2] ?? '').trim() : rawText
     // '@skill-id' anywhere in the message turns that skill on too, and stays in the text as the user wrote it.
-    const mentionedSkillIds = findMentionedSkillIds(text, pickableSkills)
+    const mentionedSkillIds = forced ? [] : findMentionedSkillIds(text, pickableSkills)
 
     // Discriminate by file.type (authoritative, same as the preview thumbnail below) rather
     // than sniffing the extracted dataUrl content — a text/PDF attachment whose content
@@ -1108,6 +1119,11 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       if (attempt.cancelled) return { started: false, aborted: true }
       if (matchedSkill) toast.success(`Using skill: ${matchedSkill.name}`)
 
+      if (forced) {
+        const accepted = await commands.sendTyped(convId, rawText, forced, images)
+        if (!accepted) restoreComposer()
+        return { started: accepted, aborted: false }
+      }
       const textAttachmentNames = textAttachments.map((a) => a.file.name)
       speakNextReplyIn.current = speakReply ? convId : null
       armPureVoice(pureVoice ? convId : null)
@@ -1206,6 +1222,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       qc.setQueryData(chatKeys.detail(forked.id), forked)
       void qc.invalidateQueries({ queryKey: ['conversations'] })
       handleSelect(forked.id)
+      // The fork is a new chat: the route names it, in place of the chat it came from, so Back still leaves the screen.
+      const forkAddress = embedded ? null : chatAddress(window.location.pathname, forked.id)
+      if (forkAddress) navigate(forkAddress, { replace: true })
       toast('Forked into a new chat.')
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Could not fork this chat.')
@@ -1263,7 +1282,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
   // Chatting with a linked machine needs nothing loaded HERE. Requiring it is precisely
   // what made every remote row unusable.
-  const ready = activeRemoteId ? true : scopedTokenLimited ? !!tokenModel : engineState === 'running' && !!model
+  // A chat model swapped out by media generation's queue still takes messages: the daemon holds each until the model is
+  // loaded again (MGCH-C-050; SF-22 fixes SB-4).
+  const ready = activeRemoteId ? true : scopedTokenLimited ? !!tokenModel : (engineState === 'running' && !!model) || mediaAccess.swappedOut
+  // With no chat model the composer still takes a typed /image or /video (SF-22), once the daemon or media generation
+  // has answered this credential (a refusal included: the send then says why, MGCH-W-003.2). Neither answering (a wrong
+  // key, or a scoped token where media generation is unreachable) keeps it off as before.
+  const composerUsable = ready || mediaAccess.answered || (!!status && !scopedTokenLimited)
 
   // At most one tool call awaits interactive approval at a time (the tool loop is sequential).
   // Read from the timeline — the actual live-updated source — not a separate tracked array.
@@ -1514,6 +1539,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }, [activeId])
 
   return (
+    <PanelOpenerProvider value={readonly || mediaAccess.denied ? null : generationPanel.open}>
     <div className="flex h-full overflow-hidden">
       {/* Sidebar (collapsible, drag-resizable when open). The collapse/expand width
           transition lives in the `tllm-chat-sidebar` CSS class (index.css), not inline,
@@ -1872,7 +1898,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
               {/* Streaming bubble */}
               {live && (
-                <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} voiceMode={conversation.active} />
+                <StreamingBubble timeline={live.timeline} reasoning={live.reasoning} progress={live.progress} liveGenTps={live.liveGenTps} genTokens={live.genTokens} voiceMode={conversation.active} convId={activeId ?? undefined} assistantId={live.assistantId} waiting={live.waiting} />
               )}
 
               <div ref={bottomRef} />
@@ -1939,26 +1965,13 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
         {/* Composer area (always visible; disabled when no model; hidden in readonly) */}
         {readonly ? null : <div className="mx-auto w-full max-w-3xl px-3 pb-3 md:px-8 md:pb-5">
           <div className="relative w-full">
-            {/* '/' and '@' skill picker */}
-            {skillPickerOpen && (
-              <div className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-panel shadow-[var(--shadow-2)]">
-                {filteredSkills.map((s, i) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => { track('chat', 'select_skill_from_picker'); selectSkill(s) }}
-                    className={cn(
-                      'flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-[13px]',
-                      i === skillPickerIndex ? 'bg-panel-2' : 'hover:bg-panel-2',
-                    )}
-                  >
-                    <span className="text-ink">{slashMatch ? '/' : '@'}{s.id}{enabledSkillIds.includes(s.id) ? ' · already on' : ''}</span>
-                    {s.description && <span className="text-[12px] text-muted">{s.description}</span>}
-                  </button>
-                ))}
-              </div>
+            {/* '/' and '@' suggestions: the /image and /video commands, then the skills */}
+            {commands.open && <ComposerSuggestions suggestions={commands.suggestions} highlighted={commands.highlighted} onChoose={commands.choose} />}
+            {generationPanel.seed && activeId && (
+              <GenerationPanel key={generationPanel.opening} seed={generationPanel.seed} access={mediaAccess} onClose={generationPanel.close} onGenerate={(body) => commands.sendForced(activeId, body)} />
             )}
             <div className="rounded-[var(--radius-lg)] border border-border bg-panel shadow-[var(--shadow-2)] focus-within:border-[color:var(--accent)]">
+              {commands.notice && <p data-testid="chat.composer.notice" role="status" className="px-3 pt-2 text-[13px] text-err">{commands.notice}</p>}
               {/* Attachment previews */}
               {attachments.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 px-2 pt-2">
@@ -2004,8 +2017,9 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               <div className="flex items-end gap-2 p-2">
                 <button
                   type="button"
+                  data-testid="chat.composer.attach"
                   onClick={() => { track('chat', 'attach_file'); fileInputRef.current?.click() }}
-                  disabled={!ready || !!live || mut.compact.isPending || compactingHere}
+                  disabled={!composerUsable || !!live || mut.compact.isPending || compactingHere}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-panel-2 disabled:opacity-40"
                   title="Attach image or document"
                 >
@@ -2019,6 +2033,18 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                   hidden
                   onChange={handleFileSelect}
                 />
+                {activeId && !mediaAccess.denied && (
+                  <button
+                    type="button"
+                    data-testid="mgch.panel.open"
+                    onClick={() => generationPanel.open({ prompt: input, input: firstImageInput(attachments) })}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-panel-2"
+                    title={mgchText('mgch.panel.open')}
+                    aria-label={mgchText('mgch.panel.open')}
+                  >
+                    <ImagePlus size={15} className="text-muted" />
+                  </button>
+                )}
                 {/* The microphone has its own place from sm up. Below it (a phone) the chat box has no width to
                     give, so it takes the Send button's place while there is nothing to send (below). */}
                 {conversationEnabled && (
@@ -2049,6 +2075,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                 </button>
                 <textarea
                   ref={inputRef}
+                  data-testid="chat.composer.input"
                   rows={1}
                   className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] text-ink outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-faint"
                   // Both halves of this string are shortened in JS rather than left to CSS,
@@ -2070,24 +2097,15 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         : scopedTokenLimited ? 'Load a model on the host to chat' : 'Load a model to start chatting'
                   }
                   value={input}
-                  disabled={!ready || !!live || !!editingId || mut.compact.isPending || compactingHere}
+                  disabled={!composerUsable || !!live || !!editingId || mut.compact.isPending || compactingHere}
                   onChange={(e) => { setInput(e.target.value); autoResize() }}
                   onKeyDown={(e) => {
-                    if (skillPickerOpen) {
-                      if (e.key === 'ArrowDown') { e.preventDefault(); setSkillPickerIndex((i) => Math.min(i + 1, filteredSkills.length - 1)); return }
-                      if (e.key === 'ArrowUp') { e.preventDefault(); setSkillPickerIndex((i) => Math.max(i - 1, 0)); return }
-                      if (e.key === 'Tab') {
-                        // Tab-complete only: fill in the matched skill's name, don't enable it yet
-                        // (Enter still does that, now unambiguous once the text is a full match).
-                        e.preventDefault()
-                        const s = filteredSkills[Math.min(skillPickerIndex, filteredSkills.length - 1)]
-                        setInput(slashMatch ? `/${s.id}` : completeMention(input, s.id).trimEnd())
-                        setTimeout(autoResize, 0)
-                        return
-                      }
-                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); selectSkill(filteredSkills[Math.min(skillPickerIndex, filteredSkills.length - 1)]); return }
-                      if (e.key === 'Escape') { e.preventDefault(); setInput(slashMatch ? '' : dismissMention(input)); return }
+                    // Tab only fills in the chosen entry's name (Enter still turns a skill on, once the text is a full match).
+                    const complete = (choice: (typeof commands.suggestions)[number]) => {
+                      setInput(choice.command ? `/${choice.command}` : commands.slash ? `/${choice.skill?.id ?? ''}` : completeMention(input, choice.skill?.id ?? '').trimEnd())
+                      setTimeout(autoResize, 0)
                     }
+                    if (commands.onKeyDown(e, complete, () => setInput(commands.slash ? '' : dismissMention(input)))) return
                     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() }
                     if (e.key === 'ArrowUp' && !input && !live) {
                       const lastUser = messages.findLast((m) => m.role === 'user')
@@ -2096,7 +2114,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                   }}
                 />
                 {live || voiceReplyRuns ? (
-                  <Button size="icon" variant="outline" onClick={() => { track('chat', 'stop_generation'); pressStop() }} title="Stop generation (Esc)">
+                  <Button size="icon" variant="outline" data-testid="chat.composer.stop" onClick={() => { track('chat', 'stop_generation'); pressStop() }} title="Stop generation (Esc)">
                     <Square size={15} />
                   </Button>
                 ) : (
@@ -2129,7 +2147,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                         {voice.phase === 'recording' ? <Square size={14} /> : <Mic size={15} />}
                       </Button>
                     )}
-                    <Button size="icon" className={composerEmpty ? 'hidden sm:inline-flex' : undefined} onClick={() => { track('chat', 'send_message'); void send() }} disabled={!ready || composerEmpty || !!editingId || mut.compact.isPending} aria-label="Send">
+                    <Button size="icon" className={composerEmpty ? 'hidden sm:inline-flex' : undefined} onClick={() => { track('chat', 'send_message'); void send() }} data-testid="chat.composer.send" disabled={(!ready && !commands.forcedCommand(input.trim())) || composerEmpty || !!editingId || mut.compact.isPending || commands.pendingSend} aria-label="Send">
                       <SendHorizontal size={15} />
                     </Button>
                   </>
@@ -2156,6 +2174,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
 
       <ModelDetailDialog modelKey={settingsKey} onClose={() => setSettingsKey(null)} />
     </div>
+    </PanelOpenerProvider>
   )
 }
 

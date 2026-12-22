@@ -219,3 +219,44 @@ MGCH-C-018 names the key `mgch.skill.reserved_id`. The daemon has no string cata
 - **Status:** Open.
 
 When a turn parked on its generate jobs resumes and the chat model it used does not load again, the turn ends with an `error` frame whose message is `reloadFailedMessage(hold)` and whose code is `engine_error` (the generation core's generic code for a thrown error), not a dedicated `reload_failed` code. The held-send path (MGEN-C-031) has the same message. Should both carry a dedicated code that clients can key on?
+### SF-41: The workflow capabilities fixture in the chat web tests does not match the workflows plan's shape (MGCH-C-013, MGCH-C-014, MGCH-C-015; SF-20)
+
+- **Status:** Open.
+
+`web/src/test/mgch-composer-daemon.ts` answers a capabilities read with fields carrying `range: [min, max]`, a `length_s` field and size presets inside `width`/`height`. The workflows plan (section 5, `@contract/media-workflows`) has `fields.length` with `min`/`max`/`default`, and `presets` on the workflow. The chat panel is built against the plan's shape behind `useWorkflowCapabilitiesSeam()` (`web/src/media/chat/panel-workflows.ts`), so the five SF-20 tests (MGCH-C-013.1, 013.2, 014.2, 014.3, and the panel workflow read) stay red until MGWF-C-060 lands. Then either the fixture or the plan's shape has to change. Options: (1) the test author updates the fixture to the plan's shape; (2) the plan takes the fixture's shape. Proposed: option 1.
+
+### SF-42: The panel in a chat that does not exist yet (MGCH-C-012, MGCH-C-016)
+
+- **Status:** Open.
+
+The composer creates a chat on the first send. The spec does not say whether the panel can be opened on a blank chat screen. This build shows the panel's open button only in an existing chat: opening it on a blank screen would need the chat-creation step that is now inline in `ChatScreen.send` (RP-42). A typed `/image` in a new chat creates the chat as a plain send does. Options: (1) keep it as built; (2) Generate creates the chat first.
+
+### SF-43: Whether the composer keeps its text after a panel Generate (MGCH-C-016)
+
+- **Status:** Open.
+
+The panel starts from the composer's text and first image. The spec does not say whether an accepted Generate clears them from the composer. This build leaves the composer as it was, because the panel's prompt may have been edited away from it. Options: (1) leave it; (2) clear it when the panel started from it.
+
+### SF-44: The panel sends size only when it differs from the workflow default (MGCH-C-013, MGCH-C-016)
+
+- **Status:** Open.
+
+The forced send body takes a preset name (SF-23). This build sends `size` only when the chosen preset is not the workflow default, so a send at the default follows a later change of the default. Options: (1) as built; (2) always send the chosen preset.
+
+### SF-45: A stored reply interleaves text and generation parts only while it streams
+
+- **Status:** Open.
+
+While a reply streams, its timeline puts each generation card where its tool call happened. A stored reply's `timeline` carries `generation` blocks, but this build renders a stored reply's cards after its text (the timeline-ordered card list is kept, the text is not split). Options: (1) as built; (2) split stored text around generation blocks as the stream does.
+
+### SF-46: Link down and reconnecting states on the chat card are not wired (MGCH-C-030, MGCH-C-037)
+
+- **Status:** Open.
+
+`media/chat/card-view.ts` has `linkDown` and `queuePhase` inputs from the vectors, but the card passes `linkDown: false` and `queuePhase: 'idle'`: the web tests do not cover them on the card, and the parent's link status does not yet say which job a dropped link affects. Options: (1) wire them from the parent's link status and `mgen.queue` once that says it per job; (2) leave them as the vectors only.
+
+### SF-47: MGCH-W-001.2 expects a timed model wait read under fake timers turned on after the read was scheduled
+
+- **Status:** Open (test believed wrong).
+
+The test mounts the waiting notice (which reads the model wait state at once and schedules the next read `value:mgch.wait.poll_s` later), then calls `vi.useFakeTimers` and waits up to 4 s of fake time for a timed read. A timer scheduled before `vi.useFakeTimers` is a real timer and does not fire on fake time; the 40-step loop takes only milliseconds of real time. No implementation that reads at mount and schedules the next read with `setTimeout`/`setInterval` (or TanStack's `refetchInterval`) passes it. Options: (1) the test author turns on fake timers before the waiting frame arrives, as MGCH-C-051.1 does; (2) the spec asks for something else. Proposed: option 1.

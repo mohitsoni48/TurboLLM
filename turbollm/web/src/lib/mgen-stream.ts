@@ -1,11 +1,12 @@
 // The `mgen.*` events of the one event stream (GET /api/v1/events, live-events.ts) applied to the media generation
-// status query and to the jobs the page follows (MGEN-C-105, MGEN-W-002): kept apart from mgen-queries.ts, which
-// imports live-events.ts.
+// status query, to the jobs the page follows (MGEN-C-105, MGEN-W-002) and to the chat's cards (mgch-stream.ts): kept
+// apart from mgen-queries.ts, which imports live-events.ts.
 import type { MediaGenerationStatus } from '@contract/media-status'
 import type { QueryClient } from '@tanstack/react-query'
 import { withMgenEvent } from '../media/mgen-events'
 import { type FollowedJobs, NO_FOLLOWED_JOBS, withFollowedJobsEvent } from '../media/mgen-recent-jobs'
 import { getMediaGenerationJob } from './mgen-api'
+import { applyMgchEvent } from './mgch-stream'
 
 export const mgenKeys = { status: ['mgen-status'] as const, followedJobs: ['mgen-followed-jobs'] as const }
 
@@ -20,6 +21,7 @@ export function applyMgenEvent(qc: QueryClient, event: string, data: string): vo
   if (parsed === undefined) return
   qc.setQueryData<MediaGenerationStatus>(mgenKeys.status, (status) => withMgenEvent(status, event, parsed))
   applyToFollowedJobs(qc, event, parsed)
+  applyMgchEvent(qc, event, parsed)
 }
 
 function applyToFollowedJobs(qc: QueryClient, event: string, data: unknown): void {
