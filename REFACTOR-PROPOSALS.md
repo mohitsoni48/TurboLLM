@@ -242,3 +242,67 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the existing `chat-routes.*.test.ts`, `code-routes.*.test.ts`, `ext/routes.*.test.ts` suites; a characterisation test for a malformed JSON body on each route; a revoked-key test for the External Chat API stream.
 - **Size and risk:** large; the three route files are the daemon's busiest, and the web UI, the Android app and external integrators depend on their answers.
 - **Blocks this feature?** No.
+
+## RP-25: `ChatScreen.tsx` is one 2 184-line component
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (composer, `/` and `@` picker `:417-436`, send `:946-1135`, ready rule `:1266`, composer render `:2050-2135`); two lint suppression comments for hook dependencies.
+- **Problem:** god component; network-free logic (command parsing, ready rule, picker) is mixed with rendering and effects, so it cannot be tested apart from the screen.
+- **Evidence:** media-generation/chat needs the `/` list, a forced send and a new ready rule here; each would add to the same function.
+- **Proposal:** split the composer (`ChatComposer` with `useComposerCommands`, `useSendMessage`) and the message list out of the screen; pure helpers for the ready rule and the picker. The chat plan does only the command hook (R5).
+- **Safety net:** the `ChatScreen*.test.tsx` suite.
+- **Size and risk:** large; the main screen of the app.
+- **Blocks this feature?** No (R5 is enough).
+
+## RP-26: `MessageBubble.tsx` holds every message kind in one file
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx` (1 252 lines: tool cards, streaming bubble, actions, variant switcher, empty and awaiting states).
+- **Problem:** god file; the awaiting rule (`isAwaitingGeneration`, `:801-806`) reads an engine-wide flag, so a stopped held reply reads as generating (SB-5 in the chat plan).
+- **Proposal:** one file per part kind (text, tool, generation), with the reply rendering its parts in order; the awaiting state read from the reply's own run.
+- **Safety net:** `MessageBubble*.test.tsx`.
+- **Size and risk:** medium.
+- **Blocks this feature?** No; the chat plan puts generation parts in new files under `web/src/media/chat/`.
+
+## RP-27: `runGenerationCore` is a 770-line function with a fixed upstream
+
+- **Where:** `turbollm/src/chat/generation-core.ts` (`GenerationTurn.upstream` `:166`; the round loop; tool-call accumulation `:723-745`).
+- **Problem:** god function; the upstream and request shaping are fixed for the whole turn, so a turn cannot continue on a model that was unloaded and loaded again; a streamed tool call with no `id` keeps an empty ID (SB-7 in the chat plan).
+- **Proposal:** a round function over a per-round context (upstream, shaping, tools), the stream parser and the tool-call accumulator as their own modules; generate an ID for a call that has none.
+- **Safety net:** `generation-core*.test.ts`, `chat-routes.generation.test.ts`, the routine and External Chat API run tests.
+- **Size and risk:** large; every model turn goes through it.
+- **Blocks this feature?** Partly: the chat plan's R1 (resume after parking) is the minimal slice of it.
+
+## RP-28: Skill IDs are derived and written along three paths with no shared check, and import swallows errors
+
+- **Where:** `turbollm/src/agents/agent-routes.ts` (`POST /api/v1/skills` `:65-82`, import, learn-folder `:84-140`), `turbollm/src/agents/skill-jobs.ts:43-53`, `turbollm/src/agents/skills.ts` (`SkillStore.write` `:140-145`, `importSkillsFromFolder` `:179-216`, `catch { return }` `:192`, `catch { /* skip */ }` `:198`).
+- **Problem:** duplicated rules (each path calls `toSkillId` and checks, or not, on its own); swallowed read errors; a skipped built-in ID is counted nowhere (SB-6 in the chat plan).
+- **Proposal:** `SkillStore.write` returns a refusal for an invalid, built-in or reserved ID and every path maps it; import returns `{ imported, skipped, refused: [{ id, reason }] }`.
+- **Safety net:** `skills*.test.ts`, `agent-routes.skills*.test.ts`.
+- **Size and risk:** small.
+- **Blocks this feature?** The single check in `SkillStore.write` is in scope for MGCH-C-018; the rest is not.
+
+## RP-29: The MGEN-C-115 test reference hook writes rows directly, not through the chat write
+
+- **Where:** `turbollm/src/media/test-reference-hook.ts` (calls `repo.addRef` and `repo.copyRefs`).
+- **Problem:** the parent's reference checks exercise a write path the release build does not have; once chat writes generation parts, the hook and the real path can drift.
+- **Proposal:** after media-generation/chat lands, re-point the hook at the chat's `generation-parts-store.ts` (still test-only, MGEN-C-053.11), so the parent's checks run through the real write.
+- **Safety net:** the parent's reference and delete tests (`media/test/*reference*`).
+- **Size and risk:** small; test support only.
+- **Blocks this feature?** No.
+
+## RP-30: Tool approval text is hard-coded English
+
+- **Where:** `turbollm/web/src/lib/tool-explain.ts` (`friendlyName`, `describeToolCall`), `turbollm/web/src/screens/chat/ToolApprovalBar.tsx`.
+- **Problem:** user-facing strings not keyed, so a pseudo-locale check cannot cover the approval bar; MGCH-C-002.1 needs keyed text for the generate tools.
+- **Proposal:** a keyed catalogue for tool descriptions; the chat plan keys only the generate tools.
+- **Safety net:** `tool-explain.test.ts`.
+- **Size and risk:** small to medium (many tools).
+- **Blocks this feature?** No.
+
+## RP-31: `mgen-stream.ts` ignores preview and model-wait events
+
+- **Where:** `turbollm/web/src/lib/mgen-stream.ts` (`applyMgenEvent` updates status and followed jobs only).
+- **Problem:** each new consumer must reread or subscribe again for `mgen.preview` and `mgen.model_wait`; the parent's status UI does not need them, the chat cards and waiting notice do.
+- **Proposal:** the event applier writes per-job snapshots (state, progress, last preview) and the model wait state into the query cache; consumers read the cache.
+- **Safety net:** `mgen-events.test.tsx`.
+- **Size and risk:** small.
+- **Blocks this feature?** No; the chat plan extends it.

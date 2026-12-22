@@ -153,3 +153,41 @@ The fields become read-only with `mgen.settings.local_only` once `GET /api/v1/se
 - **Status:** Open.
 
 A send carrying a voice clip, an image, or asking for a spoken reply is now held during a swap or a gate-only hold, and checks what the model can take once it is back (after the engine has answered its audio probes). When that model cannot take it (it does not hear audio, this machine's engine reads no images, it cannot answer aloud), the turn ends with an `error` frame carrying the same code and text the send would have been refused with before (`audio_unsupported`, `vision_unavailable`, `audio_output_unsupported`, ...), and the question and its empty reply are removed (their stored clips and images go with the attachment janitor's next sweep). A /continue whose question is a voice recording puts back what it set aside, as a Regenerate refused by the engine does. Please confirm that removing the question, rather than keeping it unanswered, is what the owner wants.
+
+## media-generation/chat · web-typescript (implementation rev 2, planning): questions before building
+
+### SF-20: The panel and the tools need the workflows capabilities read, which is not built (MGCH-C-013, MGCH-C-014, MGCH-C-015, MGCH-C-101)
+
+- **Status:** Open. Blocks MGCH-C-013.1, MGCH-C-013.2, MGCH-C-014.2, MGCH-C-014.3, MGCH-C-015.2 and the `size` mapping of the tools.
+
+The panel's size presets, length default and range, the workflow list, the fields a workflow does not use, and the steps and length ranges all come from the workflow capabilities read of media-generation/workflows (MGWF-C-060, MGWF-C-061). That feature has no built target. The parent branch holds one built-in workflow per mode (`turbollm/src/media/queue/workflows.ts`) with no presets and no list route, and `MediaBootOptions.workflows` can replace a mode's workflow but cannot give two workflows for one mode, which flow:mgch-panel-advanced needs (W1 and W2). Options: (1) build media-generation/workflows (web-typescript) first and build this feature on it; (2) this feature adds a minimal capabilities read (fields, ranges, defaults and presets for the built-in workflows only, with the shape MGWF-C-060 names) that the workflows feature later takes over; (3) keep the five criteria blocked and build the rest now.
+
+### SF-21: Whether a forced reply holds its chat while its job runs (MGCH-C-010, MGCH-C-021, MGCH-C-080)
+
+- **Status:** Open.
+
+A forced reply (`/image`, `/video`, the panel, output `image`/`video`) has no model turn. The spec does not say whether, while its job is queued or running, the chat accepts another send, a Regenerate or an edit. The daemon's in-flight slot (`ChatTurns.claim`) refuses a second turn in the same chat today. Options: (1) a forced reply holds no slot: the user may keep chatting or send another `/image` while the job runs (the card keeps updating in its own reply); (2) it holds the slot until the job ends, as a text reply does. Option 1 matches MGCH-C-102 (a parked turn holds nothing) and is planned unless the owner says otherwise.
+
+### SF-22: `/image`, `/video` and the panel with no chat model loaded, and the composer during a swap (MGCH-C-010, MGCH-C-050, MGCH-C-055)
+
+- **Status:** Open.
+
+The web composer is disabled while no chat model is running (`ChatScreen.tsx:1266`, `:2073`, `:2132`), which also covers the time the model is swapped out for a job (SB-4 in the plan). A forced send needs no chat model, and MGCH-C-050/MGCH-C-055 expect sends during a swap. Options: (1) the composer stays enabled whenever a chat model is chosen or swapped out by the queue, and with no model at all accepts only `/image`, `/video` and the panel (a plain message answers "Load a model first."); (2) enabled only while a model is loaded or swapped out; with no model chosen, forced output is also unavailable. Planned: option 1.
+
+### SF-23: The accepted values of the tools' `size` field (MGCH-C-001, MGCH-C-101)
+
+- **Status:** Open.
+
+MGCH-C-101 lists `size` among the tool arguments without its form. Options: (1) `"<width>x<height>"` within the workflow's range; (2) a preset name from MGWF-C-061; (3) both. Tied to SF-20.
+
+### SF-24: What a chat shows to a credential that may read it but lacks `media:generate` (MGCH-C-023, MGCH-W-003)
+
+- **Status:** Open.
+
+A remote browser without `media:generate` gets refusals on send, and MGCH-W-003.2 restores its composer. The spec does not say what such a viewer sees for media already in the chat (results, cards, Retry, Cancel, Use as input): the media read itself needs `media:generate` (MGEN-C-070). Options: (1) results show the parent's "not allowed" marker, and Cancel, Retry, Use as input and the panel are hidden; (2) the buttons show and answer with the refusal. Planned: option 1.
+
+### SF-25: The job request key built from a tool call or a forced send (MGCH-C-016.2, MGCH-C-101)
+
+- **Status:** Open.
+
+MGCH-C-101 makes the tool call ID the job's request key. The parent scopes request keys by credential only (`media/domain/queue-model.ts:55`), and nothing guarantees that an engine's call IDs are unique across chats (an engine may number them per turn; not checked against each engine in this pass), so the same ID in two chats under one owner key would return the first chat's job. Options: (1) the chat namespaces the key (`chat:<conversation>:<message>:<call id>`; forced: `chat:<conversation>:<client key>`) before it reaches the parent; (2) the parent scopes request keys by origin too. Planned: option 1, which changes no parent behaviour.
