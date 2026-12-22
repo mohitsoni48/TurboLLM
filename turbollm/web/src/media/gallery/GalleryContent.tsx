@@ -1,22 +1,22 @@
 // What the gallery shows under its header (MGGL-C-001.2, MGGL-C-002.4, MGGL-C-004): the grid, the empty state when
 // nothing was ever generated, the no-match state with Clear filters, or why the listing could not be read.
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
+import type { GalleryPage, GalleryItem } from '@contract/media-gallery'
 import { GalleryGrid } from './GalleryGrid'
 import { useMgglText } from './mggl-strings'
 import type { TileActions } from './TileMenu'
 import type { GallerySelection } from './use-gallery-selection'
-import type { GalleryPage, GalleryRecord } from './wire'
 
 export interface ContentProps {
   query: UseInfiniteQueryResult<InfiniteData<GalleryPage, unknown>>
-  items: GalleryRecord[]
+  items: GalleryItem[]
   /** A filter other than All is chosen. */
   filtered: boolean
   onClearFilters(): void
   selection: GallerySelection
   unreachableHost: string | null
   actions: TileActions
-  onOpen(item: GalleryRecord): void
+  onOpen(item: GalleryItem): void
 }
 
 export function GalleryContent({ query, items, filtered, onClearFilters, selection, unreachableHost, actions, onOpen }: ContentProps) {

@@ -3,14 +3,15 @@
 // as they were when it started, so without this an item added or deleted during a scroll would come back or go
 // missing until the next full read.
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import type { GalleryItem } from '@contract/media-gallery'
 import { type LoadedPages, matchesFilters, withItemAdded, withItemRemoved } from '../media/gallery/gallery-list'
-import type { GalleryFilters, GalleryRecord } from '../media/gallery/wire'
+import type { GalleryFilters } from '../media/gallery/filter-state'
 
 /** Added items remembered for reapplying; older ones are in every page read since. */
 const ARRIVALS_KEPT = 200
 
 export interface NoticeLog {
-  added(record: GalleryRecord): void
+  added(record: GalleryItem): void
   deleted(id: string): void
   dispose(): void
 }
@@ -22,7 +23,7 @@ export function filtersOf(key: QueryKey): GalleryFilters {
 
 /** Keeps every `mggl-items` list in `qc` true to the notices given to it. */
 export function keepNoticesApplied(qc: QueryClient): NoticeLog {
-  const arrivals = new Map<string, GalleryRecord>()
+  const arrivals = new Map<string, GalleryItem>()
   const gone = new Set<string>()
   const reapplied = (key: QueryKey, data: LoadedPages): LoadedPages => {
     let next = data

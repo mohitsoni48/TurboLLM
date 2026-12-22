@@ -5,16 +5,17 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useState } from 'react'
+import type { GalleryItem, GalleryItemAnswer } from '@contract/media-gallery'
 import { Dialog } from '../../components/ui/dialog'
 import { requestMediaAddress } from '../../lib/mggl-api'
 import { browserLocale } from '../mgen-strings'
+import { isDeletedItem } from './gallery-list'
 import { tileLabel } from './gallery-text'
 import { useMgglText } from './mggl-strings'
 import { addressRefusalText, saveFromAddress } from './transfer-address'
 import { pageTimeZone, useGalleryItem } from './use-gallery-queries'
 import { ViewerDetails } from './ViewerDetails'
 import { ViewerMedia } from './ViewerMedia'
-import type { GalleryRecord, ItemRead } from './wire'
 
 export interface ViewerProps {
   mediaId: string
@@ -23,14 +24,14 @@ export interface ViewerProps {
   previous: (() => void) | null
   next: (() => void) | null
   onClose(): void
-  onOpenInChat(item: GalleryRecord): void
-  onAskDelete(item: GalleryRecord): void
+  onOpenInChat(item: GalleryItem): void
+  onAskDelete(item: GalleryItem): void
 }
 
 /** Whether the item was already deleted when this viewer first showed it (then the error says so, not the marker). */
-function useDeletedAtOpen(mediaId: string, item: ItemRead | undefined): boolean {
+function useDeletedAtOpen(mediaId: string, item: GalleryItemAnswer | undefined): boolean {
   const [first, setFirst] = useState<{ mediaId: string; deleted: boolean } | null>(null)
-  if (item && first?.mediaId !== mediaId) setFirst({ mediaId, deleted: item.deleted === true })
+  if (item && first?.mediaId !== mediaId) setFirst({ mediaId, deleted: isDeletedItem(item) })
   return first?.mediaId === mediaId && first.deleted
 }
 
@@ -39,7 +40,7 @@ export function GalleryViewer({ mediaId, unreachableHost, previous, next, onClos
   const item = useGalleryItem(mediaId).data
   const deletedAtOpen = useDeletedAtOpen(mediaId, item)
   const [failure, setFailure] = useState<{ mediaId: string; text: string } | null>(null)
-  const download = async (record: GalleryRecord) => {
+  const download = async (record: GalleryItem) => {
     setFailure(null)
     try {
       saveFromAddress((await requestMediaAddress(record.id, 'download', pageTimeZone())).url)
@@ -90,23 +91,23 @@ function ViewerNavigation({ previous, next, onClose }: Pick<ViewerProps, 'previo
 }
 
 interface BodyActions {
-  download(item: GalleryRecord): Promise<void>
-  onOpenInChat(item: GalleryRecord): void
-  onAskDelete(item: GalleryRecord): void
+  download(item: GalleryItem): Promise<void>
+  onOpenInChat(item: GalleryItem): void
+  onAskDelete(item: GalleryItem): void
 }
 
-function ViewerBody({ item, unreachableHost, deletedAtOpen, actions }: { item: ItemRead; unreachableHost: string | null; deletedAtOpen: boolean; actions: BodyActions }) {
+function ViewerBody({ item, unreachableHost, deletedAtOpen, actions }: { item: GalleryItemAnswer; unreachableHost: string | null; deletedAtOpen: boolean; actions: BodyActions }) {
   const t = useMgglText()
   const action = 'rounded-md border border-border px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-panel-2'
   return (
     <>
-      {item.deleted ? (
+      {isDeletedItem(item) ? (
         !deletedAtOpen && <p data-testid="mggl.viewer.deleted" className="grid min-h-40 place-items-center rounded-lg bg-panel-2 text-[13px] text-muted">{t('mgen.media.deleted')}</p>
       ) : (
         <ViewerMedia item={item} unreachableHost={unreachableHost} />
       )}
       <ViewerDetails item={item} />
-      {!item.deleted && (
+      {!isDeletedItem(item) && (
         <div className="flex flex-wrap gap-2">
           <button type="button" data-testid="mggl.viewer.download" className={action} onClick={() => void actions.download(item)}>{t('mggl.action.download')}</button>
           {item.chat && <button type="button" data-testid="mggl.viewer.open_in_chat" className={action} onClick={() => actions.onOpenInChat(item)}>{t('mggl.action.open_in_chat')}</button>}

@@ -2,11 +2,11 @@
 // a video's length, seed, steps, workflow name and version, its chat or origin, created time and file size, from the
 // record alone, so a forwarding device shows them while its media host cannot be reached.
 import type { ReactNode } from 'react'
+import type { GalleryItemAnswer } from '@contract/media-gallery'
 import { browserLocale, formatCount, formatSize, type MgenText } from '../mgen-strings'
-import { kindOf } from './gallery-list'
+import { isDeletedItem, kindOf } from './gallery-list'
 import { durationText, modeName, momentText, originText, typeWord } from './gallery-text'
 import { useMgglText } from './mggl-strings'
-import type { ItemRead } from './wire'
 
 interface Field {
   name: string
@@ -14,19 +14,20 @@ interface Field {
   value: ReactNode
 }
 
-function numberField(resolved: Record<string, unknown>, field: string): number | null {
-  const value = resolved[field]
+/** A number the job resolved, or null when it has none or the item was registered with no job. */
+function numberField(resolved: Record<string, unknown> | null, field: string): number | null {
+  const value = resolved?.[field]
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function originOf(t: MgenText, item: ItemRead): string | null {
-  if (item.deleted) return null
+function originOf(t: MgenText, item: GalleryItemAnswer): string | null {
+  if (isDeletedItem(item)) return null
   return item.chat?.title ?? originText(t, item)
 }
 
-function fieldsOf(t: MgenText, item: ItemRead, locale: string): Field[] {
+function fieldsOf(t: MgenText, item: GalleryItemAnswer, locale: string): Field[] {
   const count = (value: number | null) => (value === null ? null : formatCount(value, locale))
-  const negative = item.resolved.negative_prompt
+  const negative = item.resolved?.negative_prompt
   const size = item.width !== null && item.height !== null ? `${count(item.width)} × ${count(item.height)}` : null
   const fields: Field[] = [
     { name: 'type', label: null, value: typeWord(t, item) },
@@ -45,7 +46,7 @@ function fieldsOf(t: MgenText, item: ItemRead, locale: string): Field[] {
   return fields.filter((field) => field.value !== null)
 }
 
-export function ViewerDetails({ item }: { item: ItemRead }) {
+export function ViewerDetails({ item }: { item: GalleryItemAnswer }) {
   const t = useMgglText()
   return (
     <div className="flex flex-col gap-1 text-[13px]">

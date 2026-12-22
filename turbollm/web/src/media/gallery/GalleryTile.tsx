@@ -3,6 +3,7 @@
 // for a screen reader by type, mode, prompt and date. Its menu is a pointer shortcut to what the viewer offers.
 import { Check, Film, Image as ImageIcon } from 'lucide-react'
 import { type KeyboardEvent, type MouseEvent, useRef } from 'react'
+import type { GalleryItem } from '@contract/media-gallery'
 import { cn } from '../../lib/utils'
 import { browserLocale, type MgenText } from '../mgen-strings'
 import { kindOf } from './gallery-list'
@@ -11,10 +12,9 @@ import { useMgglText } from './mggl-strings'
 import { useInWindow } from './thumbnail-window'
 import { type TileActions, TileMenu } from './TileMenu'
 import { type ThumbnailState, useThumbnail } from './useThumbnail'
-import type { GalleryRecord } from './wire'
 
 export interface TileProps {
-  item: GalleryRecord
+  item: GalleryItem
   /** The tile's place in the grid, for the thumbnail window. */
   index: number
   selected: boolean
@@ -23,9 +23,9 @@ export interface TileProps {
   /** The media host's name while a forwarding device cannot reach it, else null. */
   unreachableHost: string | null
   actions: TileActions
-  onActivate(item: GalleryRecord, event: MouseEvent<HTMLElement>): void
-  onKey(item: GalleryRecord, event: KeyboardEvent<HTMLElement>): void
-  onFocused(item: GalleryRecord): void
+  onActivate(item: GalleryItem, event: MouseEvent<HTMLElement>): void
+  onKey(item: GalleryItem, event: KeyboardEvent<HTMLElement>): void
+  onFocused(item: GalleryItem): void
 }
 
 /** Whether an event happened on the tile itself, not in its menu (whose portal content React bubbles through it). */
@@ -75,7 +75,7 @@ function TileThumbnail({ thumbnail, unreachableHost, t }: { thumbnail: Thumbnail
   )
 }
 
-function TileMarks({ item, t }: { item: GalleryRecord; t: MgenText }) {
+function TileMarks({ item, t }: { item: GalleryItem; t: MgenText }) {
   const video = kindOf(item) === 'video'
   const origin = originText(t, item)
   const Mark = video ? Film : ImageIcon

@@ -4,8 +4,10 @@
 // read again once per burst. A snapshot after the stream's first one replaces notices the daemon dropped (SB-19), so
 // the loaded range is read again; so are item chats after a chat change.
 import type { QueryClient } from '@tanstack/react-query'
-import { type LoadedPages, matchesFilters, withChatsResolved, withItemAdded, withItemRemoved } from '../media/gallery/gallery-list'
-import type { GalleryFilters, GalleryRecord, ItemRead } from '../media/gallery/wire'
+import type { GalleryItem, GalleryItemAnswer } from '@contract/media-gallery'
+import { deletedRecordOf, isDeletedItem, type LoadedPages, matchesFilters, withChatsResolved, withItemAdded, withItemRemoved } from '../media/gallery/gallery-list'
+import { MGEN_STRINGS } from '../media/mgen-strings'
+import type { GalleryFilters } from '../media/gallery/filter-state'
 import { mgchKeys } from './mgch-stream'
 import { readGalleryItem, resolveItemChats } from './mggl-api'
 import { filtersOf, keepNoticesApplied, type NoticeLog } from './mggl-notice-log'
@@ -110,30 +112,30 @@ function namesConversations(data: string): boolean {
 }
 
 async function addItem(qc: QueryClient, log: NoticeLog, id: string): Promise<void> {
-  let read: ItemRead
+  let read: GalleryItemAnswer
   try {
     read = await readGalleryItem(id)
   } catch (error) {
     console.warn(`[mggl] the added media item ${id} could not be read`, error)
     return
   }
-  if (read.deleted) {
+  if (isDeletedItem(read)) {
     log.deleted(id)
     markDeleted(qc, id)
     return
   }
-  const record: GalleryRecord = read
+  const record: GalleryItem = read
   log.added(record)
   for (const [key, data] of qc.getQueriesData<LoadedPages>({ queryKey: mgglKeys.items })) {
     if (data && matchesFilters(record, filtersOf(key))) qc.setQueryData<LoadedPages>(key, withItemAdded(data, record))
   }
-  qc.setQueryData<ItemRead>(mgglKeys.item(id), record)
+  qc.setQueryData<GalleryItemAnswer>(mgglKeys.item(id), record)
 }
 
 /** Item `id` gone: out of every list, and marked deleted where a viewer or a chat result shows it. */
 export function markDeleted(qc: QueryClient, id: string): void {
   qc.setQueriesData<LoadedPages>({ queryKey: mgglKeys.items }, (data) => (data ? withItemRemoved(data, id) : data))
-  qc.setQueryData<ItemRead>(mgglKeys.item(id), (item) => (item && !item.deleted ? { ...item, deleted: true } : item))
+  qc.setQueryData<GalleryItemAnswer>(mgglKeys.item(id), (item) => (item && !isDeletedItem(item) ? deletedRecordOf(item, MGEN_STRINGS['mgen.media.deleted']) : item))
   qc.setQueryData<{ deleted?: boolean }>(mgchKeys.media(id), (record) => (record ? { ...record, deleted: true } : record))
 }
 
@@ -154,7 +156,7 @@ async function reresolveChats(qc: QueryClient): Promise<void> {
     const resolved = await resolveItemChats([...ids])
     qc.setQueriesData<LoadedPages>({ queryKey: mgglKeys.items }, (data) => (data ? withChatsResolved(data, resolved) : data))
     for (const entry of resolved) {
-      qc.setQueryData<ItemRead>(mgglKeys.item(entry.id), (item) => (item && !item.deleted ? { ...item, chat: entry.chat, referencing_chats: entry.referencing_chats } : item))
+      qc.setQueryData<GalleryItemAnswer>(mgglKeys.item(entry.id), (item) => (item && !isDeletedItem(item) ? { ...item, chat: entry.chat, referencing_chats: entry.referencing_chats } : item))
     }
   } catch (error) {
     console.warn('[mggl] the chats of the listed media items could not be read again', error)

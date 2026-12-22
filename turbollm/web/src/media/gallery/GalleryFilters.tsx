@@ -3,7 +3,7 @@
 import { cn } from '../../lib/utils'
 import { useMgglText } from './mggl-strings'
 import { useChatOptions } from './use-gallery-queries'
-import type { GalleryFilters as Filters, GalleryTypeFilter } from './wire'
+import type { GalleryFilters as Filters, GalleryTypeFilter } from './filter-state'
 
 const TYPES: { type: GalleryTypeFilter; key: string; testId: string }[] = [
   { type: 'all', key: 'mggl.filter.type_all', testId: 'mggl.filter.type.all' },

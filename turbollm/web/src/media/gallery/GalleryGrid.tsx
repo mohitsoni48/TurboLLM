@@ -2,10 +2,10 @@
 // kept in the document, one tab stop moved by the arrow keys, Enter opening a tile, and the next page read as the end
 // of the list comes within the prefetch window.
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { GalleryItem } from '@contract/media-gallery'
 import { GalleryTile } from './GalleryTile'
 import { WindowWatcher, WindowWatcherContext } from './thumbnail-window'
 import type { TileActions } from './TileMenu'
-import type { GalleryRecord } from './wire'
 
 export interface GridPaging {
   hasNextPage: boolean
@@ -14,14 +14,14 @@ export interface GridPaging {
 }
 
 export interface GridProps {
-  items: GalleryRecord[]
+  items: GalleryItem[]
   selected: ReadonlySet<string>
   unreachableHost: string | null
   actions: TileActions
   paging: GridPaging
   label: string
-  onTileClick(item: GalleryRecord, event: MouseEvent<HTMLElement>): void
-  onTileKey(item: GalleryRecord, key: 'open' | 'toggle' | 'delete'): void
+  onTileClick(item: GalleryItem, event: MouseEvent<HTMLElement>): void
+  onTileKey(item: GalleryItem, key: 'open' | 'toggle' | 'delete'): void
 }
 
 type TileIntent = { move: number } | { action: 'open' | 'toggle' | 'delete' }
@@ -55,14 +55,14 @@ export function GalleryGrid({ items, selected, unreachableHost, actions, paging,
   useNextPageNearEnd(watcher, items.length, paging)
   const tabStop = items.some((item) => item.id === focusedId) ? focusedId : (items[0]?.id ?? null)
 
-  const moveFocus = (from: GalleryRecord, by: number) => {
+  const moveFocus = (from: GalleryItem, by: number) => {
     const next = items[items.findIndex((item) => item.id === from.id) + by]
     if (!next) return
     setFocusedId(next.id)
     const tiles = [...(listRef.current?.children ?? [])] as HTMLElement[]
     tiles.find((tile) => tile.dataset.mediaId === next.id)?.focus()
   }
-  const onKey = (item: GalleryRecord, event: KeyboardEvent<HTMLElement>) => {
+  const onKey = (item: GalleryItem, event: KeyboardEvent<HTMLElement>) => {
     const intent = intentOf(event.key, listRef.current ? rowLength(listRef.current) : 1)
     if (!intent) return
     event.preventDefault()
