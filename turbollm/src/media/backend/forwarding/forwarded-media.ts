@@ -8,10 +8,10 @@ import type { Readable } from 'node:stream'
 import type { MediaClock } from '../../clock'
 import { sniffContentType } from '../../domain/content-type'
 import type { MediaItem } from '../../store/media-repository'
-import type { MediaStore } from '../../store/media-store'
+import { drainSource, type MediaStore } from '../../store/media-store'
 import type { RegistrationDetails } from '../../http/registration-body'
 import type { ForwardedRecord, ForwardedRepository } from './forwarded-repository'
-import type { ForwardLink } from './forward-link'
+import type { ChosenLink, ForwardLink } from './forward-link'
 import type { HostAnswer, HostStream } from './link-media-client'
 
 /** A registration the forwarding device could not complete, with the category it is refused with. */
@@ -24,7 +24,19 @@ export class ForwardRefusal extends Error {
   }
 }
 
-export type HostRead<T> = { kind: 'ok'; value: T } | { kind: 'host_unreachable'; machine: string } | { kind: 'not_found' }
+/** A read of the media host: the value, the host out of reach, the host refusing this device's token (SB-18), or the
+ *  item not there. */
+export type HostRead<T> =
+  | { kind: 'ok'; value: T }
+  | { kind: 'host_unreachable'; machine: string }
+  | { kind: 'forward_forbidden'; machine: string }
+  | { kind: 'not_found' }
+
+/** A registration as this device sends it on: the caller's details and whether the chat message exists yet. */
+export interface ForwardedRegistration extends RegistrationDetails {
+  /** `deferred` while an import has not written its chat yet (MediaStore RegisterInput.refs). */
+  refs?: 'now' | 'deferred'
+}
 
 export class ForwardedMedia {
   private flushing = false
@@ -48,7 +60,7 @@ export class ForwardedMedia {
     for (const id of mediaIds) {
       const answer = await link.client.mediaRecord(id)
       if (answer.kind === 'unreachable' || answer.status >= 300) return false
-      items.push(localItem(answer.body, { origin: job.origin, credential: job.credential, jobId: job.id, mode: job.mode, createdAt: this.deps.clock.now() }))
+      items.push(localItem(answer.body, { origin: job.origin, credential: job.credential, jobId: job.id, mode: job.mode, now: this.deps.clock.now() }))
     }
     for (const item of items) this.adopt(item, job.linkId)
     return true
@@ -60,15 +72,33 @@ export class ForwardedMedia {
     if (!link) return { kind: 'not_found' }
     const answer = await link.client.mediaRecord(item.id)
     if (answer.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
+    if (answer.status === 403) return { kind: 'forward_forbidden', machine: link.machine }
     return answer.status < 300 ? { kind: 'ok', value: item } : { kind: 'not_found' }
   }
 
   async file(mediaId: string, signal: AbortSignal): Promise<HostRead<ReadableStream<Uint8Array>>> {
+    return this.stream(mediaId, (client) => client.mediaFile(mediaId, signal))
+  }
+
+  /** The item's thumbnail as the host makes it; never kept on this device (MGGL-C-050.6). */
+  async thumbnail(mediaId: string, signal: AbortSignal): Promise<HostRead<ReadableStream<Uint8Array>>> {
+    return this.stream(mediaId, (client) => client.mediaThumbnail(mediaId, signal))
+  }
+
+  /** Whether the host of the item can be reached now, for an address that streams from it later (MGGL-C-050.4). */
+  async reachable(mediaId: string): Promise<HostRead<true>> {
     const link = this.hostOf(mediaId)
     if (!link) return { kind: 'not_found' }
-    const opened: HostStream = await link.client.mediaFile(mediaId, signal)
-    if (opened.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
-    return opened.kind === 'stream' ? { kind: 'ok', value: opened.body } : { kind: 'not_found' }
+    const answer = await link.client.mediaRecord(mediaId)
+    if (answer.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
+    if (answer.status === 403) return { kind: 'forward_forbidden', machine: link.machine }
+    return answer.status < 300 ? { kind: 'ok', value: true } : { kind: 'not_found' }
+  }
+
+  /** Whether the chosen link's host can store media now (an import checks before it creates anything, MGGL-C-053). */
+  async storeAvailability(): Promise<{ state: string; machine?: string }> {
+    const availability = await this.deps.link.availability()
+    return { state: availability.state, machine: availability.machine }
   }
 
   /** The machine name of the link chosen for media generation, or null when none is chosen. */
@@ -84,20 +114,27 @@ export class ForwardedMedia {
     return answer.kind === 'unreachable' ? { kind: 'host_unreachable', machine: link.machine } : { kind: 'ok', value: answer }
   }
 
-  /** Uploads one registered file to the host and records it here (MGEN-C-055.4-.6). */
-  async register(details: RegistrationDetails, source: ReadableStream<Uint8Array> | Readable, credential: string): Promise<MediaItem> {
-    const availability = await this.deps.link.availability()
+  /** Uploads one registered file to the host and records it here (MGEN-C-055.4-.6). The caller's request key goes to
+   *  the host, and a retry with it answers the item already made (SB-15); the record keeps the host's created time
+   *  (SB-16). */
+  async register(details: ForwardedRegistration, source: ReadableStream<Uint8Array> | Readable, credential: string): Promise<MediaItem> {
+    const earlier = details.requestKey ? this.deps.store.repo.byRequestKey(credential, details.requestKey) : null
+    const availability = earlier ? null : await this.deps.link.availability()
     const link = this.deps.link.chosen()
-    if (availability.state !== 'ready' || !link) throw new ForwardRefusal(availability.state, availability.machine)
+    if (earlier || !availability || availability.state !== 'ready' || !link) {
+      await drainSource(source)
+      if (earlier) return earlier
+      throw new ForwardRefusal(availability?.state ?? 'forward_not_configured', availability?.machine)
+    }
     const staged = await this.deps.store.stageUpload(source)
     try {
-      const sent = { origin: { kind: 'forwarded' }, prompt: details.prompt, mode: details.mode, request_key: randomUUID() }
+      const sent = { origin: { kind: 'forwarded' }, prompt: details.prompt, mode: details.mode, request_key: details.requestKey ?? randomUUID(), ...(details.createdAt === null ? {} : { created_at: details.createdAt }) }
       const upload = { path: staged.path, mediaType: sniffContentType(staged.head), details: sent }
       const answer = await this.deps.link.withRetries(() => link.client.register(upload))
       if (answer.kind === 'unreachable') throw new ForwardRefusal('forward_unreachable', link.machine)
       if (answer.status >= 300) throw new ForwardRefusal(refusedCategory(answer), link.machine)
-      const item = localItem(answer.body, { origin: details.origin, credential, jobId: null, mode: details.mode, createdAt: this.deps.clock.now() })
-      this.adopt(item, link.id)
+      const item = localItem(answer.body, { origin: details.origin, credential, jobId: null, mode: details.mode, now: this.deps.clock.now() })
+      this.adopt(item, link.id, details.requestKey, details.refs)
       return item
     } finally {
       await this.deps.store.discardUpload(staged)
@@ -143,9 +180,18 @@ export class ForwardedMedia {
     return this.stopped ? undefined : this.deps.repo.queuedDeletes(linkId)[0]
   }
 
-  private adopt(item: MediaItem, linkId: string): void {
+  private adopt(item: MediaItem, linkId: string, requestKey: string | null = null, refs: 'now' | 'deferred' = 'now'): void {
     this.deps.repo.markOnHost(item.id, linkId)
-    this.deps.store.adoptRemote(item)
+    this.deps.store.adoptRemote(item, requestKey, refs)
+  }
+
+  private async stream(mediaId: string, open: (client: ChosenLink['client']) => Promise<HostStream>): Promise<HostRead<ReadableStream<Uint8Array>>> {
+    const link = this.hostOf(mediaId)
+    if (!link) return { kind: 'not_found' }
+    const opened = await open(link.client)
+    if (opened.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
+    if (opened.kind === 'refused' && opened.status === 403) return { kind: 'forward_forbidden', machine: link.machine }
+    return opened.kind === 'stream' ? { kind: 'ok', value: opened.body } : { kind: 'not_found' }
   }
 
   private hostOf(mediaId: string): ReturnType<ForwardLink['byId']> {
@@ -164,7 +210,7 @@ export function refusedCategory(answer: HostAnswer & { kind: 'answer' }): string
 /** This device's record of an item the host stores, from the host's record and this device's own origin. */
 function localItem(
   host: Record<string, unknown>,
-  own: { origin: Record<string, unknown>; credential: string; jobId: string | null; mode: string | null; createdAt: number },
+  own: { origin: Record<string, unknown>; credential: string; jobId: string | null; mode: string | null; now: number },
 ): MediaItem {
   const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null)
   return {
@@ -181,7 +227,7 @@ function localItem(
     width: numberOrNull(host.width),
     height: numberOrNull(host.height),
     durationS: numberOrNull(host.duration_s),
-    createdAt: own.createdAt,
+    createdAt: typeof host.created_at === 'number' ? host.created_at : own.now,
     deletedAt: null,
   }
 }

@@ -17,6 +17,7 @@ import { SwapRecord } from './queue/swap-record'
 import { type GivenWorkflow, legacyWorkflows } from './queue/workflows'
 import type { Mode } from './domain/values'
 import type { DownloadManager } from '../downloads/downloads'
+import { type GalleryBootOptions, GalleryModule } from './gallery/gallery-module'
 
 /** What a boot (or a test) hands media generation. */
 export interface MediaBootOptions {
@@ -30,6 +31,8 @@ export interface MediaBootOptions {
   workflowManifest?: string
   /** Draws a job's seed when it asks for none (injected so tests can repeat one). */
   random?: () => number
+  /** media-generation/gallery's boot seam: the transfer address clock and, in tests, a thumbnail maker. */
+  gallery?: GalleryBootOptions
 }
 
 /** The GPU the queue shares with the chat model: the guard both hold it through, and the engine it swaps out. */
@@ -68,7 +71,17 @@ export async function bootMedia(opts: {
   hold?.follow(module.status)
   await module.recover()
   opts.db.referenceObserver = new MediaReferences(module.store, module.orphanFollower())
-  return { module, store: module.store, clock, swapRecord }
+  const gallery = new GalleryModule({
+    db: opts.db,
+    store: module.store,
+    forwarded: module.forwarding?.media ?? null,
+    dataDir: opts.store.dir(),
+    clock,
+    linkName: (linkId) => opts.store.read().apiKeys.find((key) => key.id === linkId)?.name ?? null,
+    boot: opts.media?.gallery,
+  })
+  gallery.recover()
+  return { module, store: module.store, clock, swapRecord, gallery }
 }
 
 /** The active workflow per mode in config (MGWF-C-060.4): a mode without an entry runs its default. */

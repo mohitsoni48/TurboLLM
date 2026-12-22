@@ -35,6 +35,9 @@ export interface AttachmentJanitorDeps {
   /** Generated and registered media (MGEN-C-053, MGEN-C-054): the files of items deleted longer ago than the grace
    *  period, and files no item names, are removed after the attachment collection. */
   media?: { sweepOrphans(graceMs: number): Promise<number> }
+  /** The gallery's thumbnails (media-generation/gallery MGGL-C-102): a thumbnail goes with its item, after the media
+   *  step. */
+  thumbnails?: { sweepOrphans(graceMs: number): Promise<number> }
 }
 
 export interface AttachmentJanitorSummary {
@@ -99,6 +102,7 @@ export class AttachmentJanitor {
     } finally {
       await this.sweepFolderFiles()
       await this.sweepMedia()
+      await this.sweepThumbnails()
     }
   }
 
@@ -110,6 +114,17 @@ export class AttachmentJanitor {
       if (deleted) this.d.log(`[media] deleted ${deleted} media files no item keeps`)
     } catch (e) {
       this.d.log(`[media] orphan sweep failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  /** The gallery's thumbnails of items now gone; after the media step, and its own failure is logged the same way. */
+  private async sweepThumbnails(): Promise<void> {
+    if (!this.d.thumbnails) return
+    try {
+      const deleted = await this.d.thumbnails.sweepOrphans(this.d.graceMs ?? DEFAULT_GRACE_MS)
+      if (deleted) this.d.log(`[gallery] deleted ${deleted} thumbnails no item keeps`)
+    } catch (e) {
+      this.d.log(`[gallery] thumbnail sweep failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 

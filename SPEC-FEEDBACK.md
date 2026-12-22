@@ -743,3 +743,53 @@ jsdom cannot measure page memory, frame time or file bytes saved by a browser. T
 - tiles load thumbnails only, never the file.
 
 The measurements belong to QA's browser probe.
+
+## media-generation/gallery · web-typescript (implementation rev 4, daemon half)
+
+### SF-36: The download name of an item with no mode (MGGL-C-020.3, `value:mggl.download.name`)
+
+- **Status:** Open. Raised by the daemon implementer; built as recommended, so changing it is a small edit in `src/media/gallery/domain/download-name.ts`.
+
+An item registered through the API may have no mode, so `{mode}` in `value:mggl.download.name` has no value.
+
+**Recommendation:** use the type word (`image` or `video`) in its place, so the name stays `{type}-{yyyyMMdd-HHmmss}-{id8}.{ext}`.
+
+### SF-37: Thumbnails of GIF, WebP and other non-PNG, non-JPEG images (MGGL-C-004, SF-1)
+
+- **Status:** Open. Raised by the daemon implementer; built as recommended.
+
+The built-in decoder (pngjs, jpeg-js) reads PNG and JPEG only. Other stored image types are thumbnailed by ffmpeg when it is on PATH, as videos are. Without ffmpeg they show the type placeholder, as a video does.
+
+**Recommendation:** keep it that way. Every image the parent's backends produce is PNG or JPEG, so the placeholder appears only for uploaded or imported GIF and WebP files on a host without ffmpeg.
+
+### SF-38: A transparent image's thumbnail background (MGGL-C-004)
+
+- **Status:** Open. Raised by the daemon implementer; built as recommended.
+
+Thumbnails are JPEG (SF-1), which has no transparency.
+
+**Recommendation:** composite transparent pixels over white, which matches the gallery's light tile background. A dark theme shows a white box behind a transparent image's thumbnail; the full view is unaffected.
+
+### SF-39: A view address on a forwarding device and `Range` (MGGL-C-021, MGGL-C-050.6)
+
+- **Status:** Open. Raised by the daemon implementer.
+
+On the media host a view address answers `Range` with 206. On a forwarding device the file streams from the host whole, with 200, because the parent's link read has no range. A video plays from the start, but seeking far ahead waits for the bytes before it.
+
+**Recommendation:** accept for this feature. Pass `Range` through the link read when the parent's link client gains it.
+
+### SF-40: Two daemon tests use a link grant the parent's migration upgrades (MGGL-C-010.1, MGGL-C-053.3)
+
+- **Status:** Open. Raised by the daemon implementer for the test author.
+
+Both tests build a token as `fullGrant()` without `media:generate`. That list is exactly `FULL_PRESET_BEFORE_MEDIA`, so the host's one-time migration (MGEN-C-070.6) adds `media:generate` at boot, and the token can then reach everything. The parent's MGEN-C-006.3 test uses `LINK_PRESETS.server` for this reason, and says so in a comment.
+
+**Recommendation:** use `[...LINK_PRESETS.server]` (or any grant that is not the old full preset) in both tests.
+
+### SF-41: `storedFiles` counts the workflows folder (MGGL-C-041.1, MGGL-C-042.3, MGGL-C-042.6, MGGL-C-042.7, MGGL-C-043.2)
+
+- **Status:** Open. Raised by the daemon implementer for the test author.
+
+`storedFiles` lists every name in `<data>/media/` except `.tmp`. Since media-generation/workflows, the daemon also writes `<data>/media/workflows/` (defaults in effect, imported workflows, download records), so a test expecting `[]` sees `['workflows']`, and MGGL-C-042.6 counts 2 where it expects 1.
+
+**Recommendation:** filter out `workflows` in `storedFiles` (`src/media/test/test-support/store-fixture.ts`), as it already filters out `.tmp`. The implementer could not check whether the import leaves stored files behind without that change.

@@ -12,12 +12,14 @@ import { notFound } from './route-access'
 export async function hostRecord(c: Context, forwarding: Forwarding, item: MediaItem): Promise<Response> {
   const read = await forwarding.media.read(item)
   if (read.kind === 'host_unreachable') return hostUnreachable(c, read.machine)
+  if (read.kind === 'forward_forbidden') return refuse(c, 'forward_forbidden', { machine: read.machine })
   return read.kind === 'ok' ? c.json(mediaView(read.value)) : notFound(c)
 }
 
 export async function hostFile(c: Context, forwarding: Forwarding, item: MediaItem): Promise<Response> {
   const read = await forwarding.media.file(item.id, c.req.raw.signal)
   if (read.kind === 'host_unreachable') return hostUnreachable(c, read.machine)
+  if (read.kind === 'forward_forbidden') return refuse(c, 'forward_forbidden', { machine: read.machine })
   if (read.kind === 'not_found') return notFound(c)
   const headers = { 'content-type': item.mediaType, 'content-length': String(item.bytes), 'x-content-type-options': 'nosniff' }
   return c.body(read.value, 200, headers)
@@ -27,11 +29,12 @@ export async function hostSummary(c: Context, forwarding: Forwarding): Promise<R
   const read = await forwarding.media.summary()
   if (read.kind === 'host_unreachable') return hostUnreachable(c, read.machine)
   if (read.kind === 'not_found') return refuse(c, 'forward_not_configured')
+  if (read.kind === 'forward_forbidden') return refuse(c, 'forward_forbidden', { machine: read.machine })
   return c.json(read.value.body, read.value.status === 200 ? 200 : 502)
 }
 
 /** The forwarded item or summary is on a machine that cannot be reached now. */
-function hostUnreachable(c: Context, machine: string): Response {
+export function hostUnreachable(c: Context, machine: string): Response {
   const reason = fillString('mgen.media.host_unreachable', { machine })
   return c.json(
     {

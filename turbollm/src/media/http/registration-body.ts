@@ -10,6 +10,8 @@ export interface RegistrationDetails {
   prompt: string | null
   mode: string | null
   requestKey: string | null
+  /** `created_at` (SF-3, epoch ms): the created time to record, held between 0 and now by the store. */
+  createdAt: number | null
 }
 
 export type Registration = { ok: true; item: MediaItem } | { ok: false; fields: FieldFailure[] }
@@ -42,7 +44,7 @@ function refused(field: string, rule: string): Registration {
 
 function parseDetails(raw: string): RegistrationDetails | null {
   try {
-    const value = JSON.parse(raw) as { origin?: unknown; prompt?: unknown; mode?: unknown; request_key?: unknown }
+    const value = JSON.parse(raw) as { origin?: unknown; prompt?: unknown; mode?: unknown; request_key?: unknown; created_at?: unknown }
     const origin = value.origin
     if (origin === null || typeof origin !== 'object' || typeof (origin as { kind?: unknown }).kind !== 'string') return null
     return {
@@ -50,6 +52,7 @@ function parseDetails(raw: string): RegistrationDetails | null {
       prompt: typeof value.prompt === 'string' ? value.prompt : null,
       mode: typeof value.mode === 'string' ? value.mode : null,
       requestKey: typeof value.request_key === 'string' && value.request_key !== '' ? value.request_key : null,
+      createdAt: typeof value.created_at === 'number' && Number.isFinite(value.created_at) ? value.created_at : null,
     }
   } catch (error) {
     if (error instanceof SyntaxError) return null

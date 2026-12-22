@@ -19,6 +19,8 @@ export interface MediaItem {
   durationS: number | null
   createdAt: number
   deletedAt: number | null
+  /** SHA-256 of the stored file, hex; null for an item stored before hashes were recorded or kept on another machine. */
+  sha256?: string | null
 }
 
 export interface ListQuery {
@@ -44,8 +46,8 @@ export class MediaRepository {
   insert(item: MediaItem, requestKey: string | null = null): void {
     this.db
       .prepare(
-        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key, sha256)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         item.id,
@@ -64,6 +66,7 @@ export class MediaRepository {
         item.durationS,
         item.createdAt,
         requestKey,
+        item.sha256 ?? null,
       )
   }
 
@@ -144,6 +147,11 @@ export class MediaRepository {
       .map((row) => String(row.id))
   }
 
+  /** Records the SHA-256 of an item stored before hashes were recorded. */
+  setSha256(id: string, sha256: string): void {
+    this.db.prepare('UPDATE media_items SET sha256 = ? WHERE id = ? AND sha256 IS NULL').run(sha256, id)
+  }
+
   markFileGone(id: string): void {
     this.db.prepare('UPDATE media_items SET file_gone = 1 WHERE id = ?').run(id)
   }
@@ -205,5 +213,6 @@ function toItem(row: Row): MediaItem {
     durationS: row.duration_s === null ? null : Number(row.duration_s),
     createdAt: Number(row.created_at),
     deletedAt: row.deleted_at === null ? null : Number(row.deleted_at),
+    sha256: typeof row.sha256 === 'string' ? row.sha256 : null,
   }
 }

@@ -8,6 +8,8 @@ import type { SwapRecord } from '../queue/swap-record'
 import type { MediaModule } from '../media-module'
 import type { MediaStore } from '../store/media-store'
 import type { MediaClock } from '../clock'
+import type { GalleryModule } from '../gallery/gallery-module'
+import { registerGallery } from '../gallery/register-gallery'
 import { apiCredential, linkCredential, linkOrigin } from './credential'
 import { registerFacadeEvents } from './media-events'
 import { registerJobRoutes } from './job-routes'
@@ -22,6 +24,9 @@ export interface MediaWiring {
   clock: MediaClock
   /** The chat model a swap took out, kept across a stop mid-swap (MGEN-C-060.3); absent where nothing swaps. */
   swapRecord?: SwapRecord
+  /** media-generation/gallery: its listing, thumbnails, transfers, exports and imports; the orphan sweep's thumbnail
+   *  step is `gallery.thumbnails`. Absent in tests that wire media by hand. */
+  gallery?: GalleryModule
 }
 
 export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
@@ -31,11 +36,14 @@ export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
     credentialOf: (c) => linkCredential(linkKeyOf(c)),
     originOf: (c, origin) => linkOrigin(linkKeyOf(c), origin),
   }
+  const gallery = media.gallery
+  const onDeleted = gallery ? (item: { id: string; origin: Record<string, unknown> }) => gallery.log.deleted(item.id, String(item.origin.kind), 'deleted') : undefined
   for (const mount of [api, facade]) {
     registerJobRoutes(app, media.module, mount)
-    registerMediaRoutes(app, media.module, mount)
+    registerMediaRoutes(app, media.module, mount, onDeleted)
     registerCapabilitiesRoute(app, media.module, mount)
   }
+  if (gallery) registerGallery(app, d, media.module, gallery, { api, facade, linkKeyOf })
   registerWorkflowWrites(app, media.module, api)
   registerModelRoutes(app, media.module, api)
   registerFacadeEvents(app, media.module, media.clock, facade)

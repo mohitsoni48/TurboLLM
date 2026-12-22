@@ -79,6 +79,11 @@ export class LinkMediaClient {
     return this.open(`${MEDIA}/${encodeURIComponent(mediaId)}/file`, AbortSignal.any([signal, AbortSignal.timeout(TRANSFER_DEADLINE_MS)]))
   }
 
+  /** The item's thumbnail as the host's gallery makes it (media-generation/gallery, MGGL-C-050). */
+  async mediaThumbnail(mediaId: string, signal: AbortSignal): Promise<HostStream> {
+    return this.open(`${MEDIA}/${encodeURIComponent(mediaId)}/thumbnail`, AbortSignal.any([signal, AbortSignal.timeout(CALL_DEADLINE_MS * 4)]))
+  }
+
   /** The façade's media event stream; it stays open until `signal` aborts or the link drops. */
   events(signal: AbortSignal): Promise<HostStream> {
     return this.open('/v1/media-generation/events', signal)

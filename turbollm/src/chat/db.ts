@@ -847,9 +847,10 @@ export class ConversationStore {
     return { conversations: rows.map(rowToConv), nextCursor }
   }
 
-  createConversation(partial?: Partial<Pick<Conversation, 'title' | 'systemPrompt' | 'modelKey' | 'sampling' | 'expertMode' | 'toolPolicy' | 'kind' | 'folderId' | 'agentId' | 'skillIds' | 'allowedTools' | 'chatAgentId' | 'preserveThinking'>>): Conversation {
+  createConversation(partial?: Partial<Pick<Conversation, 'id' | 'title' | 'systemPrompt' | 'modelKey' | 'sampling' | 'expertMode' | 'toolPolicy' | 'kind' | 'folderId' | 'agentId' | 'skillIds' | 'allowedTools' | 'chatAgentId' | 'preserveThinking'>>): Conversation {
     const now = new Date().toISOString()
-    const id = randomUUID()
+    // An import names its chat before writing it, so the media it registers first can name their message's chat.
+    const id = partial?.id ?? randomUUID()
     // preserve_thinking's column default is baked in at ALTER TABLE time (v25) and can't
     // be changed retroactively for already-migrated DBs — so "on by default for new chats"
     // is enforced here instead, by always writing an explicit value.

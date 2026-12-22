@@ -1,7 +1,7 @@
 // The private media storage (MGEN-C-050, MGEN-C-052, MGEN-C-108): `<data>/media/<mediaId>`, written to
 // `<data>/media/.tmp/<uuid>` with a byte cap and moved into place only when complete. A name a backend or an upload
 // gave the file is never used. The swap record also lives in `<data>/media` and is never a media file.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { open, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -23,6 +23,8 @@ export interface StagedFile {
   bytes: number
   /** The leading bytes, for sniffing the type. */
   head: Uint8Array
+  /** SHA-256 of the whole content, hex (a with-media export describes each file by it, MGGL-C-105). */
+  sha256: string
 }
 
 const TEMP_DIR = '.tmp'
@@ -52,7 +54,7 @@ export class MediaFiles {
     const input = source instanceof Readable ? source : Readable.fromWeb(source as import('node:stream/web').ReadableStream<Uint8Array>)
     try {
       await pipeline(input, counter, createWriteStream(path), signal ? { signal } : {})
-      return { path, bytes: counter.bytes, head: counter.head() }
+      return { path, bytes: counter.bytes, head: counter.head(), sha256: counter.digest() }
     } catch (error) {
       await rm(path, { force: true })
       throw error
@@ -96,9 +98,9 @@ export class MediaFiles {
     }
   }
 
-  /** The file as a stream, for a media read. */
-  read(mediaId: string): Readable {
-    return createReadStream(this.pathOf(mediaId))
+  /** The file as a stream, for a media read; `range` reads bytes `start` to `end` inclusive. */
+  read(mediaId: string, range?: { start: number; end: number }): Readable {
+    return createReadStream(this.pathOf(mediaId), range)
   }
 
   async remove(mediaId: string): Promise<void> {
@@ -116,9 +118,10 @@ export class MediaFiles {
   }
 }
 
-/** Counts bytes through a pipeline, keeps the leading bytes, and fails once the count passes the cap. */
+/** Counts and hashes bytes through a pipeline, keeps the leading bytes, and fails once the count passes the cap. */
 class CappedCounter extends Transform {
   bytes = 0
+  private readonly hash = createHash('sha256')
   private readonly leading: Buffer[] = []
   private leadingBytes = 0
 
@@ -136,7 +139,12 @@ class CappedCounter extends Transform {
       this.leading.push(chunk.subarray(0, SNIFF_BYTES - this.leadingBytes))
       this.leadingBytes += Math.min(chunk.length, SNIFF_BYTES)
     }
+    this.hash.update(chunk)
     done(null, chunk)
+  }
+
+  digest(): string {
+    return this.hash.digest('hex')
   }
 
   head(): Uint8Array {

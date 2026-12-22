@@ -16,9 +16,19 @@ export interface PartRefusal {
   reason: string
 }
 
+/** A generated item an imported chat describes but did not bring (media-generation/gallery SF-8). */
+export interface NotIncludedMedia {
+  type: 'image' | 'video'
+  mode: string | null
+  prompt: string | null
+  /** ISO 8601, as the export described it. */
+  createdAt: string | null
+}
+
 export interface GenerationPart {
   partId: string
-  origin: 'forced' | 'tool'
+  /** `imported`: brought by a chat import (media-generation/gallery MGGL-C-040, MGGL-C-041), with no job. */
+  origin: 'forced' | 'tool' | 'imported'
   toolCallId?: string
   kind: 'owning' | 'reference'
   jobId: string | null
@@ -31,6 +41,8 @@ export interface GenerationPart {
   requestKey?: string
   /** On a reference: the message whose part owns the job and its media. */
   source?: { messageId: string }
+  /** On an imported part: the description of an item the import did not bring. */
+  notIncluded?: NotIncludedMedia
 }
 
 /** A timeline block placing a generation part among the reply's text blocks. */

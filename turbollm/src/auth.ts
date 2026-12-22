@@ -422,6 +422,10 @@ function isExempt(c: Context): boolean {
   if (c.req.path === '/healthz') return true
   if (c.req.method !== 'GET') return false
   const p = c.req.path
+  // A gallery transfer address (media-generation/gallery, security note in docs/stack-decision.md): the browser's
+  // download manager and media elements fetch it with no credential, so the random token in it is the credential,
+  // bound to the key that asked, short-lived, single-use for a download, and void once that key is revoked.
+  if (p.startsWith('/api/v1/media-transfer/')) return true
   // The bare prefixes too: the gateway's app.all('/v1/*') also matches '/v1', so a keyless
   // GET /v1?<query> reached gatewayV1Handler and proxied to the engine.
   const under = (prefix: string) => p === prefix || p.startsWith(`${prefix}/`)

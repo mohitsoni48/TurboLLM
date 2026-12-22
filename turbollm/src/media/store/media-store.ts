@@ -14,13 +14,21 @@ import type { MediaEventSink } from '../events/media-event-hub'
 import { type ByteReader, imageDimensions } from './image-dimensions'
 import { videoFacts } from './video-facts'
 import { type MediaFiles, MediaTooLargeError, type StagedFile } from './media-files'
+import { MediaPins } from './media-pins'
 import { type ListQuery, type MediaItem, MediaRepository } from './media-repository'
 
-/** Why a file was not stored: not an image or video, or past the per-file cap. */
+/** Why a file was not stored: not an image or video, past the per-file cap, or under a chat message that does not
+ *  exist (SB-17). */
 export class MediaRejectedError extends Error {
-  constructor(readonly reason: 'unsupported' | 'too_large') {
-    super(reason === 'unsupported' ? 'the file is not an image or video' : 'the file is larger than the allowed size')
+  constructor(readonly reason: 'unsupported' | 'too_large' | 'no_message') {
+    super(REJECTIONS[reason])
   }
+}
+
+const REJECTIONS = {
+  unsupported: 'the file is not an image or video',
+  too_large: 'the file is larger than the allowed size',
+  no_message: 'the origin message does not exist in that chat',
 }
 
 /** The job facts a stored output carries (MGEN-C-050.3). */
@@ -41,6 +49,11 @@ export interface RegisterInput {
   mode: string | null
   /** A retried registration with the same key from the same credential answers the item already made (MGEN-C-055.5). */
   requestKey?: string | null
+  /** The created time to record (SF-3, epoch ms), held between 0 and now; now when absent. */
+  createdAt?: number | null
+  /** `deferred`: the chat origin's message is written later (an import writes its chat last, in one unit), so no
+   *  reference is made now and the message need not exist yet; the item is held from the orphan follow until then. */
+  refs?: 'now' | 'deferred'
 }
 
 export interface ListPage {
@@ -53,6 +66,10 @@ const MAX_PAGE = 200
 
 export class MediaStore {
   readonly repo: MediaRepository
+  /** Items an import registered whose messages it has not written yet: a chat write meanwhile does not delete them. */
+  readonly held = new Set<string>()
+  /** Items an export is streaming: the orphan sweep keeps their files until it ends (P4). */
+  readonly pins = new MediaPins()
   private readonly db: ConversationStore
 
   constructor(
@@ -89,17 +106,21 @@ export class MediaStore {
   /** Registers one file under an origin (MGEN-C-055); a chat origin's message then references it. */
   async register(input: RegisterInput, signal?: AbortSignal): Promise<MediaItem> {
     const earlier = input.requestKey ? this.repo.byRequestKey(input.credential, input.requestKey) : null
-    if (earlier) {
-      await drain(input.source)
-      return earlier
+    const refNow = input.origin.kind === 'chat' && input.refs !== 'deferred'
+    if (earlier || (refNow && !this.repo.messageExists(String(input.origin.message), String(input.origin.conversation)))) {
+      await drainSource(input.source)
+      if (earlier) return earlier
+      throw new MediaRejectedError('no_message')
     }
     const staged = await this.stageMedia(input.source, signal)
     try {
-      const item = await this.describe(staged, input.origin, input.credential, { job: null, prompt: input.prompt, mode: input.mode })
+      const createdAt = heldCreatedAt(input.createdAt, this.clock.now())
+      const item = await this.describe(staged, input.origin, input.credential, { job: null, prompt: input.prompt, mode: input.mode, createdAt })
       await this.files.commit(staged, item.id)
+      if (!refNow && input.origin.kind === 'chat') this.held.add(item.id)
       this.db.transaction(() => {
         this.repo.insert(item, input.requestKey ?? null)
-        if (input.origin.kind === 'chat') this.repo.addRef(String(input.origin.message), 'media', item.id)
+        if (refNow) this.repo.addRef(String(input.origin.message), 'media', item.id)
       })
       this.announce('media.added', item)
       return item
@@ -111,12 +132,13 @@ export class MediaStore {
 
   /** Records an item whose file another machine stores (a forwarded item on its media host, MGEN-C-107), referenced
    *  by the messages that reference its job or, for a chat registration, by its message; announced when new. */
-  adoptRemote(item: MediaItem): boolean {
+  adoptRemote(item: MediaItem, requestKey: string | null = null, refs: 'now' | 'deferred' = 'now'): boolean {
     const added = this.db.transaction(() => {
       if (this.repo.get(item.id)) return false
-      this.repo.insert(item)
+      this.repo.insert(item, requestKey)
       if (item.jobId) this.repo.refsFollowJob(item.jobId, [item.id])
-      else if (item.origin.kind === 'chat') this.repo.addRef(String(item.origin.message), 'media', item.id)
+      else if (item.origin.kind === 'chat' && refs === 'now') this.repo.addRef(String(item.origin.message), 'media', item.id)
+      else if (item.origin.kind === 'chat') this.held.add(item.id)
       return true
     })
     if (added) this.announce('media.added', item)
@@ -144,8 +166,13 @@ export class MediaStore {
     return { item, deleted: !this.repo.isLive(id) }
   }
 
-  file(id: string): Readable | null {
-    return this.repo.isLive(id) && this.files.exists(id) ? this.files.read(id) : null
+  file(id: string, range?: { start: number; end: number }): Readable | null {
+    return this.repo.isLive(id) && this.files.exists(id) ? this.files.read(id, range) : null
+  }
+
+  /** The stored file's path when it is in place, whether the item is listed or not (a thumbnail, a pinned export). */
+  storedPath(id: string): string | null {
+    return this.files.exists(id) ? this.files.pathOf(id) : null
   }
 
   /** Deletes one item (MGEN-C-054); deleting an item already deleted changes nothing. */
@@ -181,7 +208,7 @@ export class MediaStore {
    *  announces it (MGEN-C-053, MGEN-C-057.4). */
   afterChatWrite(): MediaItem[] {
     const now = this.clock.now()
-    const deleted = this.repo.unreferencedChatItems().filter((item) => this.repo.markDeleted(item.id, now))
+    const deleted = this.repo.unreferencedChatItems().filter((item) => !this.held.has(item.id) && this.repo.markDeleted(item.id, now))
     for (const item of deleted) this.announce('media.deleted', item)
     return deleted
   }
@@ -191,7 +218,7 @@ export class MediaStore {
   async sweepOrphans(graceMs: number): Promise<number> {
     const before = this.clock.now() - graceMs
     let removed = 0
-    for (const id of this.repo.deletedWithFiles(before)) {
+    for (const id of this.repo.deletedWithFiles(before).filter((each) => !this.pins.has(each))) {
       await this.files.remove(id)
       this.repo.markFileGone(id)
       removed++
@@ -224,7 +251,7 @@ export class MediaStore {
     staged: StagedFile,
     origin: Record<string, unknown>,
     credential: string,
-    from: { job: JobFacts | null; prompt: string | null; mode: string | null },
+    from: { job: JobFacts | null; prompt: string | null; mode: string | null; createdAt?: number },
   ): Promise<MediaItem> {
     const mediaType = sniffContentType(staged.head)
     const size = await this.files.withReader(staged.path, (read) => sizeAndDuration(mediaType, read))
@@ -242,8 +269,9 @@ export class MediaStore {
       width: size?.width ?? null,
       height: size?.height ?? null,
       durationS: size?.durationS ?? null,
-      createdAt: this.clock.now(),
+      createdAt: from.createdAt ?? this.clock.now(),
       deletedAt: null,
+      sha256: staged.sha256,
     }
   }
 
@@ -260,13 +288,18 @@ async function sizeAndDuration(mediaType: string, read: ByteReader): Promise<{ w
 }
 
 /** Reads an upload to its end without keeping it, so the request that carried it completes. */
-async function drain(source: ReadableStream<Uint8Array> | Readable): Promise<void> {
+export async function drainSource(source: ReadableStream<Uint8Array> | Readable): Promise<void> {
   if (source instanceof Readable) {
     source.resume()
     await finished(source)
     return
   }
   await source.pipeTo(new WritableStream())
+}
+
+/** A created time a registration gave, held between 0 and now (P3); now when none was given. */
+function heldCreatedAt(given: number | null | undefined, now: number): number {
+  return typeof given === 'number' && Number.isFinite(given) ? Math.min(now, Math.max(0, Math.round(given))) : now
 }
 
 function promptOf(resolved: Record<string, unknown>): string | null {

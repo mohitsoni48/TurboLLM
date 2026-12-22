@@ -16,7 +16,9 @@ import { buildEngineMessages, maybeAutoCompact, compactConversation, setAsideFro
 
 import type { Conversation, ConversationStore, Message, PageOpts, ToolCallRecord } from './db'
 import { InvalidCursorError } from './db'
-import { buildSnapshot, withoutFileRefs } from './chat-export'
+import { buildSnapshot } from './chat-export'
+import { registerChatImportRoutes } from './chat-import-routes'
+import { exportName } from '../media/gallery/export/chat-exports'
 import type { ExportFormat } from './chat-export'
 import { pendingToolApprovalName, resolveToolApproval } from '../tools/approval-gate'
 import { isMcpToolName, listsMcpTool, MCP_APPROVAL_REFUSED_MESSAGE } from '../tools/tool-registry'
@@ -1281,7 +1283,9 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
   // GET /api/v1/conversations/:id/export?format=debug|export
   // Returns the chat as a portable JSON snapshot. format=export adds a
   // Content-Disposition download header so the browser saves it as a file.
-  app.get('/api/v1/conversations/:id/export', (c) => {
+  // With media generation, an export's messages describe their generated items (media-generation/gallery MGGL-C-031),
+  // and the file is named with the local date of the page's time zone (`tz`, SB-21; the daemon's own zone without it).
+  app.get('/api/v1/conversations/:id/export', async (c) => {
     const convId = c.req.param('id')
     const formatParam = c.req.query('format')
     const format: ExportFormat = formatParam === 'export' ? 'export' : 'debug'
@@ -1291,14 +1295,15 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     const cfg = d.store.snapshot()
     const exportedAt = new Date().toISOString()
-    const snap = buildSnapshot(conv as Parameters<typeof buildSnapshot>[0], cfg, d.version, exportedAt, format)
-    const json = JSON.stringify(snap, null, 2)
+    const full = conv as Parameters<typeof buildSnapshot>[0]
+    const exports = d.media?.gallery?.exports
+    const json = format === 'export' && exports
+      ? (await exports.textFile(full, { config: cfg, version: d.version, exportedAt })).toString('utf8')
+      : JSON.stringify(buildSnapshot(full, cfg, d.version, exportedAt, format), null, 2)
 
     if (format === 'export') {
-      const safeTitle = conv.title.replace(/[^a-zA-Z0-9 _-]/g, '').trim().replace(/\s+/g, '-') || 'chat'
-      const dateStr = exportedAt.slice(0, 10)
-      const filename = `${safeTitle}-${dateStr}.turbollm-chat.json`
-      c.header('Content-Disposition', `attachment; filename="${filename}"`)
+      const tz = c.req.query('tz') || Intl.DateTimeFormat().resolvedOptions().timeZone
+      c.header('Content-Disposition', `attachment; filename="${exportName(conv.title, tz, Date.parse(exportedAt))}.turbollm-chat.json"`)
     }
 
     c.header('Content-Type', 'application/json')
@@ -1320,147 +1325,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     return c.json({ url, onlyLocal: share.onlyLocal })
   })
 
-  // ── F-024 / F-036: import chat ────────────────────────────────────────────
-  // POST /api/v1/conversations/import   (application/json)
-  // Auto-detects the payload shape and routes to the correct import path:
-  //   • Array                          → OpenAI bare-array format   (F-036)
-  //   • Object with format=debug|export → proprietary .turbollm-chat.json (F-024)
-  //   • Object with messages but no format → OpenAI object format   (F-036)
-  // Returns { id } with 201 on success.
-  app.post('/api/v1/conversations/import', async (c) => {
-    let raw: unknown
-    try {
-      raw = await c.req.json()
-    } catch {
-      return err(c, 400, 'invalid_file', 'Body must be valid JSON.')
-    }
-
-    // ── Route: OpenAI bare-array format ──────────────────────────────────────
-    if (Array.isArray(raw)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return importOpenAiMessages(c, db, raw as Array<Record<string, unknown>>, undefined, undefined) as any
-    }
-
-    if (typeof raw !== 'object' || raw === null) {
-      return err(c, 400, 'invalid_file', 'Body must be a JSON array or object.')
-    }
-
-    const payload = raw as Record<string, unknown>
-
-    // ── Route: proprietary .turbollm-chat.json (F-024) ──────────────────────
-    if (payload.format === 'debug' || payload.format === 'export') {
-      if (!Array.isArray(payload.messages)) {
-        return err(c, 400, 'invalid_file', 'Missing "messages" array.')
-      }
-      if (typeof payload.chat_id !== 'string') {
-        return err(c, 400, 'invalid_file', 'Missing "chat_id" field.')
-      }
-      if (typeof payload.title !== 'string') {
-        return err(c, 400, 'invalid_file', 'Missing "title" field.')
-      }
-
-      const title = (payload.title as string) || 'Imported chat'
-      const modelKey = typeof payload.model === 'string' ? payload.model : ''
-      const personaId = typeof payload.persona === 'string' ? payload.persona : 'default'
-      const toolPolicy = personaId === 'research' ? 'force_web_search' : undefined
-
-      const newConv = db.createConversation({ title, modelKey, toolPolicy })
-
-      const messages = payload.messages as Array<Record<string, unknown>>
-      for (const m of messages) {
-        const role = m.role as string
-        if (role !== 'user' && role !== 'assistant') continue
-        const content = typeof m.content === 'string' ? m.content : ''
-        // Without their file references (chat-export.ts withoutFileRefs): the file brings no files, and a reference in
-        // it could name another chat's. An entry that is not an object is skipped rather than crashing the import.
-        const toolCalls = Array.isArray(m.tool_calls)
-          ? withoutFileRefs((m.tool_calls as unknown[]).filter((t): t is ToolCallRecord => typeof t === 'object' && t !== null && !Array.isArray(t)))
-          : undefined
-        // A user's voice message brings its words but not its clip: with no typed text, the words become its text.
-        const transcript = role === 'user' && typeof m.transcript === 'string' ? m.transcript : undefined
-        const created = db.addMessage(newConv.id, role as 'user' | 'assistant', content || (transcript ?? ''), {
-          toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
-        })
-        if (transcript !== undefined) db.setMessageTranscript(created.id, transcript)
-      }
-
-      return c.json({ id: newConv.id }, 201)
-    }
-
-    // ── Route: OpenAI object format (has messages, no format field) (F-036) ──
-    if (Array.isArray(payload.messages)) {
-      const titleField = typeof payload.title === 'string' ? payload.title : undefined
-      const modelField = typeof payload.model === 'string' ? payload.model : undefined
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return importOpenAiMessages(c, db, payload.messages as Array<Record<string, unknown>>, titleField, modelField) as any
-    }
-
-    return err(c, 400, 'invalid_file', 'Unrecognised format. Expected a .turbollm-chat.json file or an OpenAI-format JSON (array or object with "messages" array).')
-  })
-}
-
-// ── F-036: OpenAI-format import helper ───────────────────────────────────────
-// Shared by both the bare-array and object-with-messages paths.
-// system messages are skipped (TurboLLM has no system-role message rows).
-// Array content (OpenAI vision format) is coerced to a plain string by joining text parts.
-
-function coerceContent(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) {
-    // OpenAI vision format: [{ type: 'text', text: '...' }, { type: 'image_url', ... }]
-    return content
-      .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
-      .map((p) => (typeof p.text === 'string' ? p.text : ''))
-      .filter(Boolean)
-      .join('\n')
-  }
-  return String(content ?? '')
-}
-
-function deriveTitle(
-  titleField: string | undefined,
-  messages: Array<Record<string, unknown>>,
-): string {
-  if (titleField?.trim()) return titleField.trim().slice(0, 60)
-  // Derive from first user (or any meaningful) message
-  for (const m of messages) {
-    const role = m.role as string
-    if (role !== 'user' && role !== 'assistant') continue
-    const text = coerceContent(m.content).trim()
-    if (text) {
-      const truncated = text.replace(/\s+/g, ' ').slice(0, 60)
-      return truncated
-    }
-  }
-  return 'Imported chat'
-}
-
-function importOpenAiMessages(
-  c: Context,
-  db: ConversationStore,
-  messages: Array<Record<string, unknown>>,
-  titleField: string | undefined,
-  modelField: string | undefined,
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-): any {
-  // Filter to only user/assistant rows (skip system and unknown)
-  const usable = messages.filter((m) => m.role === 'user' || m.role === 'assistant')
-  if (usable.length === 0) {
-    return err(c, 400, 'invalid_file', 'No usable messages found (must have at least one user or assistant message).')
-  }
-
-  const title = deriveTitle(titleField, messages)
-  const modelKey = modelField ?? ''
-
-  const newConv = db.createConversation({ title, modelKey })
-
-  for (const m of usable) {
-    const role = m.role as 'user' | 'assistant'
-    const content = coerceContent(m.content)
-    db.addMessage(newConv.id, role, content)
-  }
-
-  return c.json({ id: newConv.id }, 201)
+  // F-024 / F-036 chat import, and media-generation/gallery's with-media archives (chat-import-routes.ts).
+  registerChatImportRoutes(app, d)
 }
 
 // ── LAN share target (F-023) ───────────────────────────────────────────────────

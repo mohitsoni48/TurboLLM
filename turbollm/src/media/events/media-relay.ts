@@ -2,7 +2,9 @@
 // MGEN-C-105): a snapshot first, then every change in order, filtered to what the subscriber may see. Previews go
 // through a per-subscriber throttle into a single latest-wins slot, so a subscriber that stops reading gets the
 // newest frame when it resumes, never a backlog; one write is out at a time. A subscriber too far behind on ordered
-// events gets a fresh snapshot instead of the backlog.
+// events gets a fresh snapshot in place of the job and status events it missed, but every media.added and
+// media.deleted notice still reaches it once, in order (SB-19: the gallery builds its grid from them); one so far
+// behind that even the notices pass a hard bound is closed, and reconnects to a snapshot.
 import type { MediaClock } from '../clock'
 import { maySee, type MediaCredential } from '../domain/access'
 import { PreviewThrottle } from '../domain/preview-throttle'
@@ -17,10 +19,17 @@ export interface MediaSink {
 /** Ordered events one subscriber may hold unsent before it is resynced with a snapshot. */
 export const MAX_PENDING_EVENTS = 1000
 
+/** Media notices one subscriber may hold unsent before it is closed (SB-19). */
+export const MAX_PENDING_NOTICES = 50_000
+
+const NOTICES = new Set(['media.added', 'media.deleted'])
+
 type Entry = { kind: 'event'; name: string; data: Record<string, unknown> } | { kind: 'preview' } | { kind: 'snapshot' }
 
 export class MediaRelay implements MediaEventListener {
   private pending: Entry[] = [{ kind: 'snapshot' }]
+  /** How many of `pending` are media notices, which a resync keeps. */
+  private notices = 0
   private latestPreview: PreviewFrame | null = null
   private writing = false
   private closed = false
@@ -45,7 +54,11 @@ export class MediaRelay implements MediaEventListener {
   event(event: MediaEvent): void {
     if (this.closed || !this.visible(event.credential)) return
     if (event.name === 'mgen.job' && event.data.end !== undefined) this.dropPreviewOf(String(event.data.id))
-    if (this.pending.length >= MAX_PENDING_EVENTS) this.pending = [{ kind: 'snapshot' }]
+    if (this.pending.length - this.notices >= MAX_PENDING_EVENTS) this.resync()
+    if (NOTICES.has(event.name) && ++this.notices > MAX_PENDING_NOTICES) {
+      this.close()
+      return
+    }
     this.pending.push({ kind: 'event', name: event.name, data: event.data })
     void this.pump()
   }
@@ -59,6 +72,16 @@ export class MediaRelay implements MediaEventListener {
     this.closed = true
     this.throttle.close()
     this.pending = []
+    this.notices = 0
+  }
+
+  /** Drops every unsent event but the media notices and queues one snapshot after them, which carries the state the
+   *  dropped events moved to. */
+  private resync(): void {
+    const kept = this.pending.filter((entry) => entry.kind === 'event' && NOTICES.has(entry.name))
+    this.pending = [...kept, { kind: 'snapshot' }]
+    // The dropped preview slot goes too, so the next frame is queued again.
+    this.latestPreview = null
   }
 
   private visible(credential: string | null): boolean {
@@ -85,6 +108,7 @@ export class MediaRelay implements MediaEventListener {
     this.writing = true
     try {
       for (let entry = this.pending.shift(); entry && !this.closed; entry = this.pending.shift()) {
+        if (entry.kind === 'event' && NOTICES.has(entry.name)) this.notices--
         for (const message of await this.messages(entry)) await this.sink.writeSSE(message)
       }
     } catch {

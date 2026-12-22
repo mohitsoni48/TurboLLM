@@ -64,6 +64,9 @@ const SCHEMA_STEPS: readonly string[] = [
      link_id   TEXT NOT NULL,
      queued_at INTEGER NOT NULL
    );`,
+  // Each stored file's SHA-256 (media-generation/gallery P2: a with-media export describes every file by it, and an
+  // import checks the file against it). Null for items stored before; the gallery fills them in when it reads one.
+  `ALTER TABLE media_items ADD COLUMN sha256 TEXT;`,
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {

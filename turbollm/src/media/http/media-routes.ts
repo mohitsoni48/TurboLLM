@@ -13,7 +13,8 @@ import { readRegistration } from './registration-body'
 import { ForwardRefusal } from '../backend/forwarding/forwarded-media'
 import { hostFile, hostRecord, hostSummary } from './host-media'
 
-export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaMount): void {
+/** `onDeleted` hears each item a delete actually removed (the gallery's log line, MGGL-C-107). */
+export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaMount, onDeleted?: (item: MediaItem) => void): void {
   const base = `${mount.prefix}/media`
 
   app.get(base, (c) => {
@@ -70,6 +71,7 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
     media.store.delete(found.id)
     media.forwarding?.media.followDeleted([found])
     const item = media.store.get(found.id) ?? found
+    if (found.deletedAt === null && item.deletedAt !== null) onDeleted?.(item)
     return c.json(deletedView(item))
   })
 }
@@ -89,11 +91,13 @@ async function register(c: Context, media: MediaModule, credential: MediaCredent
     const outcome = await readRegistration(c.req.raw, (details, file) => {
       if (forwarding) return forwarding.media.register(details, file, credential.identity)
       const origin = mount.originOf(c, details.origin)
-      return media.store.register({ source: file, origin, credential: credential.identity, prompt: details.prompt, mode: details.mode, requestKey: details.requestKey })
+      const { prompt, mode, requestKey, createdAt } = details
+      return media.store.register({ source: file, origin, credential: credential.identity, prompt, mode, requestKey, createdAt })
     })
     if (!outcome.ok) return refuse(c, 'invalid_input', { fields: outcome.fields })
     return c.json(mediaView(outcome.item), 201)
   } catch (error) {
+    if (error instanceof MediaRejectedError && error.reason === 'no_message') return refuse(c, 'invalid_input', { fields: [{ field: 'origin.message', rule: error.message }] })
     if (error instanceof MediaRejectedError) return refuse(c, error.reason === 'too_large' ? 'output_too_large' : 'output_unsupported')
     if (error instanceof ForwardRefusal) return refuse(c, error.category, { machine: error.machine })
     throw error

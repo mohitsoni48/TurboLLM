@@ -847,3 +847,43 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Safety net:** the gallery test files themselves.
 - **Size and risk:** test support only.
 - **Blocks this feature?** No.
+
+## RP-18: The chat routes file mixes every chat concern
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (about 3 000 lines; Biome reports 10 findings, down from 11 now that the import route moved out).
+- **Problem:** conversations, messages, turns, export, share and tool approvals live in one registration function (Structure). Before this change the import route read the whole body into memory with no cap and carried three lint suppressions.
+- **Evidence:** the import route moved to `chat-import-routes.ts` and `chat-import.ts` (R1) without changing its answers. The characterisation test pins those answers.
+- **Proposal:** move export, then share, then each turn route into its own module behind `registerChatRoutes`, the same way.
+- **Safety net:** `src/chat/*.test.ts` and `chat-import-routes.characterisation.test.ts`.
+- **Size and risk:** medium, one route group at a time.
+- **Blocks this feature?** No.
+
+## RP-19: The media store is at the file size cap
+
+- **Where:** `turbollm/src/media/store/media-store.ts` (290 non-blank lines against the 300-line cap).
+- **Problem:** registration, adoption of forwarded items, the orphan sweep, pins and the afterChatWrite rule share one class (Structure).
+- **Evidence:** SB-17's message check, the import's deferred references and the export's pins all had to fit into it in this change.
+- **Proposal:** move registration (staging, sniffing, the message check) into a `MediaRegistration` collaborator and keep the store as the record and file facade.
+- **Safety net:** `src/media/test/store-*.test.ts` and the gallery import tests.
+- **Size and risk:** medium.
+- **Blocks this feature?** No.
+
+## RP-20: A forwarded registration made up its own request key
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts` `register`.
+- **Problem:** it sent a fresh random request key to the host, so a retried registration on the device made a second item on the host (Correctness; SB-15). Fixed in this change by sending the caller's key and checking the local record first.
+- **Evidence:** forwarding test SB-15.
+- **Proposal:** none further; recorded as an anti-pattern to avoid: an idempotency key must come from the caller, never be minted below it.
+- **Safety net:** SB-15.
+- **Size and risk:** done.
+- **Blocks this feature?** No.
+
+## RP-21: The media relay dropped a pending preview slot on resync
+
+- **Where:** `turbollm/src/media/events/media-relay.ts`.
+- **Problem:** past its backlog bound the relay replaced the whole backlog with a snapshot, dropping `media.added` and `media.deleted` notices, and kept a stale latest preview (Correctness; SB-19).
+- **Evidence:** `relay-backlog.test.ts`.
+- **Proposal:** none further; fixed as SF-20 recommends (media notices are never dropped, a subscriber past a hard bound is closed).
+- **Safety net:** `relay-backlog.test.ts`, `src/media/test/events-*.test.ts`.
+- **Size and risk:** done.
+- **Blocks this feature?** No.

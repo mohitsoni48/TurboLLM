@@ -119,3 +119,51 @@ Evidence (planned): flow:mgwf-fallback-survives-restart, contract:mgwf-active-ch
 How: a hidden `<input type="file">` and the HTML drag-and-drop `DataTransfer` on the section (one file, no folder entry
 via `webkitGetAsEntry`), sent as `multipart/form-data` with `fetch` to the connected daemon only.
 Evidence (planned): flow:mgwf-web-drop-file, flow:mgwf-web-remote-import.
+
+## media-generation/gallery (daemon half, `docs/dexter/media-generation-gallery-web-typescript-plan.md`)
+
+### Image thumbnails decoded in pure JavaScript (MGGL-C-004, MGGL-C-102, SF-1)
+How: PNG through `pngjs` 7.0.0 (MIT) and JPEG through `jpeg-js` 0.4.4 (BSD-3-Clause), both pure JavaScript with no
+native build, so the daemon stays installable everywhere it is today (desktop, Android under Termux, Docker). Decoding
+and the JPEG encode run in a `worker_threads` worker (`src/media/gallery/thumbnails/thumbnail-worker.ts`, its own tsup
+entry), at most two at once, each ended after 30 s. A source larger than 64 Mi pixels is refused from its header before
+any decode, and `jpeg-js` gets the same cap as `maxResolutionInMP` and a memory cap. Thumbnails are written once to
+`<data>/gallery/thumbnails/<id>.jpg` (a temporary name, then a rename) and removed by the orphan sweep with their item.
+Alternatives: `sharp` (libvips) was rejected for its native binary per platform; the browser cannot make them because
+a phone's page would have to fetch every full file.
+Evidence: `src/media/gallery/test/thumbnails.test.ts`, `thumbnails-no-ffmpeg.test.ts`.
+
+### Video thumbnails from the host's ffmpeg (MGGL-C-004.2, SF-1, SF-16)
+How: `ffmpeg` found by a PATH lookup at the first video thumbnail and remembered for the daemon's run, no setting. One
+frame is read as raw RGB scaled to the thumbnail size (`-frames:v 1 -vf scale=w:h -f rawvideo -pix_fmt rgb24 pipe:1`,
+30 s limit, arguments passed as an array with no shell) and encoded by the same worker. Without ffmpeg a video shows the
+type placeholder. No dependency added; no ffmpeg is shipped.
+Evidence: `thumbnails.test.ts`, `thumbnails-no-ffmpeg.test.ts`.
+
+### Zip export and import written in the daemon (MGGL-C-032, MGGL-C-033, MGGL-C-042, MGGL-C-106)
+How: `src/media/gallery/zip/` writes a stored (uncompressed) archive as a stream: local headers with data descriptors,
+Zip64 records when a size or offset passes 4 GiB - 1, and the exact archive size computed before the first byte so the
+download carries `Content-Length`. Memory stays at one read buffer per entry and nothing is written to disk. The reader
+takes the central directory (Zip64 aware) of an import spilled to `<data>/gallery/imports/`, refuses on declared
+totals before unpacking, and unpacks one entry at a time through `node:zlib` `createInflateRaw`, counting the real bytes
+against every cap. Alternatives: `archiver` and `yazl` were rejected because neither gives the exact size up front;
+`yauzl` would have been a second dependency for about 150 lines of reading.
+Evidence: `export.test.ts`, `import-archive.test.ts`, `vectors-import-check.test.ts`.
+
+### Security note: transfer addresses need no credential (MGGL-C-010.2, MGGL-C-020, MGGL-C-021, MGGL-C-033)
+The browser's download manager and its `<img>` and `<video>` elements cannot send the daemon's API key, so
+`GET /api/v1/media-transfer/:token` is exempt from the key check in `lanAuth` (`src/auth.ts` `isExempt`). The token
+carries the authority instead, and is held to the following:
+- It is 32 random bytes from `node:crypto` (base64url), held only in memory, so a daemon restart voids every address.
+- It is issued only to a caller that passed the full check of the route that asked (`media:generate`, and a link token
+  sees only its own items), and it is bound to that caller's API key.
+- A download or export address works once and expires after 60 s. A view address can be reused, for a video's range
+  requests, and expires after 10 minutes.
+- Each use checks again that the bound key still exists and, for media, still holds `media:generate`, so revoking a
+  key or a link token voids its addresses at once.
+- An unknown, used, expired or revoked token answers 404 with an empty body, the same for every case, so the answer
+  tells a guesser nothing.
+- A token names one item or one chat export and nothing else, and the route serves no listing or other data.
+At most 10 000 tokens are held, oldest first out. The risk that remains is an address seen in a log or the browser
+history during its lifetime; the short expiry and single use for downloads bound it.
+Evidence: `transfer.test.ts`, `forwarding.test.ts` (MGGL-C-010.1, MGGL-C-050.6).

@@ -838,6 +838,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     db,
     folderFiles,
     media: deps.media.store,
+    thumbnails: deps.media.gallery?.thumbnails,
     log: (line) => console.log(line),
   })
   attachmentJanitor.start()

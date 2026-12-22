@@ -42,6 +42,9 @@ export default defineConfig({
     // graph — the daemon's main thread never loads it.
     'pdf-text-worker': 'src/tools/pdf-text-worker.ts',
     'pdf-text-extract': 'src/tools/pdf-text-extract.ts',
+    // media-generation/gallery's thumbnail decoder runs in a worker of the same shape (thumbnail-maker.ts), so a
+    // large image never blocks the daemon's main thread.
+    'thumbnail-worker': 'src/media/gallery/thumbnails/thumbnail-worker.ts',
     // The Code/Agents feature's entries, imported lazily by cli.js (see the top of this file).
     'code-routes': 'src/code/code-routes.ts',
     'code-run-manager': 'src/code/code-run-manager.ts',

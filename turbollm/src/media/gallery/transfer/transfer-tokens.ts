@@ -1,0 +1,68 @@
+// The transfer addresses of the gallery (SF-4, plan section 5; security note in docs/stack-decision.md): a random
+// token stands in for the credential on `GET /api/v1/media-transfer/:token`, which a browser's download manager or
+// media element fetches without one. A token names what it serves and is bound to the credential that asked for it:
+// it serves nothing once that credential is revoked or loses `media:generate`. A download or export address is used
+// once and lives 60 s; a view address lives 10 minutes and may be reused. Tokens are held in memory only, so a
+// restart voids them all.
+import { randomBytes } from 'node:crypto'
+import type { MediaClock } from '../../clock'
+import { GALLERY_VALUES } from '../domain/gallery-values'
+
+export type TransferTarget =
+  | { kind: 'media'; mediaId: string; purpose: 'download' | 'view'; tz: string }
+  | { kind: 'export'; conversationId: string; includeMedia: boolean; tz: string }
+
+export interface IssuedToken {
+  token: string
+  expiresAt: number
+}
+
+interface Held {
+  target: TransferTarget
+  /** The API key that asked, or null for the owner on this computer. */
+  keyId: string | null
+  expiresAt: number
+  reusable: boolean
+}
+
+/** Tokens held at once; the oldest go first past it, so a caller cannot fill memory with addresses. */
+const MAX_HELD = 10_000
+const TOKEN_BYTES = 32
+
+export class TransferTokens {
+  private readonly held = new Map<string, Held>()
+
+  constructor(private readonly clock: MediaClock) {}
+
+  issue(target: TransferTarget, keyId: string | null): IssuedToken {
+    this.prune()
+    const reusable = target.kind === 'media' && target.purpose === 'view'
+    const expiresAt = this.clock.now() + (reusable ? GALLERY_VALUES.viewAddressMs : GALLERY_VALUES.downloadAddressMs)
+    const token = randomBytes(TOKEN_BYTES).toString('base64url')
+    this.held.set(token, { target, keyId, expiresAt, reusable })
+    return { token, expiresAt }
+  }
+
+  /** The target of a live token, used up when it is single-use; null when unknown, expired, used or revoked.
+   *  `keyStillValid` says whether the bound key still exists and may still reach the target. */
+  take(token: string, keyStillValid: (keyId: string, target: TransferTarget) => boolean): TransferTarget | null {
+    const held = this.held.get(token)
+    if (!held) return null
+    if (this.clock.now() > held.expiresAt || (held.keyId !== null && !keyStillValid(held.keyId, held.target))) {
+      this.held.delete(token)
+      return null
+    }
+    if (!held.reusable) this.held.delete(token)
+    return held.target
+  }
+
+  private prune(): void {
+    const now = this.clock.now()
+    for (const [token, held] of this.held) if (now > held.expiresAt) this.held.delete(token)
+    while (this.held.size >= MAX_HELD) {
+      const oldest = this.held.keys().next().value
+      if (oldest === undefined) break
+      this.held.delete(oldest)
+    }
+  }
+}
