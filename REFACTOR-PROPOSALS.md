@@ -426,3 +426,13 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the download manager finish tests.
 - **Size and risk:** tiny.
 - **Blocks this feature?** No.
+
+## RP-44: Download tests sized from the real disk and reaching into private methods
+
+- **Where:** `turbollm/src/downloads/downloads.enqueue.test.ts` (files sized as a fraction of real `statfs` free space; casts into the private `assertDisk`), the remaining cases of `turbollm/src/downloads/downloads.scale.test.ts`.
+- **Problem:** tests depend on the machine's free space and on private internals (code-quality: deterministic tests, test through the public seam).
+- **Evidence:** a disk filling or freeing during a run changes the outcome; the workflows disk-rule tests needed a `DiskSpace` patch of `node:fs` to be exact.
+- **Proposal:** RP-32's `FreeSpace` port; move these cases onto it and the public `enqueue` API.
+- **Safety net:** the cases themselves, run against the port before the move.
+- **Size and risk:** two test files.
+- **Blocks this feature?** No.
