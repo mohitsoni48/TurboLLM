@@ -4,6 +4,7 @@
 // Temp directories only; fetch is a double, so nothing leaves the machine and no port is touched.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { DiskSpace } from '../media/workflows/test/test-support/disk-space'
 import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -68,7 +69,7 @@ test('4.1: a second large file is refused when the first one\'s unwritten bytes 
   }
 })
 
-test('4.1: bytes already written no longer count against the disk, and a paused row claims nothing', async () => {
+test('4.1: bytes already written no longer count against the disk, but a paused row still claims what it has left to write (MGWF-C-022.3, SB-10)', async () => {
   const restore = withFetch(never)
   try {
     const { modelDir, stateDir } = newDirs()
@@ -77,8 +78,12 @@ test('4.1: bytes already written no longer count against the disk, and a paused 
     const dm = new DownloadManager(storeOf(modelDir, stateDir), () => {}, () => ({}))
     const [a] = await dm.enqueue({ repo: 'owner/a', rfilename: 'a.safetensors', size: half, subdir: 'a' })
     dm.pause(a.id)
-    const [b] = await dm.enqueue({ repo: 'owner/b', rfilename: 'b.safetensors', size: half, subdir: 'b' })
-    assert.ok(b, 'a paused download is not writing, so the second one fits')
+    await assert.rejects(
+      () => dm.enqueue({ repo: 'owner/b', rfilename: 'b.safetensors', size: half, subdir: 'b' }),
+      (e: unknown) => e instanceof DownloadError && e.code === 'insufficient_disk',
+      'the paused row will write its half again on Resume, so the second half does not fit beside it',
+    )
+    assert.equal(dm.list().length, 1, 'the refused file queued nothing')
   } finally {
     restore()
   }
@@ -171,15 +176,20 @@ test('4.1: a row whose folder does not exist any more still counts against the s
   }
 })
 
-test('4.1: resuming a paused row that no longer fits beside the live rows is refused and it stays paused', async () => {
+test('4.1: resuming a paused row that no longer fits beside the live rows is refused and it stays paused (margin on the sum, MGWF-C-022)', async (t) => {
   const restore = withFetch(never)
+  const disk = DiskSpace.install()
+  t.after(() => disk.restore())
   try {
     const { modelDir, stateDir } = newDirs()
-    const half = Math.floor(statfsSync(modelDir).bavail * statfsSync(modelDir).bsize * 0.5)
+    const mb = 1_000_000
+    disk.setFree(modelDir, 10 * mb)
     const dm = new DownloadManager(storeOf(modelDir, stateDir), () => {}, () => ({}))
-    const [a] = await dm.enqueue({ repo: 'owner/a', rfilename: 'a.safetensors', size: half, subdir: 'a' })
+    const [a] = await dm.enqueue({ repo: 'owner/a', rfilename: 'a.safetensors', size: 4 * mb, subdir: 'a' })
     dm.pause(a.id)
-    await dm.enqueue({ repo: 'owner/b', rfilename: 'b.safetensors', size: half, subdir: 'b' })
+    await dm.enqueue({ repo: 'owner/b', rfilename: 'b.safetensors', size: 4 * mb, subdir: 'b' }) // (4 + 4) x 1.1 = 8.8 of 10 MB
+    // 8.6 MB free: a's 4 MB beside b's 4 MB need (4 + 4) x 1.1 = 8.8 MB. (Margin on a's own bytes only would let it: 8.6 - 4 >= 4.4.)
+    disk.setFree(modelDir, 8.6 * mb)
     assert.throws(() => dm.resume(a.id), (e: unknown) => e instanceof DownloadError && e.code === 'insufficient_disk')
     assert.equal(a.status, 'paused')
   } finally {
