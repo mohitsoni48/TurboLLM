@@ -18,6 +18,7 @@ import { type GivenWorkflow, legacyWorkflows } from './queue/workflows'
 import type { Mode } from './domain/values'
 import type { DownloadManager } from '../downloads/downloads'
 import { type GalleryBootOptions, GalleryModule } from './gallery/gallery-module'
+import { MediaApi } from './api/media-api'
 
 /** What a boot (or a test) hands media generation. */
 export interface MediaBootOptions {
@@ -81,7 +82,9 @@ export async function bootMedia(opts: {
     boot: opts.media?.gallery,
   })
   gallery.recover()
-  return { module, store: module.store, clock, swapRecord, gallery }
+  const api = new MediaApi(module, opts.db.handle, clock)
+  await api.videos.completeInterruptedDeletes()
+  return { module, store: module.store, clock, swapRecord, gallery, api }
 }
 
 /** The active workflow per mode in config (MGWF-C-060.4): a mode without an entry runs its default. */

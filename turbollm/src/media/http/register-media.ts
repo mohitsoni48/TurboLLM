@@ -9,6 +9,7 @@ import type { MediaModule } from '../media-module'
 import type { MediaStore } from '../store/media-store'
 import type { MediaClock } from '../clock'
 import type { GalleryModule } from '../gallery/gallery-module'
+import type { MediaApi } from '../api/media-api'
 import { registerGallery } from '../gallery/register-gallery'
 import { apiCredential, linkCredential, linkOrigin } from './credential'
 import { registerFacadeEvents } from './media-events'
@@ -27,6 +28,9 @@ export interface MediaWiring {
   /** media-generation/gallery: its listing, thumbnails, transfers, exports and imports; the orphan sweep's thumbnail
    *  step is `gallery.thumbnails`. Absent in tests that wire media by hand. */
   gallery?: GalleryModule
+  /** media-generation/api: the /v1 image and video endpoints the gateway dispatches to. Absent in tests that wire
+   *  media by hand. */
+  api?: MediaApi
 }
 
 export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {

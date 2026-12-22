@@ -67,6 +67,17 @@ const SCHEMA_STEPS: readonly string[] = [
   // Each stored file's SHA-256 (media-generation/gallery P2: a with-media export describes every file by it, and an
   // import checks the file against it). Null for items stored before; the gallery fills them in when it reads one.
   `ALTER TABLE media_items ADD COLUMN sha256 TEXT;`,
+  // media-generation/api: the videos made through POST /v1/videos (MGAP-C-105, MGAP-C-106), by job ID, with the
+  // caller that made them and when a delete was asked for (a delete the daemon stopped during is completed at boot).
+  `CREATE TABLE IF NOT EXISTS api_videos (
+     id          TEXT PRIMARY KEY,
+     credential  TEXT NOT NULL,
+     caller_kind TEXT NOT NULL,
+     created_at  INTEGER NOT NULL,
+     deleted_at  INTEGER,
+     request     TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS idx_api_videos_listed ON api_videos(deleted_at, created_at, id);`,
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {

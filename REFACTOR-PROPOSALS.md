@@ -1143,3 +1143,43 @@ These were recorded while planning `docs/dexter/media-generation-api-web-typescr
 - **Safety net:** a type check of every caller.
 - **Size and risk:** one file. Small.
 - **Blocks this feature?** No.
+
+## MGAP-RP-16: A held stream runs the gateway's handler a second time on a copied context
+
+- **Where:** `turbollm/src/gateway/held-requests.ts` (`heldStream`, `afterHold`, `freshContext`), called from `gateway.ts` `handleMessages` and `gatewayV1Handler` (`afterHold`).
+- **Problem:** a held stream has to open before routing. The two handlers cannot be split without a large move (MGAP-RP-1), so a held request runs its handler again after the hold, on a new Hono `Context` whose `req.bodyCache` is copied from the first one. The handler is therefore entered twice (once to the hold point, once after the hold). It also relies on Hono's public `bodyCache` field, and it needs the `afterHold` flag and a `message_start` skip in the messages handler (one level of abstraction; hidden coupling to a framework detail).
+- **Evidence:** a held messages stream failed with `TypeError: Response body object should not be disturbed or locked` until the handler got its own context: `streamSSE` sets headers on a context whose answer was already sent.
+- **Proposal:** once MGAP-RP-1 exists, the hold becomes one pipeline step between parse and route, and the re-entry, the flag and the context copy go away.
+- **Safety net:** `media/api/test/held-*.test.ts`, `gateway*.test.ts`, `anthropic*.test.ts`, unchanged.
+- **Size and risk:** follows MGAP-RP-1. Medium.
+- **Blocks this feature?** No.
+
+## MGAP-RP-17: Two ways to delete a media item
+
+- **Where:** `turbollm/src/media/store/media-store.ts` (`delete`, which marks the item and leaves its file for `sweepOrphans`, and `deleteNow`, added for `DELETE /v1/videos/{id}`, which also removes the file unless an export pins it).
+- **Problem:** one concept, two code paths with different effects on disk (one word per concept). A future change to deletion, such as gallery logging or pins, has to be made in both.
+- **Evidence:** MGAP-C-044.3 needs the stored file gone at once. The parent's route leaves it to the sweep.
+- **Proposal:** one `delete(id, { removeFile })`, or have the parent's route remove the file at once too, if the gallery's undo window does not need it.
+- **Safety net:** `media/test/media-*.test.ts`, the gallery suites and `media/api/test/videos-delete.test.ts`.
+- **Size and risk:** one file. Small.
+- **Blocks this feature?** No.
+
+## MGAP-RP-18: Who may see a video is decided outside the parent's access rule
+
+- **Where:** `turbollm/src/media/api/videos.ts` (`visible`: a remote caller sees only rows whose `credential` is its key ID, and the job is then read as `OWNER`) beside `turbollm/src/media/domain/access.ts` (`maySee`, which restricts only link credentials).
+- **Problem:** two visibility rules for the same records (one source of truth per rule). The API reads jobs as the owner, so a change to `maySee` does not reach the video endpoints.
+- **Evidence:** MGAP-C-046 (a remote credential sees its own videos only) has no counterpart in the parent's rule.
+- **Proposal:** add the "remote sees its own" rule to `domain/access.ts` behind a flag the API passes, and read jobs with the caller's credential.
+- **Safety net:** `media/api/test/videos-visibility.test.ts` and the parent's access tests.
+- **Size and risk:** two files. Small.
+- **Blocks this feature?** No.
+
+## MGAP-RP-19: The router still has its own wake-up set beside the guard's (follows MGAP-RP-10)
+
+- **Where:** `turbollm/src/gateway/model-router.ts` (`heldRequests`, `gpuHoldChanged`, `whileGpuHeld`).
+- **Problem:** SB-22 and SB-25 are fixed in `primaryOrHeld`, the shared fallback for "no model named or auto-swap off" and "unknown alias". It waits on `primaryAway()` (the guard's `waitsForGpu`, plus `isBlocked`). Loads (`loadWhenFree`) still wait on `gpuHeld()` (`isBlocked || gpuClaimed`), because the router tests' guard fakes implement only those two methods. The router therefore has two predicates and its own wait set, woken by `boot.ts`'s `onChange` subscription. A router wait still cannot be cancelled (MGAP-RP-5). `held-requests.ts` waits on the guard directly, so there are three waits in all.
+- **Evidence:** MGAP-RP-10, SB-26 (left for later by the owner).
+- **Proposal:** as MGAP-RP-10: `whileGpuHeld(signal)` awaits `comfy.whenFree(signal)`, extended to count `isBlocked`, and `held-requests.ts` reuses it.
+- **Safety net:** `held-router.test.ts`, `model-router*.test.ts`, the parent's `gpu-model-hold*.test.ts`.
+- **Size and risk:** the router, the guard and boot. Small.
+- **Blocks this feature?** No.

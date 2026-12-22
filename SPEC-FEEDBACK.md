@@ -1104,3 +1104,21 @@ They stay as regression guards. Each one fails if the new hold step stops holdin
 The envelope is `{ error: { message, type, param, code } }`. `gateway-errors.test.ts` expects `param: null` on the `queue_full` answer, as OpenAI sends it. The spec does not say whether `param` is null or absent when no field is at fault.
 
 **Recommendation:** make it null. The test assumes null.
+
+### SF-95: media tests: `MGAP-C-031.11` races the parent's availability watch (images-grace.test.ts)
+
+The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits for the count to drop below that reading when the retry s2 reattaches. The parent's availability watch (`workflows/availability-watch.ts`) runs while the test's event subscriber is connected. The 50 s advance fires its 5 s timer. Its callback is async (`tick().finally(() => this.schedule())`), so it sets the next timer only after the test has taken its reading. The reattach clears the grace timer (−1), but the watch's new timer (+1) came in first, so the count never drops below the reading. Traced with the media clock's own timer IDs: grace timer 2 is cleared on reattach, and watch timer 3 was set in between. The implementation stops the grace timer as the criterion asks. Only the test's way of observing it misses this.
+
+**Recommendation:** have the test observe the reattach some other way. For example: wait until `pending()` is no higher than before s1 closed, take the reading after a checkpoint that lets the watch reschedule, or advance by less than the watch interval. Left red. The test was not changed.
+
+### SF-96: media tests: `videos-content.test.ts` reads a response body twice (MGAP-C-042.1 to .3)
+
+`ApiClient.open()` (test-support/jobs-api.ts:156-167) chains `headers.then(res => res.text())` as soon as the request starts. The test then awaits `.headers` and calls `res.arrayBuffer()` on the same Response. That `.then` was registered first, so the body is already being read and undici throws `TypeError: Body is unusable: Body has already been read` before any assertion. This happens whatever the daemon answers.
+
+**Recommendation:** read the content through `.answer` (it would need the bytes, not text), or give `open()` a raw variant that does not read the body. Left red. The test was not changed.
+
+### SF-97: media tests: `MGAP-C-043.3` creates 120 videos against a queue of `value:mgen.queue.max_jobs` 50 (videos-list.test.ts)
+
+`createVideos(world, clock, 120)` creates 120 API videos one after another and expects every create to answer 200. A create is answered at once (MGAP-C-040.1), but each job still goes through the parent queue. Only the throughput of the in-process test-backend (render, then saving) keeps the queue under 50. On this machine create 68 answered `429 queue_full`, which is the parent's rule (MGEN-C-012) applied correctly. Whether the test passes depends on how fast the machine is.
+
+**Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.

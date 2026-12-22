@@ -103,6 +103,7 @@ import { SandboxRuntime } from './sandbox/runtime-install'
 import { SandboxManager } from './sandbox/sandbox-manager'
 import { sandboxSupported } from './sandbox/gate'
 import { loadCore } from './native/load'
+import type { GatewayOptions } from './gateway/gateway'
 
 export interface BootOptions {
   /** The loaded config; its directory is the data dir. */
@@ -129,6 +130,8 @@ export interface BootOptions {
   reconcileTailscale?: boolean
   /** Media generation's platform backends and clock; tests hand it the test backend and a manual clock. */
   media?: MediaBootOptions
+  /** The gateway's timings (keep-alive cadence, engine-slot wait); tests shorten them. Absent: the shipped ones. */
+  gateway?: GatewayOptions
 }
 
 export interface TeardownOptions {
@@ -719,7 +722,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   const cliInteractiveSweepTimer = setInterval(() => sweepInteractiveCliRuns(cliInteractiveSweepDeps), 30_000)
   cliInteractiveSweepTimer.unref()
 
-  const app = createApp(deps)
+  const app = createApp(deps, { gateway: opts.gateway })
 
   // Remote access (ADR-422). Config is the source of truth; `--tunnel` is a per-run override
   // meaning "cloudflare-quick for this run, don't persist" — kept ungated because

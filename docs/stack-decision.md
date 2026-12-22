@@ -190,3 +190,15 @@ the model it names.
 Evidence: `web/src/media/gallery/transfer/chat-export.test.tsx`, `chat-import.test.tsx`,
 `chat-import-characterisation.test.tsx`.
 
+
+## media-generation/api (daemon, `docs/dexter/media-generation-api-web-typescript-plan.md`)
+
+### The OpenAI-compatible media API on the existing gateway and media module, with no new library (MGAP-C-001 to MGAP-C-112)
+How: the gateway's single `/v1` dispatcher (`src/gateway/gateway.ts` `gatewayV1Handler`) hands `/v1/images/...` and
+`/v1/videos[/...]` to `src/media/api/http/media-api-handler.ts` before any engine is chosen. Jobs, media and events are
+the parent's (`JobIntake.accept`, `GenerationQueue`, `MediaStore`, `MediaEventHub`). Bodies are read with Hono and the
+parent's streaming multipart reader (`media/http/multipart.ts`). Ranges use the gallery's `byteRange`. The video records
+are a table in the chat database (`api_videos`, `media/store/media-schema.ts`). Held text requests
+(`src/gateway/held-requests.ts`) wait on `ComfyGuard`'s own predicate and use Hono's `streamSSE` with the existing
+`holdOpen` and `pingWhilePending`. No dependency was added.
+Evidence: `src/media/api/test/*.test.ts` (vector, gateway, held, images, videos and jobs suites).
