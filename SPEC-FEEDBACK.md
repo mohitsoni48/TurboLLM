@@ -649,3 +649,54 @@ The existing branch switch refuses while the chat is generating ("Stop generatio
 MGGL-C-002 filters by "one chat under `string:mggl.filter.chat`" but does not say which chats the list holds.
 
 **Recommendation:** only chats with at least one listed item (any branch, as the filter reads), most recently updated first, by title. Listing every chat would offer many choices that always show `string:mggl.no_match`.
+
+### SF-31: How the tests reach Export chat (MGGL-C-030, MGGL-W-002.4)
+
+- **Status:** Open. Raised by the web test author.
+
+The export dialog opens from `chat.export.action`. That item sits in the chat header's existing share menu, and the menu trigger has no test ID. The tests find the trigger by its current title, "Share or export this chat".
+
+**Recommendation:** keep that title, or give the trigger a test ID (`chat.share.menu`) and the tests will switch to it.
+
+### SF-32: An imported chat opens without changing the address (MGGL-W-003.1, MGGL-C-053.5, MGGL-C-053.6)
+
+- **Status:** Open. Raised by the web test author.
+
+Today `ChatScreen.handleSelect` opens the imported chat by state, and the address stays on the chat that was open. The tests therefore check that the page read the new chat, not the URL. The R4 characterisation test pins the same behaviour.
+
+**Recommendation:** leave it as it is for this feature. If the owner wants the address to follow (`/workspace/chat/<id>`, as the gallery's open in chat does), that is a separate change.
+
+### SF-33: Bindings the tests assume where the spec and test IDs leave the element open
+
+- **Status:** Open. Raised by the web test author. The implementer should follow these or say which differ, so the tests can change before the build.
+
+- `mggl.grid` is the scroll container, and loaded tiles stay in the DOM (no virtual list).
+- Thumbnails are fetched from `/api/v1/media/:id/thumbnail` into blob URLs on `mggl.tile.thumb`.
+- The viewer shows an image or a video from a view address (`POST /api/v1/media/:id/address`, purpose `view`).
+- The video has native play, pause, seek and volume.
+- Open in chat brings the message into view with `scrollIntoView`.
+- Download and export address bodies carry `tz`, the page's IANA zone.
+- Import sends the picked `File` itself through `XMLHttpRequest`, and its upload progress shows a percent in `mggl.import.progress`.
+- A tile's accessible name is "type, mode, prompt, date", then the duration text for a video (MGGL-C-060.1).
+- The import refusal dialog counts as announced (MGGL-C-060.6) when its message is announced in a live region or is the dialog's accessible description.
+- Dialogs and menus may render in a portal. The tests look in the document as well as in the tab.
+
+### SF-34: MGGL-C-005.7's order after SF-3
+
+- **Status:** Open. Raised by the web test author.
+
+Under SF-3, imported items keep their created time. The open gallery therefore places imported items by created time among the existing ones, not on top. The test expects created-time order (`i3, b2, b1, i2, a2, a1, i1`).
+
+**Recommendation:** confirm that SF-3 applies to the live insert as well as to a fresh listing.
+
+### SF-35: Measure criteria checked only by their mechanism on the web side
+
+- **Status:** Open. Raised by the web test author.
+
+jsdom cannot measure page memory, frame time or file bytes saved by a browser. The memory parts of MGGL-C-003.4, MGGL-C-020.5, MGGL-W-002.2 and MGGL-W-003.2 are tested only by their mechanism:
+
+- downloads go through an address to the download manager, with no Blob and no file fetch;
+- imports send the File itself, with no FileReader and no Blob read;
+- tiles load thumbnails only, never the file.
+
+The measurements belong to QA's browser probe.
