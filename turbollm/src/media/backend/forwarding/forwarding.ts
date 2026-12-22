@@ -8,6 +8,7 @@ import type { MediaEventSink } from '../../events/media-event-hub'
 import type { QueueStatus } from '../../queue/queue-status'
 import type { MediaItem } from '../../store/media-repository'
 import type { MediaStore } from '../../store/media-store'
+import { ForwardedCapabilities } from './forwarded-capabilities'
 import { ForwardedJobs } from './forwarded-jobs'
 import { ForwardedMedia } from './forwarded-media'
 import { ForwardedRepository } from './forwarded-repository'
@@ -27,6 +28,8 @@ export interface ForwardingOptions {
 export class Forwarding {
   readonly jobs: ForwardedJobs
   readonly media: ForwardedMedia
+  /** The media host's workflow capabilities and its `mgwf.*` events (media-generation/workflows MGWF-C-060.3). */
+  readonly capabilities: ForwardedCapabilities
   private readonly connection: HostConnection
   private tail: Promise<unknown> = Promise.resolve()
   /** Set at daemon stop: work still queued then is dropped, as the database closes. */
@@ -36,8 +39,12 @@ export class Forwarding {
     const link = new ForwardLink(options.config, options.clock, options.fetchImpl)
     const repo = new ForwardedRepository(options.db)
     this.media = new ForwardedMedia({ store: options.store, repo, link, clock: options.clock })
+    this.capabilities = new ForwardedCapabilities(link, options.events)
     this.connection = new HostConnection(link, options.clock, {
-      event: (event) => this.takeInOrder('a host event', () => this.jobs.hostEvent(event)),
+      event: (event) => {
+        this.capabilities.hostEvent(event)
+        this.takeInOrder('a host event', () => this.jobs.hostEvent(event))
+      },
       opened: (opened) => {
         this.takeInOrder('the reconnect', async () => {
           await this.jobs.linkRestored(opened)

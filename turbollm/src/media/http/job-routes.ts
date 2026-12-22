@@ -1,13 +1,12 @@
 // The job routes (MGEN-C-002, MGEN-C-010-012, MGEN-C-020, MGEN-C-031, MGEN-C-041, MGEN-C-043, MGEN-C-080), mounted on
 // the daemon's API and on the Turbo Link façade with the same handlers.
 import type { Hono } from 'hono'
-import { drawSeed, takeSubmission } from '../queue/submission-intake'
 import type { MediaModule } from '../media-module'
 import { refuse } from './refusal'
 import { denied, type MediaMount, notFound } from './route-access'
 import { readSubmission } from './submission-body'
 
-export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMount, random: () => number = Math.random): void {
+export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMount): void {
   const base = `${mount.prefix}/media-generation`
 
   app.get(`${base}/availability`, async (c) => {
@@ -21,10 +20,7 @@ export function registerJobRoutes(app: Hono, media: MediaModule, mount: MediaMou
     if (refusal) return refusal
     const received = await readSubmission(c.req.raw)
     if (!received.ok) return refuse(c, 'invalid_input', { fields: received.fields })
-    const intake = await takeSubmission(received.body, received.image, { randomSeed: () => drawSeed(random), workflowFor: media.workflowFor })
-    if (!intake.ok) return refuse(c, 'invalid_input', { fields: intake.fields })
-    const request = { ...intake.request, origin: mount.originOf(c, intake.request.origin) }
-    const outcome = await media.jobs.submit(request, credential.identity)
+    const outcome = await media.intake.accept(received.body, received.image, credential.identity, (origin) => mount.originOf(c, origin))
     if (!outcome.ok) return refuse(c, outcome.category, { machine: outcome.machine, fields: outcome.fields })
     return c.json({ id: outcome.id, state: outcome.state, jobs_ahead: outcome.jobs_ahead }, 202)
   })

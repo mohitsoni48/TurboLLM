@@ -447,4 +447,137 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Proposal:** split into a line reader, a frame parser and the reconnect policy.
 - **Safety net:** `chat-api*.test.ts`, `chat-session*.test.ts`.
 - **Size and risk:** medium.
+
+# Raised by media-generation/workflows
+
+The RP numbers in this section are counted on their own: they come from the workflows build and overlap the numbers above. Refer to them as workflows RP-NN.
+
+## RP-32: Split the download manager, inject its HTTP client, and stop swallowing its errors
+
+- **Where:** `turbollm/src/downloads/downloads.ts` (1 665 lines): `DownloadManager` `:191-1330`; module-level mutable test seam `let downloadGet` and `setDownloadGetForTests` `:122-128`; swallowed errors in `settle` `:225-233` (observer errors dropped), `flushRescan` `:1168-1176` (rescan failure dropped), `assertDisk` `:765-770` (an unreadable free space skips the check, SB-9), `dropPart`'s later cleanup `:736-743`.
+- **Problem:** one class owns HF expansion, queueing, concurrency, the disk guard, resume and validator checks, checksum, provenance, the library rescan and persistence (one reason to change becomes many); the HTTP client is global mutable state; failures are swallowed with no log (code-quality: structure, no hidden global state, no swallowed errors).
+- **Evidence:** media-generation/workflows needs a second destination root, per-row options, failure codes and a new disk rule (workflows plan R1); each lands in the same 1 300-line class next to HF-specific rules. A test that forgets to reset `setDownloadGetForTests` leaks its fake into later tests in the same process. A failing rescan or observer leaves no trace.
+- **Proposal:** `DownloadQueue` (rows, concurrency, persistence), `FileTransfer` (one ranged, validated, checksummed transfer with an injected `DownloadGet`), `DiskGuard` (the start-guard rule over a `FreeSpace` port), `HfExpansion` (repo to files) and `Provenance`; the manager composes them. Errors are logged at the boundary.
+- **Safety net:** the existing download manager and `http-get` test files, plus characterisation tests for restore-as-paused, the 416 path and the `file_changed` path before any move.
+- **Size and risk:** one file and its eight test files; onboarding, Discover, Import from URL, the Turbo Link downloads façade and media-generation/workflows depend on it.
+- **Blocks this feature?** No: the workflows plan's R1 adds the few seams it needs under tests.
+
+## RP-33: Untyped ComfyUI client errors, so every refusal reads as "unreachable"
+
+- **Where:** `turbollm/src/media/backend/comfyui/comfyui-client.ts:49`, `:92` (any non-2xx answer becomes a plain `Error` with text), `turbollm/src/media/queue/job-runner.ts:42-44` (every rejection of `accept` fails the job as `backend_unreachable`).
+- **Problem:** the client loses the difference between "ComfyUI did not answer" and "ComfyUI answered and refused" (code-quality: errors handled exactly as the spec's failure behaviour). The design side of SB-11 in the workflows plan.
+- **Evidence:** a `/prompt` validation refusal ends the job with the reason "ComfyUI cannot be reached at the configured address", and the uploaded input is left behind (SB-11).
+- **Proposal:** `ComfyUnreachable` (network, deadline) and `ComfyRefused` (status, ComfyUI's error type, node IDs without values) from the client; the backend maps them to `backend_unreachable` and `backend_failed` and removes an upload when the prompt never ran.
+- **Safety net:** the parent's comfy-stub progress and jobs tests, plus a new test with comfy-stub refusing `/prompt`.
+- **Size and risk:** small; the ComfyUI backend only.
+- **Blocks this feature?** No.
+
+## RP-34: Remove the legacy workflow override once the parent's test no longer needs it
+
+- **Where:** `turbollm/src/media/queue/workflows.ts` (`GivenWorkflow`, `workflowCatalogue`), `turbollm/src/media/backend/comfyui/comfyui-graph.ts` (a graph built in code with a fixed checkpoint name `v1-5-pruned-emaonly.safetensors`), `MediaBootOptions.workflows` in `turbollm/src/media/media-boot.ts:25-26`.
+- **Problem:** after media-generation/workflows these exist only so the parent's MGEN-C-013.4 test can give a workflow by field list; two ways to describe a workflow and two graph builders remain (code-quality: one source of truth, no dead code).
+- **Evidence:** a test-only path in production wiring; a future change to resolution has to be made twice or the legacy path silently diverges.
+- **Proposal:** the parent's MGEN-C-013.4 test uses a manifest workflow that leaves negative prompt unmapped, through the workflows manifest seam; then delete the override, the field-list resolution and `comfyui-graph.ts`.
+- **Safety net:** the MGEN-C-013.4 test moved to the manifest seam first.
+- **Size and risk:** small; test-support and the media boot.
+- **Blocks this feature?** No.
+
+## RP-35: Availability is pulled by readers, never watched
+
+- **Where:** `turbollm/src/media/media-jobs.ts:31-43`, `turbollm/src/media/media-status.ts:37-47`, `turbollm/web/src/lib/mgen-queries.ts:12-20`.
+- **Problem:** the availability every consumer shows depends on which client happened to read last; a change no one reads is never published (code-quality: one source of truth, explicit concurrency). The design side of SB-8 in the workflows plan.
+- **Evidence:** SB-8; the parent's MGEN-C-004.2 passes only through the daemon's own launcher path.
+- **Proposal:** one daemon-side availability watcher (the workflows plan's `availability-watch.ts`) owns the state; reads return its last value; `mgen.availability` is published from one place.
+- **Safety net:** the parent's autostart and availability vector tests, and the status panel web test.
+- **Size and risk:** small to medium; the status board, the chip and the chat setup card read it.
+- **Blocks this feature?** No; the workflows plan adds the watcher, and moving every reader onto it is the rest.
+
+## RP-36: The download seam cannot be restored, so a test double only resets it to the real client
+
+- **Where:** `turbollm/src/downloads/downloads.ts:122-128` (`setDownloadGetForTests` returns nothing), `turbollm/src/media/workflows/test/test-support/model-host.ts:45-50` (stop resets to `httpGet`).
+- **Problem:** a nested or overlapping double (ModelHost inside a test that already faked the download client) silently replaces the outer one on stop; the seam is hidden module state (code-quality: no hidden global state, deterministic tests).
+- **Evidence:** the workflows tests start one ModelHost per test and depend on nothing else having set the seam; two hosts in one test would leave the second's routing undone wrongly.
+- **Proposal:** `setDownloadGetForTests` returns the previous function (or a restore callback), and ModelHost restores what it replaced; better, RP-32's injected `DownloadGet` removes the module state.
+- **Safety net:** the download manager and http-get test files; the workflows download tests.
+- **Size and risk:** tiny; test seams only.
+- **Blocks this feature?** No.
+
+## RP-37: The remote-access test caller hides its ingress constants and takes only string bodies
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:22-23` (`INGRESS_PORT`, `TUNNEL_HOST` not exported), `:62` (`body?: string`).
+- **Problem:** a multipart import through a remote credential needs a cast (`body: formData as never`), and a second caller cannot reuse the ingress address without copying the literals (code-quality: one source of truth, types that say what is accepted).
+- **Evidence:** the workflows access tests (MGWF-C-070) send `FormData` through `IngressCaller.response` with a cast.
+- **Proposal:** type the body as `BodyInit`; export the two constants or a `remoteIngress()` descriptor.
+- **Safety net:** the parent's store-access and remote-access tests.
+- **Size and risk:** tiny; test-support only.
+- **Blocks this feature?** No.
+
+## RP-38: `finish()` renames over whatever already holds the destination name
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1148` (`renameSync(part, dest)` after verification).
+- **Problem:** a file the user placed under the same name while the download ran is overwritten without a check (code-quality: never destroy user data implicitly). The design side of SB-12.
+- **Evidence:** SB-12; `turbollm/src/downloads/downloads.disk-rule.test.ts` (SB-12 case).
+- **Proposal:** finish with an exclusive link (`linkSync` then unlink the part, or `copyFile` with `COPYFILE_EXCL`) and fail the row with a named code when the name is taken; the media path reports it as present.
+- **Safety net:** the download manager finish and checksum tests.
+- **Size and risk:** small; all download callers (chat models, media models).
+- **Blocks this feature?** No; SB-12's fix is this change.
+
+## RP-39: The Downloads panel hard-codes English, telemetry and per-row rules in one 550-line view
+
+- **Where:** `turbollm/web/src/screens/models/DownloadsPanel.tsx` (whole file; `track(...)` calls at `:157`, `:161`, `:196` and in every row button; literal English at `:303-335`, `:420-470`, `:512-525`; `canPause`/`canResume`/`canDiscard` computed inside `DownloadRow`).
+- **Problem:** presentation, permission rules and telemetry side effects live in one component (code-quality: presentation renders state and forwards intent; every outbound effect behind an injected boundary); row actions are decided by origin only, with no notion of who may act on a row; every text is an English literal; the rows carry no test IDs the specs name (`downloads.panel`, `downloads.item`).
+- **Evidence:** SF-31: a media model row shows Pause, Cancel and Discard to a browser without `config:write` (checked in a probe for this target: a `remote_with_media` credential sees `Pause | Cancel` on `mgwf_t2v_1b.safetensors`); "Pause all" and "Cancel all" act on media rows too. A translation of the panel is impossible without editing the view.
+- **Proposal:** a pure `downloadRowActions(row, viewer)` deciding the offered actions (origin, row group, viewer capabilities), a strings catalogue for the panel's text, `track` injected through a prop or context, and the spec's test IDs on the panel and rows.
+- **Safety net:** `DownloadsPanel.test.tsx` and `ModelsScreen.fleet.test.tsx` as they are, plus characterisation tests of today's per-status controls for local and remote rows.
+- **Size and risk:** one file plus tests; Models > Discover and the fleet view depend on it.
+- **Blocks this feature?** No; SF-31's read-only media rows can be added as a row rule, but the panel test IDs are needed (MGWF-C-023.2).
+
+## RP-40: The web fake daemons cannot tell the page what its credential may do
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:270-283` (`mediaAllowed`, `configAllowed`, 403 on `/api/v1/status`, `/api/v1/settings`), `turbollm/web/src/test/mgwf-fake-daemon.ts:51-52` (`mayRead`, `mayWrite`).
+- **Problem:** the fakes refuse by credential but expose no route the UI can read its own grant from, so a read-only UI (SF-35) can only infer it from refusals of unrelated routes (a hidden dependency between screens and the test double).
+- **Evidence:** the SF-35 web test runs as `remote_with_media`; whatever the implementer chooses to learn the grant from (a capabilities field, a whoami route, a 403 probe) must also be added to the shared fake or the test cannot pass.
+- **Proposal:** the daemon's credential self-description (which capabilities this request holds) as one read the web UI uses everywhere, served by the fakes from their `credential` option.
+- **Safety net:** the parent's remote-browser tests (`mgen-events.test.tsx`, `SettingsScreen.media-generation.test.tsx`).
+- **Size and risk:** small; shared test support and one daemon route.
+- **Blocks this feature?** No, but the SF-35 test needs the implementer's choice mirrored in the shared fake.
+
+## RP-41: The workflows test world changes process-wide state and cannot start ComfyUI
+
+- **Where:** `turbollm/src/media/workflows/test/test-support/workflow-world.ts:173-205` (sets `process.env[TELEMETRY_ENV]` per world, restored only on stop; forces `startCommand: ''`); `reboot()` after `stop()` boots silently while the stub stays stopped.
+- **Problem:** hidden global state in a test helper, and a missing option that makes one scenario untestable (code-quality: no hidden global state, test seams for every boundary).
+- **Evidence:** two worlds in one process would share the telemetry setting; MGWF-C-005.5's "ComfyUI stopped across restart" step (vector ve-008) is skipped because a stopped ComfyUI can never be started.
+- **Proposal:** pass the telemetry sink through boot options; add a `startCommand` option pointing at a launcher that starts the comfy-stub; make `reboot` start the stub or fail loudly.
+- **Safety net:** the workflows defaults and readiness tests.
+- **Size and risk:** tiny; test-support only.
+- **Blocks this feature?** No.
+
+## RP-42: Test-support event and stub plumbing that busy-waits or loses errors
+
+- **Where:** `turbollm/src/media/test/test-support/comfy-stub.ts:205-212` (`waitForPrompts` spins on `setImmediate`), `:157-161` (a handler error becomes a 500 with no record in `requests`); `turbollm/src/media/test/test-support/event-log.ts:662-664` (`pump` rethrows inside a `void` promise: an unhandled rejection); `turbollm/src/media/test/test-support/store-access.ts` `StreamedEvents` constructor (same rethrow); `turbollm/src/media/test/test-support/contract-client.ts` (`JobRecord.workflow` has no `id`, `MediaFailure.fields` has no `code`/`params`).
+- **Problem:** busy waiting, errors that surface as unrelated crashes, and contract types behind the spec (code-quality: no swallowed errors, explicit concurrency, types that say the truth).
+- **Evidence:** the workflows tests cast around the old types; a stub handler failure shows only as a 500 to the daemon.
+- **Proposal:** resolve waiters from the request handler; record handler errors; settle the pump promise into the waiters' rejection; update the contract-client types to the workflows contract.
+- **Safety net:** the parent's comfy-stub and jobs tests.
+- **Size and risk:** small; shared media test-support used by every media test.
+- **Blocks this feature?** No.
+
+## RP-43: `flushRescan` drops a failed library rescan without a trace
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1168-1176`.
+- **Problem:** a swallowed error ("best-effort") with no log (code-quality: no swallowed errors). Covered in part by RP-32; recorded separately because it is a one-line fix.
+- **Evidence:** a chat model that never appears after its download leaves no clue.
+- **Proposal:** log the failure with the download ID at warn level.
+- **Safety net:** the download manager finish tests.
+- **Size and risk:** tiny.
+- **Blocks this feature?** No.
+
+## RP-44: Download tests sized from the real disk and reaching into private methods
+
+- **Where:** `turbollm/src/downloads/downloads.enqueue.test.ts` (files sized as a fraction of real `statfs` free space; casts into the private `assertDisk`), the remaining cases of `turbollm/src/downloads/downloads.scale.test.ts`.
+- **Problem:** tests depend on the machine's free space and on private internals (code-quality: deterministic tests, test through the public seam).
+- **Evidence:** a disk filling or freeing during a run changes the outcome; the workflows disk-rule tests needed a `DiskSpace` patch of `node:fs` to be exact.
+- **Proposal:** RP-32's `FreeSpace` port; move these cases onto it and the public `enqueue` API.
+- **Safety net:** the cases themselves, run against the port before the move.
+- **Size and risk:** two test files.
 - **Blocks this feature?** No.

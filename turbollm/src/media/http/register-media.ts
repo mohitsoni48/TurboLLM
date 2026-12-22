@@ -13,14 +13,13 @@ import { registerFacadeEvents } from './media-events'
 import { registerJobRoutes } from './job-routes'
 import { registerMediaRoutes } from './media-routes'
 import type { MediaMount } from './route-access'
+import { registerCapabilitiesRoute, registerWorkflowWrites } from './workflow-routes'
 
 export interface MediaWiring {
   module: MediaModule
   /** The media store; the orphan sweep step of the attachment janitor (chat/attachment-janitor.ts). */
   store: MediaStore
   clock: MediaClock
-  /** Draws a job's seed when it asks for none (injected so tests can repeat one). */
-  random?: () => number
   /** The chat model a swap took out, kept across a stop mid-swap (MGEN-C-060.3); absent where nothing swaps. */
   swapRecord?: SwapRecord
 }
@@ -33,9 +32,11 @@ export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
     originOf: (c, origin) => linkOrigin(linkKeyOf(c), origin),
   }
   for (const mount of [api, facade]) {
-    registerJobRoutes(app, media.module, mount, media.random)
+    registerJobRoutes(app, media.module, mount)
     registerMediaRoutes(app, media.module, mount)
+    registerCapabilitiesRoute(app, media.module, mount)
   }
+  registerWorkflowWrites(app, media.module, api)
   registerFacadeEvents(app, media.module, media.clock, facade)
 }
 

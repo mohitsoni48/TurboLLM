@@ -56,6 +56,12 @@ export class BackendSwitch implements MediaBackend {
     this.handedTo.delete(jobId)
   }
 
+  /** The selected backend's node definition listing, or null when it has none (MGWF-C-103, SF-26). */
+  async nodeListing(signal: AbortSignal): Promise<Record<string, unknown> | null> {
+    const backend = this.selected()
+    return backend?.nodeListing ? backend.nodeListing(signal) : null
+  }
+
   /** Brings the selected backend up when it can be started (MGEN-C-003). */
   async start(signal: AbortSignal): Promise<boolean> {
     const backend = this.selected()

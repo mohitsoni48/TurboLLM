@@ -13,6 +13,7 @@
 import { useQueryClient, type InvalidateQueryFilters, type Query, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { applyMgenEvent, isMgenEvent } from './mgen-stream'
+import { applyMgwfEvent, isMgwfEvent } from './mgwf-stream'
 import { subscribeSse, type SseMessage } from './sse'
 
 export const eventsStreamUrl = '/api/v1/events'
@@ -133,6 +134,7 @@ function openStream(qc: QueryClient, resyncOnOpen: boolean): () => void {
  *  changes the media status query in place rather than invalidating it. */
 function applyMessage(qc: QueryClient, msg: SseMessage): void {
   if (isMgenEvent(msg.event)) applyMgenEvent(qc, msg.event, msg.data)
+  else if (isMgwfEvent(msg.event)) applyMgwfEvent(qc, msg.event, msg.data)
   else applyInvalidation(qc, msg)
 }
 

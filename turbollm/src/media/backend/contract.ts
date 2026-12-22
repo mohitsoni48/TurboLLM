@@ -49,6 +49,9 @@ export interface MediaBackend {
   accept(job: BackendJob, inputs: BackendInputs, workflow: unknown): Promise<void>
   interrupt(jobId: string): Promise<void>
   remove(jobId: string): Promise<void>
+  /** ComfyUI's node definition listing (`/object_info`) for workflow readiness (MGWF-C-103); absent for a backend
+   *  that has none, whose workflows then read `not_checked` (SF-26). Null when the backend gave no usable listing. */
+  nodeListing?(signal: AbortSignal): Promise<Record<string, unknown> | null>
   /** Starts a stopped backend when it can (MGEN-C-003); absent when it cannot be started. */
   start?(signal: AbortSignal): Promise<boolean>
   /** Releases sockets and timers at daemon stop. */

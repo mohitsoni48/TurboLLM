@@ -33,6 +33,11 @@ export class LinkMediaClient {
     return this.json('GET', '/v1/media-generation/availability')
   }
 
+  /** The host's workflow capabilities read (media-generation/workflows MGWF-C-060.3). */
+  workflowCapabilities(): Promise<HostAnswer> {
+    return this.json('GET', '/v1/media-generation/workflows/capabilities')
+  }
+
   /** Submits a job; `image` is sent as the `input_image` part of a multipart body. */
   submit(request: Record<string, unknown>, image: { bytes: Uint8Array; type: string } | null): Promise<HostAnswer> {
     if (!image) return this.json('POST', JOBS, request)

@@ -23,6 +23,9 @@ export interface Submission {
 export interface FieldFailure {
   field: string
   rule: string
+  /** A workflow rule's string key (`mgwf.rule.*`, MGWF-C-106) and the values its text is filled with. */
+  code?: string
+  params?: Record<string, string | number>
 }
 
 export type SubmissionVerdict = { accepted: true } | { accepted: false; category: 'invalid_input'; fields: FieldFailure[] }

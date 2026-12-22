@@ -23,11 +23,13 @@ export function hearsMedia(credential: MediaCredential): boolean {
 
 /** A relay of every media event `viewer` may see onto `sink`, the snapshot first. */
 export function mediaFeed(media: MediaModule, clock: MediaClock, sink: MediaSink, viewer: MediaCredential): MediaFeed {
-  const relay = new MediaRelay(sink, viewer, clock, (who) => media.snapshot(who))
+  const relay = new MediaRelay(sink, viewer, clock, (who) => media.snapshot(who), () => media.workflowSnapshot())
   const unsubscribe = media.events.subscribe(relay)
+  const leaveWatch = media.availabilityWatch.join()
   return {
     start: () => relay.start(),
     close: () => {
+      leaveWatch()
       unsubscribe()
       relay.close()
     },

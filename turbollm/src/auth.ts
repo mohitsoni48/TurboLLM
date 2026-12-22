@@ -830,6 +830,11 @@ export function requiredCapability(method: string, path: string): LinkCapability
   // oversight this fix widens.
   if (path === '/api/v1/sysinfo') return 'models:use'
   // Media generation (MGEN-C-070, MGEN-C-111): every job, media, summary and notice route takes `media:generate`.
+  // media-generation/workflows (MGWF-C-070, SF-35): the capabilities read is what generating needs; every other workflow
+  // route (import, edit, delete, choose, recheck, the edit read, model downloads and removal) changes or reveals the
+  // host's setup, so it takes `config:write`.
+  if (path === '/api/v1/media-generation/workflows/capabilities') return read ? 'media:generate' : null
+  if (path.startsWith('/api/v1/media-generation/workflows/')) return 'config:write'
   if (isMediaPath(path)) return 'media:generate'
   if (path === '/api/v1/tools') return 'models:use'
   if (path === '/api/v1/memory' || path.startsWith('/api/v1/memory/')) return 'models:use'

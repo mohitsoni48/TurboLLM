@@ -12,7 +12,8 @@ export interface JobRecord {
   mode: Mode
   requested: Record<string, unknown>
   resolved: Record<string, unknown>
-  workflow: { name: string; version: string } | null
+  /** The workflow that ran; `id` names a media-generation/workflows workflow (MGWF-C-047.3, MGWF-C-048.2). */
+  workflow: { id?: string; name: string; version: string } | null
   ignored_fields: string[]
   media_ids: string[]
   category: string | null

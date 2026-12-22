@@ -77,3 +77,33 @@ the model wait state and job failures into TanStack Query keys (`mgchKeys`); car
 /api/v1/media-generation/jobs/:id` every 2 s only while the event stream is down, and merge reads that are behind an
 event out (`media/chat/job-entry.ts`).
 Evidence: `web/src/media/chat/card-*.test.tsx`, `wait-message.test.tsx`.
+
+The entries below are planned for media-generation/workflows (`docs/dexter/media-generation-workflows-web-typescript-plan.md`)
+and are not built yet; their Evidence names the tests that will show them.
+
+### Untrusted workflow files parsed without stalling the daemon (MGWF-C-042, MGWF-C-104)
+How: the multipart file part is read through the parent's streaming reader (`src/media/http/multipart.ts`) and cut at
+`value:mgwf.import.max_bytes` + 1 bytes, so an oversized file is never held whole; a byte pre-scan counts JSON nesting
+outside strings and refuses past a limit before `JSON.parse` (no reviver, never evaluated). No dependency added.
+Evidence (planned): contract:mgwf-import-file-refusals, measure:mgwf-import-hostile-files.
+
+### ComfyUI's node listing (MGWF-C-103)
+How: `GET /object_info` through the parent's `ComfyClient` (global `fetch` with a deadline), fetched once per backend
+ready transition and per recheck, shared by every workflow.
+Evidence (planned): contract:mgwf-readiness-states, flow:mgwf-readiness-comfy-stopped.
+
+### Model files into ComfyUI's folders (MGWF-C-020 to MGWF-C-027, MGWF-C-107)
+How: the existing download manager (`src/downloads/downloads.ts`: `.part`, Range with If-Range, SHA-256 before the final
+name, restore as paused, concurrency setting) with a second allowed root, per-row options and the disk rule of
+MGWF-C-107; free space from `node:fs` `statfsSync`.
+Evidence (planned): the flow:mgwf-download-* methods.
+
+### Atomic private storage for workflow records (MGWF-C-101, MGWF-C-111)
+How: one JSON file per record under `<data>/media/workflows/`, written with the existing
+`src/util/atomic-write.ts` `writeFileAtomicSync`.
+Evidence (planned): flow:mgwf-fallback-survives-restart, contract:mgwf-active-choice.
+
+### A workflow file chosen or dropped in the browser (MGWF-W-001)
+How: a hidden `<input type="file">` and the HTML drag-and-drop `DataTransfer` on the section (one file, no folder entry
+via `webkitGetAsEntry`), sent as `multipart/form-data` with `fetch` to the connected daemon only.
+Evidence (planned): flow:mgwf-web-drop-file, flow:mgwf-web-remote-import.
