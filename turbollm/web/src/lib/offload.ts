@@ -1,7 +1,7 @@
 // Mirror of the daemon's offload decision (src/models/offload.ts), so the model dialog decides fit vs pinned exactly
-// as a load will. The web bundle cannot import daemon code; offload.test.ts checks this against the daemon's own case
-// table. Only what the dialog needs is mirrored: it never builds argv, so the pinned numbers (planOffload) and the
-// fit-by-default host rule stay daemon-only. The pin a set number implies is mirrored (withInferredPin): a preset or a
+// as a load will. The web bundle cannot import daemon code; offload.test.ts checks this against a verbatim copy
+// of the daemon's case table, kept identical by src/models/offload.test.ts. Only what the dialog needs is mirrored: it never builds argv, so the pinned numbers (planOffload) and the
+// fit-by-default host rule stay daemon-only. The pin a set number implies is mirrored (pinWhereOffloadNumbersSet): a preset or a
 // moved slider changes the draft without a round trip through the daemon's resolveProfile.
 import type { LoadProfile, ModelEntry, UserSetProfile } from './types'
 
@@ -47,8 +47,8 @@ export function requestsFit(p: Pick<LoadProfile, FitKey>, m: Pick<ModelEntry, 'm
 }
 
 /** `shown` with the Auto-fit flags it will load with: a set `ngl` or `nCpuMoe` pins the offload unless the user turned
- *  Auto-fit on (the daemon's pinOffload). For display only: the inferred `false` is never sent or saved. */
-export function withInferredPin(shown: LoadProfile, userSet: UserSetProfile): LoadProfile {
+ *  Auto-fit on (the daemon's function of the same name). For display only: the inferred `false` is never sent or saved. */
+export function pinWhereOffloadNumbersSet(shown: LoadProfile, userSet: UserSetProfile): LoadProfile {
   if (userSet.ngl === undefined && userSet.nCpuMoe === undefined) return shown
   return { ...shown, nglFit: userSet.nglFit ?? false, nCpuMoeFit: userSet.nCpuMoeFit ?? false }
 }

@@ -6,7 +6,7 @@ import { backendIdFromBinPath } from '../engines/update'
 import { autoThreadCount, type SysInfo } from '../sysinfo/sysinfo'
 import { DECODER_EMBED_ARCHS, type ModelEntry } from './scanner'
 import { jevLaunchArgs, jevMaxModelLen, type JevInfo } from './jev'
-import { FIT_TARGET_FLAG, fitByDefaultHost, pinOffload, planOffload } from './offload'
+import { FIT_TARGET_FLAG, fitByDefaultHost, pinWhereOffloadNumbersSet, planOffload } from './offload'
 
 export interface Sampling {
   temp: number
@@ -893,7 +893,7 @@ export function legacySeedProfile(m: ModelEntry, sys: SysInfo, defaults?: ModelD
 const NESTED_PROFILE_GROUPS = new Set(['sampling', 'gpu', 'vllm', 'litertLm'])
 
 /** The offload numbers. An old whole draft keeps them in its view even when they equal the automatic profile: they are
- *  what keeps it loading pinned ({@link pinOffload}), and a view without them, saved again, would load with the fit. */
+ *  what keeps it loading pinned ({@link pinWhereOffloadNumbersSet}), and a view without them, saved again, would load with the fit. */
 const OFFLOAD_NUMBERS = new Set(['ngl', 'nCpuMoe'])
 
 function sameProfileValue(a: unknown, b: unknown): boolean {
@@ -986,10 +986,10 @@ export function resolveProfile(
   // A saved profile counts for what the user set in it (userSetProfile): one an earlier build saved whole holds the
   // defaults of the day, which must not outrank what the model loads with now. The marker says how a stored profile is
   // to be read; it is not a launch setting, so the resolved profile never carries it. Overrides are a request's own.
-  // A layer that sets an offload number loads pinned (offload.ts pinOffload); only here, never in a view or a save.
-  const savedFields = pinOffload(userSetProfile(saved, legacySeedProfile(m, sys, defaults, base)) ?? {}, saved ?? {})
+  // A layer that sets an offload number loads pinned (offload.ts pinWhereOffloadNumbersSet); only here, never in a view or a save.
+  const savedFields = pinWhereOffloadNumbersSet(userSetProfile(saved, legacySeedProfile(m, sys, defaults, base)) ?? {}, saved ?? {})
   const { userSetOnly: _overrideMarker, ...requestFields } = overrides ?? {}
-  const overrideFields = pinOffload(requestFields)
+  const overrideFields = pinWhereOffloadNumbersSet(requestFields)
   return {
     ...base,
     ...savedFields,

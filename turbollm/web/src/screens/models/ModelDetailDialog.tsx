@@ -11,7 +11,7 @@ import { loadModeFor } from '../../lib/load-mode'
 import { LAZY_AUTO_THRESHOLD_BYTES, loadsTableIntoRam, locksTableIntoRam, MMAP_LOCKING_LOAD_MODES, MMAP_OFF_LOAD_MODES, turnsMmapOff } from '../../lib/per-layer-embd'
 import { isChatModel } from '../../lib/model-kind'
 import { estimateVram, gpuBudgetMb } from '../../lib/vram'
-import { engineSupportsFit, fitBlocker, fullGpuProfile, withInferredPin } from '../../lib/offload'
+import { engineSupportsFit, fitBlocker, fullGpuProfile, pinWhereOffloadNumbersSet } from '../../lib/offload'
 import { tokenizeExtraArgs } from '../../lib/argv'
 import { Button } from '../../components/ui/button'
 import { CopyButton } from '../../components/ui/copy-button'
@@ -432,7 +432,7 @@ export function ModelDetailDialog({
 
   // Whether this load really uses llama.cpp's fit (the daemon's planOffload, mirrored in lib/offload.ts).
   // Read from the draft with the pin a set offload number implies, as the daemon resolves it.
-  const asLoaded = draft && withInferredPin(draft, userSet)
+  const asLoaded = draft && pinWhereOffloadNumbersSet(draft, userSet)
   const fitOn = !!detail && !!asLoaded && fitBlocker(asLoaded, detail, flags) === null
   const fit = useMemo(() => {
     if (!detail || !draft) return null
@@ -752,7 +752,8 @@ export function ModelDetailDialog({
                       llama.cpp's own -fit aborts entirely if -ngl is explicit, so "Auto-fit MoE CPU
                       offload" only actually engages -fit when -ngl is omitted too. Hide the slider
                       whenever the fit is really on (fitOn: a --fit engine, nothing blocking it) so it
-                      can't look like a live control. */}
+                      can't look like a live control. fitOn reads nCpuMoeFit for MoE; a stray nglFit
+                      there is inert (ADR-325 Finding D), so both sliders stay. */}
                   {/* llama.cpp offloads blockCount + 1 layers — the blocks plus the output layer
                       ("offloaded 33/33 layers" for 32 blocks): -ngl blockCount still leaves the
                       output layer on the CPU, so only blockCount + 1 is "All" (auto-tune searches

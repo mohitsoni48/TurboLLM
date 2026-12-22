@@ -2,7 +2,7 @@
 // code (vram-parity.test.ts), so this mirrors src/models/offload.ts and checks it against the daemon's own case table:
 // a row's plan is 'fit' exactly when the web fitBlocker finds nothing in the way.
 import { describe, expect, it } from 'vitest'
-import { OFFLOAD_ARG_TOKENS, engineSupportsFit, fitBlocker, fullGpuProfile, requestsFit, withInferredPin } from './offload'
+import { OFFLOAD_ARG_TOKENS, engineSupportsFit, fitBlocker, fullGpuProfile, requestsFit, pinWhereOffloadNumbersSet } from './offload'
 import type { GpuProfile, LoadProfile, ModelEntry } from './types'
 
 type OffloadPlan =
@@ -26,7 +26,7 @@ const DENSE_FIT = { nglFit: true }
 const layerSplit = (tensorSplit: number[]): GpuProfile => ({ splitMode: 'layer', tensorSplit, mainGpu: -1, tensorParallelSize: 1 })
 
 // Every case starts from ngl 99 / nCpuMoe 10 with no fit requested (PINNED_BASE below), then applies `overrides`.
-// Same table, verbatim, in src/models/offload.test.ts. Change both or neither.
+// A verbatim copy of the table in src/models/offload.test.ts, whose last test fails when the two differ.
 const PLAN_CASES: PlanCase[] = [
   { name: 'MoE fit on a --fit engine', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'fit', fitTargetMb: 1024 } },
   { name: 'dense fit on a --fit engine', overrides: DENSE_FIT, moe: false, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'fit', fitTargetMb: 1024 } },
@@ -98,15 +98,15 @@ describe('the rest of the mirror', () => {
     expect(fitBlocker({ ...requested, gpu: layerSplit([]) }, moe, FIT_FLAGS)).toBe('extra-args')
   })
 
-  // The daemon's pinOffload: a layer that sets an offload number loads pinned unless it asks for the fit itself.
+  // The daemon's rule: a layer that sets an offload number loads pinned unless it asks for the fit itself.
   it.each([
     ['no number: the shown profile\'s own flags', { ctx: 4096 }, { nglFit: true, nCpuMoeFit: true }],
     ['a set ngl pins', { ngl: 99 }, { nglFit: false, nCpuMoeFit: false }],
     ['a set nCpuMoe of 0 pins', { nCpuMoe: 0 }, { nglFit: false, nCpuMoeFit: false }],
     ['an Auto-fit the user turned on wins over the number', { nCpuMoe: 3, nCpuMoeFit: true }, { nglFit: false, nCpuMoeFit: true }],
-  ])('withInferredPin: %s', (_name, userSet, flags) => {
+  ])('pinWhereOffloadNumbersSet: %s', (_name, userSet, flags) => {
     const shown = profileFor({ nglFit: true, nCpuMoeFit: true })
-    expect(withInferredPin(shown, userSet)).toEqual({ ...shown, ...flags })
+    expect(pinWhereOffloadNumbersSet(shown, userSet)).toEqual({ ...shown, ...flags })
   })
 
   it('fullGpuProfile: every layer on the GPU, no experts on the CPU', () => {

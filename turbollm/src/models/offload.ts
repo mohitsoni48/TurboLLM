@@ -97,12 +97,12 @@ export function effectiveOffload(p: LoadProfile, m: ModelEntry, caps: EngineFlag
 
 /** A layer that sets an offload number reads as pinned. `raw` is the stored layer a read view
  *  came from. An explicit `true` is kept. */
-export function pinOffload<T extends Partial<LoadProfile>>(layer: T, raw: Partial<LoadProfile> = layer): T {
+export function pinWhereOffloadNumbersSet<T extends Partial<LoadProfile>>(layer: T, raw: Partial<LoadProfile> = layer): T {
   if (raw.ngl === undefined && raw.nCpuMoe === undefined) return layer
   return { ...layer, nglFit: layer.nglFit ?? false, nCpuMoeFit: layer.nCpuMoeFit ?? false }
 }
 
-export function withPinnedOffload(p: LoadProfile): LoadProfile {
+export function withAutoFitOff(p: LoadProfile): LoadProfile {
   return { ...p, nglFit: false, nCpuMoeFit: false }
 }
 

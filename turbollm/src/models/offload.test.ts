@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deriveDefault, type GpuProfile, type LoadProfile } from './profile'
 import {
   OFFLOAD_ARG_TOKENS,
@@ -10,10 +13,10 @@ import {
   fitByDefaultHost,
   fitTargetMb,
   fullGpuProfile,
-  pinOffload,
+  pinWhereOffloadNumbersSet,
   planOffload,
   requestsFit,
-  withPinnedOffload,
+  withAutoFitOff,
   type OffloadPlan,
 } from './offload'
 import type { ModelEntry } from './scanner'
@@ -36,7 +39,7 @@ const DENSE_FIT = { nglFit: true }
 const layerSplit = (tensorSplit: number[]): GpuProfile => ({ splitMode: 'layer', tensorSplit, mainGpu: -1, tensorParallelSize: 1 })
 
 // Every case starts from ngl 99 / nCpuMoe 10 with no fit requested (PINNED_BASE below), then applies `overrides`.
-// Same table, verbatim, in web/src/lib/offload.test.ts (task 8). Change both or neither.
+// The web suite holds a verbatim copy (web/src/lib/offload.test.ts); the last test here fails when the two differ.
 const PLAN_CASES: PlanCase[] = [
   { name: 'MoE fit on a --fit engine', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'fit', fitTargetMb: 1024 } },
   { name: 'dense fit on a --fit engine', overrides: DENSE_FIT, moe: false, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'fit', fitTargetMb: 1024 } },
@@ -157,33 +160,33 @@ test('effectiveOffload: a pinned load reports both flags off', () => {
   assert.deepEqual(effectiveOffload(p, moeModel, { flags: [] }), { nglFit: false, nCpuMoeFit: false })
 })
 
-test('pinOffload: a layer that sets ngl pins both flags', () => {
-  assert.deepEqual(pinOffload({ ngl: 20 }), { ngl: 20, nglFit: false, nCpuMoeFit: false })
+test('pinWhereOffloadNumbersSet: a layer that sets ngl pins both flags', () => {
+  assert.deepEqual(pinWhereOffloadNumbersSet({ ngl: 20 }), { ngl: 20, nglFit: false, nCpuMoeFit: false })
 })
 
-test('pinOffload: an explicit true beside nCpuMoe stays true', () => {
-  assert.deepEqual(pinOffload({ nCpuMoe: 3, nCpuMoeFit: true }), { nCpuMoe: 3, nglFit: false, nCpuMoeFit: true })
+test('pinWhereOffloadNumbersSet: an explicit true beside nCpuMoe stays true', () => {
+  assert.deepEqual(pinWhereOffloadNumbersSet({ nCpuMoe: 3, nCpuMoeFit: true }), { nCpuMoe: 3, nglFit: false, nCpuMoeFit: true })
 })
 
-test('pinOffload: a layer with no offload keys is returned as is', () => {
+test('pinWhereOffloadNumbersSet: a layer with no offload keys is returned as is', () => {
   const layer = { ctx: 4096 }
-  assert.equal(pinOffload(layer), layer)
+  assert.equal(pinWhereOffloadNumbersSet(layer), layer)
 })
 
-test('pinOffload: pins from the raw stored layer when the view dropped the numbers', () => {
-  assert.deepEqual(pinOffload({ ctx: 1 }, { ngl: 99 }), { ctx: 1, nglFit: false, nCpuMoeFit: false })
+test('pinWhereOffloadNumbersSet: pins from the raw stored layer when the view dropped the numbers', () => {
+  assert.deepEqual(pinWhereOffloadNumbersSet({ ctx: 1 }, { ngl: 99 }), { ctx: 1, nglFit: false, nCpuMoeFit: false })
 })
 
-test('pinOffload: never mutates its input', () => {
+test('pinWhereOffloadNumbersSet: never mutates its input', () => {
   const layer: Partial<LoadProfile> = { ngl: 20 }
-  const pinned = pinOffload(layer)
+  const pinned = pinWhereOffloadNumbersSet(layer)
   assert.notEqual(pinned, layer)
   assert.deepEqual(layer, { ngl: 20 })
 })
 
-test('withPinnedOffload: turns both fit flags off and keeps the numbers', () => {
+test('withAutoFitOff: turns both fit flags off and keeps the numbers', () => {
   const p = profileFor(moeModel, { nglFit: true, nCpuMoeFit: true })
-  const pinned = withPinnedOffload(p)
+  const pinned = withAutoFitOff(p)
   assert.equal(pinned.nglFit, false)
   assert.equal(pinned.nCpuMoeFit, false)
   assert.equal(pinned.ngl, 99)
@@ -272,3 +275,19 @@ test('explicitFit: a non-boolean value is not a choice', () => {
 test('explicitFit: no layers means no choice', () => {
   assert.equal(explicitFit({ moe: true }), undefined)
 })
+
+test('the web copy of the plan table and its fixtures is identical to this one', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const [daemon, web] = [join(here, 'offload.test.ts'), join(here, '..', '..', 'web', 'src', 'lib', 'offload.test.ts')]
+    .map((path) => planTableSource(readFileSync(path, 'utf8')))
+  assert.ok(daemon.includes('MoE fit on a --fit engine'), 'the slice holds the table')
+  assert.equal(web, daemon)
+})
+
+/** From the flags the rows use to the table's closing bracket, comments aside. */
+function planTableSource(source: string): string {
+  const lines = source.replaceAll('\r\n', '\n').split('\n')
+  const start = lines.findIndex((l) => l.startsWith('const FIT_FLAGS'))
+  const end = lines.indexOf(']', lines.findIndex((l) => l.startsWith('const PLAN_CASES')))
+  return lines.slice(start, end + 1).filter((l) => !l.startsWith('//')).join('\n')
+}

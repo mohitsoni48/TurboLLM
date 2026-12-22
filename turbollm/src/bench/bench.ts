@@ -21,7 +21,7 @@ import { numbersCardsAsListed } from '../engines/card-numbering'
 import { parseNvidiaVramPerCard, parseRocmVramPerCard, readGpuVramPerCardMb } from './gpu-vram'
 import type { Scanner, ModelEntry } from '../models/scanner'
 import { automaticProfile, defaultGpu, deriveDefault, deriveTensorSplit, estimateVram, estimateVramPerGpu, gpuBudgetMb, legacySeedProfile, mergeUserSet, profileToArgs, resolveProfile, userSetProfile, type GpuProfile, type LoadProfile } from '../models/profile'
-import { effectiveOffload, explicitFit, fitBlocker, fitByDefaultHost, requestsFit, withPinnedOffload } from '../models/offload'
+import { effectiveOffload, explicitFit, fitBlocker, fitByDefaultHost, requestsFit, withAutoFitOff } from '../models/offload'
 import { isSpilling, spillFloor, spillMb } from './spill'
 import { getSysInfo, unifiedMemoryOnly, type SysInfo } from '../sysinfo/sysinfo'
 import type { HfClient } from '../hf/hf'
@@ -676,7 +676,7 @@ export class BenchRunner {
       best = await this.fitCandidateRun(entry, sys, resolved, caps, results, explicitFit(entry, saved, base))
     }
     // The searches below tune pinned numbers; a tie with the fit keeps the fit (betterBySpeed is strict).
-    const searchProfile = withPinnedOffload(resolved)
+    const searchProfile = withAutoFitOff(resolved)
 
     // --- Choose the multi-GPU SPLIT strategy (ADR-054) — the KV-cache TYPE is no longer swept
     // here (ADR-219): auto-tune tunes offload (ngl/nCpuMoe) on whatever KV type the user already
@@ -841,7 +841,7 @@ export class BenchRunner {
     // rather than one card's own numbers — the proximity/floor corroboration is unsound there
     // (see spill.ts's `isSpilling` doc: a card can be individually saturated and demoting while
     // the pool still reads roomy), so it falls back to the pre-fix tolerance-only check.
-    const pooled = sys.gpus.length > 1 && base.gpu.splitMode !== 'none'
+    const pooled = isPooledSplit(sys, base)
     // True when every GPU shares system RAM (APU / Apple Silicon / mobile SoC), which makes spill
     // detection physically meaningless — there is no VRAM/RAM boundary to be demoted across, so the
     // reading is where the model normally lives and no amount of CPU offload shrinks it. Orthogonal
@@ -892,7 +892,7 @@ export class BenchRunner {
     // Same two ways the real run can invalidate a probe-accepted config as in moeSearch: exceeding
     // the VRAM headroom, or SPILLING once prefill allocates its compute buffers (invisible to a
     // load-only probe). Back off one layer for either.
-    if (found && isSpilling(found.cand.spillMb, found.cand.vramAbsMb, budgetMb, spillFloorMb, pooled, unified) && bestNgl > 0) {
+    if (found && this.benchedWithSpill(found.cand, sys, base, spillFloorMb) && bestNgl > 0) {
       this.emit(`ngl=${bestNgl} spilled ${Math.round(found.cand.spillMb as number)} MB once actually generating (the load-only probe could not see this) — retrying at ngl=${bestNgl - 1}`)
       const safer = await this.benchAt(entry, sys, { ...base, ngl: bestNgl - 1 }, caps, results, `ngl=${bestNgl - 1} (spill backoff)`)
       if (safer) { found = safer; bestNgl = bestNgl - 1 }
@@ -971,7 +971,7 @@ export class BenchRunner {
     let spillFloorMb: number | null = null
     // See denseSearch's identical line — proximity/floor corroboration is unsound once
     // budgetMb/vramAbsMb are a multi-GPU sum, so a pooled split falls back to tolerance-only.
-    const pooled = sys.gpus.length > 1 && base.gpu.splitMode !== 'none'
+    const pooled = isPooledSplit(sys, base)
     // See denseSearch's identical line — on a unified-memory box there is no VRAM/RAM boundary to
     // spill across, so spill detection is switched off entirely rather than merely relaxed (#179).
     const unified = unifiedMemoryOnly(sys)
@@ -1032,7 +1032,7 @@ export class BenchRunner {
     // Two ways the real run can invalidate a config the load-only probe accepted: it can exceed the
     // VRAM headroom (ADR-217), or it can SPILL once prefill allocates its compute buffers — which
     // the probe cannot see, because it never generates. Back off one step for either.
-    if (found && isSpilling(found.cand.spillMb, found.cand.vramAbsMb, budgetMb, spillFloorMb, pooled, unified) && foundN < maxN) {
+    if (found && this.benchedWithSpill(found.cand, sys, base, spillFloorMb) && foundN < maxN) {
       this.emit(`nCpuMoe=${foundN} spilled ${Math.round(found.cand.spillMb as number)} MB once actually generating (the load-only probe could not see this) — retrying at nCpuMoe=${foundN + 1}`)
       const safer = await this.benchAt(entry, sys, { ...base, nCpuMoe: foundN + 1 }, caps, results, `nCpuMoe=${foundN + 1} (spill backoff)`)
       if (safer) { found = safer; foundN = foundN + 1 }
@@ -1093,15 +1093,18 @@ export class BenchRunner {
     }
     const found = await this.benchAt(entry, sys, fitBase, caps, results, 'auto-fit (llama.cpp)')
     if (!found) return null
-    const pooled = sys.gpus.length > 1 && fitBase.gpu.splitMode !== 'none'
-    const spillsPast = (floorMb: number | null) =>
-      isSpilling(found.cand.spillMb, found.cand.vramAbsMb, this.budgetFor(sys, fitBase), floorMb, pooled, unifiedMemoryOnly(sys))
+    const spillsPast = (floorMb: number | null) => this.benchedWithSpill(found.cand, sys, fitBase, floorMb)
     if (spillsPast(null)) {
       this.emit(`auto-fit spilled ${found.cand.spillMb} MB — not eligible, unless the search shows this model always keeps that much in system RAM`)
       this.refusedFit = { found, spillsPast }
       return null
     }
     return found
+  }
+
+  /** The spill verdict on a benched candidate of split `base` (spill.ts isSpilling), given the floor known so far. */
+  private benchedWithSpill(cand: BenchCandidate, sys: SysInfo, base: LoadProfile, floorMb: number | null): boolean {
+    return isSpilling(cand.spillMb, cand.vramAbsMb, this.budgetFor(sys, base), floorMb, isPooledSplit(sys, base), unifiedMemoryOnly(sys))
   }
 
   private keepRunFloor(floorMb: number | null): void {
@@ -2077,6 +2080,11 @@ export function fitCandidate(
   return fitBlocker(candidate, entry, caps) === null ? candidate : null
 }
 
+/** The load's VRAM readings and budget are a sum over several cards, not one card's own (spill.ts isSpilling's `pooled`). */
+function isPooledSplit(sys: SysInfo, p: LoadProfile): boolean {
+  return sys.gpus.length > 1 && p.gpu.splitMode !== 'none'
+}
+
 /** One pinned card (split none) is a hardware choice the fit keeps; any other split is left to llama.cpp's fit. */
 export function fitCompatibleGpu(gpu: GpuProfile): GpuProfile {
   return gpu.splitMode === 'none' ? gpu : defaultGpu()
@@ -2102,16 +2110,20 @@ export function tunedSaveProfile(
 }
 
 function tunedOffload(userSet: Partial<LoadProfile>, winner: LoadProfile, entry: Pick<ModelEntry, 'moe'>): Partial<LoadProfile> {
-  if (requestsFit(winner, entry)) {
-    // The user's split goes too: the fit was measured without it, and a saved one would turn the fit off. A card it was
-    // measured on comes back as the winner's own gpu (tunedSaveProfile).
-    const { ngl: _ngl, nCpuMoe: _nCpuMoe, gpu: _gpu, ...rest } = userSet
-    return { ...rest, ctx: winner.ctx, nglFit: true, nCpuMoeFit: true }
-  }
-  const rest: Partial<LoadProfile> = { ...userSet }
-  if (rest.nglFit === true) delete rest.nglFit
-  if (rest.nCpuMoeFit === true) delete rest.nCpuMoeFit
-  return { ...rest, ctx: winner.ctx, ngl: winner.ngl, nCpuMoe: winner.nCpuMoe }
+  if (requestsFit(winner, entry)) return { ...withoutOwnPlacement(userSet), ctx: winner.ctx, nglFit: true, nCpuMoeFit: true }
+  return { ...withoutAutoFitOn(userSet), ctx: winner.ctx, ngl: winner.ngl, nCpuMoe: winner.nCpuMoe }
+}
+
+/** The user's split goes with the numbers: the fit was measured without it, and a saved one would turn the fit off. A
+ *  card it was measured on comes back as the winner's own gpu (tunedSaveProfile). */
+function withoutOwnPlacement(userSet: Partial<LoadProfile>): Partial<LoadProfile> {
+  const { ngl: _ngl, nCpuMoe: _nCpuMoe, gpu: _gpu, ...rest } = userSet
+  return rest
+}
+
+function withoutAutoFitOn(userSet: Partial<LoadProfile>): Partial<LoadProfile> {
+  const { nglFit, nCpuMoeFit, ...rest } = userSet
+  return { ...rest, ...(nglFit === false ? { nglFit } : {}), ...(nCpuMoeFit === false ? { nCpuMoeFit } : {}) }
 }
 
 /** The largest GPU-resident fraction (0..1) of `entry` that fits under `profile.gpu`'s own VRAM

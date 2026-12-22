@@ -47,6 +47,7 @@ const FIT_ENGINE = engineWith(['--fit', '--fit-target'])
 
 // The dialog's effects key off the detail's identity: one object per fixture, never rebuilt on render.
 const MOE_FIT = detailFor(auto({ nglFit: true, nCpuMoeFit: true }), { moe: true })
+const MOE_ONLY_NGL_FIT = detailFor(auto({ nglFit: true }), { moe: true })
 const MOE_FIT_SPLIT = detailFor(auto({ nglFit: true, nCpuMoeFit: true, gpu: { ...defaultGpu(), tensorSplit: [3, 1] } }), { moe: true })
 const DENSE_FIT = detailFor(auto({ nglFit: true, nCpuMoe: 0 }), { moe: false })
 const MOE_FIT_HUGE = detailFor(auto({ nglFit: true, nCpuMoeFit: true }), { moe: true, sizeBytes: 30e9 })
@@ -190,6 +191,13 @@ describe('ModelDetailDialog: llama.cpp\'s fit', () => {
   it('4. a pinned tensor split blocks the fit: the plain estimate and both sliders', async () => {
     await open(MOE_FIT_SPLIT)
     expectPinnedView()
+  })
+
+  it('a MoE model that carries only the dense Auto-fit flag loads pinned: both sliders, no GPU-layers toggle, the MoE toggle off', async () => {
+    await open(MOE_ONLY_NGL_FIT)
+    expectPinnedView()
+    expect(screen.queryByRole('checkbox', { name: /Auto-fit GPU layers/ })).toBeNull()
+    expect(isAutoFitOn()).toBe(false)
   })
 
   it('5. dense Auto-fit on a --fit engine: the GPU-layers toggle on and no GPU-layers slider', async () => {
