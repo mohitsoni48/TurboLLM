@@ -346,3 +346,23 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the parent's autostart and availability vector tests, and the status panel web test.
 - **Size and risk:** small to medium; the status board, the chip and the chat setup card read it.
 - **Blocks this feature?** No; the workflows plan adds the watcher, and moving every reader onto it is the rest.
+
+## RP-36: The Downloads panel hard-codes English, telemetry and per-row rules in one 550-line view
+
+- **Where:** `turbollm/web/src/screens/models/DownloadsPanel.tsx` (whole file; `track(...)` calls at `:157`, `:161`, `:196` and in every row button; literal English at `:303-335`, `:420-470`, `:512-525`; `canPause`/`canResume`/`canDiscard` computed inside `DownloadRow`).
+- **Problem:** presentation, permission rules and telemetry side effects live in one component (code-quality: presentation renders state and forwards intent; every outbound effect behind an injected boundary); row actions are decided by origin only, with no notion of who may act on a row; every text is an English literal; the rows carry no test IDs the specs name (`downloads.panel`, `downloads.item`).
+- **Evidence:** SF-31: a media model row shows Pause, Cancel and Discard to a browser without `config:write` (checked in a probe for this target: a `remote_with_media` credential sees `Pause | Cancel` on `mgwf_t2v_1b.safetensors`); "Pause all" and "Cancel all" act on media rows too. A translation of the panel is impossible without editing the view.
+- **Proposal:** a pure `downloadRowActions(row, viewer)` deciding the offered actions (origin, row group, viewer capabilities), a strings catalogue for the panel's text, `track` injected through a prop or context, and the spec's test IDs on the panel and rows.
+- **Safety net:** `DownloadsPanel.test.tsx` and `ModelsScreen.fleet.test.tsx` as they are, plus characterisation tests of today's per-status controls for local and remote rows.
+- **Size and risk:** one file plus tests; Models > Discover and the fleet view depend on it.
+- **Blocks this feature?** No; SF-31's read-only media rows can be added as a row rule, but the panel test IDs are needed (MGWF-C-023.2).
+
+## RP-37: The web fake daemons cannot tell the page what its credential may do
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:270-283` (`mediaAllowed`, `configAllowed`, 403 on `/api/v1/status`, `/api/v1/settings`), `turbollm/web/src/test/mgwf-fake-daemon.ts:51-52` (`mayRead`, `mayWrite`).
+- **Problem:** the fakes refuse by credential but expose no route the UI can read its own grant from, so a read-only UI (SF-35) can only infer it from refusals of unrelated routes (a hidden dependency between screens and the test double).
+- **Evidence:** the SF-35 web test runs as `remote_with_media`; whatever the implementer chooses to learn the grant from (a capabilities field, a whoami route, a 403 probe) must also be added to the shared fake or the test cannot pass.
+- **Proposal:** the daemon's credential self-description (which capabilities this request holds) as one read the web UI uses everywhere, served by the fakes from their `credential` option.
+- **Safety net:** the parent's remote-browser tests (`mgen-events.test.tsx`, `SettingsScreen.media-generation.test.tsx`).
+- **Size and risk:** small; shared test support and one daemon route.
+- **Blocks this feature?** No, but the SF-35 test needs the implementer's choice mirrored in the shared fake.
