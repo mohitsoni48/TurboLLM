@@ -147,7 +147,7 @@ function videoBody(origin: { conversation: string; message: string }): SubmitBod
     length_s: 4,
     seed: 7,
     steps: 25,
-    workflow_id: 'default',
+    workflow_id: 'default.text_to_video',
     origin: { kind: 'chat', ...origin },
   }
 }
