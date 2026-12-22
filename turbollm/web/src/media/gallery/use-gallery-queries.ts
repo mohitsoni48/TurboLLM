@@ -1,10 +1,11 @@
 // The gallery's reads, kept in the query cache that the stream's notices change in place (lib/mggl-stream.ts): the
 // paged listing, one item for the viewer, the storage summary, the chat filter's options and an item's view address.
 import { type InfiniteData, type QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { GalleryItem, GalleryItemAnswer, GalleryPage } from '@contract/media-gallery'
 import { listGalleryItems, readChatOptions, readGalleryItem, readStorageSummary, requestMediaAddress } from '../../lib/mggl-api'
 import { mgglKeys } from '../../lib/mggl-stream'
 import { type LoadedPages, listedItems, matchingCount } from './gallery-list'
-import type { GalleryFilters, GalleryPage, GalleryRecord, ItemRead } from './wire'
+import type { GalleryFilters } from './filter-state'
 
 /** `value:mggl.page_size`: records per listing page. */
 export const PAGE_SIZE = 60
@@ -41,9 +42,9 @@ export function useGalleryItem(mediaId: string) {
   })
 }
 
-function listedRecord(qc: QueryClient, mediaId: string): ItemRead | undefined {
+function listedRecord(qc: QueryClient, mediaId: string): GalleryItemAnswer | undefined {
   for (const [, data] of qc.getQueriesData<LoadedPages>({ queryKey: mgglKeys.items })) {
-    const found: GalleryRecord | undefined = listedItems(data).find((item) => item.id === mediaId)
+    const found: GalleryItem | undefined = listedItems(data).find((item) => item.id === mediaId)
     if (found) return found
   }
   return undefined

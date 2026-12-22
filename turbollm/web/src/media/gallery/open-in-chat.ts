@@ -6,20 +6,20 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type RefObject, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
+import type { GalleryItem } from '@contract/media-gallery'
 import { ApiError } from '../../lib/api'
 import { activateVariant } from '../../lib/chat-api'
-import type { GalleryRecord } from './wire'
 
 export interface MarkedMedia {
   messageId: string
   mediaId: string
 }
 
-export function useOpenInChat(): (item: GalleryRecord) => Promise<void> {
+export function useOpenInChat(): (item: GalleryItem) => Promise<void> {
   const navigate = useNavigate()
   const qc = useQueryClient()
   return useCallback(
-    async (item: GalleryRecord) => {
+    async (item: GalleryItem) => {
       const chat = item.chat
       if (!chat) return
       try {

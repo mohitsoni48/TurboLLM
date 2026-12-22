@@ -870,3 +870,29 @@ The web side follows the web fake (SF-33). The daemon tests' client (`src/media/
 The plan's R4 renames the sidebar's Import title to mention the `.turbollm-chat.zip` archive. The R3 characterisation test pins `"Import chat (.turbollm-chat.json or OpenAI JSON)"`, so the title is unchanged. The picker accepts the archive.
 
 **Recommendation:** change the title together with the characterisation test once R4 is accepted, for example "Import chat (.turbollm-chat.json, .turbollm-chat.zip or OpenAI JSON)".
+
+### SF-58: What a tile, the viewer and a not-included line show for an item with no mode or no prompt (MGGL-C-060.1, MGGL-C-006, MGGL-C-041.1)
+
+- **Status:** Open. Raised by the web implementer while moving the web to `src/contract/media-gallery.ts`. Needs an owner decision.
+
+The contract (the daemon is the source of truth) types `mode` and `prompt` as `string | null`: an item registered through Media register (the API, or an import whose description has none) may have neither, and `NotIncludedMedia.prompt` and `.mode` may be null too. The spec's texts assume both exist: `string:mggl.tile.label` is "{type}, {mode}, {prompt}, {date}", and `string:mgch.result.image_alt`, `string:mgch.result.video_label` and `string:mggl.import.not_included` take `{prompt}`. Before the swap the web typed both as always present, so a null reached the text as `mggl.mode.null` and `null`.
+
+Built now, as a stop-gap the owner should replace: a missing mode or prompt fills its placeholder with nothing (`gallery-text.ts` `promptText` and `modeName(...) ?? ''`), so a tile reads "Image, , , 1 Dec 2026". In the viewer details a missing mode, prompt, seed, steps or negative prompt is left out, the rule that already applies to every absent detail (no new behaviour).
+
+**Options:** (1) leave the segment and its comma out of the label and alt text; (2) use the type word for a missing mode, as the daemon does for the download name (daemon SF-36), and a new string such as `string:mggl.no_prompt` ("No prompt") for a missing prompt; (3) keep empty placeholders. Each changes only `promptText` and the label in `web/src/media/gallery/gallery-text.ts`.
+
+### SF-59: The web now reads the daemon's contract; the web fake must follow it (SF-56)
+
+- **Status:** Open. Raised by the web implementer. For the test author updating `web/src/test/mggl-gallery-daemon.ts`.
+
+`web/src/media/gallery/wire.ts` is gone; the web imports `@contract/media-gallery` (and `MediaStorageSummary` from `@contract/media-status`). Where the web's own shapes differed, the contract won, as it agrees with the approved spec:
+
+- origin label: `{ origin_key: 'mggl.origin.api' | 'mggl.origin.forwarded', origin_params }`, shown as `t(origin_key, origin_params)`. The fake's `{ kind }` labels now make `originText` throw, which fails MGGL-C-001.1, -001.4, -002.1 to -002.4, -007.2 and -008.9 until the fake changes.
+- refusals: `max_bytes` and `max_entries` are read at the top level of the body only (`GalleryRefusal`), as the daemon's `tooLarge` sends them; `machine` from the error or the top level. The fake puts the limits inside `error`, so MGGL-C-042.1 to -042.3 show "0 kB or 0 files" until the fake changes. The fake's `message` field is no longer read; `reason` is.
+- export plan: flat `max_bytes`, `max_entries` (always present) and a nullable `archive_bytes`, as the fake already has (the daemon client's `limits` object in SF-56 did not reach the contract).
+- listing: no `total`. The web counted the daemon's `total` when present; the count is now the items loaded, which is what it already was with both the fake and the daemon.
+- an item: `mode`, `prompt`, `resolved` may be null; `sha256: string | null` and `job_id` are always present; a deleted item carries `reason`. Told apart from a listed one by `'deleted' in item`.
+- transfer address: `expires_at` always present.
+- not-included media: the contract's `NotIncludedMedia` (`mode`, `prompt`, `createdAt` nullable) replaces the web chat's own type in `web/src/media/chat/generation-types.ts`.
+
+No contract type lacked a field the spec needs, so no daemon file changed.

@@ -3,6 +3,7 @@
 // grid, so the grid keeps its scroll and back returns to it.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import type { GalleryItem, GalleryItemAnswer } from '@contract/media-gallery'
 import { WorkspaceTwoColumnShell } from '../../components/WorkspaceTwoColumnShell'
 import { markDeleted } from '../../lib/mggl-stream'
 import { browserLocale, formatCount } from '../mgen-strings'
@@ -17,7 +18,7 @@ import { useGalleryAnnouncer } from './use-gallery-announcer'
 import { useGalleryItems } from './use-gallery-queries'
 import { type GallerySelection, useGallerySelection } from './use-gallery-selection'
 import { useMediaHost } from './use-media-host'
-import type { GalleryFilters, GalleryRecord, ItemRead } from './wire'
+import type { GalleryFilters } from './filter-state'
 
 const ALL: GalleryFilters = { type: 'all', chat: null }
 const keyOf = (filters: GalleryFilters) => `${filters.type}/${filters.chat ?? ''}`
@@ -42,7 +43,7 @@ export default function MediaGalleryScreen() {
     announcer.say(t('mggl.deleted_announce', { count: formatCount(ids.length, browserLocale()) }))
     if (viewer.mediaId !== null && ids.includes(viewer.mediaId)) viewer.close()
   })
-  const actions = { download: viewer.download, openInChat: (item: GalleryRecord) => void openInChat(item), askDelete: deleting.ask }
+  const actions = { download: viewer.download, openInChat: (item: GalleryItem) => void openInChat(item), askDelete: deleting.ask }
 
   return (
     <WorkspaceTwoColumnShell>
@@ -88,13 +89,13 @@ export default function MediaGalleryScreen() {
 }
 
 /** The items a delete confirmation is open for: the selection when the item asked about is in it, else that item. */
-function useDeleting(items: GalleryRecord[], selection: GallerySelection, onDeleted: (ids: string[]) => void) {
+function useDeleting(items: GalleryItem[], selection: GallerySelection, onDeleted: (ids: string[]) => void) {
   const qc = useQueryClient()
-  const [asked, setAsked] = useState<ItemRead[]>([])
+  const [asked, setAsked] = useState<GalleryItemAnswer[]>([])
   const selected = () => items.filter((listed) => selection.ids.has(listed.id))
   return {
     items: asked,
-    ask: (item: GalleryRecord) => setAsked(selection.ids.has(item.id) ? selected() : [item]),
+    ask: (item: GalleryItem) => setAsked(selection.ids.has(item.id) ? selected() : [item]),
     askSelected: () => setAsked(selected()),
     cancel: () => setAsked([]),
     done(ids: string[]) {

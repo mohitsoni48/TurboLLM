@@ -1,15 +1,23 @@
 // What the gallery says about an item, a delete and the storage it uses (MGGL-C-008, MGGL-C-009, MGGL-C-050.6/.7,
 // MGGL-C-060.1, MGGL-C-061): every text from a string key, numbers, sizes and dates in the locale's format. Pure.
+import type { GalleryItem, GalleryItemAnswer, GalleryMediaRecord } from '@contract/media-gallery'
+import type { MediaStorageSummary } from '@contract/media-status'
 import { formatCount, formatSize, type MgenText } from '../mgen-strings'
-import { kindOf } from './gallery-list'
-import type { GalleryRecord, ItemRead, MediaView, StorageSummary } from './wire'
+import { isDeletedItem, kindOf } from './gallery-list'
 
-export function typeWord(t: MgenText, item: Pick<MediaView, 'media_type' | 'mode'>): string {
+export function typeWord(t: MgenText, item: Pick<GalleryMediaRecord, 'media_type' | 'mode'>): string {
   return t(`mggl.type.${kindOf(item)}`)
 }
 
-export function modeName(t: MgenText, mode: string): string {
-  return t(`mggl.mode.${mode}`)
+/** The mode's name, or null for an item registered with no mode. */
+export function modeName(t: MgenText, mode: string | null): string | null {
+  return mode === null ? null : t(`mggl.mode.${mode}`)
+}
+
+/** The prompt where a text names it. An item registered with no prompt or mode fills the placeholder with nothing
+ *  until the owner decides what it shows (gallery SPEC-FEEDBACK SF-58). */
+export function promptText(prompt: string | null): string {
+  return prompt ?? ''
 }
 
 export function durationText(t: MgenText, seconds: number, locale: string): string {
@@ -27,16 +35,14 @@ export function momentText(createdAt: number, locale: string): string {
 }
 
 /** A tile's accessible name: type, mode, prompt and date, then the duration for a video (MGGL-C-060.1). */
-export function tileLabel(t: MgenText, item: MediaView, locale: string): string {
-  const label = t('mggl.tile.label', { type: typeWord(t, item), mode: modeName(t, item.mode), prompt: item.prompt, date: dayText(item.created_at, locale) })
+export function tileLabel(t: MgenText, item: GalleryMediaRecord, locale: string): string {
+  const label = t('mggl.tile.label', { type: typeWord(t, item), mode: modeName(t, item.mode) ?? '', prompt: promptText(item.prompt), date: dayText(item.created_at, locale) })
   return kindOf(item) === 'video' && item.duration_s !== null ? `${label}, ${durationText(t, item.duration_s, locale)}` : label
 }
 
 /** The device or API origin a tile names; none for an item made in a chat (MGGL-C-001.4). */
-export function originText(t: MgenText, item: GalleryRecord): string | null {
-  if (item.origin_label?.kind === 'api') return t('mggl.origin.api')
-  if (item.origin_label?.kind === 'forwarded') return t('mggl.origin.forwarded', { device: item.origin_label.device })
-  return null
+export function originText(t: MgenText, item: GalleryItem): string | null {
+  return item.origin_label === null ? null : t(item.origin_label.origin_key, item.origin_label.origin_params)
 }
 
 export interface DeleteConfirm {
@@ -45,7 +51,7 @@ export interface DeleteConfirm {
 }
 
 /** The confirmation's title and body for the items to delete (MGGL-C-008.1, .4, .8, .9). */
-export function deleteConfirm(t: MgenText, items: ItemRead[], locale: string): DeleteConfirm {
+export function deleteConfirm(t: MgenText, items: GalleryItemAnswer[], locale: string): DeleteConfirm {
   if (items.length !== 1) {
     return { title: t('mggl.delete.title_many', { count: formatCount(items.length, locale) }), body: t('mggl.delete.body_many') }
   }
@@ -53,8 +59,8 @@ export function deleteConfirm(t: MgenText, items: ItemRead[], locale: string): D
   return { title: t('mggl.delete.title_one', { type: typeWord(t, item) }), body: oneItemBody(t, item, locale) }
 }
 
-function oneItemBody(t: MgenText, item: ItemRead, locale: string): string {
-  if (item.deleted) return t('mggl.delete.body_no_chat')
+function oneItemBody(t: MgenText, item: GalleryItemAnswer, locale: string): string {
+  if (isDeletedItem(item)) return t('mggl.delete.body_no_chat')
   const chats = item.referencing_chats.count
   if (chats === 0) return t('mggl.delete.body_no_chat')
   if (chats === 1) return t('mggl.delete.body_one', { chat: item.referencing_chats.title ?? item.chat?.title ?? '' })
@@ -62,7 +68,7 @@ function oneItemBody(t: MgenText, item: ItemRead, locale: string): string {
 }
 
 export interface StorageState {
-  summary: StorageSummary | undefined
+  summary: MediaStorageSummary | undefined
   /** The media host's name on a forwarding device, else null. */
   machine: string | null
   /** The forwarding device cannot reach its media host. */

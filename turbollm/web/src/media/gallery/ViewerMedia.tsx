@@ -3,14 +3,15 @@
 // seek and volume. While a forwarding device cannot reach its media host it says so instead.
 import { Pause, Play } from 'lucide-react'
 import { useRef } from 'react'
+import type { GalleryMediaRecord } from '@contract/media-gallery'
 import { kindOf } from './gallery-list'
+import { promptText } from './gallery-text'
 import { useMgglText } from './mggl-strings'
 import { useViewAddress } from './use-gallery-queries'
-import type { MediaView } from './wire'
 
 const MEDIA_CLASS = 'max-h-[60vh] w-full rounded-lg bg-black object-contain'
 
-export function ViewerMedia({ item, unreachableHost }: { item: MediaView; unreachableHost: string | null }) {
+export function ViewerMedia({ item, unreachableHost }: { item: GalleryMediaRecord; unreachableHost: string | null }) {
   const t = useMgglText()
   const url = useViewAddress(item.id, unreachableHost === null)
   if (unreachableHost !== null) {
@@ -21,10 +22,10 @@ export function ViewerMedia({ item, unreachableHost }: { item: MediaView; unreac
     )
   }
   if (kindOf(item) === 'video') return <ViewerVideo item={item} url={url} />
-  return <img data-testid="mggl.viewer.media" src={url ?? undefined} alt={t('mgch.result.image_alt', { prompt: item.prompt })} className={MEDIA_CLASS} />
+  return <img data-testid="mggl.viewer.media" src={url ?? undefined} alt={t('mgch.result.image_alt', { prompt: promptText(item.prompt) })} className={MEDIA_CLASS} />
 }
 
-function ViewerVideo({ item, url }: { item: MediaView; url: string | null }) {
+function ViewerVideo({ item, url }: { item: GalleryMediaRecord; url: string | null }) {
   const t = useMgglText()
   const video = useRef<HTMLVideoElement>(null)
   const control = 'grid h-8 w-8 place-items-center rounded-md text-ink hover:bg-panel-2'
@@ -39,7 +40,7 @@ function ViewerVideo({ item, url }: { item: MediaView; url: string | null }) {
         src={url ?? undefined}
         controls
         preload="metadata"
-        aria-label={t('mgch.result.video_label', { prompt: item.prompt })}
+        aria-label={t('mgch.result.video_label', { prompt: promptText(item.prompt) })}
         className={MEDIA_CLASS}
       />
       <div className="flex items-center gap-2">

@@ -2,17 +2,17 @@
 // shortcut only: it is out of the tab order and hidden from screen readers, which reach the same actions through the
 // viewer that Enter opens (MGGL-C-060.2).
 import { MoreHorizontal } from 'lucide-react'
+import type { GalleryItem } from '@contract/media-gallery'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu'
 import { useMgglText } from './mggl-strings'
-import type { GalleryRecord } from './wire'
 
 export interface TileActions {
-  download(item: GalleryRecord): void
-  openInChat(item: GalleryRecord): void
-  askDelete(item: GalleryRecord): void
+  download(item: GalleryItem): void
+  openInChat(item: GalleryItem): void
+  askDelete(item: GalleryItem): void
 }
 
-export function TileMenu({ item, actions }: { item: GalleryRecord; actions: TileActions }) {
+export function TileMenu({ item, actions }: { item: GalleryItem; actions: TileActions }) {
   const t = useMgglText()
   return (
     <DropdownMenu>

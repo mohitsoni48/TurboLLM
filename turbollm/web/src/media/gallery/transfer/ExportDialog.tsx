@@ -5,13 +5,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
+import type { ExportPlan } from '@contract/media-gallery'
 import { GalleryRefusal, readExportPlan, requestExportAddress } from '../../../lib/mggl-api'
 import { browserLocale, formatCount, formatSize, type MgenText } from '../../mgen-strings'
 import { ModalShell } from '../../workflows/ModalShell'
 import { useMgglText } from '../mggl-strings'
 import { saveFromAddress } from '../transfer-address'
 import { pageTimeZone } from '../use-gallery-queries'
-import type { ExportPlan } from '../wire'
 
 /** Why a with-media export was refused, from the daemon's refusal and the plan's own figures. */
 function refusalText(t: MgenText, error: unknown, plan: ExportPlan | undefined): string {

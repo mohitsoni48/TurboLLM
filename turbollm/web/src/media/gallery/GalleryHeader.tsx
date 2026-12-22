@@ -7,7 +7,7 @@ import { GalleryFilters } from './GalleryFilters'
 import { useMgglText } from './mggl-strings'
 import { useStorageSummary } from './use-gallery-queries'
 import type { MediaHost } from './use-media-host'
-import type { GalleryFilters as Filters } from './wire'
+import type { GalleryFilters as Filters } from './filter-state'
 
 export interface HeaderProps {
   filters: Filters

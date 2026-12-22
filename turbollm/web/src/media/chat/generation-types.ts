@@ -1,6 +1,7 @@
 // The wire shapes media-generation/chat adds to a chat (plan section 5): a reply's generation parts, the turn frames
 // that report them, the parent's job snapshot and model wait state as the chat reads them, and the media and Details
 // reads a result shows. Types only.
+import type { NotIncludedMedia } from '@contract/media-gallery'
 
 export type GenerationMode = 'text_to_image' | 'text_to_video' | 'image_to_image' | 'image_to_video'
 
@@ -19,14 +20,8 @@ export interface GenerationRefusalWire {
   reason: string
 }
 
-/** A media description an imported text-only export carries in place of its file (media-generation/gallery
- *  MGGL-C-041, SF-8). */
-export interface NotIncludedMedia {
-  type: 'image' | 'video'
-  mode?: GenerationMode
-  prompt: string
-  createdAt?: string
-}
+/** A media description an imported export carries in place of its file (media-generation/gallery MGGL-C-041, SF-8). */
+export type { NotIncludedMedia }
 
 /** One generation part of an assistant message. A reference part (a fork's or an edit's copy) follows its job
  *  read-only; an imported part (`origin: 'imported'`) has no job and may describe media the export left out. */

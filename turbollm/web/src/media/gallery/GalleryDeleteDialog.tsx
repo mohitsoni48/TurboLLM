@@ -2,12 +2,12 @@
 // per item once confirmed (a second press does nothing), and an item another client already deleted counts as deleted.
 // Focus stays inside and returns to the opening control (the workflows' ModalShell).
 import { useState } from 'react'
+import type { GalleryItemAnswer } from '@contract/media-gallery'
 import { deleteMediaItem, GalleryRefusal } from '../../lib/mggl-api'
 import { ModalShell } from '../workflows/ModalShell'
 import { browserLocale } from '../mgen-strings'
 import { deleteConfirm } from './gallery-text'
 import { useMgglText } from './mggl-strings'
-import type { ItemRead } from './wire'
 
 /** Deletes `id`; true once it is gone, by this request or before it. */
 async function deleteOne(id: string): Promise<boolean> {
@@ -20,7 +20,7 @@ async function deleteOne(id: string): Promise<boolean> {
   }
 }
 
-export function GalleryDeleteDialog({ items, onClose, onDeleted }: { items: ItemRead[]; onClose(): void; onDeleted(ids: string[]): void }) {
+export function GalleryDeleteDialog({ items, onClose, onDeleted }: { items: GalleryItemAnswer[]; onClose(): void; onDeleted(ids: string[]): void }) {
   const t = useMgglText()
   const [confirmed, setConfirmed] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)

@@ -1,17 +1,17 @@
 // The grid's selection for a delete (MGGL-C-008.4, MGGL-W-004): Select mode or Ctrl/Cmd-click toggles a tile, Shift-
 // click picks a range, Space toggles the focused tile while selecting, and a tile no longer listed leaves the selection.
 import { type MouseEvent, useState } from 'react'
+import type { GalleryItem } from '@contract/media-gallery'
 import { keptIn, NO_SELECTION, ranged, type Selection, toggled } from './selection'
-import type { GalleryRecord } from './wire'
 
 export interface GallerySelection {
   ids: ReadonlySet<string>
   selecting: boolean
   toggleSelecting(): void
   /** Handles a click on a tile; false when the click is not a selection gesture (it opens the tile). */
-  click(item: GalleryRecord, event: MouseEvent<HTMLElement>): boolean
+  click(item: GalleryItem, event: MouseEvent<HTMLElement>): boolean
   /** Space on a tile; false when not selecting. */
-  space(item: GalleryRecord): boolean
+  space(item: GalleryItem): boolean
   clear(): void
 }
 
