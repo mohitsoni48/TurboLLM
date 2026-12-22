@@ -9,7 +9,7 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accessibilityViolations, focusablesIn, recordAnnouncements, tabUntilFocused } from '../../test/mgen-a11y'
-import type { ExportPlan, GalleryDaemon } from '../../test/mggl-gallery-daemon'
+import type { ExportPlanSeed, GalleryDaemon } from '../../test/mggl-gallery-daemon'
 import { galleryText, localeCount, normalisedText } from '../../test/mggl-spec'
 import { conversationMessages, seedChatsAB, seedInOrder, T0 } from '../../test/mggl-scenes'
 
@@ -87,7 +87,7 @@ describe('dialogs keep and return focus', () => {
   })
 
   it('MGGL-C-060.5 every control of the export dialog is labelled and operable by keyboard, Space toggling include media', async () => {
-    const plan: ExportPlan = { files: 2, bytes: 6_000_000, entries: 3, archive_bytes: 6_002_000, decision: 'allowed' }
+    const plan: ExportPlanSeed = { files: 2, bytes: 6_000_000, entries: 3, archive_bytes: 6_002_000, decision: 'allowed' }
     const { tab } = await openGalleryApp('/workspace/chat/B', {}, (d) => {
       d.addChat('B', 'Trip ideas', T0, conversationMessages('B', 4))
       d.exportPlans.set('B', plan)
@@ -117,7 +117,7 @@ describe('dialogs keep and return focus', () => {
   it('MGGL-C-060.6 the import refusal dialog is announced with its message, keeps focus inside, and each choice is reached by Tab and activated by Enter', async () => {
     const { tab, daemon } = await openGalleryApp('/workspace/chat/A', { forwarding: { machine: 'studio-pc' } }, (d) => {
       d.addChat('A', 'Fox studies', T0, conversationMessages('A', 2))
-      d.answerNextImport({ status: 409, body: { error: { code: 'forward_unreachable', category: 'forward_unreachable', message: 'forward_unreachable', machine: 'studio-pc' } } })
+      d.answerNextImport({ status: 409, body: { error: { code: 'forward_unreachable', category: 'forward_unreachable', reason: 'forward_unreachable', machine: 'studio-pc' }, machine: 'studio-pc' } })
     })
     const log = recordAnnouncements()
     const input = (await findIn(tab.root, 'chat.import.input')) as HTMLInputElement

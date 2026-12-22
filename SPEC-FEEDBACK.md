@@ -822,7 +822,7 @@ The viewer must have previous, next, play, pause, seek and volume controls, each
 
 ### SF-52: MGGL-W-001.3's test cannot see the opened tile without moving the scroll (MGGL-W-001.3)
 
-- **Status:** Open. Raised by the web implementer. For the test author.
+- **Status:** Fixed in the test (web test author). After page 2 arrives the test scrolls to 2000 again, so `m0060`'s row is at the visible top, checks the tile is in view, then records the scroll top and opens it. Passes on the current page.
 
 The test seeds 120 items and scrolls the grid to 2000. Only the first page (60 tiles, 10 rows of 200 px) is loaded at that moment, so the fake layout clamps the scroll to 1200. The test then waits for `m0060`, the first tile of page 2 (index 60, row 10, top 2000), and records the scroll top (1200). That tile's top is 800 px below the visible top, so `inViewport` is false (`rect.top < 800` fails). After back, the test needs that tile in view and an unchanged scroll top, and no layout can give both. The implementation restores the grid exactly: the viewer is an overlay over the grid, which stays mounted. The assertion that fails is `inViewport(m0060)`.
 
@@ -838,7 +838,7 @@ MGGL-W-001.4 places Media as a full-width row in the expanded mode control and s
 
 ### SF-54: The fake daemon's items seeded without a type are videos; the page names an item by its mode (MGGL-C-060.1, MGGL-C-008.9, MGGL-C-002.3)
 
-- **Status:** Open. Raised by the web implementer. For the test author.
+- **Status:** Fixed in the test support (web test author). `seedInOrder` passes `type` only when given, so an untyped item keeps `galleryItem`'s image default. MGGL-C-002.3 passes.
 
 `seedInOrder` passes `type: spec.type` even when `spec.type` is undefined. `galleryItem` spreads `...fields` after its defaults, so `type` becomes `undefined`. The listing then sends `media_type: 'video/mp4'` for an item whose mode stays `text_to_image`, because the default mode was worked out from the defaulted type. The page names an item's type from its mode first (`*_to_image`, `*_to_video`), then from `media_type`. This keeps the type word and the mode name consistent, and it is how MGGL-C-060.1 and MGGL-C-008.9 see images. The daemon's type filter still drops these items from `type=image`, so MGGL-C-002.3 (images in chat B: `b1`) gets an empty grid, and no page change can fix that.
 
@@ -846,7 +846,7 @@ MGGL-W-001.4 places Media as a full-width row in the expanded mode control and s
 
 ### SF-55: The fake daemon can drop a recorded request when requests overlap (MGGL-C-003.1, MGGL-C-030.2)
 
-- **Status:** Open. Raised by the web implementer. For the test author.
+- **Status:** Fixed in the test support (web test author), as recommended: `galleryRequests.splice(galleryRequests.indexOf(request), 1)`. The three MGGL-C-003.1 tests and MGGL-C-030.2 pass.
 
 `mggl-gallery-daemon.ts` records every fetch in `galleryRequests`. It then calls `galleryRequests.pop()` when the gallery routes do not handle the fetch, which passes it on to the chat fake. `pop()` removes the last recorded request, not that one. When a request the chat fake answers is in flight at the same moment as a gallery request, which happens with the sidebar's reads on opening, a gallery request recorded after it can be popped instead. The page made the request, and the daemon answered it with its data. The three MGGL-C-003.1 tests then see 0 listing requests while the grid shows the page, and MGGL-C-030.2 sees 0 export plan reads while the detail shows the plan's figures. The storage summary read hit the same problem. The page now reads the summary once the first listing page is in, partly because of this. That is reasonable for the page, but it hides the defect.
 
@@ -854,7 +854,7 @@ MGGL-W-001.4 places Media as a full-width row in the expanded mode control and s
 
 ### SF-56: The web fake and the daemon test client disagree on two shapes (plan section 5; SF-19, SF-33)
 
-- **Status:** Open. Raised by the web implementer. For the two implementers and the test author.
+- **Status:** Fixed on the test side (web test author); the web wire swap is the web implementer's. The daemon's `src/contract/media-gallery.ts` now settles both shapes: origin label `{ origin_key, origin_params }`, export plan with top-level `max_bytes` and `max_entries` (always present) and a nullable `archive_bytes`. `mggl-gallery-daemon.ts` imports the contract's types and serves exactly them (listing, item, deleted item, item chats, chat options, addresses with `expires_at`, export plan, import answers and refusals), and the contract's statuses: 404 `deleted` for an address of a deleted item and 413 `too_large` with top-level limits for an export address. Scripted import answers in the tests are typed `ImportReply` (contract body). Until `wire.ts` imports the contract, MGGL-C-001.4 is red (the page reads `origin_label.kind`).
 
 The web side follows the web fake (SF-33). The daemon tests' client (`src/media/gallery/test/test-support/gallery-client.ts`) expects different shapes:
 

@@ -79,6 +79,10 @@ describe('the gallery addresses', () => {
     await waitFor(() => tileOf(tab.root, 'm0120'))
     await scrollGridTo(tab.root, 2000)
     const opened = await waitFor(() => tileOf(tab.root, 'm0060'))
+    // The first scroll was clamped to the first page's height; with page 2 in, the same scroll puts m0060's row at the
+    // top of the visible area (SPEC-FEEDBACK gallery SF-52).
+    await scrollGridTo(tab.root, 2000)
+    expect(inViewport(opened)).toBe(true)
     const top = gridScrollTop(tab.root)
     fireEvent.click(opened)
     await findIn(tab.root, 'mggl.viewer')

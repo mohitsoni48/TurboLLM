@@ -11,7 +11,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { GalleryDaemon, GalleryDaemonOptions, GalleryRequest } from '../../../test/mggl-gallery-daemon'
+import type { GalleryDaemon, GalleryDaemonOptions, GalleryRequest, ImportReply } from '../../../test/mggl-gallery-daemon'
 import { galleryText, localeCount, localeSize, MGGL_VALUES, normalisedText } from '../../../test/mggl-spec'
 import { conversationMessages, T0 } from '../../../test/mggl-scenes'
 import { messageWire } from '../../../test/mgch-chat-daemon'
@@ -61,7 +61,7 @@ function opened(d: GalleryDaemon, id: string): boolean {
 }
 
 /** A chat the daemon created for an import, holding `messages`. */
-function importedChat(d: GalleryDaemon, id: string, messages = conversationMessages(id, 2)): { status: number; body: unknown } {
+function importedChat(d: GalleryDaemon, id: string, messages = conversationMessages(id, 2)): ImportReply {
   d.addChat(id, `Imported ${id}`, T0 + 9_000_000, messages)
   return { status: 201, body: { id, skipped: 0 } }
 }
@@ -110,7 +110,10 @@ describe('the import picker and upload', () => {
 describe('the import result line', () => {
   it('MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 a file over the archive limits is refused with the too-large text naming both limits, and no chat opens', async () => {
     const { tab, daemon } = await openChat({}, (d) =>
-      d.answerNextImport({ status: 413, body: { error: { code: 'too_large', category: 'too_large', message: 'too_large', max_bytes: MGGL_VALUES.importMaxBytes, max_entries: MGGL_VALUES.importMaxEntries } } }),
+      d.answerNextImport({
+        status: 413,
+        body: { error: { code: 'mggl.import.too_large', category: 'too_large', reason: 'too_large' }, max_bytes: MGGL_VALUES.importMaxBytes, max_entries: MGGL_VALUES.importMaxEntries },
+      }),
     )
     await chooseImport(tab.root, archiveFile('import-over-cap.turbollm-chat.zip'))
     await waitFor(async () =>
@@ -122,7 +125,7 @@ describe('the import result line', () => {
   })
 
   it('MGGL-C-042.7 a file with no chat file is refused with the invalid text, and no chat opens', async () => {
-    const { tab, daemon } = await openChat({}, (d) => d.answerNextImport({ status: 400, body: { error: { code: 'invalid', category: 'invalid', message: 'invalid' } } }))
+    const { tab, daemon } = await openChat({}, (d) => d.answerNextImport({ status: 400, body: { error: { code: 'mggl.import.invalid', category: 'invalid', reason: 'invalid' } } }))
     await chooseImport(tab.root, archiveFile('import-no-chat.turbollm-chat.zip'))
     await waitFor(async () => expect(normalisedText(await findIn(tab.root, 'mggl.import.result'))).toBe(galleryText('mggl.import.invalid')))
     expect(daemon.requests.some((r) => r.method === 'GET' && /^\/api\/v1\/conversations\/(?!A$)[^/]+$/.test(r.path))).toBe(false)
@@ -182,7 +185,7 @@ describe('media descriptions without their files', () => {
 
 describe('the forwarding device\'s refusal dialog', () => {
   const phone: GalleryDaemonOptions = { forwarding: { machine: 'studio-pc' } }
-  const refused = (code: string, machine?: string) => ({ status: 409, body: { error: { code, category: code, message: code, ...(machine ? { machine } : {}) } } })
+  const refused = (code: string, machine?: string) => ({ status: 409, body: { error: { code, category: code, reason: code, ...(machine ? { machine } : {}) }, ...(machine ? { machine } : {}) } })
 
   async function refusedImport(code: string, machine?: string, then: (d: GalleryDaemon) => void = () => {}) {
     const app = await openChat(phone, (d) => {

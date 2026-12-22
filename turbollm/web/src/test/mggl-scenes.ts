@@ -27,13 +27,15 @@ export function seedInOrder(
 ): GalleryItem[] {
   return specs.map((spec, index) => {
     const createdAt = start + index * 1000
-    if (spec.api) return daemon.seed({ id: spec.id, type: spec.type, createdAt, origin: { kind: 'api', credential: 'R' }, ...spec.fields })
+    // An item seeded without a type keeps galleryItem's default (an image), not `type: undefined` (SF-54).
+    const typed = { id: spec.id, createdAt, ...(spec.type ? { type: spec.type } : {}) }
+    if (spec.api) return daemon.seed({ ...typed, origin: { kind: 'api', credential: 'R' }, ...spec.fields })
     if (spec.forwardedFrom) {
-      return daemon.seed({ id: spec.id, type: spec.type, createdAt, origin: { kind: 'forwarded', link: 'tok-f', link_name: `link:${spec.forwardedFrom}` }, ...spec.fields })
+      return daemon.seed({ ...typed, origin: { kind: 'forwarded', link: 'tok-f', link_name: `link:${spec.forwardedFrom}` }, ...spec.fields })
     }
     const chatId = spec.chat ?? 'A'
     const messageId = spec.message ?? `${chatId}-m${2 * index + 2}`
-    return daemon.seed({ id: spec.id, type: spec.type, createdAt, refs: [{ chatId, messageId }], ...spec.fields })
+    return daemon.seed({ ...typed, refs: [{ chatId, messageId }], ...spec.fields })
   })
 }
 

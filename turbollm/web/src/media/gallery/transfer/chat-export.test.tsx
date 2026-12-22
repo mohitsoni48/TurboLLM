@@ -10,7 +10,7 @@ import { anywhere, closeGalleryApp, findIn, openGalleryApp } from '../../../test
 import { waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ExportPlan, GalleryDaemon, GalleryDaemonOptions } from '../../../test/mggl-gallery-daemon'
+import type { ExportPlanSeed, GalleryDaemon, GalleryDaemonOptions } from '../../../test/mggl-gallery-daemon'
 import { galleryText, localeCount, localeSize, MGGL_VALUES, normalisedText } from '../../../test/mggl-spec'
 import { conversationMessages, T0 } from '../../../test/mggl-scenes'
 
@@ -22,9 +22,9 @@ afterEach(() => {
 })
 
 const pageTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
-const TWO_IMAGES: ExportPlan = { files: 2, bytes: 6_000_000, entries: 3, archive_bytes: 6_002_000, decision: 'allowed' }
+const TWO_IMAGES: ExportPlanSeed = { files: 2, bytes: 6_000_000, entries: 3, archive_bytes: 6_002_000, decision: 'allowed' }
 
-async function openChatWithPlan(plan: ExportPlan | null, options: GalleryDaemonOptions = {}, chatId = 'B') {
+async function openChatWithPlan(plan: ExportPlanSeed | null, options: GalleryDaemonOptions = {}, chatId = 'B') {
   return openGalleryApp(`/workspace/chat/${chatId}`, options, (d: GalleryDaemon) => {
     d.addChat(chatId, 'Trip ideas', T0, conversationMessages(chatId, 4))
     if (plan) d.exportPlans.set(chatId, plan)

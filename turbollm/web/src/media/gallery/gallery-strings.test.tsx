@@ -109,7 +109,7 @@ describe('gallery text comes from string keys', () => {
       { forwarding: { machine: 'studio-pc' } },
       (d) => {
         d.addChat('A', 'Fox studies', T0, conversationMessages('A', 2))
-        d.answerNextImport({ status: 409, body: { error: { code: 'forward_unreachable', category: 'forward_unreachable', message: 'x', machine: 'studio-pc' } } })
+        d.answerNextImport({ status: 409, body: { error: { code: 'forward_unreachable', category: 'forward_unreachable', reason: 'x', machine: 'studio-pc' }, machine: 'studio-pc' } })
       },
       markers,
     )
