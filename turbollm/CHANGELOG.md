@@ -34,8 +34,8 @@ _Nothing yet._
 - **Choose the Code agent's shell per session**: Git Bash, MSYS2, PowerShell, WSL, a POSIX shell or a custom path,
   with a default in Settings. A shell that has gone missing is never silently replaced (#52).
 - **1Cat-vLLM engine** for NVIDIA Tesla V100 on Linux x86-64, installed at a pinned, checksum-verified version (#346).
-- **Scanned PDFs can be read.** `fetch_url` runs English OCR on scanned pages, up to 10 pages. The OCR model is
-  downloaded once, on first use (#312).
+- **Scanned PDFs can be read.** With "Read PDFs in fetch_url" on (Settings → Tool permissions; off by default),
+  `fetch_url` runs English OCR on scanned pages, up to 10 pages. The OCR model is downloaded once, on first use (#312).
 - **moshi.cpp engine for recorded voice turns (experimental).** Engines → moshi.cpp builds the pinned moshi.cpp from
   source on Windows x64 or Linux x64 (CUDA when the local toolkit can build it, else CPU) and runs NVIDIA's PersonaPlex:
   record a message of up to 30 seconds and get a spoken reply with its transcript, saved in the chat. You add the
@@ -43,7 +43,7 @@ _Nothing yet._
   the Engines screen shows and asks you to accept before it installs moshi.cpp, and is based on Kyutai's Moshi
   (CC-BY-4.0). Nothing from a turn is written to disk.
 - **Strata engine (experimental).** Engines → Strata installs the pinned Strata v0.2.30 release, every package
-  checked against its SHA-256 and Strata's own signature, and loads GGUF models only Strata can run: the Qwen4
+  checked against its SHA-256 and Strata's own signature, and loads GGUF models including the Qwen4
   tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini. It needs NVIDIA driver 575 or newer on Windows x64 or
   Linux x64, or an Apple Silicon Mac. A file it cannot run is refused before loading, with Strata's reason. It
   listens on 127.0.0.1 with a new key for each load. Tools are not sent to it yet, and Auto-tune does not apply.

@@ -220,7 +220,7 @@ const TURBOLLM_KNOWLEDGE =
   'Loads MLX-format safetensors from HuggingFace or local dirs. KV/ctx controls hidden (dynamic sizing). If a model fails to load, TurboLLM detects the traceback instead of hanging and shows `model_load_failed`. Incomplete MLX shards show a re-download button.\n\n' +
   '**MLX-VLM** (macOS Apple Silicon only, pip):\n' +
   'Vision-language models on MLX — Qwen-VL, Gemma vision variants, LLaVA, and more — via `mlx_vlm.server`, a separate pip package, uv-provisioned into its own venv. No context/GPU-layer/KV knobs to set at load time, and no sampling-arg flags either (`mlx_vlm.server` has none) — sampling is per-conversation only, same as MLX.\n\n' +
-  '**Experimental / special engines** (Engines screen): Strata (GGUF models only Strata can run; NVIDIA on Windows/Linux x64 or Apple Silicon), moshi.cpp (recorded voice turns with PersonaPlex, Windows/Linux x64), 1Cat-vLLM (Tesla V100, Linux x64).\n' +
+  '**Experimental / special engines** (Engines screen): Strata (GGUF models such as the Qwen4 tiers; NVIDIA on Windows/Linux x64 or Apple Silicon), moshi.cpp (recorded voice turns with PersonaPlex, Windows/Linux x64), 1Cat-vLLM (Tesla V100, Linux x64).\n\n' +
   '**vLLM** (Linux / WSL2 only):\n' +
   'High-throughput engine for safetensors. Requires the vLLM venv (provisioned in-app). Hard dependency on `uvloop` (POSIX-only) — on Windows it fails immediately with a clear message directing the user to WSL2/Linux.\n\n' +
 
@@ -271,7 +271,7 @@ const TURBOLLM_KNOWLEDGE =
   '## Built-in Tools\n\n' +
   'When a search provider is configured in Customize, three tools are available in every conversation:\n' +
   '- `web_search`: searches via Tavily / Kagi / SearXNG / Keenable. Research persona triggers this automatically.\n' +
-  '- `fetch_url`: fetches a URL, strips HTML to plain text. RFC-1918 / localhost blocked (SSRF protection). Scanned PDF pages are read with English OCR (up to 10 pages). Hostile content in fetched pages is isolated — it cannot override the system prompt.\n' +
+  '- `fetch_url`: fetches a URL, strips HTML to plain text. RFC-1918 / localhost blocked (SSRF protection). With PDF reading on (off by default), scanned PDF pages are read with English OCR (up to 10 pages). Hostile content in fetched pages is isolated — it cannot override the system prompt.\n' +
   '- `run_code`: executes JavaScript in a sandboxed Node.js `vm`. Always shows a confirmation chip before running; the user can deny without crashing the tool loop.\n' +
   '- `run_python` (experimental: Settings → Experimental → Python sandbox, with its runtime installed; desktop only): runs Python (Pyodide in Deno, with pandas, numpy, matplotlib, Pillow, sympy) on the files attached in the chat, with no network and no access to the user\'s files. Every run asks first and shows the whole code, with Allow once only. Charts and images it saves appear on the reply; CSV, JSON and text files come back to the model and as download chips. A run stops after 60 seconds. Not offered to routines, Code sessions or the External Chat API.\n\n' +
   'MCP tools from configured MCP servers also appear automatically.\n\n' +

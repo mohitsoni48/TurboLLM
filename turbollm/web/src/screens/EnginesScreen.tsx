@@ -300,7 +300,7 @@ const ENGINE_META: Record<string, EngineMeta> = {
   },
   strata: {
     icon: Package,
-    tagline: 'GGUF models only Strata can load',
+    tagline: 'GGUF models such as the Qwen4 tiers',
     format: 'GGUF',
     pros: ['Runs the Qwen4 tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini', 'Authenticated local chat and streaming'],
     cons: ['Needs NVIDIA driver 575+ or Apple Silicon', 'First load checks the model and writes its run config'],
