@@ -13,7 +13,7 @@ import { registerFacadeEvents } from './media-events'
 import { registerJobRoutes } from './job-routes'
 import { registerMediaRoutes } from './media-routes'
 import type { MediaMount } from './route-access'
-import { registerCapabilitiesRoute, registerWorkflowWrites } from './workflow-routes'
+import { registerCapabilitiesRoute, registerModelRoutes, registerWorkflowWrites } from './workflow-routes'
 
 export interface MediaWiring {
   module: MediaModule
@@ -37,6 +37,7 @@ export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {
     registerCapabilitiesRoute(app, media.module, mount)
   }
   registerWorkflowWrites(app, media.module, api)
+  registerModelRoutes(app, media.module, api)
   registerFacadeEvents(app, media.module, media.clock, facade)
 }
 

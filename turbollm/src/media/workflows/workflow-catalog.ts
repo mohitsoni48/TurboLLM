@@ -149,11 +149,17 @@ export class WorkflowCatalog {
     return true
   }
 
-  private modeRead(mode: Mode): ModeCapabilities {
+  /** A mode's default now, its imported workflows and the active one. */
+  modeView(mode: Mode): { defaultNow: DefaultNow; active: WorkflowNow; imported: WorkflowNow[] } {
     const defaultNow = this.defaultNow(mode)
     const imported = this.importedOf(mode)
     const activeId = this.activeId(mode)
-    const active = imported.find((workflow) => workflow.record.id === activeId) ?? defaultNow
+    return { defaultNow, imported, active: imported.find((workflow) => workflow.record.id === activeId) ?? defaultNow }
+  }
+
+  private modeRead(mode: Mode): ModeCapabilities {
+    const { defaultNow, imported, active } = this.modeView(mode)
+    const activeId = active.record.id
     const waiting: WorkflowCapability['waiting'] = defaultNow.waiting ? { version: defaultNow.waiting.record.version, readiness: defaultNow.waiting.readiness } : null
     return {
       active: activeId,

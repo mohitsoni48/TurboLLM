@@ -14,7 +14,7 @@ import type { ImportStaging } from './import-staging'
 import { mappingProblems, nodesOf, rangeProblem, type Problem, staged } from './workflow-answers'
 import type { WorkflowCatalog } from './workflow-catalog'
 
-export type Refused = { ok: false; status: 400 | 403 | 404; code: string; params?: Record<string, unknown>; problems?: Problem[] }
+export type Refused = { ok: false; status: 400 | 403 | 404 | 409 | 507; code: string; params?: Record<string, unknown>; problems?: Problem[] }
 export type Answered<T> = { ok: true; body: T } | Refused
 
 export interface SaveBody extends EnteredSettings {

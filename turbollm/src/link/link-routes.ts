@@ -1,4 +1,5 @@
 import type { Hono } from 'hono'
+import { mediaRowRefusal } from '../services/media-row-access'
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { Deps } from '../deps'
@@ -388,6 +389,9 @@ export function registerLinkApi(app: Hono, d: Deps, opts?: { authAlreadyRegister
    *  host-owned; there is no per-link ownership model, and inventing one would mean a peer
    *  could see a stuck download in the list it is granted to read and be unable to stop it. */
   linkApp.delete('/api/link/v1/downloads/:id', requireCapability('downloads:write'), (c) => {
+    // A media model row needs config:write too (media-generation/workflows SF-31).
+    const refusal = mediaRowRefusal(d.downloads, c.req.param('id'), c.get('linkKey'))
+    if (refusal) return c.json(refusal, 403)
     const out = removeDownload(d, c.req.param('id'))
     if (!out.ok) return linkDownloadErr(c, out)
     return c.json({ ok: true })

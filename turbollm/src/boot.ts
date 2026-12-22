@@ -391,7 +391,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // `requestRestart` is attached after the server is created (it must close over it).
   const deps: Deps = { store, registry, manager, scanner, hashes, db, chatStore, chatTurns, chatRuns, folderFiles, provision, build, updates, appUpdates, hf, downloads, bench, modelRouter, comfy, remoteCatalog, tools: toolRegistry, version, startedAt, shells: createShellCatalog() }
   // Media generation (media/media-boot.ts): its store, queue and backends, and boot recovery of an interrupted run.
-  deps.media = await bootMedia({ db, store, gpu: { guard: comfy, manager }, media: opts.media })
+  deps.media = await bootMedia({ db, store, gpu: { guard: comfy, manager }, media: opts.media, downloads })
   // The Python sandbox's runtime (GitHub #52). Downloads nothing until the user turns the sandbox on and confirms.
   if (sandboxSupported()) {
     deps.sandboxRuntime = new SandboxRuntime({ runtimesDir: () => join(store.dir(), 'runtimes') })

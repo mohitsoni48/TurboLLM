@@ -24,6 +24,7 @@ import type { WorkflowDefinition } from './queue/workflows'
 import type { Mode } from './domain/values'
 import { PASS_THROUGH_RESOLVER } from './workflows/workflow-resolver'
 import { WorkflowsModule } from './workflows/workflows-module'
+import type { ModelFileDownloads } from './workflows/model-downloads'
 import { AvailabilityWatch } from './workflows/availability-watch'
 import type { ActiveChoices } from './workflows/workflow-catalog'
 import { type CapabilitiesSource, localCapabilities } from './workflows/capabilities-source'
@@ -55,6 +56,8 @@ export interface MediaModuleOptions {
   activeWorkflows: ActiveChoices
   /** Draws a job's seed when it asks for none. */
   random: () => number
+  /** The download manager's model-file side, for a mode's default models (MGWF-C-020). */
+  modelFiles?: ModelFileDownloads
 }
 
 /** A GPU hold for a daemon without one (no chat engines to free): taken and given back at once. */
@@ -154,6 +157,7 @@ export class MediaModule {
   /** Stops taking work; the running job's backend work and saving end so the daemon stop never waits on them. */
   stop(): void {
     this.availabilityWatch.stop()
+    this.workflows?.downloads.stop()
     this.forwarding?.stop()
     this.queue.stop()
     this.backend.close()
@@ -175,6 +179,13 @@ export class MediaModule {
       events: this.events,
       random: options.random,
       log: (line) => console.info(line),
+      modelFiles: options.modelFiles,
+      comfy: () => {
+        const c = options.config().comfyui
+        return { url: c.url, gatePath: c.gatePath, workingFolder: c.workingFolder }
+      },
+      lock: this.acceptanceLock,
+      liveJobModes: () => this.queue.order().flatMap((id) => this.queue.book.liveJob(id)?.record.mode ?? []),
     })
   }
 
