@@ -2074,7 +2074,9 @@ export function tunedSaveProfile(
 
 function tunedOffload(userSet: Partial<LoadProfile>, winner: LoadProfile, entry: Pick<ModelEntry, 'moe'>): Partial<LoadProfile> {
   if (requestsFit(winner, entry)) {
-    const { ngl: _ngl, nCpuMoe: _nCpuMoe, ...rest } = userSet
+    // The user's split goes too: the fit was measured without it, and a saved one would turn the fit off. A card it was
+    // measured on comes back as the winner's own gpu (tunedSaveProfile).
+    const { ngl: _ngl, nCpuMoe: _nCpuMoe, gpu: _gpu, ...rest } = userSet
     return { ...rest, ctx: winner.ctx, nglFit: true, nCpuMoeFit: true }
   }
   const rest: Partial<LoadProfile> = { ...userSet }

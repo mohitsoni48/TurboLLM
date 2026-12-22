@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { BenchRunner, fitCandidate, fitCompatibleGpu, tunedSaveProfile, type BenchCandidate } from './bench'
 import { ConfigStore, getModelProfile, setModelProfile, type Engine } from '../config/config'
-import { defaultGpu, deriveDefault, legacySeedProfile, type GpuProfile, type LoadProfile } from '../models/profile'
+import { automaticProfile, defaultGpu, deriveDefault, legacySeedProfile, profileToArgs, resolveProfile, type GpuProfile, type LoadProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import type { GpuInfo, SysInfo } from '../sysinfo/sysinfo'
 import { tmpDir } from '../test-support/tmp'
@@ -289,6 +289,24 @@ test('tunedSaveProfile: the gpu block is saved only when it differs from the aut
   assert.deepEqual(tunedSaveProfile({}, { ...pinned, gpu: oneCard }, MOE, AUTO, {}).gpu, oneCard)
   assert.deepEqual(tunedSaveProfile({}, { ...pinned, nglFit: true, nCpuMoeFit: true, gpu: oneCard }, MOE, AUTO, {}).gpu, oneCard)
 })
+
+const TWO_CARDS = host('win32/x64', [nvidia, nvidia])
+
+const USER_SPLITS: [string, GpuProfile][] = [
+  ['a tensor split', { ...defaultGpu(), tensorSplit: [3, 1] }],
+  ['a row split', rowSplit],
+  ['one pinned card', oneCard],
+]
+
+for (const [name, gpu] of USER_SPLITS) {
+  test(`tunedSaveProfile: a fit win on a model where the user set ${name} loads as it was measured`, () => {
+    const argvOf = (p: LoadProfile) => profileToArgs(p, MOE, FIT_CAPS, 16, TWO_CARDS, undefined, { headroomMb: 1024 })
+    const winner = fitCandidate(resolveProfile(MOE, TWO_CARDS, { gpu, userSetOnly: true }), MOE, FIT_CAPS, TWO_CARDS, undefined)!
+    const saved = tunedSaveProfile({ gpu }, winner, MOE, automaticProfile(MOE, TWO_CARDS), {})
+    assert.ok(argvOf(winner).includes('--fit-target'))
+    assert.deepEqual(argvOf(resolveProfile(MOE, TWO_CARDS, saved)), argvOf(winner))
+  })
+}
 
 test('tunedSaveProfile: sampling is saved only when non-empty', () => {
   const pinned = { ...AUTO, nglFit: false, nCpuMoeFit: false }
