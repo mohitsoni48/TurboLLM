@@ -119,14 +119,16 @@ test('MGNB-C-007.4 MGNB-C-007.5 daemon half of flow:mgnb-pending-updates-in-plac
 test('MGNB-C-005.1 daemon half of flow:mgnb-preview-blur: preview frames are never judged and no job status carries a verdict (MGNB-C-108)', async (t) => {
   const w = await bootNsfwDaemon(t)
   await setBlur(w.daemon, true)
-  w.backend.next({ stepsPerPass: 4, previews: 4 })
-  const { jobId, mediaId } = await runJob(w, nsfwImage('image-flagged.png'))
+  const { jobId, mediaId } = await runJob(w, nsfwImage('image-flagged.png'), 'a red fox', { stepsPerPass: 4, previews: 4 })
   await finalVerdict(w, mediaId)
 
   assert.equal(w.events.named('mgen.preview').filter((e) => e.data.job === jobId || e.data.id === jobId).length > 0, true, 'control: the job sent preview frames')
   assert.deepEqual(w.classifier.frames.map((frame) => frame.red), [FLAGGED_RED], 'only the output was scored')
   const status = await w.daemon.client.status(jobId)
-  assert.doesNotMatch(JSON.stringify(status.body), /nsfw|verdict/, 'the job status carries no verdict')
+  // Field names and the verdict value only: the job's API origin request ID itself starts with `nsfw-` (runJob).
+  const statusJson = JSON.stringify(status.body)
+  assert.doesNotMatch(statusJson, /"[^"]*(nsfw|verdict)[^"]*":/, 'the job status carries no verdict field')
+  assert.doesNotMatch(statusJson, /"flagged"/, 'the job status carries no verdict value')
 })
 
 const LOG_CANARY = 'LOG-CANARY-8b2f'

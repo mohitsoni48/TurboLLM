@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type RenderedApp, renderApp, shortenElementErrors } from '../test/mgen-app'
 import { COMFYUI_ADDRESS, type FakeDaemon, type FakeDaemonOptions, installFakeDaemon } from '../test/mgen-fake-daemon'
 import { pseudoLocalised, SPEC_STRINGS, specText, unmarkedText, wholePercent } from '../test/mgen-spec-strings'
+import { MGNB_STRINGS } from '../test/mgnb-spec'
 import {
   block,
   findChip,
@@ -90,19 +91,24 @@ function unmarkedWords(element: Element): string[] {
   })
 }
 
+/** The approved Strings tables of sub-features that place controls inside the parent's surfaces (nsfw-blur's switch
+ *  sits in `mgen.settings.section`). Their text comes from their own keys, so it is marked too; text from no key at
+ *  all stays unmarked. */
+const SUB_FEATURE_STRINGS: Readonly<Record<string, string>> = MGNB_STRINGS
+
 function expectAllFromKeys(testId: string, state: string): void {
   const element = screen.getByTestId(testId)
   expect(unmarkedWords(element), `unmarked text in ${testId} (${state})`).toEqual([])
 }
 
 describe('parent-owned text and locale', () => {
-  it('MGEN-C-083.1 every visible text of the Media generation category, chip, panel, block and start fields comes from an mgen. string key', async () => {
+  it('MGEN-C-083.1 every visible text of the Media generation category, chip, panel, block and start fields comes from an mgen. string key (or the key of a sub-feature placing a control there)', async () => {
     const strings = await loadStringsModule()
     const Provider = strings.MgenStringsProvider
     if (typeof Provider !== 'function') throw new Error('web/src/media/mgen-strings.ts exports no MgenStringsProvider component')
     const english = defaultCatalogue(strings)
     for (const [key, text] of Object.entries(SPEC_STRINGS)) expect(english[key], `catalogue text of ${key}`).toBe(text)
-    const pseudo = Object.fromEntries(Object.entries(english).map(([key, text]) => [key, pseudoLocalised(text)]))
+    const pseudo = Object.fromEntries(Object.entries({ ...SUB_FEATURE_STRINGS, ...english }).map(([key, text]) => [key, pseudoLocalised(text)]))
 
     daemon = installFakeDaemon({ scene: { storage: { total: { count: 2, bytes: 3_000_000 }, image: { count: 2, bytes: 3_000_000 }, video: { count: 0, bytes: 0 } } } })
     app = await renderApp('/settings?section=media_generation', (tree) => <Provider catalogue={pseudo}>{tree}</Provider>)

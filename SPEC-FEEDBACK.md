@@ -1134,6 +1134,8 @@ Raised while building against 1a21e956. Tests were not changed. Numbering contin
 
 **Recommendation:** merge the two scripts into one `next` (for example, give `runJob` an optional script to merge with its outputs).
 
+**Outcome (test author, fix mode):** test bug, fixed. `runJob` takes an optional render script that it merges with the output into the job's one backend script; MGNB-C-005.1 passes its previews through it. With the right output scored, the status check then matched the job's own API request ID (`nsfw-…`, set by `runJob`), so it now checks field names (`nsfw`, `verdict`) and the verdict value `"flagged"` instead of any substring. Still fails if a preview frame is scored or the job status names a verdict. Passes against 841793c4.
+
 ### SF-35 (test bug, racy): MGNB-C-010.7 expects the next queued item not to start between two DELETEs
 
 - **Status:** Open. Leaves MGNB-C-010.7 red most runs.
@@ -1141,6 +1143,8 @@ Raised while building against 1a21e956. Tests were not changed. Numbering contin
 **The problem.** The test deletes the running item, then the queued item, in two separate HTTP calls. When the first DELETE arrives the worker drops the running item (MGNB-C-010.7) and, still wanted, starts the newest pending item (MGNB-C-010.8), which is the queued item: it is not deleted yet. The second DELETE then stops it (`outcome: 'aborted'`, no verdict, no log line, no `media.verdict`), but `framesOfRed(61)` is not empty. Whether the second DELETE arrives before the worker picks the next item depends on timing. Every other assertion of the test holds.
 
 **Recommendation:** delete the queued item first, then the running one, or read "never started" as "never given a verdict, a notice or a log line".
+
+**Outcome (test author, fix mode):** test bug, fixed. The test deletes the queued item first, then the running one, so no free worker can start the queued item between the deletes; each delete's own time goes to the worker log. A second race of the same kind came up on rerun: the queued item's availability time could fall in the running frame's start millisecond (`not_newest`); it is now logged as available at least 1 ms after that start. "Never started" stays strict (`framesOfRed(61)` empty). 12 consecutive runs pass against 841793c4.
 
 ### SF-36 (test bug): the worker-log check of MGNB-C-010.8 to .11 part two counts items before they existed and a same-millisecond turn-off
 
@@ -1150,6 +1154,8 @@ Raised while building against 1a21e956. Tests were not changed. Numbering contin
 
 **Recommendation:** log each Y with the time it was registered, and take `secondOff` after the frame start (or make the interval closed).
 
+**Outcome (test author, fix mode):** test bug, fixed as recommended. Each item of `itemsMadeMinutesApart` is logged as available from the moment its register call answered, and `secondOff` is taken as at least 1 ms after Y3's frame start (the off request goes out after it). A third harness race came up on rerun: two runs starting in the same millisecond were put in item order, not real order, before the judge's stable sort (`overlap`); `workerLogOf` now lists runs in the order the classifier was given their first frame. The judge and its vectors are unchanged. 12 consecutive runs pass against 841793c4.
+
 ### SF-37 (test bug): the nsfw strings reader skips every `mgnb.a11y.*` key
 
 - **Status:** Open. Leaves MGNB-C-013.1 (both tests) and MGNB-C-013.4 (the overlay test) red.
@@ -1158,6 +1164,8 @@ Raised while building against 1a21e956. Tests were not changed. Numbering contin
 
 **Recommendation:** use `[a-z0-9_.]+` in the reader.
 
+**Outcome (test author, fix mode):** test bug, fixed as recommended (`[a-z0-9_.]+`). MGNB-C-013.1 (both) and MGNB-C-013.4 pass against 841793c4.
+
 ### SF-38 (tests disagree): the blur switch must be inside `mgen.settings.section`, and that section may show only `mgen.` text
 
 - **Status:** Open. Leaves the parent's MGEN-C-083.1 red.
@@ -1165,6 +1173,8 @@ Raised while building against 1a21e956. Tests were not changed. Numbering contin
 **The problem.** The nsfw setting tests find `mgnb.settings.blur`, its help and the state line inside `mgen.settings.section` (`blur-setting.test.tsx:32`). The parent's MGEN-C-083.1 (`media/mgen-strings.test.tsx`) builds its marker catalogue from the `mgen.` keys only and requires every text of `mgen.settings.section` to be marked, so the switch's `mgnb.` text counts as unmarked. A separate section after the parent's fails the nsfw tests and the parent's MGEN-C-001.4 ("shows the backend section and no other"). The build keeps the switch inside the parent's section, as the nsfw tests and the plan ask.
 
 **Recommendation:** have MGEN-C-083.1 accept the keys of the sub-features that place text in the section (`mgnb.`), or exclude the sub-feature's subtree.
+
+**Outcome (test author, fix mode):** parent test loosened as the owner asked. MGEN-C-083.1's marker catalogue now also pseudo-localises the approved `mgnb.` Strings table (read from nsfw-blur's common.md through `web/src/test/mgnb-spec.ts`), so the switch's text is marked; any text from no key at all is still reported, and the control run of the second MGEN-C-083.1 test is unchanged. Passes against 841793c4.
 
 ### SF-39 (gap): no string names the card's play control
 

@@ -29,13 +29,18 @@ export function workerLogOf(capture: WorkerCapture): WorkerLog {
     .verdictLines()
     .filter((line) => ids.has(line.mediaId))
     .map((line) => ({ id: line.mediaId, at_ms: line.at, verdict: line.verdict }))
-  const runs = capture.items.flatMap((item) => {
-    const frames = capture.classifier.framesOfRed(item.red)
-    if (frames.length === 0) return []
-    const written = writes.find((write) => write.id === item.id)
-    const lastEnd = Math.max(...frames.map((frame) => frame.end ?? capture.endMs))
-    return [{ id: item.id, start_ms: Math.min(...frames.map((frame) => frame.start)), end_ms: written ? Math.max(written.at_ms, lastEnd) : lastEnd }]
-  })
+  // Runs in the order the classifier was given their first frame: runs starting in the same millisecond keep their
+  // real order through the judge's stable sort by start time.
+  const firstFrameAt = (item: LoggedItem) => capture.classifier.frames.findIndex((frame) => frame.red === item.red)
+  const runs = [...capture.items]
+    .sort((a, b) => firstFrameAt(a) - firstFrameAt(b))
+    .flatMap((item) => {
+      const frames = capture.classifier.framesOfRed(item.red)
+      if (frames.length === 0) return []
+      const written = writes.find((write) => write.id === item.id)
+      const lastEnd = Math.max(...frames.map((frame) => frame.end ?? capture.endMs))
+      return [{ id: item.id, start_ms: Math.min(...frames.map((frame) => frame.start)), end_ms: written ? Math.max(written.at_ms, lastEnd) : lastEnd }]
+    })
   return {
     items: capture.items.map((item) => ({ id: item.id, created_at: item.createdAt, available_ms: item.availableMs })),
     deleted: capture.deleted ?? {},

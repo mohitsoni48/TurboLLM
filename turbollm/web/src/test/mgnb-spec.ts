@@ -15,7 +15,7 @@ export const MGNB_STRINGS: Readonly<Record<string, string>> = readStrings(COMMON
 
 function readStrings(markdown: string): Record<string, string> {
   const strings: Record<string, string> = {}
-  for (const match of markdown.matchAll(/^\| `string:(mgnb\.[a-z_.]+)` \| (.+) \|$/gm)) strings[match[1]] = match[2]
+  for (const match of markdown.matchAll(/^\| `string:(mgnb\.[a-z0-9_.]+)` \| (.+) \|$/gm)) strings[match[1]] = match[2]
   return strings
 }
 
