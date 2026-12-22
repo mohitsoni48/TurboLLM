@@ -1,6 +1,6 @@
 {
  "function": "mgap_held_wire",
- "description": "Wire behaviour of /v1 text requests while the chat model is swapped out, by a queue swap or a gate node hold (MGAP-C-080 to MGAP-C-082, MGAP-C-110). Excluded until the owner answers: another local model while only the gate node holds the GPU.",
+ "description": "Wire behaviour of /v1 text requests while the chat model is swapped out, by a queue swap, a gate node hold, or a gate node hold that outlasts the queue (MGAP-C-080 to MGAP-C-082, MGAP-C-110).",
  "cases": [
   {
    "id": "hw-001",
@@ -798,7 +798,7 @@
   },
   {
    "id": "hw-031",
-   "note": "MGAP-C-080.10 another local model during a queue swap waits for phase idle, then is routed as today",
+   "note": "MGAP-C-080.12 another local model during a queue swap stays open through running and reloading, then is routed as today after the swapped-out model's reload",
    "input": {
     "route": "chat_completions",
     "stream": false,
@@ -816,7 +816,7 @@
     "end": {
      "kind": "reply",
      "status": 200,
-     "routed": "after_queue_idle_as_today",
+     "routed": "after_gpu_released_and_reload_as_today",
      "done_marker": false
     }
    }
@@ -862,6 +862,104 @@
     "max_keepalive_gap_s": null,
     "end": {
      "kind": "as_today"
+    }
+   }
+  },
+  {
+   "id": "hw-034",
+   "note": "MGAP-C-080.13 another local model during a gate-only hold is held, not refused, and routed as today once the gate node releases",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "gate_node",
+    "target": "other_local_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_gpu_released_and_reload_as_today",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-035",
+   "note": "MGAP-C-080.13 a streaming request for another local model during a gate-only hold opens at once and gets keep-alives",
+   "input": {
+    "route": "chat_completions",
+    "stream": true,
+    "gpu": "gate_node",
+    "target": "other_local_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": true,
+    "opening_events": [],
+    "keepalive": "comment",
+    "max_keepalive_gap_s": 10,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_gpu_released_and_reload_as_today",
+     "done_marker": true
+    }
+   }
+  },
+  {
+   "id": "hw-036",
+   "note": "MGAP-C-080.14 the queue drained while the gate node still holds: another local model stays held after the phase reads idle",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_drained_gate_node",
+    "target": "other_local_model",
+    "may_load_models": true,
+    "then": "reloaded"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "reply",
+     "status": 200,
+     "routed": "after_gpu_released_and_reload_as_today",
+     "done_marker": false
+    }
+   }
+  },
+  {
+   "id": "hw-037",
+   "note": "MGAP-C-080.14 a client that leaves while held after the queue drained is dropped and changes nothing",
+   "input": {
+    "route": "chat_completions",
+    "stream": false,
+    "gpu": "queue_drained_gate_node",
+    "target": "other_local_model",
+    "may_load_models": true,
+    "then": "client_disconnected"
+   },
+   "expect": {
+    "held": true,
+    "opened_at_once": false,
+    "opening_events": [],
+    "keepalive": null,
+    "max_keepalive_gap_s": null,
+    "end": {
+     "kind": "dropped",
+     "queue_and_reload_affected": false
     }
    }
   }
