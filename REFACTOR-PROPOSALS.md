@@ -660,3 +660,139 @@ These continue the chat numbering from the first part of this file.
 - **Safety net:** `agent-routes.default-skills.test.ts`, `chat-agent-routes.body.test.ts`, `src/chat/media/test/reserved-skill-ids.test.ts`, plus a new test for learn-folder's done and fail lines.
 - **Size and risk:** small for `err`; medium for the job (the Agents screen reads its task lines).
 - **Blocks this feature?** No.
+
+# Raised by media-generation/gallery
+
+Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-plan.md`. Numbering starts again at RP-1 for this section. The plan's section 7 marks RP-1, RP-4, RP-5 and RP-9 as in-scope extractions that the gallery depends on (R1 to R4), each done under tests first if the owner approves. The others are not part of the gallery diff.
+
+## RP-1: Move conversation import out of `chat-routes.ts` into a typed module that creates a chat as one unit
+
+- **Where:** `turbollm/src/chat/chat-routes.ts`: `POST /api/v1/conversations/import` (`:1330-1400`), plus `importOpenAiMessages`, `coerceContent` and `deriveTitle` (`:1402-1478`).
+- **Problem:**
+  - Two `any` returns sit behind lint-suppression comments, the file's three remaining ones (Errors, Comments and noise).
+  - The conversation is created before the message loop, outside a transaction (SB-14).
+  - The body is read without a size cap (SB-13).
+  - Import logic sits in a 1 894-line route file.
+- **Evidence:** a `null` entry in `messages` answers 500 and leaves a partial chat. The gallery needs to add an archive path and placeholders to this handler.
+- **Proposal:**
+  - `chat/chat-import.ts` exports `importSnapshot(db, payload, media?)` and `importOpenAi(db, messages, title?, model?)`. Both are typed and each runs in one `db.transaction`.
+  - `chat/chat-import-routes.ts` registers the route before `registerChatRoutes`.
+  - The JSON path gets whatever size cap the owner chooses for SB-13.
+- **Safety net:** the existing chat import tests and the import-files route tests, plus characterisation tests of the pre-feature fixture (`specs/media-generation/gallery/validation/fixtures/pre-feature.turbollm-chat.json`) and of the OpenAI paths.
+- **Size and risk:** three files. The web import UI depends on the route's answers, which stay the same.
+- **Blocks this feature?** Yes, unless it is done as plan R1. Otherwise the archive import and the placeholders would grow the route file and its suppressions.
+
+## RP-2: Build the export in a module with an injected clock and one file-name rule
+
+- **Where:** `turbollm/src/chat/chat-routes.ts:1284-1306`: `new Date()` inline, title cleaning inline, the UTC date (SB-21).
+- **Problem:**
+  - The clock is called directly instead of through an injected boundary (Structure: every effect through a boundary).
+  - The file-name rule is written inline, and the archive name needs the same rule.
+- **Evidence:** the date in the name cannot be tested without faking the global clock, and it is the UTC date rather than the user's.
+- **Proposal:** `chat/export-name.ts` builds `{title}-{yyyy-MM-dd}` for both export forms from an injected time and time zone. The route calls it.
+- **Safety net:** the existing export route tests, plus a file-name test across midnight.
+- **Size and risk:** two files. The downloaded name changes only if the owner decides SF-5 or SB-21.
+- **Blocks this feature?** No.
+
+## RP-3: Page downloads go through a Blob in page memory
+
+- **Where:** `turbollm/web/src/lib/api.ts` `downloadWithAuth` (`:1245-1263`), used by `downloadChatExport` and `downloadBenchLog`.
+- **Problem:** the whole response is read into page memory before it is saved, because an `<a href>` cannot send the API key header (Resource use).
+- **Evidence:** a large export or log fills the tab's memory. MGGL-W-002 forbids this for media and exports.
+- **Proposal:** every download asks the daemon for a short-lived, single-use address (the gallery's `transfer-addresses.ts`) and hands it to the browser's download manager.
+- **Safety net:** the download cases of the web API tests and the bench-log download test.
+- **Size and risk:** two web files, plus one daemon route for each remaining download.
+- **Blocks this feature?** No. The gallery replaces only `downloadChatExport`.
+
+## RP-4: The choice between the local store and forwarding for a registration lives in the HTTP route
+
+- **Where:** `turbollm/src/media/http/media-routes.ts:87-101` (`register`).
+- **Problem:** domain wiring sits in a route handler (Structure: layers by reason to change). An in-process caller such as the gallery import cannot register without copying the branch.
+- **Evidence:** the forwarding branch has already drifted from the local one: it ignores the request key (SB-15).
+- **Proposal:** `media/media-registrar.ts` with `register(details, source, credential) → MediaItem`, which chooses between `store.register` and `forwarding.media.register`. The route maps its errors to refusals.
+- **Safety net:** the parent's `MGEN-C-055.*` tests.
+- **Size and risk:** two files. The route's answers stay the same.
+- **Blocks this feature?** Yes, unless it is done as plan R2.
+
+## RP-5: The workspace mode is read from the path in two places, each defaulting to Chat
+
+- **Where:** `turbollm/web/src/components/WorkspaceModeTabs.tsx` `workspaceModeOf` (`:80-84`) and `turbollm/web/src/screens/chat/ConversationSidebar.tsx` (`:394-396`).
+- **Problem:** the same rule is copied in two places (Structure: one source of truth), and any path neither copy knows reads as Chat.
+- **Evidence:** adding `/workspace/media` means editing both copies. If one is missed, the mode control marks Media while the sidebar behaves as in Chat, or the other way round.
+- **Proposal:** `web/src/lib/workspace-mode.ts` exports `workspaceModeOf(pathname)`, and both files use it.
+- **Safety net:** the WorkspaceModeTabs and ConversationSidebar component tests.
+- **Size and risk:** three files.
+- **Blocks this feature?** Yes, unless it is done as plan R3.
+
+## RP-6: `ForwardedMedia.followDeleted` starts the delete flush and forgets it
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:109-115`. The flush is started as `flushDeletes()`, and its `.catch` only writes a console warning.
+- **Problem:** fire and forget, with no named owner and no way to cancel (Structure). A failure becomes a console line and nothing else.
+- **Evidence:** a flush that throws, for example because the database is closing at stop, is logged as a warning. Nothing retries until the next delete or link event.
+- **Proposal:** the forwarding module owns one flush task. `followDeleted` and link-up events start it, and stop awaits it. A failure is recorded and retried on the next link event.
+- **Safety net:** the parent's `MGEN-C-053.5/.9` and `MGEN-C-107` tests, plus MGGL-C-051.2.
+- **Size and risk:** one file, plus `forwarding.ts`.
+- **Blocks this feature?** No.
+
+## RP-7: `MediaRelay.pump` swallows a failed write
+
+- **Where:** `turbollm/src/media/events/media-relay.ts:90-92`: the catch only closes the relay.
+- **Problem:** a swallowed error (Errors). The subscriber is closed silently, with no log line and no reason.
+- **Evidence:** a write failure other than a closed socket silently stops every event to that page. An example is a serialisation error in an event's data.
+- **Proposal:** catch only the closed-stream case. Log anything else with the event name, then close.
+- **Safety net:** the parent's relay tests.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## RP-8: The zip reader holds the whole archive in memory
+
+- **Where:** `turbollm/src/engines/zip-reader.ts` (`readZipEntries(buf: Buffer)`, `inflateEntry(buf, entry)`).
+- **Problem:** it works only on a buffer of the whole file (Resource use), so it cannot read a 4 GiB archive. The gallery adds a reader that works from a file descriptor (`media/gallery/zip/zip-file-reader.ts`), which leaves the project with two zip readers.
+- **Evidence:** engine zip installs are buffered in full today. The gallery cannot reuse this reader.
+- **Proposal:** once the gallery's reader exists, move engine install and release extraction onto it and delete the buffer reader. Keep the size caps and CRC checks.
+- **Safety net:** the engine zip install, release install and import-cycle tests.
+- **Size and risk:** three engine files. The reader must stay a leaf module, which the import-cycle test enforces.
+- **Blocks this feature?** No.
+
+## RP-9: Chat export and import handling sits in `ChatScreen`
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx`: `handleExportChat` (`:697-700`) and `handleImportFile` (`:703-735`). The import handler reads the file into a string, parses the JSON and checks the model, all in the screen.
+- **Problem:** presentation does data work: file reading, parsing and a network call (Structure). The whole file is held in page memory.
+- **Evidence:** a 2 GiB with-media file cannot go through `file.text()`. The gallery needs an upload with progress and a refusal dialog.
+- **Proposal:**
+  - `useChatExport` owns the export dialog state and the address download.
+  - `useChatImport` owns the import state and the XHR upload.
+  - `ChatScreen` calls both hooks and keeps only the model-mismatch banner.
+- **Safety net:** the import and export cases of the ChatScreen test suite.
+- **Size and risk:** one large file. RP-45 and RP-51 already list its other findings.
+- **Blocks this feature?** Yes, unless it is done as plan R4.
+
+## RP-10: `requiredCapability` is a long if-chain with its policy in comments
+
+- **Where:** `turbollm/src/auth.ts:787-855`.
+- **Problem:** about 30 prefix tests run in sequence, and their order matters. For example, `/api/v1/media-generation/workflows/` must come before `isMediaPath`, and `/api/v1/chat-agents` before `/api/v1/chat`. The reasons for the order live only in comments (Functions: one level of abstraction; Comments).
+- **Evidence:** every feature adds a branch, and one in the wrong place silently changes what a remote token may reach. The gallery's token-gated transfer route also has to go in the right place.
+- **Proposal:** an ordered, typed route-policy table (a prefix or pattern, a method rule, a capability), plus a test that checks every mounted route against it.
+- **Safety net:** the auth and route-capability tests, and each feature's remote-grant tests.
+- **Size and risk:** one security-critical file; it needs a review.
+- **Blocks this feature?** No.
+
+## RP-11: The media store moves a file into place before its record commits
+
+- **Where:** `turbollm/src/media/store/media-store.ts` `register` (`:96-109`) and `storeOutputs` (`:76-80`).
+- **Problem:** a failed insert leaves the file system and the database out of step. The `catch` cleans up the staged path, which no longer exists after the rename, so that cleanup never removes anything.
+- **Evidence:** SB-17. A failed registration leaves `<data>/media/<id>` behind until the sweep removes unnamed files.
+- **Proposal:** insert the record in the transaction first, then rename the file. If the rename fails, delete the record in the same step. Otherwise remove the committed path in the `catch`.
+- **Safety net:** the parent's `MGEN-C-050`, `MGEN-C-055` and storage-probe tests.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## RP-12: Chat results read whole media files as Blobs
+
+- **Where:** `turbollm/web/src/media/chat/useMediaItem.ts` (`useMediaFileUrl`), `lib/mgch-api.ts` (`readMediaFile`) and `GenerationResult.tsx`.
+- **Problem:** Resource use. Every video shown is read into page memory, and seeking never reaches the daemon (SB-20).
+- **Evidence:** a 1 GiB video adds about 1 GiB of page memory when its chat opens.
+- **Proposal:** images keep the Blob, since they are small and the display caps their size. Videos use the gallery's view address (SF-4) as the element's source, so the browser streams them and seeks with range requests.
+- **Safety net:** the chat card and result component tests.
+- **Size and risk:** three web files.
+- **Blocks this feature?** No.

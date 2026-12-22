@@ -474,3 +474,178 @@ One run of `mgwf-import.test.ts` failed MGWF-C-042.6 because the parent's status
 - **Status:** Fixed in the product by the implementer (a product race, as suspected); QA to confirm. Cause: the daemon's teardown (boot.ts `close`) stopped downloads only for a restart (`pauseAll`); a plain `close()`, which the workflow world's in-process `reboot()` uses, left the first daemon's download manager running, so its throttled transfer went on appending to the `.part` that the second daemon restored paused and resumed from. `pauseAll` also waited only for the rows it paused itself, not for a run of a row paused or cancelled just before that was still closing its `.part`. Now every close calls `DownloadManager.stop()`: nothing starts from then on, every run is aborted, and the stop resolves only once every run has returned (its body read aborted and its write stream closed; `pipeline()` settles only after every stream has), before the store closes. A run ended by the stop leaves its row as the manifest has it (no `cancelled`, no persist), which `restore()` brings back paused, so a shutdown still does not pause rows. `pauseAll` now waits for every run that is still ending. The media model downloads ignore row changes after their stop (no ticker restarted, no event sent by a stopped daemon). MGWF-C-025.2: 8 of 8 runs of `mgwf-download-recovery.test.ts` passed (5/5 tests each); before the fix it failed 2 of 6 (test author's runs).
 
 `mgwf-download-recovery.test.ts` MGWF-C-025.2 failed in 2 of 6 runs at 442401f0 plus the test fixes of SF-48 (the model host serves this throttled, uncut file exactly as before): once `mgwf_t2v_1b.safetensors finishes with its checksum` (the verified file's bytes differ from the manifest's), once `no event for "the text_to_video set done" within 120000 ms` after nine `mgwf.download` events. The test reads the `.part` size after `first.reboot()` returns and expects Resume to ask `Range: bytes=<size>-`. A wrong checksum fits a write of the first daemon's download landing in the `.part` after its stop returned (the reboot runs in the same process), so the resume starts from a size that later grows. Suggested check for the implementer: the download manager's stop awaits the abort of each body read and the close of each `.part` handle before it resolves.
+
+## media-generation/gallery · web-typescript (planning)
+
+Raised while planning `docs/dexter/media-generation-gallery-web-typescript-plan.md` (contract revision 21, target revision 2). Numbering starts again at SF-1 for this section. No production code was written. Each entry gives a recommended answer. The suspected bugs SB-13 to SB-21 are in the plan's "Suspected bugs" section. Parent follow-ups SF-12 and SF-15 touch the gallery; SF-16 and SF-18 do not (plan, section 8).
+
+### SF-1: How thumbnails are decoded: the daemon has no image or video decoder (MGGL-C-004.1, .2, .4, .5, MGGL-C-003.4, MGGL-C-102)
+
+- **Status:** Open. Blocks every thumbnail criterion, and with them every flow that waits for "tiles show thumbnails".
+
+**The problem.** MGGL-C-102 makes thumbnails on the media host, decoded from the stored file under a pixel limit and written without metadata. The daemon's dependencies (`turbollm/package.json`) hold no image decoder or encoder and no video decoder. The parent reads video width, height and duration by parsing MP4 and WebM boxes itself (`src/media/store/mp4-facts.ts`, `webm-facts.ts`); that gives no pixels. MGGL-C-004.2 needs the first frame of an H.264 or VP9 video, which takes a real video decoder. MGGL-C-003.4 needs the first screen of tiles within 2 s with half the thumbnails not yet made.
+
+**Options:**
+
+1. **A native image library (sharp/libvips) plus an ffmpeg binary for video.** Fast enough for C-003.4. Adds native packages for each desktop platform to the release, and an ffmpeg binary (licence and size: an LGPL build is tens of MB).
+2. **Pure JavaScript or WebAssembly image decoders (PNG through `zlib`, JPEG, WebP through wasm) in a worker pool, and ffmpeg for video only when the host has one.** For example, the one ComfyUI's video nodes install, or a path set in Settings. No native packages. Video thumbnails show `string:mggl.thumb_unavailable` on hosts without ffmpeg, so C-004.2 holds only where ffmpeg is found. C-003.4 is at risk for 2048 px images without a warm cache.
+3. **Bundle ffmpeg and use it for images and video alike.** One tool and predictable results; the largest download and the licence obligations of option 1.
+
+**Recommendation:** option 2 for images and option 1's ffmpeg for video, bundled as an LGPL build only if the owner accepts the size. Otherwise video thumbnails are unavailable where no ffmpeg is found, and C-004.2's check runs on a host that has one. Thumbnails are written as JPEG (small, no metadata). The choice is recorded in `docs/stack-decision.md` once decided.
+
+### SF-2: A chat file that leads the archive and carries each item's hash, against a streamed first byte and "a file gone when reached" (MGGL-C-105, MGGL-C-033.2, MGGL-C-034.2, MGGL-C-032.2)
+
+- **Status:** Open. Blocks the with-media export.
+
+**The conflicts:**
+
+1. MGGL-C-105 puts `chat.turbollm-chat.json` first, with each description's byte size and content hash. The media record has no hash (MGEN-C-108). Computing hashes at export time means reading every media file (up to 4 GiB) before the first byte, which breaks MGGL-C-033.2, where the first bytes arrive before the last media file is read.
+2. MGGL-C-105 also says "an item whose file is gone when reached is written as a description marked deleted". By the time that entry is reached, the chat file has already been sent with that item's entry name and hash, and the archive size is already fixed.
+
+**Recommendation:**
+
+1. The parent records `sha256` on the media record. It is an extension field (MGEN-C-108), computed while the file is staged, so it costs no extra read. Items stored before this change are backfilled once in the background at daemon start. On a forwarding device, the host's record carries the hash.
+2. An export pins its fixed item set against the orphan sweep from start to end and reads pinned files even when an item is deleted meanwhile. A delete during an export therefore always yields a complete entry, which MGGL-C-034.2 allows ("either complete ... or absent").
+3. A file removed outside TurboLLM during an export aborts the download. The browser shows a failed download, and the log line says `failed`. No archive is ever a valid-looking file with a missing entry.
+4. The sentence "written as a description marked deleted" then applies only to items already deleted when the export starts.
+
+### SF-3: The created time of imported items, and Media register taking one (MGGL-C-040.3, MGGL-C-005.7, MGEN-C-055)
+
+- **Status:** Open.
+
+**The conflicts:**
+
+- MGGL-C-040.3 lists imported items "with their recorded mode, prompt and created time", which reads as the original created time from the export.
+- flow:mggl-import-live-other-browser (MGGL-C-005.7) expects the three imported items "at the top in created-time order". With original created times they sort among the existing items, including their own originals, not at the top.
+- Media register (MGEN-C-055, `registration-body.ts`) takes no created time: the store stamps the registration time.
+
+**Options:**
+
+1. **Original created time.** The gallery shows the item where it was made. Register gains `created_at`, and C-005.7's observation becomes "in created-time order".
+2. **Import time.** The items appear at the top, and C-040.3's "created time" becomes the import's.
+
+**Recommendation:** option 1. Accept `details.created_at` on Media register for any caller, held to a time between 0 and now. Pass it on to the media host for a forwarded registration, and keep the host's value on the device (SB-16). Revise C-005.7's observation.
+
+### SF-4: How long a download address lives, and how the viewer plays a video from a remote browser (MGGL-W-002.3, MGGL-C-006.2, MGGL-C-104)
+
+- **Status:** Open.
+
+MGGL-W-002 asks for a "short-lived, single-use" download address, but no value gives its lifetime, and flow:mggl-web-remote-download needs one ("after its lifetime"). MGGL-C-006.2 expects the viewer's seek to be answered with 206 ranges. A `<video>` element cannot send the API key header, so a remote browser needs an address of its own. A single-use address cannot serve the several range requests one playback makes.
+
+**Recommendation:**
+
+- **Download address:** 60 s, single use, bound to the item and to the credential that asked.
+- **View address:** reusable for 10 minutes, item- and credential-bound, inline (not an attachment), range-capable, and answering not found once the item is deleted.
+- Both lifetimes go in the Values table as `value:mggl.download.address_s` and `value:mggl.view.address_s`, read in tests through the injected clock.
+- The route that serves them (`/api/v1/media-transfer/:token`) is exempt from the API key check because the token is the credential. This needs the owner's security sign-off.
+
+### SF-5: Whose local time names a download and an export (`value:mggl.download.name`, `value:mggl.export.name`, MGGL-W-002.4)
+
+- **Status:** Open.
+
+`value:mggl.download.name` uses "local created time", and the checks use the browser's time zone (contract:mggl-download-bytes sets the browser to UTC+01:00). The daemon builds the attachment name (MGGL-C-104) and does not know the browser's zone. The existing text-only export names its file with the UTC date (plan SB-21).
+
+**Recommendation:** the page sends its IANA time zone when it asks for an address. Both names, download and with-media export, use it, and so does the text-only export name made through the dialog. The name is not file content, so MGGL-C-031.3 is unaffected. Please confirm the change to the existing text-only name.
+
+### SF-6: What the workspace sidebar shows in Media mode (MGGL-W-001)
+
+- **Status:** Open.
+
+MGGL-W-001 places Media in the workspace mode control but does not say what the sidebar below it lists. Today a workspace path that is not Code or Routines shows the chat list (`ConversationSidebar.tsx:394-396`).
+
+**Options:**
+
+1. **The chat list with New chat**, as in Chat mode.
+2. **Only the mode control** and the collapse button.
+3. **A media-specific panel**, for example the filters.
+
+**Recommendation:** option 1. It keeps one sidebar, lets the user jump straight to a chat, and the filters stay in the gallery header where the checks look for them.
+
+### SF-7: Gallery and chat test IDs that "must mean the same element" (test-ids.json)
+
+- **Status:** Open (test binding only).
+
+The gallery's `chat.message` matches every message. The chat build already puts `chat.message.user` and `chat.message.assistant` on those elements, and one element holds one `data-testid`. The same applies to `chat.message.media` and `.deleted` against the chat's `mgch.result.image`, `.video` and `.deleted`.
+
+**Recommendation:** each gallery ID goes on a wrapper element:
+
+- `chat.message` on the row that holds the message (with `data-message-id`)
+- `chat.message.media` (with `data-media-id`) around each result
+- `chat.message.media.deleted` around the deleted marker
+- `chat.message.media.marked` on the result opened from the gallery
+
+The description in `test-ids.json` would then read "the same element or the element wrapping it".
+
+### SF-8: Where imported items and not-included placeholders live in a message (MGGL-C-040, MGGL-C-041, MGGL-C-053.5)
+
+- **Status:** Open (needs agreement with media-generation/chat, which owns `messages.generation_parts`).
+
+The chat renders media only from generation parts.
+
+**Recommendation:**
+
+- **Imported item:** a part with `origin: 'imported'`, owning, `jobId: null`, `lastState: 'done'`, its `mediaItems`, and `requested: { mode, prompt }`.
+- **Placeholder:** a part with `origin: 'imported'` and `notIncluded: { type, mode, prompt, createdAt }`.
+- **Fork:** copies an imported part as a reference, as it does now.
+- **Retry:** an imported part offers none.
+- **Regenerate of an imported reply:** regenerates text as for any reply that was not forced.
+
+The change is additive; no migration is needed.
+
+### SF-9: The delete log line, given that the gallery deletes through the parent's route (MGGL-C-107)
+
+- **Status:** Open.
+
+flow:mggl-delete-many counts "Media delete requests" at the daemon, so the gallery calls the parent's `DELETE /api/v1/media/:id`, which also serves API and Turbo Link callers. **Recommendation:** that route writes the one log line for every delete (media ID, origin kind, result, never prompt text), through a hook the gallery provides. This is a superset of "each confirmed delete".
+
+### SF-10: The JPEG file extension, and the thumbnail of an animated image (MGGL-C-020.3, MGGL-C-004)
+
+- **Status:** Open (small).
+
+The vectors cover PNG, WebP, MP4 and WebM only. **Recommendation:**
+
+- `image/jpeg` gives `.jpg`, and `image/gif` gives `.gif`.
+- The thumbnail of an animated GIF or WebP is its first frame, like a video's.
+
+### SF-11: An export or download cut off part way (MGGL-C-033, MGGL-C-035)
+
+- **Status:** Open.
+
+MGGL-C-035 covers a media host that is unreachable before the export starts. It does not cover a link that drops during a forwarding device's export, or a disk read failure part way through any export or download.
+
+**Recommendation:** abort the response so the browser records a failed download, and write the log line with outcome `failed`. No retry and no partial-but-valid archive.
+
+### SF-12: Which device name `string:mggl.origin.forwarded` shows (MGGL-C-001.4, MGGL-C-052.3)
+
+- **Status:** Open.
+
+A forwarded item's origin stores the link token's internal name at registration time, for example `link:Pixel 8` (`media/http/credential.ts:26`, `api/link-admin-routes.ts:166`).
+
+**Recommendation:**
+
+- Show the link token's current name, looked up by `origin.link` and without the `link:` prefix, as the link screens do (`link-admin-routes.ts:215`).
+- Fall back to the stored name, prefix stripped, when the link has been revoked.
+
+### SF-13: "Import without media" and "Try again" after a refusal on the forwarding device (MGGL-C-053.5, .6, MGGL-C-110)
+
+- **Status:** Open.
+
+MGGL-C-110 removes the import's temporary file "when the import ends either way", so nothing is left for the dialog's choices to run from.
+
+**Recommendation:** the page keeps the chosen file and sends it again for either choice (`?media=skip` for without media). The alternative is to keep the temporary file until the user chooses, which contradicts MGGL-C-110 and leaves up to 4 GiB on the phone while the dialog is open.
+
+### SF-14: Open in chat while the item's chat is generating (MGGL-C-007.3)
+
+- **Status:** Open (small).
+
+The existing branch switch refuses while the chat is generating ("Stop generation first.", `chat-routes.ts` activate).
+
+**Recommendation:** open the chat on its current branch and show that refusal as a notice. The user can switch once the reply ends.
+
+### SF-15: Which chats the chat filter offers (MGGL-C-002)
+
+- **Status:** Open.
+
+MGGL-C-002 filters by "one chat under `string:mggl.filter.chat`" but does not say which chats the list holds.
+
+**Recommendation:** only chats with at least one listed item (any branch, as the filter reads), most recently updated first, by title. Listing every chat would offer many choices that always show `string:mggl.no_match`.
