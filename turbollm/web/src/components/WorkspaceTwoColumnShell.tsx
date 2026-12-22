@@ -38,8 +38,14 @@ export function WorkspaceTwoColumnShell({ children }: { children: ReactNode }) {
       >
         <ConversationSidebar
           activeId={null}
-          onSelect={(id) => { navigate(`/workspace/chat/${id}`); closeDrawer() }}
-          onNew={() => { navigate('/workspace/chat'); closeDrawer() }}
+          onSelect={(id) => {
+            closeDrawer()
+            return navigate(`/workspace/chat/${id}`)
+          }}
+          onNew={() => {
+            closeDrawer()
+            return navigate('/workspace/chat')
+          }}
           collapsed={isDesktop ? !sidebarOpen : false}
           onToggle={isDesktop ? () => setSidebarOpen((open) => !open) : () => setDrawerOpen(false)}
         />

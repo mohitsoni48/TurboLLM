@@ -44,7 +44,7 @@ function ImportRefusalDialog({ chatImport, message, linkSettings }: { chatImport
             className={button}
             onClick={() => {
               chatImport.dismiss()
-              navigate(SETTINGS_PATH.open_link_settings)
+              return navigate(SETTINGS_PATH.open_link_settings)
             }}
           >
             {t('mgen.setup.open_link_settings')}

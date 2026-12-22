@@ -31,7 +31,7 @@ export function useOpenInChat(): (item: GalleryItem) => Promise<void> {
       await qc.invalidateQueries({ queryKey: ['conversation', chat.id] })
       await qc.invalidateQueries({ queryKey: ['message-variants'] })
       const marked = new URLSearchParams({ message: chat.message_id, media: item.id })
-      navigate(`/workspace/chat/${encodeURIComponent(chat.id)}?${marked}`)
+      await navigate(`/workspace/chat/${encodeURIComponent(chat.id)}?${marked}`)
     },
     [navigate, qc],
   )
