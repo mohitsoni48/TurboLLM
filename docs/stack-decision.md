@@ -21,6 +21,8 @@ Source: turbollm/src, turbollm/web/src
 | Vitest (web) | ^5.0.3 |
 | Biome | ^2.5.15 |
 | axe-core (web tests only) | 4.14.1 |
+| onnxruntime-web (daemon, NSFW classifier) | 1.31.1 |
+| NSFW classifier model | Marqo nsfw-image-detection-384, ONNX export pinned by SHA-256 (turbollm/nsfw-classifier.json) |
 
 ## Approval
 Approved by: pending product owner
@@ -201,9 +203,32 @@ model is installed beside the daemon as `nsfw/classifier.json` (version, model f
 labels, normalisation) and the model file; the daemon checks the SHA-256 before loading and treats a missing or wrong
 file, or a failed load, as "unavailable" (new results then stay blurred as not checked). The tests drive the same port
 (`ClassifierRuntime`) with a fake classifier.
-Open: `onnxruntime-web` is pinned (1.31.1) in the web UI's `package.json` only. Adding it to the daemon's dependencies
-needs an install against the shared `node_modules`, so this build did not add it; until it is added and the owner pins
-the model file (SF-1), the shipped daemon reports the classifier as unavailable and fails closed.
+Runtime: `onnxruntime-web` 1.31.1 (MIT) is a daemon dependency (`turbollm/package.json`, the same version the web UI
+pins); in Node it loads `dist/ort.node.min.mjs` and its WASM file from its own package folder. The child imports it
+only when the model is loaded, so a broken install makes the load fail (classifier unavailable) rather than the process.
+Model: Marqo `nsfw-image-detection-384` (`vit_tiny_patch16_384`, 5.7M parameters, two classes `nsfw` and `safe`;
+https://huggingface.co/Marqo/nsfw-image-detection-384, about a million downloads a month), licence Apache-2.0
+(redistribution allowed with the licence text, which ships beside the model as `LICENSE-APACHE-2.0.txt`). The ONNX
+file is the opset 17 float32 export published at https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx,
+pinned at revision `8edc47eedf74b30fd379673bc202fe3b754b1538`: file `model.onnx`, 22,450,633 bytes, SHA-256
+`e9350e576608afe4b57a089ffeb0ebafa1389cdcea4882dd61df28c45f1c24d2`. Marqo publishes no ONNX file itself; the export's
+`model.safetensors` has the same SHA-256 as Marqo's (`6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce`),
+so the weights are Marqo's. Input 384 × 384 RGB, NCHW, `(x / 255 - 0.5) / 0.5`; output logits, softmax, score = the
+`nsfw` probability. Installed as version `marqo-nsfw-image-detection-384-onnx-8edc47ee`.
+Fetch: `turbollm/nsfw-classifier.json` is both the pin (URL, size, SHA-256, licence, source, the licence notice file)
+and the install manifest. `npm run build` runs `scripts/fetch-nsfw-classifier.mjs` after tsup: it keeps verified copies
+in `turbollm/.nsfw-classifier/` (git-ignored), downloads a missing or changed file, refuses a file whose SHA-256 does
+not match (the build fails), then copies the model and the licence into `dist/nsfw/` and writes
+`dist/nsfw/classifier.json` last. Offline, the error names the file and path to put it at by hand. The release
+workflows do not cache `.nsfw-classifier/` yet, so each release build downloads 22 MB once.
+Smoke (scratch install, Apple silicon, 2026-12-23; plain landscape PNGs, no NSFW image): through the daemon with the
+shipped runtime and the fetched install, each judged `safe`; the first item took 781 ms (child start and model load
+included), later ones 250 to 300 ms. The classifier process peaks at about 300 MB resident (the same with the CPU arena
+and memory patterns off, so left at the defaults); it is let go after `value:mgnb.classifier.idle_unload_s` idle.
+Open: the frame reader scales a picture into the square over white (aspect kept), while the model was trained on a
+direct resize to 384 × 384; the tuning record (MGNB-C-109, waived at verify) is where that would show. The Android
+build (`tsup.android.config.ts`) has no classifier entry or install, so judging there reports the classifier
+unavailable.
 Alternatives: `onnxruntime-node` was rejected for its native binary per platform (Android under Termux, Docker); a
 browser-side classifier was rejected because a forwarding device's page would judge the host's items.
 Evidence: `src/media/nsfw/test/classifier-install.test.ts`, `classifier-state.test.ts`, `judging.test.ts`.

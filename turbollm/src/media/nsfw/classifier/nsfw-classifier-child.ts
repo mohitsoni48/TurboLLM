@@ -31,7 +31,7 @@ interface Ort {
   Tensor: new (type: string, data: Float32Array, dims: number[]) => unknown
 }
 
-/** The runtime package, named through a variable: it is installed with the release build's classifier. */
+/** The runtime package (a daemon dependency), loaded with the model so a missing install fails the load, not the process. */
 const RUNTIME_PACKAGE = 'onnxruntime-web'
 
 /** The loaded model, and the answers in the order the requests came. */

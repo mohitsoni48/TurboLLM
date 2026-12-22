@@ -1172,3 +1172,23 @@ Recorded during implementation (contract revision 8). Numbering continues from t
 - **Safety net:** `lib/live-events.test.ts` and the sub-features' stream tests.
 - **Size and risk:** small.
 - **Blocks this feature?** No.
+
+## RP-58 (nsfw-blur): Two build-time fetchers of SHA-256-pinned model files
+
+- **Where:** `turbollm/web/scripts/fetch-voice-models.mjs` (voice models into `web/.voice-models/`) and `turbollm/scripts/fetch-nsfw-classifier.mjs` (the NSFW classifier into `.nsfw-classifier/` and `dist/nsfw/`).
+- **Problem:** the same keep-if-hash-matches, download, verify, write-atomically steps exist twice (code-quality: no copy-paste). The voice script's messages name the voice models and `TURBOLLM_VOICE_MODELS_CACHE`, so the classifier fetch could not reuse it without misleading build output; it was written as a second, smaller script instead.
+- **Evidence:** a fix to one (retry, offline hint, cache) has to be made twice; the classifier fetch has no retry and no shared cache folder, the voice fetch has both.
+- **Proposal:** one `scripts/pinned-files.mjs` (kept, cached, fetched, verified, named by the caller's label and cache variable) used by both scripts; the release workflows cache `.nsfw-classifier/` keyed by `hashFiles('turbollm/nsfw-classifier.json')` as they do the voice models.
+- **Safety net:** `web/scripts/fetch-voice-models.test.ts` as it is, plus the same cases for the classifier fetch (kept, fetched, checksum mismatch fails, offline message names the path, manifest written last).
+- **Size and risk:** small; two build scripts and the release workflows (`ci-tests/voice-models-workflows.test.ts` checks the workflows).
+- **Blocks this feature?** No.
+
+## RP-59 (nsfw-blur): The classifier child exits on closed stdin without answering what it was asked
+
+- **Where:** `turbollm/src/media/nsfw/classifier/nsfw-classifier-child.ts` (last line, `lines.on('close', () => process.exit(0))`; module-level `state`).
+- **Problem:** requests still queued on `state.chain` are dropped when stdin closes; the loaded session lives in a module-level mutable object (code-quality: explicit concurrency, no hidden global state).
+- **Evidence:** no effect in the daemon today, because `ChildClassifier.end()` rejects every waiter and kills the process when it closes stdin; but feeding the child a file of requests (the smoke run did) gets no answer at all unless stdin is held open.
+- **Proposal:** on `close`, wait for `state.chain` before exiting; hold the session in a small class constructed by the entry, so a test can drive it without a process.
+- **Safety net:** a test that sends a load and a frame then closes stdin and expects both answers.
+- **Size and risk:** tiny; one file.
+- **Blocks this feature?** No.
