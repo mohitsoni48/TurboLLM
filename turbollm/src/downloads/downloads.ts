@@ -239,6 +239,8 @@ export class DownloadManager {
   private prefixHashes = new Map<string, { done: boolean; bytes: number; hash: Hash | null }>()
   /** The held-back rescan of {@link requestRescan}, or null when none is pending. */
   private rescanTimer: ReturnType<typeof setTimeout> | null = null
+  /** Set by {@link stop}: the daemon is stopping, so no run starts and an ended run leaves its row as it was. */
+  private stopped = false
 
   /** Optional observer for a download's terminal outcome, wired in cli.ts to
    *  the `model_downloaded` event (spec 23 §4 — promoted out of
@@ -701,7 +703,6 @@ export class DownloadManager {
    *  (cli.ts becomeKeeper): left running, its downloads went on writing the .part files the
    *  replacement shows paused and resumes (onboarding does at once), two writers on one file. */
   pauseAll(): Promise<void> {
-    const closing: Promise<void>[] = []
     let changed = false
     for (const rec of this.records.values()) {
       if (rec.status !== 'downloading' && rec.status !== 'queued') continue
@@ -710,11 +711,34 @@ export class DownloadManager {
       rec.bytesPerSec = 0
       changed = true
       this.controllers.get(rec.id)?.abort()
-      const run = this.runs.get(rec.id)
-      if (run) closing.push(run.then(() => undefined, () => undefined))
     }
     if (changed) this.persist()
-    return Promise.all(closing).then(() => undefined)
+    return this.runsEnded()
+  }
+
+  /** Stop every transfer for a daemon stop: nothing starts from here on, and each run is aborted. Resolves once every
+   *  run has returned, which is after its body read was aborted and its write stream closed the .part (pipeline()
+   *  settles only once every stream has). A row a run leaves keeps the status the manifest has for it, which
+   *  restore() brings back paused. An in-process restart boots the next manager on the same folder as soon as the
+   *  stop resolves: a writer still running there appended to the .part the next manager resumed from, so the resumed
+   *  file failed its checksum (SF-50). */
+  stop(): Promise<void> {
+    this.stopped = true
+    for (const controller of this.controllers.values()) controller.abort()
+    return this.runsEnded()
+  }
+
+  /** True when stop() ended a run: its row stays as the manifest has it, not cancelled, and restore() brings it back
+   *  paused. */
+  private endedByStop(error: unknown): boolean {
+    return this.stopped && error instanceof Error && error.name === 'AbortError'
+  }
+
+  /** Resolves once every run started so far has returned, a run of a row paused or cancelled earlier included: its
+   *  aborted stream may still be closing the .part. */
+  private runsEnded(): Promise<void> {
+    const ending = [...this.runs.values()].map((run) => run.then(() => undefined, () => undefined))
+    return Promise.all(ending).then(() => undefined)
   }
 
   /** Resume a paused or errored job (spec 10 §5): re-queue it so pump() picks it back
@@ -847,6 +871,7 @@ export class DownloadManager {
 
   /** Start queued jobs up to the concurrency cap. */
   private pump(): void {
+    if (this.stopped) return
     const cap = this.maxConcurrent()
     if (this.activeCount() >= cap) return
     for (const rec of this.records.values()) {
@@ -1185,6 +1210,7 @@ export class DownloadManager {
         this.persist()
         return
       }
+      if (this.endedByStop(e)) return
       // A user cancel/remove already set a terminal status (and may have dropped the
       // record) — never clobber it back to 'error'. Aborts land here too.
       const terminal: DownloadStatus[] = ['cancelled', 'done']

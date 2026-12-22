@@ -1264,8 +1264,10 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //   4. the MCP servers stop (their pending calls fail as "disconnected"): a restart's replacement starts its own, and
   //      a stdio server that ignores its stdin's EOF ran on beside the replacement's copy;
   //   5. the engines, the pool slots' engines, every remote-access stop still running, every tethered child, the
-  //      stopped chat turns (up to 3 s: a turn running a tool call ends only when the call does) and a restart's
-  //      paused downloads' writers are waited for together. remote.disableAll, not disable(): a remote-access Stop or
+  //      stopped chat turns (up to 3 s: a turn running a tool call ends only when the call does) and every download's
+  //      writer (a restart pauses them first; a shutdown leaves their rows as they are, which the next start brings
+  //      back paused) are waited for together: an in-process reboot's next manager otherwise resumed a .part the
+  //      stopped one was still appending to. remote.disableAll, not disable(): a remote-access Stop or
   //      a provider switch still running `tailscale … off` would otherwise be killed mid-call by the exit net.
   //      voice.stop: whisper-server, when a transcription started one (it is tethered as an engine is, so its owner
   //      stops it).
@@ -1293,6 +1295,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     toolRegistry.disconnectAll()
     const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
     if (forRestart) stopping.push(downloads.pauseAll())
+    stopping.push(downloads.stop())
     stopping.push(alsoWaitFor())
     return new Promise((closed) => {
       void Promise.all(stopping).finally(() => {

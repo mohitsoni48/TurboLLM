@@ -50,6 +50,8 @@ export class ModelDownloads implements ModeModelsSource {
   private readonly lastState = new Map<Mode, DownloadSet['state']>()
   private readonly recordedRows = new Set<string>()
   private ticker: ReturnType<typeof setInterval> | null = null
+  /** Set by {@link stop}: a row the stopping download manager still changes restarts no ticker and sends nothing. */
+  private stopped = false
 
   constructor(private readonly deps: ModelDownloadsDeps) {
     this.sets = new DownloadSets(deps.dataDir, deps.log)
@@ -125,6 +127,7 @@ export class ModelDownloads implements ModeModelsSource {
 
   /** The download manager changed a row: record finished files, send each changed set, follow a set that ended. */
   rowsChanged(): void {
+    if (this.stopped) return
     const rows = this.deps.files.list()
     let running = false
     for (const mode of this.sets.modes()) {
@@ -140,6 +143,7 @@ export class ModelDownloads implements ModeModelsSource {
   }
 
   stop(): void {
+    this.stopped = true
     this.tick(false)
     for (const timer of this.flushes.values()) clearTimeout(timer)
     this.flushes.clear()
