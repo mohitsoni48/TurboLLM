@@ -6,6 +6,9 @@ import rehypeHighlight from 'rehype-highlight'
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, GitBranch, HelpCircle, Loader2, Pencil, RefreshCw, Trash2, XCircle } from 'lucide-react'
 import type { ClaimVerdict, LiveToolCall, Message, MessageStats, ResearchMeta, ResearchSource, ToolCallRecord, ToolOutput } from '../../lib/chat-types'
 import type { LiveBlock } from '../../lib/live-timeline'
+import type { LiveWait } from '../../lib/live-generation'
+import { LiveGenerationCard, MessageGenerations } from '../../media/chat/MessageGenerations'
+import { WaitingNotice } from '../../media/chat/WaitingNotice'
 import { activateVariant, getMessageVariants } from '../../lib/chat-api'
 import { Button } from '../../components/ui/button'
 import { CopyButton } from '../../components/ui/copy-button'
@@ -361,6 +364,9 @@ function findFolderFileByName(files: FolderFile[], name: string): FolderFile | u
   return files.find((file) => file.name === name) ?? files.find((file) => file.name.toLowerCase() === lower)
 }
 
+/** How much of a failed call's reason its card shows unopened. */
+const ERROR_LINE_CHARS = 300
+
 function ToolCallCard({ call, chatFolderId }: { call: CardCall; chatFolderId?: ChatFolderId }) {
   const [expanded, setExpanded] = useState(false)
   const hasDiff = !!call.diff?.trim()
@@ -369,6 +375,7 @@ function ToolCallCard({ call, chatFolderId }: { call: CardCall; chatFolderId?: C
 
   const generic = (
     <div
+      data-testid={call.status === 'error' ? 'chat.tool_call.failed' : undefined}
       className="overflow-hidden rounded-lg border bg-panel-2"
       style={awaitingApproval ? { borderColor: 'var(--warn)', background: 'color-mix(in srgb, var(--warn) 6%, transparent)' } : { borderColor: 'var(--border)' }}
     >
@@ -393,6 +400,8 @@ function ToolCallCard({ call, chatFolderId }: { call: CardCall; chatFolderId?: C
           />
         )}
       </button>
+      {/* A failed call says why without opening it (MGCH-C-005): the reason the daemon kept as its error. */}
+      {call.status === 'error' && call.result && !expanded && <p className="px-3 pb-1.5 text-[12px] text-err">{call.result.slice(0, ERROR_LINE_CHARS)}</p>}
       <ToolFiles files={call.files} outputs={call.outputs} notKept={call.notKept} />
       <FolderFileOpener call={call} chatFolderId={chatFolderId} />
       {expanded && hasDiff && <DiffView diff={call.diff!} />}
@@ -630,6 +639,9 @@ export function StreamingBubble({
   liveGenTps,
   genTokens,
   voiceMode = false,
+  convId,
+  assistantId,
+  waiting = null,
 }: {
   timeline: LiveBlock[]
   reasoning: string
@@ -638,6 +650,11 @@ export function StreamingBubble({
   genTokens: number
   /** A voice conversation is on: its overlay shows the activity, so this bubble shows no spinner or prefill bar. */
   voiceMode?: boolean
+  /** The chat and the reply, for the reply's generation cards (media-generation/chat). */
+  convId?: string
+  assistantId?: string
+  /** The reply waits for the chat model, swapped out for media generation (MGCH-C-050). */
+  waiting?: LiveWait | null
 }) {
   const isPrefill = !!progress && progress.phase === 'prompt'
   const hasTool = timeline.some((b) => b.kind === 'tool')
@@ -651,19 +668,22 @@ export function StreamingBubble({
   )
 
   return (
-    <div className="min-w-0 pt-0.5">
+    <div data-testid="chat.message.assistant" className="min-w-0 pt-0.5">
       {reasoning?.trim() && <ThinkingBlock reasoning={reasoning} streaming />}
 
       {/* Interleaved timeline: text the model wrote and tools it ran, in order */}
       {timeline.map((b, i) =>
         b.kind === 'text'
           ? (b.text
-              ? <div key={i} className="prose-tllm text-[15px] leading-[1.7] text-ink"><Markdown streaming>{b.text}</Markdown></div>
+              ? <div key={i} data-testid="chat.reply.text" className="prose-tllm text-[15px] leading-[1.7] text-ink"><Markdown streaming>{b.text}</Markdown></div>
               : null)
           : b.kind === 'tool'
             ? <InlineToolStep key={b.call.id} call={b.call} superseded={supersededCallIds.has(b.call.id)} />
-            : null, // 'turn' round-divider blocks are Code-only; chat never emits them
+            : b.kind === 'generation' && convId && assistantId
+              ? <LiveGenerationCard key={b.part.partId} part={b.part} convId={convId} messageId={assistantId} />
+              : null, // 'turn' round-divider blocks are Code-only; chat never emits them
       )}
+      {waiting && <WaitingNotice wait={waiting} />}
 
       {/* Prefill progress bar */}
       {isPrefill && !voiceMode && (
@@ -968,7 +988,7 @@ export function MessageBubble({
 
   if (message.role === 'user') {
     return (
-      <div className="group flex justify-end gap-2">
+      <div data-testid="chat.message.user" className="group flex justify-end gap-2">
         <div className="flex flex-col items-end gap-1">
           {isEditing ? (
             // The wrapper is pinned to the width the display bubble it replaces was actually
@@ -993,7 +1013,7 @@ export function MessageBubble({
               />
               <div className="mt-1.5 flex gap-1.5 justify-end">
                 <Button size="sm" variant="ghost" onClick={() => { track('chat', 'cancel_edit_message'); onEditCancel() }}>Cancel</Button>
-                <Button size="sm" disabled={compacting} onClick={() => { track('chat', 'save_edited_message'); onEditSave(editDraft) }}>Save & Resend</Button>
+                <Button size="sm" data-testid="chat.message.edit_save" disabled={compacting} onClick={() => { track('chat', 'save_edited_message'); onEditSave(editDraft) }}>Save & Resend</Button>
               </div>
             </div>
           ) : (
@@ -1034,8 +1054,8 @@ export function MessageBubble({
               {convId && message.variantGroup && <VariantSwitcher convId={convId} message={message} disabled={compacting} />}
               <div className="hover-actions flex items-center gap-0.5">
                 <CopyButton text={message.content} className="rounded p-1 hover:bg-panel-2" screen="chat" />
-                {onEdit && <ActionBtn icon={<Pencil size={12} />}  label="Edit"   onClick={() => { track('chat', 'open_edit_message'); beginEdit() }} />}
-                {onFork && <ActionBtn icon={<GitBranch size={12} />} label="Fork from here" onClick={() => { track('chat', 'fork_message'); onFork(message) }} />}
+                {onEdit && <ActionBtn testId="chat.message.edit" icon={<Pencil size={12} />}  label="Edit"   onClick={() => { track('chat', 'open_edit_message'); beginEdit() }} />}
+                {onFork && <ActionBtn testId="chat.message.fork" icon={<GitBranch size={12} />} label="Fork from here" onClick={() => { track('chat', 'fork_message'); onFork(message) }} />}
                 {onDelete && <ActionBtn icon={<Trash2 size={12} />} label="Delete" onClick={() => { track('chat', 'delete_message'); onDelete(message) }} destructive />}
               </div>
             </div>
@@ -1075,7 +1095,9 @@ export function MessageBubble({
   // A reply spoken by the model: its clip is shown under its words, and is the whole message when it has none.
   const spokenClips = message.attachments?.filter(isAudioAttachment) ?? []
   const hasWords = !!message.content?.trim()
-  const isEmptyFinish = !hasWords && !message.reasoning?.trim() && completedToolCalls.length === 0 && !message.researchMeta && spokenClips.length === 0
+  // A reply holding generated media (or the cards that make it) has something to show without words.
+  const hasGenerations = !!message.generationParts?.length
+  const isEmptyFinish = !hasWords && !message.reasoning?.trim() && completedToolCalls.length === 0 && !message.researchMeta && spokenClips.length === 0 && !hasGenerations
   // GitHub #177: "empty" and "failed" are not the same thing. An empty row whose generation the
   // DAEMON says is still running is simply not finished yet — show the generating affordance, not
   // a red error card. See isAwaitingGeneration for why all three of its conditions are needed.
@@ -1087,7 +1109,7 @@ export function MessageBubble({
   const rm: ResearchMeta | undefined = message.researchMeta
   const verdicts = rm?.refereeVerdicts ?? []
   return (
-    <div className="group min-w-0 pt-0.5">
+    <div data-testid="chat.message.assistant" className="group min-w-0 pt-0.5">
       {message.reasoning?.trim() && (
         <ThinkingBlock reasoning={message.reasoning} thinkMs={message.stats.thinkMs} showThinking={showThinking} />
       )}
@@ -1114,8 +1136,8 @@ export function MessageBubble({
           </div>
         </div>
       ) : hasError ? (
-        <div className="rounded-lg border px-4 py-3 text-[13px]" style={{ borderColor: 'var(--err)', color: 'var(--err)', background: 'color-mix(in srgb, var(--err) 10%, transparent)' }}>
-          {emptyReplyText(message.stats)}
+        <div data-testid="chat.reply.error" className="rounded-lg border px-4 py-3 text-[13px]" style={{ borderColor: 'var(--err)', color: 'var(--err)', background: 'color-mix(in srgb, var(--err) 10%, transparent)' }}>
+          {message.stats.error ?? emptyReplyText(message.stats)}
           {isLast && onRegenerate && <button type="button" className="ml-3 underline" onClick={() => { track('chat', 'regenerate_message'); onRegenerate() }}>Regenerate</button>}
         </div>
       ) : stillGenerating ? (
@@ -1129,13 +1151,14 @@ export function MessageBubble({
       ) : interruptedUnheard ? (
         <p className="text-[13px] text-muted">{emptyReplyText(message.stats)}</p>
       ) : (hasWords || spokenClips.length === 0) && (
-        <div ref={displayRef} className="prose-tllm text-[15px] leading-[1.7] text-ink">
+        <div ref={displayRef} data-testid={hasWords ? 'chat.reply.text' : undefined} className="prose-tllm text-[15px] leading-[1.7] text-ink">
           {verdicts.length > 0
             ? <AnnotatedReply content={message.content} verdicts={verdicts} />
             : <Markdown>{message.content}</Markdown>
           }
         </div>
       )}
+      {!isEditing && <MessageGenerations parts={message.generationParts} timeline={message.timeline} convId={convId} messageId={message.id} />}
       {!isEditing && !hasError && !stillGenerating && (hideAudioPlayers
         ? !hasWords && spokenClips.length > 0 && <HiddenClipLine label="Spoken reply" />
         : spokenClips.map((attachment, i) => (
@@ -1168,9 +1191,9 @@ export function MessageBubble({
                 no text to copy or edit yet, and the row is about to be rewritten by the daemon. */}
             {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && <CopyButton text={message.content} className="rounded p-1 hover:bg-panel-2" screen="chat" />}
             {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && <SpeakButton id={message.id} text={message.content} />}
-            {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && onEdit && <ActionBtn icon={<Pencil size={12} />} label="Edit" onClick={() => { track('chat', 'open_edit_message'); beginEdit() }} />}
-            {isLast && onRegenerate && <ActionBtn icon={<RefreshCw size={12} />} label="Regenerate" onClick={() => { track('chat', 'regenerate_message'); onRegenerate() }} />}
-            {!stillGenerating && onFork && <ActionBtn icon={<GitBranch size={12} />} label="Fork from here" onClick={() => { track('chat', 'fork_message'); onFork(message) }} />}
+            {!hasError && !stillGenerating && (hasWords || spokenClips.length === 0) && onEdit && <ActionBtn testId="chat.message.edit" icon={<Pencil size={12} />} label="Edit" onClick={() => { track('chat', 'open_edit_message'); beginEdit() }} />}
+            {isLast && onRegenerate && <ActionBtn testId="chat.message.regenerate" icon={<RefreshCw size={12} />} label="Regenerate" onClick={() => { track('chat', 'regenerate_message'); onRegenerate() }} />}
+            {!stillGenerating && onFork && <ActionBtn testId="chat.message.fork" icon={<GitBranch size={12} />} label="Fork from here" onClick={() => { track('chat', 'fork_message'); onFork(message) }} />}
             {onDelete && <ActionBtn icon={<Trash2 size={12} />} label="Delete" onClick={() => { track('chat', 'delete_message'); onDelete(message) }} destructive />}
           </div>
         </div>
@@ -1219,6 +1242,7 @@ function VariantSwitcher({ convId, message, disabled }: { convId: string; messag
         disabled={disabled || switching || index <= 0}
         onClick={() => { track('chat', 'switch_message_variant'); go(variants[index - 1].id) }}
         className="grid h-5 w-5 place-items-center rounded hover:bg-panel-2 disabled:pointer-events-none disabled:opacity-30"
+        data-testid="chat.message.version_previous"
         title="Previous version"
       >
         <ChevronLeft size={12} />
@@ -1229,6 +1253,7 @@ function VariantSwitcher({ convId, message, disabled }: { convId: string; messag
         disabled={disabled || switching || index >= variants.length - 1}
         onClick={() => { track('chat', 'switch_message_variant'); go(variants[index + 1].id) }}
         className="grid h-5 w-5 place-items-center rounded hover:bg-panel-2 disabled:pointer-events-none disabled:opacity-30"
+        data-testid="chat.message.version_next"
         title="Next version"
       >
         <ChevronRight size={12} />
@@ -1237,10 +1262,11 @@ function VariantSwitcher({ convId, message, disabled }: { convId: string; messag
   )
 }
 
-function ActionBtn({ icon, label, onClick, destructive }: { icon: ReactNode; label: string; onClick: () => void; destructive?: boolean }) {
+function ActionBtn({ icon, label, onClick, destructive, testId }: { icon: ReactNode; label: string; onClick: () => void; destructive?: boolean; testId?: string }) {
   return (
     <button
       type="button"
+      data-testid={testId}
       title={label}
       onClick={onClick}
       className="rounded p-1 transition-colors hover:bg-panel-2"
