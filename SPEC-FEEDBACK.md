@@ -1191,3 +1191,206 @@ Raised while building against 1a21e956. Tests were not changed. Numbering contin
 **The problem.** `gallery-strings.test.tsx` MGGL-C-061.1 reports "Previous", "Next", "Play", "Pause", "Position" and "Volume" as unmarked in `mggl.viewer`. It fails the same way with this build's viewer change taken out: those `mggl.viewer.*` keys are in `mggl-strings.ts` and test-ids.json but not in the gallery's common.md Strings table, so the marker catalogue has no text for them.
 
 **Recommendation:** add those keys to the gallery's Strings table (gallery owner).
+
+## media-generation/api
+
+Raised while planning `docs/dexter/media-generation-api-web-typescript-plan.md` (contract revision 12, target web-typescript revision 2). No production code was written. Each entry has a recommended answer. The owner prefers recommended choices by default, so the build follows the recommendation unless the owner decides otherwise. The suspected bugs SB-22 to SB-26 are in the plan's "Suspected bugs" section.
+
+### SF-62: checks.md's feasibility notes do not match the code after the parent build (informational)
+
+- `validation/checks.md` ("Feasibility", the gateway bullet, and contract:mgap-held-streams) says the engine-slot limit is "overridable through `GatewayV1Options.gateAcquireTimeoutMs`". That option does not exist:
+  - `GatewayOptions.gateAcquireTimeoutMs` reaches only `/v1/messages` (`gateway/gateway.ts:272`);
+  - `/v1/chat/completions` hard-codes 600 000 ms (`:1533`);
+  - `createApp` registers the gateway with no options (`server.ts:186`), so a booted test daemon cannot set it.
+
+  The plan adds the option to `GatewayV1Options`, passes it through the `/v1/*` mount, and adds `BootOptions.gateway` as a test seam. The production value is unchanged.
+- The model-router bullet says that today the router answers the gate-held 503 to every held text request. Since the parent build, `ModelRouter.route()` and `routeTo()` hold a request during a swap (`loadWhenFree`, `whileGpuHeld`, `model-router.ts:214-234`). Some held-text checks may therefore pass before this target is built:
+  - a non-streaming chat completion, message or embeddings request naming the swapped-out model with auto-swap on;
+  - the non-streaming requests of contract:mgap-held-other-model.
+
+  The checks that still fail today are:
+  - streams opening at once with keep-alives (MGAP-C-081);
+  - a credential without `models:load` (`notLoadedForCaller` still refuses "ComfyUI is rendering", MGAP-C-080.8);
+  - the `reload_failed` answers (MGAP-C-082);
+  - auto-swap off (SB-22);
+  - a client that leaves (SB-26).
+
+**Recommendation:** amend the two notes at the next spec revision. The test author should not require every held-text test to fail before the build.
+
+### SF-63: A held request for another local model when the swapped-out model's reload fails (MGAP-C-080.12, MGAP-C-082, MGAP-C-110)
+
+MGAP-C-082 and MGAP-C-110 say "a failed reload ends every held request" with `reload_failed`. MGAP-C-080.12 and MGAP-C-110 also say a request naming a different local model "is then routed normally after the swapped-out model's reload". `mgap_held_wire` models the other-model requests only with `then: reloaded`. When M's reload fails, should a request held for X:
+
+1. be routed by today's rules (X loads with auto-swap on, or gets today's not-loaded refusal)? It never needed M, and it gets the answer it would get with the GPU free.
+2. end with `reload_failed` naming M? This matches the literal "every held request", but tells the client about a model it did not ask for.
+
+**Recommendation:** option 1. `reload_failed` goes only to requests that target the swapped-out model (named, unnamed, or auto-swap off).
+
+### SF-64: The parent category `mode_not_served` has no row in the Errors table (MGAP-C-060, MGAP-C-107)
+
+The parent's submit refuses with `mode_not_served` when the backend is ready but serves no workflow for the mode (`media/media-jobs.ts:46`; the parent route answers 422). `common.md`'s Errors table does not list it, and MGAP-C-107 says every parent failure category passes through as `code`. Options:
+
+1. 503 `server_error`, code `mode_not_served`, the parent reason. It is a setup state on the server, like `not_configured`, and OpenAI clients raise their server error.
+2. 400 `invalid_request_error`. The client cannot fix it.
+3. 422, as the parent's own route answers. OpenAI libraries raise an unprocessable-entity error.
+
+**Recommendation:** option 1.
+
+### SF-65: The value of the Video object's `model` field (Video object, MGAP-C-040, MGAP-C-041)
+
+The example shows `"model": "default"`, and no rule says what it holds. Options:
+
+1. The ID of the workflow the job runs (the job record's `workflow.id`), or `default` when the mode's default workflow has no ID.
+2. The caller's `model` as sent (for example `sora-2`), even when it was ignored.
+3. Always `default`.
+
+**Recommendation:** option 1. It tells the caller what ran, and `turbollm.ignored_fields` already says whether their `model` was used.
+
+### SF-66: Which request-log source the media API entries carry (MGAP-C-111)
+
+"These endpoints write to the existing request log." Its sources are `openai`, `anthropic` and `chat` (`observability/request-log.ts:60`, `web/src/lib/types.ts:958`), and the Requests panel shows and filters by source (`RequestsPanel.tsx:128-246`). Options:
+
+1. `openai`. These are OpenAI-protocol endpoints. The entry's params name the endpoint, size, `n` and `response_format`, and the web is unchanged.
+2. A new source `media`, with a label and filter in the Requests panel. This touches the web and its tests.
+
+**Recommendation:** option 1.
+
+### SF-67: Embeddings during a swap when auto-swap is off (MGAP-C-080.6, MGAP-C-082.4)
+
+An embedding model runs in a pool slot. The swap's unload stops every pool slot (`ComfyGuard.unloadForHolders` calls the pool stopper), and by the parent's decision nothing reloads a pool slot after the swap: only an auto-swap load brings it back (`comfy-guard.ts:332-335`). With auto-swap off, an embeddings request held during a swap cannot be answered "as it would have been had no swap happened". After the release it gets today's not-loaded or wrong-engine answer.
+
+**Recommendation:** run MGAP-C-080.6 and MGAP-C-082.4 with auto-swap on (as checks.md's preconditions already allow). Record the auto-swap-off case as parent follow-up work: reload the pool slots the swap stopped. Do not change it in this target.
+
+### SF-68: The Android daemon runs the same `/v1` dispatcher (MGAP-A-001, not bound to web-typescript)
+
+The phone's daemon is this TypeScript daemon (`media.platform: 'android'`, a forwarding backend). This target adds the media endpoints to `gatewayV1Handler`, which the phone also runs. Without a branch for it, the phone's daemon would serve the media endpoints through its forwarding backend, which MGAP-A-001 forbids. Options:
+
+1. In this target, answer every media route with 404 `string:mgap.error.no_endpoint` when the media module is a forwarding device. The spec decides this behaviour, and it is one branch.
+2. Leave it to the Android target.
+
+**Recommendation:** option 1, with a test bound to MGAP-A-001.3 when the Android target binds it.
+
+### SF-69: The credential identity recorded on API jobs, per caller kind (MGAP-C-010.1, MGAP-C-031.7, MGAP-C-050.3)
+
+The Terms name three kinds of caller: an ungranted key, a remote-access credential, and a loopback request with no key. The parent's `/api/v1` routes record every ungranted key and every loopback request as the single identity `owner` (`media/http/credential.ts`). If the API used the same identity, two different ungranted keys would share `Idempotency-Key` scopes and reattach fingerprints, which MGAP-C-050 ("a key from another caller is a different request") forbids.
+
+**Recommendation:**
+- a loopback request with no key records `owner` (the same as the parent's local requests);
+- an ungranted key records its key ID;
+- a remote credential records its key ID (the same as the parent).
+
+Visibility is unaffected: ungranted keys and loopback see every API video (MGAP-C-046).
+
+### SF-90: media tests: rq-052's key cannot cross HTTP/1.1 (MGAP-C-050.4)
+
+`mgap_request/rq-052` sends `Idempotency-Key: key\u0007`. No HTTP/1.1 client can send BEL in a header: Node refuses it before sending, and the daemon's own parser would answer 400 before any TurboLLM code runs. The pure test (`images-request-vectors.test.ts`) checks BEL on `mediaApiSubmission` and `checkIdempotencyKey`; the daemon test (`images-refusals.test.ts`) sends a TAB inside the key instead, another non-printable character that HTTP allows.
+
+**Recommendation:** at the next revision, give rq-052 a header value HTTP can carry (a TAB), and keep BEL as a pure-only case.
+
+### SF-91: media tests: MGAP-C-041.7 cannot be observed through the daemon (informational)
+
+The parent's percent already never decreases (`media/domain/percent.ts` `clampPercent`, MGEN-C-105), so contract:mgap-video-status's "second sampling pass whose percent restarts lower" cannot happen on the daemon. The API's own floor is proven only by `mgap_video_status/vs-007` on `videoStatus`. The daemon test still checks that no poll goes down across a two-pass render.
+
+**Recommendation:** amend the check's wording at the next revision.
+
+### SF-92: media tests: the `url` origin of a request through the remote-access ingress (MGAP-C-013.2)
+
+MGAP-C-013.2 says the `url` is on "the scheme, host and port the request used". Behind the remote-access tunnel the daemon sees plain HTTP from a local socket, with the tunnel's host in `Host`. The tests check the full origin for a loopback request, and only the path (`/api/v1/media/{id}/file`) for a remote-access request.
+
+**Recommendation:** decide whether a tunnel request's `url` uses its `Host` header and `https` (what the caller can reach), and bind that in the check.
+
+### SF-93: media tests: shapes the plan leaves open, as the tests assume them
+
+- `listVideos` gets records shaped as `mgap_video_list` states them, `{ id, created, origin, creator, deleted }`, and the caller kind `ungranted` for the vector's `ungranted_key`.
+- `mediaApiSubmission`'s refusal `cause` uses the `mgap_error_map` cause names (`invalid_input`, `invalid_size`, `invalid_response_format`, `n_unsupported`, `unsupported_parameter`, `invalid_content_type`, `invalid_idempotency_key`). An accepted answer's `submission` uses the parent wire names (`negative_prompt`, `length_s`, `workflow_id`). The file part that becomes the input image is `imageField`. `responseFormat` is absent on video endpoints. A field the case does not name must be absent from `submission`.
+- `requestFingerprint` itself drops fields that never reach the job (`response_format`, `quality`), since the plan says it "covers only the fields that reach the job, plus `n`".
+- The `ReattachBook` answers `newJob: false` when it attached by fingerprint without calling `jobOf`.
+- The summary line of MGAP-C-091 contains the endpoint path, the method, the status, the code, the caller kind as `loopback`, `ungranted` or `remote`, the job ID, and the duration as `<number>ms`. It is the only console line that names the endpoint path.
+
+**Recommendation:** the implementer follows these shapes, or reports which one differs so the tests are changed.
+
+### SF-94: media tests: measured and long-time criteria run on the in-process daemon (MGAP-C-030.1, MGAP-C-013.5)
+
+- `measure:mgap-long-holds` asks for the release build on the desktop reference machine. `images-long-hold.measure.ts` runs the same procedure on the in-process daemon in real time (default 15 minutes, `MGAP_LONG_HOLD_MINUTES`). The owner's reference-machine run is still needed for the release-build evidence.
+- flow:mgap-url-lifetime's "eight days later" moves the media clock eight days and then does a real stop and restart. The address carries no expiry, so the HTTP server's wall clock plays no part.
+- MGAP-C-032.3 serves the parent's over-limit sparse MP4 from comfy-stub under a PNG name for an image job. This assumes the parent refuses by size (`output_too_large`) before it checks the content type.
+
+### SF-70: gateway tests: the sdk-client steps cannot run, because the client libraries are not dependencies (contract:mgap-held-streams, contract:mgap-error-statuses)
+
+checks.md uses the official OpenAI and Anthropic client libraries to check two things: that keep-alive comment lines raise nothing in a client, and that 429 and 503 answers raise the library's usual error kinds. `turbollm/package.json` does not declare `openai` or `@anthropic-ai/sdk`. Both are present in `node_modules` only as transitive installs, so a test that imports them would depend on an undeclared package.
+
+The tests check the wire instead:
+- every held frame is an event-stream comment line (`:` only), which every event-stream client skips;
+- each error answer has the status and `type` the libraries key on.
+
+**Recommendation:** accept the wire-level evidence. The alternative is to add both libraries as devDependencies, at which point the test author adds the sdk steps.
+
+### SF-71: gateway tests: the embeddings step of contract:mgap-held-text names the chat model M, not an embedding model E (MGAP-C-080.6)
+
+The method's step sends `/v1/embeddings` with `model: E`, an embedding model in M's pool. Loading E into a pool slot next to M brings in the pool stopper's behaviour during the swap (see SF-67). The criterion is only about an embeddings request made during a swap. `held-text.test.ts` therefore sends the embeddings request naming M, and the engine probe answers embeddings for any model.
+
+**Recommendation:** accept this. If the owner wants E, it needs its own pool-slot run with auto-swap on, as SF-67 already recommends.
+
+### SF-72: gateway tests: shorter observation windows in contract:mgap-held-other-model; the keep-alive cadence is measured once at the shipped value (MGAP-C-080.12 to .14)
+
+The method watches each held request for 20 s. To keep the suite reasonable, the tests make two changes:
+- they watch for 5 s, sampled every second;
+- they set the keep-alive cadence to 1 s through the `BootOptions.gateway.pingIntervalMs` seam of plan section 3.
+
+`held-streams.test.ts` holds for the method's full 35 s with the production cadence. That is where `value:mgap.keepalive_s` itself is checked.
+
+**Recommendation:** accept this. A refusal is decided when the request arrives, or when the hold ends, and both moments are observed.
+
+### SF-73: gateway tests: guard tests that pass on today's code (informational, follows SF-62)
+
+These tests pass before the build because today's code already behaves as the spec says.
+
+Behaviour the spec keeps:
+- MGAP-C-070.1 (401 with no key);
+- MGAP-C-070.6 (the façade answers 404);
+- MGAP-C-060.4 (the existing 413);
+- MGAP-C-081.5 (a stream with no swap);
+- MGAP-C-080.11 (a linked machine's model is not held).
+
+The router already holds these requests (SF-62):
+- MGAP-C-080.1, .3, .5, .6 and .9 in both swap modes;
+- MGAP-C-080.14 with auto-swap on;
+- the scaled MGAP-C-080.7 check.
+
+They stay as regression guards. Each one fails if the new hold step stops holding them, or holds what it must not (the linked-machine case would time out if it were held).
+
+### SF-74: gateway tests: the body-cap run lowers the cap to 1 MB (MGAP-C-060.4)
+
+"A PNG one byte over the gateway body cap" would be 128 MB with the default cap. The test sets `gateway.maxBodyMb` to its lowest allowed value, 1, and sends 1 MiB + 1 byte.
+
+**Recommendation:** accept this. The criterion is about the cap in force, not its default.
+
+### SF-75: gateway tests: `param` when a cause has none (Errors table, MGAP-C-060.1)
+
+The envelope is `{ error: { message, type, param, code } }`. `gateway-errors.test.ts` expects `param: null` on the `queue_full` answer, as OpenAI sends it. The spec does not say whether `param` is null or absent when no field is at fault.
+
+**Recommendation:** make it null. The test assumes null.
+
+### SF-95: media tests: `MGAP-C-031.11` races the parent's availability watch (images-grace.test.ts)
+
+The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits for the count to drop below that reading when the retry s2 reattaches. The parent's availability watch (`workflows/availability-watch.ts`) runs while the test's event subscriber is connected. The 50 s advance fires its 5 s timer. Its callback is async (`tick().finally(() => this.schedule())`), so it sets the next timer only after the test has taken its reading. The reattach clears the grace timer (−1), but the watch's new timer (+1) came in first, so the count never drops below the reading. Traced with the media clock's own timer IDs: grace timer 2 is cleared on reattach, and watch timer 3 was set in between. The implementation stops the grace timer as the criterion asks. Only the test's way of observing it misses this.
+
+**Recommendation:** have the test observe the reattach some other way. For example: wait until `pending()` is no higher than before s1 closed, take the reading after a checkpoint that lets the watch reschedule, or advance by less than the watch interval. Left red. The test was not changed.
+
+**Outcome (test author, fix mode):** test defect, fixed in the test. `images-grace.test.ts` now uses a `GraceClock` (a `ManualClock` that also counts the live timers set for exactly `value:mgap.disconnect_grace_s`), and every grace observation in the file (start after a close, none for a shared key, stop on reattach) reads that count instead of `pending()`, so the availability watch's timers cannot mask or fake it. With the race gone a second defect showed: the test expected s1 to read `queued` 65 s after the first close, but s1 has no job ahead, so its held job is at test-backend and reads `rendering`. The method's observation is "not cancelled", so the check is now `!== 'cancelled'`. The check is as strong as before: a timer not stopped on reattach, or a second period not counted in full from s2's close, still cancels s1 within the 65 s window or misses the final cancel. Green twice against e73823ef.
+
+### SF-96: media tests: `videos-content.test.ts` reads a response body twice (MGAP-C-042.1 to .3)
+
+`ApiClient.open()` (test-support/jobs-api.ts:156-167) chains `headers.then(res => res.text())` as soon as the request starts. The test then awaits `.headers` and calls `res.arrayBuffer()` on the same Response. That `.then` was registered first, so the body is already being read and undici throws `TypeError: Body is unusable: Body has already been read` before any assertion. This happens whatever the daemon answers.
+
+**Recommendation:** read the content through `.answer` (it would need the bytes, not text), or give `open()` a raw variant that does not read the body. Left red. The test was not changed.
+
+**Outcome (test author, fix mode):** test defect, fixed in the test. `ApiClient` (test-support/jobs-api.ts) has a new `download(path, headers)` that sends one GET and reads its body once as bytes; `videos-content.test.ts` reads the whole content and every byte-range vector through it. The assertions are unchanged. Green twice against e73823ef.
+
+### SF-97: media tests: `MGAP-C-043.3` creates 120 videos against a queue of `value:mgen.queue.max_jobs` 50 (videos-list.test.ts)
+
+`createVideos(world, clock, 120)` creates 120 API videos one after another and expects every create to answer 200. A create is answered at once (MGAP-C-040.1), but each job still goes through the parent queue. Only the throughput of the in-process test-backend (render, then saving) keeps the queue under 50. On this machine create 68 answered `429 queue_full`, which is the parent's rule (MGEN-C-012) applied correctly. Whether the test passes depends on how fast the machine is.
+
+**Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
+
+**Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.

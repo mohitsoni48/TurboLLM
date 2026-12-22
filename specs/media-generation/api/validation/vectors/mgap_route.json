@@ -238,27 +238,183 @@
   },
   {
    "id": "rt-019",
-   "note": "MGAP-A-001.1 the phone's daemon serves no media path",
+   "note": "MGAP-A-001.2 the phone's daemon with no chat model loaded: 404 no_endpoint, not 503 model_not_loaded",
    "input": {
     "method": "POST",
     "path": "/v1/images/generations",
-    "server": "phone_daemon"
+    "server": "phone_daemon",
+    "chat_model_loaded": false
    },
    "expect": {
     "answer": "404",
-    "capability": null
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
    }
   },
   {
    "id": "rt-020",
-   "note": "MGAP-A-001 a video route on the phone",
+   "note": "MGAP-A-001.3 a video list on the phone's daemon with a chat model loaded",
    "input": {
     "method": "GET",
     "path": "/v1/videos",
-    "server": "phone_daemon"
+    "server": "phone_daemon",
+    "chat_model_loaded": true
    },
    "expect": {
     "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-021",
+   "note": "MGAP-A-001.3 an edit on the phone's daemon with a chat model loaded",
+   "input": {
+    "method": "POST",
+    "path": "/v1/images/edits",
+    "server": "phone_daemon",
+    "chat_model_loaded": true
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-022",
+   "note": "MGAP-A-001.3 a video delete on the phone's daemon with a chat model loaded",
+   "input": {
+    "method": "DELETE",
+    "path": "/v1/videos/video_abc",
+    "server": "phone_daemon",
+    "chat_model_loaded": true
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-023",
+   "note": "MGAP-A-001.4 the on-device SDK server, no chat model loaded",
+   "input": {
+    "method": "POST",
+    "path": "/v1/images/generations",
+    "server": "phone_sdk_server",
+    "chat_model_loaded": false
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-024",
+   "note": "MGAP-A-001.4 the on-device SDK server, a chat model loaded",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos",
+    "server": "phone_sdk_server",
+    "chat_model_loaded": true
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-025",
+   "note": "MGAP-A-001 MGAP-A-101 any method, one trailing slash forgiven: 404, not 405",
+   "input": {
+    "method": "PUT",
+    "path": "/v1/images/generations/",
+    "server": "phone_daemon",
+    "chat_model_loaded": true
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-026",
+   "note": "MGAP-A-101 every path under /v1/videos/ on the phone's daemon",
+   "input": {
+    "method": "GET",
+    "path": "/v1/videos/video_abc/content",
+    "server": "phone_daemon",
+    "chat_model_loaded": false
+   },
+   "expect": {
+    "answer": "404",
+    "capability": null,
+    "error": {
+     "type": "invalid_request_error",
+     "code": "not_found",
+     "message": [
+      "mgap.error.no_endpoint"
+     ]
+    }
+   }
+  },
+  {
+   "id": "rt-027",
+   "note": "MGAP-A-101 a non-media path on the phone's daemon is not this feature's and keeps today's routing",
+   "input": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "server": "phone_daemon",
+    "chat_model_loaded": true
+   },
+   "expect": {
+    "answer": "not_media",
     "capability": null
    }
   }

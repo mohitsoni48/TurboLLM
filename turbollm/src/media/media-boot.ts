@@ -19,6 +19,7 @@ import type { Mode } from './domain/values'
 import type { DownloadManager } from '../downloads/downloads'
 import { type GalleryBootOptions, GalleryModule } from './gallery/gallery-module'
 import { bootNsfw, type NsfwBootOptions } from './nsfw/nsfw-boot'
+import { MediaApi } from './api/media-api'
 
 /** What a boot (or a test) hands media generation. */
 export interface MediaBootOptions {
@@ -85,7 +86,9 @@ export async function bootMedia(opts: {
   })
   gallery.recover()
   const nsfw = bootNsfw({ module, db: opts.db, store: opts.store, clock, nsfw: opts.media?.nsfw })
-  return { module, store: module.store, clock, swapRecord, gallery, nsfw }
+  const api = new MediaApi(module, opts.db.handle, clock)
+  await api.videos.completeInterruptedDeletes()
+  return { module, store: module.store, clock, swapRecord, gallery, nsfw, api }
 }
 
 /** The active workflow per mode in config (MGWF-C-060.4): a mode without an entry runs its default. */

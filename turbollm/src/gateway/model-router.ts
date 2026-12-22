@@ -223,6 +223,12 @@ export class ModelRouter {
     return this.comfy ? this.comfy.isBlocked() || this.comfy.gpuClaimed() : false
   }
 
+  /** As gpuHeld, or the guard is loading the swapped-out model back (ComfyGuard.waitsForGpu): a request answered by
+   *  whatever the primary serves waits through the reload too, not only the hold (SB-22, SB-25). */
+  private primaryAway(): boolean {
+    return this.comfy ? this.comfy.isBlocked() || this.comfy.waitsForGpu() : false
+  }
+
   /** A load under the swap lock that, while the GPU is held, waits for the hold to end and runs again: held, not
    *  refused (MGEN-C-031). */
   private async loadWhenFree(entry: ModelEntry): Promise<RouteResult> {
@@ -263,23 +269,13 @@ export class ModelRouter {
       const named = this.runningWithoutSwap(requestedModel, request)
       const alive = named && this.routeResolved(named)
       if (alive) return alive
-      const t = this.manager.target()
-      if (t) return { target: t }
-      // The primary is swapped out for a render: the request waits for it to come back (MGEN-C-031).
-      if (this.gpuHeld()) {
-        await this.whileGpuHeld()
-        return this.route(requestedModel, request)
-      }
-      return { status: 503, message: 'No model loaded. Load one in TurboLLM.' }
+      return this.primaryOrHeld(requestedModel, request, 'No model loaded. Load one in TurboLLM.')
     }
 
     const entry = this.resolveEntry(requestedModel)
     if (!entry) {
       // Unknown model — fall back gracefully so unrecognised aliases don't break clients.
-      const t = this.manager.target()
-      return t
-        ? { target: t }
-        : { status: 503, message: `No model matching '${requestedModel}' found. Add one in TurboLLM.` }
+      return this.primaryOrHeld(requestedModel, request, `No model matching '${requestedModel}' found. Add one in TurboLLM.`)
     }
 
     const alive = this.routeResolved(entry)
@@ -289,6 +285,16 @@ export class ModelRouter {
     // Need to load / swap. Serialise so concurrent requests for different models
     // queue rather than racing to start/stop the same engine simultaneously. Held while the GPU is held.
     return this.loadWhenFree(entry)
+  }
+
+  /** What the primary serves; while it is swapped out for a render (or being loaded back), the request waits for it
+   *  and is routed again (MGEN-C-031, SB-22, SB-25); with nothing loaded and no hold, `refusal`. */
+  private async primaryOrHeld(requestedModel: string, request: { embeddings?: boolean } | undefined, refusal: string): Promise<RouteResult> {
+    const t = this.manager.target()
+    if (t) return { target: t }
+    if (!this.primaryAway()) return { status: 503, message: refusal }
+    while (this.primaryAway()) await new Promise<void>((resolve) => this.heldRequests.add(resolve))
+    return this.route(requestedModel, request)
   }
 
   /** Route to exactly `entry` — never to a different model (ADR-434). Unlike

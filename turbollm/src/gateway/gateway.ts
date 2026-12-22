@@ -37,6 +37,9 @@ import { classifyGateError, openAiChatGateError } from './gate-errors'
 import { asksForAudioOutput, audioRefusalResponse, handleAudioChatCompletion, readAudioChatRequest } from './audio-chat'
 import { handleJevRequest, jevEndpointFor } from './jev-endpoints'
 import { isJsonObject, NOT_A_JSON_OBJECT } from './jev-serving'
+import { routeMediaApi } from '../media/api/domain/api-route'
+import { handleMediaApi } from '../media/api/http/media-api-handler'
+import { heldAnswer, messagesHeldRequest, v1HeldRequest } from './held-requests'
 import { appendNudges, appendSystemRules, declaresTools, openAiRequestView } from './openai-guidance'
 import {
   extractSearchQuery,
@@ -274,10 +277,14 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
 
   // ── POST /v1/messages — Anthropic translation (spec 06 §2) ───────────────
 
-  app.post('/v1/messages', async (c) => {
+  // `afterHold`: the request was held while media generation had the GPU and runs now (held-requests.ts).
+  const handleMessages = async (c: Context, afterHold = false): Promise<Response> => {
     // The owner's own terminal agent. Turbo Link's façade never reaches this route, so
     // everything arriving here is by definition local (host-idle.ts).
     noteLocalActivity()
+    const heldRequest = afterHold ? null : await messagesHeldRequest(c, d, pingIntervalMs, (ctx) => handleMessages(ctx, true))
+    const held = heldRequest && (await heldAnswer(c, d, heldRequest))
+    if (held) return held
     // Parse body first — needed to extract model for auto-swap (v0.6.0) and
     // to validate max_tokens before potentially waiting for a model swap.
     let req: AnthropicRequest
@@ -644,7 +651,8 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
         // both would send two error events, one malformed.
         try {
           try {
-            await stream.writeSSE(messageStartEvent(msgId, modelName))
+            // A held stream sent its message_start when it opened (held-requests.ts).
+            if (!afterHold) await stream.writeSSE(messageStartEvent(msgId, modelName))
 
             // A REMOTE generation touches no local engine, so it must not take one of this
             // machine's engine slots (final-review I-3). The gate is sized to the LOCAL
@@ -896,7 +904,8 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
       endLocalGeneration()
       gateRelease?.()
     }
-  })
+  }
+  app.post('/v1/messages', (c) => handleMessages(c))
 
   // ── POST /v1/messages/count_tokens (spec 06 §2) ───────────────────────────
 
@@ -952,7 +961,7 @@ export function registerGateway(app: Hono, d: Deps, opts: GatewayOptions = {}): 
   // to avoid — this codebase has already paid once for two implementations of one idea
   // drifting apart (admin probe() vs LinkManager.probeOnce).
 
-  app.all('/v1/*', (c) => gatewayV1Handler(c, d, { clientIdleMs: opts.clientIdleMs }))
+  app.all('/v1/*', (c) => gatewayV1Handler(c, d, { clientIdleMs: opts.clientIdleMs, pingIntervalMs, gateAcquireTimeoutMs: opts.gateAcquireTimeoutMs }))
 }
 
 /** Overrides for a caller that is NOT the public /v1/* mount. */
@@ -968,6 +977,12 @@ export interface GatewayV1Options {
   origin?: 'local' | 'link'
   /** Test override for CLIENT_IDLE_MS. */
   clientIdleMs?: number
+  /** The keep-alive cadence of a held stream (GatewayOptions.pingIntervalMs). */
+  pingIntervalMs?: number
+  /** The engine-slot wait of a chat completion (GatewayOptions.gateAcquireTimeoutMs); 600 s when absent. */
+  gateAcquireTimeoutMs?: number
+  /** The request was held while media generation had the GPU and runs now (held-requests.ts): not held again. */
+  afterHold?: boolean
 }
 
 /** Hop-by-hop headers (RFC 9110 §7.6.1): each describes one connection, the client's to us or ours to the engine,
@@ -1034,6 +1049,11 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   // see GatewayV1Options.pathname. Defaults to the real one, so the public mount is unchanged.
   const pathname = opts.pathname ?? url.pathname
 
+  // /v1/images/... and /v1/videos[/...]: media generation's OpenAI-compatible API (media-generation/api, MGAP-C-001),
+  // answered by TurboLLM before any engine is chosen. Not on the Turbo Link façade, which forwards jobs its own way.
+  const mediaRoute = opts.origin === 'link' ? null : routeMediaApi(c.req.method, pathname)
+  if (mediaRoute) return handleMediaApi(c, d, mediaRoute)
+
   // POST /v1/classify, /v1/rerank and /v1/systemone (Jev models, ADR-434 (d), ADR-439) live in their own
   // modules and are dispatched here rather than registered as Hono routes: the Turbo Link façade mounts this
   // same handler, and a separately registered route is the registration-order bug class of ADR-421.
@@ -1045,6 +1065,12 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   // they fall through to the engine as they always have.
   const audioEndpoint = opts.origin === 'link' ? null : audioEndpointFor(c.req.method, pathname)
   if (audioEndpoint && d.voice?.available()) return handleAudioRequest(c, d, audioEndpoint)
+
+  // A chat completion or embeddings request while media generation has the GPU waits for it (held-requests.ts).
+  const resume = (ctx: Context) => gatewayV1Handler(ctx, d, { ...opts, afterHold: true })
+  const heldRequest = opts.afterHold ? null : await v1HeldRequest(c, d, pathname, opts.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS, resume)
+  const held = heldRequest && (await heldAnswer(c, d, heldRequest))
+  if (held) return held
 
   // GET /v1/models: synthesise the list from the local library (not just the loaded model),
   // regardless of whether an engine is running — real key entries for OpenAI-style
@@ -1530,7 +1556,7 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   // machine's GPU behind this one's work — on a `--parallel 1` laptop, serially.
   if (isChat && serving.gate && !remote) {
     try {
-      chatGateRelease = await serving.gate.acquire('bg', { signal: c.req.raw.signal, timeoutMs: 600_000 })
+      chatGateRelease = await serving.gate.acquire('bg', { signal: c.req.raw.signal, timeoutMs: opts.gateAcquireTimeoutMs ?? 600_000 })
     } catch (e) {
       const failure = openAiChatGateError(e)
       return c.json({ error: failure.error }, failure.status)

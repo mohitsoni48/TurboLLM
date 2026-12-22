@@ -184,6 +184,15 @@ export class MediaStore {
     return true
   }
 
+  /** Deletes one item and removes its file at once (media-generation/api MGAP-C-044.3), unless an export pins it. */
+  async deleteNow(id: string): Promise<boolean> {
+    if (!this.delete(id)) return false
+    if (this.pins.has(id)) return true
+    await this.files.remove(id)
+    this.repo.markFileGone(id)
+    return true
+  }
+
   list(query: Omit<ListQuery, 'after' | 'limit'> & { cursor?: string; limit?: number }): ListPage {
     const limit = Math.min(MAX_PAGE, Math.max(1, query.limit ?? DEFAULT_PAGE))
     const after = query.cursor ? decodeCursor(query.cursor) : undefined

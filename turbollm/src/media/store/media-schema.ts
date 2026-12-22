@@ -75,6 +75,17 @@ const SCHEMA_STEPS: readonly string[] = [
    ALTER TABLE media_items ADD COLUMN nsfw_classifier_version TEXT;
    ALTER TABLE media_items ADD COLUMN nsfw_judged_at INTEGER;
    CREATE INDEX IF NOT EXISTS idx_media_items_nsfw ON media_items(nsfw_verdict, created_at, id);`,
+  // media-generation/api (step 5, after nsfw-blur's step 4): the videos made through POST /v1/videos (MGAP-C-105, MGAP-C-106), by job ID, with the
+  // caller that made them and when a delete was asked for (a delete the daemon stopped during is completed at boot).
+  `CREATE TABLE IF NOT EXISTS api_videos (
+     id          TEXT PRIMARY KEY,
+     credential  TEXT NOT NULL,
+     caller_kind TEXT NOT NULL,
+     created_at  INTEGER NOT NULL,
+     deleted_at  INTEGER,
+     request     TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS idx_api_videos_listed ON api_videos(deleted_at, created_at, id);`,
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {

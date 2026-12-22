@@ -26,12 +26,12 @@ Fixtures: `fixtures/video-with-metadata.mp4` (from `python3 -B tools/reference/m
 Checked at revision 6 against the code the criteria touch. No media generation code exists yet, so every new endpoint fails its check today; the list records the existing behaviour the spec keeps or replaces, so each check can fail for the reason it names:
 
 - `turbollm/src/gateway/gateway.ts`: `gatewayV1Handler` is the single `/v1` dispatcher; the classification and speech-to-text endpoints are dispatched in it ahead of the pass-through, which is where these endpoints go. Today any other `/v1` path, including `/v1/images/generations`, is passed to the engine, so contract:mgap-dispatch's engine probe fails against today's code. The `/v1/*` body cap (`gatewayBodyLimit`) defaults to 128 MB, above `value:mgen.input.max_bytes`, so MGAP-C-020.4's 400 is reachable before the 413 of MGAP-C-060.4; its 413 body is `{error: {message, type: invalid_request_error, code: request_too_large}}`. The non-object JSON refusal (`invalid_type`) exists for chat completions and embeddings. `modelNotLoaded` answers type `model_not_loaded` and sets `x-should-retry: false` on permanent refusals. The engine-slot gate's acquire has a 600-second limit (overridable through `GatewayV1Options.gateAcquireTimeoutMs`, used by contract:mgap-held-streams), and `/v1/messages` sends `ping` every `DEFAULT_PING_INTERVAL_MS` (10 s, `gateway/anthropic.ts`), equal to `value:mgap.keepalive_s`.
-- `turbollm/src/gateway/model-router.ts`: while the gate holds the GPU the router answers 503 "ComfyUI is rendering — ..." (for the model loaded on release, for a model reloading, and while loads are blocked). These are the refusals MGAP-C-080 replaces, so every held-text check fails against today's code in both swap modes.
+- `turbollm/src/gateway/model-router.ts`: while the gate holds the GPU the router answers 503 "ComfyUI is rendering — ..." (for the model loaded on release, for a model reloading, and while loads are blocked). These are the refusals MGAP-C-080 replaces, so every held-text check fails against today's code in both swap modes. Checked again at revision 10: the gate-held refusal (`HELD_FOR_GPU`, and the `isBlocked()` refusal of loads) is what a request for another local model receives today during a gate-only hold and after the queue drains while the gate node holds, so contract:mgap-held-other-model fails against today's code.
 - `turbollm/src/engines/comfy-guard.ts`: `isBlocked`, `modelKeyLoadedOnRelease` and `modelKeyReloading` are the gate states that both swap modes drive.
 - `turbollm/src/auth.ts`: `requiredCapability` maps every `/v1/` path to `models:use` today, so contract:mgap-access's 403 for a `models:use`-only credential fails against today's code. The existing 403 body is `{error: {code: forbidden, message, capability}}`, which names `media:generate` in `capability`. A credential without `models:load` runs `/v1` with model loads refused; MGAP-C-080.8 and MGAP-C-070.5 replace that refusal with holding.
 - `turbollm/src/link/link-routes.ts`: the Turbo Link façade registers its own routes (hello, models, status, chat completions and the rest) and no media route; with Turbo Link turned off (config `turboLink`) every façade route answers 403, so contract:mgap-link-facade turns it on.
 - `turbollm/src/config/settings-schema.ts`: "Log prompts and responses" is `requestLog.captureBodies`.
-- `android/turbollm-sdk/src/main/kotlin/dev/turbollm/sdk/server/OpenAiRoutes.kt` and `ErrorJson.kt`, `android/composeApp/src/androidMain/kotlin/com/turbollm/app/TurboLLMBootstrap.kt`: the phone runs two servers, its daemon (the same gateway, which today passes an unknown `/v1` path to its engine: a relayed 404 with a model loaded, 503 `model_not_loaded` with none) and the SDK's local server (which serves only `/v1/models` and `/v1/chat/completions` and answers any other path 404 `not_found` in the OpenAI envelope). flow:mgap-android-not-served calls both, with and without a model loaded, so the daemon's 503 with no model loaded fails it.
+- `android/turbollm-sdk/src/main/kotlin/dev/turbollm/sdk/server/OpenAiRoutes.kt` and `ErrorJson.kt`, `android/composeApp/src/androidMain/kotlin/com/turbollm/app/TurboLLMBootstrap.kt`: the phone runs two servers, its daemon (the same gateway, which today passes an unknown `/v1` path to its engine: a relayed 404 with a model loaded, 503 `model_not_loaded` with none) and the SDK's local server (which serves only `/v1/models` and `/v1/chat/completions` and answers any other path 404 `not_found` in the OpenAI envelope). flow:mgap-android-not-served calls both, with and without a model loaded, so the daemon's 503 with no model loaded and its relay to the engine with one loaded fail it. Checked again at revision 10: `ErrorJson.kt` answers an unrouted call 404 `not_found` with "This server has no endpoint {method} {path}.", the text of `string:mgap.error.no_endpoint`, so MGAP-A-001.4 holds on the SDK server today and is kept as a guard for later routes (MGAP-A-101).
 
 ## Methods
 
@@ -402,7 +402,7 @@ Each run reads the queue snapshot before and after every request.
 **Observed:** each answer is 404, no job is created, and test-backend received nothing. Control: `POST /api/link/v1/chat/completions` with the same token answers through the façade as today. Model: `mgap_route/rt-018`.
 
 ### contract:mgap-held-text
-**Criteria:** MGAP-C-080.1, MGAP-C-080.3, MGAP-C-080.5, MGAP-C-080.6, MGAP-C-080.8, MGAP-C-080.9, MGAP-C-080.10, MGAP-C-080.11
+**Criteria:** MGAP-C-080.1, MGAP-C-080.3, MGAP-C-080.5, MGAP-C-080.6, MGAP-C-080.8, MGAP-C-080.9, MGAP-C-080.11
 **Preconditions:** api-daemon; chat-model M (with an embedding model in its pool where the run needs embeddings) and a second local model X; engine probe; the load of M delayed by 10 s; link-pair host online with model Y for the linked case. Run in both swap modes, except where a step names one.
 **Steps:**
 ```yaml
@@ -414,11 +414,43 @@ Each run reads the queue snapshot before and after every request.
 - http: {as: loopback, POST: /v1/chat/completions, json: {model: "H/Y", messages: [hi]}, save: linked, timed: true}
 - end_swap: "queue mode: release every job; gate mode: gate_release"
 - http: {as: loopback, POST: /v1/chat/completions, json: {model: M, messages: [hi]}, save: in_reload, when: "queue phase reads reloading (queue mode) or the gate's reload of M has started (gate mode)"}
-- swap: queue
-  do: [{http: {as: loopback, POST: /v1/chat/completions, json: {model: X, messages: [hi]}, save: other_model}}]
 - await: all
 ```
-**Observed:** `chat` is answered 200 after the engine reports M loaded, and no answer, header or byte before it is a 503, `engine_busy` or a "ComfyUI is rendering" refusal (MGAP-C-080.1). `dropped`'s connection closes from the client side; the engine probe never receives it; queue phases, job ends and the reload's timing are the same as in a run without it (MGAP-C-080.3). `messages` is 200 with the Anthropic message after the reload, never a 503 (MGAP-C-080.5). `embeddings` is 200 with the embeddings after the reload (MGAP-C-080.6). `no_load` is held and answered 200 after the reload, not refused as unable to load models (MGAP-C-080.8). `in_reload` is answered 200 once M is loaded, with no error (MGAP-C-080.9). `other_model` (queue mode only) stays open while the queue phase reads running and reloading, and is routed after the phase reads idle as today's rules route it (auto-swap on: X is loaded; auto-swap off: the not-loaded refusal), and its arrival never takes the place of M's reload (MGAP-C-080.10). `linked` reaches host H within one second and is answered from there, not held (MGAP-C-080.11). Model: `mgap_held_wire/hw-001`, `hw-003`, `hw-005`, `hw-007`, `hw-008`, `hw-014`, `hw-015`, `hw-017`, `hw-019`, `hw-021`, `hw-022`, `hw-028`, `hw-029`, `hw-031`.
+**Observed:** `chat` is answered 200 after the engine reports M loaded, and no answer, header or byte before it is a 503, `engine_busy` or a "ComfyUI is rendering" refusal (MGAP-C-080.1). `dropped`'s connection closes from the client side; the engine probe never receives it; queue phases, job ends and the reload's timing are the same as in a run without it (MGAP-C-080.3). `messages` is 200 with the Anthropic message after the reload, never a 503 (MGAP-C-080.5). `embeddings` is 200 with the embeddings after the reload (MGAP-C-080.6). `no_load` is held and answered 200 after the reload, not refused as unable to load models (MGAP-C-080.8). `in_reload` is answered 200 once M is loaded, with no error (MGAP-C-080.9). `linked` reaches host H within one second and is answered from there, not held (MGAP-C-080.11). Model: `mgap_held_wire/hw-001`, `hw-003`, `hw-005`, `hw-007`, `hw-008`, `hw-014`, `hw-015`, `hw-017`, `hw-019`, `hw-021`, `hw-022`, `hw-028`, `hw-029`.
+
+### contract:mgap-held-other-model
+**Criteria:** MGAP-C-080.12, MGAP-C-080.13, MGAP-C-080.14
+**Preconditions:** api-daemon; chat-model M and a second local model X, X not loaded; engine probe; the load of M delayed by 10 s; gate-driver. Each run is made twice, once with auto-swap on and once with it off. A control run per mode repeats the request with no swap in progress and the gate not held, recording how today's rules route X (auto-swap on: X is loaded and answers; auto-swap off: the not-loaded refusal).
+**Steps:**
+```yaml
+- run: queue                                   # MGAP-C-080.12
+  do:
+    - swap: queue
+    - http: {as: loopback, POST: /v1/chat/completions, json: {model: X, messages: [hi]}, save: q_other}
+    - http: {as: loopback, POST: /v1/chat/completions, json: {model: X, stream: true, messages: [hi]}, save: q_other_stream, timed: true}
+    - wait: "20 s"
+    - end_swap: "release every job"
+    - await: all
+- run: gate                                    # MGAP-C-080.13
+  do:
+    - swap: gate
+    - http: {as: loopback, POST: /v1/chat/completions, json: {model: X, messages: [hi]}, save: g_other}
+    - http: {as: loopback, POST: /v1/chat/completions, json: {model: X, stream: true, messages: [hi]}, save: g_other_stream, timed: true}
+    - http: {as: loopback, POST: /v1/chat/completions, json: {model: X, messages: [hi]}, save: g_leaver, abort_after: "5 s"}
+    - wait: "20 s"
+    - gate_release
+    - await: all
+- run: drain_while_gate_holds                  # MGAP-C-080.14
+  do:
+    - swap: queue
+    - gate_acquire: "a gate-driver hold added while job j1 renders"
+    - http: {as: loopback, POST: /v1/chat/completions, json: {model: X, messages: [hi]}, save: d_other}
+    - end_swap: "release every job"
+    - wait: "until the queue phase reads idle, then 20 s more"
+    - gate_release
+    - await: all
+```
+**Observed:** In every run the engine probe and the router record when X is routed and when M's reload starts and ends, and the gate-driver records its release time. Queue run: `q_other` and `q_other_stream` stay open, with no status line, while the queue phase reads running and reloading; `q_other_stream` receives status 200 and event-stream headers within one second and a keep-alive comment at least every `value:mgap.keepalive_s` seconds while held; neither is routed before M's reload has run, M's reload is the first load after the last job ends (X never loads in its place), and each is then answered as the control run answers it (MGAP-C-080.12). Gate run: the queue phase reads idle throughout; `g_other` and `g_other_stream` receive no 503, no "ComfyUI is rendering" text and no byte of a refusal while the gate holds (sampled every second for 20 s), `g_other_stream` is opened within one second with keep-alives as above, and both are routed only after the gate release and M's reload, then answered as the control run; `g_leaver`'s connection closes from the client side, the engine probe never receives it, and the release and M's reload take place as in a run without it (MGAP-C-080.13). Drain run: from j1's end until the gate release the queue phase reads idle and `d_other` stays open with no answer and no refusal for the full 20 s after idle; it is routed only after the gate release and M's reload, then answered as the control run (MGAP-C-080.14). A routing of X while any holder remains, or any 503 to these requests, is a fail. Today's router answers the gate-held 503 (`model-router.ts`), so each run fails against today's code. Model: `mgap_held_wire/hw-031`, `hw-034`, `hw-035`, `hw-036`, `hw-037`.
 
 ### contract:mgap-held-streams
 **Criteria:** MGAP-C-080.2, MGAP-C-081.1, MGAP-C-081.2, MGAP-C-081.3, MGAP-C-081.4, MGAP-C-081.5
@@ -469,14 +501,18 @@ Each run reads the queue snapshot before and after every request.
 **Observed:** the 429 request wrote exactly one summary line naming `POST /v1/images/generations`, 429, `queue_full` and caller kind remote credential (MGAP-C-091.1). The done request wrote exactly one summary line with its job ID, caller kind loopback and a duration within 100 ms of the client-measured time (MGAP-C-091.2).
 
 ### flow:mgap-android-not-served
-**Criteria:** MGAP-A-001.1
-**Preconditions:** phone paired with host H over link-pair, its forwarding backend ready; H's queue idle and its queue snapshot read before; two runs: a chat model loaded on the phone, and none.
+**Criteria:** MGAP-A-001.2, MGAP-A-001.3, MGAP-A-001.4, MGAP-A-001.5
+**Preconditions:** phone paired with host H over link-pair, its forwarding backend ready; H's queue idle, and H's queue snapshot and request log read before; the phone's engine wrapped by engine probe and its model router's calls recorded; two runs: `loaded` (a chat model loaded on the phone) and `empty` (none).
 **Steps:**
 ```yaml
 - forEach: {server: [phone daemon, phone on-device SDK server]}
   do:
-    - http: {on: phone, server: $server, POST: /v1/images/generations, json: {prompt: "fox"}}
-    - http: {on: phone, server: $server, GET: /v1/videos}
+    - http: {on: phone, server: $server, POST: /v1/images/generations, json: {prompt: "fox"}, save: gen}
+    - http: {on: phone, server: $server, POST: /v1/images/edits, multipart: {image: input-4x4.png, prompt: "fox"}, save: edit}
+    - http: {on: phone, server: $server, GET: /v1/videos, save: list}
+    - http: {on: phone, server: $server, DELETE: /v1/videos/video_abc, save: delete}
+    - http: {on: phone, server: $server, PUT: /v1/images/generations/, save: other_method}
+- contract: {on: phone, call: job_list, save: phone_jobs}
 - contract: {on: H, call: queue_snapshot, save: after}
 ```
-**Observed:** in both runs every answer is 404 with `error.code` `not_found` in the OpenAI error envelope; no job exists on the phone; `after` equals H's snapshot before, and H's request log shows no forwarded submission. Model: `mgap_route/rt-019`, `rt-020`.
+**Observed:** In the `empty` run, the daemon's `gen` is 404 with type `invalid_request_error`, code `not_found` and `${string:mgap.error.no_endpoint}` filled with its method and path, never 503 `model_not_loaded` (MGAP-A-001.2; today's daemon answers 503 here, so this fails against today's code). In the `loaded` run, the daemon's `edit`, `list` and `delete` are each 404 with code `not_found`, and the engine probe on the phone records no request in that run (MGAP-A-001.3; today's daemon relays these to the engine). The SDK server's `gen` and `list` are 404 with type `invalid_request_error`, code `not_found` and `${string:mgap.error.no_endpoint}` in both runs (MGAP-A-001.4). Every other answer of both servers in both runs, `other_method` included, is that same 404, never 405, and the phone's model router records no call for any of them. After each run `phone_jobs` is empty, `after` equals H's snapshot before, and H's request log holds no entry from the phone (MGAP-A-001.5). Model: `mgap_route/rt-019` to `rt-027`.

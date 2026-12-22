@@ -32,6 +32,7 @@ import type { ApiKey, DeepReadonly } from './config/config'
 import type { Deps } from './deps'
 import { extError, requestId as makeRequestId } from './ext/errors'
 import { hasCapability } from './link/capabilities'
+import { isMediaApiPath } from './media/api/domain/api-route'
 import { failureBody } from './media/http/refusal'
 import type { LinkCapability, LinkGrant } from './link/types'
 import { fetchJwks, verifyAccessJwt } from './remote/access-jwt'
@@ -791,6 +792,8 @@ function isMediaPath(path: string): boolean {
 export function requiredCapability(method: string, path: string): LinkCapability | null {
   const m = method.toUpperCase()
   const read = m === 'GET' || m === 'HEAD'
+  // The OpenAI-compatible media endpoints (MGAP-C-070) are media generation, not model use.
+  if (isMediaApiPath(path)) return 'media:generate'
   if (path.startsWith('/v1/')) return 'models:use'
   // I4 (Phase 5 final review): narrowed from a bare `startsWith('/api/v1/chat')`, which also
   // matched `/api/v1/chat-agents*` and so mapped a chat-agent-definition WRITE — capable of
@@ -1140,7 +1143,9 @@ export function lanAuth(d: Deps): MiddlewareHandler {
       const need = requiredCapability(c.req.method, c.req.path)
       // The event channel also carries media events (MGEN-C-105): `media:generate` admits a caller to it as well.
       const forMedia = c.req.path === '/api/v1/events' && hasCapability(resolved, 'media:generate')
-      if (!forMedia && (need === 'media:generate' || c.req.path === '/api/v1/events') && !(need && hasCapability(resolved, need))) {
+      // The /v1 media endpoints keep the gateway's own refusal body below (MGAP-C-070.2).
+      const mediaBody = (need === 'media:generate' && !isMediaApiPath(c.req.path)) || c.req.path === '/api/v1/events'
+      if (!forMedia && mediaBody && !(need && hasCapability(resolved, need))) {
         return c.json(failureBody('permission_denied', { capability: 'media:generate' }), 403)
       }
       if (!forMedia && (!need || !hasCapability(resolved, need))) {

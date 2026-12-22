@@ -9,6 +9,7 @@ import type { MediaModule } from '../media-module'
 import type { MediaStore } from '../store/media-store'
 import type { MediaClock } from '../clock'
 import type { GalleryModule } from '../gallery/gallery-module'
+import type { MediaApi } from '../api/media-api'
 import { registerGallery } from '../gallery/register-gallery'
 import type { NsfwModule } from '../nsfw/nsfw-module'
 import { registerJudgeRoute } from '../nsfw/http/judge-routes'
@@ -31,6 +32,9 @@ export interface MediaWiring {
   gallery?: GalleryModule
   /** media-generation/nsfw-blur: judging, verdicts and the classifier state. Absent in tests that wire media by hand. */
   nsfw?: NsfwModule
+  /** media-generation/api: the /v1 image and video endpoints the gateway dispatches to. Absent in tests that wire
+   *  media by hand. */
+  api?: MediaApi
 }
 
 export function registerMedia(app: Hono, d: Deps, media: MediaWiring): void {

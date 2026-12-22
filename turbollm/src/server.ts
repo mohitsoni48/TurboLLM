@@ -14,7 +14,7 @@ import { registerChatAgentRoutes } from './chat/chat-agent-routes'
 import { registerPresetRoutes } from './api/preset-routes'
 import { registerAgentRoutes } from './agents/agent-routes'
 import type { Deps } from './deps'
-import { registerGateway } from './gateway/gateway'
+import { type GatewayOptions, registerGateway } from './gateway/gateway'
 import { featureForPath } from './telemetry/feature-map'
 import { registerTerminalRoutes } from './terminal/terminal-routes'
 import { registerRoutineRoutes } from './routines/routine-routes'
@@ -41,7 +41,7 @@ const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), 'webdist')
 
 // createApp builds the daemon's full HTTP surface (spec 02/03/06/08): health,
 // the internal API, the engine gateway, and the embedded React SPA.
-export function createApp(d: Deps): Hono {
+export function createApp(d: Deps, opts: { gateway?: GatewayOptions } = {}): Hono {
   const app = new Hono()
 
   // Backstop for the "unhandled throw reaches Hono's default handler, which returns a bare,
@@ -183,7 +183,7 @@ export function createApp(d: Deps): Hono {
   // not here, so createApp() itself never touches that dependency chain.
   registerTerminalRoutes(app, d)
   registerRoutineRoutes(app, d)
-  registerGateway(app, d)
+  registerGateway(app, d, opts.gateway)
   registerEventsRoutes(app, mediaChannel(d))
   if (d.media) registerMedia(app, d, d.media)
 

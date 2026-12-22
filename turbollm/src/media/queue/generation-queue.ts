@@ -75,6 +75,12 @@ export class GenerationQueue {
     this.model.remember(id, credential, requestKey)
   }
 
+  /** The job a credential's request key names, if any (MGEN-C-012): read before availability by a repeat that must be
+   *  answered from the job it already made (media-generation/api SB-24). */
+  jobForKey(credential: string, requestKey: string): string | null {
+    return this.model.existing(credential, requestKey)
+  }
+
   submit(request: JobRequest, credential: string): SubmitResult {
     const repeat = this.model.existing(credential, request.requestKey ?? undefined)
     if (repeat !== null) {
