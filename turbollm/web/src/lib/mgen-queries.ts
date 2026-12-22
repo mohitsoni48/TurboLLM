@@ -4,7 +4,6 @@
 // the read and hears no events, so it shows nothing (MGEN-W-004.2).
 import type { MediaGenerationStatus } from '@contract/media-status'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { type FollowedJobs, NO_FOLLOWED_JOBS } from '../media/mgen-recent-jobs'
 import { pollWhileLive } from './live-events'
 import { getMediaGenerationStatus } from './mgen-api'
 import { mgenKeys } from './mgen-stream'
@@ -19,16 +18,4 @@ export function useMediaGenerationStatus(): UseQueryResult<MediaGenerationStatus
     retry: false,
     refetchInterval: () => pollWhileLive(STATUS_POLL_MS),
   })
-}
-
-/** The jobs the page follows and the ones it saw end (MGEN-W-002), written only by the event stream (mgen-stream.ts):
- *  the query never fetches, so a resync of every query leaves it as the events made it. */
-export function useFollowedMediaJobs(): FollowedJobs {
-  return (
-    useQuery({
-      queryKey: mgenKeys.followedJobs,
-      queryFn: () => NO_FOLLOWED_JOBS,
-      enabled: false,
-    }).data ?? NO_FOLLOWED_JOBS
-  )
 }
