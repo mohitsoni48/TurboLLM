@@ -8,7 +8,7 @@
 //   POST   /api/v1/skills/learn-folder  — point at a folder, import/distill skills from it
 import type { Hono } from 'hono'
 import type { Deps } from '../deps'
-import { SkillStore, isBuiltinSkill, isValidSkillId, toSkillId, importSkillsFromFolder, fromSkillMd, type Skill } from './skills'
+import { SkillStore, isBuiltinSkill, isValidSkillId, toSkillId, importSkillsFromFolder, fromSkillMd, reservedSkillIdMessage, reservedSkillIdRefusal, type Skill } from './skills'
 import { isLocalOrAuthenticated } from '../auth'
 import { body } from '../api/http'
 import { nonStringField } from '../util/string-fields'
@@ -34,6 +34,7 @@ export function registerAgentRoutes(app: Hono, d: Deps): void {
     if (!b.id?.trim() || !/^[a-z0-9-]+$/.test(b.id)) return err(c, 400, 'invalid_config_value', 'id must be kebab-case (a-z0-9-).')
     if (!b.name?.trim()) return err(c, 400, 'invalid_config_value', 'name is required.')
     if (isBuiltinSkill(b.id)) return err(c, 400, 'builtin_skill', 'Cannot overwrite a built-in skill.')
+    if (reservedSkillIdRefusal(b.id)) return err(c, 400, 'reserved_skill_id', reservedSkillIdMessage(b.id))
     if (!b.instructions?.trim()) return err(c, 400, 'invalid_config_value', 'instructions are required.')
     // Cap the library (review M4): each list() reads+parses every file.
     const lib = skills().list()
@@ -73,6 +74,7 @@ export function registerAgentRoutes(app: Hono, d: Deps): void {
     const id = toSkillId(draft.name)
     if (!id) return err(c, 400, 'invalid_input', 'Could not derive a valid id from the skill name.')
     if (isBuiltinSkill(id)) return err(c, 400, 'builtin_skill', 'Cannot overwrite a built-in skill.')
+    if (reservedSkillIdRefusal(id)) return err(c, 400, 'reserved_skill_id', reservedSkillIdMessage(id))
     const store = skills()
     const lib = store.list()
     if (!lib.some((s) => s.id === id) && lib.length >= SKILL_CAP) return err(c, 400, 'too_many_skills', `Skill limit reached (${SKILL_CAP}).`)
@@ -97,15 +99,16 @@ export function registerAgentRoutes(app: Hono, d: Deps): void {
         const room = Math.max(0, SKILL_CAP - store.userSkills().length)
         // Primary path: the folder is a skill library (SKILL.md files) — import them
         // verbatim, preserving names. No LLM, no renaming.
-        const { imported, skipped } = importSkillsFromFolder(store, folder, {
+        const { imported, skipped, refused } = importSkillsFromFolder(store, folder, {
           max: room,
           onProgress: (sid) => { if (taskId) d.agentTasks?.step(taskId, `Imported ${sid}`) },
         })
-        if (imported.length > 0 || skipped.length > 0) {
+        if (imported.length > 0 || skipped.length > 0 || refused.length > 0) {
           if (taskId) {
             const parts = [`Imported ${imported.length} skill${imported.length === 1 ? '' : 's'}`]
             if (skipped.length) parts.push(`${skipped.length} already in library`)
-            d.agentTasks?.done(taskId, imported.length ? `${parts.join(', ')}: ${imported.join(', ')}` : parts.join(', '))
+            const summary = imported.length ? `${parts.join(', ')}: ${imported.join(', ')}` : parts.join(', ')
+            d.agentTasks?.done(taskId, [summary, ...refused.map(reservedSkillIdMessage)].join(' '))
           }
           return
         }
@@ -127,7 +130,7 @@ export function registerAgentRoutes(app: Hono, d: Deps): void {
           if (store.userSkills().length >= SKILL_CAP) break
           if (!s.name || !s.procedure) continue
           const skillId = toSkillId(s.name)
-          if (!skillId || store.has(skillId) || isBuiltinSkill(skillId)) continue
+          if (!skillId || store.has(skillId) || isBuiltinSkill(skillId) || reservedSkillIdRefusal(skillId)) continue
           store.write({ id: skillId, name: s.name, description: s.description ?? '', instructions: s.procedure, tools: [] })
           added.push(skillId)
         }

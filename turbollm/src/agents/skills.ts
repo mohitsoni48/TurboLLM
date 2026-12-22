@@ -139,6 +139,8 @@ export class SkillStore {
   }
   write(skill: Skill): void {
     if (!isValidSkillId(skill.id)) throw new Error(`Invalid skill id: ${skill.id}`)
+    const reserved = reservedSkillIdRefusal(skill.id)
+    if (reserved) throw new Error(reservedSkillIdMessage(reserved.id))
     const dir = join(this.skillsDir, skill.id)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'SKILL.md'), toSkillMd(skill), 'utf8')
@@ -163,6 +165,19 @@ export class SkillStore {
     } catch { return null }
   }
 }
+/** The IDs the chat's `/image` and `/video` commands take (MGCH-C-018): no new skill may have either. */
+const RESERVED_SKILL_IDS: ReadonlySet<string> = new Set(['image', 'video'])
+
+/** The refusal of a skill whose ID is reserved for a chat command, or null for any other ID. */
+export function reservedSkillIdRefusal(id: string): { key: 'mgch.skill.reserved_id'; id: string } | null {
+  return RESERVED_SKILL_IDS.has(id) ? { key: 'mgch.skill.reserved_id', id } : null
+}
+
+/** The English text of string:mgch.skill.reserved_id for `id`. */
+export function reservedSkillIdMessage(id: string): string {
+  return `"${id}" is reserved for the /${id} command. Choose another skill ID.`
+}
+
 /** Library skills a chat cannot run (their tools need Code's filesystem access): never seeded into a new chat by default. */
 export const CHAT_UNSUPPORTED_SKILL_IDS: ReadonlySet<string> = new Set(['filesystem'])
 
@@ -180,10 +195,11 @@ export function importSkillsFromFolder(
   store: SkillStore,
   folder: string,
   opts: { max?: number; onProgress?: (id: string) => void } = {},
-): { imported: string[]; skipped: string[] } {
+): { imported: string[]; skipped: string[]; refused: string[] } {
   const imported: string[] = []
   const skipped: string[] = []
-  if (!existsSync(folder)) return { imported, skipped }
+  const refused: string[] = []
+  if (!existsSync(folder)) return { imported, skipped, refused }
   const max = opts.max ?? 200
   const found: { id: string; text: string }[] = []
   const walk = (dir: string, depth: number): void => {
@@ -206,6 +222,7 @@ export function importSkillsFromFolder(
   walk(folder, 0)
   for (const f of found) {
     if (!isValidSkillId(f.id) || isBuiltinSkill(f.id)) continue
+    if (reservedSkillIdRefusal(f.id)) { refused.push(f.id); continue }
     if (store.has(f.id)) { skipped.push(f.id); continue }
     const parsed = fromSkillMd(f.id, f.text)
     if (!parsed) { skipped.push(f.id); continue }
@@ -213,7 +230,7 @@ export function importSkillsFromFolder(
     imported.push(f.id)
     opts.onProgress?.(f.id)
   }
-  return { imported, skipped }
+  return { imported, skipped, refused }
 }
 
 /** A skill id must be safe to use as a folder name: kebab-case only, no separators,
