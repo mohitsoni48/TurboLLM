@@ -264,7 +264,7 @@ MGWF-C-104 asks for a nesting limit; measure:mgwf-import-hostile-files only says
 
 ### SF-37: The replacement test reads problems from a 200 answer through a helper that ignores every answer under 300 (MGWF-C-047.2)
 
-- **Status:** Open (test believed wrong).
+- **Status:** Resolved by the test author (test was wrong). The replacement's flagged targets are now read from `body.problems` of the 200 answer by a separate `flaggedProblem` helper (`is-workflow-jobs.ts`); `problemNamed` still only accepts refusals, so the stale-save step still needs a refusal. The mapping comparison now ignores fields listed with no targets (`input_image: []`, `length: []` mean unmapped, as an absent field does). MGWF-C-047.2 passes.
 
 `mgwf-edit-delete-active.test.ts` (MGWF-C-047.2, vector mc-014) asserts that `POST /workflows/:id/replacement` answers 200 and then calls `problemNamed(replacement, 'mgwf.mapping.error.missing_target', ...)`. `problemNamed` reads `problemsOf` (`test-support/is-workflow-jobs.ts:64`), which returns no problems for any status below 300, so the assertion cannot pass for any 200 answer, whatever it carries. The daemon answers 200 with `{ replacementId, nodes, mapping, problems: [{ code: 'mgwf.mapping.error.missing_target', field, params: { node, input, ... } }], readiness }`. Options for the test author: (1) read `body.problems` for a 2xx answer in `problemsOf`; (2) expect the replacement to answer 4xx with the flagged targets (it is not a refusal: the user is shown the targets to remove). Option 1 seems intended.
 
@@ -282,7 +282,7 @@ The web fixtures (`web/src/test/mgwf-spec.ts` `ModeModels`) read the row's route
 
 ### SF-40: The parent's storage probe counts the workflow records under `<data>/media/workflows/` as media files (MGEN-C-043.3, MGEN-C-060.4, MGWF-C-101)
 
-- **Status:** Open (parent test helper believed out of date).
+- **Status:** Resolved by the test author (helper was out of date). `mediaStorageFiles` skips everything under `<data>/media/workflows/` (plan section 4 records), as it skips the swap record; any other file under `<data>/media` still counts. MGEN-C-043.3 and MGEN-C-060.4 pass.
 
 The workflows plan (section 4) and the workflows checks (`mgwf-defaults.test.ts:217`, `mgwf-privacy.test.ts:59`, `is-workflow-jobs.ts:54`) keep the kept default copies and imported records under `<data>/media/workflows/`. The parent's `mediaStorageFiles` (`src/media/test/test-support/progress-storage.ts:28`) lists every file under `<data>/media` except `swap-record.json` as a media, partial or temporary file, so `MGEN-C-043.3` (progress-cancel) and `MGEN-C-060.4` (progress-restart) now see `workflows/defaults/<mode>.json` (written the first time a default's version takes effect, which any job or capabilities read does). Both tests otherwise pass. Proposed: the probe's `NOT_MEDIA` also skips `workflows/` (as it skips the swap record, which lives there for the same reason). The other option, moving the workflow records out of `<data>/media`, breaks the workflows checks instead.
 
@@ -300,13 +300,13 @@ Three visible texts have no `mgwf.` key: (1) the message for a drop of more than
 
 ### SF-43: The web test harness reads an uploaded file with `File.text()`, which the pinned jsdom (25.0.1) does not have (MGWF-C-040, MGWF-C-043-047, MGWF-C-049, MGWF-C-071.2, MGWF-C-072.1, MGWF-C-073.1, MGWF-W-001)
 
-- **Status:** Open. Tests believed wrong (harness).
+- **Status:** Resolved by the test author (harness was wrong). `mgwf-fake-daemon.ts` reads the uploaded part with `FileReader.readAsText` (`textOf`); no tool or config change. All 55 tests in `web/src/media/workflows/` and the 5 in `src/lib/mgwf-queries.test.tsx` pass.
 
 `turbollm/web/src/test/mgwf-fake-daemon.ts:126` records a multipart body with `await part.text()`. Vitest's jsdom environment gives the page jsdom's `File` and `FormData`, and jsdom 25.0.1 implements neither `Blob.text()` nor `arrayBuffer()`, so every import or replacement call throws `TypeError: part.text is not a function` inside the fake and the mapping step never opens. No implementation can avoid it: jsdom's `FormData` only accepts jsdom blobs. With a local, uncommitted shim that gave the uploaded `File` a `text()` through `FileReader`, 54 of the 55 tests in `src/media/workflows/` passed; the shim was removed before the commit. Fix in the harness: read the part with `FileReader` (jsdom has it), or move the web dev dependency to a jsdom release with `Blob.text()`.
 
 ### SF-44: MGWF-C-071.2 expects a node label inside the prompt block, but the import answer it builds has no prompt target
 
-- **Status:** Open. Test believed wrong.
+- **Status:** Resolved by the test author (test was wrong). checks.md flow:mgwf-markup-as-text expects the node label inside the prompt block, so the daemon maps node 6 (the markup-titled positive encoder); the test's import answer now carries `proposals.text_to_image.prompt = [["6","text"]]`. MGWF-C-071.2 passes and would fail if the title were rendered as markup.
 
 `MappingDialog.test.tsx` "MGWF-C-071.2" imports `t2i-markup-title.json` and looks for `mgwf.mapping.node_label` inside the prompt field block. The answer comes from `importAnswer()`, whose proposals come from `vectors-proposal` cases, and no case covers `t2i-markup-title.json`, so every field is unmapped and the block correctly shows `mgwf.mapping.unmapped` with no target. The answer should carry `proposals.text_to_image.prompt = [["6","text"]]` (or a proposal vector for that graph should be added).
 
@@ -318,24 +318,30 @@ Three visible texts have no `mgwf.` key: (1) the message for a drop of more than
 
 ### SF-46: MGWF-C-002.3 expects `models_missing` on a fresh install with every file of the new version placed
 
-- **Status:** Open. Test believed wrong.
+- **Status:** Resolved by the test author (test was wrong). checks.md flow:mgwf-update-new-model's negative case is a fresh data folder on the same stub, where the LoRA is absent; the fresh world now places every v2 file except `mgwf_detail_lora.safetensors`. MGWF-C-002.3 passes.
 
 `mgwf-defaults.test.ts` MGWF-C-002.3 places every model file of manifest v2 (including the LoRA) and then expects the v2 default to read `models_missing`. Under MGWF-C-010.1 a workflow whose referenced files are all present and whose node types are known reads `ready`. Either the test should leave one v2 file out, or the criterion's wording needs a case explaining why it is missing.
 
 ### SF-47: MGWF-C-042.6 failed once with a status poller seeing a `Response` that failed `instanceof Response`
 
-- **Status:** Note.
+- **Status:** Test hardened by the test author. The poller judged a read by `instanceof Response` and recorded only `String(result)`, so a rejection and a foreign-realm answer looked alike. It now counts a rejection (with its name, message and cause), a non-answer or a non-2xx status as a failure, so a recurrence names its real cause. No cross-realm source was found in the workflow world (no stubbed `fetch` or `Response`). MGWF-C-042.6 passed in 3 runs.
 
 One run of `mgwf-import.test.ts` failed MGWF-C-042.6 because the parent's status poller received three answers that failed `instanceof Response`; a standalone probe of the same stubs gave `true`. It looks like a test-environment flake (two `Response` realms), not a product failure; recorded so QA does not read it as a regression if it recurs.
 
 ### SF-48: Two download recovery tests read the partial file after the model-host stub destroyed its socket before its writes drained (MGWF-C-025.1, MGWF-C-027.2)
 
-- **Status:** Open. Tests believed wrong (harness timing).
+- **Status:** Resolved by the test author (harness was wrong). `model-host.ts` now waits for the write callback of the last piece before a cut, then 300 ms for the client to read it, before destroying the socket; uncut responses are unchanged. MGWF-C-025.1 and MGWF-C-027.2 passed in 5 runs. MGWF-C-027.2 does not use the cut; its empty partial file was not reproduced.
 
 `model-host.ts` `stream()` writes the first MiB without waiting for `drain` and then calls `res.socket.destroy()`. A destroyed socket drops what the kernel has not sent, and the client's fetch then errors its body stream, which by the streams standard discards chunks already queued. On this machine the daemon received none of those bytes in every run, so MGWF-C-025.1 reads "the bytes received are kept (0)". The daemon keeps whatever prefix it did write and Try again asks `Range: bytes=<prefix>-` (a media model row whose body ends short now fails `network` and keeps its `.part`). MGWF-C-027.2 failed the same way on two runs while MGWF-C-027.1, with the same setup up to that point, passed: the partial file was empty when the test read it. Suggested harness fix: end the cut response only after `drain` (or after a short pause), so a known prefix reaches the client.
 
 ### SF-49: MGWF-C-020.1 waits for a partial file of a download that is not throttled
 
-- **Status:** Note.
+- **Status:** Resolved by the test author (test was racy). MGWF-C-020.1 now waits for the first model-host request (`until`) in place of a partial file of an unthrottled download.
 
 `mgwf-downloads.test.ts` MGWF-C-020.1 calls `waitForPartBytes(w, VIDEO.t2v, 1)` after the accept with no throttle on the model host; a few-MiB file on loopback can finish before the first poll, so the `.part` never exists when looked at. It passed in the last runs; it can fail on a fast machine.
+
+### SF-50: MGWF-C-025.2 fails about one run in three: the resumed file's checksum differs, or the set never reaches done
+
+- **Status:** Open (found by the test author; believed a product race, not the test).
+
+`mgwf-download-recovery.test.ts` MGWF-C-025.2 failed in 2 of 6 runs at 442401f0 plus the test fixes of SF-48 (the model host serves this throttled, uncut file exactly as before): once `mgwf_t2v_1b.safetensors finishes with its checksum` (the verified file's bytes differ from the manifest's), once `no event for "the text_to_video set done" within 120000 ms` after nine `mgwf.download` events. The test reads the `.part` size after `first.reboot()` returns and expects Resume to ask `Range: bytes=<size>-`. A wrong checksum fits a write of the first daemon's download landing in the `.part` after its stop returned (the reboot runs in the same process), so the resume starts from a size that later grows. Suggested check for the implementer: the download manager's stop awaits the abort of each body read and the close of each `.part` handle before it resolves.

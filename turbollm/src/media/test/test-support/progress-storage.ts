@@ -4,12 +4,15 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statfsSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 /** The swap record lives in the media folder (plan section 4) and is not a media file. */
 const NOT_MEDIA = new Set(['swap-record.json'])
+/** The workflows feature keeps its records (imported workflows, kept default copies, downloaded-model list) under
+ *  `<data>/media/workflows/` (workflows plan section 4); they are records, not media, partial or temporary files. */
+const WORKFLOW_RECORDS = 'workflows'
 const FIXTURE_TOOL = fileURLToPath(new URL('../../../../../tools/reference/mgen_fixtures.py', import.meta.url))
 
 export function sha256(bytes: Uint8Array): string {
@@ -26,7 +29,7 @@ export function filesUnder(dir: string): string[] {
 
 /** Media files, partial outputs and temporary files in a daemon's private media storage. */
 export function mediaStorageFiles(dataDir: string): string[] {
-  return filesUnder(join(dataDir, 'media')).filter((path) => !NOT_MEDIA.has(path))
+  return filesUnder(join(dataDir, 'media')).filter((path) => !NOT_MEDIA.has(path) && path.split(sep)[0] !== WORKFLOW_RECORDS)
 }
 
 /** The files under `dataDir` whose bytes contain any of `needles` (raw, or as base64 text). */

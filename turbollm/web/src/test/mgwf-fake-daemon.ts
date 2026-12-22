@@ -123,7 +123,7 @@ export function installWorkflowDaemon(options: WorkflowDaemonOptions = {}): Work
 async function recorded(method: string, path: string, body: unknown): Promise<WorkflowRequest> {
   if (body instanceof FormData) {
     const part = [...body.values()].find((value): value is File => value instanceof File)
-    return { method, path, body: null, file: part ? { name: part.name, text: await part.text() } : null }
+    return { method, path, body: null, file: part ? { name: part.name, text: await textOf(part) } : null }
   }
   if (typeof body === 'string' && body.length > 0) {
     try {
@@ -134,4 +134,14 @@ async function recorded(method: string, path: string, body: unknown): Promise<Wo
     }
   }
   return { method, path, body: null, file: null }
+}
+
+/** jsdom 25 gives `File` no `text()`, so the upload is read the way jsdom supports. */
+function textOf(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error(`could not read ${file.name}`))
+    reader.readAsText(file)
+  })
 }
