@@ -436,3 +436,21 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the cases themselves, run against the port before the move.
 - **Size and risk:** two test files.
 - **Blocks this feature?** No.
+
+## RP-45: `DownloadsPanel.tsx` is over every size and complexity budget
+
+- **Where:** `turbollm/web/src/screens/models/DownloadsPanel.tsx` (560 lines; `DownloadsPanel` 138 lines, cognitive complexity 24; `DownloadRow` 58 lines, complexity 28; five `forEach` callbacks that return a value).
+- **Problem:** code-quality budgets (300 lines a file, 50 a function, complexity 15); all pre-existing. The workflows change added one `locked` flag (media model rows without configuration access, SF-31) and two test IDs.
+- **Proposal:** split the bulk actions, the cancel confirmation and `DownloadRow`'s action set into their own modules; derive the row's available actions in one pure function (`rowActions(row, origin, locked)`) and test it directly.
+- **Safety net:** `DownloadsPanel.test.tsx`, `WorkflowsSection.downloads.test.tsx`.
+- **Size and risk:** medium; UI only.
+- **Blocks this feature?** No.
+
+## RP-46: Configuration access is inferred from the settings read
+
+- **Where:** `turbollm/web/src/lib/config-access.ts`, used by the Workflows section and the Downloads panel.
+- **Problem:** the page has no capability read of its own credential, so "may write configuration" is inferred from whether `GET /api/v1/settings` succeeded (a refusal of any kind reads as no access).
+- **Proposal:** a small `GET /api/v1/auth/whoami` (or the capability list on the existing session read) the page reads once; `useConfigAccess` then reads it.
+- **Safety net:** the SF-31/SF-35 web tests.
+- **Size and risk:** small, daemon and web.
+- **Blocks this feature?** No.

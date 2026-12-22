@@ -36,6 +36,7 @@ import { HardwareSection } from './settings/HardwareSection'
 import { RetentionSection } from './settings/RetentionSection'
 import { VoiceSection } from './settings/VoiceSection'
 import { MediaGenerationSection } from '../media/MediaGenerationSection'
+import { WorkflowsSection } from '../media/workflows/WorkflowsSection'
 import { MediaStatusBlock } from '../media/MediaStatusBlock'
 import { ComfyUiStartFields } from '../media/ComfyUiStartFields'
 import { useMgenText } from '../media/mgen-strings'
@@ -850,7 +851,10 @@ export function SettingsScreen() {
           )}
 
           {activeCat === 'media_generation' && (
-            <MediaGenerationSection onOpenComfyUi={() => { setActiveCat('network'); setFocusComfyUi(true) }} />
+            <>
+              <MediaGenerationSection onOpenComfyUi={() => { setActiveCat('network'); setFocusComfyUi(true) }} />
+              <WorkflowsSection />
+            </>
           )}
 
           {activeCat === 'experimental' && (

@@ -291,3 +291,39 @@ The workflows plan (section 4) and the workflows checks (`mgwf-defaults.test.ts:
 - **Status:** Open.
 
 Under SF-34 a manifest entry without a length range gets `value:mgwf.default.video_length_s` (1 to 5 s, default 3), and MGWF-C-063.1 refuses 6 s on the default text to video workflow (test manifest). The parent's verified `MGEN-C-011.5` vector sub-021 accepts 30 s on text to video with the shipped defaults. The placeholder shipped manifest (SF-38) therefore gives its two video defaults an explicit length range of 1 to 30 s, default 3, which keeps the parent's behaviour until the real defaults are chosen; the real manifest must either carry a range up to 30 s or the parent vector must change with it.
+
+### SF-42: Strings the Workflows section needs that `common.md` has no key for (MGWF-C-073.1, MGWF-W-001.2)
+
+- **Status:** Open.
+
+Three visible texts have no `mgwf.` key: (1) the message for a drop of more than one file or a folder (MGWF-W-001.2): the web catalogue carries a provisional `mgwf.import.drop_one_file` = "Drop one workflow file at a time." in `turbollm/web/src/media/workflows/mgwf-strings.ts`; (2) the remove control of a mapping target reuses `mgwf.remove.accept` ("Remove") and the mapping step's cancel reuses `mgwf.confirm.decline` ("Cancel"); (3) no key announces a download start, so the live region says the mode name with `mgwf.download.progress`. The spec should add keys for (1) and (3), and either confirm the reuse in (2) or add `mgwf.mapping.target_remove` and `mgwf.mapping.cancel`.
+
+### SF-43: The web test harness reads an uploaded file with `File.text()`, which the pinned jsdom (25.0.1) does not have (MGWF-C-040, MGWF-C-043-047, MGWF-C-049, MGWF-C-071.2, MGWF-C-072.1, MGWF-C-073.1, MGWF-W-001)
+
+- **Status:** Open. Tests believed wrong (harness).
+
+`turbollm/web/src/test/mgwf-fake-daemon.ts:126` records a multipart body with `await part.text()`. Vitest's jsdom environment gives the page jsdom's `File` and `FormData`, and jsdom 25.0.1 implements neither `Blob.text()` nor `arrayBuffer()`, so every import or replacement call throws `TypeError: part.text is not a function` inside the fake and the mapping step never opens. No implementation can avoid it: jsdom's `FormData` only accepts jsdom blobs. With a local, uncommitted shim that gave the uploaded `File` a `text()` through `FileReader`, 54 of the 55 tests in `src/media/workflows/` passed; the shim was removed before the commit. Fix in the harness: read the part with `FileReader` (jsdom has it), or move the web dev dependency to a jsdom release with `Blob.text()`.
+
+### SF-44: MGWF-C-071.2 expects a node label inside the prompt block, but the import answer it builds has no prompt target
+
+- **Status:** Open. Test believed wrong.
+
+`MappingDialog.test.tsx` "MGWF-C-071.2" imports `t2i-markup-title.json` and looks for `mgwf.mapping.node_label` inside the prompt field block. The answer comes from `importAnswer()`, whose proposals come from `vectors-proposal` cases, and no case covers `t2i-markup-title.json`, so every field is unmapped and the block correctly shows `mgwf.mapping.unmapped` with no target. The answer should carry `proposals.text_to_image.prompt = [["6","text"]]` (or a proposal vector for that graph should be added).
+
+### SF-45: MGWF-C-012.2 (a job queued while ComfyUI is stopped) against the parent's MGEN-C-003.5
+
+- **Status:** Open.
+
+`mgwf-edit-delete-active.test.ts` MGWF-C-012.2 expects a job submitted with ComfyUI stopped and no start command to stay queued. The parent's verified MGEN-C-003.5 fails such a job at once when the backend cannot be started. The two cannot both hold; the daemon keeps the parent behaviour until the spec says which wins.
+
+### SF-46: MGWF-C-002.3 expects `models_missing` on a fresh install with every file of the new version placed
+
+- **Status:** Open. Test believed wrong.
+
+`mgwf-defaults.test.ts` MGWF-C-002.3 places every model file of manifest v2 (including the LoRA) and then expects the v2 default to read `models_missing`. Under MGWF-C-010.1 a workflow whose referenced files are all present and whose node types are known reads `ready`. Either the test should leave one v2 file out, or the criterion's wording needs a case explaining why it is missing.
+
+### SF-47: MGWF-C-042.6 failed once with a status poller seeing a `Response` that failed `instanceof Response`
+
+- **Status:** Note.
+
+One run of `mgwf-import.test.ts` failed MGWF-C-042.6 because the parent's status poller received three answers that failed `instanceof Response`; a standalone probe of the same stubs gave `true`. It looks like a test-environment flake (two `Response` realms), not a product failure; recorded so QA does not read it as a regression if it recurs.
