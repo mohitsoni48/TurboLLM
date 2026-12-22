@@ -1048,3 +1048,59 @@ MGAP-C-013.2 says the `url` is on "the scheme, host and port the request used". 
 - `measure:mgap-long-holds` asks for the release build on the desktop reference machine. `images-long-hold.measure.ts` runs the same procedure on the in-process daemon in real time (default 15 minutes, `MGAP_LONG_HOLD_MINUTES`). The owner's reference-machine run is still needed for the release-build evidence.
 - flow:mgap-url-lifetime's "eight days later" moves the media clock eight days and then does a real stop and restart. The address carries no expiry, so the HTTP server's wall clock plays no part.
 - MGAP-C-032.3 serves the parent's over-limit sparse MP4 from comfy-stub under a PNG name for an image job. This assumes the parent refuses by size (`output_too_large`) before it checks the content type.
+
+### SF-70: gateway tests: the sdk-client steps cannot run, because the client libraries are not dependencies (contract:mgap-held-streams, contract:mgap-error-statuses)
+
+checks.md uses the official OpenAI and Anthropic client libraries to check two things: that keep-alive comment lines raise nothing in a client, and that 429 and 503 answers raise the library's usual error kinds. `turbollm/package.json` does not declare `openai` or `@anthropic-ai/sdk`. Both are present in `node_modules` only as transitive installs, so a test that imports them would depend on an undeclared package.
+
+The tests check the wire instead:
+- every held frame is an event-stream comment line (`:` only), which every event-stream client skips;
+- each error answer has the status and `type` the libraries key on.
+
+**Recommendation:** accept the wire-level evidence. The alternative is to add both libraries as devDependencies, at which point the test author adds the sdk steps.
+
+### SF-71: gateway tests: the embeddings step of contract:mgap-held-text names the chat model M, not an embedding model E (MGAP-C-080.6)
+
+The method's step sends `/v1/embeddings` with `model: E`, an embedding model in M's pool. Loading E into a pool slot next to M brings in the pool stopper's behaviour during the swap (see SF-67). The criterion is only about an embeddings request made during a swap. `held-text.test.ts` therefore sends the embeddings request naming M, and the engine probe answers embeddings for any model.
+
+**Recommendation:** accept this. If the owner wants E, it needs its own pool-slot run with auto-swap on, as SF-67 already recommends.
+
+### SF-72: gateway tests: shorter observation windows in contract:mgap-held-other-model; the keep-alive cadence is measured once at the shipped value (MGAP-C-080.12 to .14)
+
+The method watches each held request for 20 s. To keep the suite reasonable, the tests make two changes:
+- they watch for 5 s, sampled every second;
+- they set the keep-alive cadence to 1 s through the `BootOptions.gateway.pingIntervalMs` seam of plan section 3.
+
+`held-streams.test.ts` holds for the method's full 35 s with the production cadence. That is where `value:mgap.keepalive_s` itself is checked.
+
+**Recommendation:** accept this. A refusal is decided when the request arrives, or when the hold ends, and both moments are observed.
+
+### SF-73: gateway tests: guard tests that pass on today's code (informational, follows SF-62)
+
+These tests pass before the build because today's code already behaves as the spec says.
+
+Behaviour the spec keeps:
+- MGAP-C-070.1 (401 with no key);
+- MGAP-C-070.6 (the façade answers 404);
+- MGAP-C-060.4 (the existing 413);
+- MGAP-C-081.5 (a stream with no swap);
+- MGAP-C-080.11 (a linked machine's model is not held).
+
+The router already holds these requests (SF-62):
+- MGAP-C-080.1, .3, .5, .6 and .9 in both swap modes;
+- MGAP-C-080.14 with auto-swap on;
+- the scaled MGAP-C-080.7 check.
+
+They stay as regression guards. Each one fails if the new hold step stops holding them, or holds what it must not (the linked-machine case would time out if it were held).
+
+### SF-74: gateway tests: the body-cap run lowers the cap to 1 MB (MGAP-C-060.4)
+
+"A PNG one byte over the gateway body cap" would be 128 MB with the default cap. The test sets `gateway.maxBodyMb` to its lowest allowed value, 1, and sends 1 MiB + 1 byte.
+
+**Recommendation:** accept this. The criterion is about the cap in force, not its default.
+
+### SF-75: gateway tests: `param` when a cause has none (Errors table, MGAP-C-060.1)
+
+The envelope is `{ error: { message, type, param, code } }`. `gateway-errors.test.ts` expects `param: null` on the `queue_full` answer, as OpenAI sends it. The spec does not say whether `param` is null or absent when no field is at fault.
+
+**Recommendation:** make it null. The test assumes null.
