@@ -1069,3 +1069,33 @@ Raised while planning `docs/dexter/media-generation-nsfw-blur-web-typescript-pla
 - **Safety net:** the parent's progress-preview and preview-judge suites.
 - **Size and risk:** small.
 - **Blocks this feature?** No.
+
+## RP-30 (web tests): The web fake daemons are a stack of `fetch` stubs that each record requests by hand
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts` (`installFakeDaemon`, `vi.stubGlobal('fetch')`), `mgch-chat-daemon.ts` (`installChatDaemon` wraps it, records every handled route except `/api/v1/status` into `media.requests`), `mggl-gallery-daemon.ts` (`installGalleryDaemon` wraps that, records into both `galleryRequests` and `chat.media.requests`), `mgch-card-scene.ts` (`installCardRoutes`), `mgch-composer-daemon.ts` (`serveComposerRoutes`), and per-test fronts such as the status hold in `media/nsfw/blur-surfaces.test.tsx`.
+- **Problem:** each layer replaces the global `fetch` and must be installed in the right order; which requests are recorded, and where, differs per layer (hidden global state and order coupling).
+- **Evidence:** a front installed before the gallery daemon is silently bypassed; a request answered by the chat layer for `/api/v1/status` is never recorded, so a "no request was sent" check cannot see it.
+- **Proposal:** one fake daemon with one route table and one request log; each sub-feature registers its routes on it, and a test adds a route or a hold through the same table.
+- **Safety net:** every web suite under `src/media/**` and `src/screens/SettingsScreen.media-generation.test.tsx` passes before and after.
+- **Size and risk:** medium; test support only, shared by all media generation web suites.
+- **Blocks this feature?** No.
+
+## RP-31 (web tests): Two fake stores answer the same media read, and the gallery scenes give a reply's job another ID than its item's record
+
+- **Where:** `turbollm/web/src/test/mgch-chat-daemon.ts` (`media_items` answers `GET /api/v1/media/:id`), `mggl-gallery-daemon.ts` (`items` answers the same route first), `mggl-scenes.ts` (`chatWithMedia` names the part's job `job-<chat>-<id>`, while the item's record read `job-${item.id}` until this target made it a field).
+- **Problem:** one piece of fake state in two places, and fake data that contradicts itself (one source of truth per piece of state).
+- **Evidence:** a reveal by job (MGNB-C-005.3, MGNB-C-108) needs the card's job and the record's `job_id` to agree; the nsfw tests had to add `chatWithResults` (`src/test/mgnb-scene.ts`) to seed them consistently.
+- **Proposal:** the gallery's item store is the only media store of the fakes; `chatWithMedia` takes the job ID from the item it seeds.
+- **Safety net:** the chat result suites and the gallery open-in-chat suite.
+- **Size and risk:** small; test support only.
+- **Blocks this feature?** No.
+
+## RP-32 (web tests): The toast host sits outside `App`, so app-level tests cannot see refusals shown as toasts
+
+- **Where:** `turbollm/web/src/main.tsx:33` (`<Toaster />`), every `toast.error(...)` of a settings write (for example `web/src/media/MediaGenerationSection.tsx`).
+- **Problem:** a user-visible failure path renders only when `main.tsx` mounts the app, so tests rendering `App` (the media generation harnesses) see no refusal unless they mount their own `Toaster` (a hidden dependency between the screen and the entry point).
+- **Evidence:** the MGNB-C-002.4 test wraps the app with a `Toaster` to observe "the refusal shown" (SPEC-FEEDBACK SF-31, web tests).
+- **Proposal:** mount the toast host in the app shell (`App.tsx` or `Shell.tsx`), or give settings refusals an inline, test-ID'd message.
+- **Safety net:** the parent's Settings tests and one test that a refused write shows its message.
+- **Size and risk:** small.
+- **Blocks this feature?** No.

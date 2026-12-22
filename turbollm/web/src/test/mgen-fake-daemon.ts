@@ -15,7 +15,11 @@
 //   answers from the same isLocalRequest test that refuses a start command or working folder change from any other
 //   client (api/settings-routes.ts hostOnlyRefusal, MGEN-C-003.8). A remote browser's change of either is refused
 //   with 403 `host_only`, as the daemon refuses it.
+// - media-generation/nsfw-blur (its seam plan, section 5): the status carries `nsfw { blur, classifier }`, a settings
+//   write of `mediaGeneration.blurNsfw` changes it and sends `mgnb.state` on every open stream, as the daemon pushes a
+//   setting change to every client (MGNB-C-106).
 import { vi } from 'vitest'
+import { hostNsfw, NSFW_OFF, type NsfwStatusWire } from './mgnb-wire'
 
 export type Credential = 'owner' | 'remote_with_media' | 'remote_without_media'
 export type QueuePhase = 'idle' | 'running' | 'reloading'
@@ -52,6 +56,8 @@ export interface GenerationScene {
   model: string | null
   storage: StorageSummary
   link: { machine: string; state: string } | null
+  /** The NSFW blur setting and classifier state (`status.nsfw`); a change through `apply` sends `mgnb.state`. */
+  nsfw: NsfwStatusWire
 }
 
 export interface RecordedRequest {
@@ -79,6 +85,7 @@ export const IDLE_SCENE: GenerationScene = {
   model: null,
   storage: EMPTY_STORAGE,
   link: null,
+  nsfw: NSFW_OFF,
 }
 
 /** The four items of contract:mgen-storage-summary: images of 1, 2 and 3 MB and one 10 MB video. */
@@ -156,7 +163,7 @@ function baseSettings(comfyui: Record<string, unknown>, extra: Record<string, un
     hfTokenSet: false,
     ghTokenSet: false,
     experimental: { memory: false },
-    mediaGeneration: { backend: 'comfyui', sharesGpu: null, linkId: null },
+    mediaGeneration: { backend: 'comfyui', sharesGpu: null, linkId: null, blurNsfw: false },
     ...extra,
   }
 }
@@ -177,6 +184,7 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const credential = options.credential ?? 'owner'
   const scene: GenerationScene = { ...IDLE_SCENE, ...options.scene }
   const settings = baseSettings(options.comfyui ?? {}, options.settings ?? {})
+  ;(settings.mediaGeneration as Record<string, unknown>).blurNsfw = scene.nsfw.blur
   const requests: RecordedRequest[] = []
   const streams = new Set<ReadableStreamDefaultController<Uint8Array>>()
   const jobs = new Map<string, Record<string, unknown>>()
@@ -194,6 +202,7 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     model: scene.model,
     storage: scene.storage,
     link: scene.link,
+    nsfw: scene.nsfw,
   })
   const availability = () => ({
     state: scene.availability,
@@ -260,6 +269,14 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
   }
 
+  /** A write of `mediaGeneration.blurNsfw` changes the status and is pushed as `mgnb.state`, as the daemon does. */
+  const followBlurSetting = (patch: Record<string, unknown>) => {
+    const blur = (patch.mediaGeneration as Record<string, unknown> | undefined)?.blurNsfw
+    if (typeof blur !== 'boolean' || blur === scene.nsfw.blur) return
+    scene.nsfw = scene.nsfw.classifier.forwarded ? { ...scene.nsfw, blur } : hostNsfw(blur)
+    send('mgnb.state', scene.nsfw)
+  }
+
   const onThisComputer = (options.browser ?? 'this_computer') === 'this_computer'
   const networkInfo = () => ({ lanBind: !onThisComputer, lanUrl: 'http://192.168.1.20:6996', hasApiKey: true, requireApiKey: true, isHost: onThisComputer })
   const changesStartFields = (body: unknown) => {
@@ -277,7 +294,10 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     if (path === '/api/v1/settings') {
       if (!configAllowed) return refusal(403, 'forbidden')
       if (method === 'PATCH' && !onThisComputer && changesStartFields(body)) return refusal(403, 'host_only', { field: 'comfyui.startCommand' })
-      if (method === 'PATCH' && body && typeof body === 'object') mergeDeep(settings, body as Record<string, unknown>)
+      if (method === 'PATCH' && body && typeof body === 'object') {
+        mergeDeep(settings, body as Record<string, unknown>)
+        followBlurSetting(body as Record<string, unknown>)
+      }
       return json(200, settings)
     }
     if (path.startsWith('/api/v1/media-generation/') || path.startsWith('/api/v1/media')) {
@@ -307,6 +327,10 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const apply = (change: Partial<GenerationScene>) => {
     const availabilityChanged = change.availability !== undefined && change.availability !== scene.availability
     Object.assign(scene, change)
+    if (change.nsfw !== undefined) {
+      ;(settings.mediaGeneration as Record<string, unknown>).blurNsfw = scene.nsfw.blur
+      send('mgnb.state', scene.nsfw)
+    }
     if (scene.running) jobs.set(scene.running.id, jobSnapshot(scene.running))
     if (availabilityChanged || change.link !== undefined || change.modes !== undefined) send('mgen.availability', availability())
     if (scene.running) send('mgen.job', jobs.get(scene.running.id))

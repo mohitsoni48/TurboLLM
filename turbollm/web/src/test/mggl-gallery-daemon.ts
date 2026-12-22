@@ -8,6 +8,10 @@
 // The gallery routes answer the wire contract the daemon answers (src/contract/media-gallery.ts, through the
 // `@contract/*` alias): its types are imported here so the compiler holds every answer to them (SPEC-FEEDBACK gallery
 // SF-56). Imports are answered as the test scripts them (`answerNextImport`), by default `201 ImportAnswer`.
+//
+// media-generation/nsfw-blur (its seam plan, section 5): every media read and listing carries the item's verdict
+// fields (mgnb-wire.ts), `judge` writes a final verdict and sends `media.verdict` as the media host does after its
+// commit, and `setNsfw` changes the status's `nsfw` block and sends `mgnb.state`.
 import { act } from '@testing-library/react'
 import { vi } from 'vitest'
 import type {
@@ -27,6 +31,7 @@ import type {
 } from '@contract/media-gallery'
 import { type ChatDaemon, type ChatDaemonOptions, installChatDaemon, type MessageWire } from './mgch-chat-daemon'
 import { galleryText, MGGL_VALUES } from './mggl-spec'
+import type { NsfwRecordFields, NsfwStatusWire, NsfwUncheckedReason, NsfwVerdict, VerdictNotice } from './mgnb-wire'
 
 const PAGE_ORIGIN = 'http://localhost:3000'
 const GALLERY = '/api/v1/media-generation/gallery'
@@ -58,6 +63,12 @@ export interface GalleryItem {
   workflow: { name: string; version: string } | null
   thumbnail: 'ok' | 'unavailable'
   deleted: boolean
+  /** The job that made the item (its record's `job_id`). */
+  jobId: string
+  verdict: NsfwVerdict
+  verdictReason: NsfwUncheckedReason | ''
+  classifierVersion: string | null
+  judgedAt: number | null
 }
 
 export interface GalleryChat {
@@ -130,6 +141,10 @@ export interface GalleryDaemon extends ChatDaemon {
   galleryRequestsTo(method: string, path: RegExp): GalleryRequest[]
   /** The body of an XHR-sent File, read the way jsdom 25 supports (it has no `File.text()`). */
   textOf(file: Blob): Promise<string>
+  /** Writes item `id`'s final verdict (classifier `fake-1`) and sends `media.verdict` on every open stream. */
+  judge(id: string, verdict: Exclude<NsfwVerdict, 'pending'>, reason?: NsfwUncheckedReason | ''): Promise<void>
+  /** Changes the status's `nsfw` block and sends `mgnb.state` on every open stream. */
+  setNsfw(nsfw: NsfwStatusWire): Promise<void>
 }
 
 /** A media item with defaults: an image made in a chat, created at `createdAt`. */
@@ -150,6 +165,11 @@ export function galleryItem(fields: Partial<GalleryItem> & { id: string }): Gall
     workflow: { name: 'sdxl-basic', version: '1' },
     thumbnail: 'ok',
     deleted: false,
+    jobId: `job-${fields.id}`,
+    verdict: 'pending',
+    verdictReason: '',
+    classifierVersion: null,
+    judgedAt: null,
     ...fields,
   }
 }
@@ -212,10 +232,10 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     }
     return null
   }
-  const mediaView = (item: GalleryItem): Omit<GalleryMediaRecord, 'sha256'> => ({
+  const mediaView = (item: GalleryItem): Omit<GalleryMediaRecord, 'sha256'> & NsfwRecordFields => ({
     id: item.id,
     origin: item.origin,
-    job_id: `job-${item.id}`,
+    job_id: item.jobId,
     mode: item.mode,
     resolved: item.resolved,
     prompt: item.prompt,
@@ -226,6 +246,10 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     height: item.height,
     duration_s: item.durationS,
     created_at: item.createdAt,
+    nsfw_verdict: item.verdict,
+    nsfw_reason: item.verdictReason,
+    nsfw_classifier_version: item.classifierVersion,
+    nsfw_judged_at: item.judgedAt,
   })
   const deletedView = (item: GalleryItem) => ({ ...mediaView(item), deleted: true, reason: galleryText('mgen.media.deleted') })
   const galleryMediaRecord = (item: GalleryItem): GalleryMediaRecord => ({ ...mediaView(item), sha256: `sha-${item.id}` })
@@ -547,6 +571,19 @@ export function installGalleryDaemon(options: GalleryDaemonOptions = {}): Galler
     },
     galleryRequestsTo: (method: string, path: RegExp) => galleryRequests.filter((r) => r.method === method && path.test(r.path)),
     textOf: readBlobText,
+    async judge(id: string, verdict: Exclude<NsfwVerdict, 'pending'>, reason: NsfwUncheckedReason | '' = '') {
+      const item = items.get(id)
+      if (!item) throw new Error(`no item ${id}`)
+      Object.assign(item, { verdict, verdictReason: reason, classifierVersion: 'fake-1', judgedAt: Date.now() })
+      const notice: VerdictNotice = { id, verdict, reason }
+      await send('media.verdict', notice)
+    },
+    async setNsfw(nsfw: NsfwStatusWire) {
+      await act(async () => {
+        chat.media.apply({ nsfw })
+        await settle()
+      })
+    },
   })
 }
 

@@ -1042,3 +1042,35 @@ In every option the user sees "Could not be checked" over each video while blur 
 **The problem.** flow:mgnb-delete-while-judging expects the storage probe to hold "no record or file of the item" 5 s after the delete. The parent keeps a deleted item's record (with its deleted marker) and removes the file only after the orphan grace period (MGEN-C-108), so both are still there.
 
 **Recommendation:** read the observation as "no verdict was written": the deleted record still reads `nsfw_verdict: pending` with no reason, version or judged time, no verdict log line exists and no `media.verdict` follows the `media.deleted`; the file goes with the parent's sweep.
+
+### SF-30 (web tests): The pixel half of "Blurred" is observed in a real browser on the chat result card only (checks.md pass rules; MGNB-C-003, MGNB-C-005)
+
+- **Status:** Open, low. Recommendation below; the tests follow it.
+
+**The problem.** "Blurred" includes "a screenshot of the wrapper differs from the unblurred item and matches no frame of the stored file". jsdom renders no CSS filter, so the vitest suites under `turbollm/web/src/media/nsfw/` observe the other parts only (the `data-mgnb-blurred` test hook, `mgnb.overlay.label` and `mgnb.action.reveal`). The pixel part runs in `turbollm/web/e2e/mgnb-card-blur.spec.ts` (Playwright, the daemon answered by `page.route`) for the chat result card at both golden sizes. The tile, viewer, composer input and preview are the same `BlurredMedia` wrapper, but their pixels are not captured: the preview needs live `mgen.preview` frames on the event stream, which `page.route` cannot stream (the project's own note in `e2e/fixtures/code-mocks.ts`).
+
+**Recommendation:** accept the card capture as the pixel evidence for the shared wrapper, and have QA capture the other four surfaces by eye or with a real daemon. Alternative: extend the e2e spec to the tile, viewer and composer input (gallery listing, thumbnail and view address routes answered by `page.route`).
+
+### SF-31 (web tests): "The refusal shown" has no test ID (contract:mgnb-setting-write-capability, MGNB-C-002.4)
+
+- **Status:** Open, low.
+
+**The problem.** The browser part says that toggling the switch with a credential without config write "leaves it off with the refusal shown". `test-ids.json` names no element for the refusal, and the app shows write refusals as toasts whose `Toaster` is mounted in `main.tsx`, outside `App`. The test mounts a `Toaster` beside the app and looks for the daemon's refusal message (`forbidden` in the fake) anywhere in the page.
+
+**Recommendation:** accept the toast with the daemon's message, as the parent's Settings section does. If the owner wants a fixed place, add `mgnb.settings.blur_error` to `test-ids.json` and the test binds to it.
+
+### SF-32 (web tests): A "remote browser" and a "second browser" are a second app instance on the same fake daemon (flow:mgnb-web-tabs, flow:mgnb-reveal-session-end; MGNB-W-001.1, MGNB-C-006.4)
+
+- **Status:** Open, low.
+
+**The problem.** The jsdom harness has one fake daemon per test and renders each tab or browser as its own `App` with its own query cache and event stream in one document. A remote browser R is therefore not on another origin, and a second browser shares `localStorage` with the first. The checks' point (the setting reaches every client over the event stream; a reveal stays in its tab) holds: the reveal test also proves the reveal set is not shared module state, because both `App` instances share one module graph.
+
+**Recommendation:** accept. The origin of a remote browser does not change how `mgnb.state` is applied; the capability side is MGNB-C-002.4.
+
+### SF-33 (web tests): "Plays" and "current time stays 0 for 5 s" are observed as `play()` calls in jsdom (flow:mgnb-video-blur, MGNB-C-004.1, MGNB-C-004.2)
+
+- **Status:** Open, low.
+
+**The problem.** jsdom has no media pipeline, so a video's current time never advances. The tests count calls to `HTMLMediaElement.prototype.play` from the moment the page opens, and read `autoplay` and `controls` on the element. A video that autoplays through the `autoplay` attribute or a page `play()` call fails; a browser that ignores both cannot be checked here.
+
+**Recommendation:** accept; QA's browser run observes the current time as the method says.
