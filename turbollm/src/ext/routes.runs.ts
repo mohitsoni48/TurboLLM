@@ -16,6 +16,7 @@ import type { Chat, ChatMessage } from '../chat/store/types.js'
 import { requireScope, scopeFor } from './auth.js'
 import { extError, mapStoreError } from './errors.js'
 import { checkContextFits } from './context-limit.js'
+import { reloadFailedRefusal, waitOutChatHold } from '../chat/held-chat-model.js'
 import { loadFullHistory, buildGenerationCtx } from './generation.js'
 import type { PublicRunManager, PublicRun, RunBody } from './run-manager.js'
 import { IdempotencyStore, requestFingerprint } from './idempotency.js'
@@ -106,6 +107,18 @@ function respondWithRun(
 /** `ext` is optional for the same reason `routes.chats.ts`'s is: pre-existing test harnesses
  *  that construct this route set directly (without going through mount.ts) keep compiling and
  *  behaving exactly as before, with a private, generously-capped fallback instance. */
+/** The refusal of a generate with no local model to run on, or null. Held, not refused, while the model is out for
+ *  media generation (MGEN-C-031); when it did not come back, the held request ends as a held chat turn does
+ *  (MGEN-C-033). */
+async function modelRefusal(c: Context, d: Deps): Promise<Response | null> {
+  const hold = await waitOutChatHold(d, c.req.raw.signal)
+  const ms = d.manager.status()
+  if (ms.state === 'running' && ms.model) return null
+  if (!hold) return extError(c, 'conflict', 'model_not_loaded', 'Load a model first.', { retryable: true })
+  const refusal = reloadFailedRefusal(hold)
+  return extError(c, 'engine', refusal.code, refusal.message, { status: refusal.status, retryable: true })
+}
+
 export function registerExtRunRoutes(app: Hono, d: Deps, runs: PublicRunManager, rd: RunDeps, ext?: ExtRouteDeps): void {
   const idempotency = ext?.idempotency ?? new IdempotencyStore()
   const limiter = ext?.limiter ?? new TenantLimiter({
@@ -279,10 +292,11 @@ export function registerExtRunRoutes(app: Hono, d: Deps, runs: PublicRunManager,
     }
     if (!chat) { releaseInflight(); return extError(c, 'not_found', 'not_found', 'Not found.') }
 
-    const ms = d.manager.status()
-    if (ms.state !== 'running' || !ms.model) {
+    // The chat stays reserved while a media generation hold is waited out.
+    const noModel = await modelRefusal(c, d)
+    if (noModel) {
       releaseInflight()
-      return extError(c, 'conflict', 'model_not_loaded', 'Load a model first.', { retryable: true })
+      return noModel
     }
 
     // Context-window check (spec 27 §7.2), checked BEFORE any persistence and BEFORE the

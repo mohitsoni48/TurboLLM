@@ -121,3 +121,35 @@ MGEN-C-001.2 needs Settings > Media generation to list "text to image", "text to
 ### SF-14: `SettingsScreen.test.tsx` renders the Network & sharing category with no QueryClient
 
 Four tests of `web/src/screens/SettingsScreen.test.tsx` (the drafts, port, open LAN and key-required ones that open Network & sharing) now fail with "No QueryClient set". MGEN-C-080 puts the live media status block inside Settings > ComfyUI, which reads the media status query (`lib/mgen-queries.ts`); the file mocks `../lib/queries` wholesale and renders without a provider. Suggested fix: render under a `QueryClientProvider`, or also mock `../lib/mgen-queries` (`useMediaGenerationStatus: () => ({ data: undefined })`).
+
+## media-generation · web-typescript (implementation rev 8, QA fix of adc48dc8): choices to confirm
+
+### SF-15: Where the web tab shows a job that finished while it was away (MGEN-W-002.1)
+
+- **Status:** Open (surface built as directed by the coordinator; the owner confirms or changes it).
+
+MGEN-W-002.1 asks the tab to show a job that finished meanwhile "done with its media item IDs", and `validation/test-ids.json` names no surface for a finished job. Built: the status panel and the Settings > ComfyUI status block (they share `MediaStatusDetails`) list the jobs the page saw end, latest first, as `mgen.status.recent_jobs` (a list) of `mgen.status.recent_job` rows (`data-job-id`), each showing its end state text (`mgen.state.done`, `mgen.state.failed` with the reason, `mgen.state.cancelled`, `mgen.state.interrupted`) and carrying one `data-media-id` element per media item. A job the page followed that the reconnect snapshot no longer lists is read once from `GET /api/v1/media-generation/jobs/:id`, because the daemon's snapshot lists only live jobs (MGEN-C-105). Choices the spec leaves open: (a) the two test IDs should be added to the test-id table; (b) the list keeps the 5 latest ended jobs (`RECENT_JOBS_SHOWN`), options: another number, or only the jobs that ended while the tab was away; (c) the list has no heading, since common.md's Strings table has no key for one (e.g. `mgen.status.recent_jobs` "Recent jobs"); (d) the media items are referenced by ID only (no thumbnail or link), as the criterion asks.
+
+### SF-16: A routine that comes due while the GPU is held for media generation is skipped, not held (MGEN-C-031)
+
+- **Status:** Open.
+
+MGEN-C-031 holds "a chat turn or any other request" that needs the chat model. A routine does not refuse with `model_not_loaded`: `routines/model-swap.ts` and `routines/execute.ts` record the run as `skipped` with `skipReason: 'comfyui_busy'` (an existing rule from before this feature: "ComfyUI is rendering — try approving again shortly"). This pass left that unchanged. Options: (1) keep the skip (a routine is background work and runs again at its next time); (2) hold the run until the model is back, as a chat turn is (a run could then start long after its due time, and a hold of many minutes keeps the run open).
+
+### SF-17: What a held request that is not a chat stream answers when its model does not come back (MGEN-C-033)
+
+- **Status:** Open.
+
+MGEN-C-033 ends a held chat turn with `mgen.error.reload_failed` naming the model. POST `.../compact`, a Code session turn and compact, and the External Chat API generate are now held too (the HTTP request stays open, with no time limit, until the hold ends or the client goes away); when the model is not back at the hold's end they answer HTTP 503 with code `reload_failed` and the `mgen.error.reload_failed` text (the External Chat API: error type `engine`, `retryable: true`). Before this pass they answered 409 `model_not_loaded` at once. Please confirm the status and code, or name others.
+
+### SF-18: The ComfyUI start fields before the daemon has said where the browser runs (MGEN-C-003.8)
+
+- **Status:** Open.
+
+The fields become read-only with `mgen.settings.local_only` once `GET /api/v1/settings/network` answers `isHost: false`. Until that read answers (a moment after Settings opens) they are shown editable; a change made in that moment by a remote browser is refused by the daemon (403 `host_only`) and shown as a failed save. Options: (1) as built; (2) read-only until the answer arrives, which briefly shows the fields read-only on this computer too.
+
+### SF-19: A held send that the model that came back cannot take (MGEN-C-031)
+
+- **Status:** Open.
+
+A send carrying a voice clip, an image, or asking for a spoken reply is now held during a swap or a gate-only hold, and checks what the model can take once it is back (after the engine has answered its audio probes). When that model cannot take it (it does not hear audio, this machine's engine reads no images, it cannot answer aloud), the turn ends with an `error` frame carrying the same code and text the send would have been refused with before (`audio_unsupported`, `vision_unavailable`, `audio_output_unsupported`, ...), and the question and its empty reply are removed (their stored clips and images go with the attachment janitor's next sweep). A /continue whose question is a voice recording puts back what it set aside, as a Regenerate refused by the engine does. Please confirm that removing the question, rather than keeping it unanswered, is what the owner wants.

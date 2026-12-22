@@ -38,8 +38,8 @@ import { ALWAYS_ASK_TOOLS } from '../tools/tool-policy'
 import type { TurnTool } from '../tools/turn-tool'
 import { contentDisposition } from '../api/http'
 import { folderFilesTurnTool } from './folder-files/folder-files-tool'
-import type { ComfyGuard } from '../engines/comfy-guard'
-import { type ChatHold, chatHold, reloadFailedMessage, whenChatModelMayLoad } from '../media/chat-hold'
+import { type ChatHold, reloadFailedMessage } from '../media/chat-hold'
+import { afterChatHold, modelHold, resolveChatUpstreamAfterHold } from './held-chat-model'
 
 /** The per-request code-routine trust decision. Exported ONLY so it can be behaviourally
  *  pinned — both generation entry points must call this, never inline the expression.
@@ -112,56 +112,96 @@ function startDetachedTurn(c: Context, d: Deps, convId: string, ac: AbortControl
   return run
 }
 
-/** Stands for the upstream of a held turn in the checks before it starts; those checks never refuse a plain text turn,
- *  and the turn resolves its real upstream once the hold ends (heldTurn). */
-const HELD_UPSTREAM: ChatUpstream = { modelField: '', modelName: '', ctxMax: 0, target: '' }
-
 type TurnBody = (sink: EmitSink, transient: TransientSink) => Promise<void>
 
-/** The hold a turn waits on when its chat model is swapped out for media generation or the ComfyUI gate node holds
- *  the GPU (MGEN-C-031), or null when its model is missing for another reason (the refusal stands). */
-function modelHold(d: Deps, resolved: ReturnType<typeof resolveChatUpstream>): ChatHold | null {
-  if (resolved.ok || resolved.code !== 'model_not_loaded') return null
-  return chatHold(d.comfy, (key) => d.scanner.get(key)?.name)
+/** Why a turn's model cannot answer it (it cannot hear the clips, see the images, or answer aloud). Before the turn
+ *  starts it is the request's refusal; for a turn held for media generation, decided once its model is back, it is the
+ *  turn's `error` frame. */
+interface ModelRefusal {
+  status: 400 | 409 | 503
+  code: string
+  message: string
 }
 
-/** What a held turn needs besides the hold: its Stop, the model it asked for, and what to undo when it is not answered. */
+/** What a held turn needs besides the hold: its Stop, the model it asked for, what to undo when it is not answered,
+ *  and the turn's own checks of the model the hold's end brought back. */
 interface HeldTurn {
   signal: AbortSignal
   model: string | undefined
   unanswered: () => void
 }
 
-/** The turn's body: held until the hold ends when there is one (heldTurn), otherwise run at once on `upstream`. */
-function turnUnlessHeld(d: Deps, hold: ChatHold | null, held: HeldTurn, turnOn: (upstream: ChatUpstream) => TurnBody, upstream: ChatUpstream): TurnBody {
-  return hold && d.comfy ? heldTurn(d, { ...held, guard: d.comfy, hold }, turnOn) : turnOn(upstream)
-}
-
 /** A turn held while the GPU is held for media generation (MGEN-C-031): its stream is open (keep-alives as for any
  *  run) and it waits with no time limit, then runs on the model the hold's end brought back, or ends with
  *  `mgen.error.reload_failed` naming that model when it did not come back (MGEN-C-033). `unanswered` runs before that
- *  error is sent: a Regenerate or Save & Resend shows what it set aside again, as an engine refusal does. */
-function heldTurn(d: Deps, held: HeldTurn & { guard: ComfyGuard; hold: ChatHold }, turnOn: (upstream: ChatUpstream) => TurnBody): TurnBody {
+ *  error is sent: a send's rows are removed, a Regenerate or Save & Resend shows what it set aside again, as an engine
+ *  refusal does. `turnOn` answers with a ModelRefusal when the model that came back cannot take the turn; `unanswered`
+ *  runs then too, and the refusal is the turn's `error` frame. */
+function heldTurn(d: Deps, held: HeldTurn & { hold: ChatHold | null }, turnOn: (upstream: ChatUpstream) => Promise<TurnBody | ModelRefusal>): TurnBody {
   return async (sink, transient) => {
-    await whenChatModelMayLoad(held.guard, held.signal)
+    await afterChatHold(d, held.signal)
     if (held.signal.aborted) return
     const resolved = resolveChatUpstream(d, held.model)
-    if (!resolved.ok) {
-      held.unanswered()
-      await sink({ event: 'error', data: { code: 'reload_failed', message: reloadFailedMessage(held.hold) } })
+    const turn = resolved.ok ? await turnOn(resolved.upstream) : { status: 503 as const, code: 'reload_failed', message: reloadFailedMessage(held.hold) }
+    if (typeof turn === 'function') {
+      await turn(sink, transient)
       return
     }
-    await turnOn(resolved.upstream)(sink, transient)
+    held.unanswered()
+    await sink({ event: 'error', data: { code: turn.code, message: turn.message } })
   }
 }
 
-/** /continue's refusal of a turn whose question is a voice recording the model cannot hear. A held turn cannot know
- *  yet whether the model that comes back hears audio, so it keeps the refusal it had before the hold (RP-20). */
-function voiceRecordingRefusal(c: Context, question: Message, resolved: ReturnType<typeof resolveChatUpstream>): Response | null {
-  if (!(question.attachments ?? []).some(isAudioAttachment)) return null
-  if (!resolved.ok) return err(c, resolved.status, resolved.code, resolved.message)
-  if (resolved.upstream.hearsAudio) return null
-  return err(c, 409, 'audio_unsupported', `${resolved.upstream.modelName} cannot take audio, and this message is a voice recording. Load a model that hears audio to answer it again.`)
+/** Where a manual compaction summarises, or its refusal. Held, not refused, while the chat model is out for media
+ *  generation (MGEN-C-031): the request stays open until the model is back; when the model did not come back it ends
+ *  as a held turn does (MGEN-C-033). */
+async function compactionUpstream(c: Context, d: Deps, model: string | undefined): Promise<ChatUpstream | Response> {
+  const { resolved, hold } = await resolveChatUpstreamAfterHold(d, model, c.req.raw.signal)
+  if (resolved.ok) return resolved.upstream
+  return hold ? err(c, 503, 'reload_failed', reloadFailedMessage(hold)) : err(c, resolved.status, resolved.code, resolved.message)
+}
+
+/** A model refusal as the request's answer, or null when there is none. */
+function refusalResponse(c: Context, refusal: ModelRefusal | null): Response | null {
+  return refusal ? err(c, refusal.status, refusal.code, refusal.message) : null
+}
+
+/** Whether a question was a voice recording (its clips go to the model again when it is answered again). */
+function isVoiceRecording(question: Message): boolean {
+  return (question.attachments ?? []).some(isAudioAttachment)
+}
+
+/** /continue's refusal of a turn whose question is a voice recording `upstream` cannot hear, or null. */
+function voiceRecordingRefusal(question: Message, upstream: ChatUpstream): ModelRefusal | null {
+  if (!isVoiceRecording(question) || upstream.hearsAudio) return null
+  return { status: 409, code: 'audio_unsupported', message: `${upstream.modelName} cannot take audio, and this message is a voice recording. Load a model that hears audio to answer it again.` }
+}
+
+/** What a send asks of its model besides text. */
+interface SendNeeds {
+  audio: string[]
+  images: string[]
+  replyAudio: boolean
+  /** The text a spoken reply answers: the typed text with any document context. */
+  spokenText: string
+}
+
+/** The send's refusal when `upstream` cannot take it, otherwise its spoken turn when it asked to be answered aloud.
+ *  The checks are made before a clip, image or row is written when the model is up; a held send makes them once the
+ *  model is back. */
+async function sendRefusal(d: Deps, upstream: ChatUpstream, needs: SendNeeds): Promise<{ refusal: ModelRefusal } | { spoken?: SpokenTurn }> {
+  // Refused here rather than left to the engine, which answers audio it cannot take with an opaque 500 after the turn is
+  // already on the page. The composer only offers "send as audio" for a model that hears, so this is a model swapped
+  // between the recording and the send, or an API caller.
+  if (needs.audio.length > 0 && !upstream.hearsAudio)
+    return { refusal: { status: 409, code: 'audio_unsupported', message: `${upstream.modelName} cannot take audio. Convert the recording to text and send that.` } }
+  // An image is refused likewise: this machine's engine reads none (G-2), so no reply could be generated.
+  if (needs.images.length && localEngineWithholdsVision(d, upstream)) return { refusal: { status: 400, code: 'vision_unavailable', message: VISION_UNAVAILABLE } }
+  if (!needs.replyAudio) return {}
+  // A spoken reply: a model that cannot answer aloud, a clip that is not a WAV, clips at different rates. Never a
+  // silent text reply.
+  const prepared = await prepareAudioReplyTurn(d, upstream, { audio: needs.audio, images: needs.images, text: needs.spokenText })
+  return prepared.ok ? { spoken: prepared.turn } : { refusal: { status: prepared.status, code: prepared.code, message: prepared.message } }
 }
 
 /** How often a viewer's stream gets an SSE comment while no frame is due (a turn waiting on an
@@ -749,27 +789,14 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // (including a local key that happens to contain a slash) takes the unchanged local
     // path, which is what these same two checks did inline before.
     const resolved = resolveChatUpstream(d, b.model)
-    // The chat model is swapped out for media generation (or the ComfyUI gate node holds the GPU): a plain text turn is
-    // held, not refused, and resolves its model once the hold ends (MGEN-C-031).
-    const hold = audio.length === 0 && images.length === 0 && !replyAudio ? modelHold(d, resolved) : null
+    // The chat model is swapped out for media generation (or the ComfyUI gate node holds the GPU): the turn is held,
+    // not refused, and checks what its model can take once the hold ends (MGEN-C-031).
+    const hold = modelHold(d, resolved)
     if (!resolved.ok && !hold) return err(c, resolved.status, resolved.code, resolved.message)
-    const upstream = resolved.ok ? resolved.upstream : HELD_UPSTREAM
-    // Refused here rather than left to the engine, which answers audio it cannot take with an opaque 500 after the
-    // turn is already on the page. The composer only offers "send as audio" for a model that hears, so this is a
-    // model swapped between the recording and the send, or an API caller.
-    if (audio.length > 0 && !upstream.hearsAudio)
-      return err(c, 409, 'audio_unsupported', `${upstream.modelName} cannot take audio. Convert the recording to text and send that.`)
-    // An image is refused likewise, before any file is written: this machine's engine reads none (G-2), so no reply
-    // could be generated.
-    if (images.length && localEngineWithholdsVision(d, upstream)) return err(c, 400, 'vision_unavailable', VISION_UNAVAILABLE)
-    // A spoken reply, last of the checks that can refuse the send and still before a clip or row is written: a model
-    // that cannot answer aloud, a clip that is not a WAV, clips at different rates. Never a silent text reply.
-    let spoken: SpokenTurn | undefined
-    if (replyAudio) {
-      const prepared = await prepareAudioReplyTurn(d, upstream, { audio, images, text: b.docContext ? (content ? `${b.docContext}\n\n${content}` : b.docContext) : content })
-      if (!prepared.ok) return err(c, prepared.status, prepared.code, prepared.message)
-      spoken = prepared.turn
-    }
+    const needs: SendNeeds = { audio, images, replyAudio, spokenText: b.docContext ? (content ? `${b.docContext}\n\n${content}` : b.docContext) : content }
+    // The last checks that can refuse the send, still before a clip or row is written.
+    const checked = resolved.ok ? await sendRefusal(d, resolved.upstream, needs) : {}
+    if ('refusal' in checked) return err(c, checked.refusal.status, checked.refusal.code, checked.refusal.message)
 
     // Each image and clip to its file before the row names it (attachments.ts); the engine is sent the bytes (below).
     // Before the conversation is read again and the busy check, so nothing they decide goes stale across this await.
@@ -807,7 +834,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
 
     // The turn runs in the daemon (startDetachedTurn); this response is its first viewer. Its
     // `meta` (frame 0) is the run's own, pushed before anything else.
-    const turnOn = (upstream: ChatUpstream) => async (sink: EmitSink, transient: TransientSink) => {
+    const turnOn = (upstream: ChatUpstream, spoken: SpokenTurn | undefined) => async (sink: EmitSink, transient: TransientSink) => {
       // Auto-compact (ADR-420): checked BEFORE this turn's messages are built, using the
       // history as it stood before this turn's own user+placeholder rows were added —
       // exactly the "last completed turn's usage" the 80% threshold is meant to judge.
@@ -842,7 +869,17 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
     }
     const meta = { userMessageId: userMsg.id, assistantMessageId: assistantMsg.id }
-    const turn = turnUnlessHeld(d, hold, { signal: ac.signal, model: b.model, unanswered: () => undefined }, turnOn, upstream)
+    // A held send the model that came back cannot take is taken back: its question and empty reply are removed (their
+    // clips and images, no longer named by any row, go with the attachment janitor's next sweep).
+    const takeBack = () => {
+      db.deleteMessage(assistantMsg.id)
+      db.deleteMessage(userMsg.id)
+    }
+    const heldTurnOn = async (upstream: ChatUpstream) => {
+      const recheck = await sendRefusal(d, upstream, needs)
+      return 'refusal' in recheck ? recheck.refusal : turnOn(upstream, recheck.spoken)
+    }
+    const turn = resolved.ok ? turnOn(resolved.upstream, checked.spoken) : heldTurn(d, { signal: ac.signal, model: b.model, unanswered: takeBack, hold }, heldTurnOn)
     const run = startDetachedTurn(c, d, convId, ac, meta, turn)
     return respondWithChatRun(c, d, run, 0, { synthMeta: false, audio: streamAudio })
   })
@@ -870,15 +907,15 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const resolved = resolveChatUpstream(d, b.model)
     const hold = modelHold(d, resolved)
     if (!resolved.ok && !hold) return err(c, resolved.status, resolved.code, resolved.message)
-    const upstream = resolved.ok ? resolved.upstream : HELD_UPSTREAM
 
     const busy = inflightRefusal(c, d, convId, 'A generation is already running for this conversation.')
     if (busy) return busy
 
     // The turn being answered goes out with its voice clips, as POST /messages first sent it (buildEngineMessages),
     // so that route's refusal applies here too: a model swapped since, or a Turbo Link machine's, would be handed
-    // audio it cannot take. Asked before the question is branched or the old reply set aside.
-    const unheard = (m: Message) => voiceRecordingRefusal(c, m, resolved)
+    // audio it cannot take. Asked before the question is branched or the old reply set aside; a held turn asks once its
+    // model is back, and puts back what it set aside when that model cannot hear the question.
+    const unheard = (m: Message) => (resolved.ok ? refusalResponse(c, voiceRecordingRefusal(m, resolved.upstream)) : null)
 
     // Save & Resend (`edit`): the question is branched only here, once nothing above refused the
     // turn, as Regenerate sets its reply aside below. Sent first as its own request (PUT), a
@@ -984,7 +1021,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     }
     const meta = { userMessageId: lastUser.id, assistantMessageId: assistantMsg.id }
     const unanswered = () => { restoreSetAside(db, { assistantMsg, replacedId, edited }) }
-    const run = startDetachedTurn(c, d, convId, ac, meta, turnUnlessHeld(d, hold, { signal: ac.signal, model: b.model, unanswered }, turnOn, upstream))
+    const turn = resolved.ok ? turnOn(resolved.upstream) : heldTurn(d, { signal: ac.signal, model: b.model, unanswered, hold }, async (upstream) => voiceRecordingRefusal(lastUser, upstream) ?? turnOn(upstream))
+    const run = startDetachedTurn(c, d, convId, ac, meta, turn)
     return respondWithChatRun(c, d, run, 0, { synthMeta: false })
   })
 
@@ -1126,8 +1164,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // are always in lockstep.
     const b = await body<{ model?: string }>(c)
     if (nonStringField(b, ['model'])) return err(c, 400, 'invalid_input', 'model must be a string.')
-    const resolved = resolveChatUpstream(d, b.model)
-    if (!resolved.ok) return err(c, resolved.status, resolved.code, resolved.message)
+    const upstream = await compactionUpstream(c, d, b.model)
+    if (upstream instanceof Response) return upstream
     const busy = inflightRefusal(c, d, convId, 'Stop generation first.')
     if (busy) return busy
     // The compaction holds the conversation's in-flight slot, as a turn does, until it ends: up to
@@ -1142,7 +1180,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     try {
       // A stopped reply still unwinding is summarised only as far as it was heard (ADR-500): read from the ledger and
       // applied with no await between.
-      await compactConversation(d, convId, { upstream: resolved.upstream, signal: ac.signal, pendingHeardChars: (replyId) => d.chatTurns.pendingHeardChars(replyId) })
+      await compactConversation(d, convId, { upstream, signal: ac.signal, pendingHeardChars: (replyId) => d.chatTurns.pendingHeardChars(replyId) })
     } catch (e) {
       const code = e instanceof Error ? e.message : 'compaction_failed'
       if (code === 'nothing_to_compact') return err(c, 400, 'nothing_to_compact', 'Not enough history yet to compact.')
@@ -1704,11 +1742,15 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
  *  or no longer wants it (`stillWanted`): a run of N voice turns queues N titles, and only the first is needed. */
 function sideWorkCall(d: Deps, ctx: GenerationCtx, call: (upstream: ChatUpstream) => Promise<void>, stillWanted: StillWanted = () => true): () => Promise<void> {
   if (!ctx.voiceTurn) return () => call(ctx.upstream)
-  return async () => {
+  const isWanted = () => {
     const conv = d.db.getConversation(ctx.convId)
-    if (!conv || !stillWanted(conv)) return
-    const resolved = resolveChatUpstream(d, ctx.requestedModel)
-    if (resolved.ok) await call(resolved.upstream)
+    return !!conv && stillWanted(conv)
+  }
+  return async () => {
+    if (!isWanted()) return
+    // Due while the chat model is out for media generation, it waits for the model rather than being skipped (MGEN-C-031).
+    const { resolved, hold } = await resolveChatUpstreamAfterHold(d, ctx.requestedModel)
+    if (resolved.ok && (!hold || isWanted())) await call(resolved.upstream)
   }
 }
 
@@ -1804,10 +1846,11 @@ async function autoTitle(
  *  and the setting is on. Best-effort. */
 export async function autoTitleFromConversation(d: Deps, convId: string): Promise<void> {
   const conv = d.db.getConversation(convId, true)
-  if (!conv || conv.title !== 'New chat' || !d.store.snapshot().daemon.autoGenerateTitles) return
+  if (conv?.title !== 'New chat' || !d.store.snapshot().daemon.autoGenerateTitles) return
   // Agent runs are always local — they execute on this machine's own filesystem — so this
-  // resolves the local engine, exactly as the `d.manager.target()` call it replaces did.
-  const resolved = resolveChatUpstream(d)
+  // resolves the local engine, exactly as the `d.manager.target()` call it replaces did. While that model is out for
+  // media generation the title waits for it rather than being skipped (MGEN-C-031).
+  const { resolved } = await resolveChatUpstreamAfterHold(d)
   if (!resolved.ok) return
   const msgs = (conv.messages ?? []).filter((m) => m.content).map((m) => ({ role: m.role, content: m.content }))
   if (!msgs.length) return

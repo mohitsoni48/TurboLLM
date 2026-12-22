@@ -18,12 +18,13 @@ export function chatHold(guard: HoldView | undefined, nameOf: (key: string) => s
   return { modelName: key ? (nameOf(key) ?? key) : null }
 }
 
-/** Waits until the hold ends (no time limit; `signal` is the turn's Stop). */
-export function whenChatModelMayLoad(guard: HoldView, signal: AbortSignal): Promise<void> {
+/** Waits until the hold ends (no time limit; `signal`, when given, ends the wait early: a turn's Stop, a request's
+ *  client going away). */
+export function whenChatModelMayLoad(guard: HoldView, signal?: AbortSignal): Promise<void> {
   return guard.whenFree(signal)
 }
 
-/** The held turn's end when the model did not come back. */
-export function reloadFailedMessage(hold: ChatHold): string {
-  return fillString('mgen.error.reload_failed', { model: hold.modelName ?? '' })
+/** The held turn's end when the model did not come back (`hold` null: the model it waited for is not known). */
+export function reloadFailedMessage(hold: ChatHold | null): string {
+  return fillString('mgen.error.reload_failed', { model: hold?.modelName ?? '' })
 }

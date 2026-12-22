@@ -42,12 +42,28 @@ import type { CodeMode } from './persona'
 import { sessionAuth } from './session-auth'
 import { nonStringField } from '../util/string-fields'
 import { body } from '../api/http'
+import { reloadFailedRefusal, waitOutChatHold } from '../chat/held-chat-model'
 
 // 503 is Turbo Link's (ADR-376): a linked machine that went offline between the picker
 // listing it and this turn being submitted. Deliberately not 409 — nothing about THIS
 // machine's state is wrong, and the fix is on the other box.
 type S = 200 | 201 | 202 | 400 | 403 | 404 | 409 | 500 | 503
 function err(c: Context, s: S, code: string, msg: string) { return c.json({ error: { code, message: msg } }, s) }
+
+/** The refusal of a local turn or compaction with no model to run on, or null. Held, not refused, while the model is
+ *  out for media generation (MGEN-C-031); when it did not come back, the held request ends as a held chat turn does
+ *  (MGEN-C-033). */
+async function localModelRefusal(c: Context, d: Deps): Promise<Response | null> {
+  const hold = await waitOutChatHold(d, c.req.raw.signal)
+  const ms = d.manager.status()
+  const isLoaded = ms.state === 'running' && !!ms.model
+  if (isLoaded && d.manager.target()) return null
+  if (hold) {
+    const refusal = reloadFailedRefusal(hold)
+    return err(c, refusal.status, refusal.code, refusal.message)
+  }
+  return err(c, 409, 'model_not_loaded', isLoaded ? 'Engine not running.' : 'Load a model first.')
+}
 /** `contextFiles` is stored as the user row's textAttachments, which the chat and Code views
  *  render as an array of strings (a string or object there crashed them): anything else is
  *  refused before it is stored. Absent or null is fine. */
@@ -705,10 +721,8 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     const requestedModel = (b.model ?? '').trim() || undefined
     const remoteRoute = requestedModel ? d.modelRouter.resolveRemoteTarget(requestedModel) : undefined
     if (remoteRoute && 'status' in remoteRoute) return err(c, 503, 'remote_unavailable', remoteRoute.message)
-    if (!remoteRoute) {
-      const ms = d.manager.status()
-      if (ms.state !== 'running' || !ms.model) return err(c, 409, 'model_not_loaded', 'Load a model first.')
-    }
+    const noModel = remoteRoute ? null : await localModelRefusal(c, d)
+    if (noModel) return noModel
     // Checked and claimed with no await in between, so two /compact calls racing past the body
     // read above cannot both start one. A turn is asked about again here: the check at the top ran
     // before that read, and a turn sent during it was taken (nothing was claimed yet), so this
@@ -1161,11 +1175,8 @@ export function registerCodeRoutes(app: Hono, d: Deps, codeRuns?: CodeRunManager
     const requestedModel = (b.model ?? '').trim() || undefined
     const remoteRoute = requestedModel ? d.modelRouter.resolveRemoteTarget(requestedModel) : undefined
     if (remoteRoute && 'status' in remoteRoute) return err(c, 503, 'remote_unavailable', remoteRoute.message)
-    if (!remoteRoute) {
-      const ms = d.manager.status()
-      if (ms.state !== 'running' || !ms.model) return err(c, 409, 'model_not_loaded', 'Load a model first.')
-      if (!d.manager.target()) return err(c, 409, 'model_not_loaded', 'Engine not running.')
-    }
+    const noModel = remoteRoute ? null : await localModelRefusal(c, d)
+    if (noModel) return noModel
 
     // The task for this turn: an explicit message body wins; otherwise the last user message
     // (the seeded task on the first run).
