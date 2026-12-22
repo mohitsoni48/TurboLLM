@@ -13,6 +13,7 @@ import type { Config } from '../../../config/config'
 import { LINK_PRESETS } from '../../../link/capabilities'
 import type { LinkCapability, LinkRecord } from '../../../link/types'
 import { ContractClient, type JobSnapshot } from './contract-client'
+import { selectChatEngine } from './forward-chat-model'
 import { LinkProxy } from './forward-proxy'
 import { restartMediaDaemon } from './forward-restart'
 import { bootMediaDaemon, type MediaDaemon } from './media-daemon'
@@ -25,9 +26,9 @@ export const LINK_ID = 'link-to-host-h'
 export const HOST_KEY_ID = 'link-key-f'
 export const HOST_KEY_NAME = 'link:F'
 
-/** F's token grant: Turbo Link's full preset plus `media:generate` (MGEN-C-070.5). */
+/** F's token grant: Turbo Link's full preset, which includes `media:generate` (MGEN-C-070.5). */
 export function fullGrant(): string[] {
-  return [...LINK_PRESETS.full, 'media:generate']
+  return [...LINK_PRESETS.full]
 }
 
 export interface LinkPairOptions {
@@ -59,6 +60,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
     backends: { test: hostBackend },
     configure: (c) => {
       enableTurboLink(c, HOST_MACHINE)
+      selectChatEngine(c)
       c.apiKeys.push({
         id: HOST_KEY_ID,
         name: HOST_KEY_NAME,

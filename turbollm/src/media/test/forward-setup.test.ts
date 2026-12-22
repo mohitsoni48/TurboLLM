@@ -65,7 +65,10 @@ test("MGEN-C-006.2 with the chosen link offline, a submission is refused forward
 })
 
 test("MGEN-C-006.3 with a link token lacking media:generate, a submission is refused forward_forbidden and H's queue is unchanged", async () => {
-  const pair = await bootLinkPair({ grant: [...LINK_PRESETS.full] })
+  // The server preset never gains `media:generate`; the full preset without it would be upgraded at boot (MGEN-C-070.6).
+  const grant = [...LINK_PRESETS.server]
+  assert.ok(!grant.includes('media:generate'), 'the token lacks media:generate')
+  const pair = await bootLinkPair({ grant })
   try {
     const before = await hostQueue(pair)
     const answer = await pair.forwarder.client.submit(textToImage('fox'))

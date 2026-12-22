@@ -4,6 +4,7 @@
 // its time instead of spawning a process. This is the "engine log" flow:mgen-forward-swap-sides reads. The mocks
 // are node:test mocks of the test's context, so they are restored when the test ends.
 import type { TestContext } from 'node:test'
+import type { Config, Engine } from '../../../config/config'
 import type { Manager, StartOpts, Status } from '../../../engines/manager'
 
 export interface EngineEvent {
@@ -16,10 +17,28 @@ export interface EngineEvent {
   renderedSteps: number
 }
 
+/** The engine every chat model of these tests runs on. Never spawned: the probe stands in for its Manager. */
+const CHAT_ENGINE: Engine = {
+  id: 'fake-engine',
+  name: 'Fake engine',
+  binPath: '/nonexistent/fake-engine',
+  kind: 'llama-server',
+  version: '',
+  capabilities: { kvTypes: [], flags: [] },
+  addedAt: '',
+}
+
+/** Registers and selects the chat models' engine in `c`, as a daemon that loaded one of them would have it: the
+ *  media host reloads a chat model after a render only while its engine is the selected one. */
+export function selectChatEngine(c: Config): void {
+  c.engines = [CHAT_ENGINE]
+  c.activeEngineId = CHAT_ENGINE.id
+}
+
 /** Load options with a non-default context size, so a reload with default options would be visible. */
 export function chatModelOptions(key: string, ctx: number): StartOpts {
   return {
-    engine: { id: 'fake-engine', name: 'Fake engine', binPath: '/nonexistent/fake-engine' },
+    engine: CHAT_ENGINE,
     model: { key, name: key, path: `/models/${key}.gguf` },
     modelPath: `/models/${key}.gguf`,
     extraArgs: ['--ctx-size', String(ctx)],

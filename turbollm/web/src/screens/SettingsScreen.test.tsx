@@ -36,6 +36,8 @@ vi.mock('../lib/queries', () => ({
   useAppUpdatePolicyMutation: () => mut(), useDismissAppUpdateMutation: () => mut(),
   useEngines: () => ({ data: state.engines }),
 }))
+// Network & sharing's ComfyUI section holds the live media status block (MGEN-C-080), which these tests do not read.
+vi.mock('../lib/mgen-queries', () => ({ useMediaGenerationStatus: () => ({ data: undefined }) }))
 // Its live gauges poll hooks this file does not mock; the System tab is only opened for Restart.
 vi.mock('./settings/HardwareSection', () => ({ HardwareSection: () => null }))
 vi.mock('../lib/api', async (orig) => ({ ...(await orig<typeof import('../lib/api')>()), track: () => {} }))
