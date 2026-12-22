@@ -873,13 +873,13 @@ The plan's R4 renames the sidebar's Import title to mention the `.turbollm-chat.
 
 ### SF-58: What a tile, the viewer and a not-included line show for an item with no mode or no prompt (MGGL-C-060.1, MGGL-C-006, MGGL-C-041.1)
 
-- **Status:** Open. Raised by the web implementer while moving the web to `src/contract/media-gallery.ts`. Needs an owner decision.
+- **Status:** Built as option (1), pending owner confirmation. Raised by the web implementer while moving the web to `src/contract/media-gallery.ts`; option (1) chosen by the coordinator as the least surprising.
 
 The contract (the daemon is the source of truth) types `mode` and `prompt` as `string | null`: an item registered through Media register (the API, or an import whose description has none) may have neither, and `NotIncludedMedia.prompt` and `.mode` may be null too. The spec's texts assume both exist: `string:mggl.tile.label` is "{type}, {mode}, {prompt}, {date}", and `string:mgch.result.image_alt`, `string:mgch.result.video_label` and `string:mggl.import.not_included` take `{prompt}`. Before the swap the web typed both as always present, so a null reached the text as `mggl.mode.null` and `null`.
 
-Built now, as a stop-gap the owner should replace: a missing mode or prompt fills its placeholder with nothing (`gallery-text.ts` `promptText` and `modeName(...) ?? ''`), so a tile reads "Image, , , 1 Dec 2026". In the viewer details a missing mode, prompt, seed, steps or negative prompt is left out, the rule that already applies to every absent detail (no new behaviour).
+Built (option 1): a missing mode or prompt is left out together with its separator, keeping the order type, mode, prompt, date (then the duration for a video). `gallery-text.ts` `textWithoutMissing` removes a placeholder whose value is null and the separator before it (or after it when it opens the text), then fills the rest; the tile label, the viewer's title, the viewer's image alt text and video label, and the not-included line use it. So an item with neither reads "{type}, {date}", its alt text "Generated image: " becomes "Generated image", and the not-included line "Generated image not included in the export". In the viewer details a missing mode, prompt, seed, steps or negative prompt is left out, the rule that already applies to every absent detail (no new behaviour). The chat's own result (`GenerationResult.tsx`) always has the job's prompt and is unchanged.
 
-**Options:** (1) leave the segment and its comma out of the label and alt text; (2) use the type word for a missing mode, as the daemon does for the download name (daemon SF-36), and a new string such as `string:mggl.no_prompt` ("No prompt") for a missing prompt; (3) keep empty placeholders. Each changes only `promptText` and the label in `web/src/media/gallery/gallery-text.ts`.
+**Options:** (1) leave the segment and its comma out of the label and alt text; (2) use the type word for a missing mode, as the daemon does for the download name (daemon SF-36), and a new string such as `string:mggl.no_prompt` ("No prompt") for a missing prompt; (3) keep empty placeholders. Changing to (2) or (3) changes only `textWithoutMissing`'s callers in `web/src/media/gallery/`.
 
 ### SF-59: The web now reads the daemon's contract; the web fake must follow it (SF-56)
 
@@ -896,3 +896,11 @@ Built now, as a stop-gap the owner should replace: a missing mode or prompt fill
 - not-included media: the contract's `NotIncludedMedia` (`mode`, `prompt`, `createdAt` nullable) replaces the web chat's own type in `web/src/media/chat/generation-types.ts`.
 
 No contract type lacked a field the spec needs, so no daemon file changed.
+
+### SF-60: MGGL-C-053.1/053.7's "no new file on F" counts the models cache the device writes after it starts (MGGL-C-053.1, MGGL-C-053.7)
+
+- **Status:** Open. Raised by the web implementer during the combined gallery run. Test defect, for the test author; no production change.
+
+`src/media/gallery/test/forwarding.test.ts:190` counts every file under F's data directory (`filesUnder`) before the import and again after the refusal, and expects the same number. On this machine it fails every run, alone and in the full gallery run: `no new file on F, 7 !== 6`. Watching the test's temporary folder during a run alone (`--test-name-pattern="MGGL-C-053.1 MGGL-C-053.7"`) shows the seventh file is F's `models-cache.json`. The daemon writes it when its first model scan ends (`src/boot.ts:272` starts `scanner.rescan()` in the background at boot; `src/models/scanner.ts:466` `saveCache`), which can finish after the daemon answers ready and after the test has counted. Neither the scanner nor boot changed in this feature, and nothing in the import path starts a scan. The import itself leaves no chat, no import file and nothing on H (the other assertions before the count pass).
+
+**Recommendation:** count only files that are not the daemon's bookkeeping, as `copiesOf` in `src/media/test/test-support/forward-storage.ts` already does with its `BOOKKEEPING` pattern (which matches `.json`), or wait for F's first scan to end (`GET /api/models` reports `scanning: false`) before counting.

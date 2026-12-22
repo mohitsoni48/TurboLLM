@@ -5,7 +5,7 @@ import { Pause, Play } from 'lucide-react'
 import { useRef } from 'react'
 import type { GalleryMediaRecord } from '@contract/media-gallery'
 import { kindOf } from './gallery-list'
-import { promptText } from './gallery-text'
+import { textWithoutMissing } from './gallery-text'
 import { useMgglText } from './mggl-strings'
 import { useViewAddress } from './use-gallery-queries'
 
@@ -22,7 +22,7 @@ export function ViewerMedia({ item, unreachableHost }: { item: GalleryMediaRecor
     )
   }
   if (kindOf(item) === 'video') return <ViewerVideo item={item} url={url} />
-  return <img data-testid="mggl.viewer.media" src={url ?? undefined} alt={t('mgch.result.image_alt', { prompt: promptText(item.prompt) })} className={MEDIA_CLASS} />
+  return <img data-testid="mggl.viewer.media" src={url ?? undefined} alt={textWithoutMissing(t, 'mgch.result.image_alt', { prompt: item.prompt })} className={MEDIA_CLASS} />
 }
 
 function ViewerVideo({ item, url }: { item: GalleryMediaRecord; url: string | null }) {
@@ -40,7 +40,7 @@ function ViewerVideo({ item, url }: { item: GalleryMediaRecord; url: string | nu
         src={url ?? undefined}
         controls
         preload="metadata"
-        aria-label={t('mgch.result.video_label', { prompt: promptText(item.prompt) })}
+        aria-label={textWithoutMissing(t, 'mgch.result.video_label', { prompt: item.prompt })}
         className={MEDIA_CLASS}
       />
       <div className="flex items-center gap-2">

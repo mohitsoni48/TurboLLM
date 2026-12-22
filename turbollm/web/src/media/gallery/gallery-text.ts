@@ -2,7 +2,7 @@
 // MGGL-C-060.1, MGGL-C-061): every text from a string key, numbers, sizes and dates in the locale's format. Pure.
 import type { GalleryItem, GalleryItemAnswer, GalleryMediaRecord } from '@contract/media-gallery'
 import type { MediaStorageSummary } from '@contract/media-status'
-import { formatCount, formatSize, type MgenText } from '../mgen-strings'
+import { fillTemplate, formatCount, formatSize, type MgenText } from '../mgen-strings'
 import { isDeletedItem, kindOf } from './gallery-list'
 
 export function typeWord(t: MgenText, item: Pick<GalleryMediaRecord, 'media_type' | 'mode'>): string {
@@ -14,10 +14,25 @@ export function modeName(t: MgenText, mode: string | null): string | null {
   return mode === null ? null : t(`mggl.mode.${mode}`)
 }
 
-/** The prompt where a text names it. An item registered with no prompt or mode fills the placeholder with nothing
- *  until the owner decides what it shows (gallery SPEC-FEEDBACK SF-58). */
-export function promptText(prompt: string | null): string {
-  return prompt ?? ''
+/** The text of `key` with the parts an item lacks left out: a placeholder whose value is null goes, together with the
+ *  separator before it (or after it, when it opens the text). An item registered with no mode or prompt names only
+ *  what it has (gallery SPEC-FEEDBACK SF-58). */
+export function textWithoutMissing(t: MgenText, key: string, values: Record<string, string | null>): string {
+  const present: Record<string, string> = {}
+  let template = t(key)
+  for (const [name, value] of Object.entries(values)) {
+    if (value === null) template = withoutPlaceholder(template, name)
+    else present[name] = value
+  }
+  return fillTemplate(template, present)
+}
+
+const SEPARATOR = String.raw`[\s,:;]*`
+
+function withoutPlaceholder(template: string, name: string): string {
+  const placeholder = String.raw`\{${name}\}`
+  const leading = new RegExp(`^${placeholder}${SEPARATOR}`)
+  return leading.test(template) ? template.replace(leading, '') : template.replace(new RegExp(`${SEPARATOR}${placeholder}`), '')
 }
 
 export function durationText(t: MgenText, seconds: number, locale: string): string {
@@ -36,7 +51,7 @@ export function momentText(createdAt: number, locale: string): string {
 
 /** A tile's accessible name: type, mode, prompt and date, then the duration for a video (MGGL-C-060.1). */
 export function tileLabel(t: MgenText, item: GalleryMediaRecord, locale: string): string {
-  const label = t('mggl.tile.label', { type: typeWord(t, item), mode: modeName(t, item.mode) ?? '', prompt: promptText(item.prompt), date: dayText(item.created_at, locale) })
+  const label = textWithoutMissing(t, 'mggl.tile.label', { type: typeWord(t, item), mode: modeName(t, item.mode), prompt: item.prompt, date: dayText(item.created_at, locale) })
   return kindOf(item) === 'video' && item.duration_s !== null ? `${label}, ${durationText(t, item.duration_s, locale)}` : label
 }
 
