@@ -15,6 +15,17 @@ export interface StoredReply {
 }
 
 export function replyParts(reply: StoredReply): ReplyPart[] {
+  const { parts, placed, placedText } = timelineParts(reply)
+  // Text written after the last block (the reply's tail once its last call returned) is in the content only.
+  if (placedText > 0 && reply.content.length > placedText) appendText(parts, reply.content.slice(placedText))
+  // A reply stored without a timeline (or with parts the timeline does not place): its text, then its parts.
+  if (placedText === 0 && reply.content) parts.unshift({ type: 'text', text: reply.content })
+  for (const part of reply.generationParts) if (!placed.has(part.partId)) parts.push(...partView(part))
+  return parts
+}
+
+/** The parts the reply's timeline places, in its order, with the parts it placed and how much of its text. */
+function timelineParts(reply: StoredReply): { parts: ReplyPart[]; placed: Set<string>; placedText: number } {
   const byId = new Map(reply.generationParts.map((part) => [part.partId, part]))
   const placed = new Set<string>()
   const parts: ReplyPart[] = []
@@ -24,18 +35,12 @@ export function replyParts(reply: StoredReply): ReplyPart[] {
       appendText(parts, block.text)
       placedText += block.text.length
     }
-    if (block.type !== 'generation' || !block.id) continue
-    const part = byId.get(block.id)
+    const part = block.type === 'generation' && block.id ? byId.get(block.id) : undefined
     if (!part) continue
     placed.add(part.partId)
     parts.push(...partView(part))
   }
-  // Text written after the last block (the reply's tail once its last call returned) is in the content only.
-  if (placedText > 0 && reply.content.length > placedText) appendText(parts, reply.content.slice(placedText))
-  // A reply stored without a timeline (or with parts the timeline does not place): its text, then its parts.
-  if (placedText === 0 && reply.content) parts.unshift({ type: 'text', text: reply.content })
-  for (const part of reply.generationParts) if (!placed.has(part.partId)) parts.push(...partView(part))
-  return parts
+  return { parts, placed, placedText }
 }
 
 function appendText(parts: ReplyPart[], text: string): void {

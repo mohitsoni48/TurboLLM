@@ -49,6 +49,18 @@ export function reattachParts(d: Deps, replyId: string): { parts: Record<string,
   return port ? partsSoFar(port, d.db, replyId) : null
 }
 
+/** The first frames of a viewer attaching to a run already under way: the run's meta, then its reply's parts so far
+ *  when there are any (reattachParts). */
+export async function writeReattachHead(
+  d: Deps,
+  meta: { assistantMessageId: string },
+  write: (frame: { event: string; data: string }) => Promise<void>,
+): Promise<void> {
+  await write({ event: 'meta', data: JSON.stringify(meta) })
+  const parts = reattachParts(d, meta.assistantMessageId)
+  if (parts) await write({ event: 'parts', data: JSON.stringify(parts) })
+}
+
 /** Whether Fork from here must refuse `messageId`: only while the model streams text into it (fork-gate.ts). A turn
  *  parked on its generate jobs is not streaming (MGCH-C-082.6). */
 export function forkRefused(d: Deps, convId: string, messageId: string): boolean {

@@ -40,7 +40,7 @@ import { contentDisposition } from '../api/http'
 import { folderFilesTurnTool } from './folder-files/folder-files-tool'
 import { type ChatHold, reloadFailedMessage } from '../media/chat-hold'
 import { modelHold, resolveChatUpstreamAfterHold } from './held-chat-model'
-import { chatMediaCredential, chatMediaTurn, conversationView, forkRefused, reattachParts } from './media/chat-media-hooks'
+import { chatMediaCredential, chatMediaTurn, conversationView, forkRefused, writeReattachHead } from './media/chat-media-hooks'
 import { forcedFromContinue, forcedFromSend } from './media/forced-routes'
 import type { ForcedAnswer } from './media/forced-send'
 import { waitOutHold } from './media/waiting-turn'
@@ -239,11 +239,7 @@ function respondWithChatRun(c: Context, d: Deps, run: ChatRun | null, fromSeq: n
     const keepalive = setInterval(() => { if (!writing) void stream.write(': keepalive\n\n') }, KEEPALIVE_MS)
     keepalive.unref()
     try {
-      if (opts.synthMeta && !run.ended) {
-        await write({ event: 'meta', data: JSON.stringify(run.meta) })
-        const parts = reattachParts(d, run.meta.assistantMessageId)
-        if (parts) await write({ event: 'parts', data: JSON.stringify(parts) })
-      }
+      if (opts.synthMeta && !run.ended) await writeReattachHead(d, run.meta, write)
       for await (const ev of sub) {
         const data = JSON.stringify(ev.data)
         await write(ev.seq < 0 ? { event: ev.event, data } : { id: String(ev.seq), event: ev.event, data })
@@ -771,18 +767,9 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const isStrings = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string')
     if (!isStrings(images) || !isStrings(audio) || !isStrings(textAttachments) || (b.docContext != null && typeof b.docContext !== 'string'))
       return err(c, 400, 'invalid_input', 'images, audio and textAttachments must be arrays of strings, and docContext a string.')
-    // Ask for the reply as speech: absent or false, the turn is the ordinary text turn, untouched.
-    if (b.replyAudio != null && typeof b.replyAudio !== 'boolean') return err(c, 400, 'invalid_input', 'replyAudio must be a boolean.')
-    const replyAudio = b.replyAudio === true
-    // The spoken reply's audio as it is generated (audio_chunk frames), for a page that plays it as it arrives.
-    if (b.streamAudio != null && typeof b.streamAudio !== 'boolean') return err(c, 400, 'invalid_input', 'streamAudio must be a boolean.')
-    const streamAudio = b.streamAudio === true
-    if (streamAudio && !replyAudio) return err(c, 400, 'invalid_input', 'streamAudio needs replyAudio: there is no spoken reply to stream.')
-    // A hands-free cascade turn (ADR-501, ADR-502): answered as a typed turn is; only its title and memory timing and
-    // its stats mark differ. A spoken reply (replyAudio) is another path, with a prompt of its own.
-    if (!isOptionalBoolean(b.voice)) return err(c, 400, 'invalid_input', VOICE_NOT_BOOLEAN)
-    const voiceTurn = b.voice === true
-    if (voiceTurn && replyAudio) return err(c, 400, 'invalid_input', 'voice and replyAudio cannot be combined: a spoken reply has its own prompt.')
+    const replyMode = sendReplyMode(b)
+    if ('refusal' in replyMode) return err(c, 400, 'invalid_input', replyMode.refusal)
+    const { replyAudio, streamAudio, voiceTurn } = replyMode
     const audioRefusal = voiceClipsRefusal(audio)
     if (audioRefusal) return err(c, 400, 'invalid_input', audioRefusal)
     // A clip is told from an image by what it is, not by the field it came in (chat-compaction.ts mediaPart): sent
@@ -993,15 +980,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // alone in a group with no active member, which no switcher can reach.
       variantGroup = db.getMessage(replaced.id)!.variantGroup!
     } else {
-      // Otherwise, a reply an earlier POST /regenerate deactivated (API clients), if any. Must
-      // look specifically at the message immediately after the current active tail
-      // (getNextMessageAfterSeq), NOT "whatever has the globally highest seq" — a conversation
-      // with more than one branch point can have unrelated, higher-seq messages sitting inactive
-      // in a completely different branch.
-      const priorVariant = db.getNextMessageAfterSeq(convId, lastUser.seq)
-      variantGroup = priorVariant && priorVariant.role === 'assistant' && !priorVariant.isActive
-        ? (priorVariant.variantGroup ?? priorVariant.id)
-        : undefined
+      variantGroup = regeneratedVariantGroup(db, convId, lastUser.seq)
     }
 
     // Create a placeholder assistant message
@@ -1560,6 +1539,34 @@ const VOICE_NOT_BOOLEAN = 'voice must be a boolean.'
 
 function isOptionalBoolean(value: unknown): boolean {
   return value == null || typeof value === 'boolean'
+}
+
+/** How a send asks to be answered, or why its answer flags cannot be taken. */
+function sendReplyMode(b: { replyAudio?: unknown; streamAudio?: unknown; voice?: unknown }): { replyAudio: boolean; streamAudio: boolean; voiceTurn: boolean } | { refusal: string } {
+  // Ask for the reply as speech: absent or false, the turn is the ordinary text turn, untouched.
+  if (!isOptionalBoolean(b.replyAudio)) return { refusal: 'replyAudio must be a boolean.' }
+  const replyAudio = b.replyAudio === true
+  // The spoken reply's audio as it is generated (audio_chunk frames), for a page that plays it as it arrives.
+  if (!isOptionalBoolean(b.streamAudio)) return { refusal: 'streamAudio must be a boolean.' }
+  const streamAudio = b.streamAudio === true
+  if (streamAudio && !replyAudio) return { refusal: 'streamAudio needs replyAudio: there is no spoken reply to stream.' }
+  // A hands-free cascade turn (ADR-501, ADR-502): answered as a typed turn is; only its title and memory timing and
+  // its stats mark differ. A spoken reply (replyAudio) is another path, with a prompt of its own.
+  if (!isOptionalBoolean(b.voice)) return { refusal: VOICE_NOT_BOOLEAN }
+  const voiceTurn = b.voice === true
+  if (voiceTurn && replyAudio) return { refusal: 'voice and replyAudio cannot be combined: a spoken reply has its own prompt.' }
+  return { replyAudio, streamAudio, voiceTurn }
+}
+
+/** The variant group for a Regenerate that sets no reply aside itself: that of a reply an earlier POST /regenerate
+ *  deactivated (API clients), if any. Must look specifically at the message immediately after the current active
+ *  tail at `seq` (getNextMessageAfterSeq), NOT "whatever has the globally highest seq": a conversation with more than
+ *  one branch point can have unrelated, higher-seq messages sitting inactive in a completely different branch. */
+function regeneratedVariantGroup(db: Deps['db'], convId: string, seq: number): string | undefined {
+  const priorVariant = db.getNextMessageAfterSeq(convId, seq)
+  return priorVariant && priorVariant.role === 'assistant' && !priorVariant.isActive
+    ? (priorVariant.variantGroup ?? priorVariant.id)
+    : undefined
 }
 
 // The sink guard and the engine-error type live with the loop (generation-core.ts); exported here as before.

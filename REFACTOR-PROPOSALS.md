@@ -354,8 +354,8 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 
 ## RP-37: Legacy size and complexity in the files this feature touched
 
-- **Where:** `turbollm/src/chat/chat-routes.ts` (1 110 lines; the route registrar is 513 lines; the send and continue handlers have complexity 61 and 62), `turbollm/src/chat/generation-core.ts` (`runGenerationCore` complexity 255), `turbollm/src/chat/db.ts` (1 069 lines), `turbollm/src/tools/execute-with-approval.ts` (complexity 51), `turbollm/src/tools/tool-registry.ts` (`buildToolDefinitions` 22, `executeTool` 69), `turbollm/src/server.ts` (`createServer` 69 lines).
-- **Problem:** all of these were over the quality limits before this feature. This feature added only delegating lines: 23 lines in chat-routes.ts, the parking hand-off in generation-core.ts (in `tool-parking.ts`), and the forced and media modules under `src/chat/media/`.
+- **Where:** `turbollm/src/chat/chat-routes.ts` (1 115 counted lines against 1 087 on the base; the route registrar is 505 lines (base 507); the send handler has complexity 49 and 72 lines (base 59 and 74), the continue handler 57 and 63 (base 60 and 63), the conversation read 53, the stream route 69, all over the limits on the base), `turbollm/src/chat/generation-core.ts` (`runGenerationCore` complexity 255), `turbollm/src/chat/db.ts` (1 069 lines), `turbollm/src/tools/execute-with-approval.ts` (complexity 51), `turbollm/src/tools/tool-registry.ts` (`buildToolDefinitions` 22, `executeTool` 69), `turbollm/src/server.ts` (`createServer` 69 lines).
+- **Problem:** all of these were over the quality limits before this feature. This feature added only delegating lines: 28 counted lines in chat-routes.ts (its media calls, plus `sendReplyMode` and `regeneratedVariantGroup`, extracted so the send and continue handlers did not grow; the file itself still did, and only the split below brings it back), the parking hand-off in generation-core.ts (in `tool-parking.ts`), and the forced and media modules under `src/chat/media/`.
 - **Proposal:** split chat-routes.ts by route (send, continue, stream, branch, export) and extract the tool loop of `runGenerationCore` into its own module with the parking step (RP-27).
 - **Safety net:** `src/chat/**/*.test.ts`.
 - **Size and risk:** large.
@@ -612,3 +612,12 @@ The RP numbers in this section are counted on their own: they come from the work
 - **Size and risk:** two files; none.
 - **Blocks this feature?** No.
 
+## RP-57: `agent-routes.ts` types its context as `any` behind a suppression, and runs learn-folder fire and forget
+
+- **Where:** `turbollm/src/agents/agent-routes.ts` (`err(c: any, ...)` behind `eslint-disable-next-line @typescript-eslint/no-explicit-any` at line 16; `void (async () => { ... })()` in `POST /api/v1/skills/learn-folder`; that closure has cognitive complexity 75 and the registrar 97 lines).
+- **Problem:** a suppression in production code and an untyped context (Errors, Comments and noise); a detached task with no owner or cancellation (Structure: never fire and forget).
+- **Evidence:** the `rules` check counts the suppression as an inherited finding; a daemon shutdown during a folder distill leaves the agent task running with no way to stop it.
+- **Proposal:** type `err` with Hono's `Context` (as `takenSkillIdError` now is) and drop the suppression; move learn-folder's import and distill into a `learnSkillsFromFolder` job in `skill-jobs.ts`, started and cancelled through the agent task registry.
+- **Safety net:** `agent-routes.default-skills.test.ts`, `chat-agent-routes.body.test.ts`, `src/chat/media/test/reserved-skill-ids.test.ts`, plus a new test for learn-folder's done and fail lines.
+- **Size and risk:** small for `err`; medium for the job (the Agents screen reads its task lines).
+- **Blocks this feature?** No.
