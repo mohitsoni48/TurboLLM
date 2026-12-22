@@ -1,6 +1,6 @@
 {
  "function": "mgwf_download_plan",
- "description": "Which files an accepted confirmation starts: present or already-downloading files skipped, a repeated confirmation key ignored, and the disk guard against the set plus every other unfinished download on the disk times value:mgwf.download.disk_margin. Proves MGWF-C-021.1, MGWF-C-021.2, MGWF-C-021.3, MGWF-C-022.1, MGWF-C-022.2 (MGWF-C-107).",
+ "description": "Which files an accepted confirmation starts: present, queued or downloading files skipped, a repeated confirmation key ignored, and the disk guard against the set plus the remaining bytes of every other unfinished download on the disk (queued, downloading, paused or failed with its partial file kept) times value:mgwf.download.disk_margin. Proves MGWF-C-021.1, MGWF-C-021.2, MGWF-C-021.3, MGWF-C-022.1, MGWF-C-022.2, MGWF-C-022.3 (MGWF-C-107).",
  "cases": [
   {
    "id": "dp-001",
@@ -11,7 +11,7 @@
      "text_encoders/mgwf_umt5_text.safetensors",
      "vae/mgwf_video_vae.safetensors"
     ],
-    "live": [],
+    "unfinished": [],
     "confirmations": [
      {
       "key": "k1",
@@ -51,7 +51,7 @@
    "input": {
     "free_bytes": 1000000000000,
     "present": [],
-    "live": [],
+    "unfinished": [],
     "confirmations": [
      {
       "key": "k1",
@@ -124,7 +124,7 @@
    "input": {
     "free_bytes": 1000000000000,
     "present": [],
-    "live": [],
+    "unfinished": [],
     "confirmations": [
      {
       "key": "k1",
@@ -168,7 +168,7 @@
    "input": {
     "free_bytes": 3460300,
     "present": [],
-    "live": [],
+    "unfinished": [],
     "confirmations": [
      {
       "key": "k1",
@@ -197,7 +197,7 @@
    "input": {
     "free_bytes": 3460301,
     "present": [],
-    "live": [],
+    "unfinished": [],
     "confirmations": [
      {
       "key": "k1",
@@ -227,10 +227,11 @@
    "input": {
     "free_bytes": 4194304,
     "present": [],
-    "live": [
+    "unfinished": [
      {
       "dest": "chat/qwen3-8b-q4.gguf",
-      "remaining": 2097152
+      "remaining": 2097152,
+      "state": "downloading"
      }
     ],
     "confirmations": [
@@ -261,10 +262,11 @@
    "input": {
     "free_bytes": 6291456,
     "present": [],
-    "live": [
+    "unfinished": [
      {
       "dest": "chat/qwen3-8b-q4.gguf",
-      "remaining": 2097152
+      "remaining": 2097152,
+      "state": "downloading"
      }
     ],
     "confirmations": [
@@ -296,7 +298,7 @@
    "input": {
     "free_bytes": 4194304,
     "present": [],
-    "live": [],
+    "unfinished": [],
     "confirmations": [
      {
       "key": "k1",
@@ -340,10 +342,11 @@
    "input": {
     "free_bytes": 1000000000000,
     "present": [],
-    "live": [
+    "unfinished": [
      {
       "dest": "text_encoders/mgwf_umt5_text.safetensors",
-      "remaining": 1048576
+      "remaining": 1048576,
+      "state": "queued"
      }
     ],
     "confirmations": [
@@ -381,6 +384,112 @@
        "mgwf_i2v_14b.safetensors",
        "mgwf_video_vae.safetensors",
        "mgwf_clip_vision.safetensors"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-010",
+   "note": "MGWF-C-022.3 a set that fits alone but not beside the remaining bytes of a paused download on the same disk is refused",
+   "input": {
+    "free_bytes": 4194304,
+    "present": [],
+    "unfinished": [
+     {
+      "dest": "diffusion_models/mgwf_t2v_1b.safetensors",
+      "remaining": 2097152,
+      "state": "paused"
+     }
+    ],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [],
+      "refused": "insufficient_disk"
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-011",
+   "note": "a failed download whose partial file is kept still counts its remaining bytes",
+   "input": {
+    "free_bytes": 4194304,
+    "present": [],
+    "unfinished": [
+     {
+      "dest": "chat/qwen3-8b-q4.gguf",
+      "remaining": 2097152,
+      "state": "failed_partial"
+     }
+    ],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [],
+      "refused": "insufficient_disk"
+     }
+    ]
+   }
+  },
+  {
+   "id": "dp-012",
+   "note": "boundary: free space exactly (3 MiB + 2 MiB paused) x 1.1 starts the set",
+   "input": {
+    "free_bytes": 5767168,
+    "present": [],
+    "unfinished": [
+     {
+      "dest": "diffusion_models/mgwf_t2v_1b.safetensors",
+      "remaining": 2097152,
+      "state": "paused"
+     }
+    ],
+    "confirmations": [
+     {
+      "key": "k1",
+      "files": [
+       {
+        "name": "mgwf_base_xl.safetensors",
+        "folder_kind": "checkpoints",
+        "bytes": 3145728
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "results": [
+     {
+      "started": [
+       "mgwf_base_xl.safetensors"
       ]
      }
     ]

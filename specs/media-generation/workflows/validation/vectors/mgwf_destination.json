@@ -1,12 +1,17 @@
 {
  "function": "mgwf_destination",
- "description": "The download destination <install>/models/<folder kind>/<name>, or the manual route when ComfyUI is on another machine or its install location is unknown. Proves MGWF-C-028.1, MGWF-C-028.2 and the destination rule of MGWF-C-107.",
+ "description": "The download destination <install>/models/<folder kind>/<name>, or the manual route when ComfyUI is on another machine or its install location is unknown. An address on this computer is a loopback address, its host name or one of its own interface addresses, its LAN address included. Proves MGWF-C-028.1, MGWF-C-028.2, MGWF-C-028.3 and the destination and locality rules of MGWF-C-107.",
  "cases": [
   {
    "id": "de-001",
    "note": "a local ComfyUI known from the gate node install: the install is the custom nodes folder's parent",
    "input": {
     "comfy_address": "http://127.0.0.1:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
     "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
     "install_location": null,
     "file": {
@@ -24,6 +29,11 @@
    "note": "a local ComfyUI known from Settings > ComfyUI",
    "input": {
     "comfy_address": "http://localhost:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
     "gate_custom_nodes": null,
     "install_location": "/srv/comfy",
     "file": {
@@ -41,6 +51,11 @@
    "note": "IPv6 loopback is this machine",
    "input": {
     "comfy_address": "http://[::1]:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
     "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
     "install_location": null,
     "file": {
@@ -58,6 +73,11 @@
    "note": "MGWF-C-028.1 a ComfyUI address on another machine: files are placed by hand",
    "input": {
     "comfy_address": "http://192.168.1.20:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
     "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
     "install_location": null,
     "file": {
@@ -75,7 +95,166 @@
    "note": "MGWF-C-028.2 a local address with no known install location: files are placed by hand",
    "input": {
     "comfy_address": "http://127.0.0.1:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
     "gate_custom_nodes": null,
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "manual",
+    "reason": "mgwf.manual.reason_remote"
+   }
+  },
+  {
+   "id": "de-006",
+   "note": "MGWF-C-028.3 the ComfyUI address is this computer's own LAN address and the install is known: download is offered",
+   "input": {
+    "comfy_address": "http://192.168.1.10:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/opt/ComfyUI/models/checkpoints/mgwf_base_xl.safetensors"
+   }
+  },
+  {
+   "id": "de-007",
+   "note": "the ComfyUI address is this computer's host name, in any letter case",
+   "input": {
+    "comfy_address": "http://Studio-Desk:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/opt/ComfyUI/models/checkpoints/mgwf_base_xl.safetensors"
+   }
+  },
+  {
+   "id": "de-008",
+   "note": "an IPv6 address assigned to this computer counts as local",
+   "input": {
+    "comfy_address": "http://[fe80::a1b2]:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/opt/ComfyUI/models/checkpoints/mgwf_base_xl.safetensors"
+   }
+  },
+  {
+   "id": "de-009",
+   "note": "another loopback address (127.0.0.0/8) is this computer",
+   "input": {
+    "comfy_address": "http://127.0.0.2:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "download",
+    "destination": "/opt/ComfyUI/models/checkpoints/mgwf_base_xl.safetensors"
+   }
+  },
+  {
+   "id": "de-010",
+   "note": "this computer's LAN address but no known install location: placed by hand",
+   "input": {
+    "comfy_address": "http://192.168.1.10:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": null,
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "manual",
+    "reason": "mgwf.manual.reason_remote"
+   }
+  },
+  {
+   "id": "de-011",
+   "note": "another host on the same LAN is not this computer",
+   "input": {
+    "comfy_address": "http://192.168.1.11:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
+    "install_location": null,
+    "file": {
+     "name": "mgwf_base_xl.safetensors",
+     "folder_kind": "checkpoints"
+    }
+   },
+   "expect": {
+    "route": "manual",
+    "reason": "mgwf.manual.reason_remote"
+   }
+  },
+  {
+   "id": "de-012",
+   "note": "another host name is not this computer",
+   "input": {
+    "comfy_address": "http://render-box:8188",
+    "host_name": "studio-desk",
+    "own_addresses": [
+     "192.168.1.10",
+     "fe80::a1b2"
+    ],
+    "gate_custom_nodes": "/opt/ComfyUI/custom_nodes",
     "install_location": null,
     "file": {
      "name": "mgwf_base_xl.safetensors",

@@ -18,9 +18,9 @@ Everything in the parent's harness (comfy-stub, comfy-install, contract client, 
 
 ## Feasibility in the shipped app
 
-Checked at revision 6 against the code the criteria touch, so every check can fail for the reason it names:
+Checked at revision 6 against the code the criteria touch, and again at revision 11 for the changed rules (disk guard, ComfyUI address locality), so every check can fail for the reason it names:
 
-- `turbollm/src/downloads/downloads.ts`: the existing download manager writes a `.part` beside the destination, resumes with Range guarded by `If-Range` on the server's strong validator, verifies SHA-256 before the final name, restores persisted rows as paused after a restart, runs `downloadConcurrency` files at once, and guards disk space as free ≥ size × 1.1 after the unwritten bytes of the other queued and downloading rows on the same volume (matching `value:mgwf.download.disk_margin`). Two things the criteria need are not there today and are new work, observable by these checks: destinations are confined to the chat model folders (`assertInsideModelDir`), so a ComfyUI `models/<folder kind>/` destination needs a new allowed root (flow:mgwf-download-confirmation observes the path); and a finished file requests the chat model folder rescan (flow:mgwf-download-makes-ready observes that none happens). The guard does not count paused or errored rows; MGWF-C-022 says "every other unfinished download", so flow:mgwf-disk-guard uses a downloading chat model row, which both readings count.
+- `turbollm/src/downloads/downloads.ts`: the existing download manager writes a `.part` beside the destination, resumes with Range guarded by `If-Range` on the server's strong validator, verifies SHA-256 before the final name, restores persisted rows as paused after a restart, runs `downloadConcurrency` files at once, and guards disk space (`assertDisk`, `unwrittenOnVolume`) as free minus the unwritten bytes of the other queued and downloading rows ≥ size × 1.1, on accept, at run start and on resume. Two things the criteria need are not there today and are new work, observable by these checks: destinations are confined to the chat model folders (`assertInsideModelDir`), so a ComfyUI `models/<folder kind>/` destination needs a new allowed root (flow:mgwf-download-confirmation observes the path); and a finished file requests the chat model folder rescan (flow:mgwf-download-makes-ready observes that none happens). The guard differs from MGWF-C-022 and MGWF-C-107 in two ways that are new work, each observable: it skips paused and errored rows (flow:mgwf-disk-guard's paused-row case and `mgwf_download_plan/dp-010`, `dp-011` fail on it), and it applies the 1.1 margin to the row's own bytes only, not to the sum of every unfinished download (the boundaries `dp-012` and `mgwf_start_guard/sg-001`, `sg-002` fail on it). Nothing in `turbollm/src` judges whether an address is one of this computer's own today (only loopback binds, `auth.ts`), so the LAN address rule of MGWF-C-028 and MGWF-C-107 is new work; flow:mgwf-manual-placement case C fails while a LAN address is treated as another machine.
 - `turbollm/src/config/config.ts`: Settings > ComfyUI holds `enabled`, `gatePath` (the gate node's custom nodes folder), `url`, `reverseGate` and `cachePersist`; the install is the parent of `gatePath`, or the install location the parent feature adds (MGEN-C-003). Flows set the install through the gate path and, for MGWF-C-028.2, leave both unset.
 - `turbollm/web/src/screens/SettingsScreen.tsx` and `turbollm/web/src/screens/settings/`: there is no Media generation > Workflows section yet; it is new UI, selected by test ID only. The existing Downloads panel is at the top of Models > Discover (`turbollm/web/src/screens/ModelsScreen.tsx`), selected as `downloads.panel`.
 - `turbollm/src/link/capabilities.ts`, `turbollm/src/link/link-routes.ts`: grants are capability lists (`config:write`, `downloads:write`, `models:use` and the rest, plus the parent's `media:generate`); the Turbo Link route set is explicit, so a write route absent from it is refused to a linked device whatever its grant (MGWF-C-070.4 can fail if a workflow write is added to it).
@@ -190,15 +190,19 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 **Observed:** after the clean restart the job records version 1 and runs its graph; after the hard kill the capabilities read still reports version 1 in effect and version 2 waiting for models; the kept copy is in the daemon's private storage (storage probe) and no partially written copy file is left beside it. With ComfyUI stopped across the restart the job is accepted and, once ComfyUI starts, runs version 1 (vector `ve-008`).
 
 ### contract:mgwf-readiness-states
-**Criteria:** MGWF-C-010.1, MGWF-C-010.2, MGWF-C-010.3, MGWF-C-010.5
-**Preconditions:** comfy-stub ready serving `fixtures/object-info.json`; `manifest-v1.json`; workflows imported with ComfyUI ready: `t2i-custom-node.json`, `t2i-no-output.json`; comfy-install models folder set per case.
+**Criteria:** MGWF-C-010.1, MGWF-C-010.2, MGWF-C-010.3, MGWF-C-010.5, MGWF-C-010.6
+**Preconditions:** comfy-stub ready serving `fixtures/object-info.json`; `manifest-v1.json`; workflows imported with ComfyUI ready: `t2i-custom-node.json`, `t2i-no-output.json` (both load `mgwf_base_xl.safetensors`); comfy-install models folder set per case.
 **Steps:**
 ```yaml
+- api: {call: capabilities, as: owner, save: before}
 - fs: {remove: models/checkpoints/mgwf_base_xl.safetensors}
 - api: {call: recheck, as: owner}
 - api: {call: capabilities, as: owner, save: read}
+- comfy: {remove_node_types: [KSampler]}
+- api: {call: recheck, as: owner}
+- api: {call: capabilities, as: owner, save: no_sampler}
 ```
-**Observed:** the text to image default reads `models_missing` listing `mgwf_base_xl.safetensors` with folder kind `checkpoints`, shown as `string:mgwf.readiness.models_missing` with count 1 (MGWF-C-010.1, vector `mgwf_readiness/rd-002`); the custom node workflow reads `nodes_missing` naming `MgwfUltraSharpen` with `string:mgwf.readiness.nodes_missing`, and, because its checkpoint is also gone, lists `mgwf_base_xl.safetensors` too (MGWF-C-010.2, MGWF-C-010.5, vectors `rd-003`, `rd-006`); the no-output workflow reads `invalid` with `string:mgwf.import.error.no_output` (MGWF-C-010.3, vector `rd-004`). Each workflow has exactly one readiness value. Positive control: with the file back, the default reads ready (`rd-001`).
+**Observed:** the text to image default reads `models_missing` listing `mgwf_base_xl.safetensors` with folder kind `checkpoints`, shown as `string:mgwf.readiness.models_missing` with count 1 (MGWF-C-010.1, vector `mgwf_readiness/rd-002`); the custom node workflow reads `nodes_missing` naming `MgwfUltraSharpen` with `string:mgwf.readiness.nodes_missing`, and, because its checkpoint is also gone, lists `mgwf_base_xl.safetensors` too (MGWF-C-010.2, MGWF-C-010.5, vectors `rd-003`, `rd-006`); the no-output workflow reads `invalid` with `string:mgwf.import.error.no_output` in `before`, with every file present (MGWF-C-010.3, vector `rd-004`), and still reads `invalid` with that reason in `read`, after its checkpoint is gone, never `models_missing` (MGWF-C-010.6, `rd-014`). In `no_sampler`, with a node type it uses also gone, it reads `nodes_missing` naming `KSampler`, which comes before `invalid` (`rd-015`). Each workflow has exactly one readiness value. Positive control: with the file and node type back, the default reads ready (`rd-001`).
 
 ### flow:mgwf-readiness-comfy-stopped
 **Criteria:** MGWF-C-010.4, MGWF-C-011.1
@@ -302,8 +306,8 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 **Observed:** after the two concurrent accepts there is one download row for `mgwf_base_xl.safetensors`, one `.part` file and one ranged request series at model-host stub (vector `mgwf_download_plan/dp-003`); the double activation in the UI adds no second row either, and the dialog closes once. The file finishes with the manifest checksum.
 
 ### flow:mgwf-disk-guard
-**Criteria:** MGWF-C-022.1, MGWF-C-022.2
-**Preconditions:** text to image default reads `models_missing` (one 3 MiB file); local install on the small volume; model-host stub serving; the daemon's chat model folder on the same volume.
+**Criteria:** MGWF-C-022.1, MGWF-C-022.2, MGWF-C-022.3, MGWF-C-022.4
+**Preconditions:** text to image default reads `models_missing` (one 3 MiB file); local install on the small volume; model-host stub serving; the daemon's chat model folder on the same volume; download concurrency 1.
 **Steps:**
 ```yaml
 - disk: {free_bytes: 3460300}
@@ -314,8 +318,27 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 - disk: {free_bytes: 4194304}
 - api: {call: chat_model_download, as: owner, bytes: 2097152, throttle: slow, state: downloading}
 - api: {call: download_accept, as: owner, mode: text_to_image, key: c}
+- api: {call: chat_model_cancel, as: owner}
+- api: {call: chat_model_download, as: owner, bytes: 2097152, state: paused}
+- api: {call: download_accept, as: owner, mode: text_to_image, key: d}
+- disk: {free_bytes: 5767168}
+- api: {call: download_accept, as: owner, mode: text_to_image, key: e}
+- api: {call: download_cancel, as: owner, mode: text_to_image}
+- api: {call: chat_model_cancel, as: owner}
 ```
-**Observed:** with free space one byte short of 3 MiB × `value:mgwf.download.disk_margin` the accept starts nothing, model-host stub records no request, and `string:mgwf.download.insufficient_disk` shows the space needed and the volume's free space (MGWF-C-022.1, vector `mgwf_download_plan/dp-004`); one byte more starts the download (boundary, `dp-005`). With a chat model download running on the same volume, a set that fits alone (3.3 MiB needed of 4 MiB) is refused the same way and nothing starts (MGWF-C-022.2, `dp-006`); with 6 MiB free it starts (`dp-007`).
+Second part (MGWF-C-022.4): text to video default with all three files absent (4, 2 and 1 MiB; concurrency 1, so they start one after another), model-host stub throttled, a 1 MiB chat model download paused on the same volume.
+```yaml
+- disk: {free_bytes: 16777216}
+- api: {call: download_accept, as: owner, mode: text_to_video, key: v}
+- waitForEvent: {download: mgwf_t2v_1b.safetensors, received_at_least: 3145728}
+- disk: {free_bytes: 4194304}
+- waitForEvent: {download: mgwf_t2v_1b.safetensors, state: verified}
+- wait: {seconds: 3}
+- disk: {free_bytes: 16777216}
+- tapOn: {id: mgwf.download.retry, within: mgwf.row.text_to_video}
+- api: {call: chat_model_resume, as: owner}
+```
+**Observed:** with free space one byte short of 3 MiB × `value:mgwf.download.disk_margin` the accept starts nothing, model-host stub records no request, and `string:mgwf.download.insufficient_disk` shows the space needed and the volume's free space (MGWF-C-022.1, vector `mgwf_download_plan/dp-004`); one byte more starts the download (boundary, `dp-005`). With a chat model download running on the same volume, a set that fits alone (3.3 MiB needed of 4 MiB) is refused the same way and nothing starts (MGWF-C-022.2, `dp-006`); with 6 MiB free it starts (`dp-007`). With the chat model download paused instead, holding 2 MiB still to write, the same set at 4 MiB free is refused and nothing starts (MGWF-C-022.3, `dp-010`); at exactly (3 + 2 MiB) × `value:mgwf.download.disk_margin` free it starts (boundary, `dp-012`). Second part: free space is set to 4 MiB while at most 1 MiB of the first file is still to write, so when it is verified between 3 and 4 MiB are free; the remaining bytes of every unfinished download on the volume are then 2 + 1 MiB of the set plus 1 MiB paused, and 4 MiB × `value:mgwf.download.disk_margin` = 4613734.4 is above that; the second file `mgwf_umt5_text.safetensors` does not start, although its own 2 MiB × the margin would fit, model-host stub records no request for it within 3 seconds, and the row shows `string:mgwf.download.insufficient_disk` with the space needed and free (MGWF-C-022.4, the rule of `mgwf_start_guard/sg-001`, `sg-002`). With room restored, trying again starts it, and resuming the paused chat model download is judged against every unfinished download the same way (`sg-003` to `sg-005`). What state the refused file is left in is not judged.
 
 ### flow:mgwf-download-progress
 **Criteria:** MGWF-C-023.1, MGWF-C-023.2
@@ -429,8 +452,8 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 **Observed:** the write failing for space ends the file failed with `string:mgwf.download.insufficient_disk`; its `.part` is still present with the bytes written so far (MGWF-C-027.1); Try again after freeing the filler sends a Range from the `.part` size and the file finishes with its checksum (MGWF-C-027.2).
 
 ### flow:mgwf-manual-placement
-**Criteria:** MGWF-C-028.1, MGWF-C-028.2
-**Preconditions:** `manifest-v1.json`; every model absent; model-host stub and net-capture on. Case A: ComfyUI address `http://192.168.77.10:8188` routed to comfy-stub (another machine), gate path set. Case B: address `http://127.0.0.1:<port>`, no gate path and no install location.
+**Criteria:** MGWF-C-028.1, MGWF-C-028.2, MGWF-C-028.3
+**Preconditions:** `manifest-v1.json`; every model absent; model-host stub and net-capture on. Case A: ComfyUI address `http://192.168.77.10:8188` routed to comfy-stub (another machine, no address of the test computer), gate path set. Case B: address `http://127.0.0.1:<port>`, no gate path and no install location. Case C: comfy-stub listening on the test computer's own LAN address (the first non-loopback address of its network interfaces, read by the harness at start), the ComfyUI address set to `http://<that address>:<port>`, gate path set.
 **Steps:**
 ```yaml
 - forEach: {case: [A, B]}
@@ -439,8 +462,15 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
     - assertNotVisible: {id: mgwf.row.models_download, within: mgwf.row.text_to_video}
     - assertVisible: {id: mgwf.row.manual_list, within: mgwf.row.text_to_video, text: "${string:mgwf.manual.title}"}
     - api: {call: download_accept, as: owner, mode: text_to_video, key: forced}
+- forEach: {case: [C]}
+  do:
+    - ui: {open: "Settings > Media generation > Workflows"}
+    - assertVisible: {id: mgwf.row.models_download, within: mgwf.row.text_to_video}
+    - assertNotVisible: {id: mgwf.row.manual_list, within: mgwf.row.text_to_video}
+    - tapOn: {id: mgwf.row.models_download, within: mgwf.row.text_to_video}
+    - assertVisible: {id: mgwf.confirm.dialog, text: "${string:mgwf.confirm.title}"}
 ```
-**Observed:** in both cases no `string:mgwf.models.download` control is offered; the row shows `string:mgwf.manual.title` with `string:mgwf.manual.reason_remote` and one `mgwf.row.manual_file` per missing file reading `string:mgwf.manual.file` with its folder kind and its manifest source address; a forced accept through the API is refused and model-host stub records no request (MGWF-C-028.1 case A, MGWF-C-028.2 case B, vectors `mgwf_destination/de-004`, `de-005`).
+**Observed:** in both cases no `string:mgwf.models.download` control is offered; the row shows `string:mgwf.manual.title` with `string:mgwf.manual.reason_remote` and one `mgwf.row.manual_file` per missing file reading `string:mgwf.manual.file` with its folder kind and its manifest source address; a forced accept through the API is refused and model-host stub records no request (MGWF-C-028.1 case A, MGWF-C-028.2 case B, vectors `mgwf_destination/de-004`, `de-005`). In case C the row offers `string:mgwf.models.download` and shows no manual list, and the confirmation names destinations under the gate path's parent `models/` folder (MGWF-C-028.3, `de-006`); the same address with no install location falls back to the manual list (`de-010`), and the host-name, IPv6 and other-loopback forms of this computer count as local while another LAN host does not (`de-007` to `de-009`, `de-011`, `de-012`).
 
 ### flow:mgwf-download-makes-ready
 **Criteria:** MGWF-C-029.1
@@ -543,17 +573,22 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 **Observed:** the name field is prefilled with `fox portrait` (MGWF-C-040.2, vector `mgwf_import_name/in-001`); after Save the workflow is listed under text to image with version 1 and readiness ready, it offers `string:mgwf.row.choose_active`, and the capabilities read lists it among text to image's selectable workflows (MGWF-C-040.1). It is not listed under any other mode.
 
 ### contract:mgwf-import-limits-and-names
-**Criteria:** MGWF-C-040.3, MGWF-C-040.4
-**Preconditions:** text to image holds 19 imported workflows, one named "My flow"; text to video holds none.
+**Criteria:** MGWF-C-040.3, MGWF-C-040.4, MGWF-C-040.5
+**Preconditions:** text to image holds 19 imported workflows, one named "My flow" and one named "Other flow"; text to video holds none.
 **Steps:**
 ```yaml
 - api: {call: save_import, as: owner, mode: text_to_image, name: "My flow", file: fixtures/graphs/t2i-basic.json}
+- api: {call: save_import, as: owner, mode: text_to_image, name: "MY FLOW", file: fixtures/graphs/t2i-basic.json}
+- api: {call: save_import, as: owner, mode: text_to_image, name: "turbollm text to image", file: fixtures/graphs/t2i-basic.json}
+- api: {call: edit, as: owner, workflow: $other_flow, body: {name: "my Flow"}}
+- api: {call: edit, as: owner, workflow: $other_flow, body: {name: "My flow"}}
+- api: {call: edit, as: owner, workflow: $other_flow, body: {name: "My flow 2"}}
 - api: {call: save_import, as: owner, mode: text_to_image, name: "<81 characters>", file: fixtures/graphs/t2i-basic.json}
 - api: {call: save_import, as: owner, mode: text_to_image, name: "<80 characters>", file: fixtures/graphs/t2i-basic.json}
 - api: {call: save_import, as: owner, mode: text_to_image, name: "Twenty-first", file: fixtures/graphs/t2i-basic.json}
 - api: {call: save_import, as: owner, mode: text_to_video, name: "My flow", file: fixtures/graphs/t2v-basic.json}
 ```
-**Observed:** a name already used in the mode, the default's name, an 81-character name and an empty name are refused with `string:mgwf.import.error.name` and store nothing (MGWF-C-040.4, vectors `mgwf_import_name/in-005`, `in-006`, `in-008`, `in-010`); the 80-character name is kept as the 20th (boundary, `in-009`); the 21st import is refused with `string:mgwf.import.error.limit` naming text to image and `value:mgwf.import.max_per_mode`, and the storage probe shows no new record (MGWF-C-040.3, `in-003`); "My flow" in text to video is kept (`in-007`).
+**Observed:** a name already used in the mode, the default's name, an 81-character name and an empty name are refused with `string:mgwf.import.error.name` and store nothing (MGWF-C-040.4, vectors `mgwf_import_name/in-005`, `in-006`, `in-008`, `in-010`); the 80-character name is kept as the 20th (boundary, `in-009`); the 21st import is refused with `string:mgwf.import.error.limit` naming text to image and `value:mgwf.import.max_per_mode`, and the storage probe shows no new record (MGWF-C-040.3, `in-003`); "My flow" in text to video is kept (`in-007`). On import, "MY FLOW" and "turbollm text to image", which differ from a workflow of the mode only in letter case, are refused with `string:mgwf.import.error.name` and store nothing; renaming "Other flow" to "my Flow" or "My flow" is refused the same way and leaves its name and version unchanged, and the same is shown in the edit dialog as `mgwf.import.error`; renaming it to "My flow 2" is kept (MGWF-C-040.5, MGWF-C-040.4, vectors `in-012` to `in-017`).
 
 ### contract:mgwf-import-file-refusals
 **Criteria:** MGWF-C-041.1, MGWF-C-042.1, MGWF-C-042.2, MGWF-C-042.3, MGWF-C-042.4, MGWF-C-042.5
@@ -627,8 +662,8 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 **Observed:** the job is accepted; its record lists steps among its ignored fields; comfy-stub received node 3 steps 25, the file's value, not 30 (vector `mgwf_resolve/rs-003`). A requested negative prompt on a workflow that does not map it is ignored the same way (`rs-020`).
 
 ### flow:mgwf-ranges-and-defaults
-**Criteria:** MGWF-C-046.1, MGWF-C-046.2, MGWF-C-046.3
-**Preconditions:** comfy-stub ready; `graphs/t2i-basic.json` (steps 25) in the mapping step for text to image; then `graphs/i2v-wan.json` for image to video.
+**Criteria:** MGWF-C-046.1, MGWF-C-046.2, MGWF-C-046.3, MGWF-C-046.4
+**Preconditions:** comfy-stub ready; `graphs/t2i-basic.json` (steps 25) in the mapping step for text to image; then `graphs/i2v-wan.json` for image to video; then a copy of `graphs/t2v-basic.json` with 48 at its length target in the mapping step for text to video.
 **Steps:**
 ```yaml
 - type: {id: mgwf.range.max, within: mgwf.mapping.field.steps, text: "151"}
@@ -639,7 +674,7 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 - tapOn: {id: mgwf.import.save}
 - api: {call: capabilities, as: owner}
 ```
-**Observed:** a steps maximum of 151 is refused with `string:mgwf.range.error.wider` naming steps between 1 and 150 from `value:mgen.steps.range`, and nothing is saved (MGWF-C-046.1, vector `mgwf_ranges/rg-001`); 150 is accepted (`rg-002`); the steps default shown and saved is 25, the file's value (MGWF-C-046.2, `rg-003`); width beyond `value:mgwf.image.side_range` and a video side beyond `value:mgwf.video.side_range` are refused the same way (`rg-007`, `rg-009`). The image to video workflow saved with no frame settings reports frames per second `value:mgwf.default.fps` and a frame rule of any whole count in the capabilities read (MGWF-C-046.3, `rg-014`), and a 2 second job on it writes 32 frames (`mgwf_frames/fr-007`).
+**Observed:** a steps maximum of 151 is refused with `string:mgwf.range.error.wider` naming steps between 1 and 150 from `value:mgen.steps.range`, and nothing is saved (MGWF-C-046.1, vector `mgwf_ranges/rg-001`); 150 is accepted (`rg-002`); the steps default shown and saved is 25, the file's value (MGWF-C-046.2, `rg-003`); width beyond `value:mgwf.image.side_range` and a video side beyond `value:mgwf.video.side_range` are refused the same way (`rg-007`, `rg-009`). The image to video workflow saved with no frame settings reports frames per second `value:mgwf.default.fps` and a frame rule of any whole count in the capabilities read (MGWF-C-046.3, `rg-014`), and a 2 second job on it writes 32 frames (`mgwf_frames/fr-007`). The text to video copy with 48 frames at its length target and 16 frames per second shows and saves a length default of 3 seconds, not 48, in `mgwf.range.default` within `mgwf.mapping.field.length` and in the capabilities read, and a job with no length on it writes 49 frames under its rule (MGWF-C-046.4, `rg-016`); a frame count that is not whole seconds, or whose length falls outside the length range, gives the default of `rg-017` to `rg-020`.
 
 ### contract:mgwf-edit-versions
 **Criteria:** MGWF-C-047.1
@@ -775,36 +810,43 @@ Checked at revision 6 against the code the criteria touch, so every check can fa
 **Observed:** s_host first receives a capabilities snapshot reporting text to image version 1 in effect and version 2 waiting for models (MGWF-C-060.5); after the choose, both subscribers receive the new active workflow without either issuing a read (MGWF-C-060.4); after the download, both receive the change of the version in effect to 2 with nothing waiting (MGWF-C-060.5). No read call was issued by either subscriber after subscribing.
 
 ### contract:mgwf-preset-fitting
-**Criteria:** MGWF-C-061.2
-**Preconditions:** `graphs/t2i-basic.json` imported for text to image with width and height maximum 768, file size edited to 768 × 528.
+**Criteria:** MGWF-C-061.2, MGWF-C-061.3
+**Preconditions:** `graphs/t2i-basic.json` imported for text to image with width and height maximum 768, file size edited to 768 × 528; a second copy imported with width and height maximum 760 and multiple 16.
 **Steps:**
 ```yaml
 - api: {call: capabilities, as: owner, save: read}
+- ui: {open: "Settings > Media generation > Workflows"}
 ```
-**Observed:** the workflow lists square 768 × 768, portrait 528 × 768 and landscape 768 × 528 with landscape as default; each side fits 768 and each preset's aspect is within one multiple of the standard preset's (vector `mgwf_presets/ps-003`). The fitting of `ps-004` to `ps-008` holds for the same workflow saved with those ranges and multiples.
+**Observed:** the workflow lists square 768 × 768, portrait 528 × 768 and landscape 768 × 528 with landscape as default; each side fits 768 and each preset's aspect is within one multiple of the standard preset's (vector `mgwf_presets/ps-003`). The second workflow lists square 752 × 752, portrait 528 × 752 and landscape 752 × 528, and no preset side in the read or the panel is above 760 (MGWF-C-061.3, `ps-009`). The fitting of `ps-004` to `ps-008` and `ps-010` holds for the same workflow saved with those ranges and multiples.
 
 ### contract:mgwf-size-resolution
-**Criteria:** MGWF-C-062.1, MGWF-C-062.2, MGWF-C-062.3, MGWF-C-062.4
-**Preconditions:** `manifest-v1.json`; an imported image to image workflow "Edit" (`graphs/i2i-scaled.json`, its proposal plus width and height mapped by hand to node 14, the scale node) with maximum 2048 and multiple 16; comfy-stub ready; a 3000 × 2000 PNG input written by the test.
+**Criteria:** MGWF-C-062.1, MGWF-C-062.2, MGWF-C-062.3, MGWF-C-062.4, MGWF-C-062.5, MGWF-C-062.6, MGWF-C-062.7, MGWF-C-062.8
+**Preconditions:** `manifest-v1.json`; an imported image to image workflow "Edit" (`graphs/i2i-scaled.json`, its proposal plus width and height mapped by hand to node 14, the scale node) with width and height 256 to 2048 and multiple 16; an imported text to image workflow "Small" (`graphs/t2i-basic.json`) with width and height maximum 760 and multiple 16; comfy-stub ready; 3000 × 2000 and 200 × 100 PNG inputs written by the test.
 **Steps:**
 ```yaml
 - api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 4000, height: 1024}}
 - api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox", width: 1000, height: 1000}, save: rounded}
 - api: {call: submit, as: owner, body: {mode: image_to_image, workflow: $edit, prompt: "fox", input_image: "3000x2000.png"}, save: fitted}
 - api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "fox"}, save: preset}
+- api: {call: submit, as: owner, body: {mode: text_to_image, workflow: $small, prompt: "fox", width: 760, height: 512}, save: clamped}
+- api: {call: submit, as: owner, body: {mode: image_to_image, workflow: $edit, prompt: "fox", input_image: "200x100.png"}, save: scaled_up}
+- api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", width: 640}, save: width_only}
+- api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", height: 640}, save: height_only}
 ```
-**Observed:** width 4000 is refused with `invalid_input` naming width with `string:mgwf.rule.out_of_workflow_range` (MGWF-C-062.1, vector `mgwf_size/sz-001`); width 1000 is recorded as 1008 and comfy-stub received 1008 in node 5 width (MGWF-C-062.2, `sz-006`); the image to image job resolves to 2048 × 1360, recorded and written (MGWF-C-062.3, `sz-009`); the text to image job without size resolves to 1024 × 1024, the default preset (MGWF-C-062.4, `sz-012`). Boundaries 2048 and 2049 behave as `sz-002` and `sz-003`.
+**Observed:** width 4000 is refused with `invalid_input` naming width with `string:mgwf.rule.out_of_workflow_range` (MGWF-C-062.1, vector `mgwf_size/sz-001`); width 1000 is recorded as 1008 and comfy-stub received 1008 in node 5 width (MGWF-C-062.2, `sz-006`); the image to image job resolves to 2048 × 1360, recorded and written (MGWF-C-062.3, `sz-009`); the text to image job without size resolves to 1024 × 1024, the default preset (MGWF-C-062.4, `sz-012`). Boundaries 2048 and 2049 behave as `sz-002` and `sz-003`. On "Small", width 760 is recorded and written as 752, not 768 (MGWF-C-062.5, `sz-016`). The 200 × 100 input is accepted, not refused for its size, and resolves to 512 × 256 in the record and in node 14; comfy-stub's upload of the input image received the 200 × 100 file unchanged (MGWF-C-062.6, `sz-017`). On the default text to video workflow width 640 alone resolves to 640 × 368 and height 640 alone to 1104 × 640, recorded and written to node 40 (MGWF-C-062.7, MGWF-C-062.8, `sz-018`, `sz-019`). A single side outside the range is refused naming that side (`sz-021`); a computed side beyond the range, a too narrow input and a minimum that is no multiple are clamped as `sz-020`, `sz-022` to `sz-024`; an image mode given one side follows the input's aspect (`sz-025`).
 
 ### contract:mgwf-length-resolution
-**Criteria:** MGWF-C-063.1, MGWF-C-063.2, MGWF-C-063.3
-**Preconditions:** `manifest-v1.json` (video defaults at 16 frames per second, frame rule multiple of 4 plus 1, lengths from `value:mgwf.default.video_length_s`); comfy-stub ready.
+**Criteria:** MGWF-C-063.1, MGWF-C-063.2, MGWF-C-063.3, MGWF-C-063.4
+**Preconditions:** `manifest-v1.json` (video defaults at 16 frames per second, frame rule multiple of 4 plus 1, lengths from `value:mgwf.default.video_length_s`, 1 to 5 seconds); comfy-stub ready.
 **Steps:**
 ```yaml
 - api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", length_s: 6}}
 - api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", length_s: 3}, save: three}
 - api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox"}, save: none}
+- api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", length_s: 5}, save: five}
+- api: {call: submit, as: owner, body: {mode: text_to_video, prompt: "fox", length_s: 1}, save: one}
 ```
-**Observed:** 6 seconds is refused with `invalid_input` naming `string:mgwf.field.length` with `string:mgwf.rule.out_of_workflow_range` (MGWF-C-063.1, vector `mgwf_frames/fr-001`); 3 seconds writes 49 into node 40 length and records the length as 49 frames over 16 (MGWF-C-063.2, `fr-004`); no length writes the default length's 49 frames (MGWF-C-063.3, `fr-005`). 5 and 1 seconds write 81 and 17 (`fr-002`, `fr-003`).
+**Observed:** 6 seconds is refused with `invalid_input` naming `string:mgwf.field.length` with `string:mgwf.rule.out_of_workflow_range` (MGWF-C-063.1, vector `mgwf_frames/fr-001`); 3 seconds writes 49 into node 40 length and records the length as 49 frames over 16 (MGWF-C-063.2, `fr-004`); no length writes the default length's 49 frames (MGWF-C-063.3, `fr-005`). 5 seconds writes 77 into node 40, not 81, whose 5.0625 seconds would leave the range, and records 77 frames over 16 (MGWF-C-063.4, `fr-002`); 1 second writes 17 (`fr-003`, `fr-011`). A count rounded below the minimum moves up as `fr-010`.
 
 ### contract:mgwf-seed-steps
 **Criteria:** MGWF-C-064.1, MGWF-C-064.2

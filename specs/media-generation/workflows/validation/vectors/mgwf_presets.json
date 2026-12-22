@@ -1,6 +1,6 @@
 {
  "function": "mgwf_presets",
- "description": "Named size presets per workflow and the default preset; imported workflows scale the standard presets by one factor to fit their range and round each side half up to their multiple. Proves MGWF-C-061.1, MGWF-C-061.2 and the preset values read by MGWF-C-060.2 (MGWF-C-105).",
+ "description": "Named size presets per workflow and the default preset; imported workflows scale the standard presets by one factor to fit their range, round each side half up to their multiple and clamp a side rounding took outside the range. Proves MGWF-C-061.1, MGWF-C-061.2, MGWF-C-061.3 and the preset values read by MGWF-C-060.2 (MGWF-C-105).",
  "cases": [
   {
    "id": "ps-001",
@@ -373,6 +373,97 @@
      }
     ],
     "default": "square"
+   }
+  },
+  {
+   "id": "ps-009",
+   "note": "MGWF-C-061.3 maximum 760 and multiple 16: square 760 rounds to 768 and is clamped to 752; no side above 760",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_image",
+    "width": [
+     256,
+     760
+    ],
+    "height": [
+     256,
+     760
+    ],
+    "multiple": 16,
+    "file_size": null
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       752,
+       752
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       528,
+       752
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       752,
+       528
+      ]
+     }
+    ],
+    "default": "square"
+   }
+  },
+  {
+   "id": "ps-010",
+   "note": "a short side rounded below the minimum is clamped up: 480 x 512 / 832 = 295.4 rounds to 288, clamped to 304",
+   "input": {
+    "kind": "imported",
+    "mode": "text_to_video",
+    "width": [
+     300,
+     512
+    ],
+    "height": [
+     300,
+     512
+    ],
+    "multiple": 16,
+    "file_size": [
+     512,
+     304
+    ]
+   },
+   "expect": {
+    "presets": [
+     {
+      "name": "square",
+      "size": [
+       512,
+       512
+      ]
+     },
+     {
+      "name": "portrait",
+      "size": [
+       304,
+       512
+      ]
+     },
+     {
+      "name": "landscape",
+      "size": [
+       512,
+       304
+      ]
+     }
+    ],
+    "default": "landscape"
    }
   }
  ]

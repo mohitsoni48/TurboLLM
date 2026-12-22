@@ -1,6 +1,6 @@
 {
  "function": "mgwf_frames",
- "description": "Video length checked against the workflow's range and turned into the nearest frame count its frame rule allows (lower on a tie); the recorded length is that count over the frames per second. Proves MGWF-C-063.1, MGWF-C-063.2, MGWF-C-063.3 (MGWF-C-106).",
+ "description": "Video length checked against the workflow's range and turned into the nearest frame count its frame rule allows (lower on a tie), moved to the nearest allowed count whose length is inside the range when rounding left it; the recorded length is that count over the frames per second. Proves MGWF-C-063.1 to MGWF-C-063.4 (MGWF-C-106).",
  "cases": [
   {
    "id": "fr-001",
@@ -33,7 +33,7 @@
   },
   {
    "id": "fr-002",
-   "note": "boundary: the maximum length is kept; 80 frames is nearest 81",
+   "note": "MGWF-C-063.4 boundary: 5 seconds at the maximum is 80 frames, nearest 81 (5.0625 s, outside the range), so 77",
    "input": {
     "workflow": "TurboLLM text to video",
     "range_s": [
@@ -49,8 +49,8 @@
     "request_s": 5
    },
    "expect": {
-    "frames": 81,
-    "length_s": 5.0625
+    "frames": 77,
+    "length_s": 4.8125
    }
   },
   {
@@ -212,6 +212,72 @@
       "workflow": "TurboLLM text to video"
      }
     ]
+   }
+  },
+  {
+   "id": "fr-010",
+   "note": "a count rounded below the minimum moves up: 1 s x 16 = 16 is nearest 15 (0.9375 s), so 23 with a multiple of 8 plus 7",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 8,
+     "offset": 7
+    },
+    "request_s": 1
+   },
+   "expect": {
+    "frames": 23,
+    "length_s": 1.4375
+   }
+  },
+  {
+   "id": "fr-011",
+   "note": "a count rounded inside the range is not moved: 1 s at the minimum is 17 frames (1.0625 s)",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 3,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": 1
+   },
+   "expect": {
+    "frames": 17,
+    "length_s": 1.0625
+   }
+  },
+  {
+   "id": "fr-012",
+   "note": "the default length is clamped the same way: a 5 second default writes 77 frames",
+   "input": {
+    "workflow": "TurboLLM text to video",
+    "range_s": [
+     1,
+     5
+    ],
+    "default_s": 5,
+    "fps": 16,
+    "frame_rule": {
+     "multiple": 4,
+     "offset": 1
+    },
+    "request_s": null
+   },
+   "expect": {
+    "frames": 77,
+    "length_s": 4.8125
    }
   }
  ]

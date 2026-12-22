@@ -1,6 +1,6 @@
 {
  "function": "mgwf_size",
- "description": "Requested sizes checked against the workflow's range and rounded half up to its multiple; a missing size takes the default preset or, in an image mode, the input image's size fitted to the range. Proves MGWF-C-062.1, MGWF-C-062.2, MGWF-C-062.3, MGWF-C-062.4 and MGWF-A-002.1's rule (MGWF-C-106).",
+ "description": "Requested sizes checked against the workflow's range, rounded half up to its multiple and clamped to the nearest multiple inside the range; a missing size takes the default size (the default preset or, in an image mode, the input image scaled down or up to fit the range); a single side takes the other from the default size's aspect. Proves MGWF-C-062.1 to MGWF-C-062.8 and MGWF-A-002.1's rule (MGWF-C-106).",
  "cases": [
   {
    "id": "sz-001",
@@ -503,6 +503,361 @@
     "size": [
      512,
      512
+    ]
+   }
+  },
+  {
+   "id": "sz-016",
+   "note": "MGWF-C-062.5 a width of 760 on a workflow with maximum 760 and multiple 16 rounds to 768 and is clamped to 752",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "Small",
+    "width": [
+     256,
+     760
+    ],
+    "height": [
+     256,
+     760
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "input_image": null,
+    "request": {
+     "width": 760,
+     "height": 512
+    }
+   },
+   "expect": {
+    "size": [
+     752,
+     512
+    ]
+   }
+  },
+  {
+   "id": "sz-017",
+   "note": "MGWF-C-062.6 image to image with no size and a 200 x 100 input on a workflow with minimum 256 is scaled up to 512 x 256",
+   "input": {
+    "mode": "image_to_image",
+    "workflow": "Edit",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "request": {},
+    "input_image": [
+     200,
+     100
+    ]
+   },
+   "expect": {
+    "size": [
+     512,
+     256
+    ]
+   }
+  },
+  {
+   "id": "sz-018",
+   "note": "MGWF-C-062.7 text to video on the default workflow giving width 640 only: 640 x 480 / 832 = 369.2, rounded to 368",
+   "input": {
+    "mode": "text_to_video",
+    "workflow": "TurboLLM text to video",
+    "width": [
+     256,
+     1280
+    ],
+    "height": [
+     256,
+     1280
+    ],
+    "multiple": 16,
+    "default_preset": [
+     832,
+     480
+    ],
+    "input_image": null,
+    "request": {
+     "width": 640
+    }
+   },
+   "expect": {
+    "size": [
+     640,
+     368
+    ]
+   }
+  },
+  {
+   "id": "sz-019",
+   "note": "MGWF-C-062.8 text to video on the default workflow giving height 640 only: 640 x 832 / 480 = 1109.3, rounded to 1104",
+   "input": {
+    "mode": "text_to_video",
+    "workflow": "TurboLLM text to video",
+    "width": [
+     256,
+     1280
+    ],
+    "height": [
+     256,
+     1280
+    ],
+    "multiple": 16,
+    "default_preset": [
+     832,
+     480
+    ],
+    "input_image": null,
+    "request": {
+     "height": 640
+    }
+   },
+   "expect": {
+    "size": [
+     1104,
+     640
+    ]
+   }
+  },
+  {
+   "id": "sz-020",
+   "note": "a single side whose computed other side passes the maximum: 1000 x 832 / 480 = 1733.3 is clamped to 1280; 1000 rounds to 1008",
+   "input": {
+    "mode": "text_to_video",
+    "workflow": "TurboLLM text to video",
+    "width": [
+     256,
+     1280
+    ],
+    "height": [
+     256,
+     1280
+    ],
+    "multiple": 16,
+    "default_preset": [
+     832,
+     480
+    ],
+    "input_image": null,
+    "request": {
+     "height": 1000
+    }
+   },
+   "expect": {
+    "size": [
+     1280,
+     1008
+    ]
+   }
+  },
+  {
+   "id": "sz-021",
+   "note": "a single side outside the range is refused naming that side",
+   "input": {
+    "mode": "text_to_video",
+    "workflow": "TurboLLM text to video",
+    "width": [
+     256,
+     1280
+    ],
+    "height": [
+     256,
+     1280
+    ],
+    "multiple": 16,
+    "default_preset": [
+     832,
+     480
+    ],
+    "input_image": null,
+    "request": {
+     "width": 1300
+    }
+   },
+   "expect": {
+    "refused": [
+     {
+      "field": "width",
+      "rule": "mgwf.rule.out_of_workflow_range",
+      "min": 256,
+      "max": 1280,
+      "workflow": "TurboLLM text to video"
+     }
+    ]
+   }
+  },
+  {
+   "id": "sz-022",
+   "note": "an input so narrow that scaling up passes the maximum: the longer side is clamped and the aspect is not kept",
+   "input": {
+    "mode": "image_to_image",
+    "workflow": "Edit",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "request": {},
+    "input_image": [
+     1000,
+     100
+    ]
+   },
+   "expect": {
+    "size": [
+     2048,
+     256
+    ]
+   }
+  },
+  {
+   "id": "sz-023",
+   "note": "an input above the maximum on one side and below the minimum on the other resolves to the clamped corners",
+   "input": {
+    "mode": "image_to_image",
+    "workflow": "Edit",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "request": {},
+    "input_image": [
+     3000,
+     100
+    ]
+   },
+   "expect": {
+    "size": [
+     2048,
+     256
+    ]
+   }
+  },
+  {
+   "id": "sz-024",
+   "note": "a minimum that is no multiple: 262 rounds to 256, below the minimum 260, and is clamped up to 272",
+   "input": {
+    "mode": "text_to_image",
+    "workflow": "Odd",
+    "width": [
+     260,
+     2048
+    ],
+    "height": [
+     260,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "input_image": null,
+    "request": {
+     "width": 262,
+     "height": 1024
+    }
+   },
+   "expect": {
+    "size": [
+     272,
+     1024
+    ]
+   }
+  },
+  {
+   "id": "sz-025",
+   "note": "an image mode given only a width takes the height from the input image's aspect: 1000 x 800 / 1600 = 500, rounded to 496",
+   "input": {
+    "mode": "image_to_image",
+    "workflow": "Edit",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "request": {
+     "width": 1000
+    },
+    "input_image": [
+     1600,
+     800
+    ]
+   },
+   "expect": {
+    "size": [
+     1008,
+     496
+    ]
+   }
+  },
+  {
+   "id": "sz-026",
+   "note": "an input inside the range is not scaled up",
+   "input": {
+    "mode": "image_to_image",
+    "workflow": "Edit",
+    "width": [
+     256,
+     2048
+    ],
+    "height": [
+     256,
+     2048
+    ],
+    "multiple": 16,
+    "default_preset": [
+     1024,
+     1024
+    ],
+    "request": {},
+    "input_image": [
+     256,
+     256
+    ]
+   },
+   "expect": {
+    "size": [
+     256,
+     256
     ]
    }
   }

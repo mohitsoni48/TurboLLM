@@ -1,6 +1,6 @@
 {
  "function": "mgwf_ranges",
- "description": "Per-workflow range, default and frame settings, never wider than the parent's bounds or the mode's side range. Proves MGWF-C-046.1, MGWF-C-046.2, MGWF-C-046.3 (MGWF-C-105).",
+ "description": "Per-workflow range, default and frame settings, never wider than the parent's bounds or the mode's side range; the length default starts as the file's frame count over the frames per second, clamped into the length range. Proves MGWF-C-046.1 to MGWF-C-046.4 (MGWF-C-105).",
  "cases": [
   {
    "id": "rg-001",
@@ -225,7 +225,8 @@
      "max": 31,
      "default": 3
     },
-    "file_value": 49
+    "file_value": 49,
+    "fps": 16
    },
    "expect": {
     "refused": "mgwf.range.error.wider",
@@ -247,7 +248,8 @@
      "max": 10,
      "default": 4
     },
-    "file_value": 49
+    "file_value": 49,
+    "fps": 16
    },
    "expect": {
     "range": [
@@ -293,6 +295,102 @@
      "multiple": 4,
      "offset": 1
     }
+   }
+  },
+  {
+   "id": "rg-016",
+   "note": "MGWF-C-046.4 48 frames at the length target and 16 frames per second: the length default is 3 seconds, not 48",
+   "input": {
+    "mode": "text_to_video",
+    "field": "length",
+    "set": {},
+    "file_value": 48,
+    "fps": 16
+   },
+   "expect": {
+    "range": [
+     1,
+     30
+    ],
+    "default": 3
+   }
+  },
+  {
+   "id": "rg-017",
+   "note": "a frame count that is not whole seconds: 49 / 16 = 3.0625 seconds",
+   "input": {
+    "mode": "text_to_video",
+    "field": "length",
+    "set": {},
+    "file_value": 49,
+    "fps": 16
+   },
+   "expect": {
+    "range": [
+     1,
+     30
+    ],
+    "default": 3.0625
+   }
+  },
+  {
+   "id": "rg-018",
+   "note": "a file length above the entered range is clamped to its maximum: 81 / 16 = 5.0625 becomes 4",
+   "input": {
+    "mode": "text_to_video",
+    "field": "length",
+    "set": {
+     "min": 2,
+     "max": 4
+    },
+    "file_value": 81,
+    "fps": 16
+   },
+   "expect": {
+    "range": [
+     2,
+     4
+    ],
+    "default": 4
+   }
+  },
+  {
+   "id": "rg-019",
+   "note": "a file length below the entered range is clamped to its minimum: 17 / 16 = 1.0625 becomes 2",
+   "input": {
+    "mode": "image_to_video",
+    "field": "length",
+    "set": {
+     "min": 2,
+     "max": 10
+    },
+    "file_value": 17,
+    "fps": 16
+   },
+   "expect": {
+    "range": [
+     2,
+     10
+    ],
+    "default": 2
+   }
+  },
+  {
+   "id": "rg-020",
+   "note": "another frame rate: 96 frames at 24 frames per second is 4 seconds",
+   "input": {
+    "mode": "text_to_video",
+    "field": "length",
+    "set": {},
+    "file_value": 96,
+    "fps": 24
+   },
+   "expect": {
+    "range": [
+     1,
+     30
+    ],
+    "default": 4
    }
   }
  ]

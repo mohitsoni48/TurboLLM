@@ -1,6 +1,6 @@
 {
  "function": "mgwf_readiness",
- "description": "Readiness from ComfyUI's node definition listing: not_checked, nodes_missing (also naming missing models), models_missing with folder kinds, invalid without an output node, or ready. Proves MGWF-C-010.1, MGWF-C-010.2, MGWF-C-010.3, MGWF-C-010.4, MGWF-C-010.5 and the readiness rules behind MGWF-C-002.3, MGWF-C-011.2, MGWF-C-021.1 (MGWF-C-103).",
+ "description": "Readiness from ComfyUI's node definition listing: not_checked, nodes_missing (also naming missing models), invalid without an output node, models_missing with folder kinds, or ready; when several apply nodes_missing wins, then invalid. Proves MGWF-C-010.1 to MGWF-C-010.6 and the readiness rules behind MGWF-C-002.3, MGWF-C-011.2, MGWF-C-021.1 (MGWF-C-103).",
  "cases": [
   {
    "id": "rd-001",
@@ -159,7 +159,6 @@
    "expect": {
     "readiness": "invalid",
     "missing_nodes": [],
-    "missing_models": [],
     "reason": "mgwf.import.error.no_output"
    }
   },
@@ -505,6 +504,84 @@
    "expect": {
     "readiness": "models_missing",
     "missing_nodes": [],
+    "missing_models": [
+     {
+      "name": "mgwf_base_xl.safetensors",
+      "folder_kind": "checkpoints"
+     }
+    ],
+    "reason": null
+   }
+  },
+  {
+   "id": "rd-014",
+   "note": "MGWF-C-010.6 no output node and a model file absent: invalid with the no-output reason, not models_missing",
+   "input": {
+    "graph": "t2i-no-output.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "invalid",
+    "missing_nodes": [],
+    "reason": "mgwf.import.error.no_output"
+   }
+  },
+  {
+   "id": "rd-015",
+   "note": "a missing node type, no output node and a missing model file: nodes_missing, which comes before invalid",
+   "input": {
+    "graph": "t2i-no-output.json",
+    "backend_ready": true,
+    "available_models": {
+     "checkpoints": [],
+     "loras": [
+      "mgwf_detail_lora.safetensors"
+     ],
+     "diffusion_models": [
+      "mgwf_t2v_1b.safetensors",
+      "mgwf_i2v_14b.safetensors"
+     ],
+     "text_encoders": [
+      "mgwf_umt5_text.safetensors"
+     ],
+     "vae": [
+      "mgwf_video_vae.safetensors"
+     ],
+     "clip_vision": [
+      "mgwf_clip_vision.safetensors"
+     ]
+    },
+    "missing_node_types": [
+     "KSampler"
+    ],
+    "manifest_models": []
+   },
+   "expect": {
+    "readiness": "nodes_missing",
+    "missing_nodes": [
+     "KSampler"
+    ],
     "missing_models": [
      {
       "name": "mgwf_base_xl.safetensors",

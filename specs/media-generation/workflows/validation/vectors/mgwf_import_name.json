@@ -1,11 +1,12 @@
 {
  "function": "mgwf_import_name",
- "description": "Name prefill, name rule (1 to value:mgwf.name.max_chars characters, unique within a mode) and the per-mode limit value:mgwf.import.max_per_mode. Proves MGWF-C-040.2, MGWF-C-040.3, MGWF-C-040.4 (MGWF-C-101).",
+ "description": "Name prefill, name rule (1 to value:mgwf.name.max_chars characters, unique within a mode ignoring letter case, on import and on rename) and the per-mode limit value:mgwf.import.max_per_mode. Proves MGWF-C-040.2, MGWF-C-040.3, MGWF-C-040.4, MGWF-C-040.5 (MGWF-C-101).",
  "cases": [
   {
    "id": "in-001",
    "note": "MGWF-C-040.2 the name is prefilled with the file name without its extension; kept as is",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": null,
@@ -23,6 +24,7 @@
    "id": "in-002",
    "note": "MGWF-C-040.2 a file name with no extension is the prefill",
    "input": {
+    "action": "import",
     "file_name": "foxflow",
     "mode": "text_to_image",
     "name": null,
@@ -40,6 +42,7 @@
    "id": "in-003",
    "note": "MGWF-C-040.3 a mode already holding value:mgwf.import.max_per_mode imported workflows refuses",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": null,
@@ -62,6 +65,7 @@
    "id": "in-004",
    "note": "boundary: one below the limit is kept",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": null,
@@ -79,6 +83,7 @@
    "id": "in-005",
    "note": "MGWF-C-040.4 a name another workflow of the mode uses",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": "My flow",
@@ -102,6 +107,7 @@
    "id": "in-006",
    "note": "MGWF-C-040.4 the default workflow's name is taken too",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": "TurboLLM text to image",
@@ -124,6 +130,7 @@
    "id": "in-007",
    "note": "the same name in another mode is allowed: names are unique within a mode",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_video",
     "name": "My flow",
@@ -141,6 +148,7 @@
    "id": "in-008",
    "note": "MGWF-C-040.4 longer than value:mgwf.name.max_chars",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
@@ -163,6 +171,7 @@
    "id": "in-009",
    "note": "boundary: exactly value:mgwf.name.max_chars characters",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
@@ -180,6 +189,7 @@
    "id": "in-010",
    "note": "an empty name",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": "",
@@ -202,6 +212,7 @@
    "id": "in-011",
    "note": "boundary: one character",
    "input": {
+    "action": "import",
     "file_name": "fox portrait.json",
     "mode": "text_to_image",
     "name": "a",
@@ -213,6 +224,136 @@
    "expect": {
     "prefill": "fox portrait",
     "result": "accepted"
+   }
+  },
+  {
+   "id": "in-012",
+   "note": "MGWF-C-040.5 on import, a name differing from another of the mode only in letter case is refused",
+   "input": {
+    "action": "import",
+    "file_name": "fox portrait.json",
+    "mode": "text_to_image",
+    "imported_in_mode": 1,
+    "name": "MY FLOW",
+    "names_in_mode": [
+     "TurboLLM text to image",
+     "My flow"
+    ]
+   },
+   "expect": {
+    "prefill": "fox portrait",
+    "result": "refused",
+    "message": "mgwf.import.error.name",
+    "params": {
+     "mode": "text_to_image",
+     "max": 80
+    }
+   }
+  },
+  {
+   "id": "in-013",
+   "note": "MGWF-C-040.5 the default workflow's name in other letter case is taken too",
+   "input": {
+    "action": "import",
+    "file_name": "fox portrait.json",
+    "mode": "text_to_image",
+    "imported_in_mode": 1,
+    "name": "turbollm text to image",
+    "names_in_mode": [
+     "TurboLLM text to image",
+     "My flow"
+    ]
+   },
+   "expect": {
+    "prefill": "fox portrait",
+    "result": "refused",
+    "message": "mgwf.import.error.name",
+    "params": {
+     "mode": "text_to_image",
+     "max": 80
+    }
+   }
+  },
+  {
+   "id": "in-014",
+   "note": "MGWF-C-040.5 on rename, a name differing from another of the mode only in letter case is refused",
+   "input": {
+    "action": "rename",
+    "mode": "text_to_image",
+    "name": "my Flow",
+    "names_in_mode": [
+     "TurboLLM text to image",
+     "My flow"
+    ]
+   },
+   "expect": {
+    "result": "refused",
+    "message": "mgwf.import.error.name",
+    "params": {
+     "mode": "text_to_image",
+     "max": 80
+    }
+   }
+  },
+  {
+   "id": "in-015",
+   "note": "MGWF-C-040.4 on rename, a name another workflow of the mode uses is refused",
+   "input": {
+    "action": "rename",
+    "mode": "text_to_image",
+    "name": "My flow",
+    "names_in_mode": [
+     "TurboLLM text to image",
+     "My flow"
+    ]
+   },
+   "expect": {
+    "result": "refused",
+    "message": "mgwf.import.error.name",
+    "params": {
+     "mode": "text_to_image",
+     "max": 80
+    }
+   }
+  },
+  {
+   "id": "in-016",
+   "note": "a rename to a name no other workflow of the mode uses in any case is accepted",
+   "input": {
+    "action": "rename",
+    "mode": "text_to_image",
+    "name": "My flow 2",
+    "names_in_mode": [
+     "TurboLLM text to image",
+     "My flow"
+    ]
+   },
+   "expect": {
+    "result": "accepted"
+   }
+  },
+  {
+   "id": "in-017",
+   "note": "a prefilled name matching another only in letter case is refused on save",
+   "input": {
+    "action": "import",
+    "file_name": "my FLOW.json",
+    "mode": "text_to_image",
+    "imported_in_mode": 1,
+    "name": null,
+    "names_in_mode": [
+     "TurboLLM text to image",
+     "My flow"
+    ]
+   },
+   "expect": {
+    "prefill": "my FLOW",
+    "result": "refused",
+    "message": "mgwf.import.error.name",
+    "params": {
+     "mode": "text_to_image",
+     "max": 80
+    }
    }
   }
  ]
