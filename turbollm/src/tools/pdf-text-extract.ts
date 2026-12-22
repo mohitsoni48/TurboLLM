@@ -55,6 +55,15 @@ async function largestPageImage(page: Awaited<ReturnType<Awaited<ReturnType<type
   return best
 }
 
+export interface OcrLimits {
+  /** Epoch ms after which no further page is OCR'd. OCR blocks the worker thread, so the host's watchdog can only kill
+   *  it, and every page already read is lost; stopping first keeps them. */
+  deadline?: number
+  /** Tests replace the engine and the clock. */
+  createEngine?: typeof createOcrEngine
+  now?: () => number
+}
+
 /** The text of the first PDF_MAX_PAGES pages, or null when the bytes are not a readable PDF
  *  (truncated by the byte cap, encrypted, corrupt, not a PDF at all). Never throws: a tool
  *  result must stay a string the model can use.
@@ -62,7 +71,8 @@ async function largestPageImage(page: Awaited<ReturnType<Awaited<ReturnType<type
  *  A page with no text layer is a scan. With `langData` (the English Tesseract model) its
  *  embedded image is OCR'd, up to PDF_OCR_MAX_PAGES pages; without it the page is only
  *  reported in blankPages so the host can fetch the model and ask again. */
-export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array): Promise<PdfPagesResult | null> {
+export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array, limits: OcrLimits = {}): Promise<PdfPagesResult | null> {
+  const { deadline = Infinity, createEngine = createOcrEngine, now = Date.now } = limits
   let engine: OcrEngine | null = null
   try {
     // pdfjs takes ownership of the bytes it is given (the buffer is detached afterwards). The
@@ -100,12 +110,12 @@ export async function parsePdfPages(data: Uint8Array, langData?: Uint8Array): Pr
         }
         blankPages.push(p)
         if (!langData) continue
-        if (ocrPages.length + skippedPages.length >= PDF_OCR_MAX_PAGES) {
+        if (ocrPages.length + skippedPages.length >= PDF_OCR_MAX_PAGES || now() >= deadline) {
           skippedPages.push(p)
           continue
         }
         const image = await largestPageImage(page)
-        if (image && !engine) engine = await createOcrEngine(langData)
+        if (image && !engine) engine = await createEngine(langData)
         const recognised = image && engine ? engine.recognize(image) : null
         if (recognised) {
           parts.push(recognised)
