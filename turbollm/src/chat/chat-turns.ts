@@ -28,6 +28,11 @@ export class ChatTurns {
    *  Android's EngineService reads as busy as it does `items`. */
   private parkedLocalTurns = 0
 
+  /** The in-flight entries of turns parked on their generate jobs (media generation in chat, MGCH-C-003.3): no request
+   *  of theirs is on the engine until the jobs end, so the media queue's swap goes ahead and Fork from here may copy
+   *  the reply (MGCH-C-082.6). Counted in `parkedLocalTurns` as an approval wait is. */
+  private readonly generationParks = new WeakSet<AbortController>()
+
   /** Chats whose auto-title or auto-memory call is still pending, from their reply's `done` until
    *  the call settles; a count per chat, as both can be. Each call starts 1 s or 1.5 s after the
    *  reply, outside the turn's in-flight entry and with no generationStart, so nothing said the
@@ -203,6 +208,20 @@ export class ChatTurns {
     if (waiting) this.approvalWaits.add(ac)
     else this.approvalWaits.delete(ac)
     if (holdsLocalGeneration) this.parkedLocalTurns += waiting ? 1 : -1
+  }
+
+  /** Marks `ac`'s turn as parked on its generate jobs, or no longer parked (see `generationParks`). */
+  setGenerationPark(ac: AbortController, parked: boolean, holdsLocalGeneration: boolean): void {
+    if (parked === this.generationParks.has(ac)) return
+    if (parked) this.generationParks.add(ac)
+    else this.generationParks.delete(ac)
+    if (holdsLocalGeneration) this.parkedLocalTurns += parked ? 1 : -1
+  }
+
+  /** Whether the turn holding `convId`'s slot is parked on its generate jobs. */
+  parkedOnGeneration(convId: string): boolean {
+    const held = this.inflight.get(convId)
+    return held !== undefined && this.generationParks.has(held)
   }
 
   /** The chats whose reply's auto-title or auto-memory call is still pending (afterReply). */

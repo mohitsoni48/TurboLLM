@@ -306,3 +306,66 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** `mgen-events.test.tsx`.
 - **Size and risk:** small.
 - **Blocks this feature?** No; the chat plan extends it.
+
+## RP-32: Chat route error shapes differ from the media refusal shape
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (`err()` gives `{error:{code,message}}`), `turbollm/src/media/api/failure.ts` (`failureBody` gives `{error:{category,code,reason,fields?,capability?}}`).
+- **Problem:** a forced send answers with the media shape and every other send refusal with the chat shape, so one route has two error bodies, and clients branch on which key is present.
+- **Proposal:** one refusal body for chat routes: `code` and `message` always, `category`, `fields` and `capability` when the refusal comes from media generation. `forcedResponse` in chat-routes.ts is the one place to change.
+- **Safety net:** `src/chat/media/test/forced-refusals.test.ts`, `src/chat/*routes*.test.ts`.
+- **Size and risk:** small code, medium client impact (web reads `error.message`).
+- **Blocks this feature?** No.
+
+## RP-33: `runGenerationCore` drops tool arguments it cannot parse without telling the model
+
+- **Where:** `turbollm/src/chat/generation-core.ts`, the tool loop (`JSON.parse` of `tc.function.arguments` falls back to `{}`).
+- **Problem:** a generate call whose arguments do not parse becomes a call with no prompt, refused `invalid_input` on `prompt`. The real cause (malformed JSON) is never named, so the model repeats the mistake.
+- **Proposal:** a parse failure answers the call with a tool error naming the bad JSON, before policy and approval run.
+- **Safety net:** `src/chat/generation-core*.test.ts`, `src/chat/media/test/tool-*.test.ts`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-34: The tool-call text parser holds back the last 29 characters of every delta
+
+- **Where:** `turbollm/src/chat/` text tool-call parser (holds a tail as long as its longest opening tag, so a split tag is not shown).
+- **Problem:** the text before a generate call reaches the reply slightly later than it is generated, and the hold length is a magic number tied to the tag list.
+- **Proposal:** derive the hold from the tag list, and release the tail as soon as it cannot start a tag.
+- **Safety net:** the parser's unit tests.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-35: Telemetry, skill and distiller paths swallow errors
+
+- **Where:** `turbollm/src/telemetry/*`, `turbollm/src/agents/skill-jobs.ts`, the distiller (`catch` blocks that log and keep going, or that only report `e.message`).
+- **Problem:** a failure shows up as a missing result, not as an error, so a broken path stays hidden in tests.
+- **Proposal:** each catch either handles a named, expected error or rethrows; the job's failure carries the cause.
+- **Safety net:** `agent-routes.skills*.test.ts`, telemetry tests.
+- **Size and risk:** small to medium.
+- **Blocks this feature?** No.
+
+## RP-36: Check-then-act on the chat slot and on stored request keys
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (`chatTurns.held` read, then later `claim`), `turbollm/src/chat/media/forced-routes.ts` (`once`: an in-memory map of sends under way, then a stored-key lookup).
+- **Problem:** both are correct only because the checks and the writes run on one event loop with no await between them. An await added between check and act (for example, an async attachment save moved earlier) would let two sends race.
+- **Proposal:** one claim primitive per key that registers synchronously and returns the existing claim; the stored-key lookup is the fallback after a restart. A unique index on the stored request key would make the database enforce it.
+- **Safety net:** `src/chat/media/test/forced-request-key.test.ts`, the chat in-flight tests.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+## RP-37: Legacy size and complexity in the files this feature touched
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (1 110 lines; the route registrar is 513 lines; the send and continue handlers have complexity 61 and 62), `turbollm/src/chat/generation-core.ts` (`runGenerationCore` complexity 255), `turbollm/src/chat/db.ts` (1 069 lines), `turbollm/src/tools/execute-with-approval.ts` (complexity 51), `turbollm/src/tools/tool-registry.ts` (`buildToolDefinitions` 22, `executeTool` 69), `turbollm/src/server.ts` (`createServer` 69 lines).
+- **Problem:** all of these were over the quality limits before this feature. This feature added only delegating lines: 23 lines in chat-routes.ts, the parking hand-off in generation-core.ts (in `tool-parking.ts`), and the forced and media modules under `src/chat/media/`.
+- **Proposal:** split chat-routes.ts by route (send, continue, stream, branch, export) and extract the tool loop of `runGenerationCore` into its own module with the parking step (RP-27).
+- **Safety net:** `src/chat/**/*.test.ts`.
+- **Size and risk:** large.
+- **Blocks this feature?** No.
+
+## RP-38: The forced-send key map is module state keyed by Deps
+
+- **Where:** `turbollm/src/chat/media/forced-routes.ts` (`underWay`, a module-level `WeakMap<Deps, Map<…>>`).
+- **Problem:** the map is per daemon only because it is keyed by `Deps`. It is still a hidden module singleton, not part of the wiring.
+- **Proposal:** move it into `ChatTurns`, or into a small `ForcedSends` object on `Deps`, next to the other per-chat in-flight state.
+- **Safety net:** `forced-request-key.test.ts`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.

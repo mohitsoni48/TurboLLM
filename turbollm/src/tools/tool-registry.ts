@@ -21,6 +21,7 @@ import { LIST_MODELS_TOOL, execListModels, type ModelToolsStore } from '../model
 import { isTextClassifierKey } from '../models/text-classifier'
 import { RUN_PYTHON, RUN_PYTHON_TOOL, RUN_PYTHON_UNAVAILABLE } from '../sandbox/run-python'
 import { READ_FOLDER_FILE, READ_FOLDER_FILE_CATALOG_TOOL, READ_FOLDER_FILE_UNAVAILABLE } from '../chat/folder-files/folder-files-tool'
+import { GENERATE_CATALOG_TOOLS } from '../chat/media/generate-tools'
 
 export interface ToolDefinition {
   type: 'function'
@@ -203,8 +204,9 @@ export class ToolRegistry {
     defs.push(RUN_CODE_TOOL)
     if (opts.sandbox) defs.push(RUN_PYTHON_TOOL)
     // read_folder_file is listed so Tool Permissions and an agent's allow-list can name it; a generation is offered
-    // its folder's own definition through the turn's turnTools instead (GitHub #341).
-    if (!opts.forGeneration) defs.push(READ_FOLDER_FILE_CATALOG_TOOL)
+    // its folder's own definition through the turn's turnTools instead (GitHub #341). generate_image and
+    // generate_video likewise (MGCH-C-001.4, MGCH-C-002), offered only to a credential with media:generate.
+    if (!opts.forGeneration) defs.push(READ_FOLDER_FILE_CATALOG_TOOL, ...GENERATE_CATALOG_TOOLS)
     // Routine tools (Phase 4) — gated on whether a RoutineToolsStore was actually injected
     // (production always injects one via cli.ts; tests that construct a bare ToolRegistry to
     // exercise fetch_url/run_code/MCP behavior are unaffected). Persona scoping is NOT done

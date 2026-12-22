@@ -26,6 +26,7 @@ import { callChatUpstream, resolveChatUpstream, type ChatUpstream } from './chat
 import type { Deps } from '../deps.js'
 import { applyPendingHeard, type PendingHeardChars } from './heard-text-cut.js'
 import { INTERRUPTED_MARK, INTERRUPTED_UNANSWERED } from './interruption-marks.js'
+import { withGenerationsNoted } from './media/model-context'
 
 // ── current-date injection (moved from chat-routes.ts, unchanged behavior) ─────────────
 // The date used to be baked into conv.systemPrompt once, client-side, at conversation
@@ -255,7 +256,7 @@ export function buildEngineMessages(
       continue
     }
     if (opts.reasoningField && conv.preserveThinking && m.role === 'assistant' && m.reasoning?.trim()) {
-      out.push({ role: m.role, content: withInterruptionNoted(m, m.content), reasoning_content: m.reasoning })
+      out.push({ role: m.role, content: withGenerationsNoted(m, withInterruptionNoted(m, m.content)), reasoning_content: m.reasoning })
       continue
     }
     if (m.id === answeringUserMessageId) {
@@ -265,7 +266,7 @@ export function buildEngineMessages(
     const clips = m.role === 'user' ? (m.attachments ?? []).filter(isAudioAttachment) : []
     out.push({
       role: m.role,
-      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m)),
+      content: clips.length ? spokenTurnContent(m.content, clips, !!opts.hearsAudio, m.transcript) : withGenerationsNoted(m, withInterruptionNoted(m, effectiveTailText(!!conv.preserveThinking, m))),
     })
   }
   return out

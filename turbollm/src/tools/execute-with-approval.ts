@@ -9,6 +9,9 @@ import { RUN_PYTHON, RUN_PYTHON_UNAVAILABLE, type SandboxTurn } from '../sandbox
 import type { ToolOutput } from '../chat/db'
 import type { TurnTool } from './turn-tool'
 
+/** What a turn tool settles to once it ran (TurnTool.run's `settle`): its result as the model reads it, or its error. */
+export type TurnToolSettled = { result: string; error?: string }
+
 /** The answer a call gets where nobody is there to approve it (a routine, the External Chat API), or null when such a
  *  call may go on to its policy. A tool that asks before every call (ALWAYS_ASK_TOOLS) never runs there, whatever an
  *  agent lists or a policy says: answered at once, never left waiting on an approval that could not come (GitHub #52).
@@ -100,7 +103,9 @@ export async function executeToolCallWithApproval(params: {
    *  ask and timeout handling as every other tool. A call to a turn-only tool this turn lacks is refused before its
    *  policy (ToolRegistry.refusalBeforePolicy). */
   turnTools?: TurnTool[]
-}): Promise<{ result: string; error?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[] }> {
+  /** The reply's text written before this call, handed to a turn tool with the call. */
+  replyText?: string
+}): Promise<{ result: string; error?: string; files?: string[]; outputs?: ToolOutput[]; notKept?: string[]; settle?: () => Promise<TurnToolSettled> }> {
   const { tools, sink, convId, id, name, args, globalPolicies, convOverrides, signal, interactive, agentAllowedTools, autoAllowAll } = params
 
   // Refused before its policy is read: an 'ask' would put the approval to a caller whose own
@@ -192,9 +197,13 @@ export async function executeToolCallWithApproval(params: {
   let files: string[] | undefined
   let outputs: ToolOutput[] | undefined
   let notKept: string[] | undefined
+  let settle: (() => Promise<TurnToolSettled>) | undefined
   try {
     if (turnTool) {
-      result = (await turnTool.run(args, signal)).result
+      const ran = await turnTool.run(args, signal, { id, replyText: params.replyText ?? '' })
+      result = ran.result
+      error = ran.error
+      settle = ran.settle
     } else if (name === RUN_PYTHON && params.sandbox) {
       // Reached only through an approved 'ask' (resolveToolPolicy never allows it outright).
       const ran = await params.sandbox.run(args, signal)
@@ -211,6 +220,8 @@ export async function executeToolCallWithApproval(params: {
     result = `Error: ${error}`
   }
 
+  // A parked call (a generate call waiting on its job) is announced done by the turn once it settles.
+  if (settle) return { result, error, settle }
   await sink({ event: 'tool_call', data: { id, name, args, status: error ? 'error' : 'done', result, ...(files ? { files } : {}), ...(outputs ? { outputs } : {}), ...(notKept ? { notKept } : {}) } })
   return { result, error, files, outputs, notKept }
 }

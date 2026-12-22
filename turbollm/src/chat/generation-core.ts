@@ -47,6 +47,7 @@ import { callChatUpstream, type ChatUpstream } from './chat-upstream'
 import { servingEngine, servingEngineKind } from '../engines/serving'
 import type { SandboxTurn } from '../sandbox/run-python'
 import type { TurnTool } from '../tools/turn-tool'
+import { type ParkedCall, settleParkedCalls } from './tool-parking'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -216,6 +217,12 @@ export interface GenerationPorts<S = never> {
    *  or null when there is nothing to save. Only the chat adapter supplies it, as it alone may read the conversation
    *  store: without it save_skill is not offered. */
   onSaveSkill?(): string | null
+  /** Told true as the turn parks on the generate jobs of a round (no request of its on the engine until they end) and
+   *  false as they have all ended. Optional. */
+  onGenerationPark?(parked: boolean): void
+  /** After a round that parked: waits out a hold of the chat model (a media generation swap) and answers the upstream
+   *  the next request goes to, or throws when the model did not come back. Unset: the turn goes on as it is. */
+  resumeAfterParking?(current: ChatUpstream): Promise<ChatUpstream>
 }
 
 /** Why a turn the engine did not finish failed: the engine refused it (`http`, with its reason when it gave one) or
@@ -248,7 +255,9 @@ export interface GenerationOutcome<S = never> {
  */
 export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn, ports: GenerationPorts<S>): Promise<GenerationOutcome<S>> {
   const { persistence, approval } = ports
-  const { convId, conv, upstream, ac, thinkingBudget, reasoningEffort } = turn
+  const { convId, conv, ac, thinkingBudget, reasoningEffort } = turn
+  // Per round: a turn parked on its generate jobs resumes on the upstream its model resolves to after the swap (R1).
+  let upstream = turn.upstream
   const loop = turn.loop ?? {}
   const jsonTransport = loop.transport === 'json'
   const ledgers = loop.ledgers !== false
@@ -819,6 +828,8 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
         /** The round's calls settled so far, as the model reads their results. */
         const settled: SettledToolCall[] = []
+        /** The round's calls parked on their jobs (generate calls), settled together once every call was made. */
+        const parked: ParkedCall[] = []
         for (const tc of roundToolCalls) {
           // No call starts once the turn is stopped. A tool that does not honour the abort (fetch_url,
           // run_code, MCP) runs to its end when Stop comes during it, and the round's next call then
@@ -855,6 +866,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
           let callFiles: string[] | undefined
           let callOutputs: ToolOutput[] | undefined
           let callNotKept: string[] | undefined
+          let callSettle: ParkedCall['settle'] | undefined
 
           if (blocked !== undefined) {
             result = blocked
@@ -914,8 +926,10 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               refuseMcpAgentsAndRoutines: approval.refuseMcpAgentsAndRoutines,
               sandbox: approval.sandbox,
               turnTools: approval.turnTools,
+              replyText: fullContent,
             })
             result = approved.result
+            callSettle = approved.settle
             callError = approved.error
             callFiles = approved.files
             callOutputs = approved.outputs
@@ -956,6 +970,16 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
           // Inject tool result into iterMessages
           iterMessages.push({ role: 'tool', content: result, tool_call_id: tc.id })
           settled.push({ id: tc.id, name: tc.name, args: parsedArgs, result })
+          if (callSettle) parked.push({ settle: callSettle, record: allToolCalls[allToolCalls.length - 1], message: iterMessages[iterMessages.length - 1], settled: settled[settled.length - 1] })
+        }
+        if (parked.length > 0) {
+          await settleParkedCalls(parked, { emit, onPark: (on) => ports.onGenerationPark?.(on) })
+          replyChanged('toolCall')
+          ac.signal.throwIfAborted()
+          if (ports.resumeAfterParking) {
+            upstream = await ports.resumeAfterParking(upstream)
+            shaping.upstream = upstream
+          }
         }
 
         if (persistence.appendToolRound) {

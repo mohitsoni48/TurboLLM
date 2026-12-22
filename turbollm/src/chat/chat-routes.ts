@@ -39,7 +39,12 @@ import type { TurnTool } from '../tools/turn-tool'
 import { contentDisposition } from '../api/http'
 import { folderFilesTurnTool } from './folder-files/folder-files-tool'
 import { type ChatHold, reloadFailedMessage } from '../media/chat-hold'
-import { afterChatHold, modelHold, resolveChatUpstreamAfterHold } from './held-chat-model'
+import { modelHold, resolveChatUpstreamAfterHold } from './held-chat-model'
+import { chatMediaCredential, chatMediaTurn, conversationView, forkRefused, reattachParts } from './media/chat-media-hooks'
+import { forcedFromContinue, forcedFromSend } from './media/forced-routes'
+import type { ForcedAnswer } from './media/forced-send'
+import { waitOutHold } from './media/waiting-turn'
+import type { MediaCredential } from '../media/domain/access'
 
 /** The per-request code-routine trust decision. Exported ONLY so it can be behaviourally
  *  pinned — both generation entry points must call this, never inline the expression.
@@ -139,7 +144,7 @@ interface HeldTurn {
  *  runs then too, and the refusal is the turn's `error` frame. */
 function heldTurn(d: Deps, held: HeldTurn & { hold: ChatHold | null }, turnOn: (upstream: ChatUpstream) => Promise<TurnBody | ModelRefusal>): TurnBody {
   return async (sink, transient) => {
-    await afterChatHold(d, held.signal)
+    await waitOutHold(d, sink, held.hold, held.signal)
     if (held.signal.aborted) return
     const resolved = resolveChatUpstream(d, held.model)
     const turn = resolved.ok ? await turnOn(resolved.upstream) : { status: 503 as const, code: 'reload_failed', message: reloadFailedMessage(held.hold) }
@@ -234,7 +239,11 @@ function respondWithChatRun(c: Context, d: Deps, run: ChatRun | null, fromSeq: n
     const keepalive = setInterval(() => { if (!writing) void stream.write(': keepalive\n\n') }, KEEPALIVE_MS)
     keepalive.unref()
     try {
-      if (opts.synthMeta && !run.ended) await write({ event: 'meta', data: JSON.stringify(run.meta) })
+      if (opts.synthMeta && !run.ended) {
+        await write({ event: 'meta', data: JSON.stringify(run.meta) })
+        const parts = reattachParts(d, run.meta.assistantMessageId)
+        if (parts) await write({ event: 'parts', data: JSON.stringify(parts) })
+      }
       for await (const ev of sub) {
         const data = JSON.stringify(ev.data)
         await write(ev.seq < 0 ? { event: ev.event, data } : { id: String(ev.seq), event: ev.event, data })
@@ -252,6 +261,11 @@ function respondWithChatRun(c: Context, d: Deps, run: ChatRun | null, fromSeq: n
 // deliberately refused a specific action (persisting a global tool policy).
 type S = 200 | 201 | 202 | 400 | 403 | 404 | 409 | 413 | 500 | 503
 function err(c: Context, s: S, code: string, msg: string) { return c.json({ error: { code, message: msg } }, s) }
+/** A forced generation's answer (media/forced-send.ts): its reply's run, or its refusal before anything was stored. */
+function forcedResponse(c: Context, d: Deps, answer: ForcedAnswer): Response {
+  if ('run' in answer) return respondWithChatRun(c, d, answer.run, 0, { synthMeta: false })
+  return c.json(answer.refused.body as object, answer.refused.status as S)
+}
 async function body<T>(c: Context): Promise<T> { try { return await c.req.json() as T } catch { return {} as T } }
 
 /** A heard report's body: exactly one of `heardMs` (a number, 0 or more) and `heardChars` (a whole number, 0 or more);
@@ -543,7 +557,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // daemon's auto-compaction gate can judge this branch larger than that reading: see
     // maybeAutoCompact, which raises it to the estimated size of the full history replayed.)
     const shown = setAsideFrozenCut(db, conv)
-    return c.json({ ...shown, messages: forClient(shown.messages ?? []), ...d.chatTurns.slotState(conv.id) })
+    return c.json({ ...shown, messages: conversationView(d, forClient(shown.messages ?? [])), ...d.chatTurns.slotState(conv.id) })
   })
 
   // A chat image or voice clip (attachments.ts), for the web UI to show or play. Under /api/v1 like the conversation that names it, so
@@ -743,6 +757,9 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // Trimmed here and in resolveChatUpstream (the model): anything but a string threw, a bare 500.
     const notString = nonStringField(b, ['content', 'model'])
     if (notString) return err(c, 400, 'invalid_input', `${notString} must be a string.`)
+    // `/image `, `/video ` and output image or video: a forced generation, with no model (MGCH-C-010, MGCH-C-020).
+    const forced = await forcedFromSend(c, d, convId, b as Record<string, unknown>)
+    if (forced) return forcedResponse(c, d, forced)
     const content = (b.content ?? '').trim()
     const images = b.images ?? []
     // Voice clips, for a model that hears audio: sent to it as they are, where the page would otherwise have had
@@ -831,6 +848,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // has an "open LAN" bypass codeAuth does not), so a keyless LAN caller must land on `false`
     // here. Call the named function; never re-inline the expression (see its doc comment, I1).
     const isCodeAuthorized = chatCodeAuthorization(c, d)
+    const mediaCredential = chatMediaCredential(c, d)
 
     // The turn runs in the daemon (startDetachedTurn); this response is its first viewer. Its
     // `meta` (frame 0) is the run's own, pushed before anything else.
@@ -866,7 +884,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // references it was shown (`attachment:<id>`) rather than the image itself. No engine understands a reference.
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), userText: content, isCodeAuthorized, voiceTurn, requestedModel: b.model, mediaCredential })
     }
     const meta = { userMessageId: userMsg.id, assistantMessageId: assistantMsg.id }
     // A held send the model that came back cannot take is taken back: its question and empty reply are removed (their
@@ -901,6 +919,9 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const conv = db.getConversation(convId, true)
     if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
     const pendingHeardChars = d.chatTurns.pendingHeardSnapshot()
+    // Regenerate of a forced reply, or an edit to `/image ` or `/video `: a forced generation (MGCH-C-080.1, MGCH-C-081.1).
+    const forced = await forcedFromContinue(c, d, conv, b, (msg, content) => branchEditedQuestion(db, convId, msg, content))
+    if (forced) return forcedResponse(c, d, forced)
 
     // Same remote-or-local resolution as the /messages route above (C-1), held as there while the GPU is held for
     // media generation (MGEN-C-031): Regenerate and Save & Resend wait for the model, then answer.
@@ -995,6 +1016,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // Same per-request code-routine gate as the /messages route above — a regenerated turn can
     // emit tool calls too, so it must not be a softer door onto code-flavor routine authoring.
     const isCodeAuthorized = chatCodeAuthorization(c, d)
+    const mediaCredential = chatMediaCredential(c, d)
 
     // Run in the daemon, as the /messages route's (its meta reuses the existing last user message id).
     const replacedId = replaced?.role === 'assistant' ? replaced.id : undefined
@@ -1017,7 +1039,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
       // Its stored images and clips as the bytes the first send carried (a local engine and a Turbo Link host alike).
       await db.attachments.resolveMedia(engineMessages)
 
-      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model })
+      await runGeneration(d, sink, { convId, conv, engineMessages, assistantMsg, upstream, ac, thinkingBudget: b.thinkingBudget ?? -1, reasoningEffort: parseReasoningEffort(b.reasoningEffort), replacedId, edited, isCodeAuthorized, voiceTurn, requestedModel: b.model, mediaCredential })
     }
     const meta = { userMessageId: lastUser.id, assistantMessageId: assistantMsg.id }
     const unanswered = () => { restoreSetAside(db, { assistantMsg, replacedId, edited }) }
@@ -1229,7 +1251,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const conv = db.getConversation(convId)
     if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
     if (conv.kind === 'code') return err(c, 400, 'invalid_input', 'Fork a Code session from the Code screen.')
-    if (d.chatTurns.slotState(convId).runningReplyId === b.messageId) {
+    if (forkRefused(d, convId, b.messageId)) {
       return err(c, 409, 'generation_in_flight', 'This reply is still being written. Wait for it to finish, or fork from an earlier message.')
     }
     const r = db.forkConversation(convId, b.messageId)
@@ -1529,6 +1551,9 @@ interface GenerationCtx {
   /** The `model` the request named (a Turbo Link `<machine>/<model>` id, or a local one): a voice turn's held side
    *  work resolves where to run from it again when its time comes (OR-12). */
   requestedModel?: string
+  /** The credential the turn was sent with, for its generate tools (media:generate, MGCH-C-001.5); unset without
+   *  media generation. */
+  mediaCredential?: MediaCredential
 }
 
 const VOICE_NOT_BOOLEAN = 'voice must be a boolean.'
@@ -1662,8 +1687,11 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
     const files = reply.toolCalls.flatMap((t) => t.files ?? [])
     return files.length ? { ...reply, attachments: files } : reply
   }
+  const media = chatMediaTurn(d, { convId, replyId: assistantMsg.id, credential: ctx.mediaCredential, emit, requestedModel: ctx.requestedModel, signal: ac.signal })
   const outcome = await runGenerationCore(d, ctx, {
     sink: emit,
+    onGenerationPark: (parked) => d.chatTurns.setGenerationPark(ac, parked, localAccounting),
+    resumeAfterParking: media.resume,
     persistence: {
       saveProgress: (reply) => { db.updateMessage(assistantMsg.id, withFiles(reply)) },
       trackProgressSave: (save) => {
@@ -1707,11 +1735,11 @@ export async function runGeneration(d: Deps, emit: EmitSink, ctx: GenerationCtx)
       // An MCP call the model makes anyway, unoffered, is refused before any approval prompt.
       refuseMcp: !ctx.isCodeAuthorized,
       sandbox: chatSandbox(d, convId, assistantMsg.id, ctx.isCodeAuthorized),
-      turnTools: [chatFolderFilesTool(d, conv, upstream)].filter(isTurnTool),
+      turnTools: [chatFolderFilesTool(d, conv, upstream), ...media.tools].filter(isTurnTool),
     },
     onSettled: () => d.chatTurns.release(convId, ac),
     onSaveSkill: () => saveSkillFromConversation(d, convId),
-  })
+  }).finally(media.close)
   // The placeholder is gone and the old reply back (restoreUnproduced): nothing to title or remember.
   if (outcome.restored) return
   const { aborted, content: fullContent } = outcome

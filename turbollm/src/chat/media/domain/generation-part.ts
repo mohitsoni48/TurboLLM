@@ -27,6 +27,8 @@ export interface GenerationPart {
   requested: Record<string, unknown>
   mediaItems: PartMediaItem[]
   refusal?: PartRefusal | null
+  /** The job request key the part's latest submission used (a forced send's replay finds its reply by it, SF-25). */
+  requestKey?: string
   /** On a reference: the message whose part owns the job and its media. */
   source?: { messageId: string }
 }

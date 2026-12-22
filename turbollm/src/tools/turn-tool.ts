@@ -5,5 +5,13 @@ import type { ToolDefinition } from './tool-registry'
 export interface TurnTool {
   readonly name: string
   definition(): ToolDefinition
-  run(args: Record<string, unknown>, signal: AbortSignal): Promise<{ result: string }>
+  /** Runs the tool for call `call`: its ID (a generate call builds its job's request key from it) and the reply's text
+   *  written before it (where the call stands in the reply). The answer is the result as the model reads it, or its
+   *  error. With `settle`, the call is parked (a generate call waiting on its job, MGCH-C-003.3): `result` is
+   *  provisional and the turn awaits `settle` for every parked call of the round before its next request. */
+  run(
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    call?: { id: string; replyText: string },
+  ): Promise<{ result: string; error?: string; settle?: () => Promise<{ result: string; error?: string }> }>
 }

@@ -191,3 +191,31 @@ A remote browser without `media:generate` gets refusals on send, and MGCH-W-003.
 - **Status:** Open.
 
 MGCH-C-101 makes the tool call ID the job's request key. The parent scopes request keys by credential only (`media/domain/queue-model.ts:55`), and nothing guarantees that an engine's call IDs are unique across chats (an engine may number them per turn; not checked against each engine in this pass), so the same ID in two chats under one owner key would return the first chat's job. Options: (1) the chat namespaces the key (`chat:<conversation>:<message>:<call id>`; forced: `chat:<conversation>:<client key>`) before it reaches the parent; (2) the parent scopes request keys by origin too. Planned: option 1, which changes no parent behaviour.
+
+## media-generation/chat · web-typescript (implementation rev 4, daemon half)
+
+Numbered from SF-37 because the media-generation/workflows branch uses SF-26 to SF-36.
+
+### SF-37: The waiting count counts running and queued jobs, not the parent's model-wait count (MGCH-C-050, MGCH-C-053)
+
+- **Status:** Open.
+
+The parent's `modelWait().count` counts only queued jobs (`jobsLeft`). The chat tests expect the `waiting` frame to count the running job too ("one job ahead" while one job renders). The daemon counts `queueSnapshot().jobs` (running plus queued). The two readings disagree by one while a job renders. Should the parent's model-wait count include the running job, so that both surfaces read the same number?
+
+### SF-38: `generation_parts` is a late column, not a migration
+
+- **Status:** Open (implementation note).
+
+`db-migrations.test.ts` pins the number of migrations at 59, so the new `messages.generation_parts` column is added through `ensureLateColumns`, as earlier late columns were. A database opened by an older build simply has no column (the older build does not read it). If the owner prefers a numbered migration, the migrations test count needs updating by the test author.
+
+### SF-39: The reserved skill ID message lives in `agents/skills.ts`
+
+- **Status:** Open (implementation note).
+
+MGCH-C-018 names the key `mgch.skill.reserved_id`. The daemon has no string catalogue, so the English text is `reservedSkillIdMessage()` in `turbollm/src/agents/skills.ts`, and the routes return it with code `reserved_skill_id`. The web half shows its own keyed text.
+
+### SF-40: A swapped-out chat model that does not come back during a parked tool turn
+
+- **Status:** Open.
+
+When a turn parked on its generate jobs resumes and the chat model it used does not load again, the turn ends with an `error` frame whose message is `reloadFailedMessage(hold)` and whose code is `engine_error` (the generation core's generic code for a thrown error), not a dedicated `reload_failed` code. The held-send path (MGEN-C-031) has the same message. Should both carry a dedicated code that clients can key on?

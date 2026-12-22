@@ -8,6 +8,7 @@ import { registerApi } from './api/routes'
 import { registerLinkAdminRoutes } from './api/link-admin-routes'
 import { registerRemoteApi } from './remote/routes'
 import { registerChatRoutes } from './chat/chat-routes'
+import { registerChatMediaRoutes } from './chat/media/chat-media-routes'
 import { registerFolderFileRoutes } from './chat/folder-file-routes'
 import { registerChatAgentRoutes } from './chat/chat-agent-routes'
 import { registerPresetRoutes } from './api/preset-routes'
@@ -173,6 +174,7 @@ export function createApp(d: Deps): Hono {
   registerRemoteApi(app, d)
   registerLinkAdminRoutes(app, d)
   registerChatRoutes(app, d)
+  registerChatMediaRoutes(app, d)
   registerFolderFileRoutes(app, d)
   registerChatAgentRoutes(app, d)
   registerPresetRoutes(app, d)
