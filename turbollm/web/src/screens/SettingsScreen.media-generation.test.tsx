@@ -48,6 +48,17 @@ async function openSettings(path: string, options: FakeDaemonOptions = {}): Prom
 
 const byTestId = (id: string, timeout = 3_000) => screen.findByTestId(id, {}, { timeout })
 
+/** The Media generation category's own sections: the parent's backend section and the Workflows section that
+ *  media-generation/workflows places in this category (Settings > Media generation > Workflows). */
+const MEDIA_GENERATION_SECTION_IDS = ['mgen.settings.section', 'mgwf.section']
+
+/** Every section or region in the Settings pane that belongs to none of the given sections: what another category
+ *  would add. A region counts the same as a <section>, so the check does not depend on which one a section uses. */
+function sectionsOutside(ownSectionIds: readonly string[]): Element[] {
+  const own = ownSectionIds.flatMap((id) => screen.queryAllByTestId(id))
+  return [...document.querySelectorAll('main section, main [role="region"]')].filter((candidate) => !own.some((section) => section.contains(candidate)))
+}
+
 /** Whether a choice control reads as selected or on: a checked radio or checkbox, or an ARIA checked, selected or
  *  pressed state, on the element or the control inside it. */
 function isSelected(element: Element): boolean {
@@ -139,18 +150,21 @@ describe('Settings > Media generation', () => {
     const section = await byTestId('mgen.settings.section')
     expect(within(section).getByTestId('mgen.settings.backend')).toBeVisible()
     expect(screen.queryByTestId('settings.comfyui.section')).toBeNull()
-    const foreign = [...document.querySelectorAll('main section')].filter((other) => !section.contains(other) && other !== section)
-    expect(foreign.map(describeElement)).toEqual([])
+    expect(sectionsOutside(MEDIA_GENERATION_SECTION_IDS).map(describeElement)).toEqual([])
 
     await user.click(within(sidebar).getByTestId('settings.category.network'))
-    expect(await byTestId('settings.comfyui.section')).toBeVisible()
+    const comfyui = await byTestId('settings.comfyui.section')
+    expect(comfyui).toBeVisible()
     expect(screen.queryByTestId('mgen.settings.section')).toBeNull()
+    // Another category's sections are what the check above refuses: here it finds the ComfyUI section.
+    expect(sectionsOutside(MEDIA_GENERATION_SECTION_IDS)).toContain(comfyui)
 
     // The category's own deep link selects it the same way.
     closeApp()
     await openSettings(MEDIA_GENERATION)
     expect(await byTestId('mgen.settings.section')).toBeVisible()
     expect(screen.queryByTestId('settings.comfyui.section')).toBeNull()
+    expect(sectionsOutside(MEDIA_GENERATION_SECTION_IDS).map(describeElement)).toEqual([])
   })
 
   it('MGEN-C-002.3 with no ComfyUI address the category shows the not-configured setup, and its control opens Settings at the ComfyUI section, by click and by Enter', async () => {
