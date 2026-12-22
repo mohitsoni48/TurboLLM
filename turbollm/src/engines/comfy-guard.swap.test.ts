@@ -326,11 +326,10 @@ test('a load a render stops while it starts is not reported as a failed load; th
   assert.deepEqual(reports, [{ ok: true, key: 'B' }])
 })
 
-// A release can land while the acquire is still killing that load (the kill waits for the process to exit). It takes
-// the suspended model, and its reload is refused under the render the acquire goes on to hold, which keeps the model
-// for that render's release. Marked as a load that reports only once the kill was over, the model was taken unmarked
-// and its reload after the render was never reported.
-test('a release landing while the render kills a starting load still has the reload of it reported once', {
+// A release can land while the acquire is still killing that load (the kill waits for the process to exit). The
+// release is counted against that acquire (MGEN-C-034.4, owner decision on SB-2): it leaves no holder, so the model is
+// loaded again once the kill ends, its reload is reported once, and a later load is not held.
+test('MGEN-C-034.4 a release landing while the render kills a starting load leaves no holder: the model is loaded again and reported once', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const dir = tmpDir('tllm-comfy-kill-release-report-')
@@ -350,15 +349,24 @@ test('a release landing while the render kills a starting load still has the rel
   await acquired
   await released
   await load
-  assert.equal(manager.status().state, 'stopped', 'the reload was refused under the render')
-  assert.equal(guard.snapshot().suspendedModelKey, 'B')
-  assert.deepEqual(reports, [])
-
   rmSync(join(dir, 'slow-listen'))
-  await guard.release()
-  assert.equal(manager.status().state, 'running')
+  await untilSettled(manager)
+  assert.equal(manager.status().state, 'running', 'the model is loaded again once the kill ends')
+  assert.equal(manager.status().model?.key, 'B')
+  assert.equal(guard.isBlocked(), false, 'no holder is left')
+  assert.equal(guard.snapshot().suspendedModelKey, null)
   assert.deepEqual(reports, [{ ok: true, key: 'B' }], 'the reload that ran is reported once')
+
+  await manager.load(opts('C'), { beforeStart: () => guard.freeComfyUIBeforeLoad() })
+  assert.equal(manager.status().state, 'running', 'a later load is not held')
+  assert.equal(manager.status().model?.key, 'C')
 })
+
+/** Waits, at most 15 s, until the engine is neither starting nor stopping. */
+async function untilSettled(manager: Manager): Promise<void> {
+  const until = Date.now() + 15_000
+  while (['starting', 'stopping'].includes(manager.status().state) && Date.now() < until) await sleep(10)
+}
 
 // An engine update, delete or purge does not wait for a render: the model is already unloaded, so nothing refuses it.
 // A purge (or an official llama.cpp backend's update, which registers the new build under a new id and deletes the old

@@ -78,6 +78,7 @@ async function setUp(t: { after: (fn: () => unknown) => void }, keepN: number) {
   })
   guard.setSwapLock((fn) => router.withSwapLock(fn))
   guard.setOnReloaded((modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId))
+  guard.onChange(() => router.gpuHoldChanged()) // as boot.ts wires them: a held request looks again (MGEN-C-031)
   t.after(async () => {
     guard.stop()
     await router.stopPoolSlotsOnEngine('fake', { force: true })
@@ -87,23 +88,27 @@ async function setUp(t: { after: (fn: () => unknown) => void }, keepN: number) {
   return { model, manager, guard, router, spawns }
 }
 
-/** Load the model, render, and route it again just after the render ends, while release() is reloading it. */
+/** Load the model, render, and route it again just after the render ends, while release() is reloading it. A request
+ *  made during the render is held (MGEN-C-031) and, once the render ends, gets the reloaded primary too. */
 async function renderThenRouteDuringReload(r: Awaited<ReturnType<typeof setUp>>) {
   const first = await r.router.route(r.model.key)
   assert.ok('target' in first, JSON.stringify(first))
   await r.guard.acquire()
-  const during = await r.router.route(r.model.key)
-  assert.ok('status' in during && !during.permanent, 'a retryable 503 while ComfyUI renders')
+  const during = r.router.route(r.model.key)
+  assert.ok(await heldDuringRender(during), 'MGEN-C-031: held while ComfyUI renders, not refused')
 
   const reload = r.guard.release()
   await sleep(200)
   assert.equal(r.manager.status().state, 'starting', 'the reload is loading the model')
   const after = await r.router.route(r.model.key)
   await reload
+  const held = await during
+  assert.ok('target' in held, `MGEN-C-031: the held request is routed once the render ends, got ${JSON.stringify(held)}`)
+  assert.equal(held.target, r.manager.target(), 'the held request gets the reloaded primary')
   return after
 }
 
-test('a request for the model a render unloaded, landing while release() reloads it, waits for that reload (keep-N 1)', {
+test('MGEN-C-031 a request for the model a render unloaded, landing while release() reloads it, waits for that reload (keep-N 1)', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const r = await setUp(t, 1)
@@ -116,7 +121,7 @@ test('a request for the model a render unloaded, landing while release() reloads
   assert.deepEqual(r.router.aliveSlots().map((s) => [s.modelKey, s.state, s.primary]), [[r.model.key, 'running', true]])
 })
 
-test('with keep-N 2 that request gets the reloading primary, not a second copy in a pool slot', {
+test('MGEN-C-031 with keep-N 2 that request gets the reloading primary, not a second copy in a pool slot', {
   skip: process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary',
 }, async (t) => {
   const r = await setUp(t, 2)

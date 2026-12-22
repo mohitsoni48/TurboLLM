@@ -30,7 +30,8 @@ const RAW_SPAWN_SITES: Record<string, string> = {
   'update-helper.mjs#relaunch:spawn': 'runs in the update helper after the daemon has exited: the relaunched daemon',
   'update-helper.mjs#spawnNpm:spawn': 'runs in the update helper after the daemon has exited: npm installs the update',
   'update-helper.mjs#isZombie:spawnSync': 'runs in the update helper after the daemon has exited: `ps` reads a pid\'s state',
-  'cli.ts#startReplacement:spawn': 'a Settings restart\'s replacement daemon: the keeper\'s own non-detached child (libuv\'s job on Windows), tied to it by a stdin lifeline bound to its pid, and the keeper relays the terminal\'s signals to it',
+  'media/backend/comfyui/comfy-launcher.ts#launch:spawn': 'the user\'s own ComfyUI, started with the start command they typed: MGEN-C-003 runs it detached from TurboLLM, and TurboLLM never stops a ComfyUI it started',
+  'cli.ts#startReplacement:spawn':'a Settings restart\'s replacement daemon: the keeper\'s own non-detached child (libuv\'s job on Windows), tied to it by a stdin lifeline bound to its pid, and the keeper relays the terminal\'s signals to it',
 
   // ── Not the daemon ──
   'daemon-pid.ts#isZombie:spawnSync': '`turbollm --stop`, run in the user\'s own terminal: `ps` reads the daemon\'s state',

@@ -38,10 +38,13 @@ test('MGEN-C-034.3 a video render longer than the gate lease backstop is not cut
   assert.equal(end.data.state, 'done', `MGEN-C-034.3: the render ended ${JSON.stringify(end.data)}`)
   await rig.waitLoaded(rig.models.M)
 
-  const silent = await rig.submit('silent for two minutes', { holdBeforeStep: 0 }, video)
-  await rig.stage(silent, 'rendering')
+  // The queue arms its lease when it takes the GPU, before the render starts, so the clock is mocked from before the
+  // submission: a lease armed on the real clock would not move with tick().
   const reloaded = rig.starts().length
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const silent = await rig.submit('silent for two minutes', { holdBeforeStep: 0 }, video)
+  await rig.stage(silent, 'rendering')
+  assert.equal(rig.starts().length, reloaded, 'control: no reload before the silent render has run past the lease')
   t.mock.timers.tick(2 * 60_000)
   t.mock.timers.reset()
   await rig.waitStarts(reloaded + 1)
