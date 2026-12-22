@@ -42,7 +42,6 @@ export const SEARCH_INDEX_BACKFILL_TABLE = `CREATE TABLE IF NOT EXISTS search_in
 /** Above this many messages, the v53 index build is announced: it reads the whole table once. */
 const LARGE_HISTORY_ROWS = 100_000
 
-/** Applied in order; index + 1 is the user_version a step leaves behind. */
 /** The folder_files table and its name index (GitHub #341). Shared with db.ts ensureLateColumns, which heals a data
  *  dir that skipped the step. */
 export const FOLDER_FILES_DDL = `
@@ -59,6 +58,7 @@ export const FOLDER_FILES_DDL = `
       CREATE UNIQUE INDEX IF NOT EXISTS idx_folder_files_name ON folder_files(folder_id, name COLLATE NOCASE);
     `
 
+/** Applied in order; index + 1 is the user_version a step leaves behind. */
 export const MIGRATIONS: ReadonlyArray<Migration> = [
   (ctx) => {
     ctx.db.exec(`

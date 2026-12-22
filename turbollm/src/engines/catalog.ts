@@ -289,7 +289,7 @@ const ALL: CatalogEngine[] = [
     id: 'strata',
     name: 'Strata',
     kind: 'strata',
-    description: 'Runs GGUF models only Strata can load: the Qwen4 tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini.',
+    description: 'Runs GGUF models including the Qwen4 tiers, Qwen3.6-35B-A3B, Hy4-Flash and Inkling-2-Mini.',
     homepage: 'https://github.com/Niko1221/Strata',
     provision: 'github-release',
     repo: 'Niko1221/Strata',
