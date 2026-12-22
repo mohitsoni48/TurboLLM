@@ -3,10 +3,10 @@
 // most once a second while a set runs, the record of each finished file and the readiness recheck once a set is done.
 // It talks to the download manager through the ModelFileDownloads port only.
 import { randomUUID } from 'node:crypto'
-import { statfsSync, statSync, existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import type { DownloadSet, ModeModels } from '../../contract/media-workflows'
-import { DownloadError, type DownloadManager, type DownloadRecord } from '../../downloads/downloads'
+import { DownloadError, type DownloadManager, type DownloadRecord, freeBytesAt } from '../../downloads/downloads'
 import type { MediaEventSink } from '../events/media-event-hub'
 import { MODES, type Mode } from '../domain/values'
 import type { ComfyLocation } from './comfy-location'
@@ -254,18 +254,5 @@ function hostOf(address: string): string {
   } catch (error) {
     if (error instanceof TypeError) return address
     throw error
-  }
-}
-
-/** The free bytes of the volume holding `dir` (its nearest existing folder), or null when they cannot be read. */
-export function freeBytesAt(dir: string): number | null {
-  let probe = resolve(dir)
-  while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe)
-  try {
-    const st = statfsSync(probe)
-    return st.bavail * st.bsize
-  } catch (error) {
-    console.warn(`[workflows] reading the free space at ${probe} failed: ${(error as Error).message}`)
-    return null
   }
 }

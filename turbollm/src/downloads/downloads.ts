@@ -1399,7 +1399,7 @@ function remainingOf(r: DownloadRecord): number {
 }
 
 /** The free bytes of the volume holding `dir` (its nearest existing folder), or null when they cannot be read. */
-function freeBytesAt(dir: string): number | null {
+export function freeBytesAt(dir: string): number | null {
   let probe = resolve(dir)
   while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe)
   try {

@@ -454,3 +454,21 @@ Recorded while planning media-generation · web-typescript (`docs/dexter/media-g
 - **Safety net:** the SF-31/SF-35 web tests.
 - **Size and risk:** small, daemon and web.
 - **Blocks this feature?** No.
+
+## RP-47: R1 landed inside the 1 700-line download manager
+
+- **Where:** `turbollm/src/downloads/downloads.ts` (`enqueueGroup`, `assertDisk`/`unwrittenOnVolume`, `failureOf`, the source-change restart in `run()`, the SB-12 check in `finish()`).
+- **Problem:** the plan's R1 asked for these under RP-32's split; they were added to the one class (file and `run()` far over the budgets, pre-existing). `run()` now restarts itself recursively for a media row whose source changed, and the short-body rule differs by `group` (a media row keeps its prefix, a chat row drops it).
+- **Proposal:** RP-32's split (transfer, queue, disk guard as a `FreeSpace` port, persistence); give the per-row options one `RowPolicy` object (`keepPrefixOnShortBody`, `onSourceChange`, `rescan`) instead of reading `group`; turn the restart into a loop in the transfer step.
+- **Safety net:** `downloads*.test.ts`, `mgwf-downloads`, `mgwf-download-recovery`, `mgwf-disk-guard`.
+- **Size and risk:** medium; the download manager is shared by chat model downloads.
+- **Blocks this feature?** No.
+
+## RP-48: Model download events paced with wall-clock timers
+
+- **Where:** `turbollm/src/media/workflows/model-downloads.ts` (`setInterval` ticker, `setTimeout` flush, `Date.now()` pacing).
+- **Problem:** the media module injects a `MediaClock` elsewhere; these timers cannot be driven by a test clock, so the once-a-second rule is only testable in real time.
+- **Proposal:** take the clock (and a scheduler) through `ModelDownloadsDeps`.
+- **Safety net:** `mgwf-download-progress.test.ts`.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
