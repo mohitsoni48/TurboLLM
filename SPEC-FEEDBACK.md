@@ -257,6 +257,6 @@ While a reply streams, its timeline puts each generation card where its tool cal
 
 ### SF-47: MGCH-W-001.2 expects a timed model wait read under fake timers turned on after the read was scheduled
 
-- **Status:** Open (test believed wrong).
+- **Status:** Resolved by the test author (option 1): fake timers now start before the waiting frame.
 
 The test mounts the waiting notice (which reads the model wait state at once and schedules the next read `value:mgch.wait.poll_s` later), then calls `vi.useFakeTimers` and waits up to 4 s of fake time for a timed read. A timer scheduled before `vi.useFakeTimers` is a real timer and does not fire on fake time; the 40-step loop takes only milliseconds of real time. No implementation that reads at mount and schedules the next read with `setTimeout`/`setInterval` (or TanStack's `refetchInterval`) passes it. Options: (1) the test author turns on fake timers before the waiting frame arrives, as MGCH-C-051.1 does; (2) the spec asks for something else. Proposed: option 1.

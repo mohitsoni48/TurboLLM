@@ -3,12 +3,10 @@
 // nothing for them. A create uses its given ID; an import derives the ID from its name with the existing toSkillId.
 // Each case writes into its own empty skill library, so `stored` is what the library holds afterwards.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { SkillStore, toSkillId } from '../../../agents/skills'
 import { seamFunction } from '../../../media/test/test-support/seam'
+import { tmpDir } from '../../../test-support/tmp'
 import { chatCaseCriteria, chatVectorTestName, loadChatVectors } from './test-support/chat-vectors'
 
 type SkillStoreInput = { operation: 'create'; id: string } | { operation: 'import'; name: string }
@@ -29,21 +27,16 @@ function skillIdOf(input: SkillStoreInput): string {
 /** Writes the skill through the store's boundary and answers whether the library holds it afterwards. A refused
  *  write is expected to throw; the test judges the outcome by what is stored, not by the throw. */
 function storedAfterWrite(id: string, name: string): boolean {
-  const dataDir = mkdtempSync(join(tmpdir(), 'mgch-skill-store-'))
+  const store = new SkillStore(tmpDir('mgch-skill-store-'))
+  let writeError: unknown = null
   try {
-    const store = new SkillStore(dataDir)
-    let writeError: unknown = null
-    try {
-      store.write({ id, name, description: 'd', instructions: 'Describe things.', tools: [] })
-    } catch (error) {
-      writeError = error
-    }
-    const stored = store.has(id)
-    assert.ok(stored || writeError instanceof Error, `skill ${id} was neither stored nor refused with an error`)
-    return stored
-  } finally {
-    rmSync(dataDir, { recursive: true, force: true })
+    store.write({ id, name, description: 'd', instructions: 'Describe things.', tools: [] })
+  } catch (error) {
+    writeError = error
   }
+  const stored = store.has(id)
+  assert.ok(stored || writeError instanceof Error, `skill ${id} was neither stored nor refused with an error`)
+  return stored
 }
 
 for (const entry of vectors.cases) {

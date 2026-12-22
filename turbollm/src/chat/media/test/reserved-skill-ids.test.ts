@@ -4,12 +4,12 @@
 // model. Each refusal carries string:mgch.skill.reserved_id naming the ID, and the skill list and the library's files
 // change only by the skills that are not reserved. The library starts with `code-review` and `wan`.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import type { AgentTask } from '../../../agents/task-state'
 import { eventually } from '../../../media/test/test-support/gpu-rig'
+import { tmpDir } from '../../../test-support/tmp'
 import { ChatMediaRig } from './test-support/chat-media-rig'
 import { chatText } from './test-support/chat-vectors'
 
@@ -75,9 +75,8 @@ function taskOutcome(task: AgentTask): string {
   return `${task.result ?? ''} ${task.error ?? ''}`
 }
 
-function skillFolder(t: TestContext): string {
-  const folder = mkdtempSync(join(tmpdir(), 'mgch-skills-in-'))
-  t.after(() => rmSync(folder, { recursive: true, force: true }))
+function skillFolder(): string {
+  const folder = tmpDir('mgch-skills-in-')
   for (const [id, name, body] of [
     ['image', 'Image', 'Describe images.'],
     ['notes', 'Notes', 'Keep notes tidy.'],
@@ -141,7 +140,7 @@ test('MGCH-C-018.2 learning skills from a folder stores notes and not image, and
   const criterion = 'MGCH-C-018.2'
   const rig = await bootWithSkills(t, criterion)
   const before = await listedSkillIds(rig)
-  const folder = skillFolder(t)
+  const folder = skillFolder()
 
   const started = await rig.json('POST', '/api/v1/skills/learn-folder', { folder })
   assert.equal(started.status, 200, `${criterion}: learn-folder answered ${started.status} ${JSON.stringify(started.body)}`)

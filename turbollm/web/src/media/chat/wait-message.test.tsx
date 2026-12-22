@@ -267,9 +267,9 @@ describe('a tool reply paused on its own job while the model is swapped out', ()
 describe('a hidden tab', () => {
   it('MGCH-W-001.2 a tab hidden while a message waits shows the current count within 1 s of showing again', async () => {
     const reply = await openHeldReply(3)
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     await reply.turn.push(...attachFrames(), { seq: 1, event: 'waiting', data: { count: 3 } })
     await waitFor(() => expect(waitText()).toBe(chatText('mgen.chat.waiting_for_media', { count: 3 })), { timeout: 3_000 })
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
 
     // Right after a read, so the next timed read is a whole value:mgch.wait.poll_s away.
     const readsBefore = reply.routes.modelWaitReadsAt.length
