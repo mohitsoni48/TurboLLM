@@ -59,8 +59,18 @@ export class IngressCaller {
   }
 
   /** A raw response to `method path` sent on the ingress socket with the credential. */
-  response(method: string, path: string, init: { body?: string; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response> {
-    const headers = { Host: TUNNEL_HOST, Authorization: `Bearer ${this.token}`, ...init.headers }
+  response(method: string, path: string, init: { body?: string | Uint8Array; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response> {
+    return this.ingressResponse(method, path, { ...init, headers: { Authorization: `Bearer ${this.token}`, ...init.headers } })
+  }
+
+  /** A raw response to `method path` sent on the ingress socket with no credential at all, as a remote browser's
+   *  download manager or media element sends it (media-generation/gallery SF-4: the address's token is the credential). */
+  responseWithoutCredential(method: string, path: string, init: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response> {
+    return this.ingressResponse(method, path, init)
+  }
+
+  private ingressResponse(method: string, path: string, init: { body?: string | Uint8Array; headers?: Record<string, string>; signal?: AbortSignal }): Promise<Response> {
+    const headers = { Host: TUNNEL_HOST, ...init.headers }
     const socket = { localPort: INGRESS_PORT, remoteAddress: '127.0.0.1', remotePort: 55_555, remoteFamily: 'IPv4' }
     const request = { method, headers, body: init.body, signal: init.signal ?? AbortSignal.timeout(CALL_DEADLINE_MS) }
     return Promise.resolve(this.daemon.app.request(path, request, { incoming: { socket } } as never))

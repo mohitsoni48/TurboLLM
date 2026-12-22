@@ -796,3 +796,33 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Safety net:** the chat card and result component tests.
 - **Size and risk:** three web files.
 - **Blocks this feature?** No.
+
+## RP-13: The chat import tests build the route table by hand
+
+- **Where:** `turbollm/src/chat/chat-import.test.ts` and `chat-routes.import-files.test.ts`. Both call `registerChatRoutes` directly.
+- **Problem:** the tests are tied to where the route is registered, not to what it answers (Tests: behaviour over structure). Plan R1 moves the import route out of `chat-routes.ts`, and these tests then stop reaching it.
+- **Evidence:** the new `chat/chat-import-routes.characterisation.test.ts` covers the same behaviour over HTTP on a booted daemon and passes today.
+- **Proposal:** when R1 lands, delete the route-table parts of these two files, or rewrite them on the booted daemon. Keep the characterisation file as the safety net.
+- **Safety net:** `chat-import-routes.characterisation.test.ts`.
+- **Size and risk:** two test files. No production change.
+- **Blocks this feature?** No.
+
+## RP-14: No seam sets a chat's updated time
+
+- **Where:** `turbollm/src/chat/db.ts`. `updated_at` is stamped from `new Date()` in several places (for example `:928`).
+- **Problem:** time is read directly from the clock (Time: inject the clock). The gallery's chat rule ("the more recently updated fork", MGGL-C-006.4, ich-003) and its chat options (SF-15) depend on it. Tests either sleep or write SQL.
+- **Evidence:** `gallery/test/listing.test.ts` sets `updated_at` through the raw `SqlDb` handle so that the ordering is deterministic.
+- **Proposal:** give `ConversationStore` an injected `now()`, defaulting to the system clock, and pass the test daemon's clock in through `BootOptions`.
+- **Safety net:** the db tests and the gallery listing tests.
+- **Size and risk:** one production file, plus the boot wiring.
+- **Blocks this feature?** No.
+
+## RP-15: Revoking a remote credential in a test goes around the caller helper
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts` (`IngressCaller.close` restores the ingress setting and does not revoke the key).
+- **Problem:** to revoke one caller's credential mid-test, a test has to call `revokeRemoteKeys` on the daemon's deps. That revokes every remote key, not just this caller's (Tests: helpers say what they do).
+- **Evidence:** `gallery/test/transfer.test.ts` (the credential-bound download address) calls `revokeRemoteKeys` and asserts that exactly one key was removed.
+- **Proposal:** `IngressCaller.revoke()` removes only this caller's key, and `close()` stays as it is.
+- **Safety net:** the store-access users in `src/media/test`.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.

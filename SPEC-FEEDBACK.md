@@ -649,3 +649,46 @@ The existing branch switch refuses while the chat is generating ("Stop generatio
 MGGL-C-002 filters by "one chat under `string:mggl.filter.chat`" but does not say which chats the list holds.
 
 **Recommendation:** only chats with at least one listed item (any branch, as the filter reads), most recently updated first, by title. Listing every chat would offer many choices that always show `string:mggl.no_match`.
+
+### SF-16: How the daemon finds ffmpeg for video thumbnails (MGGL-C-004.2, MGGL-C-102, SF-1)
+
+- **Status:** Open. Raised by the daemon test author.
+
+SF-1 settles on the host's ffmpeg for video frames but not on how the daemon finds it. The tests cover two cases. Where `ffmpeg` is on PATH, `thumbnails.test.ts` expects the red first frame. With PATH emptied from boot to the last request, `thumbnails-no-ffmpeg.test.ts` expects every video thumbnail to answer unavailable, recorded once, while image thumbnails still work.
+
+**Recommendation:** look ffmpeg up on PATH when the first video thumbnail is asked for, and add no setting. A missing ffmpeg is a decode failure like any other: the `.failed` marker, then 404 unavailable. The viewer still plays the video.
+
+### SF-17: The size cap for a JSON import body (SB-13)
+
+- **Status:** Open. Raised by the daemon test author.
+
+The owner chose to fix SB-13, but no cap value is set for the JSON form. The SB-13 test sends a body that declares `value:mggl.import.max_bytes` + 1 bytes and then sends almost nothing. It expects 413 `too_large` within 10 s and no chat. Any cap at or below 4 GiB passes.
+
+**Recommendation:** cap JSON bodies at 64 MiB, refused with the same `too_large` answer as the archive form (`max_bytes` stays the archive cap). A chat file larger than that is not a realistic export.
+
+### SF-18: An archive entry whose real size differs from its declared size, under every cap (MGGL-C-042, MGGL-C-106)
+
+- **Status:** Open. Raised by the daemon test author.
+
+`mggl_import_check` counts actual unpacked bytes only against the whole-file cap and the per-file limit. An entry that declares 10 bytes, holds 64 KiB and whose hash matches its description is imported as it is. No rule compares the declared size with the real one. The only whole-file refusal found while reading (C-043.1, the lying half of C-042.2) needs more than 4 GiB of real data, so no small test can reach it.
+
+**Recommendation:** treat a mismatch between an entry's real size and its description's `bytes` like a hash mismatch (left out, counted in skipped). Leave C-043.1 and the lying bomb to the fixtures tool's `--large` set in QA.
+
+### SF-19: Shapes the daemon tests assume where the plan names no exact field (plan section 5)
+
+- **Status:** Open. Raised by the daemon test author. Each point is checked by a named test, so confirm them or change them before implementation.
+
+- A thumbnail that cannot be made answers 404 with no image body. The failure is recorded as `<data>/gallery/thumbnails/<mediaId>.failed`. The boot seam's `thumbnailMaker.makeThumbnail(file, kind)` signals failure by returning the string `'unavailable'`. The orphan sweep step is `deps.media.gallery.thumbnails.sweepOrphans(graceMs)`.
+- The planned domain modules (`media/gallery/domain/*.ts`) each export one function, named after the vector file without its `mggl_` prefix (`itemChat`, `downloadName`, `thumbSize`, `exportPlan`, `exportDescriptions`, `importCheck`, `importRefusal`). Each maps the vector's `input` to its `expect`. `downloadName` may return the name string or `{name}`.
+- The gallery item route answers a deleted item 200 with `deleted: true` and `string:mgen.media.deleted`, the same answer Media read gives. An unknown ID answers 404.
+- An address for a deleted item answers 404 with `string:mgen.media.deleted`. Transfer addresses answer 404 with an empty body when used up, expired, revoked or deleted. A view address answers `Range` with 206 and `Content-Disposition: inline`.
+- An export refused as too large answers 413 `too_large`. On the forwarding device, the export plan's `decision` is `host_unreachable` with `machine`. Import refusals answer 409 and carry `machine` in the error or at the top level (the tests accept either).
+- The export, import and delete log lines each name the chat or media ID. They state the form, count and byte total, and an outcome word (`ok`, `done`, `complete`, `succeeded` or `deleted`).
+
+### SF-20: What "every notice once" means for a subscriber that falls behind (SB-19, MGEN-C-057)
+
+- **Status:** Open. Raised by the daemon test author.
+
+The SB-19 test drives `MediaRelay` with a sink that holds every write. It sends 1 200 `media.deleted` notices and expects all 1 200 in order once the sink drains. Today the relay keeps only the last 200, after a snapshot. The parent bounds the backlog to protect memory.
+
+**Recommendation:** never drop `media.added` or `media.deleted` (each a few dozen bytes). Collapse only job progress and previews, which the next snapshot or frame replaces. Close a subscriber whose backlog of these notices passes a hard bound, so its page reconnects and re-reads, as the gallery plan already does on a reopened stream.

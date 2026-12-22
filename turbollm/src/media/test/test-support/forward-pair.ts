@@ -16,7 +16,7 @@ import { ContractClient, type JobSnapshot } from './contract-client'
 import { selectChatEngine } from './forward-chat-model'
 import { LinkProxy } from './forward-proxy'
 import { restartMediaDaemon } from './forward-restart'
-import { bootMediaDaemon, type MediaDaemon } from './media-daemon'
+import { bootMediaDaemon, type MediaClock, type MediaDaemon } from './media-daemon'
 import { TestBackend } from './test-backend'
 
 export const HOST_MACHINE = 'host-H'
@@ -37,6 +37,12 @@ export interface LinkPairOptions {
   /** Whether F has the link to H chosen for media generation (`mediaGeneration.linkId`). */
   linkChosen?: boolean
   hostBackend?: TestBackend
+  /** The name of F's token among H's API keys (default `link:F`); the gallery shows it as the device name. */
+  hostKeyName?: string
+  /** F's media clock (default the system clock). */
+  forwarderClock?: MediaClock
+  /** H's gallery seam (`BootOptions.media.gallery`). */
+  hostGallery?: { clock?: MediaClock; thumbnailMaker?: unknown }
 }
 
 export interface LinkPair {
@@ -58,12 +64,13 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
   const key = generateApiKey()
   const host = await bootMediaDaemon({
     backends: { test: hostBackend },
+    gallery: opts.hostGallery,
     configure: (c) => {
       enableTurboLink(c, HOST_MACHINE)
       selectChatEngine(c)
       c.apiKeys.push({
         id: HOST_KEY_ID,
-        name: HOST_KEY_NAME,
+        name: opts.hostKeyName ?? HOST_KEY_NAME,
         hash: key.hash,
         prefix: key.prefix,
         createdAt: new Date().toISOString(),
@@ -77,6 +84,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
   const forwarder = await bootMediaDaemon({
     platform: 'android',
     backend: 'forward',
+    clock: opts.forwarderClock,
     linkId: opts.linkChosen === false ? null : LINK_ID,
     configure: (c) => {
       enableTurboLink(c, FORWARDER_MACHINE)
