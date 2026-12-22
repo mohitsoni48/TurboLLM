@@ -221,7 +221,7 @@ MGCH-C-018 names the key `mgch.skill.reserved_id`. The daemon has no string cata
 When a turn parked on its generate jobs resumes and the chat model it used does not load again, the turn ends with an `error` frame whose message is `reloadFailedMessage(hold)` and whose code is `engine_error` (the generation core's generic code for a thrown error), not a dedicated `reload_failed` code. The held-send path (MGEN-C-031) has the same message. Should both carry a dedicated code that clients can key on?
 ### SF-41: The workflow capabilities fixture in the chat web tests does not match the workflows plan's shape (MGCH-C-013, MGCH-C-014, MGCH-C-015; SF-20)
 
-- **Status:** Open.
+- **Status:** Resolved, option 1 (see the update below).
 
 `web/src/test/mgch-composer-daemon.ts` answers a capabilities read with fields carrying `range: [min, max]`, a `length_s` field and size presets inside `width`/`height`. The workflows plan (section 5, `@contract/media-workflows`) has `fields.length` with `min`/`max`/`default`, and `presets` on the workflow. The chat panel is built against the plan's shape behind `useWorkflowCapabilitiesSeam()` (`web/src/media/chat/panel-workflows.ts`), so the five SF-20 tests (MGCH-C-013.1, 013.2, 014.2, 014.3, and the panel workflow read) stay red until MGWF-C-060 lands. Then either the fixture or the plan's shape has to change. Options: (1) the test author updates the fixture to the plan's shape; (2) the plan takes the fixture's shape. Proposed: option 1.
 
@@ -263,7 +263,13 @@ The test mounts the waiting notice (which reads the model wait state at once and
 
 ### SF-41 (update after MGWF-C-060 merged, commit a97b1082): the chat tests still read capabilities in another shape
 
-- **Status:** Open. The test author's decision is needed; no production code reads the fixture's shape.
+- **Status:** Resolved, option 1 (test author, fix mode). `web/src/test/mgch-composer-daemon.ts` now serves
+  `@contract/media-workflows` `WorkflowCapabilities` (typed by the contract): all eight fields per workflow, `min`/
+  `max`/`default` ranges, `fields.length` for video, `presets` on the workflow, `readiness`, `frames`, `waiting`,
+  `models`, `host`. `src/chat/media/test/tool-offer.test.ts` reads `workflow.presets` of the active text to image
+  workflow, checks the landscape preset differs from the default preset, drives a `generate_image` call with
+  `size: "landscape"` and asserts the job's requested width and height equal the preset. MGCH-C-013.1, 013.2 and the
+  preset case pass; each fails when the panel's preset or length read, or the daemon's preset lookup, is removed.
 
 The panel now reads `useWorkflowCapabilities()` and `@contract/media-workflows`, which the workflows feature built and
 tests (MGWF-C-060.2, MGWF-C-061.1): presets on the workflow (`workflow.presets`), length as `fields.length` with

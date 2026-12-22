@@ -3,6 +3,7 @@
 // media:generate; plus the `size` mapping of MGCH-C-101 (SF-23: `<w>x<h>` and the workflow preset names).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { WorkflowCapabilities } from '../../../contract/media-workflows'
 import { ChatMediaRig, REMOTE_CHAT_GRANT, REMOTE_MEDIA_GRANT } from './test-support/chat-media-rig'
 import type { OfferedTool } from './test-support/model-script'
 import { FEATURE_DEADLINE_MS, GENERATE_IMAGE, GENERATE_VIDEO, IMAGE_TOOL_FIELDS, jobRecord, partJob, sendToolTurn } from './test-support/tool-flow'
@@ -96,19 +97,22 @@ test('MGCH-C-001.1 (MGCH-C-101 size, SF-23) a generate_image size "1024x768" req
   await turn.finished()
 })
 
-interface CapabilitiesRead {
-  modes?: Record<string, { active?: string; workflows?: { id: string; fields?: Record<string, { presets?: { name: string; width: number; height: number }[] }> }[] }>
-}
-
 test('MGCH-C-001.1 (MGCH-C-101 size, SF-23) a generate_image size "landscape" requests the landscape preset of the active workflow', async (t) => {
   const criterion = 'MGCH-C-001.1 size preset'
   const rig = await ChatMediaRig.boot(t, { criterion, autoAllow: true })
-  const capabilities = await rig.json<CapabilitiesRead>('GET', '/api/v1/media-generation/workflows/capabilities')
+  const capabilities = await rig.json<WorkflowCapabilities>('GET', '/api/v1/media-generation/workflows/capabilities')
   assert.equal(capabilities.status, 200, `${criterion}: the workflows capabilities read (MGWF-C-060, SF-20) answered ${capabilities.status}`)
-  const mode = capabilities.body.modes?.text_to_image
-  const workflow = mode?.workflows?.find((w) => w.id === mode.active) ?? mode?.workflows?.[0]
-  const landscape = workflow?.fields?.size?.presets?.find((p) => p.name === 'landscape')
-  assert.ok(landscape, `${criterion}: the text_to_image workflow lists a landscape preset: ${JSON.stringify(capabilities.body)}`)
+  const mode = capabilities.body.modes.text_to_image
+  const workflow = mode.workflows.find((w) => w.id === mode.active)
+  const presets = workflow?.presets ?? []
+  const landscape = presets.find((p) => p.name === 'landscape')
+  const fallback = presets.find((p) => p.default)
+  assert.ok(landscape && fallback, `${criterion}: the active text_to_image workflow lists a landscape and a default preset: ${JSON.stringify(workflow)}`)
+  assert.notDeepEqual(
+    { width: landscape.width, height: landscape.height },
+    { width: fallback.width, height: fallback.height },
+    `${criterion}: precondition, the landscape preset differs from the default size, so a dropped size cannot pass`,
+  )
 
   const chat = await rig.conversation()
   const turn = sendToolTurn(rig, chat, 'a landscape fox', { call: GENERATE_IMAGE, args: { prompt: 'fox', size: 'landscape' }, id: 'call_size_preset' })
