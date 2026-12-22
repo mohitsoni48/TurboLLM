@@ -23,8 +23,19 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [1.16.5] - 2026-12-22
+
 ### Added
 
+- **Files in chat folders.** Add text, code, PDF and image files to a folder (up to 50 files and 200 MB); chats in
+  that folder can read them, asking before each read, and a split view previews them next to the chat (#341).
+- **Choose the Code agent's shell per session**: Git Bash, MSYS2, PowerShell, WSL, a POSIX shell or a custom path,
+  with a default in Settings. A shell that has gone missing is never silently replaced (#52).
+- **1Cat-vLLM engine** for NVIDIA Tesla V100 on Linux x86-64, installed at a pinned, checksum-verified version (#346).
+- **Scanned PDFs can be read.** `fetch_url` runs English OCR on scanned pages, up to 10 pages. The OCR model is
+  downloaded once, on first use (#312).
 - **moshi.cpp engine for recorded voice turns (experimental).** Engines → moshi.cpp builds the pinned moshi.cpp from
   source on Windows x64 or Linux x64 (CUDA when the local toolkit can build it, else CPU) and runs NVIDIA's PersonaPlex:
   record a message of up to 30 seconds and get a spoken reply with its transcript, saved in the chat. You add the
@@ -47,6 +58,12 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ### Fixed
 
+- **The Discord invite link works again.** The old link had stopped working.
+- **Some addresses could slip past the private-network block in `fetch_url`** when written in an unusual form, and
+  text that is not an IP address was treated as public. Both are now refused.
+- **Updating an MCP server with an empty (null) URL no longer wipes its stored API key**; the update is refused.
+- **Sending the wrong kind of value to the REST API now returns a 400 error** instead of crashing with a 500.
+- **The manual engine build guide works a second time**: each build clones into a fresh folder (#365).
 - **Hidden characters in a tool call to approve are shown and warned about.** A right-to-left override, a zero-width
   space or another invisible or control character in `run_python`'s code, another tool's details or a routine's
   blocked call is marked where it sits (`⟨U+202E⟩`), with a warning above it: such characters can make code look
@@ -78,6 +95,13 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   build, as before. A system whose glibc is older than the build needs is told so before any download. A native
   engine that ran before and stops starting (a system upgrade removed a library it needs) gets the same message;
   Python engines (vLLM, SGLang, MLX) keep their own, since their libraries come from their environment.
+
+### Discord
+
+- Chat folders can now hold files that your chats can read and preview.
+- The Code agent lets you pick which shell it uses.
+- Scanned PDFs on the web can now be read, plus new experimental engines and 1Cat-vLLM for Tesla V100.
+- Safety and setup fixes, including clearer help when a Linux system is missing a library.
 
 ## [1.16.4] - 2026-12-14
 
