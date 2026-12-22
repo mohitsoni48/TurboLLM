@@ -163,6 +163,7 @@ test('MGWF-C-060.5 while the previous default version is in effect the read repo
   const modelHost = await new ModelHost().start()
   t.after(() => modelHost.stop())
   const v1 = await bootWorkflowWorld({ manifest: 'manifest-v1.json' })
+  t.after(() => v1.stop())
   const lora = modelNamed('mgwf_detail_lora.safetensors')
   assert.equal(v1.install.has(lora), false, 'precondition: the LoRA is absent')
   assert.equal((await v1.workflows.capabilities()).status, 200, 'precondition: version 1 read once, so it was in effect')
