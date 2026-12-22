@@ -38,7 +38,12 @@ const BOOKKEEPING = /\.(db|sqlite|sqlite3|json|jsonl|log)(-wal|-shm|-journal)?$/
  *  bookkeeping (checks.md: "no file of that size or hash"). */
 export function copiesOf(root: string, bytes: Uint8Array): StoredFile[] {
   const hash = sha256(bytes)
-  return filesUnder(root).filter((f) => f.sha256 === hash || (f.size === bytes.length && !BOOKKEEPING.test(f.path)))
+  return filesUnder(root).filter((f) => f.sha256 === hash || (f.size === bytes.length && !isBookkeeping(f.path)))
+}
+
+/** Whether `path` is one of the daemon's own databases, journals, config, caches or logs rather than media or an import. */
+export function isBookkeeping(path: string): boolean {
+  return BOOKKEEPING.test(path)
 }
 
 /** Paths under `root` that are not in `before`. */

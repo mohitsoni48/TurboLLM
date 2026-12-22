@@ -11,7 +11,7 @@ import { test, type TestContext } from 'node:test'
 import { LINK_PRESETS } from '../../../link/capabilities'
 import type { MediaClock } from '../../test/test-support/media-daemon'
 import { bootLinkPair, chatWithMessages, HOST_KEY_ID, HOST_MACHINE, type LinkPair, type LinkPairOptions } from '../../test/test-support/forward-pair'
-import { copiesOf, filesUnder } from '../../test/test-support/forward-storage'
+import { copiesOf, filesUnder, isBookkeeping, newFiles } from '../../test/test-support/forward-storage'
 import { until } from '../../test/test-support/forward-wait'
 import { assertPermissionDenied } from '../../test/test-support/store-credentials'
 import { paddedMp4 } from '../../test/test-support/store-fixture'
@@ -190,13 +190,14 @@ test('MGGL-C-052.5 deleting the imported chat on the device deletes on the host 
 test('MGGL-C-053.1 MGGL-C-053.7 with the host offline an import on the device is refused forward_unreachable naming the machine and creates nothing anywhere', async (t) => {
   const pair = await pairFor(t)
   const chats = conversationIds(pair.forwarder)
-  const phoneFiles = filesUnder(pair.forwarder.dataDir).length
+  const phoneFiles = filesUnder(pair.forwarder.dataDir)
   pair.proxy.cut()
   const answer = await pair.phone.importFile(galleryFixture('export-three.turbollm-chat.zip'), { contentType: ZIP })
   assert.deepEqual({ status: answer.status, category: answer.failure?.category, machine: answer.failure?.machine ?? answer.body.machine }, { status: 409, category: 'forward_unreachable', machine: HOST_MACHINE })
   assert.deepEqual(conversationIds(pair.forwarder), chats, 'no chat on F')
   assert.deepEqual(importTempFiles(pair.forwarder), [], 'no import file left on F')
-  assert.equal(filesUnder(pair.forwarder.dataDir).length, phoneFiles, 'no new file on F')
+  // F's boot model scan may write its models-cache.json at any time; only media and import files count here.
+  assert.deepEqual(newFiles(pair.forwarder.dataDir, phoneFiles).filter((path) => !isBookkeeping(path)), [], 'no new media or import file on F')
   pair.proxy.restore()
   assert.deepEqual(await hostItems(pair), [], 'nothing on H')
 })
