@@ -49,8 +49,9 @@ async function boxAt(read: ByteReader, offset: number, parentEnd: number): Promi
   const size = bytes.getUint32(0)
   if (size === 1) {
     if (head.length < 16) return null
-    const large = Number(bytes.getBigUint64(8))
-    return large >= 16 ? { type, start: offset + 16, end: offset + large } : null
+    // A size no file can have is a damaged header: positions past the safe integers cannot be read.
+    const end = offset + Number(bytes.getBigUint64(8))
+    return end >= offset + 16 && Number.isSafeInteger(end) ? { type, start: offset + 16, end } : null
   }
   if (size === 0) return { type, start: offset + 8, end: parentEnd }
   return size >= 8 ? { type, start: offset + 8, end: offset + size } : null

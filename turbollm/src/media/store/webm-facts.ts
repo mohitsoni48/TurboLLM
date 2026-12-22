@@ -62,7 +62,9 @@ async function elementAt(read: ByteReader, offset: number, parentEnd: number): P
   const size = variableInt(head, id.length, false)
   if (!size) return null
   const start = offset + id.length + size.length
-  return { id: id.value, start, end: size.isUnknown ? parentEnd : start + size.value }
+  if (size.isUnknown) return { id: id.value, start, end: parentEnd }
+  // A size no file can have is a damaged header: positions past the safe integers cannot be read.
+  return Number.isSafeInteger(start + size.value) ? { id: id.value, start, end: start + size.value } : null
 }
 
 /** An EBML variable-length integer at `at`: an element ID keeps its length marker, a size drops it. */
