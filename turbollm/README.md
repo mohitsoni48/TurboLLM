@@ -14,7 +14,7 @@
   <a href="https://www.npmjs.com/package/turbollm"><img src="https://img.shields.io/npm/v/turbollm.svg?color=e2552e" alt="npm version" /></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="license" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555.svg" alt="platforms" />
-  <a href="https://discord.gg/v6kRbV7nC"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
+  <a href="https://discord.gg/NBzy8cRuGB"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
 
 <p align="center">
@@ -163,7 +163,7 @@ troubleshooting and build-from-source live in **[REFERENCE.md](https://github.co
 
 ## Community
 
-Questions and show-and-tell: the [Discord](https://discord.gg/v6kRbV7nC). Want to contribute? See
+Questions and show-and-tell: the [Discord](https://discord.gg/NBzy8cRuGB). Want to contribute? See
 [CONTRIBUTING.md](https://github.com/mohitsoni48/TurboLLM/blob/main/CONTRIBUTING.md). If it saved
 you time, a ⭐ helps others find it, and you can support the project on
 [GitHub Sponsors](https://github.com/sponsors/mohitsoni48) or [Ko-fi](https://ko-fi.com/mohitsoni).
