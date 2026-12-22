@@ -53,7 +53,7 @@ export class WorkflowCatalog {
   constructor(private readonly deps: CatalogDeps) {}
 
   /** Wires the model side once the download services exist (they read the catalog in turn). */
-  useModels(models: ModeModelsSource): void {
+  attachModels(models: ModeModelsSource): void {
     this.models = models
   }
 

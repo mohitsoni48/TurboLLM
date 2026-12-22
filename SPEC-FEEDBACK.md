@@ -327,3 +327,15 @@ Three visible texts have no `mgwf.` key: (1) the message for a drop of more than
 - **Status:** Note.
 
 One run of `mgwf-import.test.ts` failed MGWF-C-042.6 because the parent's status poller received three answers that failed `instanceof Response`; a standalone probe of the same stubs gave `true`. It looks like a test-environment flake (two `Response` realms), not a product failure; recorded so QA does not read it as a regression if it recurs.
+
+### SF-48: Two download recovery tests read the partial file after the model-host stub destroyed its socket before its writes drained (MGWF-C-025.1, MGWF-C-027.2)
+
+- **Status:** Open. Tests believed wrong (harness timing).
+
+`model-host.ts` `stream()` writes the first MiB without waiting for `drain` and then calls `res.socket.destroy()`. A destroyed socket drops what the kernel has not sent, and the client's fetch then errors its body stream, which by the streams standard discards chunks already queued. On this machine the daemon received none of those bytes in every run, so MGWF-C-025.1 reads "the bytes received are kept (0)". The daemon keeps whatever prefix it did write and Try again asks `Range: bytes=<prefix>-` (a media model row whose body ends short now fails `network` and keeps its `.part`). MGWF-C-027.2 failed the same way on two runs while MGWF-C-027.1, with the same setup up to that point, passed: the partial file was empty when the test read it. Suggested harness fix: end the cut response only after `drain` (or after a short pause), so a known prefix reaches the client.
+
+### SF-49: MGWF-C-020.1 waits for a partial file of a download that is not throttled
+
+- **Status:** Note.
+
+`mgwf-downloads.test.ts` MGWF-C-020.1 calls `waitForPartBytes(w, VIDEO.t2v, 1)` after the accept with no throttle on the model host; a few-MiB file on loopback can finish before the first poll, so the `.part` never exists when looked at. It passed in the last runs; it can fail on a fast machine.

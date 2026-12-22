@@ -89,6 +89,6 @@ export class WorkflowsModule {
       removable: (mode) => this.removal.removable(mode),
       log: deps.log,
     })
-    this.catalog.useModels(this.downloads)
+    this.catalog.attachModels(this.downloads)
   }
 }

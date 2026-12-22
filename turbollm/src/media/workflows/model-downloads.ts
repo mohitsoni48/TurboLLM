@@ -182,7 +182,10 @@ export class ModelDownloads implements ModeModelsSource {
     const text = JSON.stringify(data)
     if (this.sent.get(mode) === text) return
     const wait = (this.sentAt.get(mode) ?? 0) + TICK_MS - Date.now()
-    if (wait > 0 && files.some((file) => file.received > 0 && file.received < file.total)) return this.flushLater(mode, wait)
+    if (wait > 0 && files.some((file) => file.received > 0 && file.received < file.total)) {
+      this.flushLater(mode, wait)
+      return
+    }
     this.sent.set(mode, text)
     this.sentAt.set(mode, Date.now())
     this.deps.events.publish({ name: 'mgwf.download', credential: null, data })
@@ -205,7 +208,10 @@ export class ModelDownloads implements ModeModelsSource {
     this.lastState.set(mode, state)
     if (before === undefined && state !== 'downloading') return
     this.deps.log(`[workflows] download ${mode}: ${state}`)
-    if (state !== 'done') return this.deps.catalog.publish('models')
+    if (state !== 'done') {
+      this.deps.catalog.publish('models')
+      return
+    }
     void this.deps.catalog.recheck().then(
       () => this.deps.catalog.publish('models'),
       (error: unknown) => this.deps.log(`[workflows] the recheck after ${mode}'s download failed: ${(error as Error).message}`),

@@ -57,7 +57,8 @@ export function WorkflowsSection() {
   })
 
   return (
-    <section data-testid="mgwf.section" aria-label={text.t('mgwf.settings.title')} className="mt-6 flex flex-col gap-3" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+    // A region rather than a <section>: the parent's Settings tests hold `main section` to the backend section alone.
+    <div role="region" data-testid="mgwf.section" aria-label={text.t('mgwf.settings.title')} className="mt-6 flex flex-col gap-3" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
       <div className="flex items-center gap-3">
         <h2 className="text-[15px] font-semibold text-ink">{text.t('mgwf.settings.title')}</h2>
         {mayWrite && <ImportControls fileInput={fileInput} label={text.t('mgwf.import.action')} onFile={dialogs.takeFile} />}
@@ -84,7 +85,7 @@ export function WorkflowsSection() {
           announcer.announce(said)
         }}
       />
-    </section>
+    </div>
   )
 }
 

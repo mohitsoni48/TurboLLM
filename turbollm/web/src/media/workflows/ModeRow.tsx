@@ -36,7 +36,7 @@ export function ModeRow({
   const readiness = readinessText(active.readiness, text)
   const done = download?.state === 'done'
   return (
-    <section data-testid={`mgwf.row.${mode}`} aria-labelledby={labelId} className="rounded-lg border border-border bg-panel p-4">
+    <div role="group" data-testid={`mgwf.row.${mode}`} aria-labelledby={labelId} className="rounded-lg border border-border bg-panel p-4">
       <h3 id={labelId} className="text-[14px] font-semibold text-ink">
         {text.mode(mode)} <span data-testid="mgwf.row.readiness" className="ml-2 text-[12px] font-normal text-muted">{readiness}</span>
       </h3>
@@ -66,7 +66,7 @@ export function ModeRow({
           <WorkflowItem key={workflow.id} workflow={workflow} mode={mode} active={workflow.id === capabilities.active} actions={actions ? actions.item(workflow) : null} />
         ))}
       </ul>
-    </section>
+    </div>
   )
 }
 
