@@ -31,6 +31,7 @@ import { ggufCutShort } from '../native/gguf'
 import type { HfModelFiles } from '../hf/hf'
 import { httpGet, type DownloadGet } from './http-get'
 import { emitInvalidation } from '../events/bus'
+import { bytesNeeded, fitsOnDisk } from '../media/workflows/domain/start-guard'
 
 export type DownloadStatus = 'queued' | 'downloading' | 'paused' | 'done' | 'error' | 'cancelled'
 
@@ -63,6 +64,27 @@ export interface DownloadRecord {
    *  models list whose lastScanAt is later has scanned this file: the web stops waiting for it
    *  to get a row then (a deleted model, an orphaned mmproj never will). */
   finishedAt?: string
+  /** A file group enqueued together (`media-models:<mode>` for a media mode's default models); absent otherwise. */
+  group?: string
+  /** False for a file the model library does not list (a ComfyUI model): its finish requests no rescan. */
+  rescan?: false
+  /** `restart`: a source that reports another version on resume starts the file again from byte 0 instead of failing. */
+  onSourceChange?: 'restart'
+  /** Why the row failed, as a code a client can translate; null or absent while it has not failed. */
+  failure?: DownloadFailure | null
+}
+
+/** The failure codes of a row (media-generation/workflows R1): a dropped transfer, a wrong checksum, a full disk, a
+ *  source that changed, anything else. */
+export type DownloadFailure = 'network' | 'checksum' | 'insufficient_disk' | 'source_changed' | 'other'
+
+/** One file of {@link DownloadManager.enqueueGroup}: where it comes from and goes, its size and its checksum. */
+export interface GroupFile {
+  name: string
+  url: string
+  dest: string
+  bytes: number
+  sha256: string
 }
 
 /** The ETag and Last-Modified a reply named, each only when it carried one. */
@@ -84,6 +106,9 @@ interface ManifestEntry {
   validator?: string
   fileVersion?: FileVersion
   createdAt: string
+  group?: string
+  rescan?: false
+  onSourceChange?: 'restart'
 }
 
 /** Download provenance: a record of which HF repo + file a local model came from,
@@ -182,6 +207,8 @@ export class DownloadError extends Error {
   constructor(
     public code: string,
     message: string,
+    /** Numbers a client shows with the code (`insufficient_disk`: `need` and `free` in bytes). */
+    public params: Record<string, number> = {},
   ) {
     super(message)
     this.name = 'DownloadError'
@@ -212,6 +239,8 @@ export class DownloadManager {
   private prefixHashes = new Map<string, { done: boolean; bytes: number; hash: Hash | null }>()
   /** The held-back rescan of {@link requestRescan}, or null when none is pending. */
   private rescanTimer: ReturnType<typeof setTimeout> | null = null
+  /** Set by {@link stop}: the daemon is stopping, so no run starts and an ended run leaves its row as it was. */
+  private stopped = false
 
   /** Optional observer for a download's terminal outcome, wired in cli.ts to
    *  the `model_downloaded` event (spec 23 §4 — promoted out of
@@ -221,6 +250,9 @@ export class DownloadManager {
    *  started. The error string is deliberately not passed: the only consumer
    *  may never send text. */
   onSettled?: (outcome: 'ok' | 'fail' | 'cancelled') => void
+
+  /** Called after every row state change (each persist): media model downloads follow their rows through it. */
+  onRowsChanged?: () => void
 
   private settle(outcome: 'ok' | 'fail' | 'cancelled'): void {
     try {
@@ -437,6 +469,22 @@ export class DownloadManager {
   /** The queued/downloading/paused record that already targets this dest (as the file
    *  system compares names, {@link sameDest}), if any — the guard against two concurrent writers
    *  corrupting one file. Terminal records (done/cancelled/error) don't block a fresh attempt. */
+  /** Enqueue a group of files into `root`, a folder outside the model folders (ComfyUI's `models/`): every dest must
+   *  be inside it, a dest a live row already holds gets no second row, and the files still to fetch are checked once,
+   *  together, against the disk rule, so a refusal creates no row. Their rows carry the group, request no library
+   *  rescan when they finish and restart from byte 0 when their source changes. Returns the rows created. */
+  enqueueGroup(input: { root: string; group: string; files: readonly GroupFile[] }): DownloadRecord[] {
+    const wanted = input.files.filter((file) => this.liveAt(file.dest) === undefined)
+    if (wanted.length === 0) return []
+    for (const file of wanted) assertInsideModelDir(input.root, dirname(file.dest))
+    this.assertDisk(input.root, wanted.reduce((sum, file) => sum + file.bytes, 0))
+    for (const file of wanted) mkdirSync(dirname(file.dest), { recursive: true })
+    const created = this.commit(wanted.map((file) => ({ name: file.name, repo: '', url: file.url, dest: file.dest, total: file.bytes, sha256: file.sha256 })))
+    for (const rec of created) Object.assign(rec, { group: input.group, rescan: false, onSourceChange: 'restart' } satisfies Partial<DownloadRecord>)
+    this.persist()
+    return created
+  }
+
   private liveAt(dest: string): DownloadRecord | undefined {
     for (const r of this.liveByDest.get(destKey(dest)) ?? []) {
       if (LIVE.includes(r.status) && sameDest(r.dest, dest)) return r
@@ -655,7 +703,6 @@ export class DownloadManager {
    *  (cli.ts becomeKeeper): left running, its downloads went on writing the .part files the
    *  replacement shows paused and resumes (onboarding does at once), two writers on one file. */
   pauseAll(): Promise<void> {
-    const closing: Promise<void>[] = []
     let changed = false
     for (const rec of this.records.values()) {
       if (rec.status !== 'downloading' && rec.status !== 'queued') continue
@@ -664,11 +711,34 @@ export class DownloadManager {
       rec.bytesPerSec = 0
       changed = true
       this.controllers.get(rec.id)?.abort()
-      const run = this.runs.get(rec.id)
-      if (run) closing.push(run.then(() => undefined, () => undefined))
     }
     if (changed) this.persist()
-    return Promise.all(closing).then(() => undefined)
+    return this.runsEnded()
+  }
+
+  /** Stop every transfer for a daemon stop: nothing starts from here on, and each run is aborted. Resolves once every
+   *  run has returned, which is after its body read was aborted and its write stream closed the .part (pipeline()
+   *  settles only once every stream has). A row a run leaves keeps the status the manifest has for it, which
+   *  restore() brings back paused. An in-process restart boots the next manager on the same folder as soon as the
+   *  stop resolves: a writer still running there appended to the .part the next manager resumed from, so the resumed
+   *  file failed its checksum (SF-50). */
+  stop(): Promise<void> {
+    this.stopped = true
+    for (const controller of this.controllers.values()) controller.abort()
+    return this.runsEnded()
+  }
+
+  /** True when stop() ended a run: its row stays as the manifest has it, not cancelled, and restore() brings it back
+   *  paused. */
+  private endedByStop(error: unknown): boolean {
+    return this.stopped && error instanceof Error && error.name === 'AbortError'
+  }
+
+  /** Resolves once every run started so far has returned, a run of a row paused or cancelled earlier included: its
+   *  aborted stream may still be closing the .part. */
+  private runsEnded(): Promise<void> {
+    const ending = [...this.runs.values()].map((run) => run.then(() => undefined, () => undefined))
+    return Promise.all(ending).then(() => undefined)
   }
 
   /** Resume a paused or errored job (spec 10 §5): re-queue it so pump() picks it back
@@ -688,6 +758,7 @@ export class DownloadManager {
     this.assertDisk(dirname(rec.dest), Math.max(0, rec.total - rec.received), rec)
     rec.status = 'queued'
     rec.error = null
+    rec.failure = null
     this.indexLive(rec)
     this.persist()
     this.pump()
@@ -755,40 +826,37 @@ export class DownloadManager {
       : (cfg.modelDirs[0] ?? '')
   }
 
-  /** Disk-space guard (spec 10 §6): require free ≥ size × 1.1, after the bytes every OTHER queued or downloading row
-   *  on the same volume still has to write: two shards that each fit alone would otherwise start together and fill
-   *  the disk (and with it the config and SQLite writes beside the models). `self` is the row being checked at run
-   *  start, which is not its own competitor. Best-effort — skips the check (does not block) when free space can't be
-   *  determined. */
+  /** Disk-space guard (spec 10 §6, media-generation/workflows MGWF-C-022, SB-9, SB-10): the free space of the volume
+   *  must hold the bytes still to write of every unfinished download on it (queued, downloading, paused, and failed
+   *  with a partial file) plus `size`, times the margin, which applies to the sum. `self` is the row being checked at
+   *  run start or resume, counted through `size` only. A free space that cannot be read refuses: the guard exists so
+   *  a download never fills the disk holding the config and the SQLite database. */
   private assertDisk(dir: string, size: number, self?: DownloadRecord): void {
-    let free: number
-    try {
-      const st = statfsSync(dir)
-      free = st.bavail * st.bsize
-    } catch {
-      return // can't measure → don't block
-    }
-    free -= this.unwrittenOnVolume(dir, self)
-    const need = size * 1.1
-    if (free < need) {
-      throw new DownloadError(
-        'insufficient_disk',
-        `Not enough free disk space: need ~${gb(need)} GB, only ${gb(Math.max(0, free))} GB free.`,
-      )
-    }
+    const free = freeBytesAt(dir)
+    const toWrite = this.unwrittenOnVolume(dir, self) + size
+    if (free !== null && fitsOnDisk(free, toWrite)) return
+    const need = bytesNeeded(toWrite)
+    if (free === null) console.warn(`[downloads] the free space at ${dir} cannot be read; the download is refused`)
+    const message =
+      free === null
+        ? 'The free disk space at the destination cannot be read.'
+        : `Not enough free disk space: need ~${gb(need)} GB, only ${gb(Math.max(0, free))} GB free.`
+    throw new DownloadError('insufficient_disk', message, { need, free: free ?? 0 })
   }
 
-  /** What the queued and downloading rows other than `self` still have to write to the volume holding `dir`. */
+  /** What the unfinished rows other than `self` still have to write to the volume holding `dir`: queued, downloading
+   *  and paused rows, and errored rows that kept a partial file (their Resume writes the rest). */
   private unwrittenOnVolume(dir: string, self?: DownloadRecord): number {
     const volume = volumeOf(dir)
     const volumes = new Map<string, string>() // per folder: a 4096-file folder has a few folders, not 4096 stats
     let bytes = 0
     for (const r of this.records.values()) {
-      if (r === self || (r.status !== 'queued' && r.status !== 'downloading')) continue
+      const remaining = r === self ? 0 : remainingOf(r)
+      if (remaining === 0) continue
       const folder = dirname(r.dest)
       let v = volumes.get(folder)
       if (v === undefined) volumes.set(folder, (v = volumeOf(folder)))
-      if (v === volume) bytes += Math.max(0, r.total - r.received)
+      if (v === volume) bytes += remaining
     }
     return bytes
   }
@@ -803,6 +871,7 @@ export class DownloadManager {
 
   /** Start queued jobs up to the concurrency cap. */
   private pump(): void {
+    if (this.stopped) return
     const cap = this.maxConcurrent()
     if (this.activeCount() >= cap) return
     for (const rec of this.records.values()) {
@@ -865,6 +934,7 @@ export class DownloadManager {
   private async run(rec: DownloadRecord): Promise<void> {
     rec.status = 'downloading'
     rec.error = null
+    rec.failure = null
     const ac = new AbortController()
     this.controllers.set(rec.id, ac)
     const part = `${rec.dest}.part`
@@ -880,6 +950,9 @@ export class DownloadManager {
         }
       }
       rec.received = startAt
+      // The disk rule when a file starts, resumes or is retried (MGWF-C-022.4): its remaining bytes beside every other
+      // unfinished download on the volume, before anything is requested.
+      if (rec.total > 0) this.assertDisk(dirname(part), Math.max(0, rec.total - startAt), rec)
 
       // sha256 covers the whole file, so a resume first hashes the prefix already in the .part
       // (streamed, never buffered whole): a stale or corrupt prefix then fails the checksum
@@ -972,6 +1045,14 @@ export class DownloadManager {
         await res.body.cancel().catch(() => {})
         rmSync(part, { force: true })
         rec.received = 0
+        if (rec.onSourceChange === 'restart') {
+          // A media model row restarts from byte 0 on the new version (MGWF-C-025.3): its checksum decides at the end.
+          rec.fileVersion = undefined
+          rec.validator = undefined
+          this.persist()
+          this.controllers.delete(rec.id)
+          return this.run(rec)
+        }
         throw new DownloadError(
           'file_changed',
           `The file changed on the server since this download started. ${rec.repo ? 'Download it again from Discover.' : 'Import it again.'}`,
@@ -1007,6 +1088,13 @@ export class DownloadManager {
         await res.body.cancel().catch(() => {})
         rmSync(part, { force: true })
         rec.received = 0
+        if (rec.onSourceChange === 'restart') {
+          rec.fileVersion = undefined
+          rec.validator = undefined
+          this.persist()
+          this.controllers.delete(rec.id)
+          return this.run(rec)
+        }
         throw new DownloadError(
           'download_failed',
           "The server's reply does not continue the partial file (the file may have changed on the server since this download started). Removed the partial file: resume to download it again.",
@@ -1068,6 +1156,11 @@ export class DownloadManager {
       // Downloads panel, and to its question before a large partial is discarded) while nothing
       // was on disk and its Resume started from byte 0. Not in the manifest: restore() counts the
       // .part on disk.
+      // A media model row whose body ended short kept a good prefix (a dropped connection, MGWF-C-025.1): Try again asks
+      // for the rest, and its checksum decides at the end.
+      if (rec.group !== undefined && rec.total > 0 && rec.received < rec.total) {
+        throw new DownloadError('download_incomplete', 'The connection closed before the whole file arrived. Try again to download the rest.')
+      }
       if (rec.total > 0 && rec.received !== rec.total) {
         rmSync(part, { force: true })
         rec.received = 0
@@ -1117,6 +1210,7 @@ export class DownloadManager {
         this.persist()
         return
       }
+      if (this.endedByStop(e)) return
       // A user cancel/remove already set a terminal status (and may have dropped the
       // record) — never clobber it back to 'error'. Aborts land here too.
       const terminal: DownloadStatus[] = ['cancelled', 'done']
@@ -1127,6 +1221,7 @@ export class DownloadManager {
       } else {
         rec.status = 'error'
         rec.error = errorText(e)
+        rec.failure = failureOf(e)
       }
       this.persist()
       // A user who abandons a download is a different signal from one whose
@@ -1145,6 +1240,12 @@ export class DownloadManager {
   /** Move a verified .part into place and mark its row done: the end of a streamed download,
    *  and of a resume whose .part already held the whole file (run()'s 416 path). */
   private finish(rec: DownloadRecord, part: string): void {
+    // Never over a file of the same name that appeared while this one downloaded (SB-12, MGWF-C-031.4): the user's.
+    if (existsSync(rec.dest)) {
+      rmSync(part, { force: true })
+      rec.received = 0
+      throw new DownloadError('dest_exists', 'A file with this name appeared in the folder while it downloaded; it was left as it is.')
+    }
     renameSync(part, rec.dest) // atomic within the same dir
     rec.status = 'done'
     rec.finishedAt = new Date().toISOString()
@@ -1152,7 +1253,7 @@ export class DownloadManager {
     this.controllers.delete(rec.id)
     this.recordProvenance(rec)
     this.persist()
-    this.requestRescan()
+    if (rec.rescan !== false) this.requestRescan()
     this.settle('ok')
   }
 
@@ -1218,6 +1319,7 @@ export class DownloadManager {
    *  persists, so this is also where the downloads list is announced as changed (review 4.14). */
   private persist(): void {
     emitInvalidation('downloads')
+    this.notifyRowsChanged()
     const entries: ManifestEntry[] = []
     for (const r of this.records.values()) {
       if (r.status === 'done' || r.status === 'cancelled') continue
@@ -1232,12 +1334,22 @@ export class DownloadManager {
         validator: r.validator,
         fileVersion: r.fileVersion,
         createdAt: r.createdAt,
+        ...groupOptionsOf(r),
       })
     }
     try {
       writeFileAtomic(this.manifestPath, JSON.stringify({ version: 1, entries }, null, 2))
     } catch {
       /* manifest is a convenience — never fatal; the previous one stays whole */
+    }
+  }
+
+  /** Tells the row observer; an observer's failure is logged and never affects a download. */
+  private notifyRowsChanged(): void {
+    try {
+      this.onRowsChanged?.()
+    } catch (error) {
+      console.warn(`[downloads] the row observer failed: ${(error as Error).message}`)
     }
   }
 
@@ -1275,10 +1387,53 @@ export class DownloadManager {
         validator: e.validator,
         fileVersion: e.fileVersion,
         createdAt: e.createdAt,
+        ...groupOptionsOf(e),
       }
       this.records.set(e.id, rec)
       this.indexLive(rec)
     }
+  }
+}
+
+/** The group options a row carries into the manifest and back: only those it has. */
+function groupOptionsOf(r: Pick<DownloadRecord, 'group' | 'rescan' | 'onSourceChange'>): Pick<DownloadRecord, 'group' | 'rescan' | 'onSourceChange'> {
+  return {
+    ...(r.group ? { group: r.group } : {}),
+    ...(r.rescan === false ? { rescan: false as const } : {}),
+    ...(r.onSourceChange ? { onSourceChange: r.onSourceChange } : {}),
+  }
+}
+
+/** The failure code of an error that ended a row (R1): ENOSPC/EDQUOT and a disk refusal are the disk, a wrong
+ *  checksum is the checksum, a changed file is the source, an HTTP refusal or a name clash is other, and a transfer
+ *  that broke off (a reset, a closed connection, a short body) is the network. */
+function failureOf(e: unknown): DownloadFailure {
+  const code = (e as NodeJS.ErrnoException | undefined)?.code
+  if (code === 'ENOSPC' || code === 'EDQUOT' || code === 'insufficient_disk') return 'insufficient_disk'
+  if (code === 'checksum_failed') return 'checksum'
+  if (code === 'file_changed') return 'source_changed'
+  if (e instanceof DownloadError) return code === 'size_mismatch' || code === 'download_incomplete' ? 'network' : 'other'
+  return 'network'
+}
+
+/** The bytes an unfinished row still has to write: none for a finished, cancelled or errored row without a partial file. */
+function remainingOf(r: DownloadRecord): number {
+  if (r.status === 'queued' || r.status === 'downloading' || r.status === 'paused') return Math.max(0, r.total - r.received)
+  if (r.status !== 'error') return 0
+  const part = statSync(`${r.dest}.part`, { throwIfNoEntry: false })
+  return part ? Math.max(0, r.total - part.size) : 0
+}
+
+/** The free bytes of the volume holding `dir` (its nearest existing folder), or null when they cannot be read. */
+export function freeBytesAt(dir: string): number | null {
+  let probe = resolve(dir)
+  while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe)
+  try {
+    const st = statfsSync(probe)
+    return st.bavail * st.bsize
+  } catch (error) {
+    console.warn(`[downloads] reading the free space at ${probe} failed: ${(error as Error).message}`)
+    return null
   }
 }
 

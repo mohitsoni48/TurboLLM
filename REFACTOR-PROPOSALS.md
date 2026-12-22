@@ -582,6 +582,45 @@ The RP numbers in this section are counted on their own: they come from the work
 - **Size and risk:** two test files.
 - **Blocks this feature?** No.
 
+## RP-45: `DownloadsPanel.tsx` is over every size and complexity budget
+
+- **Where:** `turbollm/web/src/screens/models/DownloadsPanel.tsx` (560 lines; `DownloadsPanel` 138 lines, cognitive complexity 24; `DownloadRow` 58 lines, complexity 28; five `forEach` callbacks that return a value).
+- **Problem:** code-quality budgets (300 lines a file, 50 a function, complexity 15); all pre-existing. The workflows change added one `locked` flag (media model rows without configuration access, SF-31) and two test IDs.
+- **Proposal:** split the bulk actions, the cancel confirmation and `DownloadRow`'s action set into their own modules; derive the row's available actions in one pure function (`rowActions(row, origin, locked)`) and test it directly.
+- **Safety net:** `DownloadsPanel.test.tsx`, `WorkflowsSection.downloads.test.tsx`.
+- **Size and risk:** medium; UI only.
+- **Blocks this feature?** No.
+
+## RP-46: Configuration access is inferred from the settings read
+
+- **Where:** `turbollm/web/src/lib/config-access.ts`, used by the Workflows section and the Downloads panel.
+- **Problem:** the page has no capability read of its own credential, so "may write configuration" is inferred from whether `GET /api/v1/settings` succeeded (a refusal of any kind reads as no access).
+- **Proposal:** a small `GET /api/v1/auth/whoami` (or the capability list on the existing session read) the page reads once; `useConfigAccess` then reads it.
+- **Safety net:** the SF-31/SF-35 web tests.
+- **Size and risk:** small, daemon and web.
+- **Blocks this feature?** No.
+
+## RP-47: R1 landed inside the 1 700-line download manager
+
+- **Where:** `turbollm/src/downloads/downloads.ts` (`enqueueGroup`, `assertDisk`/`unwrittenOnVolume`, `failureOf`, the source-change restart in `run()`, the SB-12 check in `finish()`).
+- **Problem:** the plan's R1 asked for these under RP-32's split; they were added to the one class (file and `run()` far over the budgets, pre-existing). `run()` now restarts itself recursively for a media row whose source changed, and the short-body rule differs by `group` (a media row keeps its prefix, a chat row drops it).
+- **Proposal:** RP-32's split (transfer, queue, disk guard as a `FreeSpace` port, persistence); give the per-row options one `RowPolicy` object (`keepPrefixOnShortBody`, `onSourceChange`, `rescan`) instead of reading `group`; turn the restart into a loop in the transfer step.
+- **Safety net:** `downloads*.test.ts`, `mgwf-downloads`, `mgwf-download-recovery`, `mgwf-disk-guard`.
+- **Size and risk:** medium; the download manager is shared by chat model downloads.
+- **Blocks this feature?** No.
+
+## RP-48: Model download events paced with wall-clock timers
+
+- **Where:** `turbollm/src/media/workflows/model-downloads.ts` (`setInterval` ticker, `setTimeout` flush, `Date.now()` pacing).
+- **Problem:** the media module injects a `MediaClock` elsewhere; these timers cannot be driven by a test clock, so the once-a-second rule is only testable in real time.
+- **Proposal:** take the clock (and a scheduler) through `ModelDownloadsDeps`.
+- **Safety net:** `mgwf-download-progress.test.ts`.
+- **Size and risk:** small.
+
+# Raised by media-generation/chat (continued)
+
+These continue the chat numbering from the first part of this file.
+
 ## RP-54: `ChatMediaPort.chatReferencesMedia` runs SQL against the chat database inside the media port
 
 - **Where:** `turbollm/src/chat/media/chat-media-port.ts` (`chatReferencesMedia`, a `JOIN` of `media_refs` and `messages` through `d.db.handle`).

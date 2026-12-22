@@ -22,7 +22,7 @@ import {
 import { fixtureManifest, manifestEntry, mgwfFixtureBytes, MODES } from './test-support/mgwf-spec'
 import { ModelHost } from './test-support/model-host'
 import { refusalCode, type WorkflowCapabilitiesAnswer, workflowIn } from './test-support/workflow-client'
-import { modelNamed, type WorkflowWorld } from './test-support/workflow-world'
+import { manifestModels, modelNamed, type WorkflowWorld } from './test-support/workflow-world'
 
 const T2I = 'default.text_to_image'
 const LORA = modelNamed('mgwf_detail_lora.safetensors')
@@ -120,7 +120,10 @@ test('MGWF-C-002.3 after an update whose text to image default needs a new file,
     { version: 2, state: 'models_missing', missing: [{ name: LORA.name, folderKind: 'loras' }] },
     'version 2 lists the LoRA in loras and no other file',
   )
-  const fresh = await worldFor(t, { manifest: 'manifest-v2-new-model.json' })
+  const withoutLora = manifestModels(fixtureManifest('manifest-v2-new-model.json'))
+    .map((model) => model.name)
+    .filter((name) => name !== LORA.name)
+  const fresh = await worldFor(t, { manifest: 'manifest-v2-new-model.json', models: withoutLora })
   const t2i = workflowIn(await readCapabilities(fresh, 'fresh install on manifest-v2-new-model'), 'text_to_image', T2I)
   assert.deepEqual({ version: t2i.version, state: t2i.readiness.state, waiting: t2i.waiting }, { version: 2, state: 'models_missing', waiting: null }, 'vector ve-001: no fallback')
 })

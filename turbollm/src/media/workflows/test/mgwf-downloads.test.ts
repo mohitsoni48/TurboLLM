@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import type { CallResult, SubmitBody } from '../../test/test-support/contract-client'
+import { until } from '../../test/test-support/forward-wait'
 import {
   acceptSet,
   bytesOnDisk,
@@ -72,8 +73,8 @@ test('MGWF-C-020.1 no request reaches the model host before the confirmation is 
   assert.deepEqual({ requests: host.requests.length, elsewhere: host.elsewhere }, { requests: 0, elsewhere: [] }, 'opening the confirmation twice requested nothing')
 
   await acceptSet(w, 'text_to_video')
-  await waitForPartBytes(w, VIDEO.t2v, 1)
-  assert.ok(host.requests.length > 0, 'the accept starts the requests')
+  // The host is not throttled, so a file can finish before a partial file is seen; count the requests instead.
+  await until(() => host.requests.length > 0 || undefined, 'the accept starts the requests')
   assert.deepEqual(requestedNames(host).filter((n) => !names(TEXT_TO_VIDEO_SET).includes(n)), [], 'only the confirmed files are requested')
 })
 

@@ -2,8 +2,9 @@
 // API and on the Turbo Link façade, and every write, the recheck and the edit read on the daemon's API only, where
 // lanAuth holds a remote-access credential to `config:write` (auth.ts requiredCapability).
 import type { Context, Hono } from 'hono'
-import { isMode } from '../domain/values'
+import { isMode, type Mode } from '../domain/values'
 import type { MediaModule } from '../media-module'
+import type { SetAction } from '../workflows/model-downloads'
 import type { Answered } from '../workflows/workflow-editing'
 import type { WorkflowsModule } from '../workflows/workflows-module'
 import { denied, type MediaMount, notFound } from './route-access'
@@ -53,6 +54,38 @@ export function registerWorkflowWrites(app: Hono, media: MediaModule, mount: Med
   )
 }
 
+/** A mode's default model downloads and their removal (MGWF-C-020-031), on the daemon's API. */
+export function registerModelRoutes(app: Hono, media: MediaModule, mount: MediaMount): void {
+  const base = `${mount.prefix}${PATH}/models/:mode`
+  const forMode = (handle: (c: Context, workflows: WorkflowsModule, mode: Mode) => Promise<Response> | Response) => async (c: Context) => {
+    const refusal = denied(c, mount.credentialOf(c), 'availability')
+    if (refusal) return refusal
+    const mode = param(c, 'mode')
+    return media.workflows && isMode(mode) ? handle(c, media.workflows, mode) : notFound(c)
+  }
+  app.get(`${base}/offer`, forMode(async (c, w, mode) => answer(c, await w.downloads.offer(mode))))
+  app.post(
+    `${base}/downloads`,
+    forMode(async (c, w, mode) => {
+      const key = (await jsonOf(c)).key
+      return answer(c, await w.downloads.accept(mode, typeof key === 'string' && key !== '' ? key : crypto.randomUUID()))
+    }),
+  )
+  app.post(
+    `${base}/downloads/:action`,
+    forMode((c, w, mode) => {
+      const action = param(c, 'action')
+      return isSetAction(action) ? answer(c, w.downloads.action(mode, action)) : notFound(c)
+    }),
+  )
+  app.get(`${base}/removal`, forMode((c, w, mode) => answer(c, w.removal.offer(mode))))
+  app.post(`${base}/removal`, forMode(async (c, w, mode) => answer(c, await w.removal.accept(mode))))
+}
+
+function isSetAction(action: string): action is SetAction {
+  return action === 'pause' || action === 'resume' || action === 'cancel' || action === 'retry'
+}
+
 async function withFile(c: Context, use: (bytes: Uint8Array, fileName: string) => Promise<Answered<Record<string, unknown>>>): Promise<Response> {
   const file = await readWorkflowFile(c.req.raw)
   if (!file.ok) return refusal(c, 400, 'mgwf.import.error.not_json', {})
@@ -65,7 +98,7 @@ function answer(c: Context, answered: Answered<Record<string, unknown>>): Respon
   return refusal(c, answered.status, answered.code, answered.params ?? {}, extra)
 }
 
-function refusal(c: Context, status: 400 | 403 | 404, code: string, params: Record<string, unknown>, extra: Record<string, unknown> = {}): Response {
+function refusal(c: Context, status: 400 | 403 | 404 | 409 | 507, code: string, params: Record<string, unknown>, extra: Record<string, unknown> = {}): Response {
   return c.json({ error: { code, category: status === 404 ? 'not_found' : 'invalid_input', reason: code, params, ...extra } }, status)
 }
 

@@ -109,6 +109,8 @@ export interface FleetDownload {
   error: string | null
   bytesPerSec: number
   createdAt: string
+  /** `media-models:<mode>` on a media mode's default model file; only configuration access may act on such a row. */
+  group?: string
 }
 
 export function localDownload(d: DownloadRecord): FleetDownload {
@@ -125,6 +127,7 @@ export function localDownload(d: DownloadRecord): FleetDownload {
     error: d.error,
     bytesPerSec: d.bytesPerSec,
     createdAt: d.createdAt,
+    ...(d.group ? { group: d.group } : {}),
   }
 }
 

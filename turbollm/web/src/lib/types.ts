@@ -938,6 +938,8 @@ export type DownloadRecord = {
   createdAt: string
   /** When it became 'done' (ISO; absent before that). */
   finishedAt?: string
+  /** `media-models:<mode>` for a file of a media mode's default models (media-generation/workflows); absent otherwise. */
+  group?: string
 }
 
 export type DownloadsList = {

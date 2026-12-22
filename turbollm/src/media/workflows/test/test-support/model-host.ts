@@ -147,11 +147,14 @@ export class ModelHost {
     while (sent < body.length && !res.destroyed) {
       if (behaviour.cutAfter !== null && sent >= behaviour.cutAfter) {
         behaviour.cutAfter = null
+        await this.pause(CUT_SETTLE_MS)
         res.socket?.destroy()
         return
       }
       const end = Math.min(body.length, sent + chunk, behaviour.cutAfter ?? Number.POSITIVE_INFINITY)
-      res.write(body.subarray(sent, end))
+      const piece = body.subarray(sent, end)
+      if (end === behaviour.cutAfter) await flushed(res, piece)
+      else res.write(piece)
       const written = end - sent
       sent = end
       if (behaviour.bytesPerSecond) await this.pause((written / behaviour.bytesPerSecond) * 1000)
@@ -170,6 +173,19 @@ export class ModelHost {
       this.releases.add(done)
     })
   }
+}
+
+/** How long a cut response waits, after its last bytes reached the kernel, for the client to read them before the
+ *  socket is destroyed: a destroyed socket drops unsent bytes, and a fetch body that errors discards chunks it has
+ *  queued but not yet handed out, so the cut must come after a known prefix has arrived. */
+const CUT_SETTLE_MS = 300
+
+/** Writes the last `bytes` before a cut and resolves once they have been handed to the socket (the write callback),
+ *  so the destroy that follows cannot drop them. */
+function flushed(res: ServerResponse, bytes: Buffer): Promise<void> {
+  return new Promise<void>((resolve) => {
+    res.write(bytes, () => resolve())
+  })
 }
 
 /** Every model file name of the test manifests. */

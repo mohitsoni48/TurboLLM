@@ -220,7 +220,11 @@ describe('the mapping step', () => {
   })
 
   it('MGWF-C-071.2 a node title holding markup is shown as literal text: no image or bold element, no injected global', async () => {
-    const { dialog } = await mappingStepFor('t2i-markup-title.json', 'text_to_image')
+    // No proposal vector covers this graph; the daemon maps its only positive prompt node (6, the markup title) to prompt.
+    const graph = 't2i-markup-title.json'
+    const base = importAnswer(graph, graph)
+    const proposals = { ...base.proposals, text_to_image: { ...base.proposals.text_to_image, prompt: [['6', 'text']] as [string, string][] } }
+    const { dialog } = await mappingStepFor(graph, 'text_to_image', { proposals })
     const label = within(fieldBlock(dialog, 'prompt')).getByTestId('mgwf.mapping.node_label')
     expect(label.textContent).toContain('<img src=x onerror="window.__mgwfInjected=1"><b>Prompt</b>')
     expect(dialog.querySelectorAll('img, b')).toHaveLength(0)

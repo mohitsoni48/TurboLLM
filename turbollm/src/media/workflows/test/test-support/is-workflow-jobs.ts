@@ -76,6 +76,16 @@ export function problemNamed(answer: CallResult<unknown>, code: string, label: s
   return found.params
 }
 
+/** The params, with the field it is listed on, of the problem with `code` that an accepted answer (2xx) flags in
+ *  `body.problems` for the user to resolve, such as a replacement's missing targets (MGWF-C-047.2). */
+export function flaggedProblem(answer: CallResult<unknown>, code: string, label: string): Record<string, unknown> {
+  assert.ok(answer.status < 300, `${label}: expected an accepted answer flagging ${code}, got ${answer.status}`)
+  const listed = (answer.body as { problems?: (Problem & { field?: string })[] }).problems ?? []
+  const found = listed.find((p) => p.code === code)
+  assert.ok(found, `${label}: expected ${code} in problems, got ${JSON.stringify(answer.body).slice(0, 400)}`)
+  return { field: found.field, ...found.params }
+}
+
 export interface FieldRefusal {
   field: string
   rule?: string

@@ -11,6 +11,7 @@ import {
   apiOrigin,
   bootWorld,
   fieldRefusal,
+  flaggedProblem,
   graphBytes,
   importSaved,
   inputOf,
@@ -36,6 +37,11 @@ const T2I_PROPOSAL: Mapping = {
   steps: [['3', 'steps']],
 }
 const DEFAULT_T2I = { id: 'default.text_to_image', name: 'TurboLLM text to image', version: '1' }
+
+/** The fields of `mapping` that have targets: a field listed with no targets and an absent field both mean unmapped. */
+function mappedFields(mapping: Mapping): Mapping {
+  return Object.fromEntries(Object.entries(mapping).filter(([, targets]) => (targets?.length ?? 0) > 0))
+}
 
 function versionOf(read: WorkflowCapabilitiesAnswer, id: string): number {
   return workflowIn(read, T2I, id).version
@@ -70,8 +76,8 @@ test('MGWF-C-047.2 replacing the file with one lacking node 7 keeps the other ta
   const replacement = await w.workflows.replaceFile(saved.id, graphBytes('t2i-replaced.json'), 't2i-replaced.json')
   assert.equal(replacement.status, 200, `the replacement answered ${replacement.status} ${JSON.stringify(replacement.body).slice(0, 300)}`)
   const { replacementId, mapping } = replacement.body as { replacementId: string; mapping: Mapping }
-  assert.deepEqual(mapping, T2I_PROPOSAL, 'vector mc-014: every target kept, node 7 shown so the user can remove it')
-  const flagged = problemNamed(replacement, 'mgwf.mapping.error.missing_target', 'mc-014')
+  assert.deepEqual(mappedFields(mapping), T2I_PROPOSAL, 'vector mc-014: every target kept, node 7 shown so the user can remove it')
+  const flagged = flaggedProblem(replacement, 'mgwf.mapping.error.missing_target', 'mc-014')
   assert.deepEqual({ node: flagged.node, input: flagged.input }, { node: '7', input: 'text' }, 'mc-014: node 7 text flagged')
   assert.ok(flagged.field === undefined || flagged.field === 'negative_prompt', `mc-014: flagged on negative prompt, not ${String(flagged.field)}`)
 

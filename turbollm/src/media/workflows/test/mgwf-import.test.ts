@@ -164,6 +164,19 @@ const POLL_INTERVAL_MS = 100
 const POLL_WAIT_LIMIT_MS = 1_000
 
 /** A second client reading the daemon's status route every 100 ms, recording how long each read waited. */
+/** Why a status read did not answer, or null when it answered 2xx. Judged by the rejection, not by
+ *  `instanceof Response`, so a fetch result from another realm is not counted as a stall; a rejection names its cause
+ *  so a reset, refusal or timeout is told apart. */
+function statusReadFailure(result: unknown): string | null {
+  if (result instanceof Error) {
+    const cause = result.cause instanceof Error ? ` (cause ${result.cause.name}: ${result.cause.message})` : ''
+    return `${result.name}: ${result.message}${cause}`
+  }
+  const status = (result as { status?: unknown }).status
+  if (typeof status !== 'number') return `not an answer: ${Object.prototype.toString.call(result)}`
+  return status >= 200 && status < 300 ? null : `answered ${status}`
+}
+
 function statusPoller(origin: string): { waits: number[]; failures: string[]; stop(): Promise<void> } {
   const waits: number[] = []
   const failures: string[] = []
@@ -173,8 +186,9 @@ function statusPoller(origin: string): { waits: number[]; failures: string[]; st
       const started = performance.now()
       const res = await fetch(`${origin}/api/v1/status`, { signal: AbortSignal.timeout(10_000) }).catch((error: unknown) => error)
       waits.push(performance.now() - started)
-      if (!(res instanceof Response)) failures.push(String(res))
-      else await res.arrayBuffer()
+      const failure = statusReadFailure(res)
+      if (failure) failures.push(failure)
+      else await (res as Response).arrayBuffer()
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
     }
   })()

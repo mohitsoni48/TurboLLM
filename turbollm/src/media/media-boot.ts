@@ -16,6 +16,7 @@ import { GuardGpuHold } from './gpu-hold'
 import { SwapRecord } from './queue/swap-record'
 import { type GivenWorkflow, legacyWorkflows } from './queue/workflows'
 import type { Mode } from './domain/values'
+import type { DownloadManager } from '../downloads/downloads'
 
 /** What a boot (or a test) hands media generation. */
 export interface MediaBootOptions {
@@ -37,7 +38,14 @@ export interface MediaGpu {
   manager: Pick<Manager, 'status' | 'currentOpts' | 'onStateChange'>
 }
 
-export async function bootMedia(opts: { db: ConversationStore; store: ConfigStore; gpu?: MediaGpu; media?: MediaBootOptions }): Promise<MediaWiring> {
+export async function bootMedia(opts: {
+  db: ConversationStore
+  store: ConfigStore
+  gpu?: MediaGpu
+  media?: MediaBootOptions
+  /** The daemon's download manager: a mode's default models download through it (MGWF-C-020). */
+  downloads?: DownloadManager
+}): Promise<MediaWiring> {
   const clock = opts.media?.clock ?? systemClock
   migrateGrantsOnce(opts.store)
   const swapRecord = new SwapRecord(opts.store.dir())
@@ -54,7 +62,9 @@ export async function bootMedia(opts: { db: ConversationStore; store: ConfigStor
     workflowManifest: opts.media?.workflowManifest,
     activeWorkflows: activeChoices(opts.store),
     random: opts.media?.random ?? Math.random,
+    modelFiles: opts.downloads,
   })
+  if (opts.downloads) opts.downloads.onRowsChanged = () => module.workflows?.downloads.rowsChanged()
   hold?.follow(module.status)
   await module.recover()
   opts.db.referenceObserver = new MediaReferences(module.store, module.orphanFollower())
