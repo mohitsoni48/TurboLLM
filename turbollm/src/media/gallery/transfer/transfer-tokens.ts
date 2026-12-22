@@ -2,8 +2,8 @@
 // token stands in for the credential on `GET /api/v1/media-transfer/:token`, which a browser's download manager or
 // media element fetches without one. A token names what it serves and is bound to the credential that asked for it:
 // it serves nothing once that credential is revoked or loses `media:generate`. A download or export address is used
-// once and lives 60 s; a view address lives 10 minutes and may be reused. Tokens are held in memory only, so a
-// restart voids them all.
+// once (a download once a response has delivered its last byte, SF-61) and lives 60 s; a view address lives 10
+// minutes and may be reused. Tokens are held in memory only, so a restart voids them all.
 import { randomBytes } from 'node:crypto'
 import type { MediaClock } from '../../clock'
 import { GALLERY_VALUES } from '../domain/gallery-values'
@@ -43,17 +43,22 @@ export class TransferTokens {
     return { token, expiresAt }
   }
 
-  /** The target of a live token, used up when it is single-use; null when unknown, expired, used or revoked.
+  /** The target of a live token; null when unknown, expired, spent or revoked. A single-use token stays live until
+   *  `spend` (SF-61: an interrupted download resumes on the same address while it lives).
    *  `keyStillValid` says whether the bound key still exists and may still reach the target. */
-  take(token: string, keyStillValid: (keyId: string, target: TransferTarget) => boolean): TransferTarget | null {
+  find(token: string, keyStillValid: (keyId: string, target: TransferTarget) => boolean): TransferTarget | null {
     const held = this.held.get(token)
     if (!held) return null
     if (this.clock.now() > held.expiresAt || (held.keyId !== null && !keyStillValid(held.keyId, held.target))) {
       this.held.delete(token)
       return null
     }
-    if (!held.reusable) this.held.delete(token)
     return held.target
+  }
+
+  /** Uses up a single-use token once its one delivery is complete; a reusable token stays live. */
+  spend(token: string): void {
+    if (this.held.get(token)?.reusable === false) this.held.delete(token)
   }
 
   private prune(): void {

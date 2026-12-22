@@ -2,10 +2,10 @@
 // after its pixel count is checked from its header; a video's first frame, and any other picture type, is read through
 // the host's ffmpeg, found on PATH when a thumbnail first needs it (SF-16). Without ffmpeg those are unavailable. The
 // stored file is only read. At most two thumbnails are made at once.
-import { spawn } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { tetheredExecFile } from '../../../util/tether'
 import { imageDimensions } from '../../store/image-dimensions'
 import { GALLERY_VALUES } from '../domain/gallery-values'
 import { type PictureSize, thumbSize } from '../domain/thumb-size'
@@ -87,21 +87,19 @@ function isMissing(error: unknown): boolean {
   return code === 'ENOENT' || code === 'EACCES' || code === 'ENOTDIR'
 }
 
+/** Runs ffmpeg tied to the daemon, so it cannot outlive it; past the deadline its whole group is killed. */
+const runFfmpeg = tetheredExecFile({ kind: 'extract' })
+
 /** The first frame of `file` as raw RGB at `target`, through ffmpeg; null when ffmpeg cannot read it. */
-function firstFrame(ffmpeg: string, file: string, target: PictureSize): Promise<Uint8Array | null> {
+async function firstFrame(ffmpeg: string, file: string, target: PictureSize): Promise<Uint8Array | null> {
   const expected = target.width * target.height * 3
   const args = ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', `scale=${target.width}:${target.height}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']
-  return new Promise((resolve) => {
-    const child = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: RUN_DEADLINE_MS, killSignal: 'SIGKILL' })
-    const chunks: Buffer[] = []
-    let size = 0
-    child.stdout.on('data', (chunk: Buffer) => {
-      size += chunk.length
-      if (size <= expected) chunks.push(chunk)
-    })
-    child.on('error', () => resolve(null))
-    child.on('close', (code) => resolve(code === 0 && size === expected ? new Uint8Array(Buffer.concat(chunks)) : null))
-  })
+  // latin1 maps each byte to one character, so the raw frame survives the text-shaped result unchanged.
+  const frame = await runFfmpeg(ffmpeg, args, { timeout: RUN_DEADLINE_MS, killSignal: 'SIGKILL', maxBuffer: expected, encoding: 'latin1' }).then(
+    ({ stdout }) => Buffer.from(stdout, 'latin1'),
+    () => null,
+  )
+  return frame && frame.length === expected ? new Uint8Array(frame) : null
 }
 
 interface WorkerTask {

@@ -955,3 +955,23 @@ Recorded while planning `docs/dexter/media-generation-gallery-web-typescript-pla
 - **Safety net:** the gallery live and paging suites.
 - **Size and risk:** small, gallery only.
 - **Blocks this feature?** No.
+
+## RP-30: The gallery's thumbnail maker hides why a thumbnail could not be made
+
+- **Where:** `turbollm/src/media/gallery/thumbnails/thumbnail-maker.ts`: `firstFrame` (ffmpeg failure or timeout becomes null), `runWorker` (worker error, exit or timeout becomes `unavailable`), and `findOnPath` (reads `process.env.PATH` directly, cached for the daemon's life).
+- **Problem:** every failure is collapsed to `unavailable` with nothing logged (Errors: no swallowed errors), and the PATH lookup is a hidden global read outside an injected boundary (Structure).
+- **Evidence:** a broken ffmpeg, a corrupt video and a timed-out decode all look the same to the owner: a placeholder tile, with no log line to tell them apart. ffmpeg installed after the first lookup is not seen until a restart.
+- **Proposal:** return a reason with `unavailable` (no ffmpeg, unreadable, timed out, too large) and log it once per item; take the ffmpeg locator as a constructor dependency.
+- **Safety net:** the gallery thumbnail suites (`src/media/gallery/test/thumbnails*.test.ts`) plus a test with a fake locator.
+- **Size and risk:** small, gallery only.
+- **Blocks this feature?** No.
+
+## RP-31: A download on a forwarding device cannot resume by `Range`
+
+- **Where:** `turbollm/src/media/gallery/transfer/media-transfer-routes.ts` (the forwarded branch of the transfer route) and the link client's `mediaFile` read used by `turbollm/src/media/backend/forwarding/forwarded-media.ts:79`.
+- **Problem:** the link read of a host file takes no range, so a view or download address on a forwarding device answers the whole file with 200 (SF-39, SF-61 note). The local and forwarded branches also build their headers separately.
+- **Evidence:** a large download through a forwarding device that drops midway restarts from zero; seeking far ahead in a forwarded video waits for every byte before it.
+- **Proposal:** pass the `Range` (and `If-Range`) through `ForwardedMedia.file` to the host's own media file route, relay its status, `content-range` and ETag, and build the transfer headers in one place for both branches.
+- **Safety net:** the forwarding gallery suites and the transfer suite, plus a forwarded range test.
+- **Size and risk:** medium: the link client, the host's media route and the transfer route.
+- **Blocks this feature?** No (SF-61 recommendation covers the media host; the forwarded case is left to the owner).
