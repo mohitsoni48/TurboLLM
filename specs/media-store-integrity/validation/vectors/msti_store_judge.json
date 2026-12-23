@@ -1,6 +1,6 @@
 {
  "function": "msti_store_judge",
- "description": "Judge of one store attempt (MSTI-C-002, MSTI-C-101, MSTI-C-102): a media item has both its record and its file or neither, a failed or stopped store tells its caller, leaves nothing and shows nothing, and a store with no fault shows its items everywhere. The store flows feed it their storage probe, listing, summary, read and event-log captures.",
+ "description": "Judge of one store attempt (MSTI-C-002, MSTI-C-007, MSTI-C-008, MSTI-C-101, MSTI-C-102, MSTI-C-108): a media item has both its record and its file or neither, a failed or stopped store tells its caller, leaves nothing and shows nothing, and a store with no fault shows its items everywhere. The store flows feed it their storage probe, listing, summary, read and event-log captures.",
  "cases": [
   {
    "id": "sj-001",
@@ -1222,6 +1222,636 @@
     "verdict": "fail",
     "violations": [
      "temp_left"
+    ]
+   }
+  },
+  {
+   "id": "sj-026",
+   "note": "MSTI-C-007.1 / MSTI-C-007.2 the done write fails: the job does not end done, nothing kept, nothing shown",
+   "input": {
+    "store": "job",
+    "fault": "done_write",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-027",
+   "note": "MSTI-C-007.1 the done write fails but the job still reads done",
+   "input": {
+    "store": "job",
+    "fault": "done_write",
+    "answer": "done",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "caller_not_told"
+    ]
+   }
+  },
+  {
+   "id": "sj-028",
+   "note": "MSTI-C-007.1 the done write fails after the items were made visible and announced (today's order)",
+   "input": {
+    "store": "job",
+    "fault": "done_write",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 3,
+     "readable": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-029",
+   "note": "MSTI-C-007.2 the done write fails and the outputs' files stay in place",
+   "input": {
+    "store": "job",
+    "fault": "done_write",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "file_without_record"
+    ]
+   }
+  },
+  {
+   "id": "sj-030",
+   "note": "MSTI-C-007.3 stopped at the done write: after the start the job reads interrupted, no item, no file",
+   "input": {
+    "store": "job",
+    "fault": "restart_at_done_write",
+    "answer": "interrupted",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-031",
+   "note": "MSTI-C-007.3 stopped at the done write: the job reads done after the start",
+   "input": {
+    "store": "job",
+    "fault": "restart_at_done_write",
+    "answer": "done",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 3,
+     "readable": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "caller_not_told",
+     "file_left",
+     "not_interrupted",
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-032",
+   "note": "MSTI-C-007.3 stopped at the done write: a not-visible record survives the start",
+   "input": {
+    "store": "job",
+    "fault": "restart_at_done_write",
+    "answer": "interrupted",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "record_without_file"
+    ]
+   }
+  },
+  {
+   "id": "sj-033",
+   "note": "MSTI-C-008.3 cancelled while saving: ends cancelled, no item, no file, no notice",
+   "input": {
+    "store": "job",
+    "fault": "cancel_while_saving",
+    "answer": "cancelled",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-034",
+   "note": "MSTI-C-008.1 the bug (SB-4): cancelled while saving, the outputs are still stored and listed",
+   "input": {
+    "store": "job",
+    "fault": "cancel_while_saving",
+    "answer": "cancelled",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 3,
+     "readable": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-035",
+   "note": "MSTI-C-008.3 cancelled while saving but the job ends failed",
+   "input": {
+    "store": "job",
+    "fault": "cancel_while_saving",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "not_cancelled"
+    ]
+   }
+  },
+  {
+   "id": "sj-036",
+   "note": "MSTI-C-008.3 cancelled while saving: media.added still sent for the outputs",
+   "input": {
+    "store": "job",
+    "fault": "cancel_while_saving",
+    "answer": "cancelled",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-037",
+   "note": "MSTI-C-008.2 cancelled while saving: the outputs' files wait for the orphan sweep",
+   "input": {
+    "store": "job",
+    "fault": "cancel_while_saving",
+    "answer": "cancelled",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b",
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "file_without_record"
     ]
    }
   }
