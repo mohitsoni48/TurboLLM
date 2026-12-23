@@ -160,7 +160,7 @@ test('only the modules that deliberately differ declare their own body() reader'
   walk(srcRoot)
   // chat-routes.ts checks the shape itself (conversation-body.ts); the external API's has its own envelope and is
   // checked by its own tests. The shared one is api/http.ts.
-  assert.deepEqual(own.sort(), ['api/http.ts', 'chat/chat-routes.ts', 'ext/routes.chats.ts'])
+  assert.deepEqual(own.sort(), ['api/http.ts', 'ext/routes.chats.ts'])
 })
 
 // The create route reads a null field as absent (`?.`, `??`); the edit routes called `.trim()` behind `!== undefined`, so the

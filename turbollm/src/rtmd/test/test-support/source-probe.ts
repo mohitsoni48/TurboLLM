@@ -79,6 +79,41 @@ export function importsOf(source: ts.SourceFile): Map<string, string> {
   return imports
 }
 
+/** One name a file imports: the name its module exports (not a local alias) and the module specifier. */
+export interface ImportedName {
+  name: string
+  from: string
+}
+
+/** Every name `source` imports, by an import statement or by destructuring an `await import('…')` anywhere in it. */
+export function importedNames(source: ts.SourceFile): ImportedName[] {
+  const found: ImportedName[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const bindings = node.importClause?.namedBindings
+      if (bindings && ts.isNamedImports(bindings)) for (const element of bindings.elements) found.push({ name: (element.propertyName ?? element.name).text, from: node.moduleSpecifier.text })
+    } else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer) {
+      const from = dynamicImportSpecifier(node.initializer)
+      for (const element of from ? node.name.elements : []) {
+        const exported = element.propertyName ?? element.name
+        if (ts.isIdentifier(exported)) found.push({ name: exported.text, from: from as string })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+/** The module an `await import('…')` loads (through parentheses and `as`), or null for any other expression. */
+function dynamicImportSpecifier(expression: ts.Expression): string | null {
+  let inner = expression
+  while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isAwaitExpression(inner)) inner = inner.expression
+  if (!ts.isCallExpression(inner) || inner.expression.kind !== ts.SyntaxKind.ImportKeyword) return null
+  const [specifier] = inner.arguments
+  return specifier && ts.isStringLiteralLike(specifier) ? specifier.text : null
+}
+
 /** The names `source` exports: its own declarations and re-exports. */
 export function exportsOf(source: ts.SourceFile): string[] {
   const names: string[] = []

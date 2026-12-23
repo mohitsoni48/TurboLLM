@@ -615,9 +615,9 @@
      "activeDays": 1,
      "currentStreak": 1,
      "longestStreak": 1,
-     "peakHour": 22,
+     "peakHour": 5,
      "favoriteModel": null,
-     "firstMessageAt": "2026-12-23T16:31:31.645Z",
+     "firstMessageAt": "2026-03-04T05:06:07.000Z",
      "lifetimeTotalTokens": 6,
      "milestone": {
       "achieved": null,
@@ -628,842 +628,842 @@
       "granularityHours": 1,
       "buckets": [
        {
-        "start": "2026-12-17T00",
+        "start": "2026-02-26T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T01",
+        "start": "2026-02-26T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T02",
+        "start": "2026-02-26T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T03",
+        "start": "2026-02-26T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T04",
+        "start": "2026-02-26T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T05",
+        "start": "2026-02-26T05",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T06",
+        "start": "2026-02-26T06",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T07",
+        "start": "2026-02-26T07",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T08",
+        "start": "2026-02-26T08",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T09",
+        "start": "2026-02-26T09",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T10",
+        "start": "2026-02-26T10",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T11",
+        "start": "2026-02-26T11",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T12",
+        "start": "2026-02-26T12",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T13",
+        "start": "2026-02-26T13",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T14",
+        "start": "2026-02-26T14",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T15",
+        "start": "2026-02-26T15",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T16",
+        "start": "2026-02-26T16",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T17",
+        "start": "2026-02-26T17",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T18",
+        "start": "2026-02-26T18",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T19",
+        "start": "2026-02-26T19",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T20",
+        "start": "2026-02-26T20",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T21",
+        "start": "2026-02-26T21",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T22",
+        "start": "2026-02-26T22",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-17T23",
+        "start": "2026-02-26T23",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T00",
+        "start": "2026-02-27T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T01",
+        "start": "2026-02-27T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T02",
+        "start": "2026-02-27T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T03",
+        "start": "2026-02-27T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T04",
+        "start": "2026-02-27T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T05",
+        "start": "2026-02-27T05",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T06",
+        "start": "2026-02-27T06",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T07",
+        "start": "2026-02-27T07",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T08",
+        "start": "2026-02-27T08",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T09",
+        "start": "2026-02-27T09",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T10",
+        "start": "2026-02-27T10",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T11",
+        "start": "2026-02-27T11",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T12",
+        "start": "2026-02-27T12",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T13",
+        "start": "2026-02-27T13",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T14",
+        "start": "2026-02-27T14",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T15",
+        "start": "2026-02-27T15",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T16",
+        "start": "2026-02-27T16",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T17",
+        "start": "2026-02-27T17",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T18",
+        "start": "2026-02-27T18",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T19",
+        "start": "2026-02-27T19",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T20",
+        "start": "2026-02-27T20",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T21",
+        "start": "2026-02-27T21",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T22",
+        "start": "2026-02-27T22",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-18T23",
+        "start": "2026-02-27T23",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T00",
+        "start": "2026-02-28T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T01",
+        "start": "2026-02-28T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T02",
+        "start": "2026-02-28T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T03",
+        "start": "2026-02-28T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T04",
+        "start": "2026-02-28T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T05",
+        "start": "2026-02-28T05",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T06",
+        "start": "2026-02-28T06",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T07",
+        "start": "2026-02-28T07",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T08",
+        "start": "2026-02-28T08",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T09",
+        "start": "2026-02-28T09",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T10",
+        "start": "2026-02-28T10",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T11",
+        "start": "2026-02-28T11",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T12",
+        "start": "2026-02-28T12",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T13",
+        "start": "2026-02-28T13",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T14",
+        "start": "2026-02-28T14",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T15",
+        "start": "2026-02-28T15",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T16",
+        "start": "2026-02-28T16",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T17",
+        "start": "2026-02-28T17",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T18",
+        "start": "2026-02-28T18",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T19",
+        "start": "2026-02-28T19",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T20",
+        "start": "2026-02-28T20",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T21",
+        "start": "2026-02-28T21",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T22",
+        "start": "2026-02-28T22",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-19T23",
+        "start": "2026-02-28T23",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T00",
+        "start": "2026-03-01T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T01",
+        "start": "2026-03-01T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T02",
+        "start": "2026-03-01T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T03",
+        "start": "2026-03-01T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T04",
+        "start": "2026-03-01T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T05",
+        "start": "2026-03-01T05",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T06",
+        "start": "2026-03-01T06",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T07",
+        "start": "2026-03-01T07",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T08",
+        "start": "2026-03-01T08",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T09",
+        "start": "2026-03-01T09",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T10",
+        "start": "2026-03-01T10",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T11",
+        "start": "2026-03-01T11",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T12",
+        "start": "2026-03-01T12",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T13",
+        "start": "2026-03-01T13",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T14",
+        "start": "2026-03-01T14",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T15",
+        "start": "2026-03-01T15",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T16",
+        "start": "2026-03-01T16",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T17",
+        "start": "2026-03-01T17",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T18",
+        "start": "2026-03-01T18",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T19",
+        "start": "2026-03-01T19",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T20",
+        "start": "2026-03-01T20",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T21",
+        "start": "2026-03-01T21",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T22",
+        "start": "2026-03-01T22",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-20T23",
+        "start": "2026-03-01T23",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T00",
+        "start": "2026-03-02T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T01",
+        "start": "2026-03-02T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T02",
+        "start": "2026-03-02T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T03",
+        "start": "2026-03-02T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T04",
+        "start": "2026-03-02T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T05",
+        "start": "2026-03-02T05",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T06",
+        "start": "2026-03-02T06",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T07",
+        "start": "2026-03-02T07",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T08",
+        "start": "2026-03-02T08",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T09",
+        "start": "2026-03-02T09",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T10",
+        "start": "2026-03-02T10",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T11",
+        "start": "2026-03-02T11",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T12",
+        "start": "2026-03-02T12",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T13",
+        "start": "2026-03-02T13",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T14",
+        "start": "2026-03-02T14",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T15",
+        "start": "2026-03-02T15",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T16",
+        "start": "2026-03-02T16",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T17",
+        "start": "2026-03-02T17",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T18",
+        "start": "2026-03-02T18",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T19",
+        "start": "2026-03-02T19",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T20",
+        "start": "2026-03-02T20",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T21",
+        "start": "2026-03-02T21",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T22",
+        "start": "2026-03-02T22",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-21T23",
+        "start": "2026-03-02T23",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T00",
+        "start": "2026-03-03T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T01",
+        "start": "2026-03-03T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T02",
+        "start": "2026-03-03T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T03",
+        "start": "2026-03-03T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T04",
+        "start": "2026-03-03T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T05",
+        "start": "2026-03-03T05",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T06",
+        "start": "2026-03-03T06",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T07",
+        "start": "2026-03-03T07",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T08",
+        "start": "2026-03-03T08",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T09",
+        "start": "2026-03-03T09",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T10",
+        "start": "2026-03-03T10",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T11",
+        "start": "2026-03-03T11",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T12",
+        "start": "2026-03-03T12",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T13",
+        "start": "2026-03-03T13",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T14",
+        "start": "2026-03-03T14",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T15",
+        "start": "2026-03-03T15",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T16",
+        "start": "2026-03-03T16",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T17",
+        "start": "2026-03-03T17",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T18",
+        "start": "2026-03-03T18",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T19",
+        "start": "2026-03-03T19",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T20",
+        "start": "2026-03-03T20",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T21",
+        "start": "2026-03-03T21",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T22",
+        "start": "2026-03-03T22",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-22T23",
+        "start": "2026-03-03T23",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-23T00",
+        "start": "2026-03-04T00",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-23T01",
+        "start": "2026-03-04T01",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-23T02",
+        "start": "2026-03-04T02",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-23T03",
+        "start": "2026-03-04T03",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-23T04",
+        "start": "2026-03-04T04",
         "totalTokens": 0,
         "messageCount": 0
        },
        {
-        "start": "2026-12-23T05",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T06",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T07",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T08",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T09",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T10",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T11",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T12",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T13",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T14",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T15",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T16",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T17",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T18",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T19",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T20",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T21",
-        "totalTokens": 0,
-        "messageCount": 0
-       },
-       {
-        "start": "2026-12-23T22",
+        "start": "2026-03-04T05",
         "totalTokens": 6,
         "messageCount": 1
        },
        {
-        "start": "2026-12-23T23",
+        "start": "2026-03-04T06",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T07",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T08",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T09",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T10",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T11",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T12",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T13",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T14",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T15",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T16",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T17",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T18",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T19",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T20",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T21",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T22",
+        "totalTokens": 0,
+        "messageCount": 0
+       },
+       {
+        "start": "2026-03-04T23",
         "totalTokens": 0,
         "messageCount": 0
        }
@@ -1471,37 +1471,37 @@
      },
      "dailyByModel": [
       {
-       "date": "2026-12-17",
+       "date": "2026-02-26",
        "totalTokens": 0,
        "byModel": []
       },
       {
-       "date": "2026-12-18",
+       "date": "2026-02-27",
        "totalTokens": 0,
        "byModel": []
       },
       {
-       "date": "2026-12-19",
+       "date": "2026-02-28",
        "totalTokens": 0,
        "byModel": []
       },
       {
-       "date": "2026-12-20",
+       "date": "2026-03-01",
        "totalTokens": 0,
        "byModel": []
       },
       {
-       "date": "2026-12-21",
+       "date": "2026-03-02",
        "totalTokens": 0,
        "byModel": []
       },
       {
-       "date": "2026-12-22",
+       "date": "2026-03-03",
        "totalTokens": 0,
        "byModel": []
       },
       {
-       "date": "2026-12-23",
+       "date": "2026-03-04",
        "totalTokens": 6,
        "byModel": []
       }
@@ -1520,9 +1520,9 @@
    "changedBy": [],
    "malformed": null,
    "environment": {
-    "<origin>": "http://127.0.0.1:50779",
+    "<origin>": "http://127.0.0.1:57452",
     "<share-host>": "192.168.1.33",
-    "<port>": "50779"
+    "<port>": "57452"
    }
   },
   {

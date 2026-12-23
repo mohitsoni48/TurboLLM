@@ -18,6 +18,7 @@ import {
   calledName,
   exportsOf,
   functionBody,
+  importedNames,
   importsOf,
   parse,
   productionFilesMatching,
@@ -102,6 +103,21 @@ function safeText(file: string): string {
   }
 }
 
+/** The test files that import `name` from `module` (a path under src without its extension), statically or by
+ *  destructuring an `await import(…)`. */
+function testsImporting(name: string, module: string): string[] {
+  return testFilesMatching(new RegExp(`\\b${name}\\b`)).filter((file) => importedNames(parse(file)).some((imported) => imported.name === name && moduleOf(file, imported.from) === module))
+}
+
+/** The modules `file` imports `name` from, as paths under src without their extension. */
+function modulesImportedFrom(file: string, name: string): string[] {
+  return importedNames(parse(file)).filter((imported) => imported.name === name).map((imported) => moduleOf(file, imported.from))
+}
+
+function moduleOf(file: string, specifier: string): string {
+  return join(file, '..', specifier).replace(/\.(js|ts)$/, '')
+}
+
 test('RTMD-C-014.9 inspect:rtmd-decision-home: the code-routine decision is defined once, outside the chat entry point, called and imported in tests only from that module, and the entry points re-export only names tests import', () => {
   const homes = productionFilesMatching(new RegExp(`export (async )?function ${DECISION}\\b|export const ${DECISION}\\b`))
   assert.equal(homes.length, 1, `defined in ${homes}`)
@@ -114,14 +130,15 @@ test('RTMD-C-014.9 inspect:rtmd-decision-home: the code-routine decision is defi
     return from ? join(file, '..', from).replace(/\.js$/, '') : null
   }
   for (const caller of productionFilesMatching(new RegExp(`\\b${DECISION}\\(`)).filter((file) => file !== home)) assert.equal(importsFrom(caller), homeModule, `${caller} calls a decision of its own`)
-  for (const testFile of testFilesMatching(new RegExp(`import[^;]*\\b${DECISION}\\b`))) assert.equal(importsFrom(testFile), homeModule, `${testFile} imports the decision from elsewhere`)
+  for (const testFile of testFilesMatching(new RegExp(`\\b${DECISION}\\b`))) {
+    for (const module of modulesImportedFrom(testFile, DECISION)) assert.equal(module, homeModule, `${testFile} imports the decision from elsewhere`)
+  }
   for (const entry of [CHAT_ENTRY, CODE_ENTRY]) {
     const source = parse(entry)
     const reexported = source.statements.filter(ts.isExportDeclaration).flatMap((s) => (s.exportClause && ts.isNamedExports(s.exportClause) ? s.exportClause.elements.map((e) => e.name.text) : []))
     const entryModule = entry.replace(/\.ts$/, '')
     for (const name of reexported) {
-      const importers = testFilesMatching(new RegExp(`import[^;]*\\b${name}\\b[^;]*from '[^']*${entryModule.split('/').pop()}(\\.js)?'`))
-      assert.ok(importers.length > 0, `${entry} re-exports ${name}, which no existing test imports from it`)
+      assert.ok(testsImporting(name, entryModule).length > 0, `${entry} re-exports ${name}, which no existing test imports from it`)
     }
     assert.ok(exportsOf(source).length > 0)
   }

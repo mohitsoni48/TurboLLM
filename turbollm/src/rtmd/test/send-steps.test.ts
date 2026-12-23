@@ -1,8 +1,10 @@
 // contract:rtmd-send-steps-alone (RTMD-C-014.7): each send-turn step is called with plain inputs and fake boundaries,
 // with no HTTP server and no request object. The spec names the steps but not their signatures; this test pins the
 // plan's module and function names (docs/dexter/route-modules-web-typescript-plan.md section 2.3) and the port object
-// below. Each step gets one `ports` object holding the daemon's own store and turns plus the faked upstream resolver,
-// hold and forced-generation port. On the base commit chat/send-turn/ does not exist, so every step fails to load.
+// below. Each step gets one `ports` object holding the daemon's dependencies (the config store the run step reads),
+// its conversation store and turns, plus the faked upstream resolver, hold and forced-generation port. The default
+// upstream is a local one on the scripted engine. On the base commit chat/send-turn/ does not exist, so every step
+// fails to load.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Fixtures } from './test-support/fixtures'
@@ -20,9 +22,9 @@ async function step(module: string, name: string): Promise<Step> {
 
 /** The fake boundaries: an upstream resolver answering `upstream`, a hold that is `held` or not. */
 function portsFor(rtmd: RtmdDaemon, answer: { upstream?: unknown; refusal?: { status: number; message: string }; held?: boolean }) {
-  const upstream = { url: rtmd.engine.url, model: 'rtmd-model', kind: 'local' }
+  const upstream = { target: rtmd.engine.url, modelField: 'rtmd-model', modelName: 'RTMD Model', ctxMax: 32768 }
   return {
-    ...rtmd.deps,
+    deps: rtmd.deps,
     store: rtmd.db,
     turns: rtmd.deps.chatTurns,
     upstream: { resolve: async () => answer.refusal ?? answer.upstream ?? upstream },
