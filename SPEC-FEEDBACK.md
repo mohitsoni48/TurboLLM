@@ -1446,3 +1446,16 @@ Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None 
   1. The test's gate also keeps items 2 and later waiting until the stop has finished. Only one `hold released` entry is recorded. The production hook stays the single `afterItem` call.
   2. Release only after the stop has finished. Consequence: the answer settles before the release, so the record order of flow:tsup-stop-mid-import-order is not met.
 - **Recommendation:** option 1 (plan section 6.3).
+
+## test-support · web-typescript (implementation, contract revision 5)
+
+### TSUP-SF-7: The gate treats every test-support module under a `test/` folder as a test file, so the implementer cannot write the seams of plan section 4
+
+- **Open question:** the seam plan (sections 2 and 4) and TSUP-SF-2 option 1 give the test-support modules to the implementer. The Dexter gate (`dexter/gate.py` `TEST_PATH`, `(^|/)(tests?|...)/`) classifies any path with a `test/` folder as test code and refuses the implementer's writes there. Every module of section 4 sits under such a folder: `src/media/test/test-support/*.ts` (deadline, media-boot-seam, media-daemon, forward-restart, forward-pair, progress-restart, gpu-rig, gpu-stand-in, gpu-guard-double, progress-frames, test-backend, storage-probe, store-access, store-fixture, jobs-capture), `src/media/api/test/test-support/held-*.ts`, `src/media/gallery/test/test-support/import-gate.ts`, `src/media/nsfw/test/test-support/*.ts`, `src/media/workflows/test/test-support/*.ts`, `src/chat/media/test/test-support/chat-media-rig.ts` and every module of `web/src/test/` (fake-daemon-table, the gallery split, the chat daemon, the card, composer, workflow and downloads layers, the scenes, `setup.ts`). The first write (`src/media/test/test-support/deadline.ts`) was refused with "dexter-implementer cannot change tests".
+- **What is affected:** every bound criterion except TSUP-C-033.1, TSUP-C-033.2, TSUP-C-012.2 (characterisation), TSUP-C-042.1, TSUP-C-042.2 and TSUP-C-042.3, whose production parts are built (atomic writer, toast host, the no-op import hold seam). TSUP-C-033.3 also needs `nsfw/test/test-support/fake-classifier.ts`; TSUP-C-012.1 needs `gallery/test/test-support/import-gate.ts`.
+- **Options:**
+  1. The test author writes the test-support modules of plan section 4 (it may write under `test/`), against the interfaces the plan and the failing tests fix. Consequence: one role writes both the tests and the doubles they drive; QA still verifies against the production code.
+  2. The owner widens the gate for this feature so the implementer may write `test-support/` modules (not `*.test.*` files). Consequence: a gate change outside this target; the rest of the plan runs as written.
+  3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
+- **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
+- **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.

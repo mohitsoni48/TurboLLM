@@ -1621,3 +1621,15 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the boot and restart suites, `storage-probe.test.ts`.
 - **Size and risk:** production `boot.ts`; out of TSUP scope.
 - **Blocks this feature?** No (the implementer uses a registry).
+
+# Raised by test-support (implementation, web-typescript)
+
+## TSUP-RP-18: The gallery boot seam types its thumbnail maker as `unknown` and checks it by duck typing
+
+- **Where:** `turbollm/src/media/gallery/gallery-module.ts:26` (`thumbnailMaker?: unknown`), `:53` and `:72-74` (`isMaker`).
+- **Problem:** a boot option typed `unknown` and narrowed at run time; a test passing a maker of the wrong shape silently gets the real decoder instead of a type error (the type checker cannot see the seam).
+- **Evidence:** the same pattern let a misspelt boot key reach the media test daemon unseen (TSUP-C-021.1); here a maker whose method is misnamed is ignored with no failure.
+- **Proposal:** type the option as `ThumbnailMaker` and drop `isMaker`; the test-support `MediaSeam` then type-checks it.
+- **Safety net:** the gallery thumbnail suites (`src/media/gallery/test/thumbnails*.test.ts`) and `boot-seam.test.ts`.
+- **Size and risk:** one production file plus the test seams that pass a maker.
+- **Blocks this feature?** No.
