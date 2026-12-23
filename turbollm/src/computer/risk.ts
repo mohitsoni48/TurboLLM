@@ -54,7 +54,12 @@ export function readable(name: string): string {
 }
 
 function namesRisk(name: string): boolean {
-  const words = readable(name).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  // An invisible character may stand inside a word or between two: read the name both ways.
+  return [readable(name), name.replace(INVISIBLE, ' ')].some(namesRiskyWords)
+}
+
+function namesRiskyWords(text: string): boolean {
+  const words = text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
   return RISKY_NAMES.some((entry) => {
     const phrase = entry.split(' ').map(formsOf)
     return words.some((_, at) => phrase.every((forms, i) => forms.includes(words[at + i])))

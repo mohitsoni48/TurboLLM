@@ -1168,7 +1168,7 @@ export function modelLoadsRefused(): boolean {
  *  off for everything else. A no-op for anything local to the host (isLocalRequest already
  *  covers the loopback-only-bind case AND correctly treats a genuinely tunneled request as
  *  non-local, ADR-152) — register this scoped to /api/v1/code/* only, AFTER lanAuth. */
-export function codeAuth(d: Deps): MiddlewareHandler {
+export function codeAuth(d: Deps, feature = 'Code'): MiddlewareHandler {
   return async (c, next) => {
     // Recorded over lanAuth's verdict: on Code a key is what lets a non-host caller in, whatever
     // "Require an API key" says (see holdOpen).
@@ -1182,7 +1182,7 @@ export function codeAuth(d: Deps): MiddlewareHandler {
     }
 
     return c.json(
-      { error: { code: 'unauthorized', message: 'A valid API key is required to access Code from a non-host device.' } },
+      { error: { code: 'unauthorized', message: `A valid API key is required to access ${feature} from a non-host device.` } },
       401,
     )
   }

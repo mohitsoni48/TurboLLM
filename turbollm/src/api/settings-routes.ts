@@ -63,6 +63,12 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
       return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
     }
 
+    // Computer drives a browser on this machine, so switching it is for this machine alone, a valid key or not.
+    if (changesComputer(stored, parsed) && !isLocalRequest(c, d)) {
+      const message = 'Computer can only be switched from the computer running TurboLLM.'
+      return c.json({ error: { code: 'host_only', message, field: 'experimental.computer' } }, 403)
+    }
+
     const before = d.store.snapshot()
     d.store.update(parsed.apply)
     const after = d.store.snapshot()
@@ -78,6 +84,12 @@ function setsCustomDefaultShell(stored: Config, patch: { apply: (cfg: Config) =>
   patch.apply(trial)
   const next = trial.code.defaultShell
   return next !== stored.code.defaultShell && isCustomShellRef(next)
+}
+
+function changesComputer(stored: Config, patch: { apply: (cfg: Config) => void }): boolean {
+  const trial = structuredClone(stored)
+  patch.apply(trial)
+  return trial.daemon.experimental.computer !== stored.daemon.experimental.computer
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a
@@ -111,6 +123,10 @@ const SAVE_EFFECTS: Record<SettingEffect, (d: Deps, before: Config, after: Confi
     if (before.daemon.experimental?.remoteAccess && !after.daemon.experimental?.remoteAccess && d.store.snapshot().remoteAccess.enabled) {
       await stopRemoteAccess(d)
     }
+  },
+  // Computer switched off: the active run stops and the browser closes (CU-C-025.4).
+  stopComputer: async (d, before, after) => {
+    if (before.daemon.experimental.computer && !after.daemon.experimental.computer) await d.computer?.disable()
   },
 }
 

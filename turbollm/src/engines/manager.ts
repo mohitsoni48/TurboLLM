@@ -277,14 +277,22 @@ export class Manager {
   }
 
   private engineState: State = 'stopped'
+  private readonly unloadListeners = new Set<() => void>()
+  /** Told whenever the loaded model stops serving (unloaded, replaced, its engine gone). Returns the unsubscribe. */
+  onUnload(listener: () => void): () => void {
+    this.unloadListeners.add(listener)
+    return () => { this.unloadListeners.delete(listener) }
+  }
   /** Every state change is announced: /status and the models list (its `loaded` flags) both read it. */
   private get state(): State {
     return this.engineState
   }
   private set state(next: State) {
     if (next === this.engineState) return
+    const unloaded = this.engineState === 'running'
     this.engineState = next
     announceEngineChange()
+    if (unloaded) for (const listener of [...this.unloadListeners]) listener()
   }
   private opts: StartOpts | null = null
   private port = 0

@@ -18,6 +18,7 @@ import { featureForPath } from './telemetry/feature-map'
 import { registerTerminalRoutes } from './terminal/terminal-routes'
 import { registerRoutineRoutes } from './routines/routine-routes'
 import { registerEventsRoutes } from './events/events-routes'
+import { registerComputerRoutes } from './computer/computer-routes'
 import { invalidateOnWrite } from './events/write-invalidation'
 import { lanAuth, codeAuth, appSecretProof, isTunneled, localPort } from './auth'
 import { registerLinkApi, registerLinkAuth } from './link/link-routes'
@@ -112,6 +113,8 @@ export function createApp(d: Deps): Hono {
   // Code-specific gate (independent of requireApiKey — see auth.ts's codeAuth doc comment):
   // Code always needs a key from a non-host device, even when the rest of the app is open.
   app.use('/api/v1/code/*', codeAuth(d))
+  // Computer drives a browser on this machine: the same rule as Code, whatever the network settings say.
+  app.use('/api/v1/computer/*', codeAuth(d, 'Computer'))
 
   // Turbo Link's own gate (ADR-376). MUST come after lanAuth so an ordinary LAN request is
   // still subject to the normal gate; it is an INVERSION of lanAuth and exempts nothing,
@@ -179,6 +182,7 @@ export function createApp(d: Deps): Hono {
   // not here, so createApp() itself never touches that dependency chain.
   registerTerminalRoutes(app, d)
   registerRoutineRoutes(app, d)
+  registerComputerRoutes(app, d)
   registerGateway(app, d)
   registerEventsRoutes(app)
 

@@ -239,6 +239,9 @@ export interface ExperimentalFeatures {
    *  says). When off, the runtime routes other than reading its state refuse with a typed code. Turning it off
    *  keeps the downloaded runtime; Remove in Settings deletes it. */
   sandbox: boolean
+  /** Master gate for Computer (the browser agent). Off for every install. When off, nothing of it is offered, every
+   *  `/api/v1/computer` request is refused and no browser is started. Only the host may change it. */
+  computer: boolean
 }
 export interface Telemetry {
   level: string
@@ -890,7 +893,7 @@ export function defaultConfig(): Config {
       theme: 'system',
       autoGenerateTitles: true,
       autoMemoryEnabled: false,
-      experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false },
+      experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, computer: false },
     },
     telemetry: { level: 'full', machineId: '' },
     apiKeys: [],
@@ -1701,6 +1704,7 @@ function normalize(c: Config): void {
     remoteAccess: ex.remoteAccess === true,
     // `sandbox` (2026-11-10, GitHub #52): new, so there is no earlier opt-in to carry forward.
     sandbox: ex.sandbox === true,
+    computer: ex.computer === true,
   }
   // Telemetry level (spec 09 §3): the UI exposes 'off' | 'anon' | 'full'. Migrate
   // legacy/unknown values safely → 'off' (the conservative, opt-in default).

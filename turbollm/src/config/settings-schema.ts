@@ -60,7 +60,7 @@ export interface PatchContext {
 }
 
 /** After a save, the route runs each effect a touched row names, in this order. */
-export const SETTING_EFFECTS = ['rebuildTools', 'reportConsent', 'endStaleStreams', 'stopRemoteAccess'] as const
+export const SETTING_EFFECTS = ['rebuildTools', 'reportConsent', 'endStaleStreams', 'stopRemoteAccess', 'stopComputer'] as const
 export type SettingEffect = (typeof SETTING_EFFECTS)[number]
 
 /** Only a caller passing hostGate may change it: `label` is its name as the Settings screen words it, and `get` reads
@@ -90,7 +90,7 @@ export interface SettingRow<K extends string = string, R = unknown> {
   /** Run on every PATCH, after every row's fields are written (the hand-written route's last step). */
   readonly alwaysWrite?: (cfg: Config) => void
   /** Run after a save whose body names this row's key. */
-  readonly effect?: SettingEffect
+  readonly effect?: SettingEffect | readonly SettingEffect[]
 }
 
 // ── builders ──
@@ -456,7 +456,9 @@ export const SETTINGS = [
     bool('experimental.remoteAccess', (c, v) => { c.daemon.experimental.remoteAccess = v }, { label: 'remote access', get: (c) => c.daemon.experimental.remoteAccess }),
     // Host-only: a remote caller must not be able to switch on code execution on this machine.
     bool('experimental.sandbox', (c, v) => { c.daemon.experimental.sandbox = v }, { label: 'the Python sandbox', get: (c) => c.daemon.experimental.sandbox }),
-  ], { effect: 'stopRemoteAccess' }),
+    // Only the computer running TurboLLM may change it: the settings route checks that, a key is not enough.
+    bool('experimental.computer', (c, v) => { c.daemon.experimental.computer = v }),
+  ], { effect: ['stopRemoteAccess', 'stopComputer'] }),
   // Tool-call approval gate: global per-tool policy map, every value ask | allow | deny.
   row('toolPolicies', (c) => c.tools.toolPolicies ?? {}, [
     field<Record<string, 'ask' | 'allow' | 'deny'>>('toolPolicies', {
@@ -618,7 +620,7 @@ export function parseSettingsPatch(body: Record<string, unknown>, ctx: PatchCont
     for (const r of rows) for (const f of r.fields) if (values.has(f)) f.set(cfg, values.get(f) as never)
     for (const r of rows) r.alwaysWrite?.(cfg)
   }
-  const touched = new Set(rows.filter((r) => r.effect && body[r.key] !== undefined).map((r) => r.effect))
+  const touched = new Set(rows.flatMap((r) => (body[r.key] !== undefined ? [r.effect ?? []].flat() : [])))
   return { apply, effects: SETTING_EFFECTS.filter((e) => touched.has(e)) }
 }
 

@@ -171,4 +171,6 @@ export interface Deps {
   /** A voice message's words, transcribed in the background after the reply (chat/voice-transcripts.ts, ADR-485 D1).
    *  Built beside `voice`; absent from a daemon without it. */
   transcripts?: VoiceTranscripts
+  /** Computer (computer/computer-service.ts). Absent on Android, where its routes refuse. */
+  computer?: import('./computer/computer-service').ComputerService
 }

@@ -1,0 +1,272 @@
+// One run from Start to its end state. It owns the run's record, the pending request, the limits and everything that
+// ends a run; step-performer.ts carries out the actions. Every save passes through redaction.
+import { randomUUID } from 'node:crypto'
+import type { PendingRequest, Run, RunEndReason, RunState, RunStep } from '../contract/computer'
+import { parseReply } from './actions'
+import { RunBudget } from './limits'
+import type { ComputerPorts, ControlledBrowser, InstalledBrowser, ModelReply, PageObservation, PrimaryModel } from './ports'
+import { buildModelInput, type HistoryEntry } from './prompt'
+import { redactText } from './redaction'
+import type { RunRepository } from './run-repository'
+import { StepPerformer } from './step-performer'
+import { RunTimer } from './timing'
+import type { BrowserWindow } from './browser-window'
+
+export interface RunContext {
+  ports: ComputerPorts
+  repository: RunRepository
+  window: BrowserWindow
+  /** Something about the run changed: tell whoever is watching. */
+  changed: (runId: string) => void
+  /** The run is over and no longer active. */
+  ended: (session: RunSession) => void
+}
+
+/** Thrown to leave the loop of a run that has ended. */
+export class RunOver extends Error {}
+
+export interface UserAnswer {
+  action: 'allow' | 'deny' | 'continue' | 'answer'
+  text: string
+}
+
+interface Waiting {
+  request: PendingRequest
+  settle: (answer: UserAnswer) => void
+}
+
+const ACCEPTS: Record<PendingRequest['kind'], readonly UserAnswer['action'][]> = {
+  approval: ['allow', 'deny'], question: ['answer'], continue: ['continue'],
+}
+
+export class RunSession {
+  readonly id: string
+  readonly budget = new RunBudget()
+  private readonly timer: RunTimer
+  private readonly controller = new AbortController()
+  private readonly history: HistoryEntry[] = []
+  /** Values typed into sensitive fields, kept in memory only. */
+  private readonly typed: string[] = []
+  private readonly record: Run
+  private waiting: Waiting | null = null
+  private readonly release: (() => void)[] = []
+
+  constructor(
+    private readonly context: RunContext,
+    readonly task: string,
+    private readonly model: PrimaryModel,
+    private readonly browser: InstalledBrowser,
+  ) {
+    const { clock } = context.ports
+    this.id = `${clock.now().toString(36)}-${randomUUID().slice(0, 8)}`
+    this.timer = new RunTimer(clock)
+    this.record = {
+      id: this.id, task, model: model.name, state: 'running', startedAt: clock.now(), endedAt: null,
+      reason: null, answer: null, steps: [], pending: null,
+    }
+  }
+
+  get over(): boolean {
+    return this.record.endedAt !== null
+  }
+
+  /** The run as it is now, with the request the user is asked. */
+  view(): Run {
+    return { ...this.record, steps: [...this.record.steps], pending: this.waiting?.request ?? null }
+  }
+
+  start(): void {
+    const { repository, ports } = this.context
+    repository.create(this.record)
+    this.release.push(
+      ports.model.hold(),
+      ports.model.onLost(() => this.end('failed', 'model-lost')),
+      this.context.window.onClosedByUser(() => this.end('stopped')),
+    )
+    this.context.changed(this.id)
+    void this.drive()
+  }
+
+  /** The first end wins; nothing is performed after it. */
+  end(state: RunState, reason: RunEndReason | null = null): void {
+    if (this.over) return
+    this.waiting = null
+    this.record.state = state
+    this.record.reason = reason
+    this.record.endedAt = this.context.ports.clock.now()
+    this.controller.abort()
+    try {
+      this.context.repository.save(this.record)
+    } catch (e) {
+      console.warn(`[computer] a run's end could not be saved (${(e as NodeJS.ErrnoException).code ?? 'unknown'})`)
+      this.context.repository.keepUnsaved(this.record)
+    }
+    for (const release of this.release.splice(0)) release()
+    this.context.ended(this)
+    this.context.changed(this.id)
+  }
+
+  /** `work`, or RunOver as soon as the run ends, so nothing that hangs keeps a stopped run going. */
+  async live<T>(work: Promise<T>): Promise<T> {
+    const { signal } = this.controller
+    let onAbort = () => {}
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new RunOver())
+      if (signal.aborted) onAbort()
+      else signal.addEventListener('abort', onAbort, { once: true })
+    })
+    try {
+      const value = await Promise.race([work, aborted])
+      this.ensureLive()
+      return value
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+
+  ensureLive(): void {
+    if (this.over) throw new RunOver()
+    const limit = this.timer.ended()
+    if (!limit) return
+    this.end('failed', limit)
+    throw new RunOver()
+  }
+
+  redacted(text: string): string {
+    return redactText(text, this.typed)
+  }
+
+  /** From now on every exact copy of `value` leaves the run's saved text, earlier copies included. */
+  typedSensitive(value: string): void {
+    if (!value || this.typed.includes(value)) return
+    this.typed.push(value)
+    this.record.task = this.redacted(this.record.task)
+    this.record.steps = this.record.steps.map((step) => this.redactedStep(step))
+    this.save()
+  }
+
+  savePicture(name: string, png: Uint8Array): void {
+    this.saving(() => this.context.repository.savePicture(this.id, name, png))
+  }
+
+  addStep(step: Omit<RunStep, 'n'>, entry: HistoryEntry): void {
+    this.history.push(entry)
+    this.record.steps.push(this.redactedStep({ n: this.record.steps.length + 1, ...step }))
+    this.save()
+    this.context.changed(this.id)
+  }
+
+  get nextStep(): number {
+    return this.record.steps.length + 1
+  }
+
+  /** Asks the user and waits, however long. Time spent here does not count toward the time limit. */
+  async ask(request: Omit<PendingRequest, 'id'>): Promise<UserAnswer> {
+    this.ensureLive()
+    const answered = new Promise<UserAnswer>((settle) => {
+      this.waiting = { request: { id: randomUUID(), ...request }, settle }
+    })
+    this.timer.startWaiting()
+    this.record.state = request.kind === 'approval' ? 'waiting_approval' : 'waiting_user'
+    this.save()
+    this.context.changed(this.id)
+    return this.live(answered)
+  }
+
+  /** False when that request is gone or does not take that answer. The first answer wins. */
+  answer(requestId: string, answer: UserAnswer): boolean {
+    const waiting = this.waiting
+    if (!waiting || waiting.request.id !== requestId || !ACCEPTS[waiting.request.kind].includes(answer.action)) return false
+    this.waiting = null
+    this.timer.endWaiting()
+    this.record.state = 'running'
+    this.context.changed(this.id)
+    waiting.settle(answer)
+    return true
+  }
+
+  private redactedStep(step: RunStep): RunStep {
+    return {
+      ...step, target: this.redacted(step.target), result: this.redacted(step.result), reason: this.redacted(step.reason),
+      ...(step.answer === undefined ? {} : { answer: this.redacted(step.answer) }),
+    }
+  }
+
+  private save(): void {
+    this.saving(() => this.context.repository.save(this.record))
+  }
+
+  /** A step that cannot be saved ends the run: nothing more is performed unrecorded. */
+  private saving(write: () => void): void {
+    this.ensureLive()
+    try {
+      write()
+    } catch (e) {
+      console.warn(`[computer] a run could not be saved (${(e as NodeJS.ErrnoException).code ?? 'unknown'})`)
+      this.end('failed', 'save-failed')
+      throw new RunOver()
+    }
+  }
+
+  private async drive(): Promise<void> {
+    try {
+      const window = await this.live(this.context.window.open(this.browser))
+      const performer = new StepPerformer(this, window, this.context.ports)
+      window.guard?.((request) => performer.allowsDocument(request))
+      try {
+        while (!this.over) await this.turn(window, performer)
+      } finally {
+        window.guard?.(null)
+      }
+    } catch (e) {
+      if (e instanceof RunOver) return
+      // The error's text can quote the page, so only its name is logged.
+      console.warn(`[computer] the browser failed (${(e as Error).name})`)
+      this.end('failed', 'browser-failed')
+    }
+  }
+
+  /** One observation, one reply, at most one action. */
+  private async turn(window: ControlledBrowser, performer: StepPerformer): Promise<void> {
+    this.ensureLive()
+    const page = await this.live(window.observe())
+    const picture = await this.live(window.screenshot())
+    const reply = await this.reply(page, picture)
+    const parsed = reply ? parseReply(reply) : { action: null }
+    if (!parsed.action) {
+      if (this.budget.takeUnusable()) return this.end('failed', 'no-action')
+      this.history.push({ action: 'reply', result: 'unusable: call exactly one of the listed tools' })
+      return
+    }
+    const { action, ignored } = parsed
+    if (action.tool === 'finish') {
+      this.budget.takeFinish()
+      this.record.answer = this.redacted(action.answer)
+      return this.end('finished')
+    }
+    if (this.budget.takeAction()) return this.end('failed', 'step-limit')
+    await performer.perform(action, page, picture)
+    if (ignored > 0) this.history.push({ action: 'note', result: 'only the first tool call of your reply was performed' })
+  }
+
+  /** The model's reply, or null when the engine answered with an error. */
+  private async reply(page: PageObservation, picture: Uint8Array): Promise<ModelReply | null> {
+    const { model, clock } = this.context.ports
+    const input = buildModelInput({ task: this.task, history: this.history, page, picture: this.model.vision ? picture : null })
+    this.timer.startReply()
+    const deadline = this.timer.deadline()
+    const watchdog = deadline && clock.setTimeout(() => {
+      const limit = this.timer.ended()
+      if (limit) this.end('failed', limit)
+    }, deadline.at - clock.now())
+    try {
+      return await this.live(model.complete(input, this.controller.signal))
+    } catch (e) {
+      if (e instanceof RunOver || this.over) throw new RunOver()
+      return null
+    } finally {
+      clock.clearTimeout(watchdog)
+      this.timer.endReply()
+    }
+  }
+}
