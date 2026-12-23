@@ -1394,3 +1394,47 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
 
 **Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.
+
+## gpu-guard-split · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/gpu-guard-split-web-typescript-plan.md`). Numbering is local to this feature (GPGS-SF-n). None blocks the plan; each needs the owner's or the test author's decision before the matching step.
+
+### GPGS-SF-1: Existing tests that build or inspect the guard outside the GPGS-C-102.6 list (GPGS-C-102.3, GPGS-C-102.6)
+
+The split removes the five setters and the two-argument constructor. Besides the suites GPGS-C-102.6 names, the guard is built in `src/gateway/gateway.errors.test.ts:911`, `:968`, `src/api/routes.test.ts:574`, `src/bench/bench.runner.test.ts:157-158`, `src/test-support/stand-in-engine.ts:83-105` and `src/media/test/test-support/gpu-guard-double.ts:82`. `src/boot.services-wiring.test.ts:24-52` goes further: it reads the guard's private fields `swapLock`, `engineLookup` and `onReloaded`, which no longer exist after the split. Test files are read-only to the implementer, and the characterisation order needs the existing suites green on today's guard first.
+
+**Recommendation:** the test author adds one helper, `src/test-support/comfy-guard-builder.ts` (`buildComfyGuard(parts)`), which builds today's guard (constructor plus setters) while `ComfyGuard.prototype.setSwapLock` exists and the split guard (every port at construction) otherwise, and moves every construction site onto it in the test commit. `boot.services-wiring.test.ts`'s ComfyUI test is rewritten to observe behaviour (call the guard's acquire and release on the booted daemon and watch the router's `withSwapLock`, `registry.get` and `reloadedAfterRender`), or retired in favour of flow:gpgs-booted-reload, which proves the same wiring end to end.
+
+### GPGS-SF-2: GPGS-C-005.12 pins a key rule that differs from the reload rule (GPGS-SB-3)
+
+GPGS-C-005.12 says the model loaded on release is reported "by the same rule as the reload (paused load, else suspended model ...)", but the reload's rule (GPGS-C-005.1) puts a deferred load first. Today `modelKeyLoadedOnRelease()` and `reloadOnReleaseInstead()` ignore a deferred load (`comfy-guard.ts:578-582`, `:537-553`), so a held gateway request and a routine restore are told the wrong model.
+
+**Options:** (a) keep GPGS-C-005.12 as written for this refactor and fix it in the next revision with a new criterion (the deferred load is the model loaded on release; the routine restore returns false while a deferred load exists); (b) change it now, which breaks the characterisation rule of this feature (behaviour unchanged).
+
+**Recommendation:** (a).
+
+### GPGS-SF-3: The lease environment cases on today's guard (gg-016 to gg-021)
+
+Today `TURBOLLM_COMFY_LEASE_MIN` is read once at module load (`comfy-guard.ts:57-60`), so a test that sets it per case after the module was imported sees no change. The split reads it when the guard is built (RP-12), which the daemon cannot observe (the environment does not change at run time).
+
+**Recommendation:** the characterisation test imports a fresh copy of the module per environment case (for example a query-suffixed dynamic import) so the same assertions hold on today's guard and on the split.
+
+### GPGS-SF-4: How the `/free` deadline is observed (GPGS-C-007.1, rg-001)
+
+The vectors expect `timeout_ms: 10000` on the request. Today's guard passes `AbortSignal.timeout(10_000)`, from which the duration cannot be read back.
+
+**Recommendation:** the rig records the deadline by spying `AbortSignal.timeout` during the call; the split keeps exactly that call (it also satisfies the project rule `dexter-fetch-deadline`). No spec change.
+
+### GPGS-SF-5: Does the guard's stop end the restore wait? (GPGS-C-103, GPGS-C-002.6)
+
+GPGS-C-103 ends the restore wait on running, error, a new acquire or the deadline. An engine that goes to `stopped` (shutdown, eject) and the guard's `stop()` are not listed, so the wait runs to the 130 000 ms deadline (today the poll also keeps the process alive meanwhile, GPGS-SB-7).
+
+**Options:** (a) also end the wait, with no restore request, when the guard is stopped; (b) leave it to the deadline (the clock timer is `unref`'d, so the process can exit).
+
+**Recommendation:** (a), observable only as "no restore request after stop" and no pending timer.
+
+### GPGS-SF-6: "Five separate files" (GPGS-C-102.1)
+
+inspect:gpgs-unit-files lists exactly five files. The composing guard also holds the port types, the construction check, the late-bound gateway and the system clock; with their doc comments it may pass 300 non-blank lines.
+
+**Recommendation:** allow a sixth, types-only file (`comfy-guard-ports.ts`) under the same limits if needed. The plan aims for five.
