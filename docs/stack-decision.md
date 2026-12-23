@@ -260,3 +260,14 @@ are a table in the chat database (`api_videos`, `media/store/media-schema.ts`, s
 (`src/gateway/held-requests.ts`) wait on `ComfyGuard`'s own predicate and use Hono's `streamSSE` with the existing
 `holdOpen` and `pingWhilePending`. No dependency was added.
 Evidence: `src/media/api/test/*.test.ts` (vector, gateway, held, images, videos and jobs suites).
+
+## gpu-guard-split (`docs/dexter/gpu-guard-split-web-typescript-plan.md`)
+
+### Guard collaborators, timers and the restore wait with no new library (GPGS-C-101, GPGS-C-102, GPGS-C-103)
+How: plain TypeScript. Every collaborator of the ComfyUI guard is a port given at construction
+(`src/engines/comfy-guard-ports.ts`); the gateway, built after the guard, is reached through `bindableGateway()`, whose
+ports resolve the router when called. Leases and the restore deadline run on a `GuardClock` port (`systemGuardClock`
+wraps `Date.now`, `setTimeout`, `clearTimeout`; every handle is `unref`'d). The prompt-cache restore waits on the
+engine manager's existing `onStateChange` subscription instead of a 500 ms poll.
+Evidence: `src/engines/comfy-guard.construction.test.ts`, `comfy-guard.restore-wait.test.ts` (manual clock),
+`comfy-guard.lease-exit.test.ts`, `src/boot.comfy-guard.test.ts` (booted daemon).
