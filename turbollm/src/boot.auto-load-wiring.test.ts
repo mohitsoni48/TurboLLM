@@ -7,6 +7,8 @@
 // before the scan: a test daemon has a model dir configured (an empty one would adopt the user's own HF cache).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setDownloadGetForTests } from './downloads/downloads'
+import type { DownloadGet } from './downloads/http-get'
 import { Scanner } from './models/scanner'
 import { bootBody } from './test-support/daemon-source'
 import { bootTestDaemon } from './test-support/test-daemon'
@@ -39,13 +41,21 @@ test('auto-load decides only once the boot scan has finished, and starts no scan
 })
 
 test('a completed download rescans the library', async (t) => {
+  const model = Buffer.from('GGUF one small model file')
+  const served = (async () =>
+    new Response(model, { status: 200, headers: { 'content-length': String(model.length) } })) as DownloadGet
+  const replaced = setDownloadGetForTests(served)
   const d = await bootTestDaemon()
   try {
     const rescan = t.mock.method(d.deps.scanner, 'rescan', () => Promise.resolve())
-    ;(d.deps.downloads as unknown as { onComplete: () => void }).onComplete()
+    const [row] = await d.deps.downloads.enqueue({ url: 'https://mirror.example/one-small.gguf' })
+    await until('the download to finish', () => d.deps.downloads.list().some((r) => r.id === row.id && r.status !== 'queued' && r.status !== 'downloading'))
+    const finished = d.deps.downloads.list().find((r) => r.id === row.id)
+    assert.equal(finished?.status, 'done', finished?.error ?? '')
     assert.equal(rescan.mock.callCount(), 1)
   } finally {
     await d.stop()
+    setDownloadGetForTests(replaced)
   }
 })
 
