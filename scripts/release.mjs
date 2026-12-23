@@ -650,13 +650,15 @@ async function phaseVerify(state, flags) {
     }
   }
   if (checks.code !== 0) {
-    // Android's emulator smoke is slow and can be flaky; it must not hold back npm and desktop.
-    const json = gh('pr', 'checks', String(pr), '--json', 'name,bucket');
-    let parsed = null;
-    try { parsed = JSON.parse(json.stdout); } catch { /* fall through to the failure below */ }
-    if (Array.isArray(parsed) && parsed.length > 0 && prChecksBlockers(parsed).length === 0) {
-      warnLine('only the Android app/publish checks are not green; they do not gate the npm/desktop release');
-      out.push('WARN Android checks not green (ignored for the release gate)');
+    // Android's emulator smoke is slow and can be flaky, and hosted macOS runners run out: neither holds a release.
+    const parsed = readPrChecks(pr);
+    const verdict = parsed.length > 0 ? prChecksVerdict(parsed, jobOfCheck) : null;
+    if (verdict && verdict.blockers.length === 0) {
+      const ignored = verdict.skipped.length > 0
+        ? `no macOS runner, skipped: ${verdict.skipped.join(', ')}`
+        : 'only the Android app/publish checks are not green';
+      warnLine(`${ignored} (ignored for the release gate)`);
+      out.push(`WARN ${ignored} (ignored for the release gate)`);
       checks = { code: 0, out: checks.out };
     }
   }
@@ -668,6 +670,28 @@ async function phaseVerify(state, flags) {
   okLine(`CI green on PR #${pr}`);
   saveState(state);
   return out.join('\n');
+}
+
+function readPrChecks(pr) {
+  const r = gh('pr', 'checks', String(pr), '--json', 'name,bucket,link');
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    return [];
+  }
+}
+
+// A check whose job cannot be read counts as one that ran, so it still blocks.
+function jobOfCheck(check) {
+  const jobId = /\/job\/(\d+)/.exec(check.link ?? '')?.[1];
+  const unread = { name: check.name, status: 'unknown' };
+  if (!jobId) return unread;
+  const r = gh('api', `repos/{owner}/{repo}/actions/jobs/${jobId}`);
+  try {
+    return r.code === 0 ? JSON.parse(r.stdout) : unread;
+  } catch {
+    return unread;
+  }
 }
 
 function failedPrRunIds(pr) {
@@ -738,10 +762,24 @@ export const REQUIRED_GATE_JOBS = [
 // 30 minute wait reported the green run as red on 2026-12-11. 75 minutes is 2.5x the real run.
 export const POST_MERGE_GATE_TIMEOUT_MS = 75 * 60_000;
 
+// Matrix jobs name their runner or target ("(macos-latest)", "darwin-x64"). One that never got a runner has no
+// steps: it is still queued, or GitHub gave up on it. One that ran and failed blocks like any other.
+export const MAC_JOB = /\b(macos|darwin)\b/i;
+
+export function isUnavailableMacJob(job) {
+  if (!MAC_JOB.test(job.name)) return false;
+  if (job.status === 'queued') return true;
+  const gaveUp = job.status === 'completed' && ['cancelled', 'failure'].includes(job.conclusion);
+  return gaveUp && job.steps?.length === 0;
+}
+
 // Green only when the run is `completed`, or when every unfinished job is an ignored Android one and
 // every REQUIRED_GATE_JOBS entry is listed and finished (so no job that needs core is still unlisted).
 export function gateChecksState(jobs, ignore = ANDROID_JOB, runStatus = undefined) {
-  const relevant = jobs.filter((j) => !ignore.test(j.name));
+  const gating = jobs.filter((j) => !ignore.test(j.name));
+  const skipped = gating.filter(isUnavailableMacJob).map((j) => j.name);
+  const relevant = gating.filter((j) => !isUnavailableMacJob(j));
+  if (skipped.length > 0) return stateWithoutMacJobs(relevant, { skipped, runStatus });
   if (relevant.length === 0) return { done: false, conclusion: null };
   const bad = relevant.find((j) => j.status === 'completed' && !['success', 'skipped', 'neutral'].includes(j.conclusion));
   if (bad) return { done: true, conclusion: bad.conclusion || 'unknown' };
@@ -749,6 +787,34 @@ export function gateChecksState(jobs, ignore = ANDROID_JOB, runStatus = undefine
   if (runStatus === 'completed') return { done: true, conclusion: 'success' };
   const everyRequiredFinished = REQUIRED_GATE_JOBS.every((required) => relevant.some((j) => required.test(j.name)));
   return everyRequiredFinished ? { done: true, conclusion: 'success' } : { done: false, conclusion: null };
+}
+
+// A macOS core build that never ran leaves the jobs that need it skipped, so here "completed" proves nothing:
+// every required job must have really passed.
+function stateWithoutMacJobs(jobs, { skipped, runStatus }) {
+  const bad = jobs.find((j) => j.status === 'completed' && !['success', 'skipped', 'neutral'].includes(j.conclusion));
+  if (bad) return { done: true, conclusion: bad.conclusion || 'unknown' };
+  const running = jobs.some((j) => j.status !== 'completed');
+  const passed = jobs.filter((j) => j.conclusion === 'success').map((j) => j.name);
+  if (!running && requiredNeverPassed(passed).length === 0) return { done: true, conclusion: 'success', skipped };
+  if (!running && runStatus === 'completed') return { done: true, conclusion: 'required_jobs_not_run' };
+  return { done: false, conclusion: null };
+}
+
+function requiredNeverPassed(passedNames) {
+  return REQUIRED_GATE_JOBS.filter((required) => !passedNames.some((name) => required.test(name)));
+}
+
+export function prChecksVerdict(checks, jobFor, ignore = ANDROID_JOB) {
+  const notGreen = prChecksBlockers(checks, ignore);
+  const skipped = checks
+    .filter((c) => notGreen.includes(c.name) && MAC_JOB.test(c.name) && isUnavailableMacJob(jobFor(c)))
+    .map((c) => c.name);
+  const blockers = notGreen.filter((name) => !skipped.includes(name));
+  if (skipped.length === 0) return { blockers, skipped };
+  const passed = checks.filter((c) => c.bucket === 'pass').map((c) => c.name);
+  const unproven = requiredNeverPassed(passed).map((required) => `no passing check matches ${required}`);
+  return { blockers: [...blockers, ...unproven], skipped };
 }
 
 // `gh pr checks --json name,bucket` entries that block a release: everything not passing, except
@@ -771,7 +837,10 @@ export async function waitForGateJobs(runId, timeoutMs, ghRun = gh, pollMs = 20_
       runStatus = view.status;
     } catch { /* no jobs yet / gh error: keep polling */ }
     const state = gateChecksState(jobs, ANDROID_JOB, runStatus);
-    if (state.done) return state.conclusion;
+    if (state.done) {
+      if (state.skipped) warnLine(`no macOS runner, skipped: ${state.skipped.join(', ')}`);
+      return state.conclusion;
+    }
     if (Date.now() > deadline) return 'timed_out';
     await sleep(pollMs);
   }
