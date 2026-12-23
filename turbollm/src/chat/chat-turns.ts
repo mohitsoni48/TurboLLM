@@ -3,16 +3,31 @@
 // Code run manager. It is one instance now, built by bootDaemon and handed out as `d.chatTurns`, so a test gets its
 // own instead of inheriting the last test's turns, and nothing reaches it through a route module.
 import { emitInvalidation } from '../events/bus'
+import { RequestKeyClaims } from './request-key-claims'
 import { SideWorkQueue } from './side-work.js'
 
 /** How long `turnsEnded` waits at most by default: well inside `turbollm --stop`'s 10 s and the restart's 14 s
  *  watchdog. A stopped turn that is streaming saves its reply at once; only a tool call it is running holds it. */
 const TURNS_END_WAIT_MS = 3_000
 
+/** A slot claim's answer: the slot was taken, or it stays with the entry holding it. */
+export type SlotClaim = { taken: true } | { heldBy: AbortController }
+
+export interface ChatTurnsOptions {
+  /** A test's wait just before a send claims its chat's slot (CHEF-C-051.2); none in production. */
+  beforeClaim?: () => Promise<void>
+}
+
 export class ChatTurns {
+  /** The forced sends under way by request key, one registry per daemon as this object is (CHEF-C-053). */
+  readonly requestKeys = new RequestKeyClaims()
+
   /** @param announce Where a chat's slot being taken or freed is announced (its conversation shows a running reply or
    *  "Compacting…" from it, and no DB write says so); the daemon's invalidation bus by default. */
-  constructor(private readonly announce: (key: string) => void = emitInvalidation) {}
+  constructor(
+    private readonly announce: (key: string) => void = emitInvalidation,
+    private readonly options: ChatTurnsOptions = {},
+  ) {}
 
   /** Track in-flight abort controllers per conversation id. */
   private readonly inflight = new Map<string, AbortController>()
@@ -89,18 +104,30 @@ export class ChatTurns {
     return this.inflight.get(convId)
   }
 
-  /** Takes `convId`'s slot for a turn generating the reply `replyId`. */
-  claim(convId: string, ac: AbortController, replyId: string): void {
+  /** Resolves when a send may claim its slot: at once, unless a test set a wait (ChatTurnsOptions.beforeClaim). */
+  async readyToClaim(): Promise<void> {
+    await this.options.beforeClaim?.()
+  }
+
+  /** Takes `convId`'s slot for a turn generating the reply `replyId`, or answers the entry holding it and leaves that
+   *  entry in place; one synchronous step (CHEF-C-051). */
+  claim(convId: string, ac: AbortController, replyId: string): SlotClaim {
+    const held = this.inflight.get(convId)
+    if (held) return { heldBy: held }
     this.inflight.set(convId, ac)
     this.turnReplies.set(ac, replyId)
     this.announceSlot(convId)
+    return { taken: true }
   }
 
-  /** Takes `convId`'s slot for a manual compaction (see `compactions`). */
-  claimForCompaction(convId: string, ac: AbortController): void {
+  /** Takes `convId`'s slot for a manual compaction (see `compactions`), or answers the entry holding it. */
+  claimForCompaction(convId: string, ac: AbortController): SlotClaim {
+    const held = this.inflight.get(convId)
+    if (held) return { heldBy: held }
     this.compactions.add(ac)
     this.inflight.set(convId, ac)
     this.announceSlot(convId)
+    return { taken: true }
   }
 
   /** Removes `convId`'s entry only while it is still `ac`'s own. Stop or a kill switch drops the

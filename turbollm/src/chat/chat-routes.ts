@@ -1,4 +1,5 @@
 // Chat API routes (spec 07). Conversations CRUD + SSE streaming send + message actions.
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { streamSSE } from 'hono/streaming'
@@ -75,9 +76,23 @@ const COMPACTING_MESSAGE = 'This chat is being compacted. Try again when it fini
  *  while a manual compaction holds it, otherwise generation_in_flight with the route's own text. */
 function inflightRefusal(c: Context, d: Deps, convId: string, turnMessage: string) {
   const held = d.chatTurns.held(convId)
-  if (!held) return null
+  return held ? heldRefusal(c, d, held, turnMessage) : null
+}
+
+/** The 409 for a chat whose slot `held` holds (a claim's answer, CHEF-C-105). */
+function heldRefusal(c: Context, d: Deps, held: AbortController, turnMessage: string) {
   if (d.chatTurns.isCompaction(held)) return err(c, 409, 'compaction_in_progress', COMPACTING_MESSAGE)
   return err(c, 409, 'generation_in_flight', turnMessage)
+}
+
+/** Adds a turn's rows once its slot is taken; a failed write frees the slot before it is rethrown. */
+function addingRows<T>(turns: ChatTurns, convId: string, ac: AbortController, add: () => T): T {
+  try {
+    return add()
+  } catch (error) {
+    turns.release(convId, ac)
+    throw error
+  }
 }
 
 /** A turn's body, releasing its in-flight entry however the body exits: runGeneration's own
@@ -813,20 +828,20 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
     const pendingHeardChars = d.chatTurns.pendingHeardSnapshot()
 
-    const busy = inflightRefusal(c, d, convId, 'A generation is already running for this conversation.')
-    if (busy) return busy
+    // The slot is taken or refused in one step, before any row is written (CHEF-C-051): no await between.
+    await d.chatTurns.readyToClaim()
+    const ac = new AbortController()
+    const placeholderId = randomUUID()
+    const claimed = d.chatTurns.claim(convId, ac, placeholderId)
+    if ('heldBy' in claimed) return heldRefusal(c, d, claimed.heldBy, 'A generation is already running for this conversation.')
 
     // Persist user message — only the typed text is stored as content; images and voice clips are
     // kept in attachments (the full doc context is folded into the engine prompt below,
-    // and kept in docContext so /continue can send this turn again with it).
-    const userMsg = db.addMessage(convId, 'user', content, { attachments: storedMedia, textAttachments, docContext: b.docContext })
-
-    // Create a placeholder assistant message
-    db.addMessage(convId, 'assistant', '', { stats: { aborted: false } })
-    const assistantMsg = db.getLastMessage(convId)!
-
-    const ac = new AbortController()
-    d.chatTurns.claim(convId, ac, assistantMsg.id)
+    // and kept in docContext so /continue can send this turn again with it), then a placeholder assistant message.
+    const { userMsg, assistantMsg } = addingRows(d.chatTurns, convId, ac, () => ({
+      userMsg: db.addMessage(convId, 'user', content, { attachments: storedMedia, textAttachments, docContext: b.docContext }),
+      assistantMsg: db.addMessage(convId, 'assistant', '', { id: placeholderId, stats: { aborted: false } }),
+    }))
     if (voiceTurn) d.chatTurns.noteVoiceTurn(convId)
     d.chatTurns.beginReply(assistantMsg.id, replyAudio ? 'spoken' : 'text')
 
@@ -918,8 +933,15 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     const hold = modelHold(d, resolved)
     if (!resolved.ok && !hold) return err(c, resolved.status, resolved.code, resolved.message)
 
-    const busy = inflightRefusal(c, d, convId, 'A generation is already running for this conversation.')
-    if (busy) return busy
+    // The slot is taken or refused in one step before the first write (CHEF-C-105); a refusal below frees it.
+    const ac = new AbortController()
+    const placeholderId = randomUUID()
+    const claimed = d.chatTurns.claim(convId, ac, placeholderId)
+    if ('heldBy' in claimed) return heldRefusal(c, d, claimed.heldBy, 'A generation is already running for this conversation.')
+    const refuse = (refusal: Response): Response => {
+      d.chatTurns.release(convId, ac)
+      return refusal
+    }
 
     // The turn being answered goes out with its voice clips, as POST /messages first sent it (buildEngineMessages),
     // so that route's refusal applies here too: a model swapped since, or a Turbo Link machine's, would be handed
@@ -936,25 +958,25 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // version and its tail back in runGeneration (edited).
     let edited: GenerationCtx['edited']
     if (b.edit) {
-      if (b.regenerate) return err(c, 400, 'invalid_input', 'edit and regenerate cannot be combined.')
+      if (b.regenerate) return refuse(err(c, 400, 'invalid_input', 'edit and regenerate cannot be combined.'))
       const content = typeof b.edit.content === 'string' ? b.edit.content.trim() : ''
-      if (!content) return err(c, 400, 'invalid_input', 'content required.')
+      if (!content) return refuse(err(c, 400, 'invalid_input', 'content required.'))
       const msg = typeof b.edit.messageId === 'string' ? db.getMessage(b.edit.messageId) : null
-      if (!msg || msg.convId !== convId) return err(c, 404, 'not_found', 'Message not found.')
-      if (msg.role !== 'user') return err(c, 400, 'invalid_input', 'Only a question can be edited and resent.')
+      if (!msg || msg.convId !== convId) return refuse(err(c, 404, 'not_found', 'Message not found.'))
+      if (msg.role !== 'user') return refuse(err(c, 400, 'invalid_input', 'Only a question can be edited and resent.'))
       // As in PUT: only a question on the shown branch.
-      if (!msg.isActive) return err(c, 409, 'stale_message', STALE_MESSAGE)
+      if (!msg.isActive) return refuse(err(c, 409, 'stale_message', STALE_MESSAGE))
       // Its new version keeps its clips.
       const refused = unheard(msg)
-      if (refused) return refused
+      if (refused) return refuse(refused)
       edited = { from: msg.id, to: branchEditedQuestion(db, convId, msg, content).id }
       conv.messages = db.getMessages(convId)
     }
 
     const lastUser = (conv.messages ?? []).filter((m) => m.role === 'user').at(-1)
-    if (!lastUser) return err(c, 400, 'no_user_message', 'No user message to respond to.')
+    if (!lastUser) return refuse(err(c, 400, 'no_user_message', 'No user message to respond to.'))
     const refused = unheard(lastUser)
-    if (refused) return refused
+    if (refused) return refuse(refused)
 
     // Regenerate (`regenerate: true`, what the web UI sends): the reply it replaces is set aside
     // only here, once nothing above refused the turn. Sent first as its own request
@@ -966,7 +988,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // would otherwise replace one it never showed. Without `messageId` (API clients), the last
     // row is replaced, as before.
     if (b.regenerate && b.messageId != null && b.messageId !== replaced?.id)
-      return err(c, 409, 'stale_message', 'This reply is no longer the last message on the shown branch: the chat changed in another tab or device.')
+      return refuse(err(c, 409, 'stale_message', 'This reply is no longer the last message on the shown branch: the chat changed in another tab or device.'))
 
     // Chat branching (GitHub #52): the new placeholder joins the variant_group of the reply it
     // replaces, so the client can render a ‹ 1/2 › sibling switcher instead of the old reply
@@ -986,11 +1008,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     }
 
     // Create a placeholder assistant message
-    db.addMessage(convId, 'assistant', '', { stats: { aborted: false }, variantGroup })
-    const assistantMsg = db.getLastMessage(convId)!
-
-    const ac = new AbortController()
-    d.chatTurns.claim(convId, ac, assistantMsg.id)
+    const assistantMsg = addingRows(d.chatTurns, convId, ac, () => db.addMessage(convId, 'assistant', '', { id: placeholderId, stats: { aborted: false }, variantGroup }))
     if (voiceTurn) d.chatTurns.noteVoiceTurn(convId)
     d.chatTurns.beginReply(assistantMsg.id, 'text')
 
@@ -1169,8 +1187,6 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     if (nonStringField(b, ['model'])) return err(c, 400, 'invalid_input', 'model must be a string.')
     const upstream = await compactionUpstream(c, d, b.model)
     if (upstream instanceof Response) return upstream
-    const busy = inflightRefusal(c, d, convId, 'Stop generation first.')
-    if (busy) return busy
     // The compaction holds the conversation's in-flight slot, as a turn does, until it ends: up to
     // a 60 s gate wait plus a 60 s summary call. Only checked before, a version switch, an edit or
     // a Regenerate (from this tab or another) still ran meanwhile; the cut, picked from the branch
@@ -1179,7 +1195,8 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // the chat abort it too. Tagged, so what it holds back answers compaction_in_progress rather
     // than a running turn's text (inflightRefusal).
     const ac = new AbortController()
-    d.chatTurns.claimForCompaction(convId, ac)
+    const claimed = d.chatTurns.claimForCompaction(convId, ac)
+    if ('heldBy' in claimed) return heldRefusal(c, d, claimed.heldBy, 'Stop generation first.')
     try {
       // A stopped reply still unwinding is summarised only as far as it was heard (ADR-500): read from the ledger and
       // applied with no await between.

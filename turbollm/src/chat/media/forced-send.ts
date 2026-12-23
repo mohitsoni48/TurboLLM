@@ -19,6 +19,8 @@ import { settlePart } from './part-settle'
 /** What a forced generation submits. */
 export interface ForcedSubmission {
   convId: string
+  /** The reply the generation is stored as. */
+  replyId: string
   mode: GenerateMode
   prompt: string
   /** The submission fields besides mode and prompt (generation-fields.ts). */
@@ -32,9 +34,9 @@ export interface ForcedSubmission {
   output: string
 }
 
-/** Stores the reply `replyId` holding `part` (and whatever the caller stores with it), inside the transaction; answers
- *  the question the reply answers. */
-export type StoreForced = (replyId: string, part: GenerationPart) => { userMessageId: string }
+/** Stores the submission's reply holding `part` (and whatever the caller stores with it), inside the transaction;
+ *  answers the question the reply answers. */
+export type StoreForced = (part: GenerationPart) => { userMessageId: string }
 
 export type ForcedAnswer = { refused: { status: number; body: unknown } } | { run: ChatRun }
 
@@ -46,7 +48,7 @@ export function forcedRefusal(port: ChatMediaPort, category: string, extra: Para
 }
 
 export async function submitForced(d: Deps, port: ChatMediaPort, sub: ForcedSubmission, store: StoreForced): Promise<ForcedAnswer> {
-  const replyId = randomUUID()
+  const { replyId } = sub
   const requested: Record<string, unknown> = { mode: sub.mode, prompt: sub.prompt, ...sub.fields }
   const origin = { kind: 'chat', conversation: sub.convId, message: replyId }
   const follower = new JobFollower(port)
@@ -67,7 +69,7 @@ export async function submitForced(d: Deps, port: ChatMediaPort, sub: ForcedSubm
     ...(sub.requestKey ? { requestKey: sub.requestKey } : {}),
   }
   const meta = d.db.transaction(() => {
-    const { userMessageId } = store(replyId, part)
+    const { userMessageId } = store(part)
     if (part.jobId) port.referenceJob(replyId, part.jobId, port.status(part.jobId)?.media_ids ?? [])
     return { userMessageId, assistantMessageId: replyId }
   })
