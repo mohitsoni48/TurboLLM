@@ -7,7 +7,7 @@ import { parseReply } from './actions'
 import { RunBudget } from './limits'
 import type { ComputerPorts, ControlledBrowser, InstalledBrowser, ModelReply, PageObservation, PrimaryModel } from './ports'
 import { buildModelInput, type HistoryEntry } from './prompt'
-import { redactText } from './redaction'
+import { redactText, TypedSecrets } from './redaction'
 import type { RunRepository } from './run-repository'
 import { StepPerformer } from './step-performer'
 import { RunTimer } from './timing'
@@ -47,8 +47,8 @@ export class RunSession {
   private readonly timer: RunTimer
   private readonly controller = new AbortController()
   private readonly history: HistoryEntry[] = []
-  /** Values typed into sensitive fields, kept in memory only. */
-  private readonly typed: string[] = []
+  private readonly secrets = new TypedSecrets()
+  /** The run as it happened. It leaves this class only through `redactedRecord`. */
   private readonly record: Run
   private waiting: Waiting | null = null
   private readonly release: (() => void)[] = []
@@ -74,7 +74,7 @@ export class RunSession {
 
   /** The run as it is now, with the request the user is asked. */
   view(): Run {
-    return { ...this.record, steps: [...this.record.steps], pending: this.waiting?.request ?? null }
+    return { ...this.redactedRecord(), pending: this.waiting?.request ?? null }
   }
 
   start(): void {
@@ -97,11 +97,12 @@ export class RunSession {
     this.record.reason = reason
     this.record.endedAt = this.context.ports.clock.now()
     this.controller.abort()
+    const ended = this.redactedRecord()
     try {
-      this.context.repository.save(this.record)
+      this.context.repository.save(ended)
     } catch (e) {
       console.warn(`[computer] a run's end could not be saved (${(e as NodeJS.ErrnoException).code ?? 'unknown'})`)
-      this.context.repository.keepUnsaved(this.record)
+      this.context.repository.keepUnsaved(ended)
     }
     for (const release of this.release.splice(0)) release()
     this.context.ended(this)
@@ -134,17 +135,21 @@ export class RunSession {
     throw new RunOver()
   }
 
-  redacted(text: string): string {
-    return redactText(text, this.typed)
+  /** From now on every exact copy of `value` leaves the run's saved text, earlier copies included. `field` is what
+   *  it was typed into, when more may be pressed into it. */
+  typedSensitive(value: string, field?: number | string): void {
+    this.secrets.give(value, field)
+    this.save()
   }
 
-  /** From now on every exact copy of `value` leaves the run's saved text, earlier copies included. */
-  typedSensitive(value: string): void {
-    if (!value || this.typed.includes(value)) return
-    this.typed.push(value)
-    this.record.task = this.redacted(this.record.task)
-    this.record.steps = this.record.steps.map((step) => this.redactedStep(step))
+  /** The same for a value being typed one key press at a time. Returns how to take the press back. */
+  pressedSensitive(field: number | string, edit: (held: string) => string): () => void {
+    const takeBack = this.secrets.press(field, edit)
     this.save()
+    return () => {
+      takeBack()
+      this.save()
+    }
   }
 
   savePicture(name: string, png: Uint8Array): void {
@@ -153,7 +158,7 @@ export class RunSession {
 
   addStep(step: Omit<RunStep, 'n'>, entry: HistoryEntry): void {
     this.history.push(entry)
-    this.record.steps.push(this.redactedStep({ n: this.record.steps.length + 1, ...step }))
+    this.record.steps.push({ n: this.record.steps.length + 1, ...step })
     this.save()
     this.context.changed(this.id)
   }
@@ -189,15 +194,22 @@ export class RunSession {
     return true
   }
 
-  private redactedStep(step: RunStep): RunStep {
+  private redactedRecord(): Run {
+    const hidden = (text: string) => redactText(text, this.secrets.values)
+    const { task, answer, steps } = this.record
     return {
-      ...step, target: this.redacted(step.target), result: this.redacted(step.result), reason: this.redacted(step.reason),
-      ...(step.answer === undefined ? {} : { answer: this.redacted(step.answer) }),
+      ...this.record,
+      task: hidden(task),
+      answer: answer === null ? null : hidden(answer),
+      steps: steps.map((step) => ({
+        ...step, target: hidden(step.target), result: hidden(step.result), reason: hidden(step.reason),
+        ...(step.answer === undefined ? {} : { answer: hidden(step.answer) }),
+      })),
     }
   }
 
   private save(): void {
-    this.saving(() => this.context.repository.save(this.record))
+    this.saving(() => this.context.repository.save(this.redactedRecord()))
   }
 
   /** A step that cannot be saved ends the run: nothing more is performed unrecorded. */
@@ -247,7 +259,7 @@ export class RunSession {
     const { action, ignored } = parsed
     if (action.tool === 'finish') {
       this.budget.takeFinish()
-      this.record.answer = this.redacted(action.answer)
+      this.record.answer = action.answer
       return this.end('finished')
     }
     if (this.budget.takeAction()) return this.end('failed', 'step-limit')

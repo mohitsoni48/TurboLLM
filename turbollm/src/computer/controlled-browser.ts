@@ -8,9 +8,9 @@ import { Tabs, type Tab } from './browser-tabs'
 import type { GatewayAccess } from './browser-gateway'
 import { focusedElement, nodeOfObject } from './dom-reading'
 import { NavigationWatch } from './navigation-watch'
-import { chooseOption, focusAndSelect, hasFocus, type Scan, scanPage } from './page-scripts'
+import { chooseEntry, entryOfValue, focusAndSelect, hasFocus, type Scan, scanPage } from './page-scripts'
 import { keyToPress } from './keys'
-import { namingCallOf, PageWorld } from './page-world'
+import { namingCallOf, PageWorld, sourceOf } from './page-world'
 import { PictureCover } from './picture-cover'
 import type { ActionTarget, ActResult, ControlledBrowser, NavigationGate, PageAction, PageObservation } from './ports'
 import { RequestGuard } from './request-guard'
@@ -258,7 +258,8 @@ export class PuppeteerBrowser implements ControlledBrowser {
     const found = await this.find(tab, action.ref)
     if (!found) return failed(GONE)
     if (this.judged !== null && !await this.stillAsJudged(tab, action)) return failed(CHANGED)
-    const chosen = await found.world.onObject<boolean>(found.objectId, chooseOption, action.value)
+    const entry = await found.world.elementFrom(found.objectId, sourceOf(entryOfValue), action.value)
+    const chosen = !!entry && await found.world.onObject<boolean>(entry, chooseEntry)
     return chosen ? { ok: true } : failed('no such entry in the list')
   }
 

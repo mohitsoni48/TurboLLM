@@ -19,6 +19,10 @@ export interface PageSide {
 export interface Focused {
   tree: DomTree
   node: DomNode
+  /** The element as an object of TurboLLM's own world, and the part of the page it lives in. */
+  objectId: string
+  session: CDPSession
+  world: PageWorld
 }
 
 /** The session of the frame with this id, when it is one of another process. */
@@ -66,12 +70,13 @@ export async function nodeAt(session: CDPSession, point: Point): Promise<number>
 }
 
 /** The focused element of a document or shadow root. */
-async function activeIn(side: PageSide, root: DomNode, contextId: number): Promise<number | null> {
+async function activeIn(side: PageSide, root: DomNode, contextId: number): Promise<{ id: number; objectId: string } | null> {
   const { object } = await side.session.send('DOM.resolveNode', { backendNodeId: root.id, executionContextId: contextId })
   const reply = await side.session.send('Runtime.callFunctionOn', {
     objectId: object.objectId, functionDeclaration: 'function () { return this.activeElement }',
   })
-  return reply.result.objectId ? nodeOfObject(side.session, reply.result.objectId) : null
+  const { objectId } = reply.result
+  return objectId ? { id: await nodeOfObject(side.session, objectId), objectId } : null
 }
 
 /** The tree inside `element` that holds the focus, if it has one: a shadow root's, or a frame's of this process. */
@@ -91,19 +96,21 @@ export async function focusedElement(page: Page, side: PageSide): Promise<Focuse
   const tree = await readTree(side.session)
   const [context] = await side.world.contextsOfFrames()
   let at = { root: tree.root, context }
-  let element: DomNode | null = null
+  let found: Focused | null = null
   for (;;) {
     const active = await activeIn(side, at.root, at.context)
     // Nothing focused inside: the key goes to the element whose tree this is.
-    if (active === null) return element ? { tree, node: element } : 'nothing'
-    element = tree.node(active)
+    if (active === null) return found ?? 'nothing'
+    const element = tree.node(active.id)
     if (!element) return null
+    found = { tree, node: element, objectId: active.objectId, ...side }
     const inside = await within(side, element, at.context)
     if (!inside) break
     at = inside
   }
-  if (!['iframe', 'frame', 'object'].includes(element.tag)) return { tree, node: element }
-  return element.frameId ? focusedInOtherProcess(page, element.frameId, side.session) : null
+  const { node } = found
+  if (!['iframe', 'frame', 'object'].includes(node.tag)) return found
+  return node.frameId ? focusedInOtherProcess(page, node.frameId, side.session) : null
 }
 
 /** A frame of another process learns it has the focus from the key itself, and can move it then: with nothing focused

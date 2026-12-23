@@ -135,6 +135,7 @@ export class RequestGuard {
       const byUser = mover.byUser && !await this.couldBeWorkers(url, placed.from)
       const allowed = await gate({
         url, method, from: placed.from, embedded: placed.embedded, byUser, userActed: this.options.watch.userActed,
+        sentForm: mover.sentForm,
       })
       if (allowed) this.options.watch.allowed(url)
       return allowed
@@ -163,7 +164,8 @@ export class RequestGuard {
   private moverOf(event: Protocol.Fetch.RequestPausedEvent, placed: Placed): Mover {
     const load = event.networkId ?? event.requestId
     const started = event.redirectedRequestId ? this.movers.get(load) : undefined
-    if (started) return started
+    // A redirect is judged as its start was, but sends the form's fields nowhere anew.
+    if (started) return { ...started, sentForm: false }
     const mover = this.options.watch.moverOf(event.frameId, event.request.url, placed.opening)
     if (this.movers.size >= MOVES_KEPT) this.movers.clear()
     this.movers.set(load, mover)

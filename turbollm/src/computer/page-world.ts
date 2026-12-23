@@ -12,6 +12,10 @@ export function sourceOf(fn: (...args: never[]) => unknown): string {
 export const callOf = (fn: (...args: never[]) => unknown, ...args: unknown[]): string =>
   `(${sourceOf(fn)})(...${JSON.stringify(args)})`
 
+/** A script to run on an element, given what `helper` returns as its first argument. */
+export const helpedBy = (helper: () => unknown, fn: (...args: never[]) => unknown): string =>
+  `function (...args) { return (${sourceOf(fn)}).call(this, (${sourceOf(helper)})(), ...args) }`
+
 /** A call of a script that names controls: the naming goes with it, as its first argument. */
 export const namingCallOf = (fn: (...args: never[]) => unknown, ...args: unknown[]): string =>
   `(${sourceOf(fn)})((${sourceOf(pageNaming)})(), ...${JSON.stringify(args)})`
@@ -59,6 +63,15 @@ export class PageWorld {
   /** The element an expression answers with, as a remote object, or null. */
   async object(contextId: number, expression: string): Promise<string | null> {
     const reply = await this.session.send('Runtime.evaluate', { contextId, expression })
+    return reply.result.objectId ?? null
+  }
+
+  /** The element a function run on another element answers with, or null. */
+  async elementFrom(objectId: string, functionDeclaration: string, ...args: unknown[]): Promise<string | null> {
+    const reply = await this.session.send('Runtime.callFunctionOn', {
+      objectId, functionDeclaration, arguments: args.map((value) => ({ value })),
+    })
+    if (reply.exceptionDetails) throw new Error('A page script failed.')
     return reply.result.objectId ?? null
   }
 

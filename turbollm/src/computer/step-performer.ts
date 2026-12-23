@@ -6,12 +6,15 @@ import { type Actionable, isSecret, type Judged, reachesSomething, signalsOf } f
 import { judgementOf, UNREADABLE } from './action-target'
 import { type AgentAction, pageAction } from './actions'
 import { ignore } from './ignore'
+import { characterOf } from './keys'
 import { bareHost } from './net-address'
 import { decideNavigation, webAddress } from './navigation-policy'
 import type {
   ActionTarget, ActResult, ComputerPorts, ControlledBrowser, DocumentRequest, PageElement, PageObservation,
 } from './ports'
 import type { HistoryEntry } from './prompt'
+import { REDACTED } from './redaction'
+import { isSearch } from './risk'
 import type { RunSession } from './run-session'
 
 /** A step as far as it is known when the action is over. */
@@ -41,9 +44,23 @@ function targetName({ action, page, element, target }: Attempt): string {
   if (action.tool === 'go_back') return 'previous page'
   if (action.tool === 'answer_dialog') return page.dialog?.message ?? ''
   if (action.tool === 'scroll') return action.direction
-  if (!element) return action.tool === 'press_key' ? target?.name || action.key : ''
+  if (!element) return action.tool === 'press_key' ? target?.name || keyShown(action.key, isSecret({ target })) : ''
   return element.name || element.accessibleName || element.field?.label || `unnamed ${element.kind}`
 }
+
+/** A character of a secret is not written down as the name of what it was pressed on. */
+const keyShown = (key: string, secret: boolean) => (secret && characterOf(key) !== null ? REDACTED : key)
+
+/** The text the action gives to the page, if it gives any. */
+function textGiven(action: Actionable): string | undefined {
+  if (action.tool === 'type') return action.text
+  if (action.tool === 'select') return action.value
+  return action.tool === 'press_key' ? characterOf(action.key) ?? undefined : undefined
+}
+
+/** Whether what the action reaches belongs to a search form, which may then send itself. */
+const onSearchForm = ({ element, target }: Judged) =>
+  [element?.form, ...(target?.controls ?? []).map((control) => control.form)].some((form) => !!form && isSearch(form))
 
 /** What an approval is bound to: the page address, the element itself and any dialog. */
 function binding(page: PageObservation, action: Actionable): string {
@@ -56,15 +73,10 @@ function outcomeOf(result: ActResult): string {
   return result.note === 'blocked' ? 'blocked' : `failed: ${result.note ?? 'the action did not work'}`
 }
 
-const sensitiveValue = (action: Actionable, secret: boolean): string | null => {
-  if (!secret) return null
-  if (action.tool === 'type') return action.text
-  return action.tool === 'select' ? action.value : null
-}
-
 export class StepPerformer {
-  /** While an agent action runs: the address it was allowed to reach, and whether the user allowed it. */
-  private granted: { url?: string; approved: boolean } | null = null
+  /** While an agent action runs: the address it was allowed to reach, whether the user allowed it, and whether it
+   *  works a search form. */
+  private granted: { url?: string; approved: boolean; search: boolean } | null = null
 
   constructor(
     private readonly run: RunSession,
@@ -101,8 +113,8 @@ export class StepPerformer {
     // A submission the page's markup did not reveal (a script calling form.submit()). Into a frame it counts only
     // while an action of the agent's runs: frames send forms of their own.
     const unapproved = request.embedded ? granted?.approved === false : !granted?.approved
-    const submits = request.method !== 'GET' && unapproved
-    if (!local && !submits) return true
+    const sends = request.method !== 'GET' || (!!request.sentForm && !granted?.search)
+    if (!local && !(sends && unapproved)) return true
     return this.asksToLoad(request.url, local ? 'local-address' : 'form')
   }
 
@@ -112,7 +124,8 @@ export class StepPerformer {
     if (request.embedded) return !local
     if (local) return this.asksToLoad(request.url, 'local-address')
     // A form sent from a page the user has been working in, as when signing in, is theirs.
-    return request.method === 'GET' || request.userActed ? true : this.asksToLoad(request.url, 'form')
+    const fetches = request.method === 'GET' && !request.sentForm
+    return fetches || request.userActed ? true : this.asksToLoad(request.url, 'form')
   }
 
   private async asksToLoad(url: string, risk: RiskSignal): Promise<boolean> {
@@ -169,7 +182,7 @@ export class StepPerformer {
 
   private approval(attempt: Attempt, target: string, signals: RiskSignal[]): Omit<PendingRequest, 'id'> {
     const { action, page } = attempt
-    const text = action.tool === 'type' ? action.text : action.tool === 'select' ? action.value : undefined
+    const text = textGiven(action)
     return {
       kind: 'approval',
       site: action.tool === 'open_url' ? action.url : page.url,
@@ -187,18 +200,31 @@ export class StepPerformer {
   }
 
   private async act(attempt: Attempt, approved = false): Promise<string> {
-    const { action } = attempt
-    const value = sensitiveValue(action, isSecret(attempt))
-    if (value !== null) this.run.typedSensitive(value)
-    const command = pageAction(action)
+    const command = pageAction(attempt.action)
     if (!command) return 'failed: unknown action'
+    // Kept out of the record before the page has it: nothing saved after this may hold it.
+    const takeBack = isSecret(attempt) ? this.keepOut(attempt) : undefined
     this.run.ensureLive()
-    this.granted = { approved, ...(command.type === 'open' ? { url: command.url } : {}) }
+    const search = onSearchForm(attempt)
+    this.granted = { approved, search, ...(command.type === 'open' ? { url: command.url } : {}) }
     try {
-      return outcomeOf(await this.run.live(this.window.act(command)))
+      const result = outcomeOf(await this.run.live(this.window.act(command)))
+      if (result !== 'done') takeBack?.()
+      return result
     } finally {
       this.granted = null
     }
+  }
+
+  /** Removes what the action types into a secret field from the run's text. A key press returns how to undo that. */
+  private keepOut({ action, element, target }: Attempt): (() => void) | undefined {
+    const field = target?.field ?? element?.ref ?? refOf(action) ?? ''
+    if (action.tool === 'type') this.run.typedSensitive(action.text, field)
+    if (action.tool === 'select') this.run.typedSensitive(action.value)
+    if (action.tool !== 'press_key') return undefined
+    const character = characterOf(action.key)
+    if (character !== null) return this.run.pressedSensitive(field, (held) => held + character)
+    return action.key === 'Backspace' ? this.run.pressedSensitive(field, (held) => held.slice(0, -1)) : undefined
   }
 
   private async record(action: Exclude<AgentAction, { tool: 'finish' }>, outcome: Outcome): Promise<void> {

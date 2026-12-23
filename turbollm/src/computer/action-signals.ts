@@ -2,7 +2,7 @@
 // action reaches. One signal from either is enough.
 import type { RiskSignal } from '../contract/computer'
 import type { AgentAction } from './actions'
-import { activationOf } from './keys'
+import { activationOf, characterOf } from './keys'
 import type { ActionTarget, PageElement, PageObservation, TargetControl } from './ports'
 import { assessRisk, isSensitiveField, readable } from './risk'
 
@@ -16,22 +16,22 @@ export interface Judged {
   target?: ActionTarget | null
 }
 
-/** A key that types one character into whatever has the focus. */
-const typesACharacter = (action: Actionable) =>
-  action.tool === 'press_key' && !activationOf(action.key) && [...action.key].length === 1
-
-/** A scroll, a wait or a key that only moves about needs no account of what it reaches. */
-export const reachesSomething = (action: Actionable) =>
-  ['click', 'type', 'select'].includes(action.tool)
-  || (action.tool === 'press_key' && (!!activationOf(action.key) || typesACharacter(action)))
+/** A scroll or a wait needs no account of what it reaches; a key that only moves about can choose what it moves to. */
+export const reachesSomething = (action: Actionable) => ['click', 'type', 'select', 'press_key'].includes(action.tool)
 
 export const isSecret = ({ element, target }: Pick<Judged, 'element' | 'target'>) =>
   (!!element?.field && isSensitiveField(element.field)) || !!target?.sensitive
 
 function riskKind(action: Actionable): string {
-  if (action.tool === 'press_key') return activationOf(action.key) ? 'key' : 'other-key'
+  if (action.tool === 'press_key') return 'key'
   return action.tool === 'answer_dialog' ? 'dialog' : action.tool
 }
+
+const keyOf = (action: Actionable) => (action.tool === 'press_key' ? action.key : undefined)
+
+/** Text goes to whatever receives it: a text typed, an entry chosen or one character pressed. */
+const givesText = (action: Actionable) =>
+  action.tool === 'type' || action.tool === 'select' || (action.tool === 'press_key' && characterOf(action.key) !== null)
 
 /** A click submits from a button. Enter also submits from a field and from a box to tick. */
 function submittedForm(action: Actionable, element?: Pick<PageElement, 'kind' | 'form'>): PageElement['form'] {
@@ -47,6 +47,7 @@ function submittedForm(action: Actionable, element?: Pick<PageElement, 'kind' | 
 function controlSignals(action: Actionable, control: Pick<PageElement, 'kind' | 'name' | 'accessibleName' | 'form'>): RiskSignal[] {
   return assessRisk({
     action: riskKind(action),
+    key: keyOf(action),
     control: { kind: control.kind, name: control.name, accessibleName: control.accessibleName },
     submitsForm: submittedForm(action, control),
   }).signals
@@ -57,17 +58,18 @@ const inspected = (action: Actionable, { kind, names, form }: TargetControl) =>
 
 /** What only the browser's account can tell. */
 function targetSignals(action: Actionable, target: ActionTarget): RiskSignal[] {
-  const kind = riskKind(action)
+  const the = { action: riskKind(action), key: keyOf(action) }
   const controls = target.controls.flatMap((control) => inspected(action, control))
-  const typing = kind === 'type' || kind === 'select' || typesACharacter(action)
-  const typed: RiskSignal[] = typing && target.sensitive ? ['sensitive-field'] : []
-  const unknown: RiskSignal[] = (kind === 'click' || kind === 'key') && target.unclassified ? ['unclassified'] : []
-  return [...controls, ...typed, ...unknown]
+  const choices = (target.choices ?? []).flatMap(({ kind, names }) =>
+    assessRisk({ ...the, chooses: { kind, name: names.join(' | ') } }).signals)
+  const typed: RiskSignal[] = givesText(action) && target.sensitive ? ['sensitive-field'] : []
+  return [...controls, ...choices, ...typed, ...assessRisk({ ...the, unclassified: target.unclassified }).signals]
 }
 
 export function signalsOf({ action, page, element, target }: Judged): RiskSignal[] {
   const general = assessRisk({
     action: riskKind(action),
+    key: keyOf(action),
     field: element?.field && { ...element.field, label: element.field.label ?? readable(element.name) },
     dialog: action.tool === 'answer_dialog' && page.dialog ? { kind: page.dialog.kind, accept: action.accept } : undefined,
     modelMarks: action.risky ? 'risky' : undefined,

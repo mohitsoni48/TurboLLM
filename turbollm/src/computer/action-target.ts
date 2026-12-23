@@ -1,10 +1,10 @@
 // What a click, a key press or typed text would act on, from the browser's own view of the document. Every control
 // the event passes through counts, one risky or sensitive name is enough, and what cannot be told is said to be so.
 import {
-  attribute, describeControl, distinct, inputType, isControl, isFieldLike, isNative, labelledControl, namesOf,
+  attribute, choiceNames, describeControl, distinct, inputType, isControl, isFieldLike, isNative, labelledControl, namesOf,
 } from './dom-controls'
 import { ancestry, below, type DomNode, type DomTree, eventPath } from './dom-tree'
-import type { ActionTarget, TargetControl } from './ports'
+import type { ActionTarget, TargetChoice, TargetControl } from './ports'
 import { assessRisk, isSensitiveField } from './risk'
 
 /** Nothing could be read about the target: it is asked about, and what would be typed is kept out of the record. */
@@ -27,15 +27,39 @@ const controlsAmong = (tree: DomTree, nodes: readonly DomNode[]): TargetControl[
 
 const nameOf = (controls: readonly TargetControl[]) => controls[0]?.names[0] ?? ''
 
+const MENU_ROLES = ['menuitem', 'menuitemradio', 'menuitemcheckbox']
+
+/** What kind of choice activating the element makes, if it makes one. */
+function choiceKind(node: DomNode): TargetChoice['kind'] | null {
+  const role = attribute(node, 'role').trim().toLowerCase()
+  const type = node.tag === 'input' ? inputType(node) : ''
+  if (node.tag === 'option' || role === 'option') return 'list-entry'
+  if (MENU_ROLES.includes(role)) return 'menu-entry'
+  if (type === 'radio' || role === 'radio') return 'radio'
+  return type === 'checkbox' || role === 'checkbox' ? 'checkbox' : null
+}
+
+/** The nodes among these that are choices. */
+export function choicesAmong(tree: DomTree, nodes: readonly DomNode[]): TargetChoice[] {
+  return [...new Set(nodes)].flatMap((node) => {
+    const kind = choiceKind(node)
+    return kind ? [{ id: node.id, kind, names: choiceNames(tree, node) }] : []
+  })
+}
+
 /** Whether a click the browser would give to `hit` reaches `element`, its inside or its label. */
 export const landsOn = (tree: DomTree, element: DomNode, hit: DomNode): boolean => reached(tree, hit).includes(element)
 
 /** A click aimed at `element`, which the browser says would land on `hit`. */
 export function clickTarget(tree: DomTree, element: DomNode, hit: DomNode | null): ActionTarget {
   const landed = hit && landsOn(tree, element, hit) ? reached(tree, hit) : []
-  const controls = controlsAmong(tree, [...landed, ...reached(tree, element)])
-  const unclassified = !hit || controls.length === 0 || FRAMES.includes(hit.tag) || hit.attributes.has('usemap')
-  return { name: nameOf(controls), controls, sensitive: false, unclassified }
+  const passed = [...landed, ...reached(tree, element)]
+  const controls = controlsAmong(tree, passed)
+  const choices = choicesAmong(tree, passed)
+  // A script's own handler tells nothing of what it does: the click must reach something with a known behaviour.
+  const known = passed.some(isNative) || choices.length > 0
+  const unclassified = !hit || !known || FRAMES.includes(hit.tag) || hit.attributes.has('usemap')
+  return { name: nameOf(controls), controls, choices, sensitive: false, unclassified }
 }
 
 /** Every name the browser and the markup give a field, hosts of the shadow trees around it included. */
@@ -68,7 +92,7 @@ export function keyTarget(tree: DomTree, element: DomNode): ActionTarget {
   const own = known || isControl(element) ? [] : [describeControl(tree, element)]
   const controls = [...own, ...controlsAmong(tree, reached(tree, element))]
   const sensitive = isFieldLike(element) && isSensitiveNode(tree, element)
-  return { name: nameOf(controls), controls, sensitive, unclassified: !known }
+  return { name: nameOf(controls), controls, field: element.id, sensitive, unclassified: !known }
 }
 
 /** Text typed, or an entry chosen, at `element`: into it, into a field inside it or into the one it labels. */
@@ -76,10 +100,8 @@ export function fieldTarget(tree: DomTree, element: DomNode): ActionTarget {
   const labelled = element.tag === 'label' ? labelledControl(element) : undefined
   const receiving = [element, ...below(element).filter(isFieldLike), ...(labelled ? [labelled] : [])]
   const controls = controlsAmong(tree, [element])
-  return {
-    name: nameOf(controls), controls, unclassified: false,
-    sensitive: receiving.some((node) => isSensitiveNode(tree, node)),
-  }
+  const secret = receiving.find((node) => isSensitiveNode(tree, node))
+  return { name: nameOf(controls), controls, unclassified: false, field: (secret ?? element).id, sensitive: !!secret }
 }
 
 /** What has to be the same when the action is made as when it was judged. */
@@ -87,5 +109,6 @@ export function judgementOf(target: ActionTarget): string {
   const controls = target.controls.map((c) => [c.id, assessRisk({
     action: 'click', control: { kind: c.kind, name: c.names.join(' | ') }, submitsForm: c.form,
   }).signals])
-  return JSON.stringify([controls, target.sensitive, target.unclassified])
+  // What would be chosen is bound by its names too: a renamed entry is not the one the user was asked about.
+  return JSON.stringify([controls, target.choices ?? [], target.sensitive, target.unclassified])
 }

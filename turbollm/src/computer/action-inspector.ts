@@ -1,10 +1,13 @@
 // What an action of the agent's would act on as the browser reports it now, and where a click would be made.
 import type { CDPSession, Page } from 'puppeteer-core'
-import { clickTarget, fieldTarget, keyTarget, landsOn, NOTHING, UNREADABLE } from './action-target'
+import { choicesAmong, clickTarget, fieldTarget, keyTarget, landsOn, NOTHING, UNREADABLE } from './action-target'
+import { inputType } from './dom-controls'
 import { focusedElement, nodeAt, nodeOfObject, type Point, readTree } from './dom-reading'
+import type { DomNode, DomTree } from './dom-tree'
 import { ignore } from './ignore'
-import { elementFor } from './page-scripts'
-import { callOf, type PageWorld } from './page-world'
+import { pressedKey } from './keys'
+import { elementFor, entryInGroup, entryInList, entryOfValue, keyMoves, radioFor } from './page-scripts'
+import { callOf, helpedBy, type PageWorld, sourceOf } from './page-world'
 import type { ActionTarget, PageAction } from './ports'
 
 /** The element behind a ref of the last observation. */
@@ -44,17 +47,40 @@ export async function reachesAt(session: CDPSession, found: Found, point: Point)
   return !!element && !!hit && landsOn(tree, element, hit)
 }
 
-async function focusedTarget(tab: InspectedTab): Promise<ActionTarget> {
+/** The target with what a script run on the element says would be chosen. */
+async function alsoChoosing(
+  session: CDPSession, target: ActionTarget, tree: DomTree, on: Found, pick: string, wanted: string,
+): Promise<ActionTarget> {
+  const entry = await on.world.elementFrom(on.objectId, pick, wanted)
+  const chosen = entry ? tree.node(await nodeOfObject(session, entry)) : null
+  return chosen ? { ...target, choices: choicesAmong(tree, [chosen]) } : target
+}
+
+/** Which script knows what the key would choose on this element. */
+function chooser(element: DomNode): typeof entryInList {
+  if (element.tag === 'select') return entryInList
+  return element.tag === 'input' && inputType(element) === 'radio' ? radioFor : entryInGroup
+}
+
+const pressing = (
+  session: CDPSession, tree: DomTree, element: DomNode, on: Found, key: string,
+): Promise<ActionTarget> =>
+  alsoChoosing(session, keyTarget(tree, element), tree, on, helpedBy(keyMoves, chooser(element)), pressedKey(key))
+
+async function focusedTarget(tab: InspectedTab, action: PageAction): Promise<ActionTarget> {
   const focused = await focusedElement(tab.page, tab)
   if (focused === 'nothing') return NOTHING
   // A secret is not assumed of a focus that cannot be told: a key press types at most one character.
-  return focused ? keyTarget(focused.tree, focused.node) : { ...UNREADABLE, sensitive: false }
+  if (!focused) return { ...UNREADABLE, sensitive: false }
+  const { tree, node } = focused
+  if (action.type !== 'key' || node.tag === 'body' || node.tag === 'html') return keyTarget(tree, node)
+  return pressing(focused.session, tree, node, focused, action.key)
 }
 
 /** Null when the action's element is gone. */
 export async function reaching(tab: InspectedTab, action: PageAction): Promise<ActionTarget | null> {
   const ref = 'ref' in action ? action.ref : undefined
-  if (!ref) return focusedTarget(tab)
+  if (!ref) return focusedTarget(tab, action)
   const found = await findRef(tab, ref)
   if (!found) return null
   const point = action.type === 'click' ? await middleOf(tab.session, found) : null
@@ -64,5 +90,8 @@ export async function reaching(tab: InspectedTab, action: PageAction): Promise<A
   if (action.type === 'click') {
     return clickTarget(tree, element, point && tree.node(await nodeAt(tab.session, point)))
   }
-  return action.type === 'key' ? keyTarget(tree, element) : fieldTarget(tree, element)
+  if (action.type === 'key') return pressing(tab.session, tree, element, found, action.key)
+  const target = fieldTarget(tree, element)
+  if (action.type !== 'select') return target
+  return alsoChoosing(tab.session, target, tree, found, sourceOf(entryOfValue), action.value)
 }

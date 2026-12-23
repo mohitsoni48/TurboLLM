@@ -27,7 +27,16 @@ export function pageNaming() {
   const labelText = (el: any) => clean([...(el.labels ?? [])].map((l: any) => l.innerText).join(' '))
   const fieldName = (el: any) =>
     labelText(el) || ariaName(el) || clean(el.getAttribute('placeholder') || el.getAttribute('name'))
-  return { clean, ariaName, labelText, fieldName }
+  const searchBox = (el: any) => el.type === 'search' || el.getAttribute('role') === 'searchbox' ||
+    /search|^q$/i.test(`${el.name} ${el.getAttribute('aria-label') ?? ''} ${el.placeholder ?? ''}`.trim()) || el.name === 'q'
+  const isBox = (c: any) => c.tagName === 'TEXTAREA' || c.tagName === 'SELECT' ||
+    (c.tagName === 'INPUT' && !['hidden', 'submit', 'button', 'reset', 'image'].includes(c.type))
+  /** How a form is marked as a search: by a search role around it, or by holding one search box and nothing else. */
+  const searchMarks = (form: any) => {
+    const boxes = [...form.elements].filter(isBox)
+    return { searchRole: !!form.closest('[role=search],search'), singleSearchBox: boxes.length === 1 && searchBox(boxes[0]) }
+  }
+  return { clean, ariaName, labelText, fieldName, searchMarks }
 }
 
 export type PageNaming = ReturnType<typeof pageNaming>
@@ -35,7 +44,7 @@ export type PageNaming = ReturnType<typeof pageNaming>
 /** The visible interactive elements. A node keeps its ref for as long as the document lives, and a ref is never
  *  given to another node: `next` carries the count from document to document. */
 export function scanPage(naming: PageNaming, next: number): Scan {
-  const { clean, ariaName, labelText, fieldName } = naming
+  const { clean, ariaName, labelText, fieldName, searchMarks } = naming
   const g = globalThis as any
   const state = (g.__turbollm ??= { refs: new WeakMap(), nodes: new Map() })
   const doc = g.document
@@ -68,8 +77,6 @@ export function scanPage(naming: PageNaming, next: number): Scan {
     if (el.type === 'image') return clean(el.alt)
     return clean(['button', 'reset'].includes(el.type) ? el.value : labelText(el))
   }
-  const searchBox = (el: any) => el.type === 'search' || el.getAttribute('role') === 'searchbox' ||
-    /search|^q$/i.test(`${el.name} ${el.getAttribute('aria-label') ?? ''} ${el.placeholder ?? ''}`.trim()) || el.name === 'q'
   const submits = (el: any, kind: string) => {
     if (kind === 'field') return el.tagName === 'INPUT'
     if (el.tagName === 'BUTTON') return el.type === 'submit'
@@ -82,13 +89,10 @@ export function scanPage(naming: PageNaming, next: number): Scan {
     const byActivation = submits(el, kind)
     if (!form || !(byActivation || sendsOnEnter(el))) return undefined
     const method = String(el.getAttribute('formmethod') || form.getAttribute('method') || 'get').toLowerCase()
-    const boxes = [...form.elements].filter((c: any) =>
-      (c.tagName === 'INPUT' && !['hidden', 'submit', 'button', 'reset', 'image'].includes(c.type)) || c.tagName === 'TEXTAREA' || c.tagName === 'SELECT')
     return {
       method: (method === 'get' ? 'get' : 'post') as 'get' | 'post',
       action: String(el.getAttribute('formaction') || form.getAttribute('action') || ''),
-      searchRole: !!form.closest('[role=search],search'),
-      singleSearchBox: boxes.length === 1 && searchBox(boxes[0]),
+      ...searchMarks(form),
       ...(byActivation ? {} : { byEnterOnly: true }),
     }
   }
@@ -156,14 +160,95 @@ export function focusAndSelect(this: any): boolean {
   return this.getRootNode().activeElement === this
 }
 
-export function chooseOption(this: any, wanted: string): boolean {
+/** The entry of the list that `wanted` means, by its stored value or its shown text. Runs on the list. */
+export function entryOfValue(this: any, wanted: string): unknown {
+  return [...(this.options ?? [])].find((o: any) => o.value === wanted || o.text.trim() === wanted) ?? null
+}
+
+/** Selects that very entry, which another with the same value is not. Runs on the entry. */
+export function chooseEntry(this: any): boolean {
   const g = globalThis as any
-  const option = [...(this.options ?? [])].find((o: any) => o.value === wanted || o.text.trim() === wanted)
-  if (!option) return false
-  this.value = option.value
-  this.dispatchEvent(new g.Event('input', { bubbles: true }))
-  this.dispatchEvent(new g.Event('change', { bubbles: true }))
+  const list = this.closest('select')
+  if (!list) return false
+  list.selectedIndex = this.index
+  list.dispatchEvent(new g.Event('input', { bubbles: true }))
+  list.dispatchEvent(new g.Event('change', { bubbles: true }))
   return true
+}
+
+/** Where a key moves the choice to among entries, for the functions below that run with it. */
+export function keyMoves() {
+  /** The entry the key moves to from `at`, where -1 is before the first; nothing for a key that does not move. */
+  return (key: string, entries: any[], at: number, page: number, wraps: boolean, textOf: (el: any) => string) => {
+    const count = entries.length
+    const onward = at + 1
+    const back = at < 0 ? count - 1 : at - 1
+    const targets: Record<string, number> = {
+      Home: 0, End: count - 1, PageDown: at + page, PageUp: at - page,
+      ArrowDown: onward, ArrowRight: onward, ArrowUp: back, ArrowLeft: back,
+    }
+    const target = targets[key]
+    if (target !== undefined) {
+      return entries[wraps ? (target + count) % count : Math.max(0, Math.min(count - 1, target))]
+    }
+    if ([...key].length !== 1) return undefined
+    const after = [...entries.slice(at + 1), ...entries.slice(0, at + 1)]
+    return after.find((el) => textOf(el).trim().toLowerCase().startsWith(key.toLowerCase()))
+  }
+}
+
+export type KeyMoves = ReturnType<typeof keyMoves>
+
+// The three below answer which entry, radio button or box a press of the key would choose, or null. Each runs on the
+// element with the focus.
+
+/** On a list of the browser's own. */
+export function entryInList(this: any, movedTo: KeyMoves, key: string): unknown {
+  const g = globalThis as any
+  const listed = this.multiple || this.size > 1
+  // Enter or Space on a closed list only opens it.
+  if (key === 'Enter' || key === ' ') return listed ? this.selectedOptions[0] ?? null : null
+  const open = [...this.options].filter((o: any) =>
+    !o.disabled && !o.hidden && !o.closest('optgroup[disabled]') && g.getComputedStyle(o).display !== 'none')
+  const at = open.filter((o: any) => o.index <= this.selectedIndex).length - 1
+  const found = movedTo(key, open, at, listed ? Math.max(1, this.size - 1) : 3, false, (o) => o.label)
+  return found && found !== this.options[this.selectedIndex] ? found : null
+}
+
+/** On a radio button of the browser's own: the arrows walk its group, round the ends. */
+export function radioFor(this: any, _movedTo: KeyMoves, key: string): unknown {
+  const g = globalThis as any
+  if (key === 'Enter' || key === ' ') return this
+  const onward = key === 'ArrowDown' || key === 'ArrowRight'
+  if (!this.name || !(onward || key === 'ArrowUp' || key === 'ArrowLeft')) return null
+  const group = [...this.getRootNode().querySelectorAll('input[type=radio]')].filter((r: any) =>
+    r.name === this.name && r.form === this.form && !r.disabled && r.getClientRects().length > 0)
+  const mirrored = (key === 'ArrowLeft' || key === 'ArrowRight') && g.getComputedStyle(this).direction === 'rtl'
+  const step = onward !== mirrored ? 1 : -1
+  const found: any = group[(group.indexOf(this) + step + group.length) % group.length]
+  return found && found !== this ? found : null
+}
+
+/** On anything else: a list or group of the page's own is read as the usual keyboard pattern for its role. */
+export function entryInGroup(this: any, movedTo: KeyMoves, key: string): unknown {
+  const roleOf = (el: any) => String(el.getAttribute('role') ?? '').trim().toLowerCase()
+  const activates = key === 'Enter' || key === ' '
+  const ENTRIES = ['option', 'radio', 'checkbox', 'menuitem', 'menuitemcheckbox', 'menuitemradio']
+  if (activates && (ENTRIES.includes(roleOf(this)) || this.type === 'checkbox')) return this
+  const holder = this.closest('[role=radiogroup],[role=listbox],[role=menu],[role=menubar]')
+  if (!holder) return null
+  const role = roleOf(holder)
+  const ITEMS: Record<string, string> = { radiogroup: '[role=radio]', listbox: '[role=option]' }
+  const items = [...holder.querySelectorAll(ITEMS[role] ?? '[role^=menuitem]')]
+  // A holder that keeps the focus itself says which entry is current.
+  const current = () => this.getRootNode().getElementById(this.getAttribute('aria-activedescendant') ?? '') ??
+    this.querySelector('[aria-selected=true],[aria-checked=true]')
+  const active = holder === this ? current() : this
+  if (activates) return holder === this ? active : null
+  // The arrows of a menu move through it without choosing.
+  if (!ITEMS[role]) return null
+  const textOf = (item: any) => String(item.textContent)
+  return movedTo(key, items, items.indexOf(active), 10, role === 'radiogroup', textOf) ?? null
 }
 
 export interface FieldMark {

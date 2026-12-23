@@ -2,6 +2,7 @@
 // browser-launcher.ts; tests replace them.
 import type { BrowserId } from '../contract/computer'
 import type { OwnAddressList } from './net-address'
+import type { Choice } from './risk'
 import type { Clock } from './timing'
 
 export interface InstalledBrowser {
@@ -81,10 +82,20 @@ export interface TargetControl {
   form?: PageElement['form']
 }
 
+/** An entry, radio button or checkbox the action would choose, with every name it has. */
+export interface TargetChoice {
+  id: number
+  kind: Choice['kind']
+  names: string[]
+}
+
 /** What an action would act on, as the browser itself reports it now. */
 export interface ActionTarget {
   name: string
   controls: TargetControl[]
+  choices?: TargetChoice[]
+  /** The browser's own number for the element that takes the text, when there is one. */
+  field?: number
   /** Text given to it is a secret. */
   sensitive: boolean
   /** What it would do cannot be told, so it is asked about. */
@@ -109,6 +120,8 @@ export interface DocumentRequest {
   byUser?: boolean
   /** The user has clicked or typed in a page since the agent last acted. */
   userActed?: boolean
+  /** A fetch-only form that is not known to be a search is being sent. */
+  sentForm?: boolean
 }
 
 export type NavigationGate = (request: DocumentRequest) => Promise<boolean>

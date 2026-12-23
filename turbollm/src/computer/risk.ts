@@ -1,6 +1,7 @@
 // Whether an action waits for approval. TurboLLM decides from the action and the real element; a model can only add
 // a signal, never remove one, and nothing turns asking off.
 import type { RiskSignal } from '../contract/computer'
+import { activationOf, characterOf } from './keys'
 
 export interface FieldMarks {
   type?: string
@@ -8,9 +9,22 @@ export interface FieldMarks {
   label?: string
 }
 
+/** An entry of a list or menu, a radio button or a checkbox. */
+export interface Choice {
+  kind: 'list-entry' | 'menu-entry' | 'radio' | 'checkbox'
+  name: string
+  accessibleName?: string
+}
+
 export interface RiskInput {
   action: string
+  /** The key of a key press. Unset means one that activates what it lands on. */
+  key?: string
   control?: { kind: string; name: string; accessibleName?: string }
+  /** What the action would choose, select or tick. */
+  chooses?: Choice
+  /** What the action would do cannot be told. */
+  unclassified?: boolean
   field?: FieldMarks
   /** Set when this action submits a form. */
   submitsForm?: { method: string; searchRole?: boolean; singleSearchBox?: boolean }
@@ -84,15 +98,31 @@ function activationSignals({ control, submitsForm }: RiskInput): RiskSignal[] {
     if (names.some(namesRisk)) signals.push('name')
     if (control.kind === 'button' && !names.some(readable)) signals.push('unnamed-button')
   }
-  const searches = submitsForm?.method === 'get' && (submitsForm.searchRole || submitsForm.singleSearchBox)
-  if (submitsForm && !searches) signals.push('form')
+  if (submitsForm && !isSearch(submitsForm)) signals.push('form')
   return signals
 }
 
+/** A fetch-only form marked as a search: sending it asks for nothing on that account. */
+export function isSearch(form: NonNullable<RiskInput['submitsForm']>): boolean {
+  return form.method === 'get' && !!(form.searchRole || form.singleSearchBox)
+}
+
+/** A click, or a press of Enter or Space: what acts on the thing it lands on. */
+const activates = ({ action, key }: RiskInput) =>
+  action === 'click' || (action === 'key' && (key === undefined || activationOf(key) !== null))
+
+const types = ({ action, key }: RiskInput) =>
+  action === 'type' || action === 'select' || (action === 'key' && key !== undefined && characterOf(key) !== null)
+
+const choosesRisk = ({ chooses }: RiskInput) =>
+  !!chooses && [chooses.name, chooses.accessibleName ?? ''].some(namesRisk)
+
 export function assessRisk(input: RiskInput): { asks: boolean; signals: RiskSignal[] } {
   const { action, field, dialog } = input
-  const signals = action === 'click' || action === 'key' ? activationSignals(input) : []
-  if ((action === 'type' || action === 'select') && field && isSensitiveField(field)) signals.push('sensitive-field')
+  const signals = activates(input) ? activationSignals(input) : []
+  if (choosesRisk(input) && !signals.includes('name')) signals.push('name')
+  if (activates(input) && input.unclassified) signals.push('unclassified')
+  if (types(input) && field && isSensitiveField(field)) signals.push('sensitive-field')
   if (action === 'dialog' && dialog?.kind === 'confirm' && dialog.accept) signals.push('confirm-dialog')
   if (input.modelMarks === 'risky') signals.push('model-marked')
   return { asks: signals.length > 0, signals }

@@ -96,6 +96,10 @@ function controlNames(tree: DomTree, node: DomNode): string[] {
 export const distinct = (names: readonly string[]) =>
   [...new Set(names.map((n) => n.replace(/\s+/g, ' ').trim()).filter(Boolean))]
 
+/** What an entry, radio button or checkbox is shown or announced as. Its stored value is not a name. */
+export const choiceNames = (tree: DomTree, node: DomNode): string[] =>
+  distinct([...namesOf(tree, node), attribute(node, 'label'), ...textsOf(node)])
+
 function formOwner(node: DomNode): DomNode | undefined {
   const named = node.attributes.get('form')
   if (named !== undefined) {
