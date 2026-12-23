@@ -4,7 +4,7 @@
 // own instead of inheriting the last test's turns, and nothing reaches it through a route module.
 import { emitInvalidation } from '../events/bus'
 import { RequestKeyClaims } from './request-key-claims'
-import { SideWorkQueue } from './side-work.js'
+import { type SideCallKind, SideWorkQueue } from './side-work.js'
 
 /** How long `turnsEnded` waits at most by default: well inside `turbollm --stop`'s 10 s and the restart's 14 s
  *  watchdog. A stopped turn that is streaming saves its reply at once; only a tool call it is running holds it. */
@@ -260,10 +260,10 @@ export class ChatTurns {
    *  A voice reply's call (`voice`) is held until the chat's voice run has been quiet for 90 s (side-work.ts), and
    *  counts only while it actually runs: held work is not real work yet, so it never makes holdsEngine() true and
    *  router swaps, the active-work probe, engine auto-update and the idle unload go ahead meanwhile (OR-12). */
-  afterReplyCall(convId: string, delayMs: number, call: () => Promise<void>, opts: { voice?: boolean } = {}): void {
+  afterReplyCall(convId: string, delayMs: number, call: () => Promise<void>, opts: { voice?: boolean; kind?: SideCallKind } = {}): void {
     const voice = opts.voice === true
     if (!voice) this.countAfterReply(convId)
-    this.sideWork.add({ convId, delayMs, voice, run: call })
+    this.sideWork.add({ convId, delayMs, voice, kind: opts.kind, run: call })
   }
 
   /** A voice turn of `convId` was accepted: its held side work waits for the run to go quiet again. */

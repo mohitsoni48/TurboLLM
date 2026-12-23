@@ -2603,3 +2603,43 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Safety net:** the gpgs_guard vector replay (comfy-guard.characterisation.test.ts) and the dlsf failure-warning tests, which already assert the exact lines.
 - **Size and risk:** 4 production files of gpu-guard-split, 1 of downloads-safety, the two rigs; the guard's public surface (GPGS-C-102.3) is unchanged since ports are construction-time.
 - **Blocks this feature?** no.
+
+## RTMD-IMPL-RP-1: `code-run-manager.ts` turn method is one 225-line function
+
+- **Where:** `turbollm/src/code/code-run-manager.ts:293-517` (the turn runner, cognitive complexity 38), `:343` (an inner function, complexity 28); the file has 309 non-blank lines. `:465` fires the session title with `void autoTitleFromConversation(...).then(...)`.
+- **Problem:** functions over the profile's 50 lines and complexity 15; a fire-and-forget call (code-quality: never fire and forget).
+- **Evidence:** RTMD-C-108 wanted the direct title call's failure reported at this call site; doing so would have meant cleaning the whole file's inherited findings inside a route refactor, so the report lives in `autoTitleFromConversation` instead (SPEC-FEEDBACK RTMD-IMPL-SF-6).
+- **Proposal:** split the turn runner into named steps (prepare, run, persist, finish) and move the title mirror into a small `SessionTitleSync` that awaits the title and owns its failure.
+- **Safety net:** `code-run-manager*.test.ts`, the RTMD Code stream flows and RTMD-C-013.6.
+- **Size and risk:** one file, central to Code sessions: medium.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-RP-2: forced generation takes the HTTP request
+
+- **Where:** `turbollm/src/chat/media/forced-routes.ts:24` (`forcedFromSend(c, d, convId, b)`), `:112` (`forcedFromContinue(c, d, conv, b, branchEdit)`).
+- **Problem:** domain decisions (is this a forced generation, may the caller generate) read the Hono `Context` to get the credential; the send-turn validate step can only reach them through a port the route closes over the request.
+- **Evidence:** `chat/routes/send-route.ts` builds `{ fromSend: (body) => forcedFromSend(c, d, convId, body) }` per request; a test of the validate step with a real forced port needs a request object.
+- **Proposal:** the route reads the credential once (`chatMediaCredential(c, d)`) and passes it; `forcedFromSend(d, convId, body, credential)` takes no request.
+- **Safety net:** the MGCH forced-send suites, RTMD-C-005.1 (forced-generation order).
+- **Size and risk:** two functions and their callers: low.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-RP-3: the run step reaches the whole `Deps`
+
+- **Where:** `turbollm/src/chat/send-turn/turn-ports.ts` (`TurnPorts.deps`), used by `run-turn.ts` and `chat-generation.ts runGeneration(d: Deps, …)`.
+- **Problem:** the generation reads a dozen members of `Deps` (config, gate, manager, sandbox, tools, media, chat turns); the step's boundary is therefore the whole daemon, not named ports.
+- **Evidence:** RTMD-IMPL-SF-1: a test that builds ports cannot tell which members the run needs, and the `store` name collides with the config store.
+- **Proposal:** a `GenerationPorts` interface naming what `runGeneration` and `generation-core.ts` read (config snapshot, gate, engine status, tools, sandbox, media), built once by the boot wiring.
+- **Safety net:** `chat-routes.generation.test.ts`, `chat-routes.persist.test.ts`, `generation-core*.test.ts`.
+- **Size and risk:** `generation-core.ts` and its three callers (chat, routines, ext): medium.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-RP-4: `modelHold` is keyed on an upstream result's error code
+
+- **Where:** `turbollm/src/chat/held-chat-model.ts:11` (`modelHold(d, resolved)` holds only when `resolved.code === 'model_not_loaded'`); `turbollm/src/chat/send-turn/turn-ports.ts` rebuilds a `ChatUpstreamResult` from a refusal to call it.
+- **Problem:** whether a turn is held is decided by matching an error string, and the caller must reconstruct a result shape to ask.
+- **Evidence:** the hold port in `turnPorts` passes `{ ok: false, status: 409, code, message }` only so `modelHold` can read `code`.
+- **Proposal:** `modelHold(d, refusalCode: string | null)`, or `resolveChatUpstream` answering a `held` variant itself.
+- **Safety net:** RTMD held-turns flows, MGEN-C-031 suites.
+- **Size and risk:** two callers: low.
+- **Blocks this feature?** No.

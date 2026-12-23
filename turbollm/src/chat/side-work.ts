@@ -1,12 +1,18 @@
 // A chat's side work after a reply (auto-title, auto-memory; ADR-501 d6, arch §11.7 C1). A typed reply's calls run
 // after their delay, as before. A voice reply's calls are held until the chat's voice run has been quiet for
 // VOICE_QUIET_MS: run between voice turns, they would evict the voice prefix from the engine's only slot (ADR-457).
-// The queue only times the calls; whether held work counts as using the engine is its owner's call (OR-12).
+// The queue only times the calls; whether held work counts as using the engine is its owner's call (OR-12). A call
+// that fails is reported once, here, and the next one still runs (route-modules RTMD-C-108).
 
 export const VOICE_QUIET_MS = 90_000
 
+/** What a side call does, as its failure line names it. */
+export type SideCallKind = 'title' | 'memory'
+
 export interface SideWork {
   convId: string
+  /** Named in the call's failure line. */
+  kind?: SideCallKind
   /** Typed work only: how long after `add()` the call runs. Held voice work ignores it; it is due `quietMs` after
    *  `add()` or after the chat's last `noteVoiceTurn`, whichever is later. */
   delayMs: number
@@ -102,10 +108,24 @@ export class SideWorkQueue {
     this.opts.onStart(work.convId, work.voice)
     try {
       await work.run()
-    } catch {
+    } catch (error) {
       // Title and memory are best-effort: a failed call ends like a finished one, and the next one still runs.
+      reportFailedSideCall(work.convId, work.kind, error)
     } finally {
       this.opts.onSettled(work.convId, work.voice)
     }
   }
+}
+
+/** The one line a failed side call leaves: the conversation, the kind of call and the error, never the messages'
+ *  text (RTMD-C-013.3). */
+export function reportFailedSideCall(convId: string, kind: SideCallKind | undefined, error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error)
+  console.warn(`[chat] ${kind ? `${kind} ` : ''}side call failed for ${convId}: ${message}`)
+}
+
+/** An engine answer to a side call whose status is not 2xx, as the error its caller reports: a refusal (a 503 while
+ *  a model loads) is a failure as much as a refused connection. */
+export function refusedAnswerError(res: Response): Error {
+  return new Error(`the engine answered with status ${res.status}`)
 }

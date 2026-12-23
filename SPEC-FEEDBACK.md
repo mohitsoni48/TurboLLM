@@ -2362,3 +2362,46 @@ Raised while building the plan's changes on `dexter/chat-engine-fixes-web-typesc
 ### CHEF-IMPL-SF-7: failures found on the base, unchanged by this work
 
 Run on a worktree of the base (13802852) with the same core stub: `src/media/workflows/test/mgwf-manifest.test.ts` MGWF-C-004.1 to MGWF-C-004.5, `mgwf-comfy-refusal.test.ts` MGWF-C-012.2, `mgwf-privacy.test.ts` MGWF-C-071.1, `src/media/nsfw/test/persistence.test.ts` MGNB-C-010.2, `src/api/routes.route-table.test.ts` (its list already differs on the download routes; the credential read adds `GET /api/v1/auth/whoami` to it), and web `src/media/gallery/gallery-strings.test.tsx` MGGL-C-061.1.
+
+## route-modules · web-typescript (implementation, contract revision 9) · chat slice
+
+Raised while building the chat slice (chat entry point, chat route groups, send-turn steps, malformed chat bodies, side-call log). Numbering local to this pass (RTMD-IMPL-SF-n).
+
+### RTMD-IMPL-SF-1: the send-steps run test cannot pass with a correct run step (test update owed)
+
+- **Test:** `src/rtmd/test/send-steps.test.ts` "run streams the scripted frames to a captured sink, for send and for continue" (RTMD-C-014.7).
+- **Problem 1, the ports object:** `portsFor` builds `{ ...rtmd.deps, store: rtmd.db, turns, upstream, hold, forced }`. `Deps.store` is the daemon's config store (`d.store.snapshot()`), so the spread replaces it with the conversation store. Any run step needs the config (approval wait, titles, memory, auto-compaction, tool policies): with this object the generation cannot read it. The built `TurnPorts` is `{ deps, store, turns, upstream, hold }` (`chat/send-turn/turn-ports.ts`): the persist and resolve steps use `store`, `turns`, `upstream`, `hold`, which the test supplies, and pass; the run step reads `ports.deps`, which the test does not supply (it fails in `maybeAutoCompact` with `d` undefined).
+- **Problem 2, the fake upstream:** the resolve fake answers `{ url, model, kind }`. A `ChatUpstream` is `{ target, modelField, modelName, ctxMax, ... }`; with the fake the engine request goes to `undefined/v1/chat/completions`, so no `delta` frame can arrive whatever the step does.
+- **Recommendation:** in `portsFor` add `deps: rtmd.deps`, and make the default upstream `{ target: rtmd.engine.url, modelField: 'rtmd-model', modelName: 'RTMD Model', ctxMax: 32768 }`. The validate, resolve and persist tests pass as written.
+
+### RTMD-IMPL-SF-2: RTMD-C-014.9's re-export check misses a dynamic import (test update owed)
+
+- **Test:** `src/rtmd/test/structure.test.ts` RTMD-C-014.9, "the entry points re-export only names tests import". It looks for `import … NAME … from '…chat-routes'`.
+- **Problem:** `src/chat/stream-error.test.ts:20,31` read `engineErrorText` with `const { engineErrorText } = await import('./chat-routes')`, which the pattern does not match. The entry point keeps `export { engineErrorText, streamChunkError } from '../engines/engine-error'` so that suite keeps passing unchanged (RTMD-C-002.10); dropping it would break it, and changing a dynamic import line is not an import change the suite-change judge allows.
+- **Recommendation:** the check also accepts `await import('…chat-routes…')` destructuring. Until then RTMD-C-014.9 fails on this name once the `chatCodeAuthorization` import follow-up (RTMD-IMPL-SF-3) is made.
+
+### RTMD-IMPL-SF-3: existing-suite follow-ups after the chat layout (test author, allowed by RTMD-C-101)
+
+Exactly what moved, so each change is an import, a path literal or a malformed-reading assertion:
+- `src/chat/chat-routes.test.ts:14` imports `recentTitleTurns, chatCodeAuthorization, readCappedJson, registerChatRoutes, voiceClipsRefusal` from `./chat-routes.js`. Split it: `import { chatCodeAuthorization } from './send-turn/code-routine-decision.js'`, the other four stay on `./chat-routes.js` (the entry re-exports them). Until then the whole file fails to load (TS2305 in typecheck).
+- `src/chat/chat-routes.test.ts:213-221`: the retired decision-counting check (RTMD-C-002.14); `const isCodeAuthorized = chatCodeAuthorization(c, d)` no longer exists in any file.
+- `src/chat/chat-routes.test.ts:1820-1828`: `readCappedJson` (still exported under that name from the entry, defined in `api/request-body.ts`) now answers a `BodyReading`: `{ kind: 'value', value }`, `{ kind: 'empty' }`, `{ kind: 'malformed' }` or `{ kind: 'too_large' }`. Lines 1825 to 1828 become `{kind:'value',value:{a:1}}`, `{kind:'too_large'}`, `{kind:'malformed'}` (was `{ok:true,value:{}}`) and `{kind:'empty'}`.
+- `src/chat/chat-routes.conversation-body.test.ts:145`: PATCH `/conversations/:id` with `'not json'` now answers 400 `invalid_input` "The request body is not valid JSON." (RTMD-C-011), not 200.
+- `src/chat/chat-agent-routes.body.test.ts:163`: no chat file declares `async function body<` any more (the chat routes read through `readChatBody` over `api/request-body.ts`); the expected list loses `'chat/chat-routes.ts'`.
+- `src/util/daemon-ticks.test.ts:28`: the reply stream keepalive `setInterval` moved from `chat/chat-routes.ts` to `chat/routes/run-viewer.ts` (count 1, same reason).
+- Optional: `src/code/code-run-manager.ts:29` and `src/media/test/gpu-model-hold-requests.test.ts:13` import `autoTitleFromConversation` from `chat/chat-routes`, which re-exports it from `chat/auto-title.ts`; both keep working unchanged.
+
+### RTMD-IMPL-SF-4: the chat corpus case `ch-tokens-usage` depends on the wall clock (test update owed)
+
+- **Case:** `src/rtmd/test/corpus/chat.json` `ch-tokens-usage` (RTMD-C-002.1, also counted by RTMD-C-011.8 and RTMD-C-002.8). Recorded at 2026-12-23T16:31Z: `peakHour` 22 and hourly buckets of that time.
+- **What happens:** the case makes a turn now and reads `/tokens/usage?range=7d`. Replayed after the local hour changed (17:51Z here), `peakHour` and the bucket counts differ, so the case reads `unlisted_change body` on any code. It passed in the first run of this pass (same hour) and failed in the second, with no change to the usage route or the store.
+- **Recommendation:** run the case under the fixed clock the plan names (`t.mock.timers.enable({ apis: ['Date'], now: FIXED_NOW })`), or normalise `peakHour`, `firstMessageAt` and the bucket `start`s.
+
+### RTMD-IMPL-SF-5: `api/request-body.ts` is shared by both builders
+
+The request-parsing layer (RTMD-C-106) is `turbollm/src/api/request-body.ts`: `readJsonRequest(req)`, `readCappedJson(req, max)` (the name the existing chat suite imports, not the plan's `readCappedJsonRequest`), `MALFORMED_JSON_MESSAGE` and `BodyReading` (`value` / `empty` / `malformed`, plus `too_large` from the capped reader). The Code and External Chat API builder reads its bodies through the same layer; if that branch adds the same file, the merge keeps one copy with these names.
+
+### RTMD-IMPL-SF-6: the side-call line's level and the direct title call's reporting place
+
+- The line is `console.warn('[chat] <kind> side call failed for <conversation id>: <error message>')`, per RTMD-SF-11's recommendation (the spec's Assumption says "the daemon's normal log level"); a non-2xx engine answer is the error `the engine answered with status <n>`.
+- RTMD-C-108 says the direct title call's failure is reported "at its call site". `code/code-run-manager.ts` (the call site) is outside this slice and carries inherited profile findings (309 non-blank lines, a 225-line function of complexity 38) that touching it would oblige cleaning. So `autoTitleFromConversation` itself reports its failure once with the same line and never rejects; `code-run-manager.ts` is unchanged and its `void … .then(…)` can no longer leave a rejection unhandled. If the owner wants the line written in `code-run-manager.ts`, that file needs its own refactor first (REFACTOR-PROPOSALS RTMD-IMPL-RP-1).
