@@ -10,12 +10,32 @@ export const CHAN_FINAL_SKIP = '<|start|>assistant<|channel|>final<|message|>'
 
 export type ParsePhase = 'initial' | 'reasoning' | 'skipFinal' | 'content'
 
+/** A reasoning block's tags: its opener, its closer, and for a channel reply the marker that follows the closer. */
+export interface ReasoningTag {
+  open: string
+  close: string
+  final?: string
+}
+
+/** The tags the parser looks for in a reply, in order of preference when two openers start at one place. */
+export const REPLY_TAGS: readonly ReasoningTag[] = [
+  { open: THINK_OPEN, close: THINK_CLOSE },
+  { open: CHAN_ANALYSIS_OPEN, close: CHAN_CLOSE, final: CHAN_FINAL_SKIP },
+]
+
 export interface ParseState {
   phase: ParsePhase
+  /** Whether the reasoning block read is a channel one (its tag has a final marker). */
   isChannel: boolean
   buf: string
   /** The reply's opening, held while it could be a copied interruption note (interruption-marks.ts). */
   opening: ReplyOpening
+  /** The tags looked for (REPLY_TAGS unless a caller gave its own). */
+  tags: readonly ReasoningTag[]
+  /** Characters received while the opening window was open (phase `initial`). */
+  windowRead: number
+  /** The tag of the reasoning block being read, or whose closer was the last read. */
+  reasoningTag: ReasoningTag | null
 }
 
 export interface ParseEvent {
@@ -23,8 +43,8 @@ export interface ParseEvent {
   text: string
 }
 
-export function initParseState(): ParseState {
-  return { phase: 'initial', isChannel: false, buf: '', opening: UNREAD_OPENING }
+export function initParseState(tags: readonly ReasoningTag[] = REPLY_TAGS): ParseState {
+  return { phase: 'initial', isChannel: false, buf: '', opening: UNREAD_OPENING, tags, windowRead: 0, reasoningTag: null }
 }
 
 /** Feed one raw-content chunk into the streaming parser. Returns the updated state
@@ -34,84 +54,102 @@ export function feedChunk(state: ParseState, raw: string): { state: ParseState; 
   return withoutCopiedNotes(next, events)
 }
 
+/** One step of the phase machine: what it released, and what is left to read. */
+interface Step {
+  state: ParseState
+  events: ParseEvent[]
+  /** Nothing more can be decided until the next chunk. */
+  waits: boolean
+}
+
 function splitChunk(state: ParseState, raw: string): { state: ParseState; events: ParseEvent[] } {
   const events: ParseEvent[] = []
-  let { phase, isChannel, buf } = state
-  buf += raw
+  let current: ParseState = { ...state, buf: state.buf + raw, windowRead: state.phase === 'initial' ? state.windowRead + raw.length : state.windowRead }
+  while (current.buf.length > 0) {
+    const step = stepPhase(current)
+    events.push(...step.events)
+    current = step.state
+    if (step.waits) break
+  }
+  return { state: current, events }
+}
 
-  while (buf.length > 0) {
-    if (phase === 'initial') {
-      const thinkIdx = buf.indexOf(THINK_OPEN)
-      const chanIdx  = buf.indexOf(CHAN_ANALYSIS_OPEN)
-      const hasThink = thinkIdx >= 0
-      const hasChan  = chanIdx >= 0
-      const useThink = hasThink && (!hasChan || thinkIdx <= chanIdx)
-      const openIdx  = useThink ? thinkIdx : hasChan ? chanIdx : -1
-      const openTag  = useThink ? THINK_OPEN : CHAN_ANALYSIS_OPEN
+function stepPhase(state: ParseState): Step {
+  if (state.phase === 'initial') return readOpening(state)
+  if (state.phase === 'reasoning') return readReasoning(state)
+  if (state.phase === 'skipFinal') return skipFinalMarker(state)
+  return { state: { ...state, buf: '' }, events: [{ type: 'delta', text: state.buf }], waits: true }
+}
 
-      if (openIdx === 0) {
-        isChannel = !useThink
-        phase = 'reasoning'
-        buf = buf.slice(openTag.length)
-      } else if (openIdx > 0) {
-        events.push({ type: 'delta', text: buf.slice(0, openIdx) })
-        isChannel = !useThink
-        phase = 'reasoning'
-        buf = buf.slice(openIdx + openTag.length)
-      } else {
-        // 29-char lookahead: safe threshold to detect the 30-char CHAN_ANALYSIS_OPEN
-        // before flushing, avoiding false flushes mid-tag.
-        const safeLen = buf.length - (CHAN_ANALYSIS_OPEN.length - 1)
-        if (safeLen > 0) {
-          events.push({ type: 'delta', text: buf.slice(0, safeLen) })
-          buf = buf.slice(safeLen)
-          phase = 'content'
-        } else {
-          break
-        }
-      }
-    } else if (phase === 'reasoning') {
-      const closeTag = isChannel ? CHAN_CLOSE : THINK_CLOSE
-      const closeIdx = buf.indexOf(closeTag)
-      if (closeIdx >= 0) {
-        if (closeIdx > 0) {
-          events.push({ type: 'reasoning', text: buf.slice(0, closeIdx) })
-        }
-        const wasChannel = isChannel
-        buf = buf.slice(closeIdx + closeTag.length)
-        phase = wasChannel ? 'skipFinal' : 'content'
-        if (!wasChannel && buf) {
-          events.push({ type: 'delta', text: buf })
-          buf = ''
-        }
-      } else if (buf.length >= closeTag.length) {
-        const safe = buf.length - (closeTag.length - 1)
-        events.push({ type: 'reasoning', text: buf.slice(0, safe) })
-        buf = buf.slice(safe)
-      } else {
+/** The opening window: an opener anywhere in the unread text starts reasoning; without one, the window closes once
+ *  more characters than the longest opener's length minus one were received, and otherwise everything but an end
+ *  that could start an opener is released. */
+function readOpening(state: ParseState): Step {
+  const { buf, tags } = state
+  const found = earliestOpener(buf, tags)
+  if (found) {
+    const before: ParseEvent[] = found.at > 0 ? [{ type: 'delta', text: buf.slice(0, found.at) }] : []
+    const reasoning = { ...state, phase: 'reasoning' as const, reasoningTag: found.tag, isChannel: found.tag.final !== undefined, buf: buf.slice(found.at + found.tag.open.length) }
+    return { state: reasoning, events: before, waits: false }
+  }
+  const longestOpener = Math.max(...tags.map((tag) => tag.open.length))
+  if (state.windowRead > longestOpener - 1) return { state: { ...state, phase: 'content', buf: '' }, events: [{ type: 'delta', text: buf }], waits: true }
+  return release(state, 'delta', heldTailLength(buf, tags.map((tag) => tag.open)))
+}
+
+/** A reasoning block: its closer ends it; otherwise everything but an end that could start the closer is released. */
+function readReasoning(state: ParseState): Step {
+  const tag = state.reasoningTag
+  if (!tag) return { state: { ...state, phase: 'content' }, events: [], waits: false }
+  const closeAt = state.buf.indexOf(tag.close)
+  if (closeAt < 0) return release(state, 'reasoning', heldTailLength(state.buf, [tag.close]))
+  const events: ParseEvent[] = closeAt > 0 ? [{ type: 'reasoning', text: state.buf.slice(0, closeAt) }] : []
+  const phase = tag.final === undefined ? 'content' : 'skipFinal'
+  return { state: { ...state, phase, buf: state.buf.slice(closeAt + tag.close.length) }, events, waits: false }
+}
+
+/** After a channel closer: the final marker is skipped. */
+function skipFinalMarker(state: ParseState): Step {
+  const marker = state.reasoningTag?.final ?? ''
+  const { buf } = state
+  if (buf.startsWith(marker)) return { state: { ...state, phase: 'content', buf: buf.slice(marker.length) }, events: [], waits: false }
+  if (marker.startsWith(buf)) return { state, events: [], waits: true }
+  // Unexpected prefix (e.g. whitespace between <|end|> and <|start|>assistant…).
+  // Find the token anywhere in the buffer so content after it isn't discarded.
+  const markerAt = buf.indexOf(marker)
+  return { state: { ...state, phase: 'content', buf: markerAt >= 0 ? buf.slice(markerAt + marker.length) : '' }, events: [], waits: false }
+}
+
+/** Releases all of the unread text as `type` but its last `held` characters, and waits for the next chunk. */
+function release(state: ParseState, type: ParseEvent['type'], held: number): Step {
+  const cut = state.buf.length - held
+  const events: ParseEvent[] = cut > 0 ? [{ type, text: state.buf.slice(0, cut) }] : []
+  return { state: { ...state, buf: state.buf.slice(cut) }, events, waits: true }
+}
+
+/** The earliest opener in `text`; at one place, the first in the tag list. */
+function earliestOpener(text: string, tags: readonly ReasoningTag[]): { at: number; tag: ReasoningTag } | null {
+  let earliest: { at: number; tag: ReasoningTag } | null = null
+  for (const tag of tags) {
+    const at = text.indexOf(tag.open)
+    if (at >= 0 && (earliest === null || at < earliest.at)) earliest = { at, tag }
+  }
+  return earliest
+}
+
+/** The length of the longest end of `text` that is a proper prefix of one of `tags`: what must be held until the
+ *  next chunk decides whether it is that tag. */
+export function heldTailLength(text: string, tags: readonly string[]): number {
+  let longest = 0
+  for (const tag of tags) {
+    for (let length = Math.min(tag.length - 1, text.length); length > longest; length--) {
+      if (text.endsWith(tag.slice(0, length))) {
+        longest = length
         break
       }
-    } else if (phase === 'skipFinal') {
-      if (buf.startsWith(CHAN_FINAL_SKIP)) {
-        buf = buf.slice(CHAN_FINAL_SKIP.length)
-        phase = 'content'
-      } else if (CHAN_FINAL_SKIP.startsWith(buf) && buf.length < CHAN_FINAL_SKIP.length) {
-        break
-      } else {
-        // Unexpected prefix (e.g. whitespace between <|end|> and <|start|>assistant…).
-        // Find the token anywhere in the buffer so content after it isn't discarded.
-        const skipIdx = buf.indexOf(CHAN_FINAL_SKIP)
-        buf = skipIdx >= 0 ? buf.slice(skipIdx + CHAN_FINAL_SKIP.length) : ''
-        phase = 'content'
-      }
-    } else {
-      events.push({ type: 'delta', text: buf })
-      buf = ''
-      break
     }
   }
-
-  return { state: { ...state, phase, isChannel, buf }, events }
+  return longest
 }
 
 /** Passes the reply's text through its opening, so a copied interruption note never becomes reply text. */
