@@ -1,7 +1,6 @@
 // The media store routes (MGEN-C-052-058, MGEN-C-108): read, file, list, summary, register and delete, mounted on the
 // daemon's API and on the Turbo Link façade with the same handlers. A Turbo Link token reaches only its own items.
 import type { Context, Hono } from 'hono'
-import { Readable } from 'node:stream'
 import type { MediaCredential } from '../domain/access'
 import type { MediaModule } from '../media-module'
 import { MediaRejectedError } from '../store/media-store'
@@ -12,6 +11,7 @@ import { denied, type MediaMount, notFound } from './route-access'
 import { readRegistration } from './registration-body'
 import { ForwardRefusal } from '../backend/forwarding/forwarded-media'
 import { hostFile, hostRecord, hostSummary } from './host-media'
+import { answerStoredFile } from './ranged-answer'
 
 /** `onDeleted` hears each item a delete actually removed (the gallery's log line, MGGL-C-107). */
 export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaMount, onDeleted?: (item: MediaItem) => void): void {
@@ -59,10 +59,9 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_read')
     if (found instanceof Response) return found
     if (media.forwarding?.media.isOnHost(found.id) && media.store.repo.isLive(found.id)) return hostFile(c, media.forwarding, found)
-    const file = media.store.file(found.id)
-    if (!file) return notFound(c)
-    const headers = { 'content-type': found.mediaType, 'content-length': String(found.bytes), 'x-content-type-options': 'nosniff' }
-    return c.body(Readable.toWeb(file) as ReadableStream<Uint8Array>, 200, headers)
+    // One byte range honoured (DLSF-C-108): a forwarding device relays a browser's resume or seek through this read.
+    if (!media.store.repo.isLive(found.id) || !media.store.storedPath(found.id)) return notFound(c)
+    return answerStoredFile(c, media.store, found)
   })
 
   app.delete(`${base}/:id`, (c) => {

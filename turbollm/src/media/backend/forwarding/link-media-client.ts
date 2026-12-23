@@ -6,10 +6,25 @@
 import { openAsBlob } from 'node:fs'
 import { buildUpstream, linkHeaders } from '../../../link/link-proxy'
 import type { LinkRecord } from '../../../link/types'
+import { type MediaClock, systemClock } from '../../clock'
+import { StallWatch } from './stall-watch'
 
 export type HostAnswer<T = Record<string, unknown>> = { kind: 'answer'; status: number; body: T } | { kind: 'unreachable' }
 
 export type HostStream = { kind: 'stream'; body: ReadableStream<Uint8Array> } | { kind: 'refused'; status: number } | { kind: 'unreachable' }
+
+/** The host's answer to a media file read, with what a ranged answer needs relayed (DLSF-C-050). */
+export type HostFile =
+  | { kind: 'file'; status: 200 | 206; contentRange: string | null; body: ReadableStream<Uint8Array> }
+  | { kind: 'unsatisfiable' }
+  | { kind: 'refused'; status: number }
+  | { kind: 'unreachable' }
+
+/** The span a media file read asks the host for: the browser's own `Range` and `If-Range`, passed on as they came. */
+export interface FileAsk {
+  range?: string
+  ifRange?: string
+}
 
 /** The file to register on the host: staged on this device until the host answers. */
 export interface RegisterUpload {
@@ -19,7 +34,7 @@ export interface RegisterUpload {
 }
 
 const CALL_DEADLINE_MS = 8000
-/** A file transfer may take long on a slow link; the deadline only stops one that has stalled for good. */
+/** The register upload's total deadline. A media file read has none: it is ended only by a stall (stall-watch.ts). */
 const TRANSFER_DEADLINE_MS = 30 * 60_000
 const JOBS = '/v1/media-generation/jobs'
 const MEDIA = '/v1/media'
@@ -28,6 +43,8 @@ export class LinkMediaClient {
   constructor(
     private readonly link: Pick<LinkRecord, 'baseUrl' | 'token'>,
     private readonly fetchImpl: typeof fetch = fetch,
+    /** The media module's clock: a media file read's stall timer runs on it (DLSF-C-109). */
+    private readonly clock: MediaClock = systemClock,
   ) {}
 
   availability(): Promise<HostAnswer> {
@@ -91,9 +108,23 @@ export class LinkMediaClient {
     return this.send('POST', MEDIA, form, TRANSFER_DEADLINE_MS)
   }
 
-  /** The item's bytes as the host streams them, or why they cannot be had. */
-  async mediaFile(mediaId: string, signal: AbortSignal): Promise<HostStream> {
-    return this.open(`${MEDIA}/${encodeURIComponent(mediaId)}/file`, AbortSignal.any([signal, AbortSignal.timeout(TRANSFER_DEADLINE_MS)]))
+  /** The item's bytes as the host streams them (the whole file, or the span `ask` names when the host honours it), or
+   *  why they cannot be had. The read is ended when the host sends nothing for the stall time, and only then. */
+  async mediaFile(mediaId: string, signal: AbortSignal, ask: FileAsk = {}): Promise<HostFile> {
+    const stall = new StallWatch(this.clock)
+    const headers = linkHeaders(this.link)
+    if (ask.range !== undefined) headers.set('range', ask.range)
+    if (ask.ifRange !== undefined) headers.set('if-range', ask.ifRange)
+    stall.arm()
+    try {
+      const url = buildUpstream(this.link, `${MEDIA}/${encodeURIComponent(mediaId)}/file`)
+      const response = await this.fetchImpl(url, { headers, signal: AbortSignal.any([signal, stall.signal]) })
+      return fileAnswer(response, stall)
+    } catch (error) {
+      stall.stop()
+      if (isNetworkFailure(error)) return { kind: 'unreachable' }
+      throw error
+    }
   }
 
   /** The item's thumbnail as the host's gallery makes it (media-generation/gallery, MGGL-C-050). */
@@ -135,6 +166,16 @@ export class LinkMediaClient {
       throw error
     }
   }
+}
+
+async function fileAnswer(response: Response, stall: StallWatch): Promise<HostFile> {
+  if ((response.status !== 200 && response.status !== 206) || !response.body) {
+    stall.stop()
+    await response.body?.cancel()
+    return response.status === 416 ? { kind: 'unsatisfiable' } : { kind: 'refused', status: response.status }
+  }
+  stall.arm()
+  return { kind: 'file', status: response.status, contentRange: response.headers.get('content-range'), body: stall.watch(response.body) }
 }
 
 async function jsonBody(response: Response): Promise<Record<string, unknown>> {
