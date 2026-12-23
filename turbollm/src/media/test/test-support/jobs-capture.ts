@@ -83,52 +83,50 @@ export function captureTelemetry(emitter: object): TelemetryCapture {
   }
 }
 
+/** One write to stdout or stderr: the console writes through them, so a console call is one entry too. */
+export interface LogEntry {
+  stream: 'stdout' | 'stderr'
+  /** The chunk as UTF-8, without one trailing line end. */
+  text: string
+  /** `Date.now()` when the write was made. */
+  at: number
+}
+
 export interface LogCapture {
-  /** Everything written to the console and to stdout and stderr, one entry per write. */
+  /** Everything written to stdout and stderr while capturing, one entry per write, in order. */
+  readonly entries: LogEntry[]
+  /** The entries' texts. */
   readonly lines: string[]
   restore(): void
 }
 
-type ConsoleMethod = 'log' | 'info' | 'warn' | 'error' | 'debug'
-const CONSOLE_METHODS: readonly ConsoleMethod[] = ['log', 'info', 'warn', 'error', 'debug']
-
-/** Records the daemon log (the daemon logs to the console) and passes every write through unchanged. */
+/** Records the daemon log and passes every write through unchanged. Only the two streams' writes are wrapped: the
+ *  console writes through them, so each console call is seen once (test-support TSUP-C-034). */
 export function captureDaemonLog(): LogCapture {
+  const entries: LogEntry[] = []
   const lines: string[] = []
-  const consoleBefore = new Map(CONSOLE_METHODS.map((name) => [name, console[name]]))
-  for (const name of CONSOLE_METHODS) {
-    const write = consoleBefore.get(name) as (...args: unknown[]) => void
-    console[name] = (...args: unknown[]) => {
-      lines.push(args.map((arg) => (typeof arg === 'string' ? arg : safeJson(arg))).join(' '))
-      write.apply(console, args)
-    }
-  }
-  const streams = [process.stdout, process.stderr]
-  const writesBefore = streams.map((stream) => stream.write)
-  streams.forEach((stream, i) => {
+  const streams = [
+    { name: 'stdout' as const, stream: process.stdout },
+    { name: 'stderr' as const, stream: process.stderr },
+  ]
+  const writesBefore = streams.map(({ stream }) => stream.write)
+  streams.forEach(({ name, stream }, i) => {
     const write = writesBefore[i]
     stream.write = ((chunk: unknown, ...rest: unknown[]) => {
-      lines.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8'))
+      const text = (typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8')).replace(/\n$/, '')
+      entries.push({ stream: name, text, at: Date.now() })
+      lines.push(text)
       return (write as (...a: unknown[]) => boolean).call(stream, chunk, ...rest)
     }) as typeof stream.write
   })
   return {
+    entries,
     lines,
     restore() {
-      for (const name of CONSOLE_METHODS) console[name] = consoleBefore.get(name) as Console[ConsoleMethod]
-      streams.forEach((stream, i) => {
+      streams.forEach(({ stream }, i) => {
         stream.write = writesBefore[i]
       })
     },
-  }
-}
-
-function safeJson(value: unknown): string {
-  try {
-    return JSON.stringify(value) ?? String(value)
-  } catch (error) {
-    if (error instanceof TypeError) return String(value)
-    throw error
   }
 }
 

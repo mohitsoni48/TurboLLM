@@ -8,7 +8,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import type { SqlDb } from '../../../chat/store/sqlite-adapter'
 import type { MediaDaemon } from '../../test/test-support/media-daemon'
 import { IngressCaller } from '../../test/test-support/store-access'
 import { assertPermissionDenied } from '../../test/test-support/store-credentials'
@@ -24,10 +23,10 @@ const TWO_SECOND_VIDEO = {
 const BASE = Date.UTC(2026, 11, 1, 10, 0, 0)
 const MINUTE = 60_000
 
-/** Sets a chat's updated time, as the checks' seeder records it ("at least 1 s apart", fork and branch seeding). */
+/** Sets a chat's updated time, as the checks' seeder records it ("at least 1 s apart", fork and branch seeding): a
+ *  stored-time write through the store's public handle, not a probe (test-support TSUP-C-030.1). */
 function setUpdated(daemon: MediaDaemon, conversationId: string, at: number): void {
-  const db = (daemon.deps.db as unknown as { db: SqlDb }).db
-  db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(new Date(at).toISOString(), conversationId)
+  daemon.deps.db.handle.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(new Date(at).toISOString(), conversationId)
 }
 
 async function chatTitle(world: { fixture: { readChat(id: string): Promise<{ body: unknown }> } }, id: string): Promise<string> {

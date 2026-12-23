@@ -7,7 +7,7 @@ import type { MediaClock } from '../clock'
 import type { MediaStore } from '../store/media-store'
 import { ChatExports } from './export/chat-exports'
 import { consoleGalleryLog, type GalleryLog } from './gallery-log'
-import { ArchiveImports } from './import/archive-import'
+import { ArchiveImports, type ImportHold, NO_IMPORT_HOLD } from './import/archive-import'
 import { ensureGallerySchema, ImportJournal } from './import/import-journal'
 import { GalleryListing } from './listing/gallery-listing'
 import { GalleryQueries } from './listing/gallery-queries'
@@ -22,6 +22,8 @@ export interface GalleryBootOptions {
   clock?: MediaClock
   /** Tests only: makes thumbnails in place of the real decoder. */
   thumbnailMaker?: unknown
+  /** Tests only: holds an archive import after each item it registers (no hold when absent). */
+  importHold?: ImportHold
 }
 
 export interface GalleryModuleOptions {
@@ -57,7 +59,7 @@ export class GalleryModule {
     this.exports = new ChatExports({ ...sources, db: options.db, log: this.log })
     const journal = new ImportJournal(options.db.handle)
     const tempDir = join(options.dataDir, 'gallery', 'imports')
-    this.imports = new ArchiveImports({ db: options.db, store: options.store, forwarded: options.forwarded, journal, clock: options.clock, log: this.log, tempDir })
+    this.imports = new ArchiveImports({ db: options.db, store: options.store, forwarded: options.forwarded, journal, clock: options.clock, log: this.log, tempDir, hold: options.boot?.importHold ?? NO_IMPORT_HOLD })
   }
 
   /** Boot recovery: undoes an import a stop interrupted (MGGL-C-043.2). */

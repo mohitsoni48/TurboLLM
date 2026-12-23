@@ -6,6 +6,7 @@
 import { closeGalleryApp, findIn, openGalleryApp, openTab, tileOf } from '../../test/mggl-app'
 import { act, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeDaemonTable } from '../../test/fake-daemon-table'
 import { serveComposerRoutes } from '../../test/mgch-composer-daemon'
 import type { GalleryDaemon } from '../../test/mggl-gallery-daemon'
 import {
@@ -214,13 +215,12 @@ describe('what a blurred item is called', () => {
 describe('before the page knows the setting', () => {
   it('SF-8 MGNB-C-103 until the media status arrives a flagged result shows no pixels and no overlay, a safe one shows normally, and the flagged one is blurred once it arrives', async () => {
     let release: () => void = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
     const { tab } = await openGalleryApp(CHAT, { scene: { nsfw: NSFW_ON } }, (d) => {
       chatWithResults(d, 'A', [
         { id: 'f', fields: judged('flagged') },
         { id: 's', fields: judged('safe') },
       ])
-      holdStatus(held)
+      release = fakeDaemonTable().hold((request: { path: string }) => STATUS_READS.includes(request.path))
     })
     const flagged = await findSurface(tab.root, 'card', 'f')
     expect(within(flagged).queryAllByRole('img', { hidden: true }).filter((image) => image.getAttribute('src'))).toEqual([])
@@ -237,17 +237,6 @@ describe('before the page knows the setting', () => {
   })
 })
 
-/** Holds the media status read and the event stream (which opens with the status snapshot) until `held` resolves.
- *  The requests reach the daemon at once, so they are recorded; only their answers wait. */
-function holdStatus(held: Promise<void>): void {
-  const inner = globalThis.fetch
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, 'http://localhost:3000').pathname
-      const answer = inner(input, init)
-      if (path === '/api/v1/media-generation/status' || path === '/api/v1/events' || path === '/api/v1/status') await held
-      return answer
-    }),
-  )
-}
+/** The media status read and the event stream (which opens with the status snapshot) that the table holds until
+ *  released. The requests reach the daemon at once, so they are recorded; only their answers wait. */
+const STATUS_READS = ['/api/v1/media-generation/status', '/api/v1/events', '/api/v1/status']

@@ -14,10 +14,10 @@ import type { EventLog } from '../../test/test-support/event-log'
 import { acceptedJobId } from '../../test/test-support/forward-jobs'
 import { bootLinkPair, chatSubmission, chatWithMessages, HOST_MACHINE, type LinkPair } from '../../test/test-support/forward-pair'
 import { until } from '../../test/test-support/forward-wait'
+import { captureDaemonLog } from '../../test/test-support/jobs-capture'
 import type { MediaDaemon } from '../../test/test-support/media-daemon'
 import { classifierInstall, FakeClassifier } from './test-support/fake-classifier'
-import { DaemonLogCapture } from './test-support/judge-log'
-import { judgeNoticeLog, type NoticeEvent } from './test-support/nsfw-judges'
+import { judgeNoticeLog, type NoticeEvent, verdictLinesOf } from './test-support/nsfw-judges'
 import { blurInConfig, nsfwStatus, readBlurSetting, registerItem, setBlur, verdictNotice, verdictRead } from './test-support/nsfw-daemon'
 import { FAKE_VERSION, nsfwFixtureBytes, nsfwImage } from './test-support/nsfw-spec'
 
@@ -108,7 +108,7 @@ test('MGNB-C-011.1 MGNB-C-011.2 flow:mgnb-forward-verdict a forwarded item pendi
 
 test('MGNB-C-010.1 contract:mgnb-verdict-once a second judge request for a judged item, and turning F’s setting off and on, change nothing: one run, one write, one media.verdict', async (t) => {
   const p = await bootNsfwPair(t, { host: false, forwarder: true })
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
   const item = await forwardedItem(p, 'image-flagged.png')
   await verdictNotice(p.onHost, item, 30_000)
@@ -130,7 +130,7 @@ test('MGNB-C-010.1 contract:mgnb-verdict-once a second judge request for a judge
   assert.deepEqual(await verdictRead(p.pair.host, item), first, 'verdict, reason, classifier version and judged time unchanged')
   assert.equal(p.onHost.named('media.verdict').filter((e) => e.data.id === item).length, 1, 'exactly one media.verdict for I on H')
   assert.deepEqual(judgeNoticeLog({ events: notices(p.onHost) }), PASS, 'nj-004')
-  assert.equal(log.verdictLinesOf(item).length, 1, 'wj-009: one verdict write for I')
+  assert.equal(verdictLinesOf(log.entries, item).length, 1, 'wj-009: one verdict write for I')
 })
 
 test('MGNB-C-011.3 flow:mgnb-forward-judge-request with F’s setting on and H’s off, a new forwarded item is judged on H while H’s own new item stays pending', async (t) => {

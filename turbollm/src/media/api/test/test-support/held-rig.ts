@@ -1,28 +1,26 @@
 // The api-daemon of the held-request methods (checks.md contract:mgap-held-text, -held-other-model, -held-streams,
-// -reload-failed): a real media daemon (media-daemon.ts) through the real createApp, so the credential middleware, the
-// body cap and the single /v1 dispatcher all run; its chat engine is the engine probe (held-engine.ts) with keep-N 1 and
-// the fixture models M and X in its library; test-backend shares the GPU. The swap modes are the harness's:
+// -reload-failed): the parent's GPU rig (gpu-rig.ts: a real media daemon through the real createApp, so the credential
+// middleware, the body cap and the single /v1 dispatcher all run, keep-N 1 and the fixture models M and X in its
+// library) booted on the engine probe (held-engine.ts); test-backend shares the GPU. The swap modes are the harness's:
 // `queue` (a test-backend job holds its render, queue phase running) and `gate` (gate-driver acquires through
 // POST /api/v1/comfyui/acquire, no media job, queue phase idle). Effects are counted, never slept on: model process
 // starts from the probe's starts.log, engine requests from its requests.log, queue phases from the queue snapshot.
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
-import type { Config, Engine } from '../../../../config/config'
+import type { Config } from '../../../../config/config'
 import type { ModelEntry } from '../../../../models/scanner'
-import { Scanner } from '../../../../models/scanner'
 import type { EventLog } from '../../../test/test-support/event-log'
-import { modelPorts, type ModelStart } from '../../../test/test-support/gpu-stand-in'
-import { eventually, turn } from '../../../test/test-support/gpu-rig'
-import { bootMediaDaemon, type MediaDaemon, textToImage } from '../../../test/test-support/media-daemon'
+import type { ModelStart } from '../../../test/test-support/gpu-stand-in'
+import { eventually, GpuRig, turn } from '../../../test/test-support/gpu-rig'
+import { type MediaDaemon, textToImage } from '../../../test/test-support/media-daemon'
 import { IngressCaller } from '../../../test/test-support/store-access'
-import { TestBackend } from '../../../test/test-support/test-backend'
+import type { TestBackend } from '../../../test/test-support/test-backend'
 import { ProbeEngine } from './held-engine'
 import { WireRequest } from './held-wire-client'
 
 export type SwapMode = 'queue' | 'gate'
 export const SWAP_MODES: readonly SwapMode[] = ['queue', 'gate']
 
-const ENGINE_ID = 'stand-in'
 const CALL_DEADLINE_MS = 60_000
 
 export interface HeldRigOptions {
@@ -49,43 +47,42 @@ export interface Swap {
 }
 
 export class HeldRig {
-  private readonly open: WireRequest[] = []
-  private readonly callers: IngressCaller[] = []
   readonly log: EventLog
+  readonly daemon: MediaDaemon
+  readonly backend: TestBackend
 
   private constructor(
     readonly opts: HeldRigOptions,
-    readonly daemon: MediaDaemon,
     readonly engine: ProbeEngine,
-    readonly backend: TestBackend,
+    rig: GpuRig,
+    private readonly open: WireRequest[],
+    private readonly callers: IngressCaller[],
   ) {
-    this.log = daemon.subscribe()
+    this.log = rig.log
+    this.daemon = rig.daemon
+    this.backend = rig.backend
   }
 
   static async boot(t: TestContext, opts: HeldRigOptions): Promise<HeldRig> {
+    const open: WireRequest[] = []
+    const callers: IngressCaller[] = []
+    t.after(() => {
+      for (const request of open) if (!request.settled) request.abort()
+      for (const caller of callers) caller.close()
+    })
     const engine = new ProbeEngine()
-    mockLibrary(t, engine)
-    const ports = await modelPorts(engine.models)
-    const backend = new TestBackend()
-    backend.sharesGpuWithChat = true
-    const onComfyUi = opts.backend === 'comfyui'
-    const daemon = await bootMediaDaemon({
-      backends: onComfyUi ? undefined : { test: backend },
-      backend: onComfyUi ? 'comfyui' : 'test',
+    const rig = await GpuRig.boot(t, {
+      criterion: opts.criterion,
+      engine,
+      gate: opts.gate,
       sharesGpu: true,
-      comfyui: { enabled: opts.gate, url: '' },
-      configure: (c) => configureEngine(c, engine, ports, opts),
+      backend: opts.backend,
+      autoSwap: opts.autoSwap,
+      modelProfile: opts.modelProfile,
+      configure: opts.configure,
       boot: opts.gateway ? { gateway: opts.gateway } : {},
     })
-    const rig = new HeldRig(opts, daemon, engine, backend)
-    t.after(async () => {
-      for (const request of rig.open) if (!request.settled) request.abort()
-      for (const caller of rig.callers) caller.close()
-      await daemon.stop()
-      engine.killLeftovers()
-    })
-    await rig.log.opened
-    return rig
+    return new HeldRig(opts, engine, rig, open, callers)
   }
 
   get models() {
@@ -226,25 +223,4 @@ export function chatBody(model: string, marker: string, extra: Record<string, un
 /** A /v1/messages body whose first user message is `marker`. */
 export function messagesBody(model: string, marker: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { model, max_tokens: 16, messages: [{ role: 'user', content: marker }], ...extra }
-}
-
-function configureEngine(c: Config, engine: ProbeEngine, ports: Record<string, number>, opts: HeldRigOptions): void {
-  c.engines = [{ id: ENGINE_ID, name: ENGINE_ID, binPath: engine.bin, kind: 'llama-server', version: '', capabilities: { kvTypes: [], flags: [] }, addedAt: '' } as Engine]
-  c.activeEngineId = ENGINE_ID
-  c.gateway.autoSwap = opts.autoSwap ?? true
-  c.gateway.keepN = 1
-  c.autoLoadOnStart = false
-  c.comfyui.reverseGate = false
-  opts.configure?.(c)
-  for (const model of Object.values(engine.models)) {
-    c.modelProfiles[model.key] = { [ENGINE_ID]: { profile: { ...opts.modelProfile, port: ports[model.key] }, updatedAt: '' } } as Config['modelProfiles'][string]
-  }
-}
-
-/** The model library holds exactly the fixture models; no file is scanned. */
-function mockLibrary(t: TestContext, engine: ProbeEngine): void {
-  const models = Object.values(engine.models)
-  t.mock.method(Scanner.prototype, 'list', () => ({ models, scanning: false, lastScanAt: '' }))
-  t.mock.method(Scanner.prototype, 'get', (key: string) => models.find((m) => m.key === key))
-  t.mock.method(Scanner.prototype, 'rescan', () => Promise.resolve())
 }

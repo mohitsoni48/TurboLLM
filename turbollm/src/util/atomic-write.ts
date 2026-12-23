@@ -7,7 +7,7 @@ const RENAME_ATTEMPTS = 5
 const RENAME_RETRY_MS = 20
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
 
-export function writeFileAtomicSync(path: string, data: string, options: { mode?: number } = {}): void {
+export function writeFileAtomicSync(path: string, data: string | Uint8Array, options: { mode?: number } = {}): void {
   // Per-pid name: two processes saving the same file never share (and clobber) one temp file.
   const tmp = `${path}.${process.pid}.tmp`
   // A mode applies only to a file the write creates, so one left under this pid is removed first.

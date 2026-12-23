@@ -109,7 +109,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
     hostAsLink: ContractClient.linkFacade(host.origin, key.full),
     token: key.full,
     async restartForwarder() {
-      pair.forwarder = await restartMediaDaemon(pair.forwarder, { platform: 'android' })
+      pair.forwarder = await restartMediaDaemon(pair.forwarder)
       return pair.forwarder
     },
     async stop() {

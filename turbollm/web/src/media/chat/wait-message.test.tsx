@@ -22,7 +22,7 @@ import {
   inCard,
   installCardRoutes,
   JOB_ID,
-  mediaRecord,
+  chatMediaItem,
   PART_ID,
   reloading,
   replyWire,
@@ -196,7 +196,7 @@ describe('a reload that fails', () => {
     ]
     const reply = await openHeldReply(1, earlier)
     reply.daemon.jobs.set('one', endedJob('one', 'done', { mediaIds: ['m-one'] }))
-    reply.daemon.media_items.set('m-one', mediaRecord('m-one', { jobId: 'one' }))
+    reply.daemon.seed(chatMediaItem('m-one', { jobId: 'one' }))
     await reply.turn.push(...attachFrames(), { seq: 1, event: 'waiting', data: { count: 1 } })
     await findWaitText()
     const failure = chatText('mgen.error.reload_failed', { model: MODEL_NAME })
@@ -222,7 +222,7 @@ describe('a tool reply paused on its own job while the model is swapped out', ()
     const reply = await openHeldReply(wait.count ?? 0)
     reply.routes.modelWait = wait
     reply.daemon.jobs.set(JOB_ID, endedJob(JOB_ID, 'done', { mediaIds: ['m-1'] }))
-    reply.daemon.media_items.set('m-1', mediaRecord('m-1'))
+    reply.daemon.seed(chatMediaItem('m-1'))
     await reply.turn.push(
       ...attachFrames(),
       { seq: 1, event: 'tool_call', data: { id: 'call-1', name: 'generate_image', args: { prompt: 'fox' }, status: 'pending' } },

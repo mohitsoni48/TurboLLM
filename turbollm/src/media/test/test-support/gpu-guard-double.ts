@@ -5,6 +5,7 @@
 import { ComfyGuard, type FetchImpl } from '../../../engines/comfy-guard'
 import type { Manager, StartOpts, Status } from '../../../engines/manager'
 import { tmpDir } from '../../../test-support/tmp'
+import { Signal } from './deadline'
 
 export type Holder = 'queue' | 'gateNode'
 
@@ -21,9 +22,9 @@ export interface CountedGuard {
 
 export interface SlowUnloadGuard {
   guard: CountedGuard
-  /** Resolves when the guard has asked the engine to unload. */
-  unloadBegun: Promise<void>
-  /** Lets the unload end. */
+  /** Resolves when the guard has asked the engine to unload; rejects at `deadlineMs` when it never does. */
+  unloadBegun(deadlineMs?: number): Promise<void>
+  /** Lets the unload end. An unload the test never finishes fails at the default wait deadline. */
   finishUnload(): void
   /** Every model start the guard made (its reload), in order. */
   starts: StartOpts[]
@@ -41,14 +42,9 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
   let state: Status['state'] = 'running'
   let opts: StartOpts | null = MODEL_M
   const starts: StartOpts[] = []
-  let begin!: () => void
-  const unloadBegun = new Promise<void>((resolve) => {
-    begin = resolve
-  })
-  let finish!: () => void
-  const unloadEnds = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const unloadBegins = new Signal('gpu-guard-double', 'the guard did not ask the engine to unload')
+  const unloadEnds = new Signal('gpu-guard-double', 'the delayed unload was not finished by the test')
+  const begin = () => unloadBegins.fire()
   const start = async (o: StartOpts, hooks?: { beforeStart?: () => Promise<void>; beforeSpawn?: () => void }) => {
     await hooks?.beforeStart?.()
     hooks?.beforeSpawn?.()
@@ -64,7 +60,7 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
     clearError: () => {},
     stopAndWait: async () => {
       begin()
-      await unloadEnds
+      await unloadEnds.wait()
       state = 'stopped'
     },
     start,
@@ -80,5 +76,5 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
   } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
   const noNetwork: FetchImpl = async () => ({ ok: true, status: 200 })
   const guard = new ComfyGuard(store, manager, 30, noNetwork) as unknown as CountedGuard
-  return { guard, unloadBegun, finishUnload: () => finish(), starts }
+  return { guard, unloadBegun: (deadlineMs) => unloadBegins.wait(deadlineMs), finishUnload: () => unloadEnds.fire(), starts }
 }
