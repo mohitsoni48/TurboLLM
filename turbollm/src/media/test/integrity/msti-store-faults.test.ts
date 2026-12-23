@@ -20,6 +20,8 @@ const LONG = { timeout: 180_000 }
 const BIG = { timeout: 600_000 }
 const POLL_MS = 10
 const MOVE_DELAY_MS = 200
+/** MSTI-C-002.10 holds this many moves into place, one after another, and reads each item while its move is held. */
+const HELD_MOVES = 3
 const ARRIVAL_DEADLINE_MS = 60_000
 const FOX_SHA256 = sha256Hex(FIXTURE_FILES.outputWithMetadata().bytes)
 
@@ -31,15 +33,28 @@ async function registrationWithRecordFault(w: MstiWorld, nth: 1 | 2) {
   return { ...run, listed, summary }
 }
 
-/** Media IDs whose move into place the fault log shows started (delayed or held) and not yet completed. */
-function movesInFlight(w: MstiWorld): string[] {
-  const started = new Map<string, boolean>()
+/** Media IDs whose move into place the fault log shows held and not yet released. Only the test releases a hold, so
+ *  until it does each of these moves is in flight whatever the timing. */
+function movesHeld(w: MstiWorld): string[] {
+  const held = new Map<string, boolean>()
   for (const entry of w.faults.log) {
     if (entry.call !== 'move' || !entry.mediaId) continue
-    if (entry.outcome === 'delayed' || entry.outcome === 'held') started.set(entry.mediaId, true)
-    if (entry.outcome === 'ran') started.set(entry.mediaId, false)
+    if (entry.outcome === 'held') held.set(entry.mediaId, true)
+    if (entry.outcome === 'released') held.set(entry.mediaId, false)
   }
-  return [...started].flatMap(([id, inFlight]) => (inFlight ? [id] : []))
+  return [...held].flatMap(([id, isHeld]) => (isHeld ? [id] : []))
+}
+
+/** Media IDs whose delayed move into place the fault log shows not yet run. A read sent now may be answered after the
+ *  move completes, so a read that finds the item counts only if the move's completion is logged after its answer. */
+function movesDelayed(w: MstiWorld): string[] {
+  const delayed = new Map<string, boolean>()
+  for (const entry of w.faults.log) {
+    if (entry.call !== 'move' || !entry.mediaId) continue
+    if (entry.outcome === 'delayed') delayed.set(entry.mediaId, true)
+    if (entry.outcome === 'ran') delayed.set(entry.mediaId, false)
+  }
+  return [...delayed].flatMap(([id, isDelayed]) => (isDelayed ? [id] : []))
 }
 
 /** Reads the file of each of the next `count` items `media.added` names, as soon as its notice arrives. */
@@ -179,12 +194,17 @@ test('MSTI-C-002.10 flow:msti-listing-during-stores while six registrations and 
   const expected = new Map<string, string>()
   const before = (await w.daemon.client.listAllPages()).flat()
   const since = w.faults.arm({ delayMovesMs: MOVE_DELAY_MS })
+  w.faults.arm({ hold: 'before_move', nth: 1 })
   let ended = false
   const calls = Promise.all([...files.map((file) => w.register(file)), w.submit({ outputs: twoImageOutputs() }, { prompt: 'two foxes' }).then((job) => w.jobEnd(job))]).finally(() => {
     ended = true
   })
   const reads: { id: string; sha256: string }[] = []
   const violations: string[] = []
+  const readWhileHeld = new Set<string>()
+  const released = new Set<string>()
+  const readWhileDelayed: { id: string; answeredAt: number }[] = []
+  let holdsArmed = 1
   while (!ended) {
     const listed = (await w.daemon.client.listAllPages()).flat()
     const summary = (await w.daemon.client.summary()).body.total.count
@@ -195,9 +215,24 @@ test('MSTI-C-002.10 flow:msti-listing-during-stores while six registrations and 
       if (file.status !== 200) violations.push(`listed ${id} read ${file.status}`)
       else reads.push({ id, sha256: sha256Hex(file.bytes) })
     }
-    for (const id of movesInFlight(w)) {
+    let held = movesHeld(w).filter((id) => !released.has(id))
+    if (held.length > 0 && held.every((id) => readWhileHeld.has(id))) {
+      w.faults.releaseAll()
+      for (const id of held) released.add(id)
+      held = []
+      if (holdsArmed < HELD_MOVES) {
+        w.faults.arm({ hold: 'before_move', nth: 1 })
+        holdsArmed++
+      }
+    }
+    for (const id of held) {
       const read = await w.daemon.client.mediaRead(id)
       if (read.status === 200 && read.body.deleted !== true) violations.push(`${id} was read before its move completed`)
+      readWhileHeld.add(id)
+    }
+    for (const id of movesDelayed(w)) {
+      const read = await w.daemon.client.mediaRead(id)
+      if (read.status === 200 && read.body.deleted !== true) readWhileDelayed.push({ id, answeredAt: performance.now() })
     }
     await delay(POLL_MS)
   }
@@ -210,9 +245,14 @@ test('MSTI-C-002.10 flow:msti-listing-during-stores while six registrations and 
   for (const id of (await w.daemon.client.listAllPages()).flat().filter((item) => !before.includes(item) && !expected.has(item))) {
     expected.set(id, sha256Hex((await w.daemon.client.mediaFile(id)).bytes))
   }
+  for (const { id, answeredAt } of readWhileDelayed) {
+    const completed = moveCompletedAt(w, id)
+    if (completed === null || completed > answeredAt) violations.push(`${id} was read before its move completed`)
+  }
   for (const read of reads) if (expected.get(read.id) !== read.sha256) violations.push(`${read.id} read with a hash other than its final one`)
   assert.deepEqual(violations, [], 'every listed item read whole, summaries never ran ahead, and no item was read before its move completed')
   assert.equal(expected.size, 8, 'exactly 8 new items')
+  assert.ok(readWhileHeld.size >= 1, `at least one move was held and its item read while held: ${w.faults.describeLog()}`)
   assert.ok(w.faults.mediaIds(since).length >= 8, 'the moves went through the injector')
 })
 
