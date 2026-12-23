@@ -61,6 +61,15 @@ describe('contract:chef-whoami', () => {
     const d = daemon()
     assert.deepEqual(capabilities(await get(d, INGRESS, remoteToken(d, ['media:generate', 'models:use']))), ['media:generate', 'models:use'])
   })
+
+  it('CHEF-C-090.8 a models:use token whose settings read is refused for a missing capability is answered its grant list by the credential read', async () => {
+    const d = daemon()
+    const modelsUse = remoteToken(d, ['models:use'])
+    const settings = await get(d, INGRESS, modelsUse, '/api/v1/settings')
+    assert.equal(settings.status, 403, `the settings read: ${settings.text}`)
+    assert.equal((JSON.parse(settings.text) as { error: { capability?: string } }).error.capability, 'config:read')
+    assert.deepEqual(capabilities(await get(d, INGRESS, modelsUse)), ['models:use'])
+  })
 })
 
 interface WhoamiCase {

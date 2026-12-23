@@ -11,7 +11,7 @@ import { fixtureBytes } from '../../media/test/test-support/vectors'
 import { ChatMediaRig } from '../media/test/test-support/chat-media-rig'
 import type { ChatTurn } from '../media/test/test-support/chat-turn'
 import { pngDataUrl } from '../media/test/test-support/forced-send'
-import { finishedForcedReply } from './test-support/chef-chat'
+import { finishedForcedReply, heldReply, refusalOf } from './test-support/chef-chat'
 import { holdIntake } from './test-support/intake-hold'
 
 const IMAGE = () => pngDataUrl(fixtureBytes('input-4x4.png'))
@@ -58,6 +58,27 @@ describe('flow:chef-claims', () => {
     assert.ok(delayed >= 1, 'the send route awaited the beforeClaim seam before claiming')
     assert.deepEqual(answered, [200, 409])
     assert.equal(await assistantReplies(rig, conv), 1)
+  })
+
+  it("CHEF-C-051.3 a send refused 409 generation_in_flight leaves the holding turn in place: that turn's Stop still stops it and its reply completes", async (t) => {
+    const rig = await ChatMediaRig.boot(t, { criterion: 'CHEF-C-051.3' })
+    const conv = await rig.conversation()
+    const holding = await heldReply(rig, conv)
+    const refused = await refusalOf(rig.send(conv, { content: 'b', images: [IMAGE()] }))
+    assert.deepEqual({ status: refused.status, code: refused.error.code }, { status: 409, code: 'generation_in_flight' })
+
+    const stop = await rig.stopTurn(conv)
+    assert.deepEqual(stop, { status: 200, body: { ok: true, stopped: true } }, 'the Stop finds the holding turn')
+    await holding.finished()
+    assert.equal(holding.frames.at(-1)?.event, 'done', 'the holding turn ends its stream')
+    const replies = await rig.messages(conv, 'assistant')
+    assert.equal(replies.length, 1, 'one reply, the holding turn\'s')
+    assert.equal(replies[0].content, 'Thinking about it at some length before answering.')
+    assert.equal(replies[0].stats?.aborted, true, 'the stored reply is the stopped one')
+
+    rig.script.next({ text: 'Free again.' })
+    const next = await rig.send(conv, { content: 'c' }).finished()
+    assert.equal(next.status, 200, 'the chat is free once the holding turn stopped')
   })
 
   it('CHEF-C-053.1 three forced sends with one request key, started while the first is under way and the first refused, end with at most one stored reply and one job', async (t) => {
