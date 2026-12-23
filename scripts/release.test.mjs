@@ -1276,7 +1276,7 @@ const jobsByName = (...jobs) => (c) => jobs.find((j) => j.name === c.name) ?? { 
 test('PR checks verdict skips macOS checks that never got a runner and blocks on the rest', () => {
   const macCheck = check('Process tether (macos-latest)', 'cancel');
   const jobFor = jobsByName(neverStarted(macCheck.name));
-  assert.deepEqual(prChecksVerdict([...passingRequired(), macCheck], jobFor), { blockers: [], skipped: [macCheck.name], unproven: [] });
+  assert.deepEqual(prChecksVerdict([...passingRequired(), macCheck], jobFor), { blockers: [], skipped: [macCheck.name], unproven: [], ignored: [] });
   assert.deepEqual(
     prChecksVerdict([...passingRequired(), macCheck, check('Typecheck & Lint', 'fail')], jobFor).blockers,
     ['Typecheck & Lint'],
@@ -1318,7 +1318,7 @@ const ghFor = ({ checks, job: latest, history = [latest] }) => (...args) => {
   const reply = (body) => ({ code: 0, stdout: JSON.stringify(body), out: '' });
   if (args[0] === 'pr') return reply(checks);
   if (args[1].includes('/actions/jobs/')) return reply(latest);
-  return reply(history);
+  return reply([{ jobs: history }]);
 };
 const macTether = 'Process tether (macos-latest)';
 const macTetherCheck = (bucket) => ({ name: macTether, bucket, link: 'https://github.com/o/r/actions/runs/7/job/9' });
@@ -1340,7 +1340,7 @@ test('a rerun that is still waiting does not hide that the macOS job ran and fai
 
   const gh = (...args) => (args[0] === 'run'
     ? { code: 0, stdout: JSON.stringify({ jobs: [...requiredDone(), requeued], status: 'in_progress' }), out: '' }
-    : { code: 0, stdout: JSON.stringify(history), out: '' });
+    : { code: 0, stdout: JSON.stringify([{ jobs: history }]), out: '' });
   assert.equal(await waitForGateJobs(7, 60_000, gh, 1), 'failure');
 });
 
@@ -1348,4 +1348,40 @@ test('the PR verdict skips a starved macOS job whose history shows no real run',
   const starved = { ...neverStarted(macTether), run_id: 7 };
   const checks = [...passingRequired(), macTetherCheck('cancel')];
   assert.deepEqual(readPrVerdict(1, ghFor({ checks, job: starved })).skipped, [macTether]);
+});
+
+const gateGh = (latest, historyReply) => (...args) => (args[0] === 'run'
+  ? { code: 0, stdout: JSON.stringify({ jobs: [...requiredDone(), latest], status: 'in_progress' }), out: '' }
+  : historyReply);
+
+test('a history GitHub could not give never clears a starved macOS job', async () => {
+  const starved = { ...neverStarted(macTether), run_id: 7 };
+  const checks = [...passingRequired(), macTetherCheck('cancel')];
+  const unreadable = [
+    { code: 1, stdout: '[{"message":"Not Found","status":"404"}]', out: '' },
+    { code: 0, stdout: '{"message":"rate limited"}', out: '' },
+    { code: 0, stdout: '[{"jobs":[]}]', out: '' },
+  ];
+  for (const historyReply of unreadable) {
+    const gh = (...args) => (args.at(-1).includes('/runs/') ? historyReply : ghFor({ checks, job: starved })(...args));
+    assert.deepEqual(readPrVerdict(1, gh).blockers, [macTether]);
+    assert.equal(await waitForGateJobs(7, 0, gateGh(starved, historyReply), 1), 'timed_out');
+  }
+});
+
+test('the merge gate waits for a fresh rerun of a failed macOS job instead of repeating the old failure', async () => {
+  const fresh = { ...neverStarted(macTether, 'queued', ''), created_at: new Date().toISOString() };
+  const history = [ran(macTether, 'failure'), fresh];
+  const reply = { code: 0, stdout: JSON.stringify([{ jobs: history }]), out: '' };
+  assert.equal(await waitForGateJobs(7, 0, gateGh(fresh, reply), 1), 'timed_out');
+});
+
+test('the PR verdict names the Android checks it ignored', () => {
+  const android = check('Android app (build + launch smoke) / build', 'fail');
+  assert.deepEqual(prChecksVerdict([...passingRequired(), android], jobsByName()).ignored, [android.name]);
+});
+
+test('the infra rerun leaves cancelled runs alone, since they are usually superseded ones', () => {
+  const run = (databaseId, conclusion) => ({ databaseId, headSha: 'new', conclusion });
+  assert.deepEqual(failedRunIdsAtHead([run(2, 'cancelled'), run(1, 'failure')]), [1]);
 });

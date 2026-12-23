@@ -658,6 +658,10 @@ async function phaseVerify(state, flags) {
       + `Blocking: ${verdict.blockers.join(', ')}\n${tailOf(checks.out, 40)}`,
     );
   }
+  if (verdict.ignored.length > 0) {
+    warnLine(`Android checks not green, ignored for the release gate: ${verdict.ignored.join(', ')}`);
+    out.push(`WARN Android checks not green (ignored for the release gate): ${verdict.ignored.join(', ')}`);
+  }
   if (verdict.skipped.length > 0) {
     warnLine(`no macOS runner, skipped: ${verdict.skipped.join(', ')}`);
     out.push(`WARN no macOS runner, skipped: ${verdict.skipped.join(', ')}`);
@@ -674,7 +678,7 @@ function starvedOfMacRunner({ blockers, unproven }) {
 
 export function readPrVerdict(pr, ghRun = gh) {
   const checks = parsedOr(ghRun('pr', 'checks', String(pr), '--json', 'name,bucket,link'), []);
-  if (checks.length === 0) return { blockers: ['no readable PR checks'], skipped: [], unproven: [] };
+  if (checks.length === 0) return { blockers: ['no readable PR checks'], skipped: [], unproven: [], ignored: [] };
   return prChecksVerdict(checks, (check) => jobOfCheck(check, ghRun));
 }
 
@@ -695,21 +699,24 @@ function jobOfCheck(check, ghRun) {
   return isUnavailableMacJob(job) ? judgedByHistory(job, runHistory(job.run_id, ghRun)) : job;
 }
 
-// Every attempt of every job in the run, or undefined when GitHub cannot be asked.
+// Every attempt of every job in the run, or undefined when GitHub cannot be asked. An HTTP error also prints JSON.
 function runHistory(runId, ghRun) {
   const reply = ghRun(
     'api', '--paginate', '--slurp', `repos/{owner}/{repo}/actions/runs/${runId}/jobs?filter=all&per_page=100`,
   );
-  const pages = parsedOr(reply, undefined);
-  return pages?.flatMap((page) => page.jobs ?? page);
+  const pages = reply.code === 0 ? parsedOr(reply, undefined) : undefined;
+  const complete = Array.isArray(pages) && pages.every((page) => Array.isArray(page.jobs));
+  return complete ? pages.flatMap((page) => page.jobs) : undefined;
 }
 
-// A rerun replaces a failed macOS job with a fresh one that looks starved, so earlier attempts have the last word.
+// A rerun replaces a failed macOS job with a fresh one that looks starved, so earlier attempts have the last word,
+// but only once the job would be skipped: until then the rerun may still get a runner and pass.
 function judgedByHistory(job, history) {
-  if (!history) return { ...job, status: 'unknown' };
-  const attempts = history.filter((attempt) => attempt.name === job.name);
-  const queuedSince = job.created_at ?? attempts.at(-1)?.created_at;
-  return attempts.find(ranAndFailed) ?? { ...job, created_at: queuedSince };
+  const attempts = history?.filter((attempt) => attempt.name === job.name) ?? [];
+  if (attempts.length === 0) return { ...job, status: 'unknown' };
+  const current = { ...job, created_at: job.created_at ?? attempts.at(-1).created_at };
+  if (!isUnavailableMacJob(current)) return current;
+  return attempts.find(ranAndFailed) ?? current;
 }
 
 function ranAndFailed(job) {
@@ -732,7 +739,7 @@ function failedPrRunIds(pr) {
 // one-shot infra rerun takes every failed run of the newest commit, not only the newest run.
 export function failedRunIdsAtHead(runs) {
   const headSha = runs[0]?.headSha;
-  return runs.filter((r) => r.headSha === headSha && ['failure', 'cancelled'].includes(r.conclusion)).map((r) => r.databaseId);
+  return runs.filter((r) => r.headSha === headSha && r.conclusion === 'failure').map((r) => r.databaseId);
 }
 
 // The id of `workflowFile`'s run for exactly `sha`, polled until GitHub has created it (a push run
@@ -834,7 +841,8 @@ export function prChecksVerdict(checks, jobFor, ignore = ANDROID_JOB) {
   const excused = notGreen.filter((c) => MAC_JOB.test(c.name) && isUnavailableMacJob(jobFor(c)));
   const failed = notGreen.filter((c) => !excused.includes(c)).map((c) => c.name);
   const unproven = excused.length > 0 ? unprovenRequirements(checks) : [];
-  return { blockers: [...failed, ...unproven], skipped: excused.map((c) => c.name), unproven };
+  const ignored = checks.filter((c) => ignore.test(c.name) && !['pass', 'skipping'].includes(c.bucket)).map((c) => c.name);
+  return { blockers: [...failed, ...unproven], skipped: excused.map((c) => c.name), unproven, ignored };
 }
 
 function unprovenRequirements(checks) {
