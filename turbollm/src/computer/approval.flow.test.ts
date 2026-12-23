@@ -294,9 +294,10 @@ test('QA finding 7: changing the daemon port closes the open browser, and the ne
   const h = await createHarness({ deps: { rebind: () => {} } })
   h.model.script = [finish()]
   await h.state(await h.start(), 'finished')
-  const res = await h.send('PATCH', '/api/v1/settings', { daemon: { port: 6997 } })
+  const res = await h.send('PATCH', '/api/v1/settings', { port: 6997 })
   assert.equal(res.status, 200, res.text)
-  for (let tries = 0; !h.page.closed && tries < 200; tries++) await sleep(5)
+  assert.equal(h.store.snapshot().daemon.port, 6997)
+  for(let tries = 0; !h.page.closed && tries < 200; tries++) await sleep(5)
   assert.equal(h.page.closed, true, 'the browser still points at the old port')
   h.model.script = [finish()]
   await h.state(await h.start(), 'finished')
@@ -308,8 +309,12 @@ test('characterisation: saving a setting that does not move the daemon leaves th
   h.model.script = [finish()]
   await h.state(await h.start(), 'finished')
   const port = h.store.snapshot().daemon.port
-  const res = await h.send('PATCH', '/api/v1/settings', { daemon: { port } })
+  // The theme shows the save was applied: a body the API does not understand changes nothing and also answers 200.
+  const res = await h.send('PATCH', '/api/v1/settings', { port, theme: 'dark' })
   assert.equal(res.status, 200, res.text)
-  await sleep(50)
+  assert.equal(h.store.snapshot().daemon.theme, 'dark')
   assert.equal(h.page.closed, false)
+  h.model.script = [finish()]
+  await h.state(await h.start(), 'finished')
+  assert.equal(h.browsers.launched.length, 1)
 })
