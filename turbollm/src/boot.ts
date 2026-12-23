@@ -1301,6 +1301,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     comfy.stop()
     toolRegistry.disconnectAll()
     const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
+    // A forwarding device's delete under way is answered and recorded before the database closes (ERRS-C-006.6).
+    if (deps.media) stopping.push(deps.media.module.settled())
     if (forRestart) stopping.push(downloads.pauseAll())
     stopping.push(downloads.stop())
     stopping.push(alsoWaitFor())

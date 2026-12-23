@@ -61,6 +61,14 @@ export class ForwardedRepository {
     this.db.prepare('INSERT OR IGNORE INTO forwarded_media (media_id, link_id) VALUES (?, ?)').run(mediaId, linkId)
   }
 
+  /** The items this device recorded as living on link `linkId`'s host. */
+  itemsOn(linkId: string): string[] {
+    return this.db
+      .prepare('SELECT media_id FROM forwarded_media WHERE link_id = ?')
+      .all(linkId)
+      .map((row) => String(row.media_id))
+  }
+
   /** The link whose host stores the item, or null for an item stored on this device. */
   hostLinkOf(mediaId: string): string | null {
     const row = this.db.prepare('SELECT link_id FROM forwarded_media WHERE media_id = ?').get(mediaId)
@@ -71,9 +79,11 @@ export class ForwardedRepository {
     this.db.prepare('INSERT OR IGNORE INTO forwarded_deletes (media_id, link_id, queued_at) VALUES (?, ?, ?)').run(mediaId, linkId, at)
   }
 
+  /** The deletes still to send to link `linkId`'s host, in the order they were queued: by insertion, as deletes made
+   *  within one clock millisecond share their time (error surfacing ERRS-C-006.8). */
   queuedDeletes(linkId: string): string[] {
     return this.db
-      .prepare('SELECT media_id FROM forwarded_deletes WHERE link_id = ? ORDER BY queued_at, media_id')
+      .prepare('SELECT media_id FROM forwarded_deletes WHERE link_id = ? ORDER BY rowid')
       .all(linkId)
       .map((row) => String(row.media_id))
   }
