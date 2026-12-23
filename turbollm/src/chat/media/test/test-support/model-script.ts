@@ -3,7 +3,8 @@
 // server; the stand-in llama-server the daemon's real Manager spawns (script-engine.ts) forwards every chat request
 // here, so the daemon's swap unloads and reloads the model as it would a real one. It records every request with its
 // arrival time: the messages, the tool definitions offered and the image bytes. A text chunk marked `hold` is streamed
-// and then held, with the reply still open, until the test releases it.
+// and then held, with the reply still open, until the test releases it; a whole (non-streamed) answer holding such a
+// chunk is sent only once released.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -152,7 +153,7 @@ export class ModelScript {
       waiter.resolve()
     }
     const steps = this.scripts.shift() ?? [{ text: UNSCRIPTED_REPLY }]
-    if (body.stream === false) return this.answerWhole(res, steps)
+    if (body.stream === false) return this.answerWhole(req, res, steps)
     await this.answerStreamed(req, res, steps)
   }
 
@@ -180,7 +181,14 @@ export class ModelScript {
     res.end('data: [DONE]\n\n')
   }
 
-  private answerWhole(res: ServerResponse, steps: ScriptStep[]): void {
+  /** A whole answer is sent once every `hold` step is released (a summary held while a compaction runs). */
+  private async answerWhole(req: IncomingMessage, res: ServerResponse, steps: ScriptStep[]): Promise<void> {
+    let closed = false
+    req.on('close', () => {
+      closed = true
+    })
+    if (steps.some((s) => 'text' in s && s.hold)) await this.holdUntilReleased(() => closed)
+    if (closed) return
     const raw = steps.find((s): s is { content: unknown } => 'content' in s)
     const text = raw ? raw.content : steps.flatMap((s) => ('text' in s ? [s.text] : [])).join('')
     res.writeHead(200, { 'content-type': 'application/json' })

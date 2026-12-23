@@ -54,3 +54,39 @@ export async function refusalOf(turn: ChatTurn): Promise<{ status: number; error
 export async function messageCount(rig: ChatMediaRig, conv: string): Promise<number> {
   return (await rig.read(conv)).messages.length
 }
+
+/** The manual compaction refusal text today (chat-routes.ts COMPACTING_MESSAGE). */
+export const COMPACTING_MESSAGE = 'This chat is being compacted. Try again when it finishes.'
+
+/** A chat with enough history for a manual compaction: a first question longer than the kept tail
+ *  (15 % of the stand-in's context) and a second short turn. */
+export async function compactableChat(rig: ChatMediaRig): Promise<string> {
+  const conv = await rig.conversation()
+  rig.script.next({ text: 'Noted, that is a long brief.' })
+  await rig.send(conv, { content: `Here is the brief. ${'The fox crossed the frozen river at dawn. '.repeat(250)}` }).finished()
+  rig.script.next({ text: 'A short second answer.' })
+  await rig.send(conv, { content: 'And a short second question?' }).finished()
+  return conv
+}
+
+export interface HeldCompaction {
+  /** The compact route's answer once the summary is released. */
+  answered: Promise<{ status: number; body: Record<string, unknown> }>
+  release(): Promise<void>
+}
+
+/** Starts `POST .../compact` on `conv` with model-script holding the summary, and resolves once the summary request
+ *  reached the model (the compaction holds the chat slot). */
+export async function heldCompaction(rig: ChatMediaRig, conv: string): Promise<HeldCompaction> {
+  const requestsBefore = rig.script.requests.length
+  rig.script.next({ text: 'A summary of the brief.', hold: true })
+  const answered = rig.json('POST', `/api/v1/conversations/${encodeURIComponent(conv)}/compact`, {})
+  await rig.script.waitForRequests(requestsBefore + 1)
+  return {
+    answered,
+    async release() {
+      rig.script.releaseHeld()
+      await answered
+    },
+  }
+}

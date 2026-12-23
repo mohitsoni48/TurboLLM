@@ -2,7 +2,6 @@
 // checks (CHEF-C-053, CHEF-C-054): each call can be held until the test lets it go, and refused with a category in
 // place of the parent's answer. The wrapper is put back when the test ends.
 import type { TestContext } from 'node:test'
-import type { ChatMediaRig } from '../../media/test/test-support/chat-media-rig'
 
 type Accept = (...args: unknown[]) => Promise<{ ok: boolean; category?: string }>
 
@@ -21,7 +20,7 @@ export interface IntakeHold {
 }
 
 /** Wraps the intake: the calls whose index is in `held` wait for their release; those in `refuse` answer that category. */
-export function holdIntake(t: TestContext, rig: ChatMediaRig, plan: { held?: number[]; refuse?: Record<number, string> }): IntakeHold {
+export function holdIntake(t: TestContext, rig: { daemon: { deps: { media?: unknown } } }, plan: { held?: number[]; refuse?: Record<number, string> }): IntakeHold {
   const intake = (rig.daemon.deps.media as unknown as { module: { intake: { accept: Accept } } }).module.intake
   const original = intake.accept
   const gates: { release: () => void; released: Promise<void>; made: Promise<void>; markMade: () => void }[] = []

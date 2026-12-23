@@ -78,6 +78,9 @@ export interface ChatMediaRigOptions {
   /** Load the chat model at boot (default true). */
   loadModel?: boolean
   workflows?: readonly TestWorkflow[]
+  /** The workflows manifest seam (`MediaBootOptions.workflowManifest`): a manifest file read in place of the bundled
+   *  one (chat-engine-fixes CHEF-C-070.2). */
+  workflowManifest?: string
   clock?: MediaClock
   configure?: (c: Config) => void
 }
@@ -168,6 +171,7 @@ export class ChatMediaRig {
         backend: useComfy ? 'comfyui' : 'test',
         clock: opts.clock,
         workflows: opts.workflows,
+        workflowManifest: opts.workflowManifest,
         sharesGpu: opts.sharesGpu ?? false,
         comfyui: { enabled: false, url: opts.comfyUrl ?? '' },
         configure: (c) => configureEngine(c, engine, ports, opts),
