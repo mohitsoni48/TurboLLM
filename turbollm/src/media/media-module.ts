@@ -186,6 +186,7 @@ export class MediaModule {
       },
       lock: this.acceptanceLock,
       liveJobModes: () => this.queue.order().flatMap((id) => this.queue.book.liveJob(id)?.record.mode ?? []),
+      clock: options.clock,
     })
   }
 

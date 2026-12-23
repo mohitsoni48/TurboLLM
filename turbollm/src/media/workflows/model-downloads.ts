@@ -7,6 +7,7 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DownloadSet, ModeModels } from '../../contract/media-workflows'
 import { DownloadError, type DownloadManager, type DownloadRecord, freeBytesAt } from '../../downloads/downloads'
+import type { MediaClock } from '../clock'
 import type { MediaEventSink } from '../events/media-event-hub'
 import { MODES, type Mode } from '../domain/values'
 import type { ComfyLocation } from './comfy-location'
@@ -30,6 +31,8 @@ export interface ModelDownloadsDeps {
   /** Whether the mode's downloaded files can be removed now (the removal service's offer). */
   removable(mode: Mode): boolean
   log(line: string): void
+  /** The media module's clock: progress pacing reads time and schedules its held-back sends through it (DLSF-C-104). */
+  clock: MediaClock
 }
 
 interface Offered {
@@ -46,10 +49,10 @@ export class ModelDownloads implements ModeModelsSource {
   private readonly accepted = new Set<string>()
   private readonly sent = new Map<Mode, string>()
   private readonly sentAt = new Map<Mode, number>()
-  private readonly flushes = new Map<Mode, ReturnType<typeof setTimeout>>()
+  private readonly flushes = new Map<Mode, unknown>()
   private readonly lastState = new Map<Mode, DownloadSet['state']>()
   private readonly recordedRows = new Set<string>()
-  private ticker: ReturnType<typeof setInterval> | null = null
+  private ticker: unknown = null
   /** Set by {@link stop}: a row the stopping download manager still changes restarts no ticker and sends nothing. */
   private stopped = false
 
@@ -145,7 +148,7 @@ export class ModelDownloads implements ModeModelsSource {
   stop(): void {
     this.stopped = true
     this.tick(false)
-    for (const timer of this.flushes.values()) clearTimeout(timer)
+    for (const timer of this.flushes.values()) this.deps.clock.clearTimeout(timer)
     this.flushes.clear()
   }
 
@@ -185,23 +188,22 @@ export class ModelDownloads implements ModeModelsSource {
     const data = { mode, set, files }
     const text = JSON.stringify(data)
     if (this.sent.get(mode) === text) return
-    const wait = (this.sentAt.get(mode) ?? 0) + TICK_MS - Date.now()
+    const wait = (this.sentAt.get(mode) ?? 0) + TICK_MS - this.deps.clock.now()
     if (wait > 0 && files.some((file) => file.received > 0 && file.received < file.total)) {
       this.flushLater(mode, wait)
       return
     }
     this.sent.set(mode, text)
-    this.sentAt.set(mode, Date.now())
+    this.sentAt.set(mode, this.deps.clock.now())
     this.deps.events.publish({ name: 'mgwf.download', credential: null, data })
   }
 
   private flushLater(mode: Mode, wait: number): void {
     if (this.flushes.has(mode)) return
-    const timer = setTimeout(() => {
+    const timer = this.deps.clock.setTimeout(() => {
       this.flushes.delete(mode)
       this.rowsChanged()
     }, wait)
-    timer.unref()
     this.flushes.set(mode, timer)
   }
 
@@ -241,12 +243,16 @@ export class ModelDownloads implements ModeModelsSource {
     })
   }
 
+  /** While a set runs, its rows are read again every TICK_MS: a timer on the media clock that each read re-arms
+   *  through this method while the set still runs. */
   private tick(running: boolean): void {
     if (running && this.ticker === null) {
-      this.ticker = setInterval(() => this.rowsChanged(), TICK_MS)
-      this.ticker.unref()
+      this.ticker = this.deps.clock.setTimeout(() => {
+        this.ticker = null
+        this.rowsChanged()
+      }, TICK_MS)
     } else if (!running && this.ticker !== null) {
-      clearInterval(this.ticker)
+      this.deps.clock.clearTimeout(this.ticker)
       this.ticker = null
     }
   }

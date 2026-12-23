@@ -7,6 +7,7 @@ import { type ComfySettings, comfyLocation } from './comfy-location'
 import { DownloadedFiles } from './downloaded-files'
 import { type ModelFileDownloads, ModelDownloads } from './model-downloads'
 import { ModelRemoval } from './model-removal'
+import type { MediaClock } from '../clock'
 import type { Mode } from '../domain/values'
 import type { WorkflowDefinition } from '../queue/workflows'
 import { DefaultsInEffect } from './defaults-in-effect'
@@ -35,6 +36,8 @@ export interface WorkflowsModuleDeps {
   lock: AcceptanceLock
   /** The modes of the jobs queued or running now. */
   liveJobModes(): Mode[]
+  /** The media module's clock (DLSF-C-104). */
+  clock: MediaClock
 }
 
 /** A daemon without a download manager: nothing downloads, and a start is refused. */
@@ -88,6 +91,7 @@ export class WorkflowsModule {
       events: deps.events,
       removable: (mode) => this.removal.removable(mode),
       log: deps.log,
+      clock: deps.clock,
     })
     this.catalog.attachModels(this.downloads)
   }
