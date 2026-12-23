@@ -660,7 +660,7 @@ export async function provisionBackend(
   }
 
   // Before any download: a musl host, or one whose glibc is older than this build needs, cannot run it at all.
-  const hostCantRun = hostIsMuslForBuild(backend, muslHost()) ?? hostTooOldForBuild(backend, tag, glibcVersionRuntime(), readOsRelease())
+  const hostCantRun = hostIsMuslForBuild(backend, process.platform === 'linux' && muslHost()) ?? hostTooOldForBuild(backend, tag, glibcVersionRuntime(), readOsRelease())
   if (hostCantRun) throw hostCantRun
 
   mkdirSync(destDir, { recursive: true })
