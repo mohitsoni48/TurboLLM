@@ -101,7 +101,13 @@ export type EngineProvision = {
   /** When this run began (epoch ms), kept on its failure; 0 when idle. Identifies the run, so a dismissed failure
    *  is told from a retry's. Absent from daemons that predate it. */
   startedAt?: number
+  /** What kind of run this is, kept on its failure: the web banner repeats only a failed seed or install. Absent when
+   *  idle or not known, and from daemons that predate it. */
+  runKind?: EngineRunKind
 }
+
+/** The first-run seed, an install or an update of an engine. */
+export type EngineRunKind = 'seed' | 'install' | 'update'
 
 /** In-app compile-from-source status (ADR-100), from GET /api/v1/status. A build streams
  *  a phase + a log tail (clone/cmake output) rather than a byte percentage. */

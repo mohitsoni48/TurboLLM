@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import TuneOfferStep from './TuneOfferStep'
 import type { OnboardingCtx } from '../../../lib/onboarding/types'
@@ -17,8 +18,14 @@ const stopEngineMock = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true }))
 const loadModelMock = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true }))
 const trackMock = vi.hoisted(() => vi.fn())
 
+const patchCtxMock = vi.hoisted(() => vi.fn())
+
 vi.mock('../../../lib/queries', () => ({ useStatus: () => statusMock }))
+vi.mock('../../../lib/onboarding/useOnboardingMachine', () => ({
+  useOnboardingMachine: () => ({ patchCtx: patchCtxMock }),
+}))
 vi.mock('../../../lib/api', () => ({
+  getStatus: () => Promise.resolve(statusMock.data),
   startBench: startBenchMock,
   stopEngine: stopEngineMock,
   loadModel: loadModelMock,
@@ -44,12 +51,62 @@ function statusWith(engineState: Status['engine']['state'], extra: Partial<Statu
   }
 }
 
+/** The step over a context that takes its patches, as the wizard's machine does. */
+function Step({ onContinue }: { onContinue: () => void }) {
+  const [ctx, setCtx] = useState(baseCtx)
+  patchCtxMock.mockImplementation((patch: Partial<OnboardingCtx>) => setCtx((c) => ({ ...c, ...patch })))
+  return <TuneOfferStep onContinue={onContinue} onSkip={vi.fn()} ctx={ctx} />
+}
+
 function renderStep() {
   const onContinue = vi.fn()
-  const onSkip = vi.fn()
-  const utils = render(<TuneOfferStep onContinue={onContinue} onSkip={onSkip} ctx={baseCtx} />)
-  return { onContinue, onSkip, ...utils }
+  const utils = render(<Step onContinue={onContinue} />)
+  return { onContinue, ...utils }
 }
+
+// The daemon keeps the last sweep's outcome, whatever started it and for whichever model.
+describe('TuneOfferStep: the outcome of a sweep', () => {
+  const failed = (modelKey: string) => ({ running: false, done: true, modelKey, error: "This model doesn't fit" }) as Status['bench']
+  const succeeded = (modelKey: string) => ({ running: false, done: true, modelKey, result: {} }) as Status['bench']
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it.each([
+    ['failure', failed('model-old')],
+    ['result', succeeded('model-old')],
+    ['failure for this model, from before the wizard', failed('model-a')],
+  ])('does not show an earlier sweep\'s %s, and still offers a run', (_name, bench) => {
+    statusMock.data = statusWith('running', { bench })
+    renderStep()
+    expect(screen.queryByText(/doesn't fit|Auto-tune finished/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Run auto-tuner/ })).toBeEnabled()
+  })
+
+  it('drops the last failure as soon as Run is clicked again', async () => {
+    statusMock.data = statusWith('running', { bench: failed('model-a') })
+    renderStep()
+    await userEvent.click(screen.getByRole('button', { name: /Run auto-tuner/ }))
+    expect(screen.getByText('Stopping the current model…')).toBeInTheDocument()
+    expect(screen.queryByText(/doesn't fit/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [failed('model-a'), /doesn't fit/],
+    [succeeded('model-a'), /Auto-tune finished/],
+  ])('shows how the sweep started here ended', async (bench, shown) => {
+    statusMock.data = statusWith('running')
+    const { rerender } = renderStep()
+    await userEvent.click(screen.getByRole('button', { name: /Run auto-tuner/ }))
+    statusMock.data = statusWith('stopped')
+    rerender(<Step onContinue={vi.fn()} />)
+    await waitFor(() => expect(startBenchMock).toHaveBeenCalled())
+    statusMock.data = statusWith('stopped', { bench })
+    rerender(<Step onContinue={vi.fn()} />)
+    expect(screen.getByText(shown)).toBeInTheDocument()
+  })
+})
 
 describe('TuneOfferStep — stop-then-bench sequencing (no more silent 409)', () => {
   beforeEach(() => {
@@ -75,9 +132,30 @@ describe('TuneOfferStep — stop-then-bench sequencing (no more silent 409)', ()
     // The engine reports stopped on a later poll — status.model also clears, matching
     // what a real stop does.
     statusMock.data = statusWith('stopped')
-    rerender(<TuneOfferStep onContinue={vi.fn()} onSkip={vi.fn()} ctx={baseCtx} />)
+    rerender(<Step onContinue={vi.fn()} />)
 
     await waitFor(() => expect(startBenchMock).toHaveBeenCalledWith('model-a'))
+  })
+
+  // The shell reads this when the user leaves by Skip or Back, after the step itself is gone.
+  it('keeps the tuned model, and whether it is still stopping, in the wizard\'s context', async () => {
+    statusMock.data = statusWith('running')
+    const { rerender } = renderStep()
+    await userEvent.click(screen.getByRole('button', { name: /Run auto-tuner/ }))
+    const stopping: Partial<OnboardingCtx> = { tune: { modelKey: 'model-a', stopping: true }, tuneAccepted: true }
+    expect(patchCtxMock).toHaveBeenLastCalledWith(stopping)
+    statusMock.data = statusWith('stopped')
+    rerender(<Step onContinue={vi.fn()} />)
+    await waitFor(() => expect(patchCtxMock).toHaveBeenLastCalledWith({ tune: { modelKey: 'model-a', stopping: false }, tuneAccepted: true }))
+  })
+
+  it('has no model to give back when stopping it failed', async () => {
+    stopEngineMock.mockRejectedValueOnce(new Error('engine busy'))
+    statusMock.data = statusWith('running')
+    renderStep()
+    await userEvent.click(screen.getByRole('button', { name: /Run auto-tuner/ }))
+    await screen.findByText('engine busy')
+    expect(patchCtxMock.mock.lastCall![0]).toStrictEqual({ tune: undefined })
   })
 
   it('an already-stopped engine starts the sweep directly — no pointless stop call', async () => {
@@ -101,19 +179,19 @@ describe('TuneOfferStep — stop-then-bench sequencing (no more silent 409)', ()
 
   it('Continue reloads the model before advancing when bench left the engine stopped — Payoff\'s "your model is ready" premise', async () => {
     // Simulates having already run a sweep: engine is stopped, no model loaded, but the
-    // component captured the pre-sweep key via its ref when Run was clicked.
+    // wizard's context holds the pre-sweep key from when Run was clicked.
     statusMock.data = statusWith('running')
     const user = userEvent.setup()
     const { rerender } = renderStep()
     await user.click(screen.getByRole('button', { name: /Run auto-tuner/ }))
     statusMock.data = statusWith('stopped')
-    rerender(<TuneOfferStep onContinue={vi.fn()} onSkip={vi.fn()} ctx={baseCtx} />)
+    rerender(<Step onContinue={vi.fn()} />)
     await waitFor(() => expect(startBenchMock).toHaveBeenCalled())
 
     // Bench finishes — still stopped, still no model — then the user clicks Continue.
     statusMock.data = { ...statusWith('stopped'), bench: { running: false, done: true } as Status['bench'] }
     const onContinue = vi.fn()
-    rerender(<TuneOfferStep onContinue={onContinue} onSkip={vi.fn()} ctx={baseCtx} />)
+    rerender(<Step onContinue={onContinue} />)
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(loadModelMock).toHaveBeenCalledWith('model-a'))

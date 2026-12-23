@@ -1,14 +1,42 @@
 import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Download, X } from 'lucide-react'
 import type { Status } from '../lib/types'
-import { useBackendInstall } from '../lib/queries'
+import { useFirstRunPending } from '../lib/onboarding/useFirstRunPending'
+import { useBackendInstall, useEngineBackends } from '../lib/queries'
 import { track } from '../lib/api'
 import { Button } from './ui/button'
+import { toast } from './ui/sonner'
+
+type EngineProvision = NonNullable<Status['engineProvision']>
 
 // llama.cpp GPU-backend ids (ADR-024/025). Anything else in `provision.backend`
 // is a distinct engine kind (vLLM, MLX, TurboQuant — ADR-044) installed through
 // the same ProvisionState, so the banner must name it correctly.
 const LLAMA_BACKENDS = new Set(['cuda', 'rocm', 'sycl', 'vulkan', 'metal', 'cpu'])
+
+/** The install that repeats a failed one, by the `backend` id it fails under. Left out: a GitHub release, whose repo and
+ *  asset the status does not carry, and moshi.cpp, whose model licence is accepted on the Engines screen. */
+const REPEATABLE_INSTALLS = {
+  vllm: 'vllm',
+  '1cat-vllm': 'oneCatVllm',
+  sglang: 'sglang',
+  'litert-lm': 'litertLm',
+  mlx: 'mlx',
+  'rapid-mlx': 'rapidMlx',
+  'mlx-vlm': 'mlxVlm',
+  laya: 'laya',
+  turboquant: 'turboquant',
+  strata: 'strata',
+  koboldcpp: 'koboldcpp',
+  llamafile: 'llamafile',
+} as const
+
+type RepeatableInstall = (typeof REPEATABLE_INSTALLS)[keyof typeof REPEATABLE_INSTALLS]
+
+function repeatableInstall(backend: string): RepeatableInstall | undefined {
+  return (REPEATABLE_INSTALLS as Partial<Record<string, RepeatableInstall>>)[backend]
+}
 
 /** Friendly engine name for the provision banner, from the `backend` id. */
 function engineLabel(backend: string): string {
@@ -55,6 +83,7 @@ export function EngineProvisionBanner({ status }: { status: Status | undefined }
         style={{ borderColor: 'var(--border)', background: 'var(--panel)', color: 'var(--err)' }}
       >
         <span className="flex-1">{p.error ?? 'Could not set up the default engine.'}</span>
+        <FailureAction {...p} />
         <button
           type="button"
           onClick={() => { track('engines', 'dismiss_engine_provision_error'); setDismissedError(errorKey) }}
@@ -114,4 +143,79 @@ export function EngineProvisionBanner({ status }: { status: Status | undefined }
       </div>
     </div>
   )
+}
+
+/** Retry where the failed run can be repeated from what the status carries, else the way to the Engines screen. Never
+ *  Retry for an update: repeated as an install it would select the build already on disk, switching the user's engine. */
+function FailureAction({ backend, runKind }: EngineProvision) {
+  if (runKind === 'seed') return <SeedActions />
+  if (runKind !== 'install') return <OpenEngines />
+  if (LLAMA_BACKENDS.has(backend)) return <BackendRetry backend={backend} />
+  const engine = repeatableInstall(backend)
+  return engine ? <EngineRetry engine={engine} /> : <OpenEngines />
+}
+
+/** The failure names the last backend the first-run seed fell back to; Retry starts from the one it tries first. That
+ *  build can fail its probe on this host every time, so the Engines screen, with the other backends, stays on offer. */
+function SeedActions() {
+  const install = useBackendInstall().backend
+  const backendsQ = useEngineBackends(false)
+  const retry = async () => {
+    const known = backendsQ.data ? backendsQ : await backendsQ.refetch()
+    const backend = known.data?.seedBackend
+    if (backend) install.mutate(backend, { onError: sayWhyRefused })
+    else toast.error(known.error?.message ?? 'Could not find out which engine to install. Try again.')
+  }
+  return (
+    <>
+      <RetryButton onRetry={() => void retry()} disabled={install.isPending || backendsQ.isFetching} />
+      <OpenEngines />
+    </>
+  )
+}
+
+function BackendRetry({ backend }: { backend: string }) {
+  const install = useBackendInstall().backend
+  return <RetryButton onRetry={() => install.mutate(backend, { onError: sayWhyRefused })} disabled={install.isPending} />
+}
+
+function EngineRetry({ engine }: { engine: RepeatableInstall }) {
+  const install = useBackendInstall()[engine]
+  return <RetryButton onRetry={() => install.mutate(undefined, { onError: sayWhyRefused })} disabled={install.isPending} />
+}
+
+function RetryButton({ onRetry, disabled }: { onRetry: () => void; disabled: boolean }) {
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-6 px-2 text-[12px]"
+      onClick={() => { track('engines', 'install_engine'); onRetry() }}
+      disabled={disabled}
+    >
+      Retry
+    </Button>
+  )
+}
+
+/** Nothing where the button would do nothing: on the Engines screen, and while the first-run wizard takes that route. */
+function OpenEngines() {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const firstRunPending = useFirstRunPending()
+  if (firstRunPending || pathname.startsWith('/engines')) return null
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-6 px-2 text-[12px]"
+      onClick={() => { track('engines', 'open_engines_from_error_banner'); navigate('/engines') }}
+    >
+      Open Engines
+    </Button>
+  )
+}
+
+function sayWhyRefused(error: Error): void {
+  toast.error(error.message)
 }

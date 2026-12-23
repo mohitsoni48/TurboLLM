@@ -27,7 +27,7 @@ import {
 import { useJevLoadedToast } from './lib/model-loader'
 import type { Status } from './lib/types'
 import { useUiStore } from './stores/ui'
-import { useOnboardingState } from './lib/onboarding-queries'
+import { useFirstRunPending } from './lib/onboarding/useFirstRunPending'
 import { getAuthToken, hostKeyAccepted, hostKeyCheck, setAuthToken, statusKeyCheck } from './lib/api'
 import { classifyStatusError } from './lib/connection-state'
 import { subscribeCodeAuthNeeded, isCodeAuthNeeded, clearCodeAuthNeeded, subscribeHostKeyNeeded, isHostKeyNeeded, clearHostKeyNeeded } from './lib/auth-signal'
@@ -315,11 +315,7 @@ export function App() {
     if (daemonRemoteModel === undefined) return // older daemon / not loaded yet — leave the cache alone
     syncRemoteModelId(daemonRemoteModel || null)
   }, [daemonRemoteModel, syncRemoteModelId])
-  const onboardingQ = useOnboardingState()
-  const shouldOnboard =
-    onboardingQ.data !== undefined &&
-    onboardingQ.data.status === 'pending' &&
-    !onboardingQ.data.everLoadedModel
+  const shouldOnboard = useFirstRunPending()
   useResumeOnboardingAfterDiscoverDownload(shouldOnboard)
 
   // Routines is experimental, off by default (Settings → Experimental, config.ts's

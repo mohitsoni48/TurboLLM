@@ -9,6 +9,8 @@ import { engineFormats } from '../engines/compat'
 import { ProbeError } from '../engines/probe'
 import { isLocalOrAuthenticated } from '../auth'
 import { LLAMA_BUILD, availableBackends, backendDefAt, backendDir, deleteAllBackendBuilds, installedBackendBuild, provisionBackend, recommendBackendId } from '../engines/download'
+import { startRuntimeEnv } from '../engines/provision-state'
+import { seedBackendId } from '../engines/seed'
 import { readReleaseMarker } from '../engines/release-install'
 import { tagFromManagedBinPath, latestTagForInstalled } from '../engines/update'
 import { handOverBackendEngine } from '../engines/update-apply'
@@ -95,7 +97,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
       active: !!mlxEngine && !!active && active.id === mlxEngine.id,
       engineId: mlxEngine?.id ?? '',
     }
-    return c.json({ vendor, recommended, gpus: sys.gpus, backends, mlx })
+    return c.json({ vendor, recommended, seedBackend: seedBackendId(sys), gpus: sys.gpus, backends, mlx })
   })
 
   // Provision (download if needed) + register + activate a backend. Long-running;
@@ -130,6 +132,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
           }
         }
         d.registry.activate(eng.id)
+        d.provision.clearFailureOf(def.id)
         return c.json({ accepted: false, alreadyInstalled: true, build: existing.tag })
       } finally {
         engineWork.backendEnableInFlight = false
@@ -357,7 +360,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start('mlx', 'runtime_env')
+        startRuntimeEnv(d.provision, 'mlx', upgrade)
         const rt = await ensureMlxEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
         const eng = d.registry.addMlx(`MLX (${rt.version})`, rt.python, rt.version)
         // An update leaves the active engine as it was (as update-apply.ts does): activating it would switch engines
@@ -385,7 +388,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start('rapid-mlx', 'runtime_env')
+        startRuntimeEnv(d.provision, 'rapid-mlx', upgrade)
         const rt = await ensureRapidMlxEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
         const eng = d.registry.addRapidMlx(`Rapid-MLX (${rt.version})`, rt.bin, rt.version)
         if (!upgrade || d.registry.active()?.kind === 'rapid-mlx') d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
@@ -409,7 +412,7 @@ export function registerEngineRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start('mlx-vlm', 'runtime_env')
+        startRuntimeEnv(d.provision, 'mlx-vlm', upgrade)
         const rt = await ensureMlxVlmEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
         const eng = d.registry.addMlxVlm(`MLX-VLM (${rt.version})`, rt.python, rt.version)
         if (!upgrade || d.registry.active()?.kind === 'mlx-vlm') d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
