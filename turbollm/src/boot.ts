@@ -718,7 +718,10 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   const computer = process.platform === 'android'
     ? null
     : createDaemonComputer(deps, () => opts.listenPort ?? parseListenAddr(`:${store.snapshot().daemon.port}`).port, opts.computer)
-  if (computer) deps.computer = computer.service
+  if (computer) {
+    deps.computer = computer.service
+    deps.computerProxy = computer.attach
+  }
 
   const app = createApp(deps)
 
@@ -1123,7 +1126,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // intercepts /api/v1/code/terminal/ws upgrades before Hono sees them; serve() returns
     // ServerType (Http2Server | Server), but only the shared .on('upgrade', ...) is used.
     registerTerminalWs(s as unknown as import('http').Server, deps)
-    computer?.attach(s as unknown as import('http').Server)
+    deps.computerProxy?.(s as unknown as import('http').Server)
     ;(s as unknown as { on?: (ev: 'error', cb: (e: NodeJS.ErrnoException) => void) => void }).on?.(
       'error',
       (e) => {
@@ -1272,10 +1275,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //   6. only then the store closes, every connection is dropped (an SSE stream otherwise holds close() until the
   //      fallback, and an open Code terminal's WebSocket, which closeAllConnections() leaves, the same way), and the
   //      listener closes, releasing the port.
-  /** The controlled browser closes itself first, so that it writes its sign-ins, then everything tethered ends. */
-  const closeThenStopTethered = async () => {
+  /** The controlled browser closes itself first, so that it writes its sign-ins, before everything tethered ends. */
+  const closeComputer = async () => {
     await computer?.shutdown().catch((e) => console.warn(`  Computer did not close cleanly (${(e as Error).name})`))
-    await stopTethered()
   }
   function close({ forRestart = false, alsoWaitFor = () => Promise.resolve() }: TeardownOptions = {}): Promise<void> {
     chatTurns.abortAll()
@@ -1291,7 +1293,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     clearInterval(cliInteractiveSweepTimer)
     comfy.stop()
     toolRegistry.disconnectAll()
-    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), closeThenStopTethered(), chatTurns.turnsEnded()]
+    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), computer ? closeComputer().then(() => stopTethered()) : stopTethered(), chatTurns.turnsEnded()]
     if (forRestart) stopping.push(downloads.pauseAll())
     stopping.push(alsoWaitFor())
     return new Promise((closed) => {

@@ -173,4 +173,6 @@ export interface Deps {
   transcripts?: VoiceTranscripts
   /** Computer (computer/computer-service.ts). Absent on Android, where its routes refuse. */
   computer?: import('./computer/computer-service').ComputerService
+  /** Puts the Computer browser's proxy in front of the app on a listener the daemon binds. */
+  computerProxy?: (listener: import('node:http').Server) => void
 }
