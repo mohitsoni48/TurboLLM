@@ -75,11 +75,22 @@ async function retry(c: Context, d: Deps, port: ChatMediaPort, message: Message,
     port.referenceJob(message.id, outcome.id, port.status(outcome.id)?.media_ids ?? [])
   })
   logGenerationJob(d, outcome.id, part.origin === 'forced' ? String(fields.mode).replace(/^.*_to_/, '') : 'auto', String(fields.prompt ?? ''))
-  void follower
-    .follow(outcome.id, () => {})
-    .then((end) => settlePart(d.db, message.id, part.partId, outcome.id, end))
-    .finally(() => follower.close())
+  followRetriedPart(d, follower, { convId: message.convId, messageId: message.id, partId: part.partId, jobId: outcome.id })
   return c.json({ jobId: outcome.id, state: outcome.state })
+}
+
+/** Follows a Retried part's new job and settles the part from its end. A failure of the follow or the settle (the
+ *  store closing at stop, a write that throws) is logged naming the part and its job, never left unhandled, and the
+ *  follower is always closed (CHEF-C-012). */
+function followRetriedPart(d: Deps, follower: JobFollower, retried: { convId: string; messageId: string; partId: string; jobId: string }): void {
+  const { convId, messageId, partId, jobId } = retried
+  void follower
+    .follow(jobId, () => {})
+    .then((end) => settlePart(d.db, messageId, partId, jobId, end))
+    .catch((error: unknown) => {
+      console.error(`[chat] settling part ${partId} of message ${messageId} in chat ${convId} from its retried job ${jobId} failed`, error)
+    })
+    .finally(() => follower.close())
 }
 
 function refusal(c: Context, port: ChatMediaPort, category: string, extra: Parameters<ChatMediaPort['refusalBody']>[1] = {}): Response {
