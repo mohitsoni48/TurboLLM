@@ -1,6 +1,7 @@
 // The media generation module as the daemon wires it (MGEN-C-100-115): its schema and storage, the event hub, the
 // selected backend, the queue and its runner, boot recovery and stop. Routes and the event channel reach it through
 // `jobs` and `store`; the boot passes the platform's backends and, for tests, a clock.
+import { AvailabilityOwner } from './availability-owner'
 import { ComfyLauncher } from './backend/comfyui/comfy-launcher'
 import { ComfyBackend } from './backend/comfyui/comfyui-backend'
 import type { ComfyDeadlines } from './backend/comfyui/comfyui-client'
@@ -68,6 +69,8 @@ export const NO_GPU_HOLD: QueueGpuHold = { acquire: async () => undefined, relea
 
 export class MediaModule {
   readonly events = new MediaEventHub()
+  /** The one owner of availability: every probe reports to it, and it alone publishes it (CHEF-C-108). */
+  readonly availability = new AvailabilityOwner(this.events)
   readonly store: MediaStore
   /** The jobs the routes and the event channel reach: the local queue, or the media host's through the link. */
   readonly jobs: JobService
@@ -109,7 +112,7 @@ export class MediaModule {
       startBackend: (job) => starter.ready(job),
       listener: { submitted: () => this.status.apply('submit'), ended: () => this.status.apply('end'), started: () => this.status.publish() },
     })
-    const local = new MediaJobs({ backend: this.backend, queue: this.queue, status: this.status, events: this.events, media: this.store.repo, clock: options.clock })
+    const local = new MediaJobs({ availability: this.availability, backend: this.backend, queue: this.queue, status: this.status, events: this.events, media: this.store.repo, clock: options.clock })
     this.forwarding = options.platform === 'android' ? this.forwardingFor(options) : null
     this.jobs = this.forwarding?.jobs ?? local
     const wired = this.forwarding ? { workflows: null, capabilities: this.forwarding.capabilities } : this.localWorkflows(options)
@@ -118,8 +121,7 @@ export class MediaModule {
     this.availabilityWatch = new AvailabilityWatch(options.clock, () => this.watchTick(), (line) => console.warn(line))
     const resolver = this.workflows?.resolver ?? PASS_THROUGH_RESOLVER
     this.intake = new JobIntake({ rules: { workflows: resolver }, jobs: this.jobs, lock: this.acceptanceLock })
-    this.statusBoard = new MediaStatusBoard({ jobs: this.jobs, store: this.store, forwarding: this.forwarding, backend: () => options.config().mediaGeneration.backend })
-    this.events.subscribe(this.statusBoard)
+    this.statusBoard = new MediaStatusBoard({ jobs: this.jobs, availability: this.availability, store: this.store, forwarding: this.forwarding, backend: () => options.config().mediaGeneration.backend })
   }
 
   /** The snapshot a subscriber gets first: the jobs' snapshot and the status (MGEN-C-041, MGEN-C-112). */
@@ -193,7 +195,7 @@ export class MediaModule {
   }
 
   private forwardingFor(options: MediaModuleOptions): Forwarding {
-    const forwarding = new Forwarding({ db: options.db.handle, config: options.config, clock: options.clock, store: this.store, events: this.events, status: this.status })
+    const forwarding = new Forwarding({ db: options.db.handle, config: options.config, clock: options.clock, store: this.store, events: this.events, availability: this.availability, status: this.status })
     forwarding.start()
     return forwarding
   }

@@ -1,6 +1,7 @@
 // Jobs as the routes and the event channel see them (MGEN-C-002, MGEN-C-003, MGEN-C-010-013, MGEN-C-041,
 // MGEN-C-043, MGEN-C-105): availability, submission with its refusals, status, cancel, the queue snapshot and the
 // snapshot a subscriber gets first. Every read is filtered to what the reading credential may see.
+import type { AvailabilityOwner } from './availability-owner'
 import type { BackendSwitch } from './backend/backend-switch'
 import type { MediaClock } from './clock'
 import { maySee, type MediaCredential } from './domain/access'
@@ -15,10 +16,10 @@ import type { MediaRepository } from './store/media-repository'
 import type { AvailabilityView, JobService, SubmitOutcome } from './job-service'
 
 export class MediaJobs implements JobService {
-  private lastAvailability: string | null = null
-
   constructor(
     private readonly deps: {
+      /** The one availability owner: every probe and note reports to it, and it alone publishes (CHEF-C-108). */
+      availability: AvailabilityOwner
       backend: BackendSwitch
       queue: GenerationQueue
       status: QueueStatus
@@ -28,18 +29,20 @@ export class MediaJobs implements JobService {
     },
   ) {}
 
+  /** Probes the backend and reports the answer to the owner; answers what the owner then holds, so a probe that
+   *  answers after a newer one answers the newer state (CHEF-C-082). */
   async availability(): Promise<AvailabilityView> {
+    const owner = this.deps.availability
+    const started = owner.probeStarted()
     const read = await this.deps.backend.availability()
     const view: AvailabilityView = { state: read.state, modes: read.state === 'ready' ? [...this.deps.backend.modes()] : [], ...(read.machine ? { machine: read.machine } : {}) }
-    this.noteAvailability(view)
-    return view
+    owner.observe(view, started)
+    return owner.current() ?? view
   }
 
-  /** Sends an availability state the daemon knows without asking the backend (a start under way). */
+  /** Reports an availability state the daemon knows without asking the backend (a start under way). */
   noteAvailability(view: AvailabilityView): void {
-    if (view.state === this.lastAvailability) return
-    this.lastAvailability = view.state
-    this.deps.events.publish({ name: 'mgen.availability', credential: null, data: { ...view } })
+    this.deps.availability.observe(view, this.deps.availability.probeStarted())
   }
 
   async submit(request: JobRequest, credential: string): Promise<SubmitOutcome> {

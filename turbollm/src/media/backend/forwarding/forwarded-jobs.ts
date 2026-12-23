@@ -4,6 +4,7 @@
 // and sent on to this device's own subscribers unchanged; while the link is down the job shows `reconnecting`, and on
 // reconnect it takes the host's current state. A cancel that cannot reach the host is delivered once it can.
 import { createHash, randomUUID } from 'node:crypto'
+import type { AvailabilityOwner } from '../../availability-owner'
 import type { MediaClock } from '../../clock'
 import { maySee, type MediaCredential } from '../../domain/access'
 import { isEnded, JOB_STATES, type JobState } from '../../domain/job-state'
@@ -29,6 +30,8 @@ export interface ForwardedJobsDeps {
   media: ForwardedMedia
   references: MediaRepository
   events: MediaEventSink
+  /** The one availability owner (CHEF-C-108). */
+  availability: AvailabilityOwner
   status: QueueStatus
   clock: MediaClock
   /** Runs `work` after every host event and resync step already taken, so a job's changes apply in order. */
@@ -40,19 +43,18 @@ export interface ForwardedJobsDeps {
 export class ForwardedJobs implements JobService {
   private readonly live = new Map<string, MirroredJob>()
   private readonly early = new Map<string, HostEvent[]>()
-  private lastAvailability: string | null = null
 
   constructor(private readonly deps: ForwardedJobsDeps) {
     for (const record of deps.repo.unfinished()) this.live.set(record.id, MirroredJob.restored(record))
   }
 
+  /** Asks the media host through the link and reports the answer to the availability owner (CHEF-C-081.3). */
   async availability(): Promise<AvailabilityView> {
+    const owner = this.deps.availability
+    const started = owner.probeStarted()
     const view = await this.deps.link.availability()
-    if (view.state !== this.lastAvailability) {
-      this.lastAvailability = view.state
-      this.deps.events.publish({ name: 'mgen.availability', credential: null, data: { ...view } })
-    }
-    return view
+    owner.observe(view, started)
+    return owner.current() ?? view
   }
 
   async submit(request: JobRequest, credential: string): Promise<SubmitOutcome> {

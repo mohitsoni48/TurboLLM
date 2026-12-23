@@ -4,6 +4,7 @@
 import type { SqlDb } from '../../../chat/store/sqlite-adapter.js'
 import type { Config, DeepReadonly } from '../../../config/config'
 import type { MediaClock } from '../../clock'
+import type { AvailabilityOwner } from '../../availability-owner'
 import type { MediaEventSink } from '../../events/media-event-hub'
 import type { QueueStatus } from '../../queue/queue-status'
 import type { MediaItem } from '../../store/media-repository'
@@ -31,6 +32,8 @@ export interface ForwardingOptions {
   clock: MediaClock
   store: MediaStore
   events: MediaEventSink
+  /** The one availability owner, which the forwarded jobs report the host's availability to (CHEF-C-108). */
+  availability: AvailabilityOwner
   status: QueueStatus
   fetchImpl?: typeof fetch
 }
@@ -78,6 +81,7 @@ export class Forwarding {
       media: this.media,
       references: options.store.repo,
       events: options.events,
+      availability: options.availability,
       status: options.status,
       clock: options.clock,
       inOrder: (work) => this.inOrder(work),
