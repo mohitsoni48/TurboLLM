@@ -1827,3 +1827,28 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the four tests of that file, unchanged in their assertions.
 - **Size and risk:** one test file and the distiller and reviewer call sites; low.
 - **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes (implementation, web-typescript)
+
+## CHEF-IMPL-RP-1: The telemetry failure log is one process-wide instance
+
+- **Where:** `turbollm/src/telemetry/failure-log.ts` (`telemetryFailures`), used by every telemetry module's catch.
+- **Problem:** the plan's seam table names `boot.ts` wiring for the clock and write; the modules are free functions with no deps object, so they share one module-level instance built on `Date.now` and `console.warn`. Two daemons in one test process share its rate limit.
+- **Proposal:** a telemetry context built in `boot.ts` and handed to the queue, uploader, ledger and rollups, holding the log.
+- **Safety net:** `chef-telemetry*.test.ts` and the telemetry suites.
+- **Size and risk:** about a dozen telemetry modules; medium. **Blocks this feature?** No.
+
+## CHEF-IMPL-RP-2: Turn admission is spread across three route modules
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (send, continue, compact), `turbollm/src/chat/media/forced-routes.ts` (`holdingSlot`, `once`), `forced-send.ts`.
+- **Problem:** each route claims the slot, maps the refusal and releases on its own failure paths; `chat-routes.ts` registers all handlers in one long closure with ten existing findings.
+- **Proposal:** one `TurnAdmission` (claim, request key, refusal body, release on throw) that each route calls, and split `chat-routes.ts` per route group.
+- **Safety net:** `chef-claims*.test.ts`, `chef-forced-keys`, the chat-routes and compaction suites.
+- **Size and risk:** three files, medium. **Blocks this feature?** No.
+
+## CHEF-IMPL-RP-3: The workflow resolver imports the ComfyUI graph builder until the override goes
+
+- **Where:** `turbollm/src/media/workflows/workflow-resolver.ts` (`legacyIntake`) importing `backend/comfyui/comfyui-graph.ts`.
+- **Problem:** a workflows module depends on a backend module, only for the test-build override (see CHEF-IMPL-SF-6).
+- **Proposal:** delete both with the override once CHEF-C-070.3 is decided.
+- **Size and risk:** small. **Blocks this feature?** No.

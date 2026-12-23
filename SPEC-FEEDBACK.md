@@ -1572,3 +1572,60 @@ Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None 
   3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
 - **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
 - **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.
+
+## chat-engine-fixes · web-typescript (implementation, contract revision 12)
+
+Raised while building the plan's changes on `dexter/chat-engine-fixes-web-typescript`. Each entry names the failing test, what the code does, and a recommendation. The implementer cannot edit tests.
+
+### CHEF-IMPL-SF-1: CHEF-C-021.4 reads a `status` field the stored tool call does not have
+
+- **Test:** `src/chat/test/chef-tool-args.test.ts:81` asserts `stored?.status === 'error'` on the stored reply's tool call.
+- **What the code does:** the stream frame carries `status: 'error'` (asserted at line 77, passes). The stored `ToolCallRecord` has no `status` field on the base or now; a failed call is stored with `error` set, and the web derives "failed" from `error` (`MessageBubble.tsx`). The stored call holds `error` starting with the not-JSON text, which line 82 accepts.
+- **Recommendation:** assert `stored?.error` is set (the stored form of a failed call), or the spec says the stored record gains `status`, which would be a schema change outside CHEF-C-102.
+
+### CHEF-IMPL-SF-2: CHEF-C-021.3 races a rejection against the turn's end
+
+- **Test:** `src/chat/test/chef-tool-args.test.ts:92` races `turn.finished()` against `firstApproval(turn)`. When the turn ends with no approval (the behaviour asked for), `firstApproval` rejects ("the turn ended with no frame for an approval request", `chat-turn.ts:95`) in the same tick, and the rejection wins the race.
+- **What the code does:** the stream is `[meta, tool_call, tool_call, delta, done]`: no approval, the call failed, the round ended.
+- **Recommendation:** map the approval wait's rejection to `'ended'` (`firstApproval(turn).then(() => 'asked approval', () => 'ended')`), or check the frames after `turn.finished()`.
+
+### CHEF-IMPL-SF-3: eight existing tests pin the hold and flush behaviour CHEF-C-103 and CHEF-C-112 change
+
+- **Tests** (`src/chat/parser.test.ts`): "think: EOS with open think block flushes remaining buf as reasoning", "EOS flush: reasoning phase flushes remaining buf as reasoning event", "lookahead: chunk shorter than 29 chars is held in buf, not emitted", "releaseHeld: a short line held by the lookahead is released at once, and not again at the end", "releaseHeld: reasoning still open is released as reasoning", "skipFinal: no CHAN_FINAL_SKIP present — buf cleared, phase becomes content". And in `src/chat/generation-core.test.ts`: "interruptedTail asStreamed: a broken-off reply keeps no text the parser held back; the live chat keeps it" and "interruptedTail asStreamed: a stop that ends the read quietly streams the held-back text before it ends the turn", whose 5-character reply is no longer held back (it holds no tag prefix), so it streams at once.
+- **What changed:** the parser now holds only a possible tag prefix (`heldTailLength`), not a fixed 29-character window, and the final-marker skip keeps text after the closer. The chef parser, reply-stream and characterisation suites pass; these eight pin the old window and buffer layout.
+- **Recommendation:** the test author updates them in a test-only commit naming CHEF-C-103 / CHEF-C-112 (CHEF-C-002.1 lists altered existing tests).
+
+### CHEF-IMPL-SF-4: `bootMediaDaemon` drops the `comfyDeadlines` seam, so CHEF-C-062.1 and CHEF-C-062.2 wait past their limit
+
+- **Tests:** `src/media/test/engine-failure.test.ts` CHEF-C-062.1 and CHEF-C-062.2, through `engine-failure.ts` `engineRig`, pass `comfyDeadlines: { callDeadlineMs: 1500 }` to `bootMediaDaemon`. `media-daemon.ts:113` builds the `MediaSeam` from a fixed field list that leaves `comfyDeadlines` out, so the daemon keeps the 30 s production deadline and the 12 s end wait (`END_WAIT_MS`) runs out.
+- **What the code does:** `MediaBootOptions.comfyDeadlines` reaches `ComfyClient` (media-boot.ts, media-module.ts, comfyui-backend.ts). With the default shortened to 1.5 s locally (not committed), all eight engine failure tests passed.
+- **Recommendation:** `bootMediaDaemon` passes `comfyDeadlines: opts.comfyDeadlines` into the seam (and `MediaSeam` declares it).
+
+### CHEF-IMPL-SF-5: ef-007's "not JSON" prompt answer arrives as a JSON string
+
+- **Test:** `engine-failure.test.ts` CHEF-C-063.2 faults `/prompt` with body `'not json at all'`; `comfy-fault-front.ts:106` sends `JSON.stringify(body)`, a valid JSON string.
+- **What the code does:** a prompt answer that is not a JSON object is treated as an error of neither kind (logged with its stack, `backend_failed`); an object with no prompt ID is a refusal (ef-008). The test passes.
+- **Recommendation:** none needed for the test. If "not JSON" was meant, the front could send the body raw when it is a string; the code throws the parse error as an error of neither kind too.
+
+### CHEF-IMPL-SF-6: CHEF-C-107 cannot remove the workflow override while the parent tests use it (CHEF-C-070.3 pending)
+
+- **Tests still using `workflows: [...]`:** `src/media/test/jobs-lifecycle.test.ts:180` (MGEN-C-013.4), `src/chat/media/test/api-details.test.ts:41` (MGCH-C-038.2) and `src/media/test/boot-seam.test.ts:105` (TSUP-C-020.2).
+- **What was built:** CHEF-C-071.3 only. `ComfyBackend.accept` fails a job with no fixed graph before any upload or prompt; the legacy override now fixes the built-in graph on the job at intake (`workflow-resolver.ts`), so the three tests pass. `queue/workflows.ts`, `comfyui-graph.ts`, `MediaBootOptions.workflows` and `legacyWorkflows` stay; `inspect:chef-no-builtin-graph` (CHEF-C-071.2) fails until they go.
+- **Recommendation:** after the owner decides CHEF-C-070.3, the test author moves the three tests to a manifest workflow; then the override, `legacyIntake` and `comfyui-graph.ts` are deleted in one commit.
+
+### CHEF-IMPL-SF-8: CHEF-C-050.2's compaction depends on a short reply being held until the end of the stream
+
+- **Test:** `src/chat/test/chef-compaction-refusal.characterisation.test.ts` (CHEF-C-050.2, characterisation). It passes at the CHEF-C-102 commit and fails from the CHEF-C-103 commit on: the compact route answers 400 `nothing_to_compact`, so the held summary request never reaches model-script ("2 of 3 requests within 30000 ms").
+- **Cause:** model-script reports no usage. On the base the parser held any reply shorter than 29 characters until the end-of-stream flush, which does not count toward the streamed-delta token fallback, so the two short replies of `compactableChat` were stored with `ctxUsed: 0` (no measurement). CHEF-C-103 streams them at once, so they are stored with `ctxUsed: 1` (one streamed delta, no prompt size). `calibratedTokenScale` (`chat-compaction.ts:354`) reads 1 as a real measurement and clamps the scale to 0.5, and `pickCompactionCut` then finds the whole pool fits the kept tail. A reply of 29 characters or more is counted the same way on the base, so the code path is not new; the test passed on the base only because both replies were short.
+- **Not changed:** fixing it in program code means no longer writing `ctxUsed` when the engine reported no prompt size (as already done for a failed turn, `generation-core.ts:1233`). That changes stored stats for every engine without usage reporting and is outside CHEF-C-103, so it was left for a decision.
+- **Recommendation:** model-script reports a usage chunk (prompt and completion tokens) in `compactableChat`'s turns, or the test reads the turn's stats; if the owner prefers the program fix, a criterion for "ctxUsed is written only with a prompt size" and its own change commit.
+
+### CHEF-IMPL-SF-9: CHEF-C-001.1 finds no characterisation test for CHEF-C-112
+
+- **Test:** `src/chat/test/chef-history.test.ts:67` ("its test-only commits add characterisation tests"). The only test-only commit naming CHEF-C-112 or CHEF-C-032 before it (`test(chat-engine-fixes): failing tests for parser, tool arguments, refusal bodies and config access`) adds no `*.characterisation.test.ts` file.
+- **What the code does:** the change commits are in CHEF-C-100 order, each naming only its own CHEF-C-1nn ID (the first assertion passes).
+- **Recommendation:** the test author adds a characterisation test for CHEF-C-032 in a test-only commit before the CHEF-C-112 change, or CHEF-C-001.1 exempts a change whose criteria have no characterisation half.
+
+### CHEF-IMPL-SF-7: failures found on the base, unchanged by this work
+
+Run on a worktree of the base (13802852) with the same core stub: `src/media/workflows/test/mgwf-manifest.test.ts` MGWF-C-004.1 to MGWF-C-004.5, `mgwf-comfy-refusal.test.ts` MGWF-C-012.2, `mgwf-privacy.test.ts` MGWF-C-071.1, `src/media/nsfw/test/persistence.test.ts` MGNB-C-010.2, `src/api/routes.route-table.test.ts` (its list already differs on the download routes; the credential read adds `GET /api/v1/auth/whoami` to it), and web `src/media/gallery/gallery-strings.test.tsx` MGGL-C-061.1.
