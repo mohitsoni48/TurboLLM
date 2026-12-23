@@ -2198,6 +2198,10 @@ test or vector was edited. The owner decides each.
   Biome `noExcessiveCognitiveComplexity` from 73 (157d0dcc and 7115a403) to 76. Every other finding on the files this
   merge changes is at or below the 157d0dcc baseline. Not changed in the merge; the owner decides whether the early
   return moves out of `lanAuth` (for example a route-level exemption) or the rise is accepted.
+- **Resolved (production fix, no behaviour change):** the remote-grant branch (the whoami answer and the capability
+  check) moved out of `lanAuth` into `holdToRemoteGrant`. Biome now reports `lanAuth` at 57 (baseline 73), 63/62
+  lines (baseline 75/74), the new helper under 15, and the file at 598 counted lines (baseline 598). The remaining
+  size is RTMD-RP-INT-11 in `REFACTOR-PROPOSALS.md`.
 
 ## chat-engine-fixes · web-typescript (implementation, contract revision 12)
 
