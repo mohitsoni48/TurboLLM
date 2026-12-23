@@ -23,7 +23,7 @@ import {
 
 const STAGING_DEADLINE_MS = 10_000
 
-/** Points os.tmpdir() at a folder of this test, so the probe can list the daemon's temporary files. */
+/** Points TMPDIR, the system temporary folder, at a folder of this test, so the probe can list the daemon's temporary files. */
 function ownTemporaryFolder(t: TestContext): string {
   const folder = tmpDir('dlsf-tmpdir-')
   const previous = process.env.TMPDIR

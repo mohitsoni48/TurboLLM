@@ -1478,6 +1478,26 @@ Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/de
 - **Size and risk:** two production lines and the test files that call the setter; low.
 - **Blocks this feature?** No.
 
+## DLSF-RP-28: The booted daemon's download manager can be given a source only through the module seam
+
+- **Where:** `turbollm/src/boot.ts:283-288` (`new DownloadManager(...)` with no seams); `turbollm/src/boot.auto-load-wiring.test.ts` "a completed download rescans the library" (calls `setDownloadGetForTests` before `bootTestDaemon`).
+- **Problem:** the boot builds the manager with the system's seams and exposes no way to pass its own (outbound effects not behind an injected boundary at the boot level). The only way to finish a download on a test daemon is the process-wide setter DLSF-RP-3 removes, so that removal is blocked by this test.
+- **Evidence:** the wiring test used to call a private `onComplete` field, which broke with no compile error when the callback moved into `LibraryRescan`; the replacement drives a real completed download but has to reach the source through module state.
+- **Proposal:** let `BootOptions` (test-only, like `listenPort`) carry `Partial<DownloadSeams>` and pass it to `new DownloadManager`; move the wiring test onto it, then do DLSF-RP-3.
+- **Safety net:** `boot.auto-load-wiring.test.ts` and the downloads route tests on a test daemon.
+- **Size and risk:** `boot.ts`, `test-support/test-daemon.ts`, one test; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-29: raw-tmp-guard reads a one-line `/** ... */` comment as code
+
+- **Where:** `turbollm/src/test-support/raw-tmp-guard.test.ts` `isCommentLine` (only `//` and `*` starts count as comments).
+- **Problem:** a check that misfires on comments: a doc comment naming the temporary-folder call is reported as a raw temp use, so authors reword true comments to satisfy the guard.
+- **Evidence:** `engines/test/dlsf-zip-staging.test.ts:26` was flagged for a doc comment; the code below it already uses `tmpDir()`.
+- **Proposal:** treat lines starting with `/*` as comment lines too, or scan the TypeScript AST as `raw-spawn-sites.ts` does; add a fixture test for both comment forms.
+- **Safety net:** the guard's own run before and after (same offender list apart from comment-only lines).
+- **Size and risk:** one test-support file; low.
+- **Blocks this feature?** No.
+
 ## DLSF-RP-4: One archive reader for the gallery import and the engines
 
 - **Where:** `turbollm/src/media/gallery/zip/zip-reader.ts` (file-based, no flags, no CRC check, no link support) and `turbollm/src/engines/zip-reader.ts` (buffer-based until this feature).
