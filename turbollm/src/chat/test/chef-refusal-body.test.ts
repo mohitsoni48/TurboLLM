@@ -84,9 +84,10 @@ describe('contract:chef-media-refusal-body', () => {
 })
 
 describe('contract:chef-media-refusal-status', () => {
-  // The forced send itself cannot reach this status: on a forwarding device `forward_unreachable` is a setup category
-  // (src/chat/media/domain/setup-card.ts), so a forced send stores a setup card and answers its stream (200). The part
-  // Retry is the chat route whose media refusal of a category outside the table answers 503 today.
+  // Owner clarify of CHEF-C-011.9: a fresh forced send with the forwarding link down answers 200 with a refused setup
+  // part forward_unreachable on both builds, so the refusal body is checked through a part Retry, as for CHEF-C-095.
+  // (On a forwarding device `forward_unreachable` is a setup category, src/chat/media/domain/setup-card.ts; the part
+  // Retry is the chat route whose media refusal of a category outside the table answers 503 today.)
   it('CHEF-C-011.9 on a forwarding device a part Retry refused forward_unreachable answers 503 with the keys of CHEF-C-011 (rb-011); invalid_input keeps 400 (rb-015)', async () => {
     const pair = await bootLinkPair()
     try {
