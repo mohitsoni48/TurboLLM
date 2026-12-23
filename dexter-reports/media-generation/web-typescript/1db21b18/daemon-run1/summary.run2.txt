@@ -1,0 +1,1 @@
+src/media/test/store-register.test.ts exit=1 secs=27

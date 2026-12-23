@@ -1,0 +1,6 @@
+src/components/Shell.media-status.test.tsx
+src/media/MediaStatusPanel.test.tsx
+src/media/mgen-events.test.tsx
+src/media/mgen-strings.test.tsx
+src/screens/SettingsScreen.media-generation.test.tsx
+src/screens/SettingsScreen.test.tsx

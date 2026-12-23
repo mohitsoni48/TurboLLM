@@ -1,0 +1,14 @@
+{
+  "function": "chef_config_access",
+  "description": "Configuration access from the page's credential read (CHEF-C-091, CHEF-C-109): write only when the read lists config:write, none when it does not or the read fails, unknown until it answers; the Workflows section is read-only and the media model rows offer no actions without write; the settings read no longer counts.",
+  "cases": [
+    {"id": "ca-001", "note": "CHEF-C-091.1 config:read without config:write: read-only, no row actions", "input": {"credential_read": {"capabilities": ["config:read", "models:use"]}, "settings_read": "ok", "device": "media_host"}, "expect": {"config_access": "none", "workflows": "read", "media_model_row_actions": false}},
+    {"id": "ca-002", "note": "CHEF-C-091.2 config:write: write actions offered", "input": {"credential_read": {"capabilities": ["config:read", "config:write"]}, "settings_read": "ok", "device": "media_host"}, "expect": {"config_access": "write", "workflows": "write", "media_model_row_actions": true}},
+    {"id": "ca-003", "note": "CHEF-C-091.3 a failed credential read counts as no access", "input": {"credential_read": "failed", "settings_read": "ok", "device": "media_host"}, "expect": {"config_access": "none", "workflows": "read", "media_model_row_actions": false}},
+    {"id": "ca-004", "note": "CHEF-C-091.4 config:write with a refused settings read still writes", "input": {"credential_read": {"capabilities": ["config:write"]}, "settings_read": "refused", "device": "media_host"}, "expect": {"config_access": "write", "workflows": "write", "media_model_row_actions": true}},
+    {"id": "ca-005", "note": "CHEF-C-091.4 a successful settings read without config:write no longer grants write", "input": {"credential_read": {"capabilities": ["config:read"]}, "settings_read": "ok", "device": "media_host"}, "expect": {"config_access": "none", "workflows": "read", "media_model_row_actions": false}},
+    {"id": "ca-006", "note": "CHEF-C-091 until the read answers access is unknown and the rows offer no actions, as today", "input": {"credential_read": "pending", "settings_read": "ok", "device": "media_host"}, "expect": {"config_access": "unknown", "workflows": "unknown", "media_model_row_actions": false}},
+    {"id": "ca-007", "note": "CHEF-C-091 a forwarding device stays read-only for workflows with config:write (MGWF-C-060.3)", "input": {"credential_read": {"capabilities": ["config:write"]}, "settings_read": "ok", "device": "forwarding"}, "expect": {"config_access": "write", "workflows": "read", "media_model_row_actions": true}},
+    {"id": "ca-008", "note": "CHEF-C-090.1 the host's own page holds every capability, config:write among them", "input": {"credential_read": {"capabilities": ["config:read", "config:write", "media:generate", "models:use"]}, "settings_read": "ok", "device": "media_host"}, "expect": {"config_access": "write", "workflows": "write", "media_model_row_actions": true}}
+  ]
+}

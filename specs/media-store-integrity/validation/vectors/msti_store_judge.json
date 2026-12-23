@@ -1,0 +1,1229 @@
+{
+ "function": "msti_store_judge",
+ "description": "Judge of one store attempt (MSTI-C-002, MSTI-C-101, MSTI-C-102): a media item has both its record and its file or neither, a failed or stopped store tells its caller, leaves nothing and shows nothing, and a store with no fault shows its items everywhere. The store flows feed it their storage probe, listing, summary, read and event-log captures.",
+ "cases": [
+  {
+   "id": "sj-001",
+   "note": "positive control: a registration with no fault is stored and shown everywhere",
+   "input": {
+    "store": "registration",
+    "fault": "none",
+    "answer": "stored",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "summary_count": 2,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-002",
+   "note": "positive control: a job with two outputs ends done with both shown",
+   "input": {
+    "store": "job",
+    "fault": "none",
+    "answer": "done",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ],
+     "summary_count": 3,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a",
+      "b0000000-0000-4000-8000-00000000000b"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-003",
+   "note": "negative control: a stored item missing from the listing",
+   "input": {
+    "store": "registration",
+    "fault": "none",
+    "answer": "stored",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 2,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "not_shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-004",
+   "note": "negative control: a stored item never announced",
+   "input": {
+    "store": "registration",
+    "fault": "none",
+    "answer": "stored",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "summary_count": 2,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "not_shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-005",
+   "note": "MSTI-C-002.1 / MSTI-C-002.2 record write fails: refused, nothing left, nothing shown",
+   "input": {
+    "store": "registration",
+    "fault": "record_write",
+    "answer": "refused",
+    "attempt": [],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-006",
+   "note": "MSTI-C-002.1 the bug (SB-17): record write fails after the move, the file stays without a record",
+   "input": {
+    "store": "registration",
+    "fault": "record_write",
+    "answer": "refused",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "file_without_record"
+    ]
+   }
+  },
+  {
+   "id": "sj-007",
+   "note": "MSTI-C-002.1 a staged file left in the temporary folder",
+   "input": {
+    "store": "registration",
+    "fault": "record_write",
+    "answer": "refused",
+    "attempt": [],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [
+      "5d0c1f00-tmp"
+     ],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "temp_left"
+    ]
+   }
+  },
+  {
+   "id": "sj-008",
+   "note": "MSTI-C-002.2 a refused registration that still sent media.added",
+   "input": {
+    "store": "registration",
+    "fault": "record_write",
+    "answer": "refused",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": [
+      "a0000000-0000-4000-8000-00000000000a"
+     ]
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-009",
+   "note": "MSTI-C-002.2 a refused registration that changed the summary",
+   "input": {
+    "store": "registration",
+    "fault": "visibility_write",
+    "answer": "refused",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 2,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-010",
+   "note": "MSTI-C-002.1 the write that makes the record visible fails: refused, nothing left",
+   "input": {
+    "store": "registration",
+    "fault": "visibility_write",
+    "answer": "refused",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-011",
+   "note": "MSTI-C-002.3 move fails: refused, no record, no file",
+   "input": {
+    "store": "registration",
+    "fault": "move",
+    "answer": "refused",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-012",
+   "note": "MSTI-C-002.3 move fails but the not-visible record stays: a record without a file",
+   "input": {
+    "store": "registration",
+    "fault": "move",
+    "answer": "refused",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "record_without_file"
+    ]
+   }
+  },
+  {
+   "id": "sj-013",
+   "note": "MSTI-C-002.3 move fails but the registration answers stored",
+   "input": {
+    "store": "registration",
+    "fault": "move",
+    "answer": "stored",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "caller_not_told"
+    ]
+   }
+  },
+  {
+   "id": "sj-014",
+   "note": "MSTI-C-002.4 a job whose record write fails ends failed, nothing kept",
+   "input": {
+    "store": "job",
+    "fault": "record_write",
+    "answer": "failed",
+    "attempt": [],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-015",
+   "note": "MSTI-C-002.4 a job whose record write fails still ends done",
+   "input": {
+    "store": "job",
+    "fault": "record_write",
+    "answer": "done",
+    "attempt": [],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "caller_not_told"
+    ]
+   }
+  },
+  {
+   "id": "sj-016",
+   "note": "MSTI-C-002.5 second output's move fails: the first output's file and record are removed",
+   "input": {
+    "store": "job",
+    "fault": "move",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-017",
+   "note": "MSTI-C-002.5 second output's move fails and the first output's file stays",
+   "input": {
+    "store": "job",
+    "fault": "move",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left"
+    ]
+   }
+  },
+  {
+   "id": "sj-018",
+   "note": "MSTI-C-002.6 stopped after the record committed: after the start no record and no file",
+   "input": {
+    "store": "registration",
+    "fault": "restart_after_record",
+    "answer": "none",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-019",
+   "note": "MSTI-C-002.6 stopped after the record committed: the not-visible record survives the start",
+   "input": {
+    "store": "registration",
+    "fault": "restart_after_record",
+    "answer": "none",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "record_without_file"
+    ]
+   }
+  },
+  {
+   "id": "sj-020",
+   "note": "MSTI-C-002.7 stopped with the file in place: after the start no item and no file",
+   "input": {
+    "store": "registration",
+    "fault": "restart_after_move",
+    "answer": "none",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-021",
+   "note": "MSTI-C-002.7 today's order: the file in place survives the start with no record",
+   "input": {
+    "store": "registration",
+    "fault": "restart_after_move",
+    "answer": "none",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "file_without_record"
+    ]
+   }
+  },
+  {
+   "id": "sj-022",
+   "note": "MSTI-C-002.7 the start made the stopped registration's item visible",
+   "input": {
+    "store": "registration",
+    "fault": "restart_after_move",
+    "answer": "none",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "summary_count": 2,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001",
+      "a0000000-0000-4000-8000-00000000000a"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "file_left",
+     "shown"
+    ]
+   }
+  },
+  {
+   "id": "sj-023",
+   "note": "MSTI-C-002.8 stopped while saving: the job reads interrupted, no item, no file",
+   "input": {
+    "store": "job",
+    "fault": "restart_during_save",
+    "answer": "interrupted",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sj-024",
+   "note": "MSTI-C-002.8 stopped while saving: the job reads failed after the start",
+   "input": {
+    "store": "job",
+    "fault": "restart_during_save",
+    "answer": "failed",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "not_interrupted"
+    ]
+   }
+  },
+  {
+   "id": "sj-025",
+   "note": "MSTI-C-002.8 stopped while saving: a partial file stays in the temporary folder",
+   "input": {
+    "store": "job",
+    "fault": "restart_during_save",
+    "answer": "interrupted",
+    "attempt": [
+     "a0000000-0000-4000-8000-00000000000a",
+     "b0000000-0000-4000-8000-00000000000b"
+    ],
+    "before": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1
+    },
+    "after": {
+     "files": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "temp": [
+      "7a11c0de-tmp"
+     ],
+     "records": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "listed": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "summary_count": 1,
+     "readable": [
+      "e0000000-0000-4000-8000-000000000001"
+     ],
+     "added": []
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "temp_left"
+    ]
+   }
+  }
+ ]
+}

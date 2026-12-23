@@ -1,0 +1,1427 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52837
+#   API:     http://127.0.0.1:52837/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52837
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52840
+#   API:     http://127.0.0.1:52840/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52840
+# Subtest: R1 characterisation an export file imports its user and assistant turns, title and model, skipping other roles
+ok 1 - R1 characterisation an export file imports its user and assistant turns, title and model, skipping other roles
+  ---
+  duration_ms: 924.224542
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52843
+#   API:     http://127.0.0.1:52843/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52843
+# Subtest: R1 characterisation the research persona imports as force_web_search and a debug snapshot imports too
+ok 2 - R1 characterisation the research persona imports as force_web_search and a debug snapshot imports too
+  ---
+  duration_ms: 41.201167
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52846
+#   API:     http://127.0.0.1:52846/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52846
+# Subtest: R1 characterisation tool calls import without their file references, and a voice message’s words become its text
+ok 3 - R1 characterisation tool calls import without their file references, and a voice message’s words become its text
+  ---
+  duration_ms: 36.801417
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52849
+#   API:     http://127.0.0.1:52849/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52849
+# Subtest: R1 characterisation an OpenAI bare array imports without system turns, titled from its first user message cut to 60 characters
+ok 4 - R1 characterisation an OpenAI bare array imports without system turns, titled from its first user message cut to 60 characters
+  ---
+  duration_ms: 38.07175
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52852
+#   API:     http://127.0.0.1:52852/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52852
+# Subtest: R1 characterisation an OpenAI object imports with its title and model
+ok 5 - R1 characterisation an OpenAI object imports with its title and model
+  ---
+  duration_ms: 37.537167
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52855
+#   API:     http://127.0.0.1:52855/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52855
+# Subtest: R1 characterisation malformed files are refused 400 invalid_file and create no chat
+ok 6 - R1 characterisation malformed files are refused 400 invalid_file and create no chat
+  ---
+  duration_ms: 42.583167
+  type: 'test'
+  ...
+# Subtest: R1 characterisation MGGL-C-041.2 the pre-feature export fixture imports with the same roles and contents in order
+ok 7 - R1 characterisation MGGL-C-041.2 the pre-feature export fixture imports with the same roles and contents in order
+  ---
+  duration_ms: 45.668
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52859
+#   API:     http://127.0.0.1:52859/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52859
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 4865aa84-0e7f-433e-9196-8a8e9b8c0ed2 (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52864
+#   API:     http://127.0.0.1:52864/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52864
+# Subtest: MGGL-C-008.6 characterisation two deletes of one item in quick succession delete it once and neither answers an error
+ok 8 - MGGL-C-008.6 characterisation two deletes of one item in quick succession delete it once and neither answers an error
+  ---
+  duration_ms: 1004.34875
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 71f48212-acd9-4d91-83c4-92257dd99f5e (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52869
+#   API:     http://127.0.0.1:52869/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52869
+# Subtest: MGGL-C-008.7 characterisation deleting an item already deleted elsewhere answers without error
+ok 9 - MGGL-C-008.7 characterisation deleting an item already deleted elsewhere answers without error
+  ---
+  duration_ms: 44.843041
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 589e691c-f218-42c3-9359-27a7655ebbfa (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52874
+#   API:     http://127.0.0.1:52874/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52874
+# Subtest: MGGL-C-008.5 MGGL-C-009.2 characterisation after a delete the storage summary is lower by the item’s size at once, before the sweep removes its file
+ok 10 - MGGL-C-008.5 MGGL-C-009.2 characterisation after a delete the storage summary is lower by the item’s size at once, before the sweep removes its file
+  ---
+  duration_ms: 46.70725
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52879
+#   API:     http://127.0.0.1:52879/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52879
+# Subtest: MGGL-C-009.4 characterisation images of 1, 2 and 3 MB and a 10 MB video make the summary read 16 MB used by 4 items
+ok 11 - MGGL-C-009.4 characterisation images of 1, 2 and 3 MB and a 10 MB video make the summary read 16 MB used by 4 items
+  ---
+  duration_ms: 120.761667
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 9abb3bf3-b309-4873-86fc-5601f782bb47 (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52884
+#   API:     http://127.0.0.1:52884/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52884
+# Subtest: MGGL-C-107 inspect:mggl-log-lines each confirmed delete writes one log line with media ID, origin kind and result, never prompt text
+ok 12 - MGGL-C-107 inspect:mggl-log-lines each confirmed delete writes one log line with media ID, origin kind and result, never prompt text
+  ---
+  duration_ms: 45.648125
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: SB-17 registering under a chat message that does not exist is refused invalid_input and leaves no file
+ok 13 - SB-17 registering under a chat message that does not exist is refused invalid_input and leaves no file
+  ---
+  duration_ms: 41.36275
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52890
+#   API:     http://127.0.0.1:52890/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52890
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52894
+#   API:     http://127.0.0.1:52894/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52894
+# Subtest: MGGL-C-030.2 the export plan of a chat with two 3 MB images counts 2 files and their bytes, and allows the export
+ok 14 - MGGL-C-030.2 the export plan of a chat with two 3 MB images counts 2 files and their bytes, and allows the export
+  ---
+  duration_ms: 962.369625
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52899
+#   API:     http://127.0.0.1:52899/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52899
+# Subtest: MGGL-C-030.3 the export plan of a chat with no generated media answers no_media with no files
+ok 15 - MGGL-C-030.3 the export plan of a chat with no generated media answers no_media with no files
+  ---
+  duration_ms: 39.198292
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52904
+#   API:     http://127.0.0.1:52904/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52904
+# Subtest: MGGL-C-030.4 the export plan counts only the item on the shown branch, not one on a regenerated-away branch
+ok 16 - MGGL-C-030.4 the export plan counts only the item on the shown branch, not one on a regenerated-away branch
+  ---
+  duration_ms: 58.241666
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52909
+#   API:     http://127.0.0.1:52909/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52909
+# Subtest: MGGL-C-031.1 MGGL-C-031.2 a default export of a chat with generated media holds no file bytes and describes each item in its message
+ok 17 - MGGL-C-031.1 MGGL-C-031.2 a default export of a chat with generated media holds no file bytes and describes each item in its message
+  ---
+  duration_ms: 46.645416
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52914
+#   API:     http://127.0.0.1:52914/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52914
+# Subtest: MGGL-C-031.3 characterisation a chat without generated media exports the same snapshot as before this feature
+ok 18 - MGGL-C-031.3 characterisation a chat without generated media exports the same snapshot as before this feature
+  ---
+  duration_ms: 39.655042
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat dd168b96-16b3-41bb-88f3-37b604ec673a: form media, 3 files, 8178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52919
+#   API:     http://127.0.0.1:52919/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52919
+# Subtest: MGGL-C-032.1 MGGL-C-032.2 a with-media export of three items is one uncompressed archive, chat file first, exact length, each media file byte-identical
+ok 19 - MGGL-C-032.1 MGGL-C-032.2 a with-media export of three items is one uncompressed archive, chat file first, exact length, each media file byte-identical
+  ---
+  duration_ms: 68.773667
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 915b8337-75cf-429a-8304-f7030aa72c06: form media, 1 files, 90 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52924
+#   API:     http://127.0.0.1:52924/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52924
+# Subtest: MGGL-C-032.3 MGGL-C-032.4 a with-media export leaves out uploaded attachments, voice clips and code tool files, and strips their references
+ok 20 - MGGL-C-032.3 MGGL-C-032.4 a with-media export leaves out uploaded attachments, voice clips and code tool files, and strips their references
+  ---
+  duration_ms: 55.835667
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 9a723fe4-1e7e-4299-854f-85473b5ed164 (origin chat) deleted
+# [gallery] export of chat 650a74ef-7341-455d-80bb-f3a54f91ef95: form media, 1 files, 89 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52929
+#   API:     http://127.0.0.1:52929/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52929
+# Subtest: MGGL-C-032.5 a deleted item of the chat has no file in the export and is described as deleted
+ok 21 - MGGL-C-032.5 a deleted item of the chat has no file in the export and is described as deleted
+  ---
+  duration_ms: 50.269041
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat f2759239-acff-46e9-954b-2f4b82d8d37f: form media, 1 files, 89 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52934
+#   API:     http://127.0.0.1:52934/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52934
+# Subtest: MGGL-C-032.6 an item referenced only on a branch not shown has no file and no description in the export
+ok 22 - MGGL-C-032.6 an item referenced only on a branch not shown has no file and no description in the export
+  ---
+  duration_ms: 54.600375
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 2b006704-3aa7-49e1-84ca-79e6fd7e8ef1: form media, 3 files, 267 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52939
+#   API:     http://127.0.0.1:52939/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52939
+# Subtest: MGGL-C-032.7 a with-media export of a fork sharing two items with its source and holding one of its own holds three media files
+ok 23 - MGGL-C-032.7 a with-media export of a fork sharing two items with its source and holding one of its own holds three media files
+  ---
+  duration_ms: 60.927084
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job e33ed711-7880-44aa-a03e-0b220f1e0195 queued origin=chat mode=text_to_image
+# [media] job e33ed711-7880-44aa-a03e-0b220f1e0195 starting origin=chat mode=text_to_image after=0ms
+# [media] job e33ed711-7880-44aa-a03e-0b220f1e0195 rendering origin=chat mode=text_to_image after=2ms
+# [gallery] export of chat 4372a61d-e417-4650-8115-d6a57629144f: form media, 1 files, 89 bytes, ok
+# [media] job e33ed711-7880-44aa-a03e-0b220f1e0195 saving origin=chat mode=text_to_image after=6ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52944
+#   API:     http://127.0.0.1:52944/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52944
+# Subtest: MGGL-C-034.1 a chat with one done item and one running job exports with one media file
+ok 24 - MGGL-C-034.1 a chat with one done item and one running job exports with one media file
+  ---
+  duration_ms: 56.760875
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media ace8ad62-b4b7-4614-bb6b-553887285728 (origin chat) deleted
+# [gallery] export of chat 516f1f31-7f67-4a0b-bd38-ae7d1f923c47: form media, 3 files, 25165827 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52950
+#   API:     http://127.0.0.1:52950/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52950
+# Subtest: MGGL-C-034.2 deleting an item while its chat’s export streams yields an archive that opens, holding the item whole or only describing it
+ok 25 - MGGL-C-034.2 deleting an item while its chat’s export streams yields an archive that opens, holding the item whole or only describing it
+  ---
+  duration_ms: 209.956542
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat a3b41150-3497-4fe5-ba08-a7bf285bac89: form text, 0 files, 0 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52957
+#   API:     http://127.0.0.1:52957/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52957
+# Subtest: MGGL-C-036.3 MGGL-C-036.4 a chat with more items than value:mggl.import.max_entries allows is refused too_large with media, and exports text-only without
+ok 26 - MGGL-C-036.3 MGGL-C-036.4 a chat with more items than value:mggl.import.max_entries allows is refused too_large with media, and exports text-only without
+  ---
+  duration_ms: 2876.443375
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 87a6a5d0-3a83-45b8-ac8a-4f2c419cb58e: form text, 0 files, 0 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52962
+#   API:     http://127.0.0.1:52962/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52962
+# Subtest: MGGL-C-010.2 a remote credential without media:generate is refused the with-media export and still exports text-only
+ok 27 - MGGL-C-010.2 a remote credential without media:generate is refused the with-media export and still exports text-only
+  ---
+  duration_ms: 44.489875
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 5ef7478e-cb5f-4a81-a122-18e989c5f0a1: form media, 1 files, 89 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52967
+#   API:     http://127.0.0.1:52967/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52967
+# Subtest: MGGL-W-002.4 SB-21 a with-media export is named by value:mggl.export.name with the local date of the time zone the page sends
+ok 28 - MGGL-W-002.4 SB-21 a with-media export is named by value:mggl.export.name with the local date of the time zone the page sends
+  ---
+  duration_ms: 54.594166
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat ee39e791-9f88-4890-bc65-407748f38255: form text, 0 files, 0 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52972
+#   API:     http://127.0.0.1:52972/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52972
+# Subtest: SB-21 a text-only export is named with the local date of the time zone the page sends, not the UTC date
+ok 29 - SB-21 a text-only export is named with the local date of the time zone the page sends, not the UTC date
+  ---
+  duration_ms: 40.082792
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat ed722525-4c9f-4898-ba5d-47d8dee56fdb: form media, 2 files, 178 bytes, ok
+# Subtest: MGGL-C-105 inspect:mggl-log-lines each export writes one log line with chat ID, form, item count, bytes and outcome, never prompt text
+ok 30 - MGGL-C-105 inspect:mggl-log-lines each export writes one log line with chat ID, form, item count, bytes and outcome, never prompt text
+  ---
+  duration_ms: 54.106667
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52979
+#   API:     http://127.0.0.1:52979/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52979
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52983
+#   API:     http://127.0.0.1:52983/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52983
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52992
+#   API:     http://127.0.0.1:52992/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52992
+# Subtest: MGGL-C-001.4 the media host labels an item registered on a forwarding device with the forwarded label and the device’s current name
+ok 31 - MGGL-C-001.4 the media host labels an item registered on a forwarding device with the forwarded label and the device’s current name
+  ---
+  duration_ms: 985.563792
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52997
+#   API:     http://127.0.0.1:52997/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52997
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53004
+#   API:     http://127.0.0.1:53004/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53004
+# Subtest: MGGL-C-050.1 a forwarding device’s gallery lists its own chats’ items and none of the media host’s own
+ok 32 - MGGL-C-050.1 a forwarding device’s gallery lists its own chats’ items and none of the media host’s own
+  ---
+  duration_ms: 84.195
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53009
+#   API:     http://127.0.0.1:53009/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53009
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53019
+#   API:     http://127.0.0.1:53019/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53019
+# Subtest: MGGL-C-050.2 MGGL-C-050.5 with the media host offline a thumbnail on the device answers host_unreachable naming the machine, and is served again once it returns
+ok 33 - MGGL-C-050.2 MGGL-C-050.5 with the media host offline a thumbnail on the device answers host_unreachable naming the machine, and is served again once it returns
+  ---
+  duration_ms: 185.686708
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53023
+#   API:     http://127.0.0.1:53023/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53023
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53029
+#   API:     http://127.0.0.1:53029/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53029
+# Subtest: MGGL-C-050.3 with the media host offline the device’s listing still filters and its item route answers the kept record
+ok 34 - MGGL-C-050.3 with the media host offline the device’s listing still filters and its item route answers the kept record
+  ---
+  duration_ms: 95.489833
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53033
+#   API:     http://127.0.0.1:53033/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53033
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53040
+#   API:     http://127.0.0.1:53040/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53040
+# Subtest: MGGL-C-050.4 with the media host offline a download address on the device is refused host_unreachable naming the machine
+ok 35 - MGGL-C-050.4 with the media host offline a download address on the device is refused host_unreachable naming the machine
+  ---
+  duration_ms: 77.445292
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53044
+#   API:     http://127.0.0.1:53044/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53044
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53050
+#   API:     http://127.0.0.1:53050/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53050
+# Subtest: MGGL-C-050.6 after a thumbnail and a download through the device, its storage holds no copy of the file or the thumbnail
+ok 36 - MGGL-C-050.6 after a thumbnail and a download through the device, its storage holds no copy of the file or the thumbnail
+  ---
+  duration_ms: 179.207125
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53055
+#   API:     http://127.0.0.1:53055/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53055
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media dfa6a954-5bcd-4470-bef5-192245869f16 (origin chat) deleted
+# [gallery] media dfa6a954-5bcd-4470-bef5-192245869f16 (origin forwarded) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53069
+#   API:     http://127.0.0.1:53069/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53069
+# Subtest: MGGL-C-051.1 MGGL-C-051.2 deleting on the device with the host offline hides the item at once, and the host deletes it once the link returns
+ok 37 - MGGL-C-051.1 MGGL-C-051.2 deleting on the device with the host offline hides the item at once, and the host deletes it once the link returns
+  ---
+  duration_ms: 1084.219875
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53074
+#   API:     http://127.0.0.1:53074/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53074
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 105d853b-3b28-4f84-a0f9-27aea750f5cf: 3 items, 0 skipped, 1592 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53087
+#   API:     http://127.0.0.1:53087/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53087
+# Subtest: MGGL-C-052.1 MGGL-C-052.2 MGGL-C-052.3 importing a three-item export on the device stores the items on the host as forwarded, byte-identical, with no copy on the device
+ok 38 - MGGL-C-052.1 MGGL-C-052.2 MGGL-C-052.3 importing a three-item export on the device stores the items on the host as forwarded, byte-identical, with no copy on the device
+  ---
+  duration_ms: 201.446209
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53092
+#   API:     http://127.0.0.1:53092/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53092
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 6b8aba8f-ab93-4028-acc6-71f9bbdfddbb: 3 items, 0 skipped, 1592 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53099
+#   API:     http://127.0.0.1:53099/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53099
+# Subtest: MGGL-C-052.4 an item upload retried after a dropped answer leaves one item on the host, with the same request key
+ok 39 - MGGL-C-052.4 an item upload retried after a dropped answer leaves one item on the host, with the same request key
+  ---
+  duration_ms: 342.901291
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53104
+#   API:     http://127.0.0.1:53104/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53104
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat b1553e8a-df40-4f7a-8431-735fbef599cf: 3 items, 0 skipped, 1592 bytes, ok
+# [gallery] media 2f0ba376-9333-4256-99b4-b90aebccea21 (origin forwarded) deleted
+# [gallery] media 68afb8ab-d679-49f1-ae32-6b029b8e2288 (origin forwarded) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53111
+#   API:     http://127.0.0.1:53111/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53111
+# Subtest: MGGL-C-052.5 deleting the imported chat on the device deletes on the host its items no other chat there references
+ok 40 - MGGL-C-052.5 deleting the imported chat on the device deletes on the host its items no other chat there references
+  ---
+  duration_ms: 95.879666
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53116
+#   API:     http://127.0.0.1:53116/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53116
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53123
+#   API:     http://127.0.0.1:53123/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53123
+# Subtest: MGGL-C-053.1 MGGL-C-053.7 with the host offline an import on the device is refused forward_unreachable naming the machine and creates nothing anywhere
+ok 41 - MGGL-C-053.1 MGGL-C-053.7 with the host offline an import on the device is refused forward_unreachable naming the machine and creates nothing anywhere
+  ---
+  duration_ms: 100.720416
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53126
+#   API:     http://127.0.0.1:53126/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53126
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53130
+#   API:     http://127.0.0.1:53130/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53130
+# Subtest: MGGL-C-053.2 with no link chosen an import on the device is refused forward_not_configured
+ok 42 - MGGL-C-053.2 with no link chosen an import on the device is refused forward_not_configured
+  ---
+  duration_ms: 65.02025
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53134
+#   API:     http://127.0.0.1:53134/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53134
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53139
+#   API:     http://127.0.0.1:53139/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53139
+# Subtest: MGGL-C-053.3 with a link token lacking media:generate an import on the device is refused forward_forbidden naming the machine, creating nothing on either side
+ok 43 - MGGL-C-053.3 with a link token lacking media:generate an import on the device is refused forward_forbidden naming the machine, creating nothing on either side
+  ---
+  duration_ms: 70.399875
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53143
+#   API:     http://127.0.0.1:53143/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53143
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media c0695a0e-6b3a-4d72-a770-89d1dff66f8e (origin forwarded) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53162
+#   API:     http://127.0.0.1:53162/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53162
+# Subtest: MGGL-C-053.4 cutting the link after two of five uploads refuses the import, leaves no chat on the device, and the host holds none of the five once it returns
+ok 44 - MGGL-C-053.4 cutting the link after two of five uploads refuses the import, leaves no chat on the device, and the host holds none of the five once it returns
+  ---
+  duration_ms: 7098.997875
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53167
+#   API:     http://127.0.0.1:53167/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53167
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 56b4c63a-a402-46ce-9599-f74646baa073: 0 items, 3 skipped, 0 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53174
+#   API:     http://127.0.0.1:53174/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53174
+# Subtest: MGGL-C-053.5 importing without media with the host offline creates the chat with one not-included placeholder per entry and no media item anywhere
+ok 45 - MGGL-C-053.5 importing without media with the host offline creates the chat with one not-included placeholder per entry and no media item anywhere
+  ---
+  duration_ms: 72.626458
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53178
+#   API:     http://127.0.0.1:53178/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53178
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat ae71f430-6b55-412a-8e67-983f6c1b6d01: 3 items, 0 skipped, 1592 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53188
+#   API:     http://127.0.0.1:53188/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53188
+# Subtest: MGGL-C-053.6 retrying the import once the host is reachable imports the chat with all its media
+ok 46 - MGGL-C-053.6 retrying the import once the host is reachable imports the chat with all its media
+  ---
+  duration_ms: 100.0365
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53192
+#   API:     http://127.0.0.1:53192/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53192
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat bb4a6a79-9517-46f9-940f-88a6c19546ca: form text, 0 files, 0 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53201
+#   API:     http://127.0.0.1:53201/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53201
+# Subtest: MGGL-C-035.1 MGGL-C-035.2 with the host offline a with-media export on the device is refused naming the machine, and the text-only export still works
+ok 47 - MGGL-C-035.1 MGGL-C-035.2 with the host offline a with-media export on the device is refused naming the machine, and the text-only export still works
+  ---
+  duration_ms: 88.195625
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53205
+#   API:     http://127.0.0.1:53205/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53205
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53210
+#   API:     http://127.0.0.1:53210/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53210
+# Subtest: MGGL-C-010.1 a Turbo Link token without media:generate is refused thumbnails and addresses on the host’s façade
+ok 48 - MGGL-C-010.1 a Turbo Link token without media:generate is refused thumbnails and addresses on the host’s façade
+  ---
+  duration_ms: 67.894833
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53214
+#   API:     http://127.0.0.1:53214/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53214
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53221
+#   API:     http://127.0.0.1:53221/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53221
+# Subtest: SB-15 two registrations on the device with the same request key answer the same item and the host holds one
+ok 49 - SB-15 two registrations on the device with the same request key answer the same item and the host holds one
+  ---
+  duration_ms: 77.592958
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53226
+#   API:     http://127.0.0.1:53226/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53226
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53234
+#   API:     http://127.0.0.1:53234/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53234
+# Subtest: SB-16 a forwarded item’s created time on the device is the media host’s, not the device’s own clock
+ok 50 - SB-16 a forwarded item’s created time on the device is the media host’s, not the device’s own clock
+  ---
+  duration_ms: 93.281167
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53239
+#   API:     http://127.0.0.1:53239/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53239
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: SB-18 a forwarded item whose host refuses the read is reported forward_forbidden, not not_found
+ok 51 - SB-18 a forwarded item whose host refuses the read is reported forward_forbidden, not not_found
+  ---
+  duration_ms: 80.5815
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53250
+#   API:     http://127.0.0.1:53250/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53250
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 21cdae18-03db-42d7-a8c9-2913819fca29: form media, 3 files, 6178 bytes, ok
+# [gallery] import into new chat 6fee866f-4e61-4a6c-a5f2-5c9a1df4f15e: 3 items, 0 skipped, 6178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53255
+#   API:     http://127.0.0.1:53255/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53255
+# Subtest: MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time
+ok 52 - MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time
+  ---
+  duration_ms: 1629.283958
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat baf1a10d-f48f-4bc4-9f47-71843bae0fed: form media, 3 files, 6178 bytes, ok
+# [gallery] import into new chat 3b1943a2-fc81-44fe-a266-ff2b5b95e6e3: 3 items, 0 skipped, 6178 bytes, ok
+# [gallery] import into new chat 2048b4b9-2e2b-480d-87fc-ac48f5edb9b1: 3 items, 0 skipped, 6178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53261
+#   API:     http://127.0.0.1:53261/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53261
+# Subtest: MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber
+ok 53 - MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber
+  ---
+  duration_ms: 127.999667
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat fb165a2d-0403-4d24-9586-d294c1b133e3: form media, 3 files, 6178 bytes, ok
+# [gallery] import into new chat 46c26201-d23a-494d-b38a-783a827b31f3: 3 items, 0 skipped, 6178 bytes, ok
+# [gallery] import into new chat c291a16f-7873-49f5-a60d-901684c063a1: 3 items, 0 skipped, 6178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53267
+#   API:     http://127.0.0.1:53267/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53267
+# Subtest: MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares
+ok 54 - MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares
+  ---
+  duration_ms: 128.101875
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53271
+#   API:     http://127.0.0.1:53271/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53271
+# Subtest: MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created
+ok 55 - MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created
+  ---
+  duration_ms: 96.500667
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53275
+#   API:     http://127.0.0.1:53275/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53275
+# Subtest: MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing
+ok 56 - MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing
+  ---
+  duration_ms: 43.831416
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53280
+#   API:     http://127.0.0.1:53280/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53280
+# Subtest: MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large
+ok 57 - MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large
+  ---
+  duration_ms: 68.621625
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 8fcb96c4-5991-488c-8fc7-5a2cd0bc41ef: 1 items, 2 skipped, 325 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53285
+#   API:     http://127.0.0.1:53285/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53285
+# Subtest: MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out
+ok 58 - MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out
+  ---
+  duration_ms: 72.72575
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat df9a09ae-7e08-4ece-a8ab-ec9fd785c65b: 2 items, 1 skipped, 1267 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53291
+#   API:     http://127.0.0.1:53291/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53291
+# Subtest: MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1
+ok 59 - MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1
+  ---
+  duration_ms: 55.89525
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat d6493a35-8106-47da-8ebb-82e94702b211: 1 items, 0 skipped, 325 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53296
+#   API:     http://127.0.0.1:53296/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53296
+# Subtest: MGGL-C-042.6 an entry no message refers to creates no media item
+ok 60 - MGGL-C-042.6 an entry no message refers to creates no media item
+  ---
+  duration_ms: 47.818917
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53301
+#   API:     http://127.0.0.1:53301/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53301
+# Subtest: MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with
+ok 61 - MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with
+  ---
+  duration_ms: 45.348292
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 19f46c62-da3b-4bc4-9b66-2e2d2e3f0ec6: 1 items, 1 skipped, 89 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53306
+#   API:     http://127.0.0.1:53306/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53306
+# Subtest: MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports
+ok 62 - MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports
+  ---
+  duration_ms: 50.413916
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 4be1c5a3-4375-4248-8f6a-f9d20d83aec3: 2 items, 1 skipped, 1349 bytes, ok
+# [gallery] import into new chat d063b4b8-da20-453a-a2e3-272b3934091b: 3 items, 0 skipped, 1592 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53311
+#   API:     http://127.0.0.1:53311/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53311
+# Subtest: MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import
+ok 63 - MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import
+  ---
+  duration_ms: 79.5385
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53315
+#   API:     http://127.0.0.1:53315/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53315
+# [Error: ENOENT: no such file or directory, open '/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/81143-1797953018880-31JKcY/tllm-boot-FAIDeZ/gallery/imports/30f97b7c-3ca6-48ce-932c-804ff0fc8fc7.part'] {
+#   errno: -2,
+#   code: 'ENOENT',
+#   syscall: 'open',
+#   path: '/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/81143-1797953018880-31JKcY/tllm-boot-FAIDeZ/gallery/imports/30f97b7c-3ca6-48ce-932c-804ff0fc8fc7.part'
+# }
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53318
+#   API:     http://127.0.0.1:53318/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53318
+# Subtest: MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists
+ok 64 - MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists
+  ---
+  duration_ms: 83.701917
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 6689a9da-4661-4842-91c7-60ca49f79332: 2 items, 0 skipped, 178 bytes, ok
+# Subtest: MGGL-C-106 inspect:mggl-log-lines an import writes one log line with the new chat ID, count, skipped, bytes and outcome, never prompt text
+ok 65 - MGGL-C-106 inspect:mggl-log-lines an import writes one log line with the new chat ID, count, skipped, bytes and outcome, never prompt text
+  ---
+  duration_ms: 53.847375
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53322
+#   API:     http://127.0.0.1:53322/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53322
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53325
+#   API:     http://127.0.0.1:53325/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53325
+# Subtest: MGGL-C-041.1 a text-only export with two media descriptions imports with two not-included placeholders carrying type and prompt, and no media item
+ok 66 - MGGL-C-041.1 a text-only export with two media descriptions imports with two not-included placeholders carrying type and prompt, and no media item
+  ---
+  duration_ms: 927.107958
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53329
+#   API:     http://127.0.0.1:53329/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53329
+# Subtest: SB-13 a JSON import declaring more than value:mggl.import.max_bytes is refused too_large before it is buffered, and no chat is created
+ok 67 - SB-13 a JSON import declaring more than value:mggl.import.max_bytes is refused too_large before it is buffered, and no chat is created
+  ---
+  duration_ms: 43.014917
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: SB-14 a message entry that is not an object is skipped: the import answers 201 with one chat holding the other message
+ok 68 - SB-14 a message entry that is not an object is skipped: the import answers 201 with one chat holding the other message
+  ---
+  duration_ms: 39.247
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53334
+#   API:     http://127.0.0.1:53334/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53334
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53338
+#   API:     http://127.0.0.1:53338/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53338
+# Subtest: MGGL-C-001.3 with no media items the gallery listing holds no item
+ok 69 - MGGL-C-001.3 with no media items the gallery listing holds no item
+  ---
+  duration_ms: 1276.76825
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53343
+#   API:     http://127.0.0.1:53343/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53343
+# Subtest: MGGL-C-001.1 items from chat A and then chat B list chat B's first, newest first, each once
+ok 70 - MGGL-C-001.1 items from chat A and then chat B list chat B's first, newest first, each once
+  ---
+  duration_ms: 97.879333
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53348
+#   API:     http://127.0.0.1:53348/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53348
+# Subtest: MGGL-C-001.4 an item made through the API carries the api origin label and no chat; a chat item carries its chat and no label
+ok 71 - MGGL-C-001.4 an item made through the API carries the api origin label and no chat; a chat item carries its chat and no label
+  ---
+  duration_ms: 46.454583
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53353
+#   API:     http://127.0.0.1:53353/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53353
+# Subtest: MGGL-C-001.2 a video item lists its type and duration, an image item its type and no duration (what the tile marks read)
+ok 72 - MGGL-C-001.2 a video item lists its type and duration, an image item its type and no duration (what the tile marks read)
+  ---
+  duration_ms: 45.244625
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53358
+#   API:     http://127.0.0.1:53358/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53358
+# Subtest: MGGL-C-002.2 the chat filter offers only chats with a listed item, most recently updated first (SF-15)
+ok 73 - MGGL-C-002.2 the chat filter offers only chats with a listed item, most recently updated first (SF-15)
+  ---
+  duration_ms: 47.602542
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53363
+#   API:     http://127.0.0.1:53363/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53363
+# Subtest: MGGL-C-006.4 an item shared by its source chat and two forks is named by the source while its origin message exists, then by the more recently updated fork
+ok 74 - MGGL-C-006.4 an item shared by its source chat and two forks is named by the source while its origin message exists, then by the more recently updated fork
+  ---
+  duration_ms: 48.547333
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53368
+#   API:     http://127.0.0.1:53368/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53368
+# Subtest: MGGL-C-007.4 after the source chat is deleted, the item's chat points at the more recently updated fork's message that references it
+ok 75 - MGGL-C-007.4 after the source chat is deleted, the item's chat points at the more recently updated fork's message that references it
+  ---
+  duration_ms: 46.793709
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53373
+#   API:     http://127.0.0.1:53373/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53373
+# Subtest: MGGL-C-007.1 an item from chat B lists chat B and the message that holds it, so Open in chat opens it there
+ok 76 - MGGL-C-007.1 an item from chat B lists chat B and the message that holds it, so Open in chat opens it there
+  ---
+  duration_ms: 53.965125
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53378
+#   API:     http://127.0.0.1:53378/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53378
+# Subtest: MGGL-C-007.2 an item made through the API lists no chat, so it offers no Open in chat
+ok 77 - MGGL-C-007.2 an item made through the API lists no chat, so it offers no Open in chat
+  ---
+  duration_ms: 47.657792
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53383
+#   API:     http://127.0.0.1:53383/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53383
+# Subtest: MGGL-C-007.3 an item on a branch not shown lists the branch path whose activation shows its message
+ok 78 - MGGL-C-007.3 an item on a branch not shown lists the branch path whose activation shows its message
+  ---
+  duration_ms: 48.655709
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53388
+#   API:     http://127.0.0.1:53388/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53388
+# Subtest: MGGL-C-008.1 an item referenced by one chat lists one referencing chat with its title, for the dialog body naming it
+ok 79 - MGGL-C-008.1 an item referenced by one chat lists one referencing chat with its title, for the dialog body naming it
+  ---
+  duration_ms: 39.586792
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53393
+#   API:     http://127.0.0.1:53393/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53393
+# Subtest: MGGL-C-008.8 an item shared by its source chat and a fork lists 2 referencing chats, and 3 with a second fork (dc-008)
+ok 80 - MGGL-C-008.8 an item shared by its source chat and a fork lists 2 referencing chats, and 3 with a second fork (dc-008)
+  ---
+  duration_ms: 46.043625
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53398
+#   API:     http://127.0.0.1:53398/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53398
+# Subtest: MGGL-C-008.9 an item made through the API lists no referencing chat, for the body without a chat
+ok 81 - MGGL-C-008.9 an item made through the API lists no referencing chat, for the body without a chat
+  ---
+  duration_ms: 42.024625
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 8d78da96-6bd6-40f3-a9a2-5a636ba02c13 (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53403
+#   API:     http://127.0.0.1:53403/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53403
+# Subtest: MGGL-W-001.2 the gallery item route answers an item by its ID, a deleted item with the deleted marker, and an unknown ID as not found
+ok 82 - MGGL-W-001.2 the gallery item route answers an item by its ID, a deleted item with the deleted marker, and an unknown ID as not found
+  ---
+  duration_ms: 49.340541
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53408
+#   API:     http://127.0.0.1:53408/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53408
+# Subtest: MGGL-C-010.1 a remote credential without media:generate is refused the gallery listing; with it the items are listed (control)
+ok 83 - MGGL-C-010.1 a remote credential without media:generate is refused the gallery listing; with it the items are listed (control)
+  ---
+  duration_ms: 46.811833
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 8fed115c-fc75-4cbf-a257-9f13958b17fe queued origin=chat mode=text_to_image
+# [media] job 8fed115c-fc75-4cbf-a257-9f13958b17fe starting origin=chat mode=text_to_image after=0ms
+# [media] job 8fed115c-fc75-4cbf-a257-9f13958b17fe rendering origin=chat mode=text_to_image after=1ms
+# [media] job 8fed115c-fc75-4cbf-a257-9f13958b17fe saving origin=chat mode=text_to_image after=1ms
+# [media] job 8fed115c-fc75-4cbf-a257-9f13958b17fe done origin=chat mode=text_to_image after=3ms
+# Subtest: MGGL-C-006.1 MGGL-C-005.1 a finished job’s item lists first, and the item route carries its mode, prompt, seed, steps, workflow, created time and size
+ok 84 - MGGL-C-006.1 MGGL-C-005.1 a finished job’s item lists first, and the item route carries its mode, prompt, seed, steps, workflow, created time and size
+  ---
+  duration_ms: 51.206583
+  type: 'test'
+  ...
+# Subtest: SB-19 MGGL-C-005.2 a subscriber more than MAX_PENDING_EVENTS behind still receives every media.deleted notice exactly once
+ok 85 - SB-19 MGGL-C-005.2 a subscriber more than MAX_PENDING_EVENTS behind still receives every media.deleted notice exactly once
+  ---
+  duration_ms: 5.025584
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53414
+#   API:     http://127.0.0.1:53414/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53414
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: MGGL-C-004.4 MGGL-C-004.2 with no ffmpeg on the host a video’s thumbnail is unavailable, every time, and an image’s thumbnail is still made
+ok 86 - MGGL-C-004.4 MGGL-C-004.2 with no ffmpeg on the host a video’s thumbnail is unavailable, every time, and an image’s thumbnail is still made
+  ---
+  duration_ms: 856.561917
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53419
+#   API:     http://127.0.0.1:53419/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53419
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53423
+#   API:     http://127.0.0.1:53423/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53423
+# Subtest: MGGL-C-004.1 the thumbnail of a 2048 by 1024 image is 512 by 256, longest side at most value:mggl.thumb.max_side, aspect 2 to 1
+ok 87 - MGGL-C-004.1 the thumbnail of a 2048 by 1024 image is 512 by 256, longest side at most value:mggl.thumb.max_side, aspect 2 to 1
+  ---
+  duration_ms: 942.729584
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53428
+#   API:     http://127.0.0.1:53428/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53428
+# Subtest: MGGL-C-004.5 a thumbnail carries no embedded prompt or workflow metadata
+ok 88 - MGGL-C-004.5 a thumbnail carries no embedded prompt or workflow metadata
+  ---
+  duration_ms: 115.861208
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53433
+#   API:     http://127.0.0.1:53433/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53433
+# Subtest: MGGL-C-004.3 after its thumbnail is made the item's stored file is byte-identical, with its modification time unchanged
+ok 89 - MGGL-C-004.3 after its thumbnail is made the item's stored file is byte-identical, with its modification time unchanged
+  ---
+  duration_ms: 117.348792
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53438
+#   API:     http://127.0.0.1:53438/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53438
+# Subtest: MGGL-C-004.4 an item whose file cannot be decoded answers unavailable on every request, the failure is recorded once, and the item still reads
+ok 90 - MGGL-C-004.4 an item whose file cannot be decoded answers unavailable on every request, the failure is recorded once, and the item still reads
+  ---
+  duration_ms: 87.300667
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53443
+#   API:     http://127.0.0.1:53443/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53443
+# Subtest: MGGL-C-004.4 a file that failed to decode is decoded once only, however often its thumbnail is asked for (MGGL-C-102)
+ok 91 - MGGL-C-004.4 a file that failed to decode is decoded once only, however often its thumbnail is asked for (MGGL-C-102)
+  ---
+  duration_ms: 45.449125
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53448
+#   API:     http://127.0.0.1:53448/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53448
+# Subtest: MGGL-C-004.2 a video’s thumbnail is its first frame, 512 by 288 for a 1280 by 720 video
+ok 92 - MGGL-C-004.2 a video’s thumbnail is its first frame, 512 by 288 for a 1280 by 720 video
+  ---
+  duration_ms: 228.8495
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media bac9c0a6-b659-4627-891d-bfc516bfbff3 (origin chat) deleted
+# Subtest: MGGL-C-004.1 inspect:mggl-thumbnail-cache the thumbnail is kept under the media ID in private storage, answers deleted after a delete, and goes with the file in the orphan sweep
+ok 93 - MGGL-C-004.1 inspect:mggl-thumbnail-cache the thumbnail is kept under the media ID in private storage, answers deleted after a delete, and goes with the file in the orphan sweep
+  ---
+  duration_ms: 118.643
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53454
+#   API:     http://127.0.0.1:53454/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53454
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53458
+#   API:     http://127.0.0.1:53458/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53458
+# Subtest: MGGL-C-020.1 a downloaded file’s bytes equal the stored file’s bytes
+ok 94 - MGGL-C-020.1 a downloaded file’s bytes equal the stored file’s bytes
+  ---
+  duration_ms: 870.378291
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53463
+#   API:     http://127.0.0.1:53463/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53463
+# Subtest: MGGL-C-020.2 a downloaded image still holds the prompt and workflow metadata it was made with
+ok 95 - MGGL-C-020.2 a downloaded image still holds the prompt and workflow metadata it was made with
+  ---
+  duration_ms: 43.581208
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53468
+#   API:     http://127.0.0.1:53468/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53468
+# Subtest: MGGL-C-020.3 the downloaded file is named by value:mggl.download.name in the time zone the page sends
+ok 96 - MGGL-C-020.3 the downloaded file is named by value:mggl.download.name in the time zone the page sends
+  ---
+  duration_ms: 51.969666
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 103dd5fa-127b-466a-97b5-5f214f1e0e1f (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53473
+#   API:     http://127.0.0.1:53473/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53473
+# Subtest: MGGL-C-020.4 downloading an item deleted after the viewer opened answers deleted and serves no bytes
+ok 97 - MGGL-C-020.4 downloading an item deleted after the viewer opened answers deleted and serves no bytes
+  ---
+  duration_ms: 44.727833
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53478
+#   API:     http://127.0.0.1:53478/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53478
+# Subtest: MGGL-W-002.1 a remote browser gets a download address with its credential and saves the stored bytes through it without one
+ok 98 - MGGL-W-002.1 a remote browser gets a download address with its credential and saves the stored bytes through it without one
+  ---
+  duration_ms: 44.592791
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53483
+#   API:     http://127.0.0.1:53483/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53483
+# Subtest: MGGL-W-002.3 a download address used once answers not found with no bytes
+ok 99 - MGGL-W-002.3 a download address used once answers not found with no bytes
+  ---
+  duration_ms: 43.324708
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53488
+#   API:     http://127.0.0.1:53488/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53488
+# Subtest: MGGL-W-002.3 a download address expires after value:mggl.download_address_s and then answers not found with no bytes
+ok 100 - MGGL-W-002.3 a download address expires after value:mggl.download_address_s and then answers not found with no bytes
+  ---
+  duration_ms: 44.410584
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53493
+#   API:     http://127.0.0.1:53493/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53493
+# Subtest: MGGL-W-002.3 a download address is bound to the credential that asked for it: once that credential is revoked the address serves nothing
+ok 101 - MGGL-W-002.3 a download address is bound to the credential that asked for it: once that credential is revoked the address serves nothing
+  ---
+  duration_ms: 46.759208
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 377c85da-99e5-4b16-9578-84499b4a43ca (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53498
+#   API:     http://127.0.0.1:53498/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53498
+# Subtest: MGGL-C-006.2 a view address of a video plays inline, answers byte ranges, may be reused, and answers not found once the item is deleted
+ok 102 - MGGL-C-006.2 a view address of a video plays inline, answers byte ranges, may be reused, and answers not found once the item is deleted
+  ---
+  duration_ms: 47.526958
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53503
+#   API:     http://127.0.0.1:53503/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53503
+# Subtest: MGGL-C-020.5 MGGL-C-104 a download address answers a byte range with 206, its content-range and exactly those bytes
+ok 103 - MGGL-C-020.5 MGGL-C-104 a download address answers a byte range with 206, its content-range and exactly those bytes
+  ---
+  duration_ms: 99.308458
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53509
+#   API:     http://127.0.0.1:53509/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53509
+# Subtest: MGGL-C-020.5 MGGL-C-104 SF-61 a download interrupted midway resumes by Range on the same address, and the address is spent once the last byte is delivered
+ok 104 - MGGL-C-020.5 MGGL-C-104 SF-61 a download interrupted midway resumes by Range on the same address, and the address is spent once the last byte is delivered
+  ---
+  duration_ms: 128.327083
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: MGGL-W-002.3 SF-61 an interrupted download’s address still expires after value:mggl.download_address_s, and a fresh address resumes by Range
+ok 105 - MGGL-W-002.3 SF-61 an interrupted download’s address still expires after value:mggl.download_address_s, and a fresh address resumes by Range
+  ---
+  duration_ms: 120.984333
+  type: 'test'
+  ...
+1..105
+# tests 105
+# suites 0
+# pass 105
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 35991.816416

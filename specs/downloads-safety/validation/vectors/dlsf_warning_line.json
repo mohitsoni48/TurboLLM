@@ -1,0 +1,146 @@
+{
+ "function": "dlsf_warning_line",
+ "description": "Whether a daemon log line is a well-formed report of a dropped download failure: one line, prefixed [downloads], naming the download ID where one row is concerned, with a reason, never the Hugging Face token or the source address. The contract checks judge every warning they capture with this rule. Proves DLSF-C-021 (DLSF-C-105).",
+ "cases": [
+  {
+   "id": "wl-001",
+   "note": "DLSF-C-021.1 a rescan failure naming the download ID and the reason",
+   "input": {
+    "line": "[downloads] dl-mk7-3 rescan failed: EACCES: permission denied, scandir '/models'",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": true,
+    "problems": []
+   }
+  },
+  {
+   "id": "wl-002",
+   "note": "DLSF-C-021.6 a line carrying the Hugging Face token",
+   "input": {
+    "line": "[downloads] dl-mk7-3 rescan failed: token hf_SECRET123 rejected",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": false,
+    "problems": [
+     "leaks_secret"
+    ]
+   }
+  },
+  {
+   "id": "wl-003",
+   "note": "DLSF-C-021.6 a line carrying the source address",
+   "input": {
+    "line": "[downloads] dl-mk7-3 provenance write failed for https://huggingface.co/owner/repo/resolve/c1/model.gguf",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": false,
+    "problems": [
+     "leaks_secret"
+    ]
+   }
+  },
+  {
+   "id": "wl-004",
+   "note": "DLSF-C-105 a line without the prefix",
+   "input": {
+    "line": "dl-mk7-3 rescan failed: boom",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": false,
+    "problems": [
+     "no_prefix"
+    ]
+   }
+  },
+  {
+   "id": "wl-005",
+   "note": "DLSF-C-105 a line not naming the download it concerns",
+   "input": {
+    "line": "[downloads] rescan failed: boom",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": false,
+    "problems": [
+     "no_download_id"
+    ]
+   }
+  },
+  {
+   "id": "wl-006",
+   "note": "DLSF-C-021.4 a download list write failure concerns no one row",
+   "input": {
+    "line": "[downloads] download list write failed: EACCES: permission denied",
+    "download_id": null,
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": true,
+    "problems": []
+   }
+  },
+  {
+   "id": "wl-007",
+   "note": "DLSF-C-105 a report spread over two lines",
+   "input": {
+    "line": "[downloads] dl-mk7-3 rescan failed:\n    at scan (models.js:10)",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": false,
+    "problems": [
+     "not_one_line"
+    ]
+   }
+  },
+  {
+   "id": "wl-008",
+   "note": "DLSF-C-105 a line with nothing but the prefix and the ID",
+   "input": {
+    "line": "[downloads] dl-mk7-3",
+    "download_id": "dl-mk7-3",
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": false,
+    "problems": [
+     "no_reason"
+    ]
+   }
+  }
+ ]
+}

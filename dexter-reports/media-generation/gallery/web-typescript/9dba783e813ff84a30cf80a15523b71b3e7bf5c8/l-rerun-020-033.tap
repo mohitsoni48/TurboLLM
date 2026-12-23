@@ -1,0 +1,102 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58761
+#   API:     http://127.0.0.1:58761/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58761
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58775
+#   API:     http://127.0.0.1:58775/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58775
+# Subtest: QA MGGL-C-020.5 measure:mggl-download-memory
+not ok 1 - QA MGGL-C-020.5 measure:mggl-download-memory
+  ---
+  duration_ms: 19157.096333
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/gallery/web-typescript/9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts:247:1'
+  failureType: 'testCodeFailure'
+  error: '[{"run":1,"status":200,"bytes":1073741824,"sha256":"4f609f68b59b3b4d30a0f89dd258517468355db52fbf0853e2b94c09fdc07710","hash_equal":true,"rss_growth":22659312},{"run":2,"status":200,"bytes":1073741824,"sha256":"4f609f68b59b3b4d30a0f89dd258517468355db52fbf0853e2b94c09fdc07710","hash_equal":true,"rss_growth":4669560},{"run":3,"status":200,"bytes":1073741824,"sha256":"4f609f68b59b3b4d30a0f89dd258517468355db52fbf0853e2b94c09fdc07710","hash_equal":true,"rss_growth":278552},{"run":"range-resume","first_status":200,"first_content_range":null,"first_bytes":1073741824,"same_address_again_status":404,"second_status":200,"second_content_range":null,"accept_ranges":null,"resumed_bytes":1073741824,"combined_sha256":"b2dc0671ad5506dbb14b908c0785a2396defb4cf0753c18f3ef5fffe4d90239a","hash_equal":false,"rss_growth":409768}]'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/gallery/web-typescript/9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts:290:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [retention] folded 0 gateway usage rows into daily totals; pruned 0 routine runs (0 conversations, 0 Code sessions) in 1 batches
+# [gallery] export of chat ea1d83a7-a803-498c-9222-8c598d07dea9: form media, 2 files, 3221225472 bytes, ok
+# [gallery] export of chat ea1d83a7-a803-498c-9222-8c598d07dea9: form media, 2 files, 3221225472 bytes, ok
+# [gallery] export of chat ea1d83a7-a803-498c-9222-8c598d07dea9: form media, 2 files, 3221225472 bytes, ok
+# [gallery] export of chat ea1d83a7-a803-498c-9222-8c598d07dea9: form media, 2 files, 3221225472 bytes, ok
+# Subtest: QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming
+not ok 2 - QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming
+  ---
+  duration_ms: 179215.487291
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/gallery/web-typescript/9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts:293:1'
+  failureType: 'testCodeFailure'
+  error: '[{"run":1,"status":200,"archive_bytes":3221227127,"first_byte_ms":6.887958999999682,"open_a_ms":[6.19424999999319],"open_b_ms":[17800.218708999993],"last_media_open_ms":17800.218708999993,"first_byte_before_last_open":true,"rss_growth":25395200,"free_before":149601251328,"free_min_during":149575770112,"free_drop":25481216,"data_dir_before":3248910336,"data_dir_max":3248910336,"data_dir_growth":0,"idle_free_drift_18s_before":13438976,"process_writes_during_export":{}},{"run":2,"status":200,"archive_bytes":3221227127,"first_byte_ms":9.719958000001498,"open_a_ms":[8.852791000012076],"open_b_ms":[18722.713833],"last_media_open_ms":18722.713833,"first_byte_before_last_open":true,"rss_growth":11404872,"free_before":149563273216,"free_min_during":149561245696,"free_drop":2027520,"data_dir_before":3248910336,"data_dir_max":3248910336,"data_dir_growth":0,"idle_free_drift_18s_before":12222464,"process_writes_during_export":{}},{"run":3,"status":200,"archive_bytes":3221227127,"first_byte_ms":5.665332999982638,"open_a_ms":[4.758042000001296],"open_b_ms":[18425.820707999985],"last_media_open_ms":18425.820707999985,"first_byte_before_last_open":true,"rss_growth":1180944,"free_before":149568401408,"free_min_during":149568036864,"free_drop":364544,"data_dir_before":3248910336,"data_dir_max":3248910336,"data_dir_growth":0,"idle_free_drift_18s_before":1425408,"process_writes_during_export":{}}]'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/gallery/web-typescript/9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts:354:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: QA MGGL-C-036.1 flow:mggl-export-import-at-limit
+ok 3 - QA MGGL-C-036.1 flow:mggl-export-import-at-limit # SKIP
+  ---
+  duration_ms: 0.3145
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat)
+ok 4 - QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat) # SKIP
+  ---
+  duration_ms: 0.02975
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying
+ok 5 - QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying # SKIP
+  ---
+  duration_ms: 0.021458
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared
+ok 6 - QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared # SKIP
+  ---
+  duration_ms: 0.019958
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries
+ok 7 - QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries # SKIP
+  ---
+  duration_ms: 0.020709
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry)
+ok 8 - QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry) # SKIP
+  ---
+  duration_ms: 0.023333
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 6
+# todo 0
+# duration_ms 199619.157083
+exit 1

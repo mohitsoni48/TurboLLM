@@ -1,0 +1,237 @@
+{
+ "function": "rtmd_quality_limits",
+ "description": "The size and complexity limits the approved quality profile configures for the route modules, compared with value:rtmd.module_max_lines and value:rtmd.function_max_complexity (RTMD-C-107). inspect:rtmd-limits-from-profile feeds it the live profile; ql-001 is the profile as approved today.",
+ "cases": [
+  {
+   "id": "ql-001",
+   "note": "RTMD-C-014.4, RTMD-C-014.5 the approved profile (.dexter/quality/web/biome.jsonc) as recorded: 300 non-blank lines, complexity default 15",
+   "input": {
+    "rules": {
+     "style": {
+      "noNonNullAssertion": "off",
+      "useThrowOnlyError": "error",
+      "noExcessiveLinesPerFile": {
+       "level": "error",
+       "options": {
+        "maxLines": 300,
+        "skipBlankLines": true
+       }
+      }
+     },
+     "complexity": {
+      "noExcessiveLinesPerFunction": {
+       "level": "error",
+       "options": {
+        "maxLines": 50,
+        "skipBlankLines": true,
+        "skipIifes": false
+       }
+      },
+      "noExcessiveCognitiveComplexity": "error",
+      "noUselessCatch": "error"
+     }
+    }
+   },
+   "expect": {
+    "moduleMaxLines": 300,
+    "countsBlankLines": false,
+    "functionMaxComplexity": 15,
+    "agreesWithSpec": true
+   }
+  },
+  {
+   "id": "ql-002",
+   "note": "a profile cap of 250 lines disagrees with value:rtmd.module_max_lines",
+   "input": {
+    "rules": {
+     "style": {
+      "noNonNullAssertion": "off",
+      "useThrowOnlyError": "error",
+      "noExcessiveLinesPerFile": {
+       "level": "error",
+       "options": {
+        "maxLines": 250,
+        "skipBlankLines": true
+       }
+      }
+     },
+     "complexity": {
+      "noExcessiveLinesPerFunction": {
+       "level": "error",
+       "options": {
+        "maxLines": 50,
+        "skipBlankLines": true,
+        "skipIifes": false
+       }
+      },
+      "noExcessiveCognitiveComplexity": "error",
+      "noUselessCatch": "error"
+     }
+    }
+   },
+   "expect": {
+    "moduleMaxLines": 250,
+    "countsBlankLines": false,
+    "functionMaxComplexity": 15,
+    "agreesWithSpec": false
+   }
+  },
+  {
+   "id": "ql-003",
+   "note": "counting blank lines disagrees with non-blank lines",
+   "input": {
+    "rules": {
+     "style": {
+      "noNonNullAssertion": "off",
+      "useThrowOnlyError": "error",
+      "noExcessiveLinesPerFile": {
+       "level": "error",
+       "options": {
+        "maxLines": 300
+       }
+      }
+     },
+     "complexity": {
+      "noExcessiveLinesPerFunction": {
+       "level": "error",
+       "options": {
+        "maxLines": 50,
+        "skipBlankLines": true,
+        "skipIifes": false
+       }
+      },
+      "noExcessiveCognitiveComplexity": "error",
+      "noUselessCatch": "error"
+     }
+    }
+   },
+   "expect": {
+    "moduleMaxLines": 300,
+    "countsBlankLines": true,
+    "functionMaxComplexity": 15,
+    "agreesWithSpec": false
+   }
+  },
+  {
+   "id": "ql-004",
+   "note": "an explicit complexity of 20 disagrees with value:rtmd.function_max_complexity",
+   "input": {
+    "rules": {
+     "style": {
+      "noNonNullAssertion": "off",
+      "useThrowOnlyError": "error",
+      "noExcessiveLinesPerFile": {
+       "level": "error",
+       "options": {
+        "maxLines": 300,
+        "skipBlankLines": true
+       }
+      }
+     },
+     "complexity": {
+      "noExcessiveLinesPerFunction": {
+       "level": "error",
+       "options": {
+        "maxLines": 50,
+        "skipBlankLines": true,
+        "skipIifes": false
+       }
+      },
+      "noExcessiveCognitiveComplexity": {
+       "level": "error",
+       "options": {
+        "maxAllowedComplexity": 20
+       }
+      },
+      "noUselessCatch": "error"
+     }
+    }
+   },
+   "expect": {
+    "moduleMaxLines": 300,
+    "countsBlankLines": false,
+    "functionMaxComplexity": 20,
+    "agreesWithSpec": false
+   }
+  },
+  {
+   "id": "ql-005",
+   "note": "an explicit complexity of 15 agrees",
+   "input": {
+    "rules": {
+     "style": {
+      "noNonNullAssertion": "off",
+      "useThrowOnlyError": "error",
+      "noExcessiveLinesPerFile": {
+       "level": "error",
+       "options": {
+        "maxLines": 300,
+        "skipBlankLines": true
+       }
+      }
+     },
+     "complexity": {
+      "noExcessiveLinesPerFunction": {
+       "level": "error",
+       "options": {
+        "maxLines": 50,
+        "skipBlankLines": true,
+        "skipIifes": false
+       }
+      },
+      "noExcessiveCognitiveComplexity": {
+       "level": "error",
+       "options": {
+        "maxAllowedComplexity": 15
+       }
+      },
+      "noUselessCatch": "error"
+     }
+    }
+   },
+   "expect": {
+    "moduleMaxLines": 300,
+    "countsBlankLines": false,
+    "functionMaxComplexity": 15,
+    "agreesWithSpec": true
+   }
+  },
+  {
+   "id": "ql-006",
+   "note": "a complexity rule turned off (as the test override does) gives no limit",
+   "input": {
+    "rules": {
+     "style": {
+      "noNonNullAssertion": "off",
+      "useThrowOnlyError": "error",
+      "noExcessiveLinesPerFile": {
+       "level": "error",
+       "options": {
+        "maxLines": 300,
+        "skipBlankLines": true
+       }
+      }
+     },
+     "complexity": {
+      "noExcessiveLinesPerFunction": {
+       "level": "error",
+       "options": {
+        "maxLines": 50,
+        "skipBlankLines": true,
+        "skipIifes": false
+       }
+      },
+      "noExcessiveCognitiveComplexity": "off",
+      "noUselessCatch": "error"
+     }
+    }
+   },
+   "expect": {
+    "moduleMaxLines": 300,
+    "countsBlankLines": false,
+    "functionMaxComplexity": null,
+    "agreesWithSpec": false
+   }
+  }
+ ]
+}

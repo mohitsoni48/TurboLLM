@@ -1,0 +1,4708 @@
+{
+ "function": "gpgs_guard",
+ "description": "Today's guard as its callers observe it: holders, leases, loads while claimed, the unload, the reload decision, the prompt-cache save and carry, release during unloading and the status (GPGS-C-001 to GPGS-C-009). Each case is a sequence of operations on the guard rig; effects are the observable calls and log lines in order, reads are status and query snapshots. The split guard must give the same effects and reads.",
+ "cases": [
+  {
+   "id": "gg-001",
+   "note": "GPGS-C-001.1 first acquire stops the running model once, then held and blocked",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-002",
+   "note": "GPGS-C-001.2 GPGS-C-001.3 second holder: no second stop; one release leaves the other listed and held, no load",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode",
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-003",
+   "note": "GPGS-C-001.4 GPGS-C-005.8 last release: not held, same model and options start, reloaded notice",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-004",
+   "note": "GPGS-C-001.5 gate node acquire with the gate toggle off does nothing",
+   "input": {
+    "settings": {
+     "gate": false,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1860000
+     }
+    ]
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "enabled": false,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-005",
+   "note": "GPGS-C-001.6 queue acquire with the gate toggle off stops and holds",
+   "input": {
+    "settings": {
+     "gate": false,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": [
+     {
+      "enabled": false,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-006",
+   "note": "GPGS-C-001.7 gate toggle turned off: not blocked, not claimed, holder still listed",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "set",
+      "gate": false
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": [
+     {
+      "enabled": false,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-007",
+   "note": "GPGS-C-001.8 concurrent acquires share one unload",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode",
+      "unload": "held"
+     },
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "unload_done"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode",
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode",
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-008",
+   "note": "GPGS-C-001.9 GPGS-C-004.6 nothing running: acquire holds; last release starts no load",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "stopped",
+     "opts": null,
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop pool slots",
+     "held",
+     "not held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-009",
+   "note": "GPGS-C-001.9 a release with nothing held, suspended, deferred or paused does nothing",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-010",
+   "note": "GPGS-C-002.1 lease expiry releases the last holder with one warning and reloads",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 1799999
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "warn lease expired gateNode",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 1799999,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-011",
+   "note": "GPGS-C-002.2 renewal restarts the lease from the renewal",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 1200000
+     },
+     {
+      "op": "renew",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 1799999
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "warn lease expired gateNode",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 2999999,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-012",
+   "note": "GPGS-C-002.3 repeated acquire restarts the lease, no second stop",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 1200000
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 1799999
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "warn lease expired gateNode",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 1799999,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-013",
+   "note": "GPGS-C-002.4 renewal by a non-holder creates no holder and no lease",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "renew",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1860000
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-014",
+   "note": "GPGS-C-002.5 one lease expiring leaves the other holder's lease running and the guard held",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 600000
+     },
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "advance",
+      "ms": 1200000
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 600000
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "warn lease expired gateNode",
+     "warn lease expired queue",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-015",
+   "note": "GPGS-C-002.6 after stop no lease fires and no reload starts",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "stop_guard"
+     },
+     {
+      "op": "advance",
+      "ms": 1860000
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 1860000,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-016",
+   "note": "Values lease length: default 30 minutes",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read_lease"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "lease_ms": 1800000
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-017",
+   "note": "Values lease length: environment value in minutes",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read_lease"
+     }
+    ],
+    "lease": {
+     "env": "5"
+    }
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "lease_ms": 300000
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-018",
+   "note": "Values lease length: environment zero falls back to 30 minutes",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read_lease"
+     }
+    ],
+    "lease": {
+     "env": "0"
+    }
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "lease_ms": 1800000
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-019",
+   "note": "Values lease length: environment not a number falls back to 30 minutes",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read_lease"
+     }
+    ],
+    "lease": {
+     "env": "soon"
+    }
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "lease_ms": 1800000
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-020",
+   "note": "Values lease length: negative environment value falls back to 30 minutes",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read_lease"
+     }
+    ],
+    "lease": {
+     "env": "-3"
+    }
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "lease_ms": 1800000
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-021",
+   "note": "Values lease length: construction value overrides the environment",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read_lease"
+     }
+    ],
+    "lease": {
+     "minutes": 2,
+     "env": "5"
+    }
+   },
+   "expect": {
+    "effects": [],
+    "reads": [
+     {
+      "lease_ms": 120000
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-022",
+   "note": "GPGS-C-003.1 a load checked while the unload runs is paused, not loaded or failed",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode",
+      "unload": "held"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "paused model-p"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-p",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-023",
+   "note": "GPGS-C-003.3 a deferred load while claimed is recorded and starts nothing",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "defer_load",
+      "opts": {
+       "model": "model-d",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "deferred model-d"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": "model-d"
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-024",
+   "note": "GPGS-C-003.4 a deferred load while nothing claims is refused and nothing recorded",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "stopped",
+     "opts": null,
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "defer_load",
+      "opts": {
+       "model": "model-d",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "load at once model-d"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-025",
+   "note": "GPGS-C-004.1 auto-tune cancelled; its probe is not kept; release loads nothing",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "probe-t",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ],
+    "auto_tune": true
+   },
+   "expect": {
+    "effects": [
+     "cancel auto-tune",
+     "stop probe-t",
+     "stop pool slots",
+     "held",
+     "not held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-026",
+   "note": "GPGS-C-004.2 GPGS-C-004.3 a starting load is stopped and its reload reports",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "starting",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": true
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server reported",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-027",
+   "note": "GPGS-C-004.2 a stopping engine is force-stopped like a running one; a model still stopping is not the one reloaded",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "stopping",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-028",
+   "note": "GPGS-C-004.3 a running model's reload is not reported again",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-029",
+   "note": "GPGS-C-004.4 GPGS-C-005.6 the refusing holder releases before the refusal settles: the model stays suspended, and a later unload of another model keeps it",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue",
+      "release_before_settle": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-x",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "load model-x",
+     "stop model-x",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-062",
+   "note": "GPGS-C-005.6 the acquire that refuses the reload suspended a model loaded since: that model is the one the next release loads",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "user_load_before_spawn": {
+       "model": "model-x",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      },
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "load model-x",
+     "stop model-x",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-x on /engines/e1/llama-server",
+     "notice reloaded model-x e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-x",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-x",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-030",
+   "note": "GPGS-C-004.5 pool slots are stopped on every first acquire",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1",
+     "stop model-m",
+     "stop pool slots",
+     "held"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-031",
+   "note": "GPGS-C-005.1 deferred load wins: paused text cleared, suspended and its cache dropped, deferred starts and reports",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "defer_load",
+      "opts": {
+       "model": "model-d",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "deferred model-d",
+     "not held",
+     "clear paused text",
+     "start model-d on /engines/e1/llama-server reported",
+     "notice reloaded model-d e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-032",
+   "note": "GPGS-C-005.2 paused load wins over the suspended model, its cache not restored",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "not held",
+     "resume model-p on /engines/e1/llama-server",
+     "notice reloaded model-p e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-p",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-033",
+   "note": "GPGS-C-005.3 suspended model on an engine no longer selected is not loaded",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "set",
+      "selected": "e2"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "log not reloading model-m: llama.cpp not selected"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-034",
+   "note": "GPGS-C-005.3 paused load on an engine no longer selected: text cleared, not loaded",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "set",
+      "selected": "e2"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "not held",
+     "log not reloading model-p: llama.cpp not selected",
+     "clear paused text"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-035",
+   "note": "GPGS-C-005.4 engine removed during the render: engine gone text, not loaded",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "engine_removed",
+      "engine": "e1"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "warn reload failed: llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models."
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-036",
+   "note": "GPGS-C-005.4 engine moved to a binary that is missing: engine gone text, not loaded",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "engine_moved",
+      "engine": "e1",
+      "binary": "/engines/e1-b2/llama-server",
+      "exists": false
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "warn reload failed: llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models."
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-037",
+   "note": "GPGS-C-005.5 engine kept its identity and moved to a binary that exists: loads there",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "engine_moved",
+      "engine": "e1",
+      "binary": "/engines/e1-b2/llama-server",
+      "exists": true
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1-b2/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-038",
+   "note": "GPGS-C-005.6 GPGS-C-006.6 acquire before the reload spawns: refused, model and cache kept for the next release",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1",
+     "restore cache model-m"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-039",
+   "note": "GPGS-C-005.6 the report mark is kept across a refused reload",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "starting",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": true
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_spawn": "queue"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server reported",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-040",
+   "note": "GPGS-C-005.8 GPGS-C-006.6 acquire after spawn before running: no notice, no restore, cache carried",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "acquire_before_running": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1",
+     "restore cache model-m"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-041",
+   "note": "GPGS-C-005.9 guard stopped: a reload waiting to spawn spawns nothing",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "stop_guard"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "warn reload failed: the daemon is stopping"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-042",
+   "note": "GPGS-C-005.10 a rejected reload start is a warning and the release settles",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode",
+      "start_rejects": "spawn failed: no free port"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "warn reload failed: spawn failed: no free port"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-043",
+   "note": "GPGS-C-005.11 routine restore while held takes the routine's model's place",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-r",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "routine_restore",
+      "routine_model": "model-r",
+      "opts": {
+       "model": "model-u",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-r",
+     "stop pool slots",
+     "held",
+     "routine restore true",
+     "not held",
+     "start model-u on /engines/e1/llama-server",
+     "notice reloaded model-u e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-u",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-u",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-044",
+   "note": "GPGS-C-005.11 routine restore with another suspended model is left alone",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "routine_restore",
+      "routine_model": "model-r",
+      "opts": {
+       "model": "model-u",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "routine restore false",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-045",
+   "note": "GPGS-C-005.11 routine restore when not held returns false",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "routine_restore",
+      "routine_model": "model-m",
+      "opts": {
+       "model": "model-u",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "routine restore false"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-046",
+   "note": "GPGS-C-005.11 routine restore over the routine's own paused swap clears it",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "stopped",
+     "opts": null,
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-r",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "routine_restore",
+      "routine_model": "model-r",
+      "opts": {
+       "model": "model-u",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop pool slots",
+     "held",
+     "paused model-r",
+     "clear paused text",
+     "routine restore true",
+     "not held",
+     "start model-u on /engines/e1/llama-server",
+     "notice reloaded model-u e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-047",
+   "note": "GPGS-C-005.11 routine restore with another paused load is left alone",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "stopped",
+     "opts": null,
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "routine_restore",
+      "routine_model": "model-r",
+      "opts": {
+       "model": "model-u",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop pool slots",
+     "held",
+     "paused model-p",
+     "routine restore false",
+     "not held",
+     "resume model-p on /engines/e1/llama-server",
+     "notice reloaded model-p e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-048",
+   "note": "GPGS-C-005.11 routine restore while still unloading (claimed, not held) returns false",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode",
+      "unload": "held"
+     },
+     {
+      "op": "routine_restore",
+      "routine_model": "model-m",
+      "opts": {
+       "model": "model-u",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "routine restore false"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-049",
+   "note": "GPGS-C-005.12 model loaded on release: suspended, then paused, then none on another engine, none when not claimed",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read"
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "user_load",
+      "opts": {
+       "model": "model-p",
+       "engine": "e1",
+       "engine_name": "llama.cpp",
+       "binary": "/engines/e1/llama-server",
+       "options": "ctx 8192",
+       "eligible": true
+      }
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "set",
+      "selected": "e2"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "paused model-p"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-p",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-050",
+   "note": "GPGS-C-006.1 GPGS-C-006.4 save before stop, restore into the same model",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1",
+     "restore cache model-m"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-051",
+   "note": "GPGS-C-006.1 GPGS-C-006.2 failed save: stop follows, no restore",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode",
+      "save": "fail"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-052",
+   "note": "GPGS-C-006.3 a starting model gets no save",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "starting",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-053",
+   "note": "GPGS-C-006.5 opt-in off: no save, no restore",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-054",
+   "note": "GPGS-C-006.4 moved engine: the old binary's cache is not restored into the new one",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "engine_moved",
+      "engine": "e1",
+      "binary": "/engines/e1-b2/llama-server",
+      "exists": true
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "save cache model-m",
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1-b2/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-055",
+   "note": "GPGS-C-006.2 an ineligible model gets no save and no restore",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": true,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": false
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": []
+   }
+  },
+  {
+   "id": "gg-056",
+   "note": "GPGS-C-008.2 release during unloading leaves the queue: its lease still runs and its expiry reloads",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "queue",
+      "unload": "held"
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "unload_done"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1800000
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "warn lease expired queue",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-057",
+   "note": "GPGS-C-008.3 release during unloading with nothing to load ends not held, not claimed, no lease",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "stopped",
+     "opts": null,
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode",
+      "unload": "held"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "unload_done"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1860000
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop pool slots"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 1860000,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-058",
+   "note": "GPGS-C-008.1 MGEN-C-034.4 gate node release during its own unload: reload once unloading ends",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "gateNode",
+      "unload": "held"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "unload_done"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-059",
+   "note": "GPGS-C-008.1 MGEN-C-034.5 gate node release during the queue's unload: queue stays, its release reloads",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "acquire",
+      "holder": "queue",
+      "unload": "held"
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "unload_done"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-060",
+   "note": "GPGS-C-009.1 status for idle, gate acquire, queue acquire, gate release, queue release",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 1000
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 2000
+     },
+     {
+      "op": "acquire",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 3000
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "advance",
+      "ms": 4000
+     },
+     {
+      "op": "release",
+      "holder": "queue"
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "gateNode",
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 0,
+      "holders": [
+       "queue"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 0,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "gg-061",
+   "note": "GPGS-C-009.2 time since the last signal: empty before any, then from the latest acquire or release",
+   "input": {
+    "settings": {
+     "gate": true,
+     "gate_node_path": true,
+     "cache": false,
+     "selected": "e1"
+    },
+    "engines": {
+     "e1": {
+      "binary": "/engines/e1/llama-server",
+      "exists": true
+     },
+     "e2": {
+      "binary": "/engines/e2/server",
+      "exists": true
+     }
+    },
+    "engine": {
+     "state": "running",
+     "opts": {
+      "model": "model-m",
+      "engine": "e1",
+      "engine_name": "llama.cpp",
+      "binary": "/engines/e1/llama-server",
+      "options": "ctx 8192",
+      "eligible": true
+     },
+     "unreported": false
+    },
+    "ops": [
+     {
+      "op": "advance",
+      "ms": 5000
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "acquire",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 5000
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "renew",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 700
+     },
+     {
+      "op": "read"
+     },
+     {
+      "op": "release",
+      "holder": "gateNode"
+     },
+     {
+      "op": "advance",
+      "ms": 700
+     },
+     {
+      "op": "read"
+     }
+    ]
+   },
+   "expect": {
+    "effects": [
+     "stop model-m",
+     "stop pool slots",
+     "held",
+     "not held",
+     "start model-m on /engines/e1/llama-server",
+     "notice reloaded model-m e1"
+    ],
+    "reads": [
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": null,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 5000,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": true,
+      "blocked": true,
+      "suspended_model_key": "model-m",
+      "last_signal_ago_ms": 5700,
+      "holders": [
+       "gateNode"
+      ],
+      "claimed": true,
+      "loads_on_release": "model-m",
+      "deferred": null
+     },
+     {
+      "enabled": true,
+      "installed": true,
+      "held": false,
+      "blocked": false,
+      "suspended_model_key": null,
+      "last_signal_ago_ms": 700,
+      "holders": [],
+      "claimed": false,
+      "loads_on_release": null,
+      "deferred": null
+     }
+    ]
+   }
+  }
+ ]
+}

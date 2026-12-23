@@ -1,0 +1,1272 @@
+{
+ "mapping": {
+  "MGWF-C-001.1": {
+   "scenario": "On a fresh install the Workflows section shows four rows, one per mode, each with its default workflow active and marked Default. Observed by flow:mgwf-fresh-install-rows in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-fresh-install-rows"
+  },
+  "MGWF-C-001.2": {
+   "scenario": "Each row shows the version recorded for that default in the app's shipped manifest. Observed by flow:mgwf-fresh-install-rows in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-fresh-install-rows"
+  },
+  "MGWF-C-002.1": {
+   "scenario": "After an update whose manifest raises the text to image default's version and needs no new model file, the row and a new job's record show the new version. Observed by flow:mgwf-update-same-models in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_version_in_effect/ve-002.",
+   "method": "flow:mgwf-update-same-models"
+  },
+  "MGWF-C-002.2": {
+   "scenario": "An imported workflow that was active for a mode before an update is still active, with the same mapping, after it. Observed by flow:mgwf-update-keeps-choices in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-update-keeps-choices"
+  },
+  "MGWF-C-002.3": {
+   "scenario": "After an update whose default needs a new model file, that default's new version reads `models_missing` listing the new file. Observed by flow:mgwf-update-new-model in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-009.",
+   "method": "flow:mgwf-update-new-model"
+  },
+  "MGWF-C-003.1": {
+   "scenario": "A default workflow's row offers no mgwf.edit, mgwf.reimport or mgwf.delete control. Observed by flow:mgwf-default-row-controls in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-default-row-controls"
+  },
+  "MGWF-C-003.2": {
+   "scenario": "A request to delete or change a default workflow is refused and the default is unchanged. Observed by contract:mgwf-defaults-read-only in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-defaults-read-only"
+  },
+  "MGWF-C-004.1": {
+   "scenario": "With a ComfyUI of the target version that has no custom nodes and all of a default's model files present, each of the four defaults reads ready. Observed by measure:mgwf-defaults-ready-on-target-comfyui in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "measure:mgwf-defaults-ready-on-target-comfyui"
+  },
+  "MGWF-C-004.2": {
+   "scenario": "Every node type used by the shipped defaults is one the target ComfyUI version lists as built in. Observed by contract:mgwf-manifest-built-in-nodes in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-manifest-built-in-nodes"
+  },
+  "MGWF-C-004.3": {
+   "scenario": "Every model file in the shipped manifest names a licence from the decision record's list of open, redistributable licences. Observed by contract:mgwf-manifest-licences in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-manifest-licences"
+  },
+  "MGWF-C-004.4": {
+   "scenario": "Each default renders its default size, and for video modes its default length, on a GPU with mgwf.default.vram_gib GiB of memory without running out of memory. Observed by measure:mgwf-default-vram in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "measure:mgwf-default-vram"
+  },
+  "MGWF-C-004.5": {
+   "scenario": "The model files, licences and target ComfyUI version in the shipped manifest equal those in the workflows decision record, and that record carries the owner's sign-off. Observed by contract:mgwf-manifest-matches-decision-record in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-manifest-matches-decision-record"
+  },
+  "MGWF-C-005.1": {
+   "scenario": "After such an update, a job for that mode naming no workflow is accepted, runs the previous version's graph and records the previous version. Observed by flow:mgwf-fallback-previous-version in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-014, mgwf_version_in_effect/ve-003.",
+   "method": "flow:mgwf-fallback-previous-version"
+  },
+  "MGWF-C-005.2": {
+   "scenario": "After such an update, the mode's row shows the previous version in use and the new version waiting for its models. Observed by flow:mgwf-update-new-model in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-update-new-model"
+  },
+  "MGWF-C-005.3": {
+   "scenario": "When the new version reads ready after its last file is verified, the next job for that mode records the new version, with no restart of TurboLLM or ComfyUI. Observed by flow:mgwf-fallback-previous-version in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_version_in_effect/ve-004.",
+   "method": "flow:mgwf-fallback-previous-version"
+  },
+  "MGWF-C-005.4": {
+   "scenario": "After an update that skips an app version, the fallback is the version that was in effect before the update, not the skipped one. Observed by flow:mgwf-fallback-skipped-version in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_version_in_effect/ve-007.",
+   "method": "flow:mgwf-fallback-skipped-version"
+  },
+  "MGWF-C-005.5": {
+   "scenario": "After such an update, a previous version kept as fallback survives a daemon restart and is still used until the new version reads ready. Observed by flow:mgwf-fallback-survives-restart in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_version_in_effect/ve-008.",
+   "method": "flow:mgwf-fallback-survives-restart"
+  },
+  "MGWF-C-010.1": {
+   "scenario": "A default with one model file absent from ComfyUI reads `models_missing` and lists that file with its folder kind. Observed by contract:mgwf-readiness-states in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-002.",
+   "method": "contract:mgwf-readiness-states"
+  },
+  "MGWF-C-010.2": {
+   "scenario": "An imported workflow using a node type ComfyUI does not have reads `nodes_missing` naming that type. Observed by contract:mgwf-readiness-states in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-003.",
+   "method": "contract:mgwf-readiness-states"
+  },
+  "MGWF-C-010.3": {
+   "scenario": "An imported workflow with no output node reads `invalid` with mgwf.import.error.no_output. Observed by contract:mgwf-readiness-states in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-014, mgwf_readiness/rd-004.",
+   "method": "contract:mgwf-readiness-states"
+  },
+  "MGWF-C-010.4": {
+   "scenario": "With ComfyUI stopped, every workflow reads `not_checked`. Observed by flow:mgwf-readiness-comfy-stopped in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-005.",
+   "method": "flow:mgwf-readiness-comfy-stopped"
+  },
+  "MGWF-C-010.5": {
+   "scenario": "A workflow lacking both a node type and a model file reads `nodes_missing` and also lists the missing model file. Observed by contract:mgwf-readiness-states in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-006.",
+   "method": "contract:mgwf-readiness-states"
+  },
+  "MGWF-C-011.1": {
+   "scenario": "Starting ComfyUI while the section is open changes rows from `not_checked` to their computed readiness without a reload. Observed by flow:mgwf-readiness-comfy-stopped in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-readiness-comfy-stopped"
+  },
+  "MGWF-C-011.2": {
+   "scenario": "After the user copies a missing model file into ComfyUI's folder and activates mgwf.action.recheck, the workflow reads ready. Observed by flow:mgwf-recheck-after-manual-copy in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-012.",
+   "method": "flow:mgwf-recheck-after-manual-copy"
+  },
+  "MGWF-C-012.1": {
+   "scenario": "A submission for a mode whose active workflow reads `models_missing` is refused with `invalid_input` naming the workflow, and the queue is unchanged. Observed by contract:mgwf-submit-not-ready in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-010.",
+   "method": "contract:mgwf-submit-not-ready"
+  },
+  "MGWF-C-012.2": {
+   "scenario": "A submission while ComfyUI is stopped and its workflow reads `not_checked` is accepted and queued. Observed by contract:mgwf-submit-not-ready in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-013.",
+   "method": "contract:mgwf-submit-not-ready"
+  },
+  "MGWF-C-020.1": {
+   "scenario": "No request reaches a model host before the user accepts the confirmation. Observed by flow:mgwf-download-confirmation in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-confirmation"
+  },
+  "MGWF-C-020.2": {
+   "scenario": "The confirmation lists each missing file's name, size and folder kind, the total size, the free space at the destination, the destination path, the source host and the licence. Observed by flow:mgwf-download-confirmation in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-confirmation"
+  },
+  "MGWF-C-020.3": {
+   "scenario": "Declining or dismissing the confirmation starts no download and leaves no partial file. Observed by flow:mgwf-download-confirmation in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-confirmation"
+  },
+  "MGWF-C-020.4": {
+   "scenario": "Model files are never downloaded at install, at start or when a job is submitted. Observed by flow:mgwf-no-download-without-confirmation in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-no-download-without-confirmation"
+  },
+  "MGWF-C-021.1": {
+   "scenario": "Confirming a default with two of three files present downloads only the third. Observed by flow:mgwf-download-only-missing in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_download_plan/dp-001, mgwf_readiness/rd-007.",
+   "method": "flow:mgwf-download-only-missing"
+  },
+  "MGWF-C-021.2": {
+   "scenario": "Confirming the text to video and image to video defaults one after the other downloads a file they share once. Observed by flow:mgwf-download-only-missing in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_download_plan/dp-002.",
+   "method": "flow:mgwf-download-only-missing"
+  },
+  "MGWF-C-021.3": {
+   "scenario": "Accepting the same confirmation twice in quick succession creates one download per file. Observed by flow:mgwf-confirm-twice in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_download_plan/dp-003.",
+   "method": "flow:mgwf-confirm-twice"
+  },
+  "MGWF-C-022.1": {
+   "scenario": "With free space below the set's total times mgwf.download.disk_margin, accepting starts no download and shows the space needed and free. Observed by flow:mgwf-disk-guard in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_download_plan/dp-004.",
+   "method": "flow:mgwf-disk-guard"
+  },
+  "MGWF-C-022.2": {
+   "scenario": "A set that fits alone but not beside an unfinished chat model download on the same disk is refused. Observed by flow:mgwf-disk-guard in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_download_plan/dp-006.",
+   "method": "flow:mgwf-disk-guard"
+  },
+  "MGWF-C-023.1": {
+   "scenario": "During a download the mode's row shows bytes received, total bytes, percent and speed, updating without a reload. Observed by flow:mgwf-download-progress in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-progress"
+  },
+  "MGWF-C-023.2": {
+   "scenario": "The same file appears in the existing Downloads list with the same progress. Observed by flow:mgwf-download-progress in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-progress"
+  },
+  "MGWF-C-023.3": {
+   "scenario": "A remote browser shows the same progress as the local one. Observed by flow:mgwf-download-progress-remote in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-progress-remote"
+  },
+  "MGWF-C-024.1": {
+   "scenario": "Pausing then resuming a file continues from the bytes already received, not from zero. Observed by flow:mgwf-pause-resume-cancel in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-pause-resume-cancel"
+  },
+  "MGWF-C-024.2": {
+   "scenario": "Cancelling a set removes the partial files of its unfinished files and keeps its finished files. Observed by flow:mgwf-pause-resume-cancel in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-pause-resume-cancel"
+  },
+  "MGWF-C-025.1": {
+   "scenario": "Cutting the connection mid-file ends it failed with the network reason, and Try again continues from the bytes received. Observed by flow:mgwf-download-network-drop in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-network-drop"
+  },
+  "MGWF-C-025.2": {
+   "scenario": "After a daemon restart mid-download, the file shows paused, and Resume continues from its bytes. Observed by flow:mgwf-download-restart in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-restart"
+  },
+  "MGWF-C-025.3": {
+   "scenario": "When the source reports a different version of the file on resume, the file restarts from zero and finishes with the new version's checksum. Observed by flow:mgwf-download-source-changed in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_set_progress/sp-002.",
+   "method": "flow:mgwf-download-source-changed"
+  },
+  "MGWF-C-026.1": {
+   "scenario": "A served file with a wrong checksum ends failed with the checksum reason and is absent from ComfyUI's folder. Observed by flow:mgwf-download-checksum in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-checksum"
+  },
+  "MGWF-C-026.2": {
+   "scenario": "While a file downloads, ComfyUI's model listing does not contain its final name. Observed by flow:mgwf-download-checksum in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-checksum"
+  },
+  "MGWF-C-027.1": {
+   "scenario": "A write failing for lack of space ends the file failed with the disk reason and keeps its partial bytes. Observed by flow:mgwf-download-disk-full in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-disk-full"
+  },
+  "MGWF-C-027.2": {
+   "scenario": "Try again after space is freed continues from the kept bytes. Observed by flow:mgwf-download-disk-full in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-disk-full"
+  },
+  "MGWF-C-028.1": {
+   "scenario": "With a ComfyUI address on another machine, a `models_missing` default shows the manual list with folder kinds and source addresses and no download control. Observed by flow:mgwf-manual-placement in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_destination/de-004.",
+   "method": "flow:mgwf-manual-placement"
+  },
+  "MGWF-C-028.2": {
+   "scenario": "With a local address but no known install location, the same manual list is shown. Observed by flow:mgwf-manual-placement in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_destination/de-005.",
+   "method": "flow:mgwf-manual-placement"
+  },
+  "MGWF-C-029.1": {
+   "scenario": "When the last file of a set is verified, the default reads ready without ComfyUI being restarted. Observed by flow:mgwf-download-makes-ready in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-download-makes-ready"
+  },
+  "MGWF-C-030.1": {
+   "scenario": "An imported workflow with a missing model offers no download control and lists the file and folder kind. Observed by flow:mgwf-imported-no-download in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-imported-no-download"
+  },
+  "MGWF-C-030.2": {
+   "scenario": "Importing and checking a workflow file that contains web addresses causes no request to those addresses. Observed by contract:mgwf-imported-addresses-not-requested in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-imported-addresses-not-requested"
+  },
+  "MGWF-C-031.1": {
+   "scenario": "The confirmation lists exactly the files TurboLLM downloaded for that mode's default, with name, size and folder kind, and the total to be freed. Observed by flow:mgwf-remove-models in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-001.",
+   "method": "flow:mgwf-remove-models"
+  },
+  "MGWF-C-031.2": {
+   "scenario": "Declining or dismissing the confirmation deletes nothing. Observed by flow:mgwf-remove-models in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-001.",
+   "method": "flow:mgwf-remove-models"
+  },
+  "MGWF-C-031.3": {
+   "scenario": "After accepting, the listed files are gone from ComfyUI's folders, the freed size is shown, and the mode's default reads `models_missing`. Observed by flow:mgwf-remove-models in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-002.",
+   "method": "flow:mgwf-remove-models"
+  },
+  "MGWF-C-031.4": {
+   "scenario": "A model file the user placed in ComfyUI's folder before confirming a download, which the download therefore skipped, is not listed and is still present after removal. Observed by flow:mgwf-remove-keeps-user-files in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-003.",
+   "method": "flow:mgwf-remove-keeps-user-files"
+  },
+  "MGWF-C-031.5": {
+   "scenario": "A downloaded file that the user overwrote with a different file of the same name is not listed or deleted. Observed by flow:mgwf-remove-keeps-user-files in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-004.",
+   "method": "flow:mgwf-remove-keeps-user-files"
+  },
+  "MGWF-C-031.6": {
+   "scenario": "A file also used by another mode's default is marked with the modes that use it, and after removal that mode reads `models_missing`. Observed by flow:mgwf-remove-models in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-001.",
+   "method": "flow:mgwf-remove-models"
+  },
+  "MGWF-C-031.7": {
+   "scenario": "Removal while a queued job uses one of the files is refused with the busy message and deletes nothing. Observed by flow:mgwf-remove-busy in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-006.",
+   "method": "flow:mgwf-remove-busy"
+  },
+  "MGWF-C-031.8": {
+   "scenario": "A mode for which TurboLLM downloaded nothing, or with a ComfyUI on another machine, offers no remove control. Observed by flow:mgwf-remove-not-offered in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-008, mgwf_removal/rm-009.",
+   "method": "flow:mgwf-remove-not-offered"
+  },
+  "MGWF-C-031.9": {
+   "scenario": "The freed size shown equals the sum of the sizes of the files actually deleted. Observed by flow:mgwf-remove-models in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_removal/rm-002, mgwf_removal/rm-011.",
+   "method": "flow:mgwf-remove-models"
+  },
+  "MGWF-C-040.1": {
+   "scenario": "Importing a valid API-format file for text to image lists it under text to image with version 1 and its readiness. Observed by flow:mgwf-import-text-to-image in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-import-text-to-image"
+  },
+  "MGWF-C-040.2": {
+   "scenario": "The name field is prefilled with the file name without its extension. Observed by flow:mgwf-import-text-to-image in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_name/in-001, mgwf_import_name/in-002.",
+   "method": "flow:mgwf-import-text-to-image"
+  },
+  "MGWF-C-040.3": {
+   "scenario": "An import into a mode that already holds mgwf.import.max_per_mode imported workflows is refused with the limit message and stores nothing. Observed by contract:mgwf-import-limits-and-names in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_name/in-003.",
+   "method": "contract:mgwf-import-limits-and-names"
+  },
+  "MGWF-C-040.4": {
+   "scenario": "A name already used by another workflow of the same mode, or longer than mgwf.name.max_chars, is refused with the name message. Observed by contract:mgwf-import-limits-and-names in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_name/in-005, mgwf_import_name/in-006, mgwf_import_name/in-008.",
+   "method": "contract:mgwf-import-limits-and-names"
+  },
+  "MGWF-C-041.1": {
+   "scenario": "An editor-format file is refused with the export-in-API-format message and nothing is stored. Observed by contract:mgwf-import-file-refusals in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-002.",
+   "method": "contract:mgwf-import-file-refusals"
+  },
+  "MGWF-C-042.1": {
+   "scenario": "A truncated JSON file is refused with the not-JSON message. Observed by contract:mgwf-import-file-refusals in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-003.",
+   "method": "contract:mgwf-import-file-refusals"
+  },
+  "MGWF-C-042.2": {
+   "scenario": "A file over mgwf.import.max_bytes is refused with the too-large message without being parsed in full. Observed by contract:mgwf-import-file-refusals in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-005, mgwf_import_file/if-007.",
+   "method": "contract:mgwf-import-file-refusals"
+  },
+  "MGWF-C-042.3": {
+   "scenario": "A graph with mgwf.import.max_nodes plus one nodes is refused with the too-many-nodes message. Observed by contract:mgwf-import-file-refusals in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-008.",
+   "method": "contract:mgwf-import-file-refusals"
+  },
+  "MGWF-C-042.4": {
+   "scenario": "A node input that refers to a missing node is refused naming both nodes. Observed by contract:mgwf-import-file-refusals in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-010.",
+   "method": "contract:mgwf-import-file-refusals"
+  },
+  "MGWF-C-042.5": {
+   "scenario": "A JSON object whose entries lack a node type is refused with the not-a-graph message. Observed by contract:mgwf-import-file-refusals in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_file/if-011.",
+   "method": "contract:mgwf-import-file-refusals"
+  },
+  "MGWF-C-042.6": {
+   "scenario": "A deeply nested or very long-string file within the size cap is refused or imported without the daemon stalling or crashing. Observed by measure:mgwf-import-hostile-files in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "measure:mgwf-import-hostile-files"
+  },
+  "MGWF-C-043.1": {
+   "scenario": "For a common text to image graph (two text encoders feeding a sampler's positive and negative inputs, an empty latent, a sampler and a save node) the proposal maps prompt, negative prompt, width, height, seed and steps to the right node inputs. Observed by flow:mgwf-mapping-proposal in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_proposal/pr-001.",
+   "method": "flow:mgwf-mapping-proposal"
+  },
+  "MGWF-C-043.2": {
+   "scenario": "For an image to image graph with one image loader, the proposal maps input image to that loader. Observed by flow:mgwf-mapping-proposal in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_proposal/pr-002.",
+   "method": "flow:mgwf-mapping-proposal"
+  },
+  "MGWF-C-043.3": {
+   "scenario": "A field with no likely target is proposed as unmapped. Observed by flow:mgwf-mapping-proposal in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_proposal/pr-003, mgwf_proposal/pr-004.",
+   "method": "flow:mgwf-mapping-proposal"
+  },
+  "MGWF-C-043.4": {
+   "scenario": "The user can map one field to two node inputs, and both receive the value on submission. Observed by flow:mgwf-mapping-two-targets in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-013, mgwf_proposal/pr-005, mgwf_resolve/rs-009.",
+   "method": "flow:mgwf-mapping-two-targets"
+  },
+  "MGWF-C-044.1": {
+   "scenario": "Saving with prompt unmapped is refused with the required message. Observed by flow:mgwf-mapping-save-rules in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-003, mgwf_mapping_check/mc-004.",
+   "method": "flow:mgwf-mapping-save-rules"
+  },
+  "MGWF-C-044.2": {
+   "scenario": "Saving an image to video workflow with input image unmapped is refused with the required message. Observed by flow:mgwf-mapping-save-rules in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-005.",
+   "method": "flow:mgwf-mapping-save-rules"
+  },
+  "MGWF-C-044.3": {
+   "scenario": "Saving a text to image workflow with input image mapped is refused with the text-mode message. Observed by flow:mgwf-mapping-save-rules in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-006.",
+   "method": "flow:mgwf-mapping-save-rules"
+  },
+  "MGWF-C-044.4": {
+   "scenario": "Mapping seed to a text input is refused with the type message naming the node and input. Observed by flow:mgwf-mapping-save-rules in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-007, mgwf_mapping_check/mc-008.",
+   "method": "flow:mgwf-mapping-save-rules"
+  },
+  "MGWF-C-044.5": {
+   "scenario": "A save with two problems lists both. Observed by flow:mgwf-mapping-save-rules in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-009.",
+   "method": "flow:mgwf-mapping-save-rules"
+  },
+  "MGWF-C-045.1": {
+   "scenario": "A job requesting steps on a workflow without a steps mapping is accepted and records steps as ignored. Observed by contract:mgwf-unsupported-field-ignored in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-003.",
+   "method": "contract:mgwf-unsupported-field-ignored"
+  },
+  "MGWF-C-045.2": {
+   "scenario": "The capabilities read lists steps as unsupported for that workflow. Observed by contract:mgwf-capabilities-read in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-capabilities-read"
+  },
+  "MGWF-C-046.1": {
+   "scenario": "Setting a steps maximum above the parent's maximum is refused with the wider message. Observed by flow:mgwf-ranges-and-defaults in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_ranges/rg-001.",
+   "method": "flow:mgwf-ranges-and-defaults"
+  },
+  "MGWF-C-046.2": {
+   "scenario": "The steps default of a newly imported workflow equals the steps value written in the file. Observed by flow:mgwf-ranges-and-defaults in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_ranges/rg-003.",
+   "method": "flow:mgwf-ranges-and-defaults"
+  },
+  "MGWF-C-046.3": {
+   "scenario": "A video workflow imported with no frame settings uses mgwf.default.fps and a frame rule of any whole count. Observed by flow:mgwf-ranges-and-defaults in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_ranges/rg-014.",
+   "method": "flow:mgwf-ranges-and-defaults"
+  },
+  "MGWF-C-047.1": {
+   "scenario": "Saving a changed mapping raises the workflow's version by one. Observed by contract:mgwf-edit-versions in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-edit-versions"
+  },
+  "MGWF-C-047.2": {
+   "scenario": "Replacing the file with one that lacks a mapped node keeps the other targets and flags the missing one, and saving is refused until it is fixed. Observed by flow:mgwf-reimport-missing-target in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_mapping_check/mc-014, mgwf_mapping_check/mc-015.",
+   "method": "flow:mgwf-reimport-missing-target"
+  },
+  "MGWF-C-047.3": {
+   "scenario": "A job submitted before an edit and run after it records the earlier version and runs the earlier graph. Observed by contract:mgwf-job-fixed-at-acceptance in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-job-fixed-at-acceptance"
+  },
+  "MGWF-C-048.1": {
+   "scenario": "Deleting the active imported workflow of a mode makes that mode's default active. Observed by flow:mgwf-delete-active in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-018.",
+   "method": "flow:mgwf-delete-active"
+  },
+  "MGWF-C-048.2": {
+   "scenario": "A queued job that named a workflow deleted after submission still runs with it. Observed by contract:mgwf-job-fixed-at-acceptance in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-job-fixed-at-acceptance"
+  },
+  "MGWF-C-049.1": {
+   "scenario": "Importing a workflow with a custom node ComfyUI lacks shows `nodes_missing` naming it in the mapping step. Observed by flow:mgwf-import-readiness in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-import-readiness"
+  },
+  "MGWF-C-049.2": {
+   "scenario": "Importing while ComfyUI is stopped saves the workflow with readiness `not_checked`. Observed by flow:mgwf-import-readiness in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-import-readiness"
+  },
+  "MGWF-C-050.1": {
+   "scenario": "After choosing an imported workflow for text to video, a text to video job that names no workflow records that workflow's name and version. Observed by contract:mgwf-active-choice in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-active-choice"
+  },
+  "MGWF-C-050.2": {
+   "scenario": "The choice is still active after a daemon restart. Observed by contract:mgwf-active-choice in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-active-choice"
+  },
+  "MGWF-C-050.3": {
+   "scenario": "A workflow reading `models_missing` can be chosen and its row keeps showing that readiness. Observed by flow:mgwf-choose-not-ready in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-choose-not-ready"
+  },
+  "MGWF-C-051.1": {
+   "scenario": "A text to image job naming a non-active text to image workflow runs that workflow, and the active choice is unchanged. Observed by contract:mgwf-named-workflow in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-015.",
+   "method": "contract:mgwf-named-workflow"
+  },
+  "MGWF-C-051.2": {
+   "scenario": "A text to image job naming an image to video workflow is refused naming the workflow field. Observed by contract:mgwf-named-workflow in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-016.",
+   "method": "contract:mgwf-named-workflow"
+  },
+  "MGWF-C-060.1": {
+   "scenario": "The capabilities read returns four modes, each with an active workflow ID and a list of selectable workflows with their readiness. Observed by contract:mgwf-capabilities-read in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-capabilities-read"
+  },
+  "MGWF-C-060.2": {
+   "scenario": "For the default text to image workflow the read reports width and height supported with mgwf.image.side_range, multiple mgwf.size.multiple and the presets of mgwf.preset.image. Observed by contract:mgwf-capabilities-read in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "contract:mgwf-capabilities-read"
+  },
+  "MGWF-C-060.3": {
+   "scenario": "A device forwarding to this media host gets the host's capabilities, not its own. Observed by flow:mgwf-capabilities-forwarded in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-capabilities-forwarded"
+  },
+  "MGWF-C-060.4": {
+   "scenario": "After the active workflow changes, a subscribed client receives the new capabilities without polling. Observed by flow:mgwf-capabilities-push in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-capabilities-push"
+  },
+  "MGWF-C-060.5": {
+   "scenario": "While a default's previous version is in effect (MGWF-C-005), the read reports that version as in effect and the newer version as waiting for models, and reports the change when the newer version takes effect. Observed by flow:mgwf-capabilities-push in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-capabilities-push"
+  },
+  "MGWF-C-061.1": {
+   "scenario": "The default text to video workflow lists the three video presets with landscape as default. Observed by contract:mgwf-capabilities-read in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_presets/ps-002.",
+   "method": "contract:mgwf-capabilities-read"
+  },
+  "MGWF-C-061.2": {
+   "scenario": "An imported image workflow with a width and height maximum of 768 lists presets that each fit 768 and keep the preset aspect within one multiple. Observed by contract:mgwf-preset-fitting in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_presets/ps-003.",
+   "method": "contract:mgwf-preset-fitting"
+  },
+  "MGWF-C-062.1": {
+   "scenario": "A width of 4000 on a workflow with maximum 2048 is refused naming width. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-001.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-062.2": {
+   "scenario": "A width of 1000 with multiple 16 is recorded as 1008 and written to the width target. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-006.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-062.3": {
+   "scenario": "An image to image job with no size and a 3000 \u00d7 2000 input on a workflow with maximum 2048 resolves to 2048 \u00d7 1360. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-009.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-062.4": {
+   "scenario": "A text to image job with no size resolves to the default preset's size. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-012.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-063.1": {
+   "scenario": "A 6 second request to a default video workflow is refused naming length. Observed by contract:mgwf-length-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_frames/fr-001.",
+   "method": "contract:mgwf-length-resolution"
+  },
+  "MGWF-C-063.2": {
+   "scenario": "A 3 second request at 16 frames per second with a frame rule of a multiple of 4 plus 1 writes 49 frames. Observed by contract:mgwf-length-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_frames/fr-004.",
+   "method": "contract:mgwf-length-resolution"
+  },
+  "MGWF-C-063.3": {
+   "scenario": "A video job with no length writes the default length's frame count. Observed by contract:mgwf-length-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_frames/fr-005.",
+   "method": "contract:mgwf-length-resolution"
+  },
+  "MGWF-C-064.1": {
+   "scenario": "A steps value inside the parent's range but above the workflow's maximum is refused naming steps. Observed by contract:mgwf-seed-steps in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-004.",
+   "method": "contract:mgwf-seed-steps"
+  },
+  "MGWF-C-064.2": {
+   "scenario": "A job with an empty seed on a workflow with two seed targets writes the same value to both and records it. Observed by contract:mgwf-seed-steps in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-008.",
+   "method": "contract:mgwf-seed-steps"
+  },
+  "MGWF-C-065.1": {
+   "scenario": "A prompt with quotes, braces and line breaks reaches its target input unchanged. Observed by contract:mgwf-values-reach-graph in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-002.",
+   "method": "contract:mgwf-values-reach-graph"
+  },
+  "MGWF-C-065.2": {
+   "scenario": "An image to video job's loader target holds the uploaded image's ComfyUI name. Observed by contract:mgwf-values-reach-graph in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-019.",
+   "method": "contract:mgwf-values-reach-graph"
+  },
+  "MGWF-C-065.3": {
+   "scenario": "Inputs with no mapping are sent with the values from the workflow file. Observed by contract:mgwf-values-reach-graph in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_resolve/rs-021.",
+   "method": "contract:mgwf-values-reach-graph"
+  },
+  "MGWF-C-070.1": {
+   "scenario": "A remote credential without config write is refused an import and a download start, and nothing is stored or started. Observed by contract:mgwf-capability-routes in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_access/ac-011, mgwf_access/ac-012.",
+   "method": "contract:mgwf-capability-routes"
+  },
+  "MGWF-C-070.2": {
+   "scenario": "A credential without `media:generate` is refused the capabilities read. Observed by contract:mgwf-capability-routes in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_access/ac-018.",
+   "method": "contract:mgwf-capability-routes"
+  },
+  "MGWF-C-070.3": {
+   "scenario": "A Turbo Link token with `media:generate` but not config write can read capabilities and cannot change the active workflow. Observed by flow:mgwf-link-read-only in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_access/ac-021, mgwf_access/ac-022.",
+   "method": "flow:mgwf-link-read-only"
+  },
+  "MGWF-C-070.4": {
+   "scenario": "A Turbo Link token whose grant includes config write is refused a change of the active workflow, an import and a model removal, and nothing changes on the media host. Observed by flow:mgwf-link-read-only in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_access/ac-023, mgwf_access/ac-024, mgwf_access/ac-025.",
+   "method": "flow:mgwf-link-read-only"
+  },
+  "MGWF-C-070.5": {
+   "scenario": "A remote credential without config write is refused a model removal and no file is deleted. Observed by contract:mgwf-capability-routes in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_access/ac-015.",
+   "method": "contract:mgwf-capability-routes"
+  },
+  "MGWF-C-071.1": {
+   "scenario": "After importing a file containing a marker string and running a job with it, the marker appears in no log file and no telemetry payload. Observed by inspect:mgwf-file-privacy in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "inspect:mgwf-file-privacy"
+  },
+  "MGWF-C-071.2": {
+   "scenario": "A node name containing markup is shown as literal text in the mapping step. Observed by flow:mgwf-markup-as-text in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-markup-as-text"
+  },
+  "MGWF-C-072.1": {
+   "scenario": "Every control of the Workflows section and mapping step can be reached and operated by keyboard and has a label. Observed by a11y:mgwf-keyboard-and-labels in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "a11y:mgwf-keyboard-and-labels"
+  },
+  "MGWF-C-072.2": {
+   "scenario": "Closing the confirmation returns focus to mgwf.models.download. Observed by a11y:mgwf-confirmation-focus in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "a11y:mgwf-confirmation-focus"
+  },
+  "MGWF-C-072.3": {
+   "scenario": "A full download produces one announcement at start and one at finish, and none for progress. Observed by a11y:mgwf-download-announcements in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "a11y:mgwf-download-announcements"
+  },
+  "MGWF-C-072.4": {
+   "scenario": "Closing the removal confirmation returns focus to mgwf.models.remove, and a finished removal is announced once with the space freed. Observed by a11y:mgwf-confirmation-focus in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "a11y:mgwf-confirmation-focus"
+  },
+  "MGWF-C-073.1": {
+   "scenario": "Every visible text of the Workflows section, mapping step and confirmation comes from a `mgwf.` string key. Observed by inspect:mgwf-strings-from-keys in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "inspect:mgwf-strings-from-keys"
+  },
+  "MGWF-C-073.2": {
+   "scenario": "In a locale with a comma decimal separator, a fractional download size uses a comma. Observed by flow:mgwf-locale-numbers in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-locale-numbers"
+  },
+  "MGWF-W-001.1": {
+   "scenario": "Dropping one API-format file on the Workflows section opens the mapping step for it. Observed by flow:mgwf-web-drop-file in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-web-drop-file"
+  },
+  "MGWF-W-001.2": {
+   "scenario": "Dropping two files imports nothing. Observed by flow:mgwf-web-drop-file in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-web-drop-file"
+  },
+  "MGWF-W-001.3": {
+   "scenario": "From a remote browser, importing a file sends it only to the connected daemon, and the workflow is stored on that daemon. Observed by flow:mgwf-web-remote-import in checks.md (preconditions, steps, positive and negative or boundary cases there).",
+   "method": "flow:mgwf-web-remote-import"
+  },
+  "MGWF-C-010.6": {
+   "scenario": "An imported workflow with no output node that also uses a model file absent from ComfyUI reads `invalid` with mgwf.import.error.no_output, not `models_missing`; with a node type also gone it reads `nodes_missing`. Observed by contract:mgwf-readiness-states in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_readiness/rd-014, mgwf_readiness/rd-015.",
+   "method": "contract:mgwf-readiness-states"
+  },
+  "MGWF-C-022.3": {
+   "scenario": "A set that fits alone but not beside the remaining bytes of a paused download on the same disk is refused and nothing starts; at exactly (set plus paused remaining) times the margin it starts; a failed download with its partial file kept counts too. Observed by flow:mgwf-disk-guard in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_download_plan/dp-010, mgwf_download_plan/dp-011, mgwf_download_plan/dp-012.",
+   "method": "flow:mgwf-disk-guard"
+  },
+  "MGWF-C-022.4": {
+   "scenario": "With an accepted set downloading one file at a time and free space lowered so that it covers the second file alone but not the remaining bytes of every unfinished download on the disk times mgwf.download.disk_margin, the second file does not start, model-host stub gets no request for it, and the disk message shows; with room restored it starts; resume and retry are guarded the same way. Observed by flow:mgwf-disk-guard in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_start_guard/sg-001, mgwf_start_guard/sg-002, mgwf_start_guard/sg-003, mgwf_start_guard/sg-004, mgwf_start_guard/sg-005.",
+   "method": "flow:mgwf-disk-guard"
+  },
+  "MGWF-C-028.3": {
+   "scenario": "With the ComfyUI address set to this computer's own LAN address and a known install, a `models_missing` default offers mgwf.models.download and no manual list, and the confirmation names destinations under the install; without an install the manual list shows; another LAN host stays manual. Observed by flow:mgwf-manual-placement in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_destination/de-006, mgwf_destination/de-010, mgwf_destination/de-011.",
+   "method": "flow:mgwf-manual-placement"
+  },
+  "MGWF-C-040.5": {
+   "scenario": "A name differing from another workflow of the same mode (default included) only in letter case is refused with the name message on import and on rename, storing nothing and leaving the renamed workflow unchanged; a genuinely different name is kept. Observed by contract:mgwf-import-limits-and-names in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_import_name/in-012, mgwf_import_name/in-013, mgwf_import_name/in-014, mgwf_import_name/in-016, mgwf_import_name/in-017.",
+   "method": "contract:mgwf-import-limits-and-names"
+  },
+  "MGWF-C-046.4": {
+   "scenario": "A video workflow imported with 48 at its length target and 16 frames per second shows and saves a length default of 3 seconds, not 48; fractional and out-of-range frame counts give the clamped seconds default. Observed by flow:mgwf-ranges-and-defaults in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_ranges/rg-016, mgwf_ranges/rg-017, mgwf_ranges/rg-018, mgwf_ranges/rg-019, mgwf_ranges/rg-020.",
+   "method": "flow:mgwf-ranges-and-defaults"
+  },
+  "MGWF-C-061.3": {
+   "scenario": "An imported image workflow with width and height maximum 760 and multiple 16 lists square 752 \u00d7 752 (portrait 528 \u00d7 752, landscape 752 \u00d7 528) and no preset side above 760 in the capabilities read or the panel. Observed by contract:mgwf-preset-fitting in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_presets/ps-009, mgwf_presets/ps-010.",
+   "method": "contract:mgwf-preset-fitting"
+  },
+  "MGWF-C-062.5": {
+   "scenario": "A width of 760 on a workflow with maximum 760 and multiple 16 is recorded and written as 752, not 768; a minimum that is no multiple clamps up to the next multiple. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-016, mgwf_size/sz-024.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-062.6": {
+   "scenario": "An image to image job with no size and a 200 \u00d7 100 input on a workflow with minimum 256 is accepted and resolves to 512 \u00d7 256, while the uploaded input is unchanged; an input too narrow to keep its aspect is clamped. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-017, mgwf_size/sz-022, mgwf_size/sz-023, mgwf_size/sz-026.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-062.7": {
+   "scenario": "A text to video job on the default workflow giving width 640 and no height resolves to 640 \u00d7 368, recorded and written; a single side outside the range is refused naming it. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-018, mgwf_size/sz-021, mgwf_size/sz-025.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-062.8": {
+   "scenario": "A text to video job on the default workflow giving height 640 and no width resolves to 1104 \u00d7 640; a computed side beyond the range is clamped. Observed by contract:mgwf-size-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_size/sz-019, mgwf_size/sz-020.",
+   "method": "contract:mgwf-size-resolution"
+  },
+  "MGWF-C-063.4": {
+   "scenario": "A 5 second request to a default video workflow (1 to 5 seconds, 16 frames per second, multiple of 4 plus 1) writes 77 frames, not 81, and records 77 over 16; a count rounded below the minimum moves up. Observed by contract:mgwf-length-resolution in checks.md (preconditions, steps, positive and negative or boundary cases there); rule cases in vectors mgwf_frames/fr-002, mgwf_frames/fr-010, mgwf_frames/fr-012.",
+   "method": "contract:mgwf-length-resolution"
+  }
+ },
+ "contract": 13,
+ "phase": "qa",
+ "revision": 5,
+ "quality": {
+  "platform": "web",
+  "digest": "8a812c193f9a529457a403c013e13e864eed89b7cc599e8b3db18b5ca37a016c",
+  "base": "f04b0b80470bd51b6fd9dcca315eec86b10f49d8",
+  "checks": [
+   "biome",
+   "lint",
+   "react",
+   "rule-tests",
+   "rules",
+   "typecheck",
+   "web-typecheck"
+  ],
+  "file_checks": {
+   "*.ts": "rules",
+   "*.tsx": "rules",
+   "turbollm/src/*.ts": "biome",
+   "turbollm/web/src/*.ts": "biome",
+   "turbollm/web/src/*.tsx": "biome",
+   "turbollm/web/*.ts": "react",
+   "turbollm/web/*.tsx": "react"
+  },
+  "skipped_rule_sets": [
+   {
+    "name": "typescript-eslint no-floating-promises / no-misused-promises (typed linting)",
+    "covers": "Promises in daemon and web",
+    "reason": "Duplicates Biome's noFloatingPromises and noMisusedPromises, which already run in the existing tool; typed linting builds a full TypeScript program per run, too slow for per-edit checks on 464 daemon files, and would add a second linter to the daemon package.",
+    "alternatives_tried": [
+     "Biome nursery noFloatingPromises and noMisusedPromises (adopted; verified on a probe that they report cross-module async calls)"
+    ]
+   },
+   {
+    "name": "typescript-eslint strict-type-checked / recommended presets",
+    "covers": "TypeScript",
+    "reason": "Biome recommended already covers the non-type rules, tsc strict covers the type errors; the typed presets need a full program per run and would flag house-style choices the project turned off on purpose (noNonNullAssertion, noExplicitAny).",
+    "alternatives_tried": [
+     "Biome recommended (adopted)",
+     "tsc strict (adopted)"
+    ]
+   },
+   {
+    "name": "eslint-plugin-react (jsx-eslint)",
+    "covers": "React JSX",
+    "reason": "Its correctness rules that matter here (jsx-key, no-array-index-key, no-children-prop, no-danger) are ported into Biome's recommended and react-domain rules, which run already.",
+    "alternatives_tried": [
+     "Biome react domain (adopted)"
+    ]
+   },
+   {
+    "name": "eslint-plugin-jsx-a11y",
+    "covers": "Accessibility of JSX",
+    "reason": "Biome recommended includes the a11y group (useButtonType, noLabelWithoutControl, useKeyWithClickEvents, ...), which the biome check runs as errors.",
+    "alternatives_tried": [
+     "Biome a11y group (adopted through recommended)"
+    ]
+   },
+   {
+    "name": "eslint-plugin-n (Node.js rules)",
+    "covers": "Node.js APIs in the daemon",
+    "reason": "Its rules target CommonJS, deprecated APIs and missing imports, which tsc and Biome (useNodejsImportProtocol) cover; the Node hazards that matter here (sync I/O in responses, .pipe without error handling, non-atomic writes) are not in it and are project rules.",
+    "alternatives_tried": [
+     "ast-grep project rules dexter-stream-pipeline, dexter-stream-file-response, dexter-atomic-file-write (adopted)"
+    ]
+   },
+   {
+    "name": "@hono/eslint-config 2.1.0",
+    "covers": "hono 4.13",
+    "reason": "It is the shared style config of the Hono organisation's own repositories (typescript-eslint plus formatting), not rules about using Hono; it would add a second general-purpose linter to the daemon beside Biome. No documented Hono pitfall is encoded in it.",
+    "alternatives_tried": [
+     "Biome recommended (adopted)",
+     "ast-grep project rule dexter-sse-hold-open (adopted)"
+    ]
+   },
+   {
+    "name": "eslint-plugin-hono (community, alpha)",
+    "covers": "hono 4.13 routes",
+    "reason": "Alpha release with one style rule (route-grouping); it catches no correctness problem and is not pinned to a stable version.",
+    "alternatives_tried": [
+     "ast-grep project rule dexter-sse-hold-open (adopted) for the documented streaming pitfalls"
+    ]
+   },
+   {
+    "name": "eslint-plugin-zustand-rules 1.0.2 (community)",
+    "covers": "zustand 5 stores",
+    "reason": "The Zustand maintainers publish no lint plugin; the only rule documented for this third-party one (no-multiple-stores) is a style choice, not a bug pattern. Store hooks are covered by the React hooks rules.",
+    "alternatives_tried": [
+     "eslint-plugin-react-hooks (adopted)",
+     "Biome useHookAtTopLevel (adopted)"
+    ]
+   },
+   {
+    "name": "node:sqlite / sql.js lint rules",
+    "covers": "Chat store persistence",
+    "reason": "No maintained rule set exists for node:sqlite or sql.js; the store's transaction discipline (reference index in the same step as the chat write) is behaviour, covered by tests, not by a lint rule.",
+    "alternatives_tried": []
+   },
+   {
+    "name": "Biome noEmptyBlockStatements",
+    "covers": "Empty catch blocks",
+    "reason": "It also flags every empty function body (1450 findings, mostly no-op callbacks), so it would push no-op lambdas into comments without finding bugs; empty catch blocks are caught by the narrower project rule dexter-no-empty-catch.",
+    "alternatives_tried": [
+     "ast-grep project rule dexter-no-empty-catch (adopted)"
+    ]
+   },
+   {
+    "name": "Biome noAwaitInLoops",
+    "covers": "Sequential awaits",
+    "reason": "The media queue runs one job at a time on purpose (MGEN-C-020/103), so awaiting in a loop is the intended pattern there; the rule would flag correct code.",
+    "alternatives_tried": []
+   }
+  ],
+  "baseline_findings": {
+   "biome": {
+    "turbollm/src/agents/agent-routes.ts": 4,
+    "turbollm/src/agents/distiller.ts": 1,
+    "turbollm/src/agents/fs-guard.ts": 1,
+    "turbollm/src/agents/skill-jobs.ts": 1,
+    "turbollm/src/agents/skills.ts": 1,
+    "turbollm/src/agents/task-state.ts": 1,
+    "turbollm/src/api/app-update-routes.ts": 2,
+    "turbollm/src/api/build-routes.ts": 9,
+    "turbollm/src/api/diagnostics-routes.ts": 6,
+    "turbollm/src/api/downloads-hf-routes.ts": 2,
+    "turbollm/src/api/engine-install-routes.ts": 6,
+    "turbollm/src/api/engine-manage-routes.ts": 5,
+    "turbollm/src/api/engine-registry-routes.ts": 4,
+    "turbollm/src/api/engine-release-routes.ts": 4,
+    "turbollm/src/api/engine-trash.ts": 1,
+    "turbollm/src/api/engines-routes.ts": 9,
+    "turbollm/src/api/fs-routes.ts": 2,
+    "turbollm/src/api/keys-connect-routes.ts": 3,
+    "turbollm/src/api/lifecycle-routes.ts": 2,
+    "turbollm/src/api/link-admin-routes.ts": 8,
+    "turbollm/src/api/mcp-routes.ts": 3,
+    "turbollm/src/api/models-routes.ts": 2,
+    "turbollm/src/api/preset-routes.ts": 3,
+    "turbollm/src/api/profile-validate.ts": 1,
+    "turbollm/src/api/routes.backend-update.test.ts": 1,
+    "turbollm/src/api/routes.test.ts": 8,
+    "turbollm/src/api/telemetry-routes.ts": 1,
+    "turbollm/src/api/voice-routes.ts": 1,
+    "turbollm/src/app-update-apply.ts": 1,
+    "turbollm/src/artifacts/screenshot.ts": 3,
+    "turbollm/src/auth.ts": 7,
+    "turbollm/src/bench/bench.ts": 13,
+    "turbollm/src/bench/gpu-vram.ts": 2,
+    "turbollm/src/boot.chat-turns-wiring.test.ts": 1,
+    "turbollm/src/boot.ts": 9,
+    "turbollm/src/chat/agent-run-repo.ts": 1,
+    "turbollm/src/chat/attachments.ts": 1,
+    "turbollm/src/chat/audio-reply-turn.ts": 2,
+    "turbollm/src/chat/chat-agent-routes.ts": 2,
+    "turbollm/src/chat/chat-compaction.ts": 1,
+    "turbollm/src/chat/chat-routes.ts": 11,
+    "turbollm/src/chat/chat-upstream.ts": 2,
+    "turbollm/src/chat/conversation-body.ts": 1,
+    "turbollm/src/chat/db.ts": 2,
+    "turbollm/src/chat/generation-core.ts": 5,
+    "turbollm/src/chat/parser.ts": 2,
+    "turbollm/src/chat/retention.ts": 1,
+    "turbollm/src/chat/store/conformance.ts": 1,
+    "turbollm/src/chat/store/load-adapter.ts": 1,
+    "turbollm/src/chat/store/sqlite-chat-store.ts": 1,
+    "turbollm/src/chat/usage-stats.ts": 6,
+    "turbollm/src/cli-launch.ts": 5,
+    "turbollm/src/cli.lifecycle-wiring.test.ts": 3,
+    "turbollm/src/cli.restart-wiring.test.ts": 1,
+    "turbollm/src/cli.ts": 2,
+    "turbollm/src/code/agent-availability.ts": 1,
+    "turbollm/src/code/code-routes.ts": 10,
+    "turbollm/src/code/code-run-manager.reconnect.test.ts": 1,
+    "turbollm/src/code/code-run-manager.ts": 4,
+    "turbollm/src/code/code-session.ts": 19,
+    "turbollm/src/code/containment.ts": 2,
+    "turbollm/src/code/git-actions.ts": 3,
+    "turbollm/src/code/lsp-client.ts": 1,
+    "turbollm/src/code/lsp-pool.ts": 1,
+    "turbollm/src/code/revert.ts": 1,
+    "turbollm/src/code/robust-bash.ts": 2,
+    "turbollm/src/code/search-tools.test.ts": 1,
+    "turbollm/src/code/search-tools.ts": 16,
+    "turbollm/src/code/worktree.ts": 1,
+    "turbollm/src/config/config.ts": 11,
+    "turbollm/src/config/settings-schema.ts": 1,
+    "turbollm/src/daemon-pid.ts": 5,
+    "turbollm/src/downloads/downloads.settled.test.ts": 3,
+    "turbollm/src/downloads/downloads.ts": 6,
+    "turbollm/src/downloads/http-get.ts": 1,
+    "turbollm/src/engines/android-engines.ts": 1,
+    "turbollm/src/engines/audio-reply/llamacpp-realtime.ts": 7,
+    "turbollm/src/engines/audio-reply/wav.ts": 1,
+    "turbollm/src/engines/build-runner.test.ts": 1,
+    "turbollm/src/engines/build-runner.ts": 10,
+    "turbollm/src/engines/catalog.ts": 1,
+    "turbollm/src/engines/comfy-guard.ts": 5,
+    "turbollm/src/engines/cuda-provision.ts": 2,
+    "turbollm/src/engines/download.extract.test.ts": 1,
+    "turbollm/src/engines/download.ts": 5,
+    "turbollm/src/engines/engine-error.ts": 1,
+    "turbollm/src/engines/litert-lm-request.ts": 1,
+    "turbollm/src/engines/litert-lm.ts": 2,
+    "turbollm/src/engines/manager.ts": 12,
+    "turbollm/src/engines/probe.ts": 1,
+    "turbollm/src/engines/registry.ts": 1,
+    "turbollm/src/engines/release-assets.ts": 1,
+    "turbollm/src/engines/seed.ts": 2,
+    "turbollm/src/engines/strata.ts": 2,
+    "turbollm/src/engines/transport.ts": 1,
+    "turbollm/src/engines/update-apply.ts": 2,
+    "turbollm/src/engines/update-scheduler.ts": 1,
+    "turbollm/src/engines/update.ts": 1,
+    "turbollm/src/engines/zip-install.ts": 1,
+    "turbollm/src/engines/zip-reader.ts": 2,
+    "turbollm/src/events/events-routes.test.ts": 1,
+    "turbollm/src/ext/generation.ts": 6,
+    "turbollm/src/ext/openapi.ts": 3,
+    "turbollm/src/ext/routes.chats.ts": 6,
+    "turbollm/src/ext/routes.runs.test.ts": 1,
+    "turbollm/src/ext/routes.runs.ts": 3,
+    "turbollm/src/ext/run-manager.test.ts": 1,
+    "turbollm/src/ext/run-manager.ts": 4,
+    "turbollm/src/gateway/anthropic.ts": 9,
+    "turbollm/src/gateway/audio-chat.ts": 3,
+    "turbollm/src/gateway/audio-endpoints.ts": 1,
+    "turbollm/src/gateway/gateway.ts": 14,
+    "turbollm/src/gateway/model-router.test.ts": 3,
+    "turbollm/src/gateway/model-router.ts": 5,
+    "turbollm/src/gateway/openai-guidance.ts": 1,
+    "turbollm/src/hf/hf.ts": 6,
+    "turbollm/src/link/link-client.ts": 2,
+    "turbollm/src/link/link-routes.models.test.ts": 3,
+    "turbollm/src/link/link-routes.ts": 6,
+    "turbollm/src/mcp-server.ts": 2,
+    "turbollm/src/models/hf-cache.ts": 2,
+    "turbollm/src/models/litertlm.ts": 5,
+    "turbollm/src/models/profile.ts": 8,
+    "turbollm/src/models/scanner.ts": 8,
+    "turbollm/src/observability/request-log.ts": 1,
+    "turbollm/src/remote/access-jwt.ts": 1,
+    "turbollm/src/remote/manager.ts": 3,
+    "turbollm/src/remote/routes.ts": 2,
+    "turbollm/src/routines/cli-interactive-runner.ts": 4,
+    "turbollm/src/routines/cli-process.ts": 2,
+    "turbollm/src/routines/cli-routine.test.ts": 1,
+    "turbollm/src/routines/cli-routine.ts": 2,
+    "turbollm/src/routines/code-runner.ts": 1,
+    "turbollm/src/routines/execute.test.ts": 1,
+    "turbollm/src/routines/execute.ts": 3,
+    "turbollm/src/routines/model-swap.ts": 1,
+    "turbollm/src/routines/routine-routes.ts": 6,
+    "turbollm/src/routines/routine-tools.ts": 1,
+    "turbollm/src/sandbox/run-python.ts": 5,
+    "turbollm/src/sandbox/runtime-install.ts": 2,
+    "turbollm/src/sandbox/sandbox-process.ts": 1,
+    "turbollm/src/server.ts": 2,
+    "turbollm/src/services/engine-lifecycle.ts": 2,
+    "turbollm/src/sysinfo/sysinfo.ts": 3,
+    "turbollm/src/sysinfo/usage.ts": 2,
+    "turbollm/src/telemetry/classify.ts": 1,
+    "turbollm/src/telemetry/core/validate.ts": 1,
+    "turbollm/src/telemetry/emit.test.ts": 9,
+    "turbollm/src/telemetry/ingest.ts": 1,
+    "turbollm/src/telemetry/schema.ts": 1,
+    "turbollm/src/terminal/pty-session.tether.test.ts": 1,
+    "turbollm/src/terminal/terminal-routes.ts": 4,
+    "turbollm/src/terminal/terminal-service.ts": 1,
+    "turbollm/src/test-support/stand-in-daemon.ts": 1,
+    "turbollm/src/tools/builtin.ts": 4,
+    "turbollm/src/tools/execute-with-approval.ts": 2,
+    "turbollm/src/tools/mcp-client.ts": 4,
+    "turbollm/src/tools/pdf-ocr-lang.ts": 1,
+    "turbollm/src/tools/pdf-ocr.ts": 1,
+    "turbollm/src/tools/pdf-text-extract.ts": 1,
+    "turbollm/src/tools/pdf-text.ts": 1,
+    "turbollm/src/tools/research-service.ts": 2,
+    "turbollm/src/tools/security.ts": 1,
+    "turbollm/src/tools/tool-registry.ts": 2,
+    "turbollm/src/tunnel/provision.ts": 1,
+    "turbollm/src/util/coalesced-runner.ts": 2,
+    "turbollm/src/util/tether.test.ts": 2,
+    "turbollm/src/util/tether.ts": 19,
+    "turbollm/src/util/win-job-sentinel.test.ts": 1,
+    "turbollm/src/voice/voice-service.test.ts": 4,
+    "turbollm/src/voice/voice-service.ts": 4,
+    "turbollm/src/voice/whisper-binary.ts": 1,
+    "turbollm/src/voice/whisper-server.ts": 2,
+    "turbollm/web/src/App.auth.test.tsx": 3,
+    "turbollm/web/src/App.tsx": 6,
+    "turbollm/web/src/components/AppUpdateControl.tsx": 3,
+    "turbollm/web/src/components/ArtifactCard.test.tsx": 1,
+    "turbollm/web/src/components/ArtifactCard.tsx": 24,
+    "turbollm/web/src/components/AuthGate.tsx": 1,
+    "turbollm/web/src/components/EngineLoadErrorBanner.tsx": 3,
+    "turbollm/web/src/components/EngineProvisionBanner.tsx": 1,
+    "turbollm/web/src/components/HardwareBar.tsx": 3,
+    "turbollm/web/src/components/LoadFailureRecovery.tsx": 4,
+    "turbollm/web/src/components/ModelLoadMenu.tsx": 5,
+    "turbollm/web/src/components/RevealedText.tsx": 1,
+    "turbollm/web/src/components/Shell.tsx": 6,
+    "turbollm/web/src/components/StateChip.tsx": 1,
+    "turbollm/web/src/components/WorkspaceModeTabs.tsx": 1,
+    "turbollm/web/src/components/fleet.tsx": 1,
+    "turbollm/web/src/components/routines/RoutineApprovalCard.test.tsx": 1,
+    "turbollm/web/src/components/routines/RoutineApprovalCard.tsx": 1,
+    "turbollm/web/src/components/routines/RoutineConfirmCard.tsx": 2,
+    "turbollm/web/src/components/routines/RoutineConfirmToolCard.tsx": 1,
+    "turbollm/web/src/components/routines/RoutineFormFields.test.tsx": 1,
+    "turbollm/web/src/components/routines/RoutineFormFields.tsx": 5,
+    "turbollm/web/src/components/ui/badge.tsx": 1,
+    "turbollm/web/src/lib/api.ts": 2,
+    "turbollm/web/src/lib/argv.ts": 1,
+    "turbollm/web/src/lib/auth-signal.ts": 4,
+    "turbollm/web/src/lib/chat-api.ts": 1,
+    "turbollm/web/src/lib/chat-queries.ts": 1,
+    "turbollm/web/src/lib/chat-session.ts": 3,
+    "turbollm/web/src/lib/code-display-prefs.ts": 1,
+    "turbollm/web/src/lib/code-queries.export.test.tsx": 1,
+    "turbollm/web/src/lib/code-session-client.test.ts": 1,
+    "turbollm/web/src/lib/code-session-client.ts": 3,
+    "turbollm/web/src/lib/folder-files-api.test.ts": 1,
+    "turbollm/web/src/lib/hidden-chars.ts": 19,
+    "turbollm/web/src/lib/mcp-catalog.ts": 1,
+    "turbollm/web/src/lib/model-loader.ts": 1,
+    "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": 5,
+    "turbollm/web/src/lib/personas.ts": 1,
+    "turbollm/web/src/lib/queries.ts": 1,
+    "turbollm/web/src/lib/remote-failure.ts": 1,
+    "turbollm/web/src/lib/routine-form.ts": 1,
+    "turbollm/web/src/lib/sse.test.ts": 3,
+    "turbollm/web/src/lib/sse.ts": 2,
+    "turbollm/web/src/lib/terminal-connection.ts": 1,
+    "turbollm/web/src/lib/thinking-block-size.ts": 1,
+    "turbollm/web/src/lib/types.ts": 1,
+    "turbollm/web/src/lib/use-backable-overlay.test.tsx": 6,
+    "turbollm/web/src/lib/use-engine-log.test.tsx": 1,
+    "turbollm/web/src/lib/use-engine-log.ts": 2,
+    "turbollm/web/src/lib/use-request-log.ts": 1,
+    "turbollm/web/src/lib/use-usage-history.ts": 1,
+    "turbollm/web/src/lib/user-set-profile.ts": 1,
+    "turbollm/web/src/lib/voice/conversation-microphone.ts": 2,
+    "turbollm/web/src/lib/voice/conversation-mode.ts": 1,
+    "turbollm/web/src/lib/voice/cut-in.ts": 1,
+    "turbollm/web/src/lib/voice/hands-free-session.ts": 1,
+    "turbollm/web/src/lib/voice/heard-text.test.ts": 10,
+    "turbollm/web/src/lib/voice/language.ts": 3,
+    "turbollm/web/src/lib/voice/silence.ts": 1,
+    "turbollm/web/src/lib/voice/stream-player.test.ts": 1,
+    "turbollm/web/src/lib/voice/stream-player.ts": 7,
+    "turbollm/web/src/lib/voice/tts.ts": 2,
+    "turbollm/web/src/lib/voice/vad/worker-core.ts": 1,
+    "turbollm/web/src/lib/vram.ts": 1,
+    "turbollm/web/src/lib/workspace-nav.ts": 1,
+    "turbollm/web/src/screens/ChatScreen.reasoning-levels.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.reattach.test.tsx": 5,
+    "turbollm/web/src/screens/ChatScreen.remote-token.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.streaming.test.tsx": 10,
+    "turbollm/web/src/screens/ChatScreen.switch-agent.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.thinking-default.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.tsx": 32,
+    "turbollm/web/src/screens/ChatScreen.voice-gate.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.voice-overlay.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.voice-turn.test.tsx": 2,
+    "turbollm/web/src/screens/CustomizeScreen.tsx": 21,
+    "turbollm/web/src/screens/DeveloperScreen.tsx": 2,
+    "turbollm/web/src/screens/EnginesScreen.tsx": 26,
+    "turbollm/web/src/screens/ModelsScreen.hidden.test.tsx": 1,
+    "turbollm/web/src/screens/ModelsScreen.tsx": 10,
+    "turbollm/web/src/screens/SettingsScreen.tsx": 9,
+    "turbollm/web/src/screens/agents/AgentEditPage.tsx": 6,
+    "turbollm/web/src/screens/agents/AgentsLibrary.tsx": 3,
+    "turbollm/web/src/screens/chat/AttachmentAudio.test.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentAudio.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentDownload.test.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentImage.test.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentImage.tsx": 1,
+    "turbollm/web/src/screens/chat/ChatFindBar.test.tsx": 1,
+    "turbollm/web/src/screens/chat/ChatFindBar.tsx": 2,
+    "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": 11,
+    "turbollm/web/src/screens/chat/ConversationSidebar.tsx": 17,
+    "turbollm/web/src/screens/chat/MessageBubble.thinking.test.tsx": 2,
+    "turbollm/web/src/screens/chat/MessageBubble.tsx": 21,
+    "turbollm/web/src/screens/chat/SidebarResizeHandle.tsx": 1,
+    "turbollm/web/src/screens/chat/VoiceBar.tsx": 1,
+    "turbollm/web/src/screens/chat/folder-files/FolderFileList.tsx": 1,
+    "turbollm/web/src/screens/chat/folder-files/PanelResizeHandle.tsx": 1,
+    "turbollm/web/src/screens/chat/useConversationMode.ts": 8,
+    "turbollm/web/src/screens/chat/useVoiceInput.ts": 2,
+    "turbollm/web/src/screens/chat/voice/VoiceOrb.tsx": 4,
+    "turbollm/web/src/screens/chat/voice/VoicePill.tsx": 1,
+    "turbollm/web/src/screens/code/CodeActivityHeatmap.tsx": 3,
+    "turbollm/web/src/screens/code/CodeComposer.tsx": 11,
+    "turbollm/web/src/screens/code/CodeGitDialog.tsx": 3,
+    "turbollm/web/src/screens/code/CodeHomeScreen.tsx": 8,
+    "turbollm/web/src/screens/code/CodeSessionScreen.reasoning-effort.test.tsx": 1,
+    "turbollm/web/src/screens/code/CodeSessionScreen.test.tsx": 2,
+    "turbollm/web/src/screens/code/CodeSessionScreen.tsx": 34,
+    "turbollm/web/src/screens/code/CodeStatsFooter.tsx": 2,
+    "turbollm/web/src/screens/code/CodeTranscript.tsx": 13,
+    "turbollm/web/src/screens/code/TerminalView.tsx": 1,
+    "turbollm/web/src/screens/engines/AddEngineDialog.release.test.tsx": 1,
+    "turbollm/web/src/screens/engines/AddEngineDialog.tsx": 4,
+    "turbollm/web/src/screens/engines/AddEngineDialog.zip.test.tsx": 1,
+    "turbollm/web/src/screens/engines/BuildGuideDialog.test.tsx": 1,
+    "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": 12,
+    "turbollm/web/src/screens/engines/CustomBuildDialog.tsx": 3,
+    "turbollm/web/src/screens/engines/EngineLogPanel.tsx": 3,
+    "turbollm/web/src/screens/engines/EngineStatusHeader.tsx": 2,
+    "turbollm/web/src/screens/engines/FsBrowser.tsx": 3,
+    "turbollm/web/src/screens/engines/ManagedEngines.tsx": 2,
+    "turbollm/web/src/screens/engines/MonitorLogPanel.tsx": 3,
+    "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": 9,
+    "turbollm/web/src/screens/engines/RemoteEngines.tsx": 1,
+    "turbollm/web/src/screens/engines/RequestDetail.tsx": 2,
+    "turbollm/web/src/screens/engines/RequestsPanel.tsx": 5,
+    "turbollm/web/src/screens/jev/AnswerCard.tsx": 1,
+    "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": 9,
+    "turbollm/web/src/screens/jev/JsonEditor.tsx": 3,
+    "turbollm/web/src/screens/jev/QuestionsField.tsx": 1,
+    "turbollm/web/src/screens/jev/QuestionsFormEditor.tsx": 1,
+    "turbollm/web/src/screens/jev/SwitchModelMenu.tsx": 1,
+    "turbollm/web/src/screens/jev/ViewToggle.tsx": 1,
+    "turbollm/web/src/screens/models/DiscoverTab.tsx": 4,
+    "turbollm/web/src/screens/models/DownloadsPanel.tsx": 11,
+    "turbollm/web/src/screens/models/HfRepoDialog.tsx": 6,
+    "turbollm/web/src/screens/models/ImportUrlDialog.tsx": 1,
+    "turbollm/web/src/screens/models/ModelDetailDialog.perLayerWarnings.test.tsx": 4,
+    "turbollm/web/src/screens/models/ModelDetailDialog.tsx": 10,
+    "turbollm/web/src/screens/models/ModelDirs.tsx": 1,
+    "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": 3,
+    "turbollm/web/src/screens/onboarding/steps/LoadStep.tsx": 3,
+    "turbollm/web/src/screens/onboarding/steps/ModelStep.tsx": 5,
+    "turbollm/web/src/screens/onboarding/steps/PayoffStep.tsx": 3,
+    "turbollm/web/src/screens/onboarding/steps/PersonalizeStep.tsx": 2,
+    "turbollm/web/src/screens/onboarding/steps/ProfileStep.tsx": 1,
+    "turbollm/web/src/screens/onboarding/steps/TuneOfferStep.tsx": 1,
+    "turbollm/web/src/screens/routines/RoutineEditPage.tsx": 8,
+    "turbollm/web/src/screens/routines/RoutinesPanel.tsx": 3,
+    "turbollm/web/src/screens/settings/CodeAgentSection.tsx": 2,
+    "turbollm/web/src/screens/settings/CodeContextSection.tsx": 1,
+    "turbollm/web/src/screens/settings/HardwareSection.tsx": 6,
+    "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": 8,
+    "turbollm/web/src/screens/settings/ToolPermissionsSection.tsx": 1,
+    "turbollm/web/src/screens/settings/TurboLinkSection.tsx": 6,
+    "turbollm/web/src/screens/settings/voice/VoiceAdvanced.tsx": 1,
+    "turbollm/web/src/screens/settings/voice/VoiceMessagesCard.tsx": 1,
+    "turbollm/web/src/screens/skills/SkillEditPage.tsx": 9,
+    "turbollm/web/src/screens/skills/SkillsLibrary.tsx": 5,
+    "turbollm/web/src/screens/tokens/ActivityHeatmap.tsx": 8,
+    "turbollm/web/src/screens/tokens/DailyBarChart.tsx": 1
+   },
+   "react": {
+    "turbollm/web/src/App.auth.test.tsx": 4,
+    "turbollm/web/src/App.tsx": 8,
+    "turbollm/web/src/components/AppUpdateControl.tsx": 4,
+    "turbollm/web/src/components/ArtifactCard.tsx": 4,
+    "turbollm/web/src/components/EngineProvisionBanner.tsx": 2,
+    "turbollm/web/src/components/LoadMore.tsx": 2,
+    "turbollm/web/src/lib/code-queries.ts": 2,
+    "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": 4,
+    "turbollm/web/src/lib/pdf-extract.ts": 1,
+    "turbollm/web/src/lib/terminal-connection.ts": 10,
+    "turbollm/web/src/lib/use-chat-session.ts": 6,
+    "turbollm/web/src/lib/use-usage-history.ts": 2,
+    "turbollm/web/src/screens/ChatScreen.reasoning-levels.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.reattach.test.tsx": 2,
+    "turbollm/web/src/screens/ChatScreen.remote-token.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.switch-agent.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.thinking-default.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.tsx": 42,
+    "turbollm/web/src/screens/ChatScreen.voice-gate.test.tsx": 1,
+    "turbollm/web/src/screens/ChatScreen.voice-turn.test.tsx": 2,
+    "turbollm/web/src/screens/CustomizeScreen.tsx": 1,
+    "turbollm/web/src/screens/EnginesScreen.tsx": 4,
+    "turbollm/web/src/screens/ModelsScreen.tsx": 3,
+    "turbollm/web/src/screens/SettingsScreen.tsx": 5,
+    "turbollm/web/src/screens/agents/AgentsLibrary.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentImage.tsx": 2,
+    "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": 6,
+    "turbollm/web/src/screens/chat/ConversationSidebar.tsx": 2,
+    "turbollm/web/src/screens/chat/MessageBubble.tsx": 13,
+    "turbollm/web/src/screens/chat/folder-files/FilePreview.tsx": 2,
+    "turbollm/web/src/screens/chat/useConversationMode.ts": 14,
+    "turbollm/web/src/screens/chat/useVoiceInput.ts": 2,
+    "turbollm/web/src/screens/chat/voice/VoiceOrb.tsx": 4,
+    "turbollm/web/src/screens/chat/voice/useVoiceSurface.ts": 2,
+    "turbollm/web/src/screens/code/CodeComposer.tsx": 6,
+    "turbollm/web/src/screens/code/CodeGitDialog.tsx": 2,
+    "turbollm/web/src/screens/code/CodeHomeScreen.tsx": 4,
+    "turbollm/web/src/screens/code/CodeSessionScreen.tsx": 23,
+    "turbollm/web/src/screens/code/CodeTranscript.test.tsx": 4,
+    "turbollm/web/src/screens/code/CodeTranscript.tsx": 5,
+    "turbollm/web/src/screens/code/CustomShellDialog.tsx": 2,
+    "turbollm/web/src/screens/code/ShellPicker.tsx": 2,
+    "turbollm/web/src/screens/code/TerminalView.tsx": 1,
+    "turbollm/web/src/screens/engines/AddEngineDialog.tsx": 4,
+    "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": 6,
+    "turbollm/web/src/screens/engines/FsBrowser.tsx": 6,
+    "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": 8,
+    "turbollm/web/src/screens/engines/RequestDetail.tsx": 2,
+    "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": 2,
+    "turbollm/web/src/screens/models/DiscoverTab.tsx": 2,
+    "turbollm/web/src/screens/models/HfRepoDialog.tsx": 1,
+    "turbollm/web/src/screens/models/ModelDetailDialog.tsx": 7,
+    "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": 2,
+    "turbollm/web/src/screens/onboarding/steps/LoadStep.tsx": 6,
+    "turbollm/web/src/screens/onboarding/steps/PayoffStep.tsx": 2,
+    "turbollm/web/src/screens/onboarding/steps/TuneOfferStep.tsx": 2,
+    "turbollm/web/src/screens/routines/RoutineEditPage.test.tsx": 2,
+    "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": 7,
+    "turbollm/web/src/screens/settings/RetentionSection.tsx": 2,
+    "turbollm/web/src/screens/settings/ToolPermissionsSection.tsx": 2,
+    "turbollm/web/src/screens/settings/TurboLinkSection.tsx": 2,
+    "turbollm/web/src/screens/settings/voice/VoiceAdvanced.tsx": 2
+   },
+   "rules": {
+    "turbollm/src/agents/agent-routes.ts": 1,
+    "turbollm/src/agents/skills.ts": 1,
+    "turbollm/src/api/lifecycle-routes.ts": 1,
+    "turbollm/src/api/preset-routes.ts": 1,
+    "turbollm/src/app-update-apply.ts": 2,
+    "turbollm/src/bench/bench.ts": 2,
+    "turbollm/src/chat/attachments.ts": 1,
+    "turbollm/src/chat/chat-agent-routes.ts": 1,
+    "turbollm/src/chat/chat-routes.ts": 3,
+    "turbollm/src/chat/folder-files/folder-file-blobs.ts": 1,
+    "turbollm/src/chat/store/sql-js-database.ts": 3,
+    "turbollm/src/chat/store/sqlite-adapter.ts": 1,
+    "turbollm/src/cli-launch.ts": 7,
+    "turbollm/src/cli.ts": 5,
+    "turbollm/src/code/agent-availability.ts": 3,
+    "turbollm/src/code/lsp-client.ts": 1,
+    "turbollm/src/code/revert.ts": 1,
+    "turbollm/src/code/robust-bash.ts": 1,
+    "turbollm/src/code/shells/wsl-reaper.ts": 1,
+    "turbollm/src/code/worktree.ts": 1,
+    "turbollm/src/config/config.ts": 2,
+    "turbollm/src/daemon-pid.ts": 2,
+    "turbollm/src/downloads/downloads.ts": 2,
+    "turbollm/src/engines/build-runner.ts": 5,
+    "turbollm/src/engines/compat.ts": 1,
+    "turbollm/src/engines/cuda-provision.ts": 1,
+    "turbollm/src/engines/download.ts": 8,
+    "turbollm/src/engines/host-deps.ts": 1,
+    "turbollm/src/engines/litert-lm.ts": 2,
+    "turbollm/src/engines/manager.ts": 2,
+    "turbollm/src/engines/moshi.ts": 1,
+    "turbollm/src/engines/py-env-marker.ts": 1,
+    "turbollm/src/engines/release-install.ts": 2,
+    "turbollm/src/engines/strata.ts": 2,
+    "turbollm/src/engines/zip-install.ts": 4,
+    "turbollm/src/engines/zip-reader.ts": 2,
+    "turbollm/src/ext/routes.runs.ts": 2,
+    "turbollm/src/gateway/gateway.ts": 2,
+    "turbollm/src/hf/hf.ts": 1,
+    "turbollm/src/link/host-idle.ts": 1,
+    "turbollm/src/native/load.ts": 1,
+    "turbollm/src/remote/child-process.ts": 1,
+    "turbollm/src/remote/routes.ts": 1,
+    "turbollm/src/sandbox/runtime-install.ts": 2,
+    "turbollm/src/server.ts": 1,
+    "turbollm/src/sysinfo/sysinfo.ts": 1,
+    "turbollm/src/sysinfo/usage.ts": 10,
+    "turbollm/src/telemetry/queue.ts": 1,
+    "turbollm/src/telemetry/runtime/bench-rate-limit.ts": 1,
+    "turbollm/src/telemetry/runtime/rollup.ts": 1,
+    "turbollm/src/telemetry/runtime/ui-daily-usage.ts": 1,
+    "turbollm/src/terminal/agent-modes.ts": 1,
+    "turbollm/src/terminal/pty-session.ts": 1,
+    "turbollm/src/terminal/terminal-manager.ts": 1,
+    "turbollm/src/terminal/terminal-service.ts": 3,
+    "turbollm/src/tools/builtin.ts": 1,
+    "turbollm/src/tools/pdf-ocr-lang.ts": 2,
+    "turbollm/src/tools/pdf-ocr.ts": 2,
+    "turbollm/src/tools/pdf-text-worker.ts": 1,
+    "turbollm/src/tools/pdf-text.ts": 1,
+    "turbollm/src/tools/security.ts": 2,
+    "turbollm/src/util/boot-env.ts": 1,
+    "turbollm/src/util/hide-console-windows.ts": 1,
+    "turbollm/src/util/tether.ts": 12,
+    "turbollm/src/voice/whisper-binary.ts": 1,
+    "turbollm/src/voice/whisper-server.ts": 1,
+    "turbollm/web/src/App.tsx": 1,
+    "turbollm/web/src/components/AppUpdateControl.tsx": 1,
+    "turbollm/web/src/components/ArtifactCard.tsx": 5,
+    "turbollm/web/src/lib/auth-signal.ts": 2,
+    "turbollm/web/src/lib/live-events.ts": 1,
+    "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": 2,
+    "turbollm/web/src/lib/pdf-extract.ts": 1,
+    "turbollm/web/src/lib/scroll-mode.ts": 2,
+    "turbollm/web/src/lib/use-backable-overlay.ts": 3,
+    "turbollm/web/src/lib/voice/language.ts": 1,
+    "turbollm/web/src/lib/voice/tts.ts": 2,
+    "turbollm/web/src/lib/voice/use-tts.ts": 2,
+    "turbollm/web/src/lib/voice/vad/voice-worker.ts": 1,
+    "turbollm/web/src/lib/waiting-cards.ts": 1,
+    "turbollm/web/src/screens/ChatScreen.tsx": 7,
+    "turbollm/web/src/screens/CustomizeScreen.tsx": 1,
+    "turbollm/web/src/screens/EnginesScreen.tsx": 1,
+    "turbollm/web/src/screens/SettingsScreen.tsx": 3,
+    "turbollm/web/src/screens/agents/AgentsLibrary.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentDownload.tsx": 1,
+    "turbollm/web/src/screens/chat/AttachmentImage.tsx": 1,
+    "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": 2,
+    "turbollm/web/src/screens/chat/MessageBubble.tsx": 1,
+    "turbollm/web/src/screens/code/CodeComposer.tsx": 1,
+    "turbollm/web/src/screens/code/CodeSessionScreen.tsx": 8,
+    "turbollm/web/src/screens/code/TerminalView.tsx": 1,
+    "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": 1,
+    "turbollm/web/src/screens/engines/FsBrowser.tsx": 1,
+    "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": 2,
+    "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": 1,
+    "turbollm/web/src/screens/jev/questions-form.ts": 1,
+    "turbollm/web/src/screens/models/HfRepoDialog.tsx": 1,
+    "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": 1,
+    "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": 1,
+    "turbollm/web/src/stores/ui.ts": 1
+   }
+  }
+ },
+ "quality_approval": "8a812c193f9a529457a403c013e13e864eed89b7cc599e8b3db18b5ca37a016c",
+ "quality_reused": true,
+ "reason": "Plan review (docs/dexter/media-generation-workflows-web-typescript-plan.md, SPEC-FEEDBACK.md SF-26..SF-36, suspected bugs SB-8..SB-12) needs owner decisions within the approved contract: bug scope; default model list (SF-27, MGWF-C-004); readiness without a node listing; manifest-derived ranges; availability watch interval; download permissions; read-only view; parent workflow_id default test; host name locality; unreadable free space; install location; nested file message.",
+ "decision": "Bugs: fix SB-8, SB-9, SB-10, SB-11 and SB-12 in this build under tests. SF-27: default models decided later; build against a test manifest; MGWF-C-004 criteria are waived at verify until models are chosen. SF-26: no usable node listing reads not_checked. SF-34: ranges, defaults and presets missing from the manifest come from the Values table. SF-33: availability watch every 5 s while a subscriber is connected. SF-31: media model downloads need config:write everywhere, including the Downloads panel and Turbo Link. SF-35: without config:write the workflows section is read-only; Check again and the edit read need config:write. SF-28: the parent test sending workflow_id default is updated to a valid id. SF-32: the host name counts as local for shares_gpu too. SF-30: unreadable free space refuses the download. SF-29: the install location is the ComfyUI working folder from Settings. SF-36: a too-deeply nested file uses the existing invalid file refusal.",
+ "candidate": "035f24f1ea86a3fe241b9231899adc30c7ab67c9",
+ "quality_results": {
+  "typecheck": {
+   "exit": 0,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {}
+  },
+  "lint": {
+   "exit": 0,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {}
+  },
+  "web-typecheck": {
+   "exit": 0,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {}
+  },
+  "biome": {
+   "exit": 1,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {
+    "turbollm/src/api/downloads-hf-routes.ts": 2,
+    "turbollm/src/auth.ts": 7,
+    "turbollm/src/boot.ts": 9,
+    "turbollm/src/config/config.ts": 11,
+    "turbollm/src/downloads/downloads.ts": 5,
+    "turbollm/src/link/link-routes.ts": 6,
+    "turbollm/web/src/lib/types.ts": 1,
+    "turbollm/web/src/screens/SettingsScreen.tsx": 9,
+    "turbollm/web/src/screens/models/DownloadsPanel.tsx": 11
+   }
+  },
+  "react": {
+   "exit": 1,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {
+    "turbollm/web/src/screens/SettingsScreen.tsx": 5
+   }
+  },
+  "rules": {
+   "exit": 1,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {
+    "turbollm/src/config/config.ts": 2,
+    "turbollm/src/downloads/downloads.ts": 2,
+    "turbollm/web/src/lib/live-events.ts": 1,
+    "turbollm/web/src/screens/SettingsScreen.tsx": 3
+   }
+  },
+  "rule-tests": {
+   "exit": 0,
+   "skipped": null,
+   "new_findings": {},
+   "inherited_findings": {}
+  }
+ }
+}

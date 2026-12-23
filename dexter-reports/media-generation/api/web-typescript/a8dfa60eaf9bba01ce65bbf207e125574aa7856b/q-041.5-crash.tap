@@ -1,0 +1,33 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:55131
+#   API:     http://127.0.0.1:55131/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:55131
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77 queued origin=api mode=text_to_video
+# [media] job 5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77 starting origin=api mode=text_to_video after=0ms
+# [media] job 5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77 rendering origin=api mode=text_to_video after=1ms
+# [media-api] POST /v1/videos 200 ok caller=loopback job=5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77 3ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:55134
+#   API:     http://127.0.0.1:55134/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:55134
+# [media-api] GET /v1/videos/5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77 200 ok caller=loopback job=5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77 0ms
+# [qa] after crash restart: 200 {"id":"5f6e8509-d6e9-46d8-97f9-6eb1dab5ee77","object":"video","model":"default.text_to_video","status":"failed","progress":0,"created_at":1797969415,"completed_at":null,"expires_at":null,"seconds":"3","size":"832x480","error":{"code":"interrupted","message":"Interrupted when TurboLLM stopped"},"turbollm":{"mode":"text_to_video","stage":null,"step":null,"total":null,"jobs_ahead":0,"seed":4065056135
+# Subtest: QA MGAP-C-041.5 hard kill (crash image): a video rendering when TurboLLM was killed reads failed interrupted after the restart
+ok 1 - QA MGAP-C-041.5 hard kill (crash image): a video rendering when TurboLLM was killed reads failed interrupted after the restart
+  ---
+  duration_ms: 978.496
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5773.976833

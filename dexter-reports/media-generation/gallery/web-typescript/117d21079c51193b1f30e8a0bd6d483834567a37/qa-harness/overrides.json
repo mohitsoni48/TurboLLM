@@ -1,0 +1,110 @@
+{
+ "MGGL-C-061.1": {
+  "result": "fail",
+  "notes": [
+   "Command: cd turbollm/web && npx vitest run src/media/gallery ... (exit 1, w1-gallery.log/.json). Rerun: npx vitest run src/media/gallery/gallery-strings.test.tsx (exit 1, w1-strings-rerun.log/.json). It failed on both runs.",
+   "First lines: \"AssertionError: mggl.viewer: expected [ 'Previous', 'Next', 'Play', …(3) ] to deeply equal []\". The viewer text with no string key is Previous, Next, Play, Pause, Position and Volume.",
+   "Cause: the viewer controls have no mggl./mgen. keys in common.md. This is SPEC-FEEDBACK gallery SF-51, an open owner decision. The web code has not changed since 9dba783e. The export-dialog and import-refusal halves pass."
+  ]
+ },
+ "MGGL-C-020.5": {
+  "result": "pass",
+  "notes": [
+   "Re-measured on this candidate because the transfer route changed. Harness: 117d21079c51193b1f30e8a0bd6d483834567a37/qa-harness/large.qa.ts, copied from the 9dba783e QA with the resume half rewritten for SF-61. It uses the in-process test daemon (dev build under tsx, core stub). Memory is process RSS sampled every 20 ms, and the client hashes and discards each chunk. Run: l-020.5.tap (exit 0). Data: large-results.jsonl.",
+   "Three full downloads of video-1gib.mp4 from a fresh download address each time: 200, 1073741824 bytes, SHA-256 4f609f68... equal to the source every time. RSS growth was 4.0 MB, 1.0 MB and 0.3 MB, all at most value:mggl.export.max_memory_bytes (256 MiB).",
+   "Resumed from the middle on the same address. The download started with no Range, as a browser starts one (200, strong ETag), and was dropped after 536870912 bytes. Range bytes=536870912- with If-Range set to that ETag answered 206 with content-range bytes 536870912-1073741823/1073741824 and accept-ranges bytes. The joined SHA-256 equals the source. RSS growth over the whole resumed download was 4.4 MB.",
+   "Resumed on a fresh address: bytes=0-536870911 answered 206 and bytes=536870912- on a second address answered 206. The joined SHA-256 equals the source, with RSS growth 0.6 MB.",
+   "Single use is kept. After a full download, the same address answers 404 with 0 bytes. After the resumed download delivered its last byte, the address answers 404 with 0 bytes.",
+   "Daemon tests also pass: transfer.test.ts 'MGGL-C-020.5 MGGL-C-104 ...' (2 tests) in d2-gallery.tap.",
+   "Deviation: this is a daemon dev build under tsx, not a release build, and the in-process client shares the measured RSS."
+  ]
+ },
+ "MGGL-C-033.1": {
+  "result": "blocked",
+  "notes": [
+   "The literal pass rule was not met on either run. The free-space reading cannot be held to 1 MiB on this shared machine, so this is blocked by the environment and not a product failure that QA can show. Harness: qa-harness/large.qa.ts, measure:mggl-export-streaming. Run 1: l-rest.tap (exit 1), data in large-results.jsonl. Run 2, with no other QA job of this run active: l-rerun-033.tap (exit 1), data in large-results.rerun-033.jsonl.",
+   "Memory passes. Peak RSS growth was 73.5, 16.4 and 4.9 MB on run 1, and 64.2, 84.1 and 6.7 MB on run 2, all at most 256 MiB.",
+   "Free space fails the literal 'unchanged within 1 MiB' rule in all 6 exports. Run 1 dropped 187 MB, 617 MB and 2049 MB. Run 2 dropped 668 MB, 813 MB and 713 MB.",
+   "These drops are not the daemon's, for three reasons. Over an idle 18 s window just before each export, free space moved by +55.8, -9.1 and +38.2 MB on run 1 and -392.7, +25.2 and -178.2 MB on run 2. The daemon's data directory grew by 0 bytes in every export. A trace of every fs.createWriteStream in the process, on any path, recorded no write during any export. During run 1, other jobs were also writing (this QA's daemon regression and the 2 GiB browser import), along with other agents on this machine.",
+   "The archive of a further export passed mggl_fixtures.py --inspect, with both entries byte-identical (SHA-256 802590de...).",
+   "Change from the 9dba783e QA: that report marked this criterion pass with a caveat when the same literal rule failed. Under the two-run rule this report does not pass it. To unblock it, run the measure where the daemon's volume is isolated (for example, a data dir on a dedicated disk image) or on an idle reference machine, or the owner records a waiver. The export code path is unchanged since 9dba783e apart from when the export token is spent.",
+   "Deviation: this is a daemon dev build under tsx, not a release build."
+  ]
+ },
+ "MGGL-C-033.2": {
+  "result": "pass",
+  "notes": [
+   "The same runs as MGGL-C-033.1. The harness test reports not ok only because of the 033.1 free-space assertion. Its 033.2 record passed in both runs.",
+   "The first byte arrived 4.8, 3.9 and 3.7 ms after the request on run 1, and 10.2, 7.5 and 7.6 ms on run 2. The daemon opened the second (last) media file 17.4 to 20.3 s after the request. In every run the first byte came before the last media file was opened, and the archive passed --inspect."
+  ]
+ },
+ "MGGL-C-036.1": {
+  "result": "pass",
+  "notes": [
+   "Harness: qa-harness/large.qa.ts, flow:mggl-export-import-at-limit. Run: l-rest.tap (this test ok). media-at-limit.mp4 (2147483648 bytes) was registered under chat V. The export plan was allowed (archive 2147484745 bytes), and the with-media export answered 200. Importing it, streamed, answered 201 with 0 skipped and 1 item. The restored SHA-256 41010eb9... equals the source.",
+   "The steps were driven through the contract (the export and import routes the UI calls), not by clicking."
+  ]
+ },
+ "MGGL-C-036.2": {
+  "result": "pass",
+  "notes": [
+   "The web test (string shown, nothing saved, export without media) passes in w1-gallery.",
+   "QA large half (l-rest.tap): chat L with video-1536mib-a/-b/-c registered (4831838208 bytes). The export plan decision was too_large, with limits {bytes: 4294967296, entries: 1000}. The with-media export address answered 413 too_large (mggl.import.too_large) and no transfer address was issued, so no archive byte was sent. The text-only export answered 200 application/json."
+  ]
+ },
+ "MGGL-C-042.2": {
+  "result": "pass",
+  "notes": [
+   "Unit and contract tests pass: vectors and the declared-bomb integration test in d2-gallery, and the web refusal test.",
+   "QA large half (l-rest.tap, both ok; large-results.jsonl). import-bomb-lying answered 413 too_large with chats, listed items and summary count unchanged. Two items were registered and each was then deleted. No stored file was left after the orphan sweep and no import temporary remained. Unpacked entry bytes written were 4294950912, at most 4294967296. import-bomb-declared answered 413 before unpacking, with 0 entry bytes written and counts unchanged."
+  ]
+ },
+ "MGGL-C-042.8": {
+  "result": "pass",
+  "notes": [
+   "Unit and contract tests pass.",
+   "QA at-limit half (l-rest.tap). import-entry-at-limit, an entry of exactly 2147483648 bytes, imported with 201, 0 skipped, and SHA-256 41010eb9... equal to its description. import-entry-over-limit imported with 201, 1 skipped, and 1 item (the image). No temporaries were left."
+  ]
+ },
+ "MGGL-C-043.1": {
+  "result": "pass",
+  "notes": [
+   "QA harness large.qa.ts (l-rest.tap, ok). The archive came from qa-harness/prep_large.py: export-three re-packed with three more entries, the lying bomb's 1.5 GiB deflated entries, each declaring 1 MiB and described truthfully. This deviates from checks.md, which adds only one bomb entry. One 1.5 GiB entry stays under both limits, so it cannot trigger the whole-file refusal, which is the same reasoning as the 9dba783e QA.",
+   "Result: 413 too_large. There were five media.added notices, each followed by its media.deleted. Chats, listed items and summary count were unchanged. No stored file remained after the orphan sweep and no import temporary was left."
+  ]
+ },
+ "MGGL-C-043.2": {
+  "result": "pass",
+  "notes": [
+   "Flakiness check requested by the coordinator. import-archive.test.ts ran 4 times on this candidate: inside d2-gallery.tap, then alone as ia-run1.tap, ia-run2.tap and ia-run3.tap (each exit 0, 14/14). 'MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists' passed in all 4 runs. No flakiness was seen."
+  ]
+ },
+ "MGGL-C-003.4": {
+  "result": "pass",
+  "notes": [
+   "Re-measured on this candidate. Harness: qa-harness/browser.qa.ts (b-003.4.tap, exit 0; browser-results.jsonl). A production vite build of turbollm/web at the candidate, written outside the repo, was served by a static server that streams /api to the in-process test daemon (dev build under tsx, core stub). Browser: Google Chrome headless through Playwright, 1280x800, a fresh profile per run (cache cleared).",
+   "2000 seeded images, 10 runs per state, timed until every tile in the first screen (16 tiles) shows a decoded thumbnail. With thumbnails already made: p50 169 ms, p95 508 ms. With thumbnails not yet made: p50 641 ms, p95 1012 ms. Both p95 values are at most value:mggl.first_tiles_ms (2000).",
+   "Deviation: not a daemon release build, and no project reference machine was confirmed."
+  ]
+ },
+ "MGGL-W-002.2": {
+  "result": "pass",
+  "notes": [
+   "The web test passes in w1-gallery.",
+   "QA memory half, re-measured because the download route changed: qa-harness/browser.qa.ts (b-W-002.2.tap, exit 0). video-1gib.mp4 was downloaded from the viewer 3 times in headless Chrome, sampling every 100 ms. Renderer RSS growth was 6.0, 6.0 and 8.0 MB and JS heap growth 0, 0.2 and 0.3 MB, all under 50 MiB. Each saved file has SHA-256 4f609f68..., equal to the source."
+  ]
+ },
+ "MGGL-W-003.2": {
+  "result": "pass",
+  "notes": [
+   "The web test passes in w1-gallery.",
+   "QA memory half: qa-harness/browser.qa.ts (b-W-003.2.tap, exit 0). import-2gib.turbollm-chat.zip was imported 3 times through chat.import.input in headless Chrome. Renderer RSS growth was 16.4, 16.8 and 15.2 MB, under 50 MiB. The percentages shown rose through 10, 12 and 19 distinct values, ended at 100 and never decreased. Each import created the chat with the video SHA-256 76c6ff35..."
+  ]
+ },
+ "MGGL-W-002.3": {
+  "result": "pass",
+  "notes": [
+   "SF-61 changed when a download address is used up: now once a response has delivered the last byte. Daemon tests pass, including the new 'MGGL-W-002.3 SF-61 an interrupted download’s address still expires ...' and the earlier 'used once answers not found'. QA's 1 GiB run (MGGL-C-020.5) also confirmed reuse after a completed download answers 404 with 0 bytes."
+  ]
+ }
+}

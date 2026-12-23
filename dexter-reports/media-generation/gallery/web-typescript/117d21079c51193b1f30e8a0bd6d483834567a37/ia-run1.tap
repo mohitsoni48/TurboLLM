@@ -1,0 +1,204 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53522
+#   API:     http://127.0.0.1:53522/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53522
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat ebfa6089-b2f5-48f3-9dc8-bb9662d9f981: form media, 3 files, 6178 bytes, ok
+# [gallery] import into new chat 2ba0748d-e2a7-4ab1-bfd2-91672e1c12c9: 3 items, 0 skipped, 6178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53527
+#   API:     http://127.0.0.1:53527/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53527
+# Subtest: MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time
+ok 1 - MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time
+  ---
+  duration_ms: 897.787541
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 710c8260-f6e3-4e67-ba51-5f35af98ae8e: form media, 3 files, 6178 bytes, ok
+# [gallery] import into new chat c7646a01-2511-48cf-8b3b-e0f5787b8673: 3 items, 0 skipped, 6178 bytes, ok
+# [gallery] import into new chat eb2e9cee-826a-4b54-a8f8-81ae9aaa1d38: 3 items, 0 skipped, 6178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53533
+#   API:     http://127.0.0.1:53533/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53533
+# Subtest: MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber
+ok 2 - MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber
+  ---
+  duration_ms: 83.035125
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] export of chat 5aa03d55-7231-4a96-b6a4-7a69424941a6: form media, 3 files, 6178 bytes, ok
+# [gallery] import into new chat db50f1c4-4a38-4109-855e-0026023ee089: 3 items, 0 skipped, 6178 bytes, ok
+# [gallery] import into new chat 4334107a-654f-49c7-bdbd-2c0aefc6bea9: 3 items, 0 skipped, 6178 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53539
+#   API:     http://127.0.0.1:53539/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53539
+# Subtest: MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares
+ok 3 - MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares
+  ---
+  duration_ms: 94.258875
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53543
+#   API:     http://127.0.0.1:53543/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53543
+# Subtest: MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created
+ok 4 - MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created
+  ---
+  duration_ms: 92.904041
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53547
+#   API:     http://127.0.0.1:53547/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53547
+# Subtest: MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing
+ok 5 - MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing
+  ---
+  duration_ms: 41.329708
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53551
+#   API:     http://127.0.0.1:53551/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53551
+# Subtest: MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large
+ok 6 - MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large
+  ---
+  duration_ms: 45.851542
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 1236caa8-4315-410f-b848-2f52e4d680cb: 1 items, 2 skipped, 325 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53556
+#   API:     http://127.0.0.1:53556/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53556
+# Subtest: MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out
+ok 7 - MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out
+  ---
+  duration_ms: 54.253417
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat cb3c495b-4dfc-46e8-8771-9dd2861dbc9d: 2 items, 1 skipped, 1267 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53561
+#   API:     http://127.0.0.1:53561/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53561
+# Subtest: MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1
+ok 8 - MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1
+  ---
+  duration_ms: 50.690375
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 543c44b0-a684-4a5f-89a5-2efe8c0388a7: 1 items, 0 skipped, 325 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53566
+#   API:     http://127.0.0.1:53566/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53566
+# Subtest: MGGL-C-042.6 an entry no message refers to creates no media item
+ok 9 - MGGL-C-042.6 an entry no message refers to creates no media item
+  ---
+  duration_ms: 46.935958
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53571
+#   API:     http://127.0.0.1:53571/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53571
+# Subtest: MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with
+ok 10 - MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with
+  ---
+  duration_ms: 41.79775
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 37561dec-2b74-406b-96b7-41a1e709aff6: 1 items, 1 skipped, 89 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53576
+#   API:     http://127.0.0.1:53576/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53576
+# Subtest: MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports
+ok 11 - MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports
+  ---
+  duration_ms: 54.60225
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 544609f0-367e-4e6f-a452-abbac41c8278: 2 items, 1 skipped, 1349 bytes, ok
+# [gallery] import into new chat ffe57b32-bfc4-4b9d-99de-2fd8df40723b: 3 items, 0 skipped, 1592 bytes, ok
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53581
+#   API:     http://127.0.0.1:53581/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53581
+# Subtest: MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import
+ok 12 - MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import
+  ---
+  duration_ms: 66.679584
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53585
+#   API:     http://127.0.0.1:53585/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53585
+# [Error: ENOENT: no such file or directory, open '/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/81772-1797953043954-isCD8T/tllm-boot-Zasfj9/gallery/imports/d1016837-9677-4e1e-b68a-f66cc1b3d7f1.part'] {
+#   errno: -2,
+#   code: 'ENOENT',
+#   syscall: 'open',
+#   path: '/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/81772-1797953043954-isCD8T/tllm-boot-Zasfj9/gallery/imports/d1016837-9677-4e1e-b68a-f66cc1b3d7f1.part'
+# }
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53588
+#   API:     http://127.0.0.1:53588/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53588
+# Subtest: MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists
+ok 13 - MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists
+  ---
+  duration_ms: 69.033625
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat 089d3d5d-5f17-4168-a797-f9172ae85391: 2 items, 0 skipped, 178 bytes, ok
+# Subtest: MGGL-C-106 inspect:mggl-log-lines an import writes one log line with the new chat ID, count, skipped, bytes and outcome, never prompt text
+ok 14 - MGGL-C-106 inspect:mggl-log-lines an import writes one log line with the new chat ID, count, skipped, bytes and outcome, never prompt text
+  ---
+  duration_ms: 46.58125
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2174.957375

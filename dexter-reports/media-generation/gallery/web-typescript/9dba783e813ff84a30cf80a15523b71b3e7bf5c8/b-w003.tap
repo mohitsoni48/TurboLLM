@@ -1,0 +1,38 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59239
+#   API:     http://127.0.0.1:59239/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59239
+# Subtest: QA MGGL-C-003.4 measure:mggl-first-tiles
+ok 1 - QA MGGL-C-003.4 measure:mggl-first-tiles # SKIP
+  ---
+  duration_ms: 2.700625
+  type: 'test'
+  ...
+# Subtest: QA MGGL-W-002.2 measure:mggl-web-download-page-memory
+ok 2 - QA MGGL-W-002.2 measure:mggl-web-download-page-memory # SKIP
+  ---
+  duration_ms: 1.375417
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] import into new chat be8b1015-36ed-4884-b294-c9a768e91ea1: 1 items, 0 skipped, 2146435072 bytes, ok
+# [gallery] import into new chat 23ddaeb7-4756-4194-89fc-d23323fffe33: 1 items, 0 skipped, 2146435072 bytes, ok
+# [gallery] import into new chat a653111b-bdf8-49c4-9d03-83a304b07bd3: 1 items, 0 skipped, 2146435072 bytes, ok
+# Subtest: QA MGGL-W-003.2 measure:mggl-web-import-upload
+ok 3 - QA MGGL-W-003.2 measure:mggl-web-import-upload
+  ---
+  duration_ms: 59675.138125
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 0
+# duration_ms 68993.36025
+exit 0

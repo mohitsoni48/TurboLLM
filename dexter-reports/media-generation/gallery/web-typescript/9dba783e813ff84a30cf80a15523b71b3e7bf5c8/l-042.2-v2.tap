@@ -1,0 +1,77 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58461
+#   API:     http://127.0.0.1:58461/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58461
+# Subtest: QA MGGL-C-020.5 measure:mggl-download-memory
+ok 1 - QA MGGL-C-020.5 measure:mggl-download-memory # SKIP
+  ---
+  duration_ms: 0.50575
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming
+ok 2 - QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming # SKIP
+  ---
+  duration_ms: 0.051583
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-036.1 flow:mggl-export-import-at-limit
+ok 3 - QA MGGL-C-036.1 flow:mggl-export-import-at-limit # SKIP
+  ---
+  duration_ms: 0.03675
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat)
+ok 4 - QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat) # SKIP
+  ---
+  duration_ms: 0.0315
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58511
+#   API:     http://127.0.0.1:58511/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58511
+# Subtest: QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying
+ok 5 - QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying
+  ---
+  duration_ms: 14065.420542
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58519
+#   API:     http://127.0.0.1:58519/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58519
+# Subtest: QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared
+ok 6 - QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared
+  ---
+  duration_ms: 1145.011917
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries
+ok 7 - QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries # SKIP
+  ---
+  duration_ms: 0.266292
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry)
+ok 8 - QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry)
+  ---
+  duration_ms: 10147.54275
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 5
+# todo 0
+# duration_ms 26251.559792
+exit 0

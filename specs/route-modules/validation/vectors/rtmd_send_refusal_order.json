@@ -1,0 +1,185 @@
+{
+ "function": "rtmd_send_refusal_order",
+ "description": "The send route's refusal order as RTMD-C-005 lists it: the earliest failing check answers. contract:rtmd-send-refusal-order builds one request per adjacent pair and expects the earlier check's recorded corpus answer.",
+ "cases": [
+  {
+   "id": "so-001",
+   "note": "RTMD-C-005.1 adjacent pair body_cap then non_string_fields",
+   "input": {
+    "failing": [
+     "non_string_fields",
+     "body_cap"
+    ]
+   },
+   "expect": {
+    "answeredBy": "body_cap"
+   }
+  },
+  {
+   "id": "so-002",
+   "note": "RTMD-C-005.1 adjacent pair non_string_fields then forced_generation",
+   "input": {
+    "failing": [
+     "forced_generation",
+     "non_string_fields"
+    ]
+   },
+   "expect": {
+    "answeredBy": "non_string_fields"
+   }
+  },
+  {
+   "id": "so-003",
+   "note": "RTMD-C-005.1 adjacent pair forced_generation then field_types",
+   "input": {
+    "failing": [
+     "field_types",
+     "forced_generation"
+    ]
+   },
+   "expect": {
+    "answeredBy": "forced_generation"
+   }
+  },
+  {
+   "id": "so-004",
+   "note": "RTMD-C-005.1 adjacent pair field_types then reply_mode",
+   "input": {
+    "failing": [
+     "reply_mode",
+     "field_types"
+    ]
+   },
+   "expect": {
+    "answeredBy": "field_types"
+   }
+  },
+  {
+   "id": "so-005",
+   "note": "RTMD-C-005.1 adjacent pair reply_mode then voice_clips",
+   "input": {
+    "failing": [
+     "voice_clips",
+     "reply_mode"
+    ]
+   },
+   "expect": {
+    "answeredBy": "reply_mode"
+   }
+  },
+  {
+   "id": "so-006",
+   "note": "RTMD-C-005.1 adjacent pair voice_clips then clip_in_images",
+   "input": {
+    "failing": [
+     "clip_in_images",
+     "voice_clips"
+    ]
+   },
+   "expect": {
+    "answeredBy": "voice_clips"
+   }
+  },
+  {
+   "id": "so-007",
+   "note": "RTMD-C-005.1 adjacent pair clip_in_images then non_image_attachment",
+   "input": {
+    "failing": [
+     "non_image_attachment",
+     "clip_in_images"
+    ]
+   },
+   "expect": {
+    "answeredBy": "clip_in_images"
+   }
+  },
+  {
+   "id": "so-008",
+   "note": "RTMD-C-005.1 adjacent pair non_image_attachment then empty_message",
+   "input": {
+    "failing": [
+     "empty_message",
+     "non_image_attachment"
+    ]
+   },
+   "expect": {
+    "answeredBy": "non_image_attachment"
+   }
+  },
+  {
+   "id": "so-009",
+   "note": "RTMD-C-005.1 adjacent pair empty_message then unknown_conversation",
+   "input": {
+    "failing": [
+     "unknown_conversation",
+     "empty_message"
+    ]
+   },
+   "expect": {
+    "answeredBy": "empty_message"
+   }
+  },
+  {
+   "id": "so-010",
+   "note": "RTMD-C-005.1 adjacent pair unknown_conversation then upstream_refusal",
+   "input": {
+    "failing": [
+     "upstream_refusal",
+     "unknown_conversation"
+    ]
+   },
+   "expect": {
+    "answeredBy": "unknown_conversation"
+   }
+  },
+  {
+   "id": "so-011",
+   "note": "RTMD-C-005.1 adjacent pair upstream_refusal then model_capability",
+   "input": {
+    "failing": [
+     "model_capability",
+     "upstream_refusal"
+    ]
+   },
+   "expect": {
+    "answeredBy": "upstream_refusal"
+   }
+  },
+  {
+   "id": "so-012",
+   "note": "RTMD-C-005.1 adjacent pair model_capability then busy_chat",
+   "input": {
+    "failing": [
+     "busy_chat",
+     "model_capability"
+    ]
+   },
+   "expect": {
+    "answeredBy": "model_capability"
+   }
+  },
+  {
+   "id": "so-013",
+   "note": "RTMD-C-005.1 the first and last checks: the body cap answers",
+   "input": {
+    "failing": [
+     "busy_chat",
+     "body_cap"
+    ]
+   },
+   "expect": {
+    "answeredBy": "body_cap"
+   }
+  },
+  {
+   "id": "so-014",
+   "note": "an accepted send fails no check",
+   "input": {
+    "failing": []
+   },
+   "expect": {
+    "answeredBy": null
+   }
+  }
+ ]
+}

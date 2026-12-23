@@ -1,0 +1,195 @@
+{
+ "function": "rtmd_normalise",
+ "description": "Normalising of one answer (Terms Normalised, RTMD-C-101): generated IDs, times, request_id values and cursors become <kind:n> placeholders in order of first appearance. Used by rtmd_replay_judge for every corpus case of RTMD-C-002, RTMD-C-003, RTMD-C-004 and the stream cases.",
+ "cases": [
+  {
+   "id": "nm-001",
+   "note": "IDs and times by key, numbered by first appearance; an ID seen twice keeps one placeholder",
+   "input": {
+    "answer": {
+     "status": 200,
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": {
+      "id": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+      "createdAt": 1766400000000,
+      "messages": [
+       {
+        "id": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02",
+        "conversationId": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+        "updatedAt": "2026-12-22T10:00:00.000Z"
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "body": {
+     "id": "<id:1>",
+     "createdAt": "<time:1>",
+     "messages": [
+      {
+       "id": "<id:2>",
+       "conversationId": "<id:1>",
+       "updatedAt": "<time:2>"
+      }
+     ]
+    },
+    "headers": {
+     "content-type": "application/json"
+    }
+   }
+  },
+  {
+   "id": "nm-002",
+   "note": "request_id and cursors are their own kinds; null and non-generated fields are kept",
+   "input": {
+    "answer": {
+     "status": 400,
+     "headers": {},
+     "body": {
+      "error": {
+       "type": "invalid_request",
+       "code": "invalid_cursor",
+       "message": "m",
+       "request_id": "req_abc",
+       "param": null
+      },
+      "nextCursor": null
+     }
+    }
+   },
+   "expect": {
+    "status": 400,
+    "body": {
+     "error": {
+      "type": "invalid_request",
+      "code": "invalid_cursor",
+      "message": "m",
+      "request_id": "<request:1>",
+      "param": null
+     },
+     "nextCursor": null
+    },
+    "headers": {}
+   }
+  },
+  {
+   "id": "nm-003",
+   "note": "a frame's own id is its sequence and is kept; IDs in its data are replaced; event_seq is kept",
+   "input": {
+    "answer": {
+     "status": 200,
+     "headers": {
+      "X-Ext-User-Message-Id": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02"
+     },
+     "frames": [
+      {
+       "event": "run",
+       "id": null,
+       "data": {
+        "run_id": "run_1234567",
+        "user_message_id": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02",
+        "message_id": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+        "event_seq": 0
+       }
+      },
+      {
+       "event": "delta",
+       "id": "1",
+       "data": {
+        "text": "Hi"
+       }
+      },
+      {
+       "comment": "keepalive"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "status": 200,
+    "frames": [
+     {
+      "event": "run",
+      "id": null,
+      "data": {
+       "run_id": "<id:1>",
+       "user_message_id": "<id:2>",
+       "message_id": "<id:3>",
+       "event_seq": 0
+      }
+     },
+     {
+      "event": "delta",
+      "id": "1",
+      "data": {
+       "text": "Hi"
+      }
+     },
+     {
+      "comment": "keepalive"
+     }
+    ],
+    "headers": {
+     "x-ext-user-message-id": "<id:2>"
+    }
+   }
+  },
+  {
+   "id": "nm-004",
+   "note": "a generated ID inside another string (a share URL) and the daemon's own address are replaced",
+   "input": {
+    "answer": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "conversationId": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+      "url": "http://127.0.0.1:53211/chat/3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01"
+     }
+    },
+    "environment": {
+     "<origin>": "127.0.0.1:53211"
+    }
+   },
+   "expect": {
+    "status": 200,
+    "body": {
+     "conversationId": "<id:1>",
+     "url": "http://<origin>/chat/<id:1>"
+    },
+    "headers": {}
+   }
+  },
+  {
+   "id": "nm-005",
+   "note": "a short ID is not searched for inside other strings; a boolean under an ID key is kept",
+   "input": {
+    "answer": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": 7,
+      "stopped": true,
+      "messageId": "m1",
+      "note": "m1 stopped",
+      "hasId": true
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "body": {
+     "id": "<id:1>",
+     "stopped": true,
+     "messageId": "<id:2>",
+     "note": "m1 stopped",
+     "hasId": true
+    },
+    "headers": {}
+   }
+  }
+ ]
+}

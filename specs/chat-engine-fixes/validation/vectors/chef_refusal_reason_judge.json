@@ -1,0 +1,10 @@
+{
+  "function": "chef_refusal_reason_judge",
+  "description": "Judge of a refused prompt's job reason (CHEF-C-063): it names the engine's error type and each node ID, and holds no request value. Its own cases fix pass and fail.",
+  "cases": [
+    {"id": "rj-001", "note": "CHEF-C-063.1 a reason naming the type and both nodes passes", "input": {"refusal": {"error_type": "prompt_outputs_failed_validation", "node_ids": ["6", "3"]}, "request_values": ["a red fox in snow"], "reason": "ComfyUI reported an error: prompt_outputs_failed_validation (nodes 6, 3)"}, "expect": {"verdict": "pass", "violations": []}},
+    {"id": "rj-002", "note": "CHEF-C-063.1 a reason quoting the prompt text fails", "input": {"refusal": {"error_type": "prompt_outputs_failed_validation", "node_ids": ["6", "3"]}, "request_values": ["a red fox in snow"], "reason": "ComfyUI reported an error: prompt_outputs_failed_validation (nodes 6, 3): text 'a red fox in snow'"}, "expect": {"verdict": "fail", "violations": ["request_value"]}},
+    {"id": "rj-003", "note": "a reason missing a node ID fails", "input": {"refusal": {"error_type": "prompt_outputs_failed_validation", "node_ids": ["6", "3"]}, "request_values": ["a red fox in snow"], "reason": "ComfyUI reported an error: prompt_outputs_failed_validation (node 6)"}, "expect": {"verdict": "fail", "violations": ["missing_node"]}},
+    {"id": "rj-004", "note": "a reason with no error type fails; a node ID inside another number does not count", "input": {"refusal": {"error_type": "prompt_outputs_failed_validation", "node_ids": ["6", "3"]}, "request_values": [], "reason": "ComfyUI refused the prompt (nodes 36)"}, "expect": {"verdict": "fail", "violations": ["missing_node", "no_error_type"]}}
+  ]
+}

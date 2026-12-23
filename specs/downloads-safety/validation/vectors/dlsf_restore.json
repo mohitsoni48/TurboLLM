@@ -1,0 +1,182 @@
+{
+ "function": "dlsf_restore",
+ "description": "The download list across a restart: every row but done and cancelled ones is written; restore brings each back paused with its partial file's length, oldest first, media model rows keeping their options, including a list written by the version before this refactor. Proves DLSF-C-002 (DLSF-C-102). rl-004's list is fixtures/download-list-before.json.",
+ "cases": [
+  {
+   "id": "rl-001",
+   "note": "DLSF-C-002.2 the list holds every row but done and cancelled ones",
+   "input": {
+    "check": "write",
+    "rows": [
+     {
+      "id": "a",
+      "status": "queued"
+     },
+     {
+      "id": "b",
+      "status": "done"
+     },
+     {
+      "id": "c",
+      "status": "downloading"
+     },
+     {
+      "id": "d",
+      "status": "cancelled"
+     },
+     {
+      "id": "e",
+      "status": "paused"
+     },
+     {
+      "id": "f",
+      "status": "error"
+     }
+    ]
+   },
+   "expect": {
+    "listed": [
+     "a",
+     "c",
+     "e",
+     "f"
+    ]
+   }
+  },
+  {
+   "id": "rl-002",
+   "note": "DLSF-C-002.1 a downloading row comes back paused with received equal to its partial file's size",
+   "input": {
+    "check": "restore",
+    "list": [
+     {
+      "id": "a",
+      "name": "m.gguf",
+      "repo": "o/r",
+      "url": "u",
+      "dest": "/m/m.gguf",
+      "total": 1000,
+      "createdAt": "2026-12-01T10:00:00.000Z"
+     }
+    ],
+    "part_sizes": {
+     "/m/m.gguf": 640
+    }
+   },
+   "expect": {
+    "rows": [
+     {
+      "id": "a",
+      "status": "paused",
+      "received": 640,
+      "total": 1000
+     }
+    ]
+   }
+  },
+  {
+   "id": "rl-003",
+   "note": "a row whose partial file is gone comes back paused at 0",
+   "input": {
+    "check": "restore",
+    "list": [
+     {
+      "id": "a",
+      "name": "m.gguf",
+      "repo": "o/r",
+      "url": "u",
+      "dest": "/m/m.gguf",
+      "total": 1000,
+      "createdAt": "2026-12-01T10:00:00.000Z"
+     }
+    ],
+    "part_sizes": {}
+   },
+   "expect": {
+    "rows": [
+     {
+      "id": "a",
+      "status": "paused",
+      "received": 0,
+      "total": 1000
+     }
+    ]
+   }
+  },
+  {
+   "id": "rl-004",
+   "note": "DLSF-C-002.4, DLSF-C-002.5 the list written by the version before this refactor (fixtures/download-list-before.json), rows with no file version included: every row back paused, oldest first, the media model row keeping its group, no-rescan mark and restart rule",
+   "input": {
+    "check": "restore",
+    "list": [
+     {
+      "id": "dl-legacy-2",
+      "name": "model-Q4.gguf",
+      "repo": "owner/repo",
+      "url": "https://huggingface.co/owner/repo/resolve/c1/model-Q4.gguf",
+      "dest": "${model_dir}/owner/repo/model-Q4.gguf",
+      "total": 4000,
+      "sha256": "4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+      "validator": "\"a1\"",
+      "fileVersion": {
+       "etag": "\"a1\""
+      },
+      "createdAt": "2026-12-01T10:00:02.000Z"
+     },
+     {
+      "id": "dl-legacy-1",
+      "name": "raw.gguf",
+      "repo": "",
+      "url": "https://raw.dlsf.test/raw.gguf",
+      "dest": "${model_dir}/raw.gguf",
+      "total": 0,
+      "createdAt": "2026-12-01T10:00:01.000Z"
+     },
+     {
+      "id": "dl-legacy-3",
+      "name": "flux-vae.safetensors",
+      "repo": "",
+      "url": "https://models.dlsf.test/flux-vae.safetensors",
+      "dest": "${comfy_models}/vae/flux-vae.safetensors",
+      "total": 3000,
+      "sha256": "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c",
+      "validator": "Tue, 01 Dec 2026 10:00:00 GMT",
+      "createdAt": "2026-12-01T10:00:03.000Z",
+      "group": "text_to_image",
+      "rescan": false,
+      "onSourceChange": "restart"
+     }
+    ],
+    "part_sizes": {
+     "${model_dir}/owner/repo/model-Q4.gguf": 1500,
+     "${comfy_models}/vae/flux-vae.safetensors": 700
+    }
+   },
+   "expect": {
+    "rows": [
+     {
+      "id": "dl-legacy-1",
+      "status": "paused",
+      "received": 0,
+      "total": 0
+     },
+     {
+      "id": "dl-legacy-2",
+      "status": "paused",
+      "received": 1500,
+      "total": 4000
+     },
+     {
+      "id": "dl-legacy-3",
+      "status": "paused",
+      "received": 700,
+      "total": 3000,
+      "group": "text_to_image",
+      "rescan": false,
+      "on_source_change": "restart"
+     }
+    ]
+   }
+  }
+ ]
+}

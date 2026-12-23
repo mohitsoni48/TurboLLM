@@ -1,0 +1,1036 @@
+TAP version 13
+# Subtest: MGAP-C-001.1 vector:mgap_route/rt-001 generations is answered by TurboLLM
+ok 1 - MGAP-C-001.1 vector:mgap_route/rt-001 generations is answered by TurboLLM
+  ---
+  duration_ms: 1.274166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-002 edits
+ok 2 - MGAP-C-001 vector:mgap_route/rt-002 edits
+  ---
+  duration_ms: 0.219709
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-003 video create
+ok 3 - MGAP-C-001 vector:mgap_route/rt-003 video create
+  ---
+  duration_ms: 0.182958
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-004 video list
+ok 4 - MGAP-C-001 vector:mgap_route/rt-004 video list
+  ---
+  duration_ms: 0.149667
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-005 video retrieve
+ok 5 - MGAP-C-001 vector:mgap_route/rt-005 video retrieve
+  ---
+  duration_ms: 0.156917
+  type: 'test'
+  ...
+# Subtest: MGAP-C-070.4 vector:mgap_route/rt-006 video content needs media:generate
+ok 6 - MGAP-C-070.4 vector:mgap_route/rt-006 video content needs media:generate
+  ---
+  duration_ms: 0.119792
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-007 video delete
+ok 7 - MGAP-C-001 vector:mgap_route/rt-007 video delete
+  ---
+  duration_ms: 0.140292
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-008 one trailing slash forgiven
+ok 8 - MGAP-C-001 vector:mgap_route/rt-008 one trailing slash forgiven
+  ---
+  duration_ms: 0.125667
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-009 one trailing slash forgiven on an ID path
+ok 9 - MGAP-C-001 vector:mgap_route/rt-009 one trailing slash forgiven on an ID path
+  ---
+  duration_ms: 0.141083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001.3 vector:mgap_route/rt-010 GET on generations
+ok 10 - MGAP-C-001.3 vector:mgap_route/rt-010 GET on generations
+  ---
+  duration_ms: 0.136167
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-011 PUT on a video
+ok 11 - MGAP-C-001 vector:mgap_route/rt-011 PUT on a video
+  ---
+  duration_ms: 0.127292
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-012 DELETE on the video list
+ok 12 - MGAP-C-001 vector:mgap_route/rt-012 DELETE on the video list
+  ---
+  duration_ms: 0.10675
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001.4 vector:mgap_route/rt-013 remix is not served
+ok 13 - MGAP-C-001.4 vector:mgap_route/rt-013 remix is not served
+  ---
+  duration_ms: 0.146083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-014 two segments after the ID
+ok 14 - MGAP-C-001 vector:mgap_route/rt-014 two segments after the ID
+  ---
+  duration_ms: 0.126166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-015 two trailing slashes are not forgiven
+ok 15 - MGAP-C-001 vector:mgap_route/rt-015 two trailing slashes are not forgiven
+  ---
+  duration_ms: 0.111375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-016 chat completions keeps the general /v1 mapping
+ok 16 - MGAP-C-001 vector:mgap_route/rt-016 chat completions keeps the general /v1 mapping
+  ---
+  duration_ms: 0.092291
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001 vector:mgap_route/rt-017 embeddings keeps the general /v1 mapping
+ok 17 - MGAP-C-001 vector:mgap_route/rt-017 embeddings keeps the general /v1 mapping
+  ---
+  duration_ms: 0.09825
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-001 parent invalid_input
+ok 18 - MGAP-C-060 vector:mgap_error_map/em-001 parent invalid_input
+  ---
+  duration_ms: 2.1995
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-002 bad size
+ok 19 - MGAP-C-060 vector:mgap_error_map/em-002 bad size
+  ---
+  duration_ms: 0.150917
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-003 bad response_format
+ok 20 - MGAP-C-060 vector:mgap_error_map/em-003 bad response_format
+  ---
+  duration_ms: 0.103916
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-004 n other than 1
+ok 21 - MGAP-C-060 vector:mgap_error_map/em-004 n other than 1
+  ---
+  duration_ms: 0.538209
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-005 stream, mask, second image, variant
+ok 22 - MGAP-C-060 vector:mgap_error_map/em-005 stream, mask, second image, variant
+  ---
+  duration_ms: 0.188209
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-006 wrong body type
+ok 23 - MGAP-C-060 vector:mgap_error_map/em-006 wrong body type
+  ---
+  duration_ms: 0.124166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060.3 vector:mgap_error_map/em-007 JSON that is not an object keeps the existing body
+ok 24 - MGAP-C-060.3 vector:mgap_error_map/em-007 JSON that is not an object keeps the existing body
+  ---
+  duration_ms: 0.067208
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-008 bad Idempotency-Key
+ok 25 - MGAP-C-060 vector:mgap_error_map/em-008 bad Idempotency-Key
+  ---
+  duration_ms: 0.088833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-070.1 vector:mgap_error_map/em-009 no key from another machine keeps the existing body
+ok 26 - MGAP-C-070.1 vector:mgap_error_map/em-009 no key from another machine keeps the existing body
+  ---
+  duration_ms: 0.068083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-070.2 vector:mgap_error_map/em-010 no media:generate keeps the existing body
+ok 27 - MGAP-C-070.2 vector:mgap_error_map/em-010 no media:generate keeps the existing body
+  ---
+  duration_ms: 0.045416
+  type: 'test'
+  ...
+# Subtest: MGAP-C-046.1 vector:mgap_error_map/em-011 unknown or hidden video
+ok 28 - MGAP-C-046.1 vector:mgap_error_map/em-011 unknown or hidden video
+  ---
+  duration_ms: 0.047542
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001.3 vector:mgap_error_map/em-012 wrong method
+ok 29 - MGAP-C-001.3 vector:mgap_error_map/em-012 wrong method
+  ---
+  duration_ms: 0.041584
+  type: 'test'
+  ...
+# Subtest: MGAP-C-032.2 vector:mgap_error_map/em-013 image job cancelled by someone else
+ok 30 - MGAP-C-032.2 vector:mgap_error_map/em-013 image job cancelled by someone else
+  ---
+  duration_ms: 0.038916
+  type: 'test'
+  ...
+# Subtest: MGAP-C-042.3 vector:mgap_error_map/em-014 content of a video not completed
+ok 31 - MGAP-C-042.3 vector:mgap_error_map/em-014 content of a video not completed
+  ---
+  duration_ms: 0.034458
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060.4 vector:mgap_error_map/em-015 body over the gateway cap keeps the existing body
+ok 32 - MGAP-C-060.4 vector:mgap_error_map/em-015 body over the gateway cap keeps the existing body
+  ---
+  duration_ms: 0.035791
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060.1 vector:mgap_error_map/em-016 queue full
+ok 33 - MGAP-C-060.1 vector:mgap_error_map/em-016 queue full
+  ---
+  duration_ms: 0.034083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-032.1 vector:mgap_error_map/em-017 backend_failed passes through
+ok 34 - MGAP-C-032.1 vector:mgap_error_map/em-017 backend_failed passes through
+  ---
+  duration_ms: 0.037667
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-018 output_unsupported
+ok 35 - MGAP-C-060 vector:mgap_error_map/em-018 output_unsupported
+  ---
+  duration_ms: 0.08025
+  type: 'test'
+  ...
+# Subtest: MGAP-C-032.3 vector:mgap_error_map/em-019 output_too_large
+ok 36 - MGAP-C-032.3 vector:mgap_error_map/em-019 output_too_large
+  ---
+  duration_ms: 0.039375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-020 forward_forbidden
+ok 37 - MGAP-C-060 vector:mgap_error_map/em-020 forward_forbidden
+  ---
+  duration_ms: 0.072792
+  type: 'test'
+  ...
+# Subtest: MGAP-C-001.2 vector:mgap_error_map/em-021 not_configured adds the setup step
+ok 38 - MGAP-C-001.2 vector:mgap_error_map/em-021 not_configured adds the setup step
+  ---
+  duration_ms: 0.034459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-022 backend_start_failed
+ok 39 - MGAP-C-060 vector:mgap_error_map/em-022 backend_start_failed
+  ---
+  duration_ms: 0.067125
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060.2 vector:mgap_error_map/em-023 backend_unreachable
+ok 40 - MGAP-C-060.2 vector:mgap_error_map/em-023 backend_unreachable
+  ---
+  duration_ms: 0.03275
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-024 forward_not_configured
+ok 41 - MGAP-C-060 vector:mgap_error_map/em-024 forward_not_configured
+  ---
+  duration_ms: 0.069167
+  type: 'test'
+  ...
+# Subtest: MGAP-C-060 vector:mgap_error_map/em-025 forward_unreachable
+ok 42 - MGAP-C-060 vector:mgap_error_map/em-025 forward_unreachable
+  ---
+  duration_ms: 0.068583
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.4 vector:mgap_error_map/em-026 reload failed, OpenAI protocol
+ok 43 - MGAP-C-080.4 vector:mgap_error_map/em-026 reload failed, OpenAI protocol
+  ---
+  duration_ms: 0.034291
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.2 vector:mgap_error_map/em-027 reload failed, Anthropic protocol
+ok 44 - MGAP-C-082.2 vector:mgap_error_map/em-027 reload failed, Anthropic protocol
+  ---
+  duration_ms: 0.042792
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.1 vector:mgap_held_wire/hw-001 non-streaming chat completion, queue swap
+ok 45 - MGAP-C-080.1 vector:mgap_held_wire/hw-001 non-streaming chat completion, queue swap
+  ---
+  duration_ms: 2.055166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.2 vector:mgap_held_wire/hw-002 streaming chat completion, queue swap
+ok 46 - MGAP-C-081.2 vector:mgap_held_wire/hw-002 streaming chat completion, queue swap
+  ---
+  duration_ms: 0.104125
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.3 vector:mgap_held_wire/hw-003 held request whose client disconnects, queue swap
+ok 47 - MGAP-C-080.3 vector:mgap_held_wire/hw-003 held request whose client disconnects, queue swap
+  ---
+  duration_ms: 0.098625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.4 vector:mgap_held_wire/hw-004 held stream whose client disconnects, queue swap
+ok 48 - MGAP-C-081.4 vector:mgap_held_wire/hw-004 held stream whose client disconnects, queue swap
+  ---
+  duration_ms: 0.100459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.5 vector:mgap_held_wire/hw-005 non-streaming messages, queue swap
+ok 49 - MGAP-C-080.5 vector:mgap_held_wire/hw-005 non-streaming messages, queue swap
+  ---
+  duration_ms: 0.10825
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.3 vector:mgap_held_wire/hw-006 streaming messages, queue swap
+ok 50 - MGAP-C-081.3 vector:mgap_held_wire/hw-006 streaming messages, queue swap
+  ---
+  duration_ms: 0.090083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.6 vector:mgap_held_wire/hw-007 embeddings, queue swap
+ok 51 - MGAP-C-080.6 vector:mgap_held_wire/hw-007 embeddings, queue swap
+  ---
+  duration_ms: 0.092334
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.8 vector:mgap_held_wire/hw-008 a credential without models:load is held, queue swap
+ok 52 - MGAP-C-080.8 vector:mgap_held_wire/hw-008 a credential without models:load is held, queue swap
+  ---
+  duration_ms: 0.088584
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.4 vector:mgap_held_wire/hw-009 reload fails, non-streaming chat completion, queue swap
+ok 53 - MGAP-C-080.4 vector:mgap_held_wire/hw-009 reload fails, non-streaming chat completion, queue swap
+  ---
+  duration_ms: 0.083958
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.1 vector:mgap_held_wire/hw-010 reload fails, streaming chat completion, queue swap
+ok 54 - MGAP-C-082.1 vector:mgap_held_wire/hw-010 reload fails, streaming chat completion, queue swap
+  ---
+  duration_ms: 0.107667
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.2 vector:mgap_held_wire/hw-011 reload fails, non-streaming messages, queue swap
+ok 55 - MGAP-C-082.2 vector:mgap_held_wire/hw-011 reload fails, non-streaming messages, queue swap
+  ---
+  duration_ms: 0.081875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.3 vector:mgap_held_wire/hw-012 reload fails, streaming messages, queue swap
+ok 56 - MGAP-C-082.3 vector:mgap_held_wire/hw-012 reload fails, streaming messages, queue swap
+  ---
+  duration_ms: 0.077167
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.4 vector:mgap_held_wire/hw-013 reload fails, embeddings, queue swap
+ok 57 - MGAP-C-082.4 vector:mgap_held_wire/hw-013 reload fails, embeddings, queue swap
+  ---
+  duration_ms: 0.056166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.11 vector:mgap_held_wire/hw-014 a linked machine's model is not held, queue swap
+ok 58 - MGAP-C-080.11 vector:mgap_held_wire/hw-014 a linked machine's model is not held, queue swap
+  ---
+  duration_ms: 0.049583
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.1 vector:mgap_held_wire/hw-015 non-streaming chat completion, gate node hold
+ok 59 - MGAP-C-080.1 vector:mgap_held_wire/hw-015 non-streaming chat completion, gate node hold
+  ---
+  duration_ms: 0.0635
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.2 vector:mgap_held_wire/hw-016 streaming chat completion, gate node hold
+ok 60 - MGAP-C-081.2 vector:mgap_held_wire/hw-016 streaming chat completion, gate node hold
+  ---
+  duration_ms: 0.072583
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.3 vector:mgap_held_wire/hw-017 held request whose client disconnects, gate node hold
+ok 61 - MGAP-C-080.3 vector:mgap_held_wire/hw-017 held request whose client disconnects, gate node hold
+  ---
+  duration_ms: 0.042041
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.4 vector:mgap_held_wire/hw-018 held stream whose client disconnects, gate node hold
+ok 62 - MGAP-C-081.4 vector:mgap_held_wire/hw-018 held stream whose client disconnects, gate node hold
+  ---
+  duration_ms: 0.041833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.5 vector:mgap_held_wire/hw-019 non-streaming messages, gate node hold
+ok 63 - MGAP-C-080.5 vector:mgap_held_wire/hw-019 non-streaming messages, gate node hold
+  ---
+  duration_ms: 0.05275
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.3 vector:mgap_held_wire/hw-020 streaming messages, gate node hold
+ok 64 - MGAP-C-081.3 vector:mgap_held_wire/hw-020 streaming messages, gate node hold
+  ---
+  duration_ms: 0.042084
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.6 vector:mgap_held_wire/hw-021 embeddings, gate node hold
+ok 65 - MGAP-C-080.6 vector:mgap_held_wire/hw-021 embeddings, gate node hold
+  ---
+  duration_ms: 0.046459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.8 vector:mgap_held_wire/hw-022 a credential without models:load is held, gate node hold
+ok 66 - MGAP-C-080.8 vector:mgap_held_wire/hw-022 a credential without models:load is held, gate node hold
+  ---
+  duration_ms: 0.035916
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.4 vector:mgap_held_wire/hw-023 reload fails, non-streaming chat completion, gate node hold
+ok 67 - MGAP-C-080.4 vector:mgap_held_wire/hw-023 reload fails, non-streaming chat completion, gate node hold
+  ---
+  duration_ms: 0.041708
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.1 vector:mgap_held_wire/hw-024 reload fails, streaming chat completion, gate node hold
+ok 68 - MGAP-C-082.1 vector:mgap_held_wire/hw-024 reload fails, streaming chat completion, gate node hold
+  ---
+  duration_ms: 0.037459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.2 vector:mgap_held_wire/hw-025 reload fails, non-streaming messages, gate node hold
+ok 69 - MGAP-C-082.2 vector:mgap_held_wire/hw-025 reload fails, non-streaming messages, gate node hold
+  ---
+  duration_ms: 0.036084
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.3 vector:mgap_held_wire/hw-026 reload fails, streaming messages, gate node hold
+ok 70 - MGAP-C-082.3 vector:mgap_held_wire/hw-026 reload fails, streaming messages, gate node hold
+  ---
+  duration_ms: 0.041625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-082.4 vector:mgap_held_wire/hw-027 reload fails, embeddings, gate node hold
+ok 71 - MGAP-C-082.4 vector:mgap_held_wire/hw-027 reload fails, embeddings, gate node hold
+  ---
+  duration_ms: 0.039209
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.11 vector:mgap_held_wire/hw-028 a linked machine's model is not held, gate node hold
+ok 72 - MGAP-C-080.11 vector:mgap_held_wire/hw-028 a linked machine's model is not held, gate node hold
+  ---
+  duration_ms: 0.338333
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.9 vector:mgap_held_wire/hw-029 a request arriving while the queue phase reads reloading
+ok 73 - MGAP-C-080.9 vector:mgap_held_wire/hw-029 a request arriving while the queue phase reads reloading
+  ---
+  duration_ms: 0.072583
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.9 vector:mgap_held_wire/hw-030 a stream arriving while the queue phase reads reloading
+ok 74 - MGAP-C-080.9 vector:mgap_held_wire/hw-030 a stream arriving while the queue phase reads reloading
+  ---
+  duration_ms: 0.052833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.12 vector:mgap_held_wire/hw-031 another local model during a queue swap stays open through running and reloading, then is routed as today after the swapped-out model's reload
+ok 75 - MGAP-C-080.12 vector:mgap_held_wire/hw-031 another local model during a queue swap stays open through running and reloading, then is routed as today after the swapped-out model's reload
+  ---
+  duration_ms: 0.039
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.5 vector:mgap_held_wire/hw-032 a stream with no swap in progress is not held
+ok 76 - MGAP-C-081.5 vector:mgap_held_wire/hw-032 a stream with no swap in progress is not held
+  ---
+  duration_ms: 0.03325
+  type: 'test'
+  ...
+# Subtest: MGAP-C-081.5 vector:mgap_held_wire/hw-033 a messages stream with no swap in progress is not held
+ok 77 - MGAP-C-081.5 vector:mgap_held_wire/hw-033 a messages stream with no swap in progress is not held
+  ---
+  duration_ms: 0.03125
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.13 vector:mgap_held_wire/hw-034 another local model during a gate-only hold is held, not refused, and routed as today once the gate node releases
+ok 78 - MGAP-C-080.13 vector:mgap_held_wire/hw-034 another local model during a gate-only hold is held, not refused, and routed as today once the gate node releases
+  ---
+  duration_ms: 0.030291
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.13 vector:mgap_held_wire/hw-035 a streaming request for another local model during a gate-only hold opens at once and gets keep-alives
+ok 79 - MGAP-C-080.13 vector:mgap_held_wire/hw-035 a streaming request for another local model during a gate-only hold opens at once and gets keep-alives
+  ---
+  duration_ms: 0.030042
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.14 vector:mgap_held_wire/hw-036 the queue drained while the gate node still holds: another local model stays held after the phase reads idle
+ok 80 - MGAP-C-080.14 vector:mgap_held_wire/hw-036 the queue drained while the gate node still holds: another local model stays held after the phase reads idle
+  ---
+  duration_ms: 0.029334
+  type: 'test'
+  ...
+# Subtest: MGAP-C-080.14 vector:mgap_held_wire/hw-037 a client that leaves while held after the queue drained is dropped and changes nothing
+ok 81 - MGAP-C-080.14 vector:mgap_held_wire/hw-037 a client that leaves while held after the queue drained is dropped and changes nothing
+  ---
+  duration_ms: 0.043666
+  type: 'test'
+  ...
+# Subtest: MGAP-C-010.1 vector:mgap_request/rq-001 prompt, size 768x512, seed 7
+ok 82 - MGAP-C-010.1 vector:mgap_request/rq-001 prompt, size 768x512, seed 7
+  ---
+  duration_ms: 1.369625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.1 vector:mgap_request/rq-002 negative_prompt and steps as top-level fields
+ok 83 - MGAP-C-011.1 vector:mgap_request/rq-002 negative_prompt and steps as top-level fields
+  ---
+  duration_ms: 0.144083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.2 vector:mgap_request/rq-003 model naming an installed text to image workflow
+ok 84 - MGAP-C-011.2 vector:mgap_request/rq-003 model naming an installed text to image workflow
+  ---
+  duration_ms: 0.121375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.3 vector:mgap_request/rq-004 model dall-e-3 leaves the mode default and is ignored
+ok 85 - MGAP-C-011.3 vector:mgap_request/rq-004 model dall-e-3 leaves the mode default and is ignored
+  ---
+  duration_ms: 0.149625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.3 vector:mgap_request/rq-005 a workflow of another mode is not this mode's workflow
+ok 86 - MGAP-C-011.3 vector:mgap_request/rq-005 a workflow of another mode is not this mode's workflow
+  ---
+  duration_ms: 0.119083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.4 vector:mgap_request/rq-006 size auto leaves width and height to the workflow
+ok 87 - MGAP-C-011.4 vector:mgap_request/rq-006 size auto leaves width and height to the workflow
+  ---
+  duration_ms: 0.085917
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.4 MGAP-C-012.1 MGAP-C-013.1 vector:mgap_request/rq-007 size absent, n absent (MGAP-C-012.1), response_format absent (MGAP-C-013.1)
+ok 88 - MGAP-C-011.4 MGAP-C-012.1 MGAP-C-013.1 vector:mgap_request/rq-007 size absent, n absent (MGAP-C-012.1), response_format absent (MGAP-C-013.1)
+  ---
+  duration_ms: 0.080708
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.5 vector:mgap_request/rq-008 size large
+ok 89 - MGAP-C-011.5 vector:mgap_request/rq-008 size large
+  ---
+  duration_ms: 0.071916
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.5 vector:mgap_request/rq-009 size 1024*768
+ok 90 - MGAP-C-011.5 vector:mgap_request/rq-009 size 1024*768
+  ---
+  duration_ms: 0.078459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.5 vector:mgap_request/rq-010 boundary: size 1024x768 is the accepted form
+ok 91 - MGAP-C-011.5 vector:mgap_request/rq-010 boundary: size 1024x768 is the accepted form
+  ---
+  duration_ms: 0.128333
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.6 vector:mgap_request/rq-011 OpenAI fields TurboLLM does not use
+ok 92 - MGAP-C-011.6 vector:mgap_request/rq-011 OpenAI fields TurboLLM does not use
+  ---
+  duration_ms: 0.092042
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.6 vector:mgap_request/rq-012 the other ignored OpenAI fields and an unknown field
+ok 93 - MGAP-C-011.6 vector:mgap_request/rq-012 the other ignored OpenAI fields and an unknown field
+  ---
+  duration_ms: 0.086709
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.7 vector:mgap_request/rq-013 prompt over value:mgen.prompt.max_chars and steps over value:mgen.steps.range
+ok 94 - MGAP-C-011.7 vector:mgap_request/rq-013 prompt over value:mgen.prompt.max_chars and steps over value:mgen.steps.range
+  ---
+  duration_ms: 0.127917
+  type: 'test'
+  ...
+# Subtest: MGAP-C-011.7 vector:mgap_request/rq-014 boundary: prompt of exactly value:mgen.prompt.max_chars and steps 150
+ok 95 - MGAP-C-011.7 vector:mgap_request/rq-014 boundary: prompt of exactly value:mgen.prompt.max_chars and steps 150
+  ---
+  duration_ms: 0.081583
+  type: 'test'
+  ...
+# Subtest: MGAP-C-102 vector:mgap_request/rq-015 empty prompt names prompt
+ok 96 - MGAP-C-102 vector:mgap_request/rq-015 empty prompt names prompt
+  ---
+  duration_ms: 0.068084
+  type: 'test'
+  ...
+# Subtest: MGAP-C-012.1 vector:mgap_request/rq-016 n 1
+ok 97 - MGAP-C-012.1 vector:mgap_request/rq-016 n 1
+  ---
+  duration_ms: 0.069291
+  type: 'test'
+  ...
+# Subtest: MGAP-C-012.2 vector:mgap_request/rq-017 n 2
+ok 98 - MGAP-C-012.2 vector:mgap_request/rq-017 n 2
+  ---
+  duration_ms: 0.060166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-012.3 vector:mgap_request/rq-018 n 0
+ok 99 - MGAP-C-012.3 vector:mgap_request/rq-018 n 0
+  ---
+  duration_ms: 0.057834
+  type: 'test'
+  ...
+# Subtest: MGAP-C-012.3 vector:mgap_request/rq-019 n two
+ok 100 - MGAP-C-012.3 vector:mgap_request/rq-019 n two
+  ---
+  duration_ms: 0.04575
+  type: 'test'
+  ...
+# Subtest: MGAP-C-013.1 vector:mgap_request/rq-020 response_format b64_json
+ok 101 - MGAP-C-013.1 vector:mgap_request/rq-020 response_format b64_json
+  ---
+  duration_ms: 0.067
+  type: 'test'
+  ...
+# Subtest: MGAP-C-013.2 vector:mgap_request/rq-021 response_format url
+ok 102 - MGAP-C-013.2 vector:mgap_request/rq-021 response_format url
+  ---
+  duration_ms: 0.067875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-013.6 vector:mgap_request/rq-022 response_format png
+ok 103 - MGAP-C-013.6 vector:mgap_request/rq-022 response_format png
+  ---
+  duration_ms: 0.05425
+  type: 'test'
+  ...
+# Subtest: MGAP-C-014.1 vector:mgap_request/rq-023 stream true
+ok 104 - MGAP-C-014.1 vector:mgap_request/rq-023 stream true
+  ---
+  duration_ms: 0.043416
+  type: 'test'
+  ...
+# Subtest: MGAP-C-014 vector:mgap_request/rq-024 partial_images above 0
+ok 105 - MGAP-C-014 vector:mgap_request/rq-024 partial_images above 0
+  ---
+  duration_ms: 0.056625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.1 vector:mgap_request/rq-025 multipart edit with one PNG in image
+ok 106 - MGAP-C-020.1 vector:mgap_request/rq-025 multipart edit with one PNG in image
+  ---
+  duration_ms: 0.705083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.1 vector:mgap_request/rq-026 the file may come as image[]
+ok 107 - MGAP-C-020.1 vector:mgap_request/rq-026 the file may come as image[]
+  ---
+  duration_ms: 0.095041
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.3 vector:mgap_request/rq-027 edit with no image
+ok 108 - MGAP-C-020.3 vector:mgap_request/rq-027 edit with no image
+  ---
+  duration_ms: 0.069958
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.4 vector:mgap_request/rq-028 image whose content is text
+ok 109 - MGAP-C-020.4 vector:mgap_request/rq-028 image whose content is text
+  ---
+  duration_ms: 0.112125
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.4 vector:mgap_request/rq-029 a GIF is outside value:mgen.input.types
+ok 110 - MGAP-C-020.4 vector:mgap_request/rq-029 a GIF is outside value:mgen.input.types
+  ---
+  duration_ms: 0.0805
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.4 vector:mgap_request/rq-030 image one byte over value:mgen.input.max_bytes
+ok 111 - MGAP-C-020.4 vector:mgap_request/rq-030 image one byte over value:mgen.input.max_bytes
+  ---
+  duration_ms: 0.084209
+  type: 'test'
+  ...
+# Subtest: MGAP-C-020.4 vector:mgap_request/rq-031 boundary: image of exactly value:mgen.input.max_bytes
+ok 112 - MGAP-C-020.4 vector:mgap_request/rq-031 boundary: image of exactly value:mgen.input.max_bytes
+  ---
+  duration_ms: 0.22175
+  type: 'test'
+  ...
+# Subtest: MGAP-C-021.1 vector:mgap_request/rq-032 edit with a mask
+ok 113 - MGAP-C-021.1 vector:mgap_request/rq-032 edit with a mask
+  ---
+  duration_ms: 0.201917
+  type: 'test'
+  ...
+# Subtest: MGAP-C-021.2 vector:mgap_request/rq-033 edit with two image[] files
+ok 114 - MGAP-C-021.2 vector:mgap_request/rq-033 edit with two image[] files
+  ---
+  duration_ms: 0.166417
+  type: 'test'
+  ...
+# Subtest: MGAP-C-022.1 vector:mgap_request/rq-034 JSON edit naming an image URL
+ok 115 - MGAP-C-022.1 vector:mgap_request/rq-034 JSON edit naming an image URL
+  ---
+  duration_ms: 0.063709
+  type: 'test'
+  ...
+# Subtest: MGAP-C-022.2 vector:mgap_request/rq-035 generations with a multipart body
+ok 116 - MGAP-C-022.2 vector:mgap_request/rq-035 generations with a multipart body
+  ---
+  duration_ms: 0.052542
+  type: 'test'
+  ...
+# Subtest: MGAP-C-102 vector:mgap_request/rq-036 multipart numeric fields accept numeric strings
+ok 117 - MGAP-C-102 vector:mgap_request/rq-036 multipart numeric fields accept numeric strings
+  ---
+  duration_ms: 0.163166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.2 vector:mgap_request/rq-037 multipart create with an input_reference PNG
+ok 118 - MGAP-C-040.2 vector:mgap_request/rq-037 multipart create with an input_reference PNG
+  ---
+  duration_ms: 0.09325
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.3 vector:mgap_request/rq-038 JSON create with no input_reference
+ok 119 - MGAP-C-040.3 vector:mgap_request/rq-038 JSON create with no input_reference
+  ---
+  duration_ms: 0.05825
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.4 vector:mgap_request/rq-039 seconds as the string 8
+ok 120 - MGAP-C-040.4 vector:mgap_request/rq-039 seconds as the string 8
+  ---
+  duration_ms: 0.082375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.4 vector:mgap_request/rq-040 seconds as the number 8
+ok 121 - MGAP-C-040.4 vector:mgap_request/rq-040 seconds as the number 8
+  ---
+  duration_ms: 0.063083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.4 vector:mgap_request/rq-041 seconds 8 in a multipart form
+ok 122 - MGAP-C-040.4 vector:mgap_request/rq-041 seconds 8 in a multipart form
+  ---
+  duration_ms: 0.049791
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.5 vector:mgap_request/rq-042 seconds above value:mgen.video.length_s
+ok 123 - MGAP-C-040.5 vector:mgap_request/rq-042 seconds above value:mgen.video.length_s
+  ---
+  duration_ms: 0.06
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.5 vector:mgap_request/rq-043 seconds below value:mgen.video.length_s
+ok 124 - MGAP-C-040.5 vector:mgap_request/rq-043 seconds below value:mgen.video.length_s
+  ---
+  duration_ms: 0.058542
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.5 vector:mgap_request/rq-044 boundary: seconds 30
+ok 125 - MGAP-C-040.5 vector:mgap_request/rq-044 boundary: seconds 30
+  ---
+  duration_ms: 0.055125
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040 vector:mgap_request/rq-045 a size and model on a video create
+ok 126 - MGAP-C-040 vector:mgap_request/rq-045 a size and model on a video create
+  ---
+  duration_ms: 0.066459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-042.4 vector:mgap_request/rq-046 variant thumbnail
+ok 127 - MGAP-C-042.4 vector:mgap_request/rq-046 variant thumbnail
+  ---
+  duration_ms: 0.062375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-112 vector:mgap_request/rq-047 variant video
+ok 128 - MGAP-C-112 vector:mgap_request/rq-047 variant video
+  ---
+  duration_ms: 0.04625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-112 vector:mgap_request/rq-048 variant absent
+ok 129 - MGAP-C-112 vector:mgap_request/rq-048 variant absent
+  ---
+  duration_ms: 0.040834
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.4 vector:mgap_request/rq-049 empty Idempotency-Key
+ok 130 - MGAP-C-050.4 vector:mgap_request/rq-049 empty Idempotency-Key
+  ---
+  duration_ms: 0.055375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.4 vector:mgap_request/rq-050 Idempotency-Key longer than value:mgap.idempotency_key.max_chars
+ok 131 - MGAP-C-050.4 vector:mgap_request/rq-050 Idempotency-Key longer than value:mgap.idempotency_key.max_chars
+  ---
+  duration_ms: 0.041833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.4 vector:mgap_request/rq-051 boundary: Idempotency-Key of exactly value:mgap.idempotency_key.max_chars
+ok 132 - MGAP-C-050.4 vector:mgap_request/rq-051 boundary: Idempotency-Key of exactly value:mgap.idempotency_key.max_chars
+  ---
+  duration_ms: 0.090833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.4 vector:mgap_request/rq-052 an Idempotency-Key with a control character is not printable
+ok 133 - MGAP-C-050.4 vector:mgap_request/rq-052 an Idempotency-Key with a control character is not printable
+  ---
+  duration_ms: 0.05925
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.4 MGAP-C-109 checkIdempotencyKey accepts 1 to value:mgap.idempotency_key.max_chars printable characters, as mgap_request rq-049 to rq-052
+ok 134 - MGAP-C-050.4 MGAP-C-109 checkIdempotencyKey accepts 1 to value:mgap.idempotency_key.max_chars printable characters, as mgap_request rq-049 to rq-052
+  ---
+  duration_ms: 0.171291
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.1 vector:mgap_reattach/ra-001 disconnect while queued, no retry: cancelled when the period ends
+ok 135 - MGAP-C-031.1 vector:mgap_reattach/ra-001 disconnect while queued, no retry: cancelled when the period ends
+  ---
+  duration_ms: 1.116709
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.2 vector:mgap_reattach/ra-002 render still running after the period: cancelled; its late end is absorbed
+ok 136 - MGAP-C-031.2 vector:mgap_reattach/ra-002 render still running after the period: cancelled; its late end is absorbed
+  ---
+  duration_ms: 0.179834
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.2 vector:mgap_reattach/ra-003 render finishes within the period: done, not cancelled
+ok 137 - MGAP-C-031.2 vector:mgap_reattach/ra-003 render finishes within the period: done, not cancelled
+  ---
+  duration_ms: 0.151166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.3 vector:mgap_reattach/ra-004 disconnect after done changes nothing
+ok 138 - MGAP-C-031.3 vector:mgap_reattach/ra-004 disconnect after done changes nothing
+  ---
+  duration_ms: 0.139792
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.4 vector:mgap_reattach/ra-005 two requests on one key, one disconnects: no grace period, the other gets the images
+ok 139 - MGAP-C-031.4 vector:mgap_reattach/ra-005 two requests on one key, one disconnects: no grace period, the other gets the images
+  ---
+  duration_ms: 0.162459
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.5 vector:mgap_reattach/ra-006 retry with the same key 30 s after the close reattaches
+ok 140 - MGAP-C-031.5 vector:mgap_reattach/ra-006 retry with the same key 30 s after the close reattaches
+  ---
+  duration_ms: 0.128375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.6 vector:mgap_reattach/ra-007 identical request without a key 30 s after the close reattaches
+ok 141 - MGAP-C-031.6 vector:mgap_reattach/ra-007 identical request without a key 30 s after the close reattaches
+  ---
+  duration_ms: 0.116208
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.7 vector:mgap_reattach/ra-008 identical request from another caller makes a new job; the first is still cancelled
+ok 142 - MGAP-C-031.7 vector:mgap_reattach/ra-008 identical request from another caller makes a new job; the first is still cancelled
+  ---
+  duration_ms: 0.117166
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.8 vector:mgap_reattach/ra-009 identical request while the first is connected makes a second job
+ok 143 - MGAP-C-031.8 vector:mgap_reattach/ra-009 identical request while the first is connected makes a second job
+  ---
+  duration_ms: 0.111291
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.9 vector:mgap_reattach/ra-010 identical request after the period makes a new job; the first reads cancelled
+ok 144 - MGAP-C-031.9 vector:mgap_reattach/ra-010 identical request after the period makes a new job; the first reads cancelled
+  ---
+  duration_ms: 0.138709
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.10 vector:mgap_reattach/ra-011 reattach to a job that ended done within the period
+ok 145 - MGAP-C-031.10 vector:mgap_reattach/ra-011 reattach to a job that ended done within the period
+  ---
+  duration_ms: 0.109
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.11 vector:mgap_reattach/ra-012 a reattached request that disconnects starts a new full period
+ok 146 - MGAP-C-031.11 vector:mgap_reattach/ra-012 a reattached request that disconnects starts a new full period
+  ---
+  duration_ms: 0.086833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.11 vector:mgap_reattach/ra-013 and the new period ends in a cancel
+ok 147 - MGAP-C-031.11 vector:mgap_reattach/ra-013 and the new period ends in a cancel
+  ---
+  duration_ms: 0.103083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-031.12 vector:mgap_reattach/ra-014 a different prompt from the same caller makes a new job
+ok 148 - MGAP-C-031.12 vector:mgap_reattach/ra-014 a different prompt from the same caller makes a new job
+  ---
+  duration_ms: 0.094375
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.2 vector:mgap_reattach/ra-015 the key of a done job answers its images, no job
+ok 149 - MGAP-C-050.2 vector:mgap_reattach/ra-015 the key of a done job answers its images, no job
+  ---
+  duration_ms: 0.147083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-050.3 vector:mgap_reattach/ra-016 the same key from another caller is a separate job
+ok 150 - MGAP-C-050.3 vector:mgap_reattach/ra-016 the same key from another caller is a separate job
+  ---
+  duration_ms: 0.066
+  type: 'test'
+  ...
+# Subtest: MGAP-C-032.2 vector:mgap_reattach/ra-017 a cancel by someone else answers the open request with the cancel
+ok 151 - MGAP-C-032.2 vector:mgap_reattach/ra-017 a cancel by someone else answers the open request with the cancel
+  ---
+  duration_ms: 0.056417
+  type: 'test'
+  ...
+# Subtest: MGAP-C-109 vector:mgap_reattach/ra-018 the key of a job cancelled by its grace period answers the cancel
+ok 152 - MGAP-C-109 vector:mgap_reattach/ra-018 the key of a job cancelled by its grace period answers the cancel
+  ---
+  duration_ms: 0.064708
+  type: 'test'
+  ...
+# Subtest: MGAP-C-109 requestFingerprint keeps an absent field distinct from any value and covers the caller, the endpoint and the image
+ok 153 - MGAP-C-109 requestFingerprint keeps an absent field distinct from any value and covers the caller, the endpoint and the image
+  ---
+  duration_ms: 0.165541
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043.1 vector:mgap_video_list/vl-001 45 videos, no parameters
+ok 154 - MGAP-C-043.1 vector:mgap_video_list/vl-001 45 videos, no parameters
+  ---
+  duration_ms: 0.803333
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043.2 vector:mgap_video_list/vl-002 the next page after the first page's last_id
+ok 155 - MGAP-C-043.2 vector:mgap_video_list/vl-002 the next page after the first page's last_id
+  ---
+  duration_ms: 0.113042
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043.2 vector:mgap_video_list/vl-003 the last page
+ok 156 - MGAP-C-043.2 vector:mgap_video_list/vl-003 the last page
+  ---
+  duration_ms: 0.07875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043.3 vector:mgap_video_list/vl-004 limit 500 is lowered to value:mgap.videos.list.max_limit
+ok 157 - MGAP-C-043.3 vector:mgap_video_list/vl-004 limit 500 is lowered to value:mgap.videos.list.max_limit
+  ---
+  duration_ms: 0.099875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043 vector:mgap_video_list/vl-005 boundary: limit equal to the count
+ok 158 - MGAP-C-043 vector:mgap_video_list/vl-005 boundary: limit equal to the count
+  ---
+  duration_ms: 0.091875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043 vector:mgap_video_list/vl-006 order asc
+ok 159 - MGAP-C-043 vector:mgap_video_list/vl-006 order asc
+  ---
+  duration_ms: 0.092958
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043 vector:mgap_video_list/vl-007 same created time: then by ID
+ok 160 - MGAP-C-043 vector:mgap_video_list/vl-007 same created time: then by ID
+  ---
+  duration_ms: 0.07675
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043.4 vector:mgap_video_list/vl-008 videos made from chat or forwarding never appear; deleted ones neither
+ok 161 - MGAP-C-043.4 vector:mgap_video_list/vl-008 videos made from chat or forwarding never appear; deleted ones neither
+  ---
+  duration_ms: 0.070167
+  type: 'test'
+  ...
+# Subtest: MGAP-C-046.3 vector:mgap_video_list/vl-009 a remote credential sees only its own videos
+ok 162 - MGAP-C-046.3 vector:mgap_video_list/vl-009 a remote credential sees only its own videos
+  ---
+  duration_ms: 0.105875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-046.4 vector:mgap_video_list/vl-010 an ungranted key sees every API video
+ok 163 - MGAP-C-046.4 vector:mgap_video_list/vl-010 an ungranted key sees every API video
+  ---
+  duration_ms: 0.112584
+  type: 'test'
+  ...
+# Subtest: MGAP-C-043 vector:mgap_video_list/vl-011 no videos
+ok 164 - MGAP-C-043 vector:mgap_video_list/vl-011 no videos
+  ---
+  duration_ms: 0.086708
+  type: 'test'
+  ...
+# Subtest: MGAP-C-040.1 vector:mgap_video_status/vs-001 a new video reads queued with progress 0
+ok 165 - MGAP-C-040.1 vector:mgap_video_status/vs-001 a new video reads queued with progress 0
+  ---
+  duration_ms: 0.722875
+  type: 'test'
+  ...
+# Subtest: MGAP-C-041.1 vector:mgap_video_status/vs-002 every running stage reads in_progress, percent rounded down
+ok 166 - MGAP-C-041.1 vector:mgap_video_status/vs-002 every running stage reads in_progress, percent rounded down
+  ---
+  duration_ms: 0.130625
+  type: 'test'
+  ...
+# Subtest: MGAP-C-041.3 vector:mgap_video_status/vs-003 done reads completed with progress 100
+ok 167 - MGAP-C-041.3 vector:mgap_video_status/vs-003 done reads completed with progress 100
+  ---
+  duration_ms: 0.075833
+  type: 'test'
+  ...
+# Subtest: MGAP-C-041.4 vector:mgap_video_status/vs-004 backend_failed
+ok 168 - MGAP-C-041.4 vector:mgap_video_status/vs-004 backend_failed
+  ---
+  duration_ms: 0.097083
+  type: 'test'
+  ...
+# Subtest: MGAP-C-041.5 vector:mgap_video_status/vs-005 interrupted by a restart
+ok 169 - MGAP-C-041.5 vector:mgap_video_status/vs-005 interrupted by a restart
+  ---
+  duration_ms: 25.051334
+  type: 'test'
+  ...
+# Subtest: MGAP-C-041.6 vector:mgap_video_status/vs-006 cancelled
+ok 170 - MGAP-C-041.6 vector:mgap_video_status/vs-006 cancelled
+  ---
+  duration_ms: 0.26725
+  type: 'test'
+  ...
+# Subtest: MGAP-C-041.7 vector:mgap_video_status/vs-007 a second sampling pass whose parent percent drops never lowers progress
+ok 171 - MGAP-C-041.7 vector:mgap_video_status/vs-007 a second sampling pass whose parent percent drops never lowers progress
+  ---
+  duration_ms: 0.079292
+  type: 'test'
+  ...
+1..171
+# tests 171
+# suites 0
+# pass 171
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6218.937625

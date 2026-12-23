@@ -1,0 +1,18 @@
+src/media/workflows/test/vectors-mgwf-access.test.ts exit 0 16:27:29 16:27:30
+src/media/workflows/test/vectors-mgwf-destination.test.ts exit 0 16:27:30 16:27:30
+src/media/workflows/test/vectors-mgwf-download-plan.test.ts exit 0 16:27:30 16:27:31
+src/media/workflows/test/vectors-mgwf-frames.test.ts exit 0 16:27:31 16:27:32
+src/media/workflows/test/vectors-mgwf-import-file.test.ts exit 0 16:27:32 16:27:33
+src/media/workflows/test/vectors-mgwf-import-name.test.ts exit 0 16:27:33 16:27:33
+src/media/workflows/test/vectors-mgwf-mapping-check.test.ts exit 0 16:27:33 16:27:34
+src/media/workflows/test/vectors-mgwf-presets.test.ts exit 0 16:27:34 16:27:34
+src/media/workflows/test/vectors-mgwf-proposal.test.ts exit 0 16:27:34 16:27:35
+src/media/workflows/test/vectors-mgwf-ranges.test.ts exit 0 16:27:35 16:27:36
+src/media/workflows/test/vectors-mgwf-readiness.test.ts exit 0 16:27:36 16:27:36
+src/media/workflows/test/vectors-mgwf-removal.test.ts exit 0 16:27:36 16:27:37
+src/media/workflows/test/vectors-mgwf-resolve.test.ts exit 0 16:27:37 16:27:38
+src/media/workflows/test/vectors-mgwf-set-progress.test.ts exit 0 16:27:38 16:27:38
+src/media/workflows/test/vectors-mgwf-size.test.ts exit 0 16:27:38 16:27:39
+src/media/workflows/test/vectors-mgwf-start-guard.test.ts exit 0 16:27:39 16:27:40
+src/media/workflows/test/vectors-mgwf-version-in-effect.test.ts exit 0 16:27:40 16:27:41
+DONE

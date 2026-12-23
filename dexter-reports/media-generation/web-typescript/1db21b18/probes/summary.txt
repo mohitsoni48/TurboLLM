@@ -1,0 +1,7 @@
+probe-c031-image-send exit=0
+probe-c031-gate-image-send exit=0
+probe-c031-other-paths exit=1
+probe-c050-3-video-facts exit=0
+probe-c055-3-job-only exit=0
+probe-c055-3-detail exit=0
+probe-c031-other-paths: 7/7 probe cases pass; file exit 1 from the probe Code case writing after its own teardown (probe fault)

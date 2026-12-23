@@ -1,0 +1,21 @@
+src/media/workflows/test/mgwf-access.test.ts exit 0 16:28:02 16:28:21
+src/media/workflows/test/mgwf-availability-watch.test.ts exit 0 16:28:21 16:28:28
+src/media/workflows/test/mgwf-capabilities-read.test.ts exit 0 16:28:28 16:28:31
+src/media/workflows/test/mgwf-comfy-refusal.test.ts exit 0 16:28:31 16:28:33
+src/media/workflows/test/mgwf-defaults.test.ts exit 0 16:28:33 16:28:36
+src/media/workflows/test/mgwf-destination.test.ts exit 0 16:28:36 16:28:38
+src/media/workflows/test/mgwf-disk-guard.test.ts exit 0 16:28:38 16:28:45
+src/media/workflows/test/mgwf-download-progress.test.ts exit 0 16:28:45 16:29:03
+src/media/workflows/test/mgwf-download-recovery.test.ts exit 0 16:29:03 16:29:25
+src/media/workflows/test/mgwf-downloads.test.ts exit 0 16:29:25 16:30:07
+src/media/workflows/test/mgwf-edit-delete-active.test.ts exit 1 16:30:07 16:30:09
+src/media/workflows/test/mgwf-import.test.ts exit 0 16:30:09 16:30:12
+src/media/workflows/test/mgwf-manifest.test.ts exit 1 16:30:12 16:30:13
+src/media/workflows/test/mgwf-mapping.test.ts exit 0 16:30:13 16:30:15
+src/media/workflows/test/mgwf-privacy.test.ts exit 0 16:30:15 16:30:17
+src/media/workflows/test/mgwf-readiness.test.ts exit 0 16:30:17 16:30:20
+src/media/workflows/test/mgwf-removal.test.ts exit 0 16:30:20 16:30:23
+src/media/workflows/test/mgwf-submit-resolution.test.ts exit 0 16:30:23 16:30:26
+src/downloads/downloads.disk-rule.test.ts exit 0 16:30:26 16:30:26
+src/downloads/downloads.scale.test.ts exit 0 16:30:26 16:30:28
+DONE

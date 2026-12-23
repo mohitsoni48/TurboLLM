@@ -1,0 +1,15 @@
+{
+  "function": "tsup_suite_compare",
+  "description": "TSUP-C-001.1 and TSUP-C-001.2: every test that passed on the base passes on the candidate; only the chat import route-table tests retired under TSUP-C-044 may vanish.",
+  "cases": [
+    {"id": "sc-001", "note": "positive: all pass before and after", "input": {"before": {"a": "pass", "b": "pass"}, "after": {"a": "pass", "b": "pass"}}, "expect": {"holds": true, "regressed": [], "vanished": []}},
+    {"id": "sc-002", "note": "negative: a passing test fails after", "input": {"before": {"a": "pass", "b": "pass"}, "after": {"a": "pass", "b": "fail"}}, "expect": {"holds": false, "regressed": ["b"], "vanished": []}},
+    {"id": "sc-003", "note": "negative: a passing test is skipped after, which is not a pass", "input": {"before": {"a": "pass"}, "after": {"a": "skip"}}, "expect": {"holds": false, "regressed": ["a"], "vanished": []}},
+    {"id": "sc-004", "note": "negative: a passing test disappears without being retired", "input": {"before": {"a": "pass", "b": "pass"}, "after": {"a": "pass"}}, "expect": {"holds": false, "regressed": [], "vanished": ["b"]}},
+    {"id": "sc-005", "note": "positive: a route-table test retired under TSUP-C-044 may vanish", "input": {"before": {"a": "pass", "import route table": "pass"}, "after": {"a": "pass"}, "retired": ["import route table"]}, "expect": {"holds": true, "regressed": [], "vanished": []}},
+    {"id": "sc-006", "note": "boundary: a test failing on the base is not judged", "input": {"before": {"a": "pass", "flaky": "fail"}, "after": {"a": "pass", "flaky": "fail"}}, "expect": {"holds": true, "regressed": [], "vanished": []}},
+    {"id": "sc-007", "note": "boundary: a renamed test is compared under its new name", "input": {"before": {"old": "pass"}, "after": {"new": "pass"}, "renamed": {"old": "new"}}, "expect": {"holds": true, "regressed": [], "vanished": []}},
+    {"id": "sc-008", "note": "negative: a renamed test that fails under its new name", "input": {"before": {"old": "pass"}, "after": {"new": "fail", "old": "pass"}, "renamed": {"old": "new"}}, "expect": {"holds": false, "regressed": ["old"], "vanished": []}},
+    {"id": "sc-009", "note": "positive: new tests added after are not judged", "input": {"before": {"a": "pass"}, "after": {"a": "pass", "characterisation": "pass"}}, "expect": {"holds": true, "regressed": [], "vanished": []}}
+  ]
+}

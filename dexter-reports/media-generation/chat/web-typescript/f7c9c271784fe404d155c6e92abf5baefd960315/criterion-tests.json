@@ -1,0 +1,3296 @@
+{
+ "MGCH-C-001.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 a chat that allows tools offers generate_image and generate_video, prompt required, length_s on video only (backend ready)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 (MGCH-C-101 size, SF-23) a generate_image size \"1024x768\" requests width 1024 and height 768"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 (MGCH-C-101 size, SF-23) a generate_image size \"landscape\" requests the landscape preset of the active workflow"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 vector:mgch_tool_offer/to-001 both tools, length_s on video only"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-005 forward_not_configured on the phone still offers both"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-006 chat tool settings off"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-007 model without tool calls"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-008 empty per-chat list"
+  }
+ ],
+ "MGCH-C-001.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-modes.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 MGCH-C-001.3 generate_image and generate_video calls make text_to_image, image_to_image, text_to_video and image_to_video jobs, the attached image reaching the backend for the input jobs only"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 vector:mgch_tool_call/tc-001 text to image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 vector:mgch_tool_call/tc-002 image to image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 MGCH-C-001.3 MGCH-C-002.1 vector:mgch_tool_call/tc-005 empty input_image is no input"
+  }
+ ],
+ "MGCH-C-001.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-modes.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 MGCH-C-001.3 generate_image and generate_video calls make text_to_image, image_to_image, text_to_video and image_to_video jobs, the attached image reaching the backend for the input jobs only"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.3 vector:mgch_tool_call/tc-003 text to video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.3 MGCH-C-002.1 vector:mgch_tool_call/tc-004 image to video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 MGCH-C-001.3 MGCH-C-002.1 vector:mgch_tool_call/tc-005 empty input_image is no input"
+  }
+ ],
+ "MGCH-C-001.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.4 a per-chat allowed tools list naming generate_video and one other tool offers generate_video and not generate_image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.4 vector:mgch_tool_offer/to-002 per-chat list excludes generate_image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-005 forward_not_configured on the phone still offers both"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-006 chat tool settings off"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-007 model without tool calls"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-008 empty per-chat list"
+  }
+ ],
+ "MGCH-C-001.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.5 a remote credential without media:generate is offered neither generate tool while other tools stay; one with it gets both"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.5 vector:mgch_tool_offer/to-003 credential lacks media:generate"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-005 forward_not_configured on the phone still offers both"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-006 chat tool settings off"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-007 model without tool calls"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-008 empty per-chat list"
+  }
+ ],
+ "MGCH-C-001.6": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.6 the generate tools are still offered with the backend not_configured, stopped_startable and unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.6 vector:mgch_tool_offer/to-004 not_configured still offers both"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-005 forward_not_configured on the phone still offers both"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-006 chat tool settings off"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-007 model without tool calls"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-offer.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.1 MGCH-C-001.4 MGCH-C-001.5 MGCH-C-001.6 vector:mgch_tool_offer/to-008 empty per-chat list"
+  }
+ ],
+ "MGCH-C-002.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.3 MGCH-C-002.1 vector:mgch_tool_call/tc-004 image to video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-call.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-001.2 MGCH-C-001.3 MGCH-C-002.1 vector:mgch_tool_call/tc-005 empty input_image is no input"
+  },
+  {
+   "src": "src/media/chat/card-tool.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-002.1 a generate_video call with an input image shows the approval bar with the animate text and the whole prompt"
+  }
+ ],
+ "MGCH-C-002.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-approval.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 while a generate call waits for approval the queue holds no job and the backend received nothing; Allow then submits exactly one job"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 vector:mgch_tool_policy/tp-001 nothing set asks (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-005 global deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-006 chat deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-007 contrast: an always-ask tool still asks with chat allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-008 allow for one chat does not reach another (characterisation)"
+  }
+ ],
+ "MGCH-C-002.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-approval.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.3 Deny on an offered generate call creates no job and the model receives the existing denied result for that call"
+  }
+ ],
+ "MGCH-C-002.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-approval.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.4 after Allow for this chat the next generate_image call in that chat runs with no approval, while another chat still asks"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.4 vector:mgch_tool_policy/tp-002 allow for this chat (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-005 global deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-006 chat deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-007 contrast: an always-ask tool still asks with chat allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-008 allow for one chat does not reach another (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.4 vector:mgch_tool_policy/tp-008 an allow saved for another chat does not reach this one (characterisation)"
+  }
+ ],
+ "MGCH-C-002.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-approval.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.5 after Always Allow on a generate_video call, a generate_video call in another chat runs with no approval"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.5 vector:mgch_tool_policy/tp-003 always allow is global (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-005 global deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-006 chat deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-007 contrast: an always-ask tool still asks with chat allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-008 allow for one chat does not reach another (characterisation)"
+  }
+ ],
+ "MGCH-C-002.6": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-approval.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.6 with auto-allow on a generate_image call runs with no approval; a global Deny with auto-allow on denies it with no job"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.6 vector:mgch_tool_policy/tp-004 auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-005 global deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-006 chat deny beats auto-allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-007 contrast: an always-ask tool still asks with chat allow (characterisation)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-policy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-002.2 MGCH-C-002.4 MGCH-C-002.5 MGCH-C-002.6 vector:mgch_tool_policy/tp-008 allow for one chat does not reach another (characterisation)"
+  }
+ ],
+ "MGCH-C-003.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.1 an allowed generate_image call creates one job whose origin is the assistant message that holds the call"
+  }
+ ],
+ "MGCH-C-003.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.2 the reply holds the generation part after \"Here:\" while its job is still queued behind another job"
+  },
+  {
+   "src": "src/media/chat/card-tool.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-003.2 the reply shows the card after \"Here:\" at the call place while the job is still queued"
+  }
+ ],
+ "MGCH-C-003.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.3 the model receives its next request only after the job ended, and no engine request is in flight while the job runs"
+  }
+ ],
+ "MGCH-C-003.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 a done job gives the model status done, the job ID, its media items with type and size, the resolved seed, steps, size and workflow, and that the user sees it"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 vector:mgch_tool_result/tr-001 done image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-002 done video carries duration and length"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-005 interrupted by a restart"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-008 queue_full"
+  }
+ ],
+ "MGCH-C-003.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.5 a failed job gives the model status failed with category backend_failed and the parent reason including \"out of memory\""
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-002 done video carries duration and length"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.5 vector:mgch_tool_result/tr-003 failed"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-005 interrupted by a restart"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-008 queue_full"
+  }
+ ],
+ "MGCH-C-003.6": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.6 a job cancelled through the parent gives the model status cancelled by the user, and the reply continues with its next output"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-002 done video carries duration and length"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.6 vector:mgch_tool_result/tr-004 cancelled from the card"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-005 interrupted by a restart"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-008 queue_full"
+  }
+ ],
+ "MGCH-C-003.7": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-privacy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.7 with \"Log prompts and responses\" off the daemon log holds no prompt text of a generate call, and the turn line names its job ID and output choice"
+  }
+ ],
+ "MGCH-C-004.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-004.1 two generate calls in one reply create two jobs accepted in call order, and the reply holds their parts in that order"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-reply-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-004.1 vector:mgch_reply_parts/rp-002 two calls in call order, second ends first"
+  }
+ ],
+ "MGCH-C-004.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-004.2 with two calls in one reply the model is asked again only after the later of the two jobs ended"
+  }
+ ],
+ "MGCH-C-004.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-004.4 six generate_image calls in one reply create six jobs and six parts, and no tool result is a refusal"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-004.4 boundary: with the queue one below its limit, the first of six calls is accepted and the other five are refused queue_full"
+  }
+ ],
+ "MGCH-C-005.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-005.1 a generate_image call with steps 0 is refused invalid_input naming steps, and the queue is unchanged"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-005.1 boundary: steps 1 and steps 150 are each accepted as a job"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-002 done video carries duration and length"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-005 interrupted by a restart"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-005.1 vector:mgch_tool_result/tr-006 steps out of range"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-008 queue_full"
+  }
+ ],
+ "MGCH-C-005.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-several-calls.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-005.2 with the queue full a generate call is refused queue_full: the model gets the parent reason, no job is created, the stored call is failed"
+  },
+  {
+   "src": "src/media/chat/card-tool.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-005.2 a call refused with queue_full shows the tool call as failed with the queue_full text"
+  }
+ ],
+ "MGCH-C-006.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 an input_image naming an image attached earlier in the chat submits a job whose input bytes are the attached file"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 vector:mgch_input_reference/ir-001 attachment in this chat"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-005 a video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-006 a deleted item"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-007 a reference to nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-008 attachment of another chat"
+  }
+ ],
+ "MGCH-C-006.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.2 an input_image naming an image generated in the same chat submits a job whose input bytes are the generated file"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.2 vector:mgch_input_reference/ir-002 generated in this chat"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-005 a video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-006 a deleted item"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-007 a reference to nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-008 attachment of another chat"
+  }
+ ],
+ "MGCH-C-006.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.3 an input_image naming an image generated in another chat is refused invalid_input on the input image, with no job"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.3 negatives: an input_image naming a generated video, a deleted item or nothing is refused invalid_input on the input image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.3 vector:mgch_input_reference/ir-003 another chat"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-005 a video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-006 a deleted item"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-007 a reference to nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-008 attachment of another chat"
+  }
+ ],
+ "MGCH-C-006.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.4 a later turn names the generated item by its reference with its mode and prompt, and sends no image part and none of its bytes"
+  }
+ ],
+ "MGCH-C-006.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.5 in a chat forked after a generated image, an input_image naming that image submits a job with the same input bytes"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.5 vector:mgch_input_reference/ir-004 copied into the fork"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-005 a video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-006 a deleted item"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-007 a reference to nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-input-reference.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-006.1 MGCH-C-006.2 MGCH-C-006.3 MGCH-C-006.5 vector:mgch_input_reference/ir-008 attachment of another chat"
+  }
+ ],
+ "MGCH-C-007.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-stop-wait.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-007.1 Stop on a reply parked on its generate job cancels the job"
+  },
+  {
+   "src": "src/media/chat/card-tool.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-007.1 Stop during a tool generation cancels its job and the card shows cancelled"
+  }
+ ],
+ "MGCH-C-007.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-stop-wait.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-007.2 after Stop on a parked tool reply the model gets no further request and the reply holds no text after the part"
+  }
+ ],
+ "MGCH-C-010.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 /image a red fox submits one text_to_image job with prompt \"a red fox\" and sends nothing to the model"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 (SF-22) /image a red fox submits its job with no chat model loaded"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 vector:mgch_send_route/sr-001 MGCH-C-010.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  },
+  {
+   "src": "src/media/chat/composer-access.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-010.1 (SF-22) with no chat model loaded /image a fox is posted while a plain \"hello\" is not sent"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-010.1 the composer posts /image a red fox exactly as typed, with a request key, and turns on no skill"
+  }
+ ],
+ "MGCH-C-010.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.2 /video a red fox with one image submits an image_to_video job whose input bytes are that image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.2 vector:mgch_send_route/sr-002 MGCH-C-010.2"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  }
+ ],
+ "MGCH-C-010.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.3 the user message reads \"/image a red fox\" exactly and its reply holds exactly one generation part and no text part"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.3 (SF-21) a second /image to the same chat is accepted while the first forced job still runs"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-010.3 the reply to a composer /image a red fox shows one generation card and no text, under the user message as typed"
+  }
+ ],
+ "MGCH-C-010.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.4 \"please /image a fox\" is one model request whose last user text is that message, after a forced send asked none"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.4 vector:mgch_send_route/sr-003 MGCH-C-010.4"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-010.4 please /image a fox, with the command not at the start, is sent as plain text for the model"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-002 /video with only spaces"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-004 boundary: one image sends"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.4 vector:mgch_composer_check/cc-005 not at the start"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-006 plain text with two images is the model's"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-007 a longer word is not the command"
+  }
+ ],
+ "MGCH-C-010.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 with a skill \"image\" in the library, /image a red fox is still the command: a job, no model request, no skill turned on"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-commands.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 characterisation: \"/imagine a fox\" is plain text for the model (vector mgch_leading_token/lt-006)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 vector:mgch_leading_token/lt-001 /image wins over a skill with ID image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 vector:mgch_leading_token/lt-002 /video wins over a skill with ID video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-004 contrast: another leading /skill-id keeps today's behaviour"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-005 /image with no skills at all"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-006 a leading /token naming no skill is plain text"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-010.5 with a skill whose ID is image, the composer posts /image a red fox as typed and turns the skill on nowhere"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-010.5 characterisation: /wan a short clip still turns skill wan on and sends \"a short clip\" (vector lt-004)"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 vector:mgch_leading_token/lt-001 /image wins over a skill with ID image"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 vector:mgch_leading_token/lt-002 /video wins over a skill with ID video"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-004 contrast: another leading /skill-id keeps today's behaviour"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-005 /image with no skills at all"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-006 a leading /token naming no skill is plain text"
+  }
+ ],
+ "MGCH-C-011.1": [
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-011.1 typing / shows /image and /video with their hints, and choosing /image leaves \"/image \" in the composer"
+  }
+ ],
+ "MGCH-C-011.2": [
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-011.2 /image alone sends nothing and the notice asks for a prompt after /image"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 vector:mgch_composer_check/cc-001 /image alone"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-002 /video with only spaces"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-004 boundary: one image sends"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-006 plain text with two images is the model's"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-007 a longer word is not the command"
+  }
+ ],
+ "MGCH-C-011.3": [
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-011.3 /image a fox with two attached images sends nothing and shows the one-image notice"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-011.3 boundary: /image a fox with one attached image is sent with that image (vector cc-004)"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-002 /video with only spaces"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.3 vector:mgch_composer_check/cc-003 two images"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-004 boundary: one image sends"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-006 plain text with two images is the model's"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.2 MGCH-C-011.3 MGCH-C-010.4 vector:mgch_composer_check/cc-007 a longer word is not the command"
+  }
+ ],
+ "MGCH-C-011.4": [
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-011.4 with skills code-review, wan and video, / lists /image, /video, /code-review, /wan in that order, again after closing and reopening"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.4 vector:mgch_slash_list/sl-001 commands above every skill, skill video left out"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.4 vector:mgch_slash_list/sl-002 no skills: only the commands"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-011.4 vector:mgch_slash_list/sl-003 both reserved IDs left out, a longer ID kept"
+  }
+ ],
+ "MGCH-C-012.1": [
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-012.1 the open control opens the panel with Image selected and the composer text as its prompt"
+  }
+ ],
+ "MGCH-C-012.2": [
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-012.2 closing the panel leaves the composer text unchanged"
+  },
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-012.2 negative: an edit to the panel prompt before closing does not change the composer text"
+  }
+ ],
+ "MGCH-C-013.1": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-014.1 vector:mgch_panel_check/pc-001 image mode, collapsed"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-013.1 (SF-20) in Image mode the panel shows prompt, size with the workflow presets and input image, and no length"
+  }
+ ],
+ "MGCH-C-013.2": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.2 vector:mgch_panel_check/pc-002 video mode shows length"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-013.2 (SF-20) in Video mode the panel shows length, starting at the video workflow default"
+  }
+ ],
+ "MGCH-C-013.3": [
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-013.3 Generate in Image mode with the input image submits that image as the input (image to image)"
+  },
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-013.3 after input_remove Generate submits no input image (text to image)"
+  }
+ ],
+ "MGCH-C-013.4": [
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-013.4 an image attached in the composer is pre-selected as the panel input image"
+  }
+ ],
+ "MGCH-C-014.1": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-014.1 vector:mgch_panel_check/pc-001 image mode, collapsed"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-014.1 on opening, Advanced is collapsed and its fields are not shown"
+  }
+ ],
+ "MGCH-C-014.2": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-014.2 vector:mgch_panel_check/pc-003 expanded"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-014.2 (SF-20) expanded, Advanced shows seed (empty reads Random), steps, negative prompt and the mode workflows"
+  }
+ ],
+ "MGCH-C-014.3": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-014.3 vector:mgch_panel_check/pc-004 negative prompt unused"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-014.3 (SF-20) with W2, which does not map negative prompt, the field is disabled with the unused text; with W1 it is enabled"
+  }
+ ],
+ "MGCH-C-014.4": [
+  {
+   "src": "src/media/chat/panel-fields.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-014.4 a seed of 42 entered in Advanced is the requested seed of the send"
+  }
+ ],
+ "MGCH-C-015.1": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-015.1 vector:mgch_panel_check/pc-005 empty prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-validation.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-015.1 with an empty prompt Generate is disabled; a prompt enables it"
+  }
+ ],
+ "MGCH-C-015.2": [
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-006 whitespace prompt"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-015.2 vector:mgch_panel_check/pc-007 steps 0"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-008 boundary steps 1 and 150 pass"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-009 steps 151"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-010 length beyond the workflow's narrower range"
+  },
+  {
+   "src": "src/media/chat/panel-check.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-013.1 MGCH-C-013.2 MGCH-C-014.1 MGCH-C-014.2 MGCH-C-014.3 MGCH-C-015.1 MGCH-C-015.2 vector:mgch_panel_check/pc-011 seed above the parent range"
+  },
+  {
+   "src": "src/media/chat/panel-validation.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-015.2 (SF-20) steps 0 and 151 show the field error on steps and send nothing; steps 1 and 150 send"
+  }
+ ],
+ "MGCH-C-015.3": [
+  {
+   "src": "src/media/chat/panel-validation.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-015.3 an invalid_input refusal naming the input image shows on the input image field, the panel staying open with its values"
+  }
+ ],
+ "MGCH-C-016.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-request-key.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-016.1 two sends with the same request key 50 ms apart make exactly one job and one reply"
+  },
+  {
+   "src": "src/media/chat/panel-validation.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-016.1 a double activation 50 ms apart makes at most two sends with one request key, Generate disabled until the answer"
+  }
+ ],
+ "MGCH-C-016.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-request-key.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-016.2 a resend with key k1 after a dropped answer returns the same user message, reply and job; one of each is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-request-key.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-016.2 two concurrent sends with key k2 make one job and one reply"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-request-key.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-016.2 negative: a send with a new key k3 after k1 creates a second job and a second reply"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-request-key.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-016.2 (SF-25) the same client key in two chats makes two jobs, each keyed by its own chat"
+  }
+ ],
+ "MGCH-C-017.1": [
+  {
+   "src": "src/media/chat/panel-input.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-017.1 Use as input on image result g1 opens the panel with g1 as input and its prompt; Generate sends input_image media:g1"
+  }
+ ],
+ "MGCH-C-018.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_reserved-skill-ids.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 creating a skill with ID image is refused with mgch.skill.reserved_id and the skill list and library files are unchanged; video is refused the same way and image-tools is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_reserved-skill-ids.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 two creates with ID image sent at once are both refused and store nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 vector:mgch_skill_store/ss-001 create with ID image"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-004 create with ID video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-005 boundary: a longer ID is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-006 boundary: an import named Videos is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-007 an import named Image Editor is stored"
+  }
+ ],
+ "MGCH-C-018.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_reserved-skill-ids.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.2 importing a skill named Video, or whose name derives to video, is refused with mgch.skill.reserved_id and nothing is stored; Videos is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_reserved-skill-ids.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.2 learning skills from a folder stores notes and not image, and the task result names image with mgch.skill.reserved_id"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_reserved-skill-ids.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.2 a skill saved from a chat whose distilled name is Video is not stored and the task result names video with mgch.skill.reserved_id"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.2 vector:mgch_skill_store/ss-002 import named Video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.2 vector:mgch_skill_store/ss-003 import whose name derives to video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-004 create with ID video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-005 boundary: a longer ID is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-006 boundary: an import named Videos is stored"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-skill-store.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.1 MGCH-C-018.2 vector:mgch_skill_store/ss-007 an import named Image Editor is stored"
+  }
+ ],
+ "MGCH-C-018.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-018.3 vector:mgch_leading_token/lt-003 @image turns the existing skill on and stays in the text"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-004 contrast: another leading /skill-id keeps today's behaviour"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-005 /image with no skills at all"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-leading-token.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-006 a leading /token naming no skill is plain text"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-018.3 characterisation: an @image mention turns skill image on and stays in the text (vector lt-003)"
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-018.3 typing @ offers @image; choosing it and sending turns skill image on and posts \"@image describe this photo\""
+  },
+  {
+   "src": "src/media/chat/composer-commands.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-018.3 negative: with skill image, / offers the /image command and no /image skill entry (vector sl-003)"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-018.3 vector:mgch_leading_token/lt-003 @image turns the existing skill on and stays in the text"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-004 contrast: another leading /skill-id keeps today's behaviour"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-005 /image with no skills at all"
+  },
+  {
+   "src": "src/media/chat/composer-commands.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-010.5 MGCH-C-018.3 vector:mgch_leading_token/lt-006 a leading /token naming no skill is plain text"
+  }
+ ],
+ "MGCH-C-020.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-output.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-020.1 output auto: \"hello\" is answered by the model (one request), and an output video send beside it asks none"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-020.1 vector:mgch_send_route/sr-004 no output field"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  }
+ ],
+ "MGCH-C-020.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-output.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-020.2 output video: \"waves\" submits a text_to_video job with prompt \"waves\" and the model receives no request"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-020.2 vector:mgch_send_route/sr-005 output video"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  }
+ ],
+ "MGCH-C-020.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-output.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-020.3 output image with seed 7 and steps 20 submits a job whose requested seed is 7 and steps 20"
+  }
+ ],
+ "MGCH-C-020.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-privacy.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-020.4 telemetry sent during a forced and a tool generation holds no prompt text and no tool arguments"
+  }
+ ],
+ "MGCH-C-021.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-lifecycle.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-021.1 a model reply that writes text, calls generate_image and writes more reads as text, image, text in that order"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-reply-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-021.1 vector:mgch_reply_parts/rp-001 text, image, text"
+  }
+ ],
+ "MGCH-C-021.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-parts-stream.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-021.2 an image result is a part with its media item ID, type image, width 16 and height 9"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-parts-stream.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-021.2 a video result is a part with type video and a duration of 2 s"
+  }
+ ],
+ "MGCH-C-021.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-parts-stream.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-021.3 a read while the job is held at step 4 holds the generation part with the job ID and state rendering"
+  }
+ ],
+ "MGCH-C-022.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-parts-stream.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-022.1 the turn stream sends part_added naming the job before any job_progress, then progress and one part_done, with increasing seq"
+  }
+ ],
+ "MGCH-C-022.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-parts-stream.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-022.2 a viewer reattaching at step 8 first gets the parts so far (stage rendering, step at least 8), then live frames whose seq continue without gaps"
+  }
+ ],
+ "MGCH-C-023.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-refusals.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-023.1 a remote credential without media:generate sending output image is refused permission_denied; chat and queue unchanged"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-refusals.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-023.1 contrast: the same send from a remote credential holding media:generate submits the job"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-023.1 vector:mgch_send_route/sr-006 MGCH-C-023.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  }
+ ],
+ "MGCH-C-023.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-refusals.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-023.2 an empty prompt with output image is refused invalid_input naming prompt and stores nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-refusals.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-023.2 boundary: /image a fox with two images is refused invalid_input naming input_image and stores nothing (sr-009)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-023.2 vector:mgch_send_route/sr-007 empty prompt"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-008 /image alone on the API"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-009 two images on a forced send"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-010 auto without the capability is the model's"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-011 /image typed without the capability"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-send-route.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-010.1 MGCH-C-010.2 MGCH-C-010.4 MGCH-C-020.1 MGCH-C-020.2 MGCH-C-023.1 MGCH-C-023.2 vector:mgch_send_route/sr-012 output image with one attachment"
+  }
+ ],
+ "MGCH-C-030.1": [
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-030.1 a job third in the queue shows queued with 2 ahead, then 1 ahead when the first job ends"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 vector:mgch_card_view/cv-001 two ahead"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 vector:mgch_card_view/cv-002 one ahead"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-030.2": [
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-030.2 a rendering job shows rendering with the current step and the total"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.2 MGCH-C-034.4 vector:mgch_card_view/cv-003 rendering, MGCH-C-034.4 no retry while running"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-030.3": [
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-030.3 the last job of a queue shows its result on the card at once while the model reloads, and the card never shows the reloading text"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.3 vector:mgch_card_view/cv-004 done while the queue reloads"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-031.1": [
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 vector:mgch_card_percent/cp-004 whole numbers pass through"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-005 below one"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-006 an older status read arriving late"
+  },
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-031.1 at every sample the card shows the parent percent of the job rounded down"
+  }
+ ],
+ "MGCH-C-031.3": [
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.3 vector:mgch_card_percent/cp-001 MGCH-C-031.3"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-005 below one"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-006 an older status read arriving late"
+  },
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-031.3 a job at 42.7 percent shows 42 percent on the card and as the progress bar value, with no decimal part"
+  }
+ ],
+ "MGCH-C-031.4": [
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.4 vector:mgch_card_percent/cp-002 MGCH-C-031.4"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-005 below one"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-006 an older status read arriving late"
+  },
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-031.4 a job at 99.9 percent shows 99, not 100"
+  }
+ ],
+ "MGCH-C-031.2": [
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.2 vector:mgch_card_percent/cp-003 second pass reports less"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-005 below one"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-006 an older status read arriving late"
+  },
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-031.2 across a second sampling pass whose progress starts lower, the card percent does not decrease"
+  }
+ ],
+ "MGCH-C-032.1": [
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-032.1 a preview frame sent while rendering appears in the card with the preview alt text"
+  }
+ ],
+ "MGCH-C-032.2": [
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-032.2 a newer frame replaces the shown one and the card never shows two previews"
+  }
+ ],
+ "MGCH-C-032.3": [
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-032.3 once the job is done the card shows the result and no preview"
+  }
+ ],
+ "MGCH-C-033.1": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-033.1 Cancel on a queued job ends it cancelled, the card shows cancelled and Cancel is gone"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-033.1 vector:mgch_card_view/cv-005 cancelled"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-033.2": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-033.2 Cancel on a rendering job ends it cancelled and the card keeps no preview or partial result"
+  }
+ ],
+ "MGCH-C-033.3": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-033.3 Cancel pressed twice sends one cancel while the first is unanswered, and the card shows cancelled once"
+  }
+ ],
+ "MGCH-C-033.4": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-033.4 Cancel racing the job finishing leaves the card showing the result, not cancelled"
+  }
+ ],
+ "MGCH-C-034.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-card-retry.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-034.1 Retry of a failed forced job (seed 42, steps 20) submits a new job with the same requested fields, workflow and origin"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-resubmit.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-034.1 vector:mgch_resubmit/rs-001 retry keeps fields and origin"
+  },
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-034.1 Retry on a failed card posts the Retry of that part once"
+  }
+ ],
+ "MGCH-C-034.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-card-retry.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-034.2 after Retry the same generation part names the new job and the reply holds as many parts as before"
+  },
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-034.2 after Retry the same card shows the new job progress and the reply holds no extra part"
+  }
+ ],
+ "MGCH-C-034.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-card-retry.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-034.3 Retry of a tool-triggered card whose reply ended asks the model nothing and adds no text to the reply"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-resubmit.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-034.3 vector:mgch_resubmit/rs-002 retry never resumes the model"
+  }
+ ],
+ "MGCH-C-034.4": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-034.4 Retry is not shown on a done or a rendering card, and is offered on a cancelled and an interrupted card"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.2 MGCH-C-034.4 vector:mgch_card_view/cv-003 rendering, MGCH-C-034.4 no retry while running"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-035.1": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-035.1 a job failed with backend_failed shows failed with ComfyUI message in the reason"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-035.1 vector:mgch_card_view/cv-006 failed"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-035.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-card-retry.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-035.2 after a hard kill while rendering at step 10, the part reads interrupted and Retry submits a new job"
+  },
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-035.2 a job interrupted by a restart shows interrupted and Retry"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-035.2 vector:mgch_card_view/cv-007 interrupted"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  }
+ ],
+ "MGCH-C-036.1": [
+  {
+   "src": "src/media/chat/card-reopen.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-036.1 after a page reload mid-render the card shows the current stage and step from the status read within 1 s, with no new event"
+  }
+ ],
+ "MGCH-C-036.2": [
+  {
+   "src": "src/media/chat/card-reopen.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-036.2 a job that ended while another chat was open shows its result as soon as the chat is reopened"
+  }
+ ],
+ "MGCH-C-037.1": [
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-037.1 a done image job shows the image inline at its aspect ratio with the image alt text"
+  }
+ ],
+ "MGCH-C-037.2": [
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-037.2 a done video job shows a video with play controls that does not start playing by itself"
+  }
+ ],
+ "MGCH-C-037.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-parts-stream.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-037.3 a job with two outputs gives its reply two image parts (vector mgch_reply_parts/rp-003)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-reply-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-037.3 vector:mgch_reply_parts/rp-003 two outputs"
+  },
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-037.3 a job with two outputs shows both images in the reply"
+  }
+ ],
+ "MGCH-C-037.4": [
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-037.4 a deleted item shows the deleted marker in its place"
+  }
+ ],
+ "MGCH-C-038.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-details.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-038.1 Details of a job sent with an empty seed shows the seed the job record resolved"
+  },
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-038.1 Details of a job submitted with an empty seed shows the seed the backend used"
+  }
+ ],
+ "MGCH-C-038.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-details.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-038.2 Details lists the workflow name and version and negative_prompt among the ignored fields, as the job record does"
+  },
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-038.2 Details lists the workflow name and version, the ignored negative prompt, and the mode, prompt, negative prompt, size and steps"
+  }
+ ],
+ "MGCH-C-040.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-setup.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 with no ComfyUI address, /image a fox stores a reply with one part naming no job and the not_configured refusal; no job exists"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 vector:mgch_setup_card/sc-001 MGCH-C-040.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-002 MGCH-A-001.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-004 start failed"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-005 forward unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-006 forward forbidden"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-007 negative: backend_failed is a failed card"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-008 negative: queue_full is a failed tool call"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-012 starting"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-013 unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-014 MGCH-A-001.3"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-015 panel on the phone without a link"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-016 panel with a forbidden link"
+  },
+  {
+   "src": "src/media/chat/card-setup.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-040.1 /image a fox with no ComfyUI address set shows a setup card with the not-configured text, Open Settings and Retry"
+  }
+ ],
+ "MGCH-C-040.2": [
+  {
+   "src": "src/media/chat/card-setup.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-040.2 activating Open Settings on the setup card opens Settings at the ComfyUI section"
+  }
+ ],
+ "MGCH-C-040.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-stop-wait.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.3 a generate call with no ComfyUI address puts a not_configured setup part in the reply and gives the model refused not_configured"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-002 done video carries duration and length"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-005 interrupted by a restart"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.3 vector:mgch_tool_result/tr-007 not configured"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-tool-result.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-003.4 MGCH-C-003.5 MGCH-C-003.6 MGCH-C-005.1 MGCH-C-040.3 vector:mgch_tool_result/tr-008 queue_full"
+  }
+ ],
+ "MGCH-C-040.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-setup.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.4 after the ComfyUI address is set, Retry on the setup part submits a job and the same part names it"
+  },
+  {
+   "src": "src/media/chat/card-setup.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-040.4 Retry on the setup card posts the Retry of that part and the part becomes a progress card"
+  }
+ ],
+ "MGCH-C-040.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_api-setup.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.5 with a silent ComfyUI address, the forced job fails backend_unreachable and its part says so"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_api-setup.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.5 negative: a backend_failed job ends its part failed with category backend_failed, not a setup category (sc-007)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-002 MGCH-A-001.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.5 vector:mgch_setup_card/sc-003 MGCH-C-040.5"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-004 start failed"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-005 forward unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-006 forward forbidden"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-007 negative: backend_failed is a failed card"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-008 negative: queue_full is a failed tool call"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-012 starting"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-013 unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-014 MGCH-A-001.3"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-015 panel on the phone without a link"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-016 panel with a forbidden link"
+  },
+  {
+   "src": "src/media/chat/card-setup.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-040.5 a job that fails backend_unreachable shows the setup card with the unreachable text, and one that fails backend_failed a failed card"
+  }
+ ],
+ "MGCH-C-041.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-002 MGCH-A-001.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-004 start failed"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-005 forward unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-006 forward forbidden"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-007 negative: backend_failed is a failed card"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-008 negative: queue_full is a failed tool call"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-041.1 vector:mgch_setup_card/sc-009 MGCH-C-041.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-012 starting"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-013 unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-014 MGCH-A-001.3"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-015 panel on the phone without a link"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-016 panel with a forbidden link"
+  },
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-041.1 with availability not_configured the panel shows the setup card and Generate is disabled"
+  },
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-041.1 negative: with availability unreachable the panel shows the setup card and Generate is disabled"
+  }
+ ],
+ "MGCH-C-041.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-002 MGCH-A-001.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-004 start failed"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-005 forward unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-006 forward forbidden"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-007 negative: backend_failed is a failed card"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-008 negative: queue_full is a failed tool call"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-041.2 vector:mgch_setup_card/sc-010 MGCH-C-041.2"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-012 starting"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-013 unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-014 MGCH-A-001.3"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-015 panel on the phone without a link"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-016 panel with a forbidden link"
+  },
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-041.2 with availability stopped_startable Generate is enabled and no setup card is shown"
+  }
+ ],
+ "MGCH-C-041.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-002 MGCH-A-001.1"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-004 start failed"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-005 forward unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-006 forward forbidden"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-007 negative: backend_failed is a failed card"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-008 negative: queue_full is a failed tool call"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-041.3 vector:mgch_setup_card/sc-011 MGCH-C-041.3"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-012 starting"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-013 unreachable"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-014 MGCH-A-001.3"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-015 panel on the phone without a link"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-setup-card.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-040.1 MGCH-C-040.5 MGCH-C-041.1 MGCH-C-041.2 MGCH-C-041.3 vector:mgch_setup_card/sc-016 panel with a forbidden link"
+  },
+  {
+   "src": "src/media/chat/panel-open-close.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-041.3 when availability becomes ready while the panel is open the setup card goes and Generate is enabled, without reopening"
+  }
+ ],
+ "MGCH-C-050.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-050.1 a send held behind three jobs sends waiting {count: 3}, then {count: 2} after one job ends"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 vector:mgch_wait_display/wd-001 three left"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 vector:mgch_wait_display/wd-002 two left"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 MGCH-C-050.4 MGCH-C-052.1 MGCH-C-056.1 MGCH-C-056.2 vector:mgch_wait_display/wd-006 not waiting"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-050.1 the reply shows waiting for media with 3, then 2 after one job ends"
+  }
+ ],
+ "MGCH-C-050.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-050.2 a send held for 65 minutes behind one job stays open with no error and is answered after the reload"
+  }
+ ],
+ "MGCH-C-050.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-050.3 after every job ends and the model is reloaded, the held reply streams \"hello back\" with no further send"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-050.3 once the model is loaded the waiting reply streams \"hello back\" without the user sending again"
+  }
+ ],
+ "MGCH-C-050.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-050.4 after the last job ends, with the reload held, the turn sends waiting {reloading: true, model} with no count"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.4 MGCH-C-056.2 vector:mgch_wait_display/wd-003 reloading names the model, no count"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 MGCH-C-050.4 MGCH-C-052.1 MGCH-C-056.1 MGCH-C-056.2 vector:mgch_wait_display/wd-006 not waiting"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-050.4 after the last job ends and while the queue reloads, the reply shows the reloading text naming the model and no job count"
+  }
+ ],
+ "MGCH-C-051.1": [
+  {
+   "src": "src/media/chat/wait-latest.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-051.1 vector:mgch_wait_latest/wl-001 stream blocked, poll shows the drop"
+  },
+  {
+   "src": "src/media/chat/wait-latest.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-051.1 MGCH-W-001.2 vector:mgch_wait_latest/wl-002 a late poll older than an event is ignored"
+  },
+  {
+   "src": "src/media/chat/wait-latest.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-051.1 MGCH-W-001.2 vector:mgch_wait_latest/wl-003 reloading after the last job"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-051.1 with the event stream silent, the count drops within poll_s plus 1 s of a job ending, and the reads are poll_s apart"
+  }
+ ],
+ "MGCH-C-051.2": [
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-051.2 the page stops reading the model wait state once the reply starts"
+  }
+ ],
+ "MGCH-C-052.1": [
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-052.1 vector:mgch_wait_display/wd-004 a failure ahead is a notice"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 MGCH-C-050.4 MGCH-C-052.1 MGCH-C-056.1 MGCH-C-056.2 vector:mgch_wait_display/wd-006 not waiting"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-052.1 a job failing while a message waits shows the failed-ahead notice with the reason, and the failed job card shows the failure"
+  }
+ ],
+ "MGCH-C-052.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-052.2 when a job ahead fails the held send keeps waiting and is answered after the reload"
+  }
+ ],
+ "MGCH-C-053.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-053.1 a failed reload ends the held turn with the reload_failed error naming the model; the done job's part is unchanged in its own chat"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-053.1 a reload failure ends the waiting reply with the reload_failed text, and the done result stays in its chat"
+  }
+ ],
+ "MGCH-C-054.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-054.1 Stop on the held turn leaves the queue as it was and sends no cancel"
+  }
+ ],
+ "MGCH-C-054.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-waiting.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-054.2 after Stop and the reload, the stopped held turn produced no reply text and the model got no request for it"
+  }
+ ],
+ "MGCH-C-055.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-swap.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-055.1 /image a fox during a swap answers at once with part_added; its job is queued with 2 ahead and no waiting frame is sent"
+  },
+  {
+   "src": "src/media/chat/composer-access.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-055.1 (SF-22) with the model swapped out by the queue the composer and Send stay usable and /image a fox is posted"
+  }
+ ],
+ "MGCH-C-056.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-stop-wait.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-056.1 a parked tool reply whose job ends while two more jobs run reads waiting with 2 left, then continues after the model reloads"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-056.1 vector:mgch_wait_display/wd-005 paused tool reply, two still queued"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 MGCH-C-050.4 MGCH-C-052.1 MGCH-C-056.1 MGCH-C-056.2 vector:mgch_wait_display/wd-006 not waiting"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-056.1 a tool reply whose job ended with two jobs still queued shows its result, then waiting for media with 2, and continues after the reload"
+  }
+ ],
+ "MGCH-C-056.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-stop-wait.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-056.2 a parked tool reply whose job was the only one reads waiting reloading the model until it is loaded, then continues"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.4 MGCH-C-056.2 vector:mgch_wait_display/wd-003 reloading names the model, no count"
+  },
+  {
+   "src": "src/media/chat/wait-display.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-050.1 MGCH-C-050.4 MGCH-C-052.1 MGCH-C-056.1 MGCH-C-056.2 vector:mgch_wait_display/wd-006 not waiting"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-056.2 a tool reply whose job was the last of the queue shows its result and under it the reloading text naming the model, then continues"
+  }
+ ],
+ "MGCH-C-080.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-branches.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.1 Regenerate of the reply to /image a red fox submits one new text_to_image job \"a red fox\" in the new version, with no model request"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-resubmit.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.1 vector:mgch_resubmit/rs-003 regenerate forced"
+  }
+ ],
+ "MGCH-C-080.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-branches.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.2 switching back to the earlier version shows its part with m1, whose bytes are unchanged"
+  }
+ ],
+ "MGCH-C-080.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-versions.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.3 regenerating a model reply that called generate_image submits a job owned by the new version and leaves the earlier item unchanged"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-resubmit.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.3 vector:mgch_resubmit/rs-005 regenerate a model reply"
+  }
+ ],
+ "MGCH-C-080.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-branches.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.4 a Regenerate of a forced job sent with an empty seed requests no seed and runs with a newly drawn one"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-resubmit.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-080.4 vector:mgch_resubmit/rs-004 empty seed stays empty"
+  }
+ ],
+ "MGCH-C-081.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-branches.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.1 editing /image a fox to /image a wolf submits a text_to_image job \"a wolf\" whose origin is in the new branch"
+  }
+ ],
+ "MGCH-C-081.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-branches.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.2 after the edit the old branch still shows the fox image f1"
+  }
+ ],
+ "MGCH-C-081.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-branches.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 editing a later message keeps the earlier cat image c1 in the new branch; the media store neither counts nor stores anything new"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 vector:mgch_copy_parts/cy-002 edit copies a reference"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-003 fork of a fork keeps the first source"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-004 a running job's part is copied the same way"
+  }
+ ],
+ "MGCH-C-082.1": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.1 the fork copies the reply as a reference to the same job and media item g1 (vector mgch_copy_parts/cy-001)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-001 fork of an owning part"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-003 fork of a fork keeps the first source"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-004 a running job's part is copied the same way"
+  }
+ ],
+ "MGCH-C-082.2": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.2 forking changes neither the item count, the stored bytes nor the files, and the store registers or copies nothing"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-001 fork of an owning part"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-003 fork of a fork keeps the first source"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-copy-parts.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-081.3 MGCH-C-082.1 MGCH-C-082.2 vector:mgch_copy_parts/cy-004 a running job's part is copied the same way"
+  }
+ ],
+ "MGCH-C-082.3": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.3 after the fork is deleted, g1 is still readable and listed in S"
+  }
+ ],
+ "MGCH-C-082.4": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.4 after the source T is deleted the fork keeps t1; deleting the fork then deletes t1 once and its file goes"
+  }
+ ],
+ "MGCH-C-082.5": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 a fork of the reply to /image a red fox while its job renders is created; its copy names the job and then shows the same media item"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 vector:mgch_fork_gate/fg-001 forced reply while its job renders"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.6 MGCH-C-082.8 vector:mgch_fork_gate/fg-004 tool reply streaming its text after the job ended"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.6 MGCH-C-082.8 vector:mgch_fork_gate/fg-005 a reply that has ended"
+  },
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-082.5 Fork from here on the reply to /image a red fox while its job renders opens a fork whose copied card shows the current stage, then the image"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.7 MGCH-C-111 vector:mgch_card_view/cv-013 a fork's copy follows a rendering job without Cancel (MGCH-C-111)"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-111 vector:mgch_card_view/cv-015 a fork's copy shows the result when the job is done (MGCH-C-111)"
+  }
+ ],
+ "MGCH-C-082.6": [
+  {
+   "src": "daemon-chat/src_chat_media_test_tool-versions.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.6 Fork from here on a tool reply parked on its job is created, its copied part follows the job, the model is never asked for the fork, and the source continues"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.6 vector:mgch_fork_gate/fg-002 tool reply paused on its generate_image job"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.6 MGCH-C-082.8 vector:mgch_fork_gate/fg-004 tool reply streaming its text after the job ended"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.6 MGCH-C-082.8 vector:mgch_fork_gate/fg-005 a reply that has ended"
+  }
+ ],
+ "MGCH-C-082.7": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.7 Retry on the fork's copied card is refused and creates no job, while Retry on the source's card is accepted"
+  },
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-082.7 a fork's copied card shows no Cancel while its job runs and no Retry after it fails, while the source card offers both"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-008 starting"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-009 freeing the GPU"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-010 saving"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-011 link down mid-render"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-030.1 MGCH-C-030.2 MGCH-C-030.3 MGCH-C-033.1 MGCH-C-034.4 MGCH-C-035.1 MGCH-C-035.2 MGCH-C-082.5 MGCH-C-082.7 vector:mgch_card_view/cv-012 an ended job ignores a down link"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.7 MGCH-C-111 vector:mgch_card_view/cv-013 a fork's copy follows a rendering job without Cancel (MGCH-C-111)"
+  },
+  {
+   "src": "src/media/chat/card-view.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-082.7 MGCH-C-111 vector:mgch_card_view/cv-014 a fork's copy of a failed job offers no Retry (MGCH-C-111)"
+  }
+ ],
+ "MGCH-C-082.8": [
+  {
+   "src": "daemon-chat/src_chat_media_test_forced-fork.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.8 characterisation: a fork of a reply still streaming text is refused generation_in_flight and creates no chat; once ended it succeeds (fg-003, fg-005)"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.8 vector:mgch_fork_gate/fg-003 model streaming text into the reply"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.6 MGCH-C-082.8 vector:mgch_fork_gate/fg-004 tool reply streaming its text after the job ended"
+  },
+  {
+   "src": "daemon-chat/src_chat_media_test_vectors-fork-gate.test.ts.log",
+   "status": "pass",
+   "title": "MGCH-C-082.5 MGCH-C-082.6 MGCH-C-082.8 vector:mgch_fork_gate/fg-005 a reply that has ended"
+  }
+ ],
+ "MGCH-C-070.1": [
+  {
+   "src": "src/media/chat/card-strings.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-070.1 every visible text of the panel, the cards, the setup card, the results with Details and the waiting reply comes from an mgch. or mgen. string key"
+  }
+ ],
+ "MGCH-C-070.2": [
+  {
+   "src": "src/media/chat/result-inline.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-070.2 in de-DE Details groups the seed 1234567 and the size 1024 with dots; en-US groups them with commas"
+  }
+ ],
+ "MGCH-C-071.1": [
+  {
+   "src": "src/media/chat/card-actions.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.1 Cancel, Retry, Details and Use as input are reached by Tab, work with Enter or Space and are named from their string keys"
+  },
+  {
+   "src": "src/media/chat/panel-a11y.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.1 every panel control is reached by Tab and named by its string key text"
+  },
+  {
+   "src": "src/media/chat/panel-a11y.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.1 the mode choices, Generate and Close are operated with Space and Enter"
+  },
+  {
+   "src": "src/media/chat/panel-a11y.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.1 an automated accessibility scan of the open panel reports no violations"
+  }
+ ],
+ "MGCH-C-071.2": [
+  {
+   "src": "src/media/chat/panel-a11y.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.2 the Advanced control is a disclosure whose expanded state reads collapsed, then expanded after Enter"
+  }
+ ],
+ "MGCH-C-071.3": [
+  {
+   "src": "src/media/chat/announcements.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-071.3 vector:mgch_announcements/an-001 steps are not announced"
+  },
+  {
+   "src": "src/media/chat/announcements.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-071.3 vector:mgch_announcements/an-002 a repeated end is announced once"
+  },
+  {
+   "src": "src/media/chat/announcements.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-071.3 vector:mgch_announcements/an-003 a late event after the end is silent"
+  },
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.3 during one render the card announces each stage change and the end once, politely, and no step"
+  }
+ ],
+ "MGCH-C-071.4": [
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-005 below one"
+  },
+  {
+   "src": "src/media/chat/card-percent.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-031.1 MGCH-C-031.2 MGCH-C-031.3 MGCH-C-031.4 MGCH-C-071.4 vector:mgch_card_percent/cp-006 an older status read arriving late"
+  },
+  {
+   "src": "src/media/chat/card-stages.test.tsx",
+   "status": "pass",
+   "title": "MGCH-C-071.4 the card progress indicator exposes the whole percent 42 as its value with maximum 100"
+  }
+ ],
+ "MGCH-W-001.1": [
+  {
+   "src": "src/media/chat/card-reopen.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-001.1 a tab whose connection drops mid-render and returns after the job finished shows the result in the card without a page reload"
+  }
+ ],
+ "MGCH-W-001.2": [
+  {
+   "src": "src/media/chat/wait-latest.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-051.1 MGCH-W-001.2 vector:mgch_wait_latest/wl-002 a late poll older than an event is ignored"
+  },
+  {
+   "src": "src/media/chat/wait-latest.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-C-051.1 MGCH-W-001.2 vector:mgch_wait_latest/wl-003 reloading after the last job"
+  },
+  {
+   "src": "src/media/chat/wait-latest.vectors.test.ts",
+   "status": "pass",
+   "title": "MGCH-W-001.2 vector:mgch_wait_latest/wl-004 hidden tab, the read on return is newest"
+  },
+  {
+   "src": "src/media/chat/wait-message.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-001.2 a tab hidden while a message waits shows the current count within 1 s of showing again"
+  }
+ ],
+ "MGCH-W-002.1": [
+  {
+   "src": "src/media/chat/panel-input.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-002.1 a PNG dropped on the open panel becomes its input image and Generate sends it as the input"
+  }
+ ],
+ "MGCH-W-002.2": [
+  {
+   "src": "src/media/chat/panel-input.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-002.2 a second image pasted into the panel replaces the dropped one: one input image shown, its bytes sent"
+  }
+ ],
+ "MGCH-W-003.1": [
+  {
+   "src": "src/media/chat/card-reopen.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-003.1 a remote browser shows rendering steps and a live preview on a card, its Cancel ends the job cancelled, and it never addresses ComfyUI or another origin"
+  }
+ ],
+ "MGCH-W-003.2": [
+  {
+   "src": "src/media/chat/card-reopen.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-003.2 (SF-24) a remote browser without media:generate sees the not-allowed marker in place of a result, and no Cancel, Retry, Use as input or panel"
+  },
+  {
+   "src": "src/media/chat/composer-access.test.tsx",
+   "status": "pass",
+   "title": "MGCH-W-003.2 (SF-24) /image a fox is refused with permission_denied, the composer keeps its text, and the panel cannot be opened"
+  }
+ ]
+}

@@ -1,0 +1,655 @@
+TAP version 13
+# Subtest: MGGL-C-020.3 vector:mggl_download_name/dn-001 a PNG from text to image, UTC
+ok 1 - MGGL-C-020.3 vector:mggl_download_name/dn-001 a PNG from text to image, UTC
+  ---
+  duration_ms: 13.247417
+  type: 'test'
+  ...
+# Subtest: MGGL-C-020.3 vector:mggl_download_name/dn-002 an MP4 from image to video
+ok 2 - MGGL-C-020.3 vector:mggl_download_name/dn-002 an MP4 from image to video
+  ---
+  duration_ms: 0.189917
+  type: 'test'
+  ...
+# Subtest: MGGL-C-020.3 vector:mggl_download_name/dn-003 local time crosses midnight ahead of UTC
+ok 3 - MGGL-C-020.3 vector:mggl_download_name/dn-003 local time crosses midnight ahead of UTC
+  ---
+  duration_ms: 0.120542
+  type: 'test'
+  ...
+# Subtest: MGGL-C-020.3 vector:mggl_download_name/dn-004 local time behind UTC
+ok 4 - MGGL-C-020.3 vector:mggl_download_name/dn-004 local time behind UTC
+  ---
+  duration_ms: 0.115208
+  type: 'test'
+  ...
+# Subtest: MGGL-C-020.3 vector:mggl_download_name/dn-005 negative: prompt text with path and quote characters never reaches the name
+ok 5 - MGGL-C-020.3 vector:mggl_download_name/dn-005 negative: prompt text with path and quote characters never reaches the name
+  ---
+  duration_ms: 0.12475
+  type: 'test'
+  ...
+# Subtest: MGGL-C-031.1 MGGL-C-031.2 vector:mggl_export_descriptions/ed-001 text-only: files_included false, descriptions without bytes, sizes or hashes
+ok 6 - MGGL-C-031.1 MGGL-C-031.2 vector:mggl_export_descriptions/ed-001 text-only: files_included false, descriptions without bytes, sizes or hashes
+  ---
+  duration_ms: 7.461292
+  type: 'test'
+  ...
+# Subtest: MGGL-C-032.5 vector:mggl_export_descriptions/ed-002 with media: entries, sizes and hashes; a deleted item only as a description marked deleted
+ok 7 - MGGL-C-032.5 vector:mggl_export_descriptions/ed-002 with media: entries, sizes and hashes; a deleted item only as a description marked deleted
+  ---
+  duration_ms: 0.24325
+  type: 'test'
+  ...
+# Subtest: MGGL-C-031.3 vector:mggl_export_descriptions/ed-003 a chat without generated media: no media field anywhere
+ok 8 - MGGL-C-031.3 vector:mggl_export_descriptions/ed-003 a chat without generated media: no media field anywhere
+  ---
+  duration_ms: 0.115208
+  type: 'test'
+  ...
+# Subtest: MGGL-C-032.6 vector:mggl_export_descriptions/ed-004 an item referenced only on a branch not shown has no entry and no description
+ok 9 - MGGL-C-032.6 vector:mggl_export_descriptions/ed-004 an item referenced only on a branch not shown has no entry and no description
+  ---
+  duration_ms: 0.1755
+  type: 'test'
+  ...
+# Subtest: MGGL-C-032.7 vector:mggl_export_descriptions/ed-005 a fork's export holds its two shared items and its own: three entries
+ok 10 - MGGL-C-032.7 vector:mggl_export_descriptions/ed-005 a fork's export holds its two shared items and its own: three entries
+  ---
+  duration_ms: 0.139458
+  type: 'test'
+  ...
+# Subtest: MGGL-C-032.6 vector:mggl_export_descriptions/ed-006 text-only form: a hidden-branch item has no description either
+ok 11 - MGGL-C-032.6 vector:mggl_export_descriptions/ed-006 text-only form: a hidden-branch item has no description either
+  ---
+  duration_ms: 0.102208
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.2 vector:mggl_export_plan/ep-001 two 3 MB images: 2 files, about 6 MB
+ok 12 - MGGL-C-030.2 vector:mggl_export_plan/ep-001 two 3 MB images: 2 files, about 6 MB
+  ---
+  duration_ms: 13.381042
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.3 vector:mggl_export_plan/ep-002 no generated media: the option is unavailable
+ok 13 - MGGL-C-030.3 vector:mggl_export_plan/ep-002 no generated media: the option is unavailable
+  ---
+  duration_ms: 0.216875
+  type: 'test'
+  ...
+# Subtest: MGGL-C-034.1 vector:mggl_export_plan/ep-003 a running and a queued job are left out
+ok 14 - MGGL-C-034.1 vector:mggl_export_plan/ep-003 a running and a queued job are left out
+  ---
+  duration_ms: 0.108584
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)
+ok 15 - MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)
+  ---
+  duration_ms: 0.125667
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start
+ok 16 - MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start
+  ---
+  duration_ms: 0.119
+  type: 'test'
+  ...
+# Subtest: MGGL-C-036.2 vector:mggl_export_plan/ep-006 one byte over value:mggl.import.max_bytes is too large
+ok 17 - MGGL-C-036.2 vector:mggl_export_plan/ep-006 one byte over value:mggl.import.max_bytes is too large
+  ---
+  duration_ms: 0.100083
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start
+ok 18 - MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start
+  ---
+  duration_ms: 0.177833
+  type: 'test'
+  ...
+# Subtest: MGGL-C-036.3 vector:mggl_export_plan/ep-008 1000 items need 1001 entries and are too large
+ok 19 - MGGL-C-036.3 vector:mggl_export_plan/ep-008 1000 items need 1001 entries and are too large
+  ---
+  duration_ms: 0.170208
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.4 vector:mggl_export_plan/ep-009 one image on the shown branch and one on a regenerated-away branch: 1 file
+ok 20 - MGGL-C-030.4 vector:mggl_export_plan/ep-009 one image on the shown branch and one on a regenerated-away branch: 1 file
+  ---
+  duration_ms: 0.143166
+  type: 'test'
+  ...
+# Subtest: MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable
+ok 21 - MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable
+  ---
+  duration_ms: 0.138291
+  type: 'test'
+  ...
+# Subtest: MGGL-C-032.7 vector:mggl_export_plan/ep-011 a fork with two shared items and one of its own counts three
+ok 22 - MGGL-C-032.7 vector:mggl_export_plan/ep-011 a fork with two shared items and one of its own counts three
+  ---
+  duration_ms: 0.103583
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both
+ok 23 - MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both
+  ---
+  duration_ms: 27.852583
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.1 vector:mggl_import_check/ic-002 one byte over value:mggl.import.max_bytes is refused
+ok 24 - MGGL-C-042.1 vector:mggl_import_check/ic-002 one byte over value:mggl.import.max_bytes is refused
+  ---
+  duration_ms: 0.175125
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted
+ok 25 - MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted
+  ---
+  duration_ms: 0.146583
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.2 vector:mggl_import_check/ic-004 declared unpacked total over the cap is refused
+ok 26 - MGGL-C-042.2 vector:mggl_import_check/ic-004 declared unpacked total over the cap is refused
+  ---
+  duration_ms: 0.11525
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.2 vector:mggl_import_check/ic-005 a directory that lies small but unpacks over the cap is refused when counted
+ok 27 - MGGL-C-042.2 vector:mggl_import_check/ic-005 a directory that lies small but unpacks over the cap is refused when counted
+  ---
+  duration_ms: 0.128417
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.3 vector:mggl_import_check/ic-006 one entry over value:mggl.import.max_entries is refused
+ok 28 - MGGL-C-042.3 vector:mggl_import_check/ic-006 one entry over value:mggl.import.max_entries is refused
+  ---
+  duration_ms: 0.122167
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted
+ok 29 - MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted
+  ---
+  duration_ms: 0.736541
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.4 vector:mggl_import_check/ic-008 parent-folder and absolute names are left out
+ok 30 - MGGL-C-042.4 vector:mggl_import_check/ic-008 parent-folder and absolute names are left out
+  ---
+  duration_ms: 0.221833
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.5 vector:mggl_import_check/ic-009 a media entry whose content is text is left out and counted, the rest import
+ok 31 - MGGL-C-042.5 vector:mggl_import_check/ic-009 a media entry whose content is text is left out and counted, the rest import
+  ---
+  duration_ms: 0.25175
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.6 vector:mggl_import_check/ic-010 an entry no message refers to is ignored
+ok 32 - MGGL-C-042.6 vector:mggl_import_check/ic-010 an entry no message refers to is ignored
+  ---
+  duration_ms: 0.159042
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.7 vector:mggl_import_check/ic-011 an archive without a chat file is invalid
+ok 33 - MGGL-C-042.7 vector:mggl_import_check/ic-011 an archive without a chat file is invalid
+  ---
+  duration_ms: 0.077583
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name
+ok 34 - MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name
+  ---
+  duration_ms: 0.06375
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.8 vector:mggl_import_check/ic-013 an entry one byte over value:mgen.media.max_bytes is left out and counted, the others import
+ok 35 - MGGL-C-042.8 vector:mggl_import_check/ic-013 an entry one byte over value:mgen.media.max_bytes is left out and counted, the others import
+  ---
+  duration_ms: 0.072292
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.8 vector:mggl_import_check/ic-015 boundary: an entry of exactly value:mgen.media.max_bytes imports
+ok 36 - MGGL-C-042.8 vector:mggl_import_check/ic-015 boundary: an entry of exactly value:mgen.media.max_bytes imports
+  ---
+  duration_ms: 0.058
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped
+ok 37 - MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped
+  ---
+  duration_ms: 0.048459
+  type: 'test'
+  ...
+# Subtest: MGGL-C-042.9 vector:mggl_import_check/ic-016 an entry whose hash differs from its description's is left out and counted; the others import
+ok 38 - MGGL-C-042.9 vector:mggl_import_check/ic-016 an entry whose hash differs from its description's is left out and counted; the others import
+  ---
+  duration_ms: 0.066709
+  type: 'test'
+  ...
+# Subtest: MGGL-C-053.1 MGGL-C-053.2 MGGL-C-053.3 MGGL-C-053.4 vector:mggl_import_refusal/ir-001 ready: the import proceeds
+ok 39 - MGGL-C-053.1 MGGL-C-053.2 MGGL-C-053.3 MGGL-C-053.4 vector:mggl_import_refusal/ir-001 ready: the import proceeds
+  ---
+  duration_ms: 6.643042
+  type: 'test'
+  ...
+# Subtest: MGGL-C-053.1 vector:mggl_import_refusal/ir-002 unreachable names the machine
+ok 40 - MGGL-C-053.1 vector:mggl_import_refusal/ir-002 unreachable names the machine
+  ---
+  duration_ms: 0.198375
+  type: 'test'
+  ...
+# Subtest: MGGL-C-053.2 vector:mggl_import_refusal/ir-003 no link chosen offers the link settings
+ok 41 - MGGL-C-053.2 vector:mggl_import_refusal/ir-003 no link chosen offers the link settings
+  ---
+  duration_ms: 0.115625
+  type: 'test'
+  ...
+# Subtest: MGGL-C-053.3 vector:mggl_import_refusal/ir-004 a token without media:generate names the machine
+ok 42 - MGGL-C-053.3 vector:mggl_import_refusal/ir-004 a token without media:generate names the machine
+  ---
+  duration_ms: 0.111417
+  type: 'test'
+  ...
+# Subtest: MGGL-C-053.4 vector:mggl_import_refusal/ir-005 cut after two of five uploads: both are deleted on the host
+ok 43 - MGGL-C-053.4 vector:mggl_import_refusal/ir-005 cut after two of five uploads: both are deleted on the host
+  ---
+  duration_ms: 0.114417
+  type: 'test'
+  ...
+# Subtest: MGGL-C-006.4 vector:mggl_item_chat/ich-001 while the origin message exists the source chat names the item, even with a newer fork
+ok 44 - MGGL-C-006.4 vector:mggl_item_chat/ich-001 while the origin message exists the source chat names the item, even with a newer fork
+  ---
+  duration_ms: 10.505958
+  type: 'test'
+  ...
+# Subtest: MGGL-C-006.4 MGGL-C-007.4 vector:mggl_item_chat/ich-002 the source deleted: the more recently updated fork names and opens it
+ok 45 - MGGL-C-006.4 MGGL-C-007.4 vector:mggl_item_chat/ich-002 the source deleted: the more recently updated fork names and opens it
+  ---
+  duration_ms: 0.219542
+  type: 'test'
+  ...
+# Subtest: MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-003 the older fork updated last now names the item: order follows updated time, not creation
+ok 46 - MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-003 the older fork updated last now names the item: order follows updated time, not creation
+  ---
+  duration_ms: 0.126
+  type: 'test'
+  ...
+# Subtest: MGGL-C-007.1 MGGL-C-007.3 vector:mggl_item_chat/ich-004 an item on a hidden branch opens that branch
+ok 47 - MGGL-C-007.1 MGGL-C-007.3 vector:mggl_item_chat/ich-004 an item on a hidden branch opens that branch
+  ---
+  duration_ms: 0.133792
+  type: 'test'
+  ...
+# Subtest: MGGL-C-007.2 vector:mggl_item_chat/ich-005 an API-made item has no chat and no open in chat
+ok 48 - MGGL-C-007.2 vector:mggl_item_chat/ich-005 an API-made item has no chat and no open in chat
+  ---
+  duration_ms: 0.62225
+  type: 'test'
+  ...
+# Subtest: MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-006 a forwarded item as seen on the media host has no chat and names the device
+ok 49 - MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-006 a forwarded item as seen on the media host has no chat and names the device
+  ---
+  duration_ms: 0.137833
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52702
+#   API:     http://127.0.0.1:52702/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52702
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52706
+#   API:     http://127.0.0.1:52706/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52706
+# Subtest: MGGL-C-001.1 vector:mggl_filter/fl-001 chat A's items then chat B's: B's listed first, newest first
+ok 50 - MGGL-C-001.1 vector:mggl_filter/fl-001 chat A's items then chat B's: B's listed first, newest first
+  ---
+  duration_ms: 13561.118583
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52710
+#   API:     http://127.0.0.1:52710/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52710
+# Subtest: MGGL-C-001.3 vector:mggl_filter/fl-002 no items: empty state
+ok 51 - MGGL-C-001.3 vector:mggl_filter/fl-002 no items: empty state
+  ---
+  duration_ms: 40.096458
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52715
+#   API:     http://127.0.0.1:52715/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52715
+# Subtest: MGGL-C-002.1 vector:mggl_filter/fl-003 videos only
+ok 52 - MGGL-C-002.1 vector:mggl_filter/fl-003 videos only
+  ---
+  duration_ms: 72.78425
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52720
+#   API:     http://127.0.0.1:52720/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52720
+# Subtest: MGGL-C-002.2 vector:mggl_filter/fl-004 one chat only
+ok 53 - MGGL-C-002.2 vector:mggl_filter/fl-004 one chat only
+  ---
+  duration_ms: 70.946375
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52725
+#   API:     http://127.0.0.1:52725/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52725
+# Subtest: MGGL-C-002.3 vector:mggl_filter/fl-005 images of one chat, count equals matches
+ok 54 - MGGL-C-002.3 vector:mggl_filter/fl-005 images of one chat, count equals matches
+  ---
+  duration_ms: 75.053958
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52730
+#   API:     http://127.0.0.1:52730/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52730
+# Subtest: MGGL-C-002.4 vector:mggl_filter/fl-006 no match shows the no-match state
+ok 55 - MGGL-C-002.4 vector:mggl_filter/fl-006 no match shows the no-match state
+  ---
+  duration_ms: 62.635917
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52735
+#   API:     http://127.0.0.1:52735/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52735
+# Subtest: MGGL-C-002.4 vector:mggl_filter/fl-007 clearing filters lists every item again
+ok 56 - MGGL-C-002.4 vector:mggl_filter/fl-007 clearing filters lists every item again
+  ---
+  duration_ms: 49.867709
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52740
+#   API:     http://127.0.0.1:52740/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52740
+# Subtest: MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending
+ok 57 - MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending
+  ---
+  duration_ms: 64.337375
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52745
+#   API:     http://127.0.0.1:52745/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52745
+# Subtest: MGGL-C-002.5 vector:mggl_filter/fl-009 filtering to the source lists both shared items
+ok 58 - MGGL-C-002.5 vector:mggl_filter/fl-009 filtering to the source lists both shared items
+  ---
+  duration_ms: 82.89725
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52750
+#   API:     http://127.0.0.1:52750/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52750
+# Subtest: MGGL-C-002.5 vector:mggl_filter/fl-010 filtering to the fork lists both shared items and its own
+ok 59 - MGGL-C-002.5 vector:mggl_filter/fl-010 filtering to the fork lists both shared items and its own
+  ---
+  duration_ms: 62.410334
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52755
+#   API:     http://127.0.0.1:52755/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52755
+# Subtest: MGGL-C-002.5 vector:mggl_filter/fl-011 unfiltered, each shared item is listed once
+ok 60 - MGGL-C-002.5 vector:mggl_filter/fl-011 unfiltered, each shared item is listed once
+  ---
+  duration_ms: 65.713417
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52760
+#   API:     http://127.0.0.1:52760/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52760
+# Subtest: MGGL-C-101 vector:mggl_filter/fl-012 a shared item matches the type filter under the fork too
+ok 61 - MGGL-C-101 vector:mggl_filter/fl-012 a shared item matches the type filter under the fork too
+  ---
+  duration_ms: 58.003958
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52767
+#   API:     http://127.0.0.1:52767/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52767
+# Subtest: MGGL-C-003.1 vector:mggl_paging/pg-001 2000 items: the first page holds value:mggl.page_size records
+ok 62 - MGGL-C-003.1 vector:mggl_paging/pg-001 2000 items: the first page holds value:mggl.page_size records
+  ---
+  duration_ms: 5881.970375
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media c1e54924-3016-4c6d-bbed-949c109bab23 (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52775
+#   API:     http://127.0.0.1:52775/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52775
+# Subtest: MGGL-C-003.2 vector:mggl_paging/pg-002 a new item and a delete of an unseen item during the scroll
+ok 63 - MGGL-C-003.2 vector:mggl_paging/pg-002 a new item and a delete of an unseen item during the scroll
+  ---
+  duration_ms: 5727.347875
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [gallery] media 6567cffe-691f-42df-b8da-21e68b92389a (origin chat) deleted
+# [gallery] media d785af4f-f530-4883-887f-475b0be3a3e3 (origin chat) deleted
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52780
+#   API:     http://127.0.0.1:52780/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52780
+# Subtest: MGGL-C-003.2 vector:mggl_paging/pg-003 deleting an item already fetched does not shift the next page
+ok 64 - MGGL-C-003.2 vector:mggl_paging/pg-003 deleting an item already fetched does not shift the next page
+  ---
+  duration_ms: 58.518542
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52785
+#   API:     http://127.0.0.1:52785/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52785
+# Subtest: MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-004 concurrent: several items added between every page
+ok 65 - MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-004 concurrent: several items added between every page
+  ---
+  duration_ms: 69.572917
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52790
+#   API:     http://127.0.0.1:52790/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52790
+# Subtest: MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-005 boundary: exactly one page
+ok 66 - MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-005 boundary: exactly one page
+  ---
+  duration_ms: 182.789417
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-006 boundary: one more than a page
+ok 67 - MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-006 boundary: one more than a page
+  ---
+  duration_ms: 222.025584
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52801
+#   API:     http://127.0.0.1:52801/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52801
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52805
+#   API:     http://127.0.0.1:52805/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52805
+# Subtest: MGGL-C-005.2 vector:mggl_reference_delete/rd-001 deleting the source chat removes only its unshared item and lowers the figure by its size
+ok 68 - MGGL-C-005.2 vector:mggl_reference_delete/rd-001 deleting the source chat removes only its unshared item and lowers the figure by its size
+  ---
+  duration_ms: 3149.040792
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52810
+#   API:     http://127.0.0.1:52810/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52810
+# Subtest: MGGL-C-005.8 vector:mggl_reference_delete/rd-002 a source chat whose items are all shared with the fork: nothing leaves, figure unchanged
+ok 69 - MGGL-C-005.8 vector:mggl_reference_delete/rd-002 a source chat whose items are all shared with the fork: nothing leaves, figure unchanged
+  ---
+  duration_ms: 64.261083
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52815
+#   API:     http://127.0.0.1:52815/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52815
+# Subtest: MGGL-C-005.3 vector:mggl_reference_delete/rd-003 deleting one message removes its item when no other message references it
+ok 70 - MGGL-C-005.3 vector:mggl_reference_delete/rd-003 deleting one message removes its item when no other message references it
+  ---
+  duration_ms: 118.759
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52820
+#   API:     http://127.0.0.1:52820/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52820
+# Subtest: MGGL-C-005.3 vector:mggl_reference_delete/rd-004 deleting one message whose item a fork's message also references removes nothing
+ok 71 - MGGL-C-005.3 vector:mggl_reference_delete/rd-004 deleting one message whose item a fork's message also references removes nothing
+  ---
+  duration_ms: 112.972917
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52825
+#   API:     http://127.0.0.1:52825/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52825
+# Subtest: MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-005 deleting an imported chat with no other reference removes all its items
+ok 72 - MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-005 deleting an imported chat with no other reference removes all its items
+  ---
+  duration_ms: 55.940916
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52830
+#   API:     http://127.0.0.1:52830/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52830
+# Subtest: MGGL-C-040.4 vector:mggl_reference_delete/rd-006 an imported chat forked before its delete keeps the shared item listed
+ok 73 - MGGL-C-040.4 vector:mggl_reference_delete/rd-006 an imported chat forked before its delete keeps the shared item listed
+  ---
+  duration_ms: 51.594916
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing
+ok 74 - MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing
+  ---
+  duration_ms: 110.278541
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 vector:mggl_thumb_size/ts-001 2048 by 1024 gives 512 by 256 (2 to 1)
+ok 75 - MGGL-C-004.1 vector:mggl_thumb_size/ts-001 2048 by 1024 gives 512 by 256 (2 to 1)
+  ---
+  duration_ms: 2.15175
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-002 portrait
+ok 76 - MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-002 portrait
+  ---
+  duration_ms: 0.172125
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-003 boundary: exactly the maximum is unchanged
+ok 77 - MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-003 boundary: exactly the maximum is unchanged
+  ---
+  duration_ms: 0.125291
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-004 boundary: one over the maximum
+ok 78 - MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-004 boundary: one over the maximum
+  ---
+  duration_ms: 0.118083
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-005 small images are not enlarged
+ok 79 - MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-005 small images are not enlarged
+  ---
+  duration_ms: 0.111875
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-006 rounding of the shorter side
+ok 80 - MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-006 rounding of the shorter side
+  ---
+  duration_ms: 0.093834
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-007 extreme aspect keeps at least one pixel
+ok 81 - MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-007 extreme aspect keeps at least one pixel
+  ---
+  duration_ms: 0.472333
+  type: 'test'
+  ...
+# Subtest: MGGL-C-004.2 vector:mggl_thumb_size/ts-008 a 1280 by 720 video frame
+ok 82 - MGGL-C-004.2 vector:mggl_thumb_size/ts-008 a 1280 by 720 video frame
+  ---
+  duration_ms: 0.165792
+  type: 'test'
+  ...
+1..82
+# tests 82
+# suites 0
+# pass 82
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 45282.839

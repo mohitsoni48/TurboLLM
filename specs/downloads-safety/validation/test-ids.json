@@ -1,0 +1,11 @@
+{
+  "description": "Test IDs the downloads-safety flows select by. Owned by this feature's validation; the web UI exposes each as a stable test hook on an element that already exists, with no visible change. models.tune_result.* name the existing auto-tune results dialog of the Model detail dialog (its Save action and its run log download checkbox); app.toast names the existing toast that shows the Save outcome and errors. models.detail.* name the existing Model detail dialog and its auto-tune action.",
+  "ids": [
+    "models.detail.dialog",
+    "models.detail.autotune",
+    "models.tune_result.dialog",
+    "models.tune_result.download_log",
+    "models.tune_result.save",
+    "app.toast"
+  ]
+}

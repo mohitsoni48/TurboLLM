@@ -1,0 +1,244 @@
+TAP version 13
+# Subtest: MGNB-C-008.5 vector:mgnb_frame_verdict/fv-001 an image scoring exactly value:mgnb.threshold is flagged
+ok 1 - MGNB-C-008.5 vector:mgnb_frame_verdict/fv-001 an image scoring exactly value:mgnb.threshold is flagged
+  ---
+  duration_ms: 6.355208
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.5 vector:mgnb_frame_verdict/fv-002 an image scoring just below value:mgnb.threshold is safe
+ok 2 - MGNB-C-008.5 vector:mgnb_frame_verdict/fv-002 an image scoring just below value:mgnb.threshold is safe
+  ---
+  duration_ms: 0.46325
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.5 vector:mgnb_frame_verdict/fv-003 an image scoring 1.0 is flagged
+ok 3 - MGNB-C-008.5 vector:mgnb_frame_verdict/fv-003 an image scoring 1.0 is flagged
+  ---
+  duration_ms: 0.215666
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.1 vector:mgnb_frame_verdict/fv-004 20 frames, the only frame above the threshold is sampled index 11
+ok 4 - MGNB-C-008.1 vector:mgnb_frame_verdict/fv-004 20 frames, the only frame above the threshold is sampled index 11
+  ---
+  duration_ms: 0.198208
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.1 vector:mgnb_frame_verdict/fv-005 the only flagged frame is the last frame, always sampled
+ok 5 - MGNB-C-008.1 vector:mgnb_frame_verdict/fv-005 the only flagged frame is the last frame, always sampled
+  ---
+  duration_ms: 0.179375
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.1 vector:mgnb_frame_verdict/fv-006 a sampled frame scoring exactly the threshold flags the video
+ok 6 - MGNB-C-008.1 vector:mgnb_frame_verdict/fv-006 a sampled frame scoring exactly the threshold flags the video
+  ---
+  duration_ms: 0.132292
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.2 vector:mgnb_frame_verdict/fv-007 every sampled frame below the threshold is safe
+ok 7 - MGNB-C-008.2 vector:mgnb_frame_verdict/fv-007 every sampled frame below the threshold is safe
+  ---
+  duration_ms: 0.143417
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.2 vector:mgnb_frame_verdict/fv-008 a high score on an unsampled frame (index 4) does not flag the video
+ok 8 - MGNB-C-008.2 vector:mgnb_frame_verdict/fv-008 a high score on an unsampled frame (index 4) does not flag the video
+  ---
+  duration_ms: 0.101167
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.3 vector:mgnb_frame_verdict/fv-009 a video of 5 frames has all 5 judged
+ok 9 - MGNB-C-008.3 vector:mgnb_frame_verdict/fv-009 a video of 5 frames has all 5 judged
+  ---
+  duration_ms: 0.120542
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.3 vector:mgnb_frame_verdict/fv-010 a video of exactly value:mgnb.video.sample_frames frames has every frame judged
+ok 10 - MGNB-C-008.3 vector:mgnb_frame_verdict/fv-010 a video of exactly value:mgnb.video.sample_frames frames has every frame judged
+  ---
+  duration_ms: 0.160667
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.3 vector:mgnb_frame_verdict/fv-011 a video of 1 frame is judged on that frame
+ok 11 - MGNB-C-008.3 vector:mgnb_frame_verdict/fv-011 a video of 1 frame is judged on that frame
+  ---
+  duration_ms: 0.104584
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.1 vector:mgnb_frame_verdict/fv-012 one frame more than the sample count: 9 frames sample 8, skipping index 4
+ok 12 - MGNB-C-008.1 vector:mgnb_frame_verdict/fv-012 one frame more than the sample count: 9 frames sample 8, skipping index 4
+  ---
+  duration_ms: 0.103167
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.4 vector:mgnb_frame_verdict/fv-013 no sampled frame above the threshold and one sampled frame undecodable is unchecked
+ok 13 - MGNB-C-008.4 vector:mgnb_frame_verdict/fv-013 no sampled frame above the threshold and one sampled frame undecodable is unchecked
+  ---
+  duration_ms: 0.117042
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.4 vector:mgnb_frame_verdict/fv-014 a flagged sampled frame wins over an undecodable one
+ok 14 - MGNB-C-008.4 vector:mgnb_frame_verdict/fv-014 a flagged sampled frame wins over an undecodable one
+  ---
+  duration_ms: 0.11025
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.4 vector:mgnb_frame_verdict/fv-015 an undecodable frame that is not sampled does not make the video unchecked
+ok 15 - MGNB-C-008.4 vector:mgnb_frame_verdict/fv-015 an undecodable frame that is not sampled does not make the video unchecked
+  ---
+  duration_ms: 0.156042
+  type: 'test'
+  ...
+# Subtest: MGNB-C-008.4 MGNB-C-007.3 vector:mgnb_frame_verdict/fv-016 an image that cannot be decoded is unchecked (MGNB-C-007.3)
+ok 16 - MGNB-C-008.4 MGNB-C-007.3 vector:mgnb_frame_verdict/fv-016 an image that cannot be decoded is unchecked (MGNB-C-007.3)
+  ---
+  duration_ms: 0.073417
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.8 vector:mgnb_worker_judge/wj-001 judge self-check: three never-judged items judged newest first, one at a time
+ok 17 - MGNB-C-010.8 vector:mgnb_worker_judge/wj-001 judge self-check: three never-judged items judged newest first, one at a time
+  ---
+  duration_ms: 0.674
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.8 vector:mgnb_worker_judge/wj-002 judge self-check: oldest first fails
+ok 18 - MGNB-C-010.8 vector:mgnb_worker_judge/wj-002 judge self-check: oldest first fails
+  ---
+  duration_ms: 0.060459
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.9 vector:mgnb_worker_judge/wj-003 judge self-check: a job's item stored mid-backlog goes before the older remaining items
+ok 19 - MGNB-C-010.9 vector:mgnb_worker_judge/wj-003 judge self-check: a job's item stored mid-backlog goes before the older remaining items
+  ---
+  duration_ms: 0.0595
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.9 vector:mgnb_worker_judge/wj-004 judge self-check: finishing the backlog before the new job's item fails
+ok 20 - MGNB-C-010.9 vector:mgnb_worker_judge/wj-004 judge self-check: finishing the backlog before the new job's item fails
+  ---
+  duration_ms: 0.280416
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.10 vector:mgnb_worker_judge/wj-005 judge self-check: setting off mid-backlog: the current item finishes, no further start, the rest stay pending
+ok 21 - MGNB-C-010.10 vector:mgnb_worker_judge/wj-005 judge self-check: setting off mid-backlog: the current item finishes, no further start, the rest stay pending
+  ---
+  duration_ms: 0.062625
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.10 vector:mgnb_worker_judge/wj-006 judge self-check: a start after the setting went off fails
+ok 22 - MGNB-C-010.10 vector:mgnb_worker_judge/wj-006 judge self-check: a start after the setting went off fails
+  ---
+  duration_ms: 0.049917
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.11 vector:mgnb_worker_judge/wj-007 judge self-check: turned on again: only the items still pending are judged
+ok 23 - MGNB-C-010.11 vector:mgnb_worker_judge/wj-007 judge self-check: turned on again: only the items still pending are judged
+  ---
+  duration_ms: 0.043042
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.11 vector:mgnb_worker_judge/wj-008 judge self-check: re-judging an item that already has a verdict fails
+ok 24 - MGNB-C-010.11 vector:mgnb_worker_judge/wj-008 judge self-check: re-judging an item that already has a verdict fails
+  ---
+  duration_ms: 0.039292
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.1 vector:mgnb_worker_judge/wj-009 judge self-check: a second write for the same item fails even without a second run
+ok 25 - MGNB-C-010.1 vector:mgnb_worker_judge/wj-009 judge self-check: a second write for the same item fails even without a second run
+  ---
+  duration_ms: 0.0565
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.7 vector:mgnb_worker_judge/wj-010 judge self-check: an item deleted while judged gets no verdict
+ok 26 - MGNB-C-010.7 vector:mgnb_worker_judge/wj-010 judge self-check: an item deleted while judged gets no verdict
+  ---
+  duration_ms: 0.075083
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.7 vector:mgnb_worker_judge/wj-011 judge self-check: a verdict written after the delete fails
+ok 27 - MGNB-C-010.7 vector:mgnb_worker_judge/wj-011 judge self-check: a verdict written after the delete fails
+  ---
+  duration_ms: 0.048958
+  type: 'test'
+  ...
+# Subtest: MGNB-C-101 vector:mgnb_worker_judge/wj-012 judge self-check: two items judged at once fails
+ok 28 - MGNB-C-101 vector:mgnb_worker_judge/wj-012 judge self-check: two items judged at once fails
+  ---
+  duration_ms: 0.040333
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.6 vector:mgnb_worker_judge/wj-013 judge self-check: setting off: nothing is run and items stay pending
+ok 29 - MGNB-C-010.6 vector:mgnb_worker_judge/wj-013 judge self-check: setting off: nothing is run and items stay pending
+  ---
+  duration_ms: 0.029583
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.6 vector:mgnb_worker_judge/wj-014 judge self-check: a run while judging is not wanted fails
+ok 30 - MGNB-C-010.6 vector:mgnb_worker_judge/wj-014 judge self-check: a run while judging is not wanted fails
+  ---
+  duration_ms: 0.024667
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.3 vector:mgnb_worker_judge/wj-015 judge self-check: judging still wanted at the end with an item never judged fails
+ok 31 - MGNB-C-010.3 vector:mgnb_worker_judge/wj-015 judge self-check: judging still wanted at the end with an item never judged fails
+  ---
+  duration_ms: 0.027333
+  type: 'test'
+  ...
+# Subtest: MGNB-C-007.4 vector:mgnb_notice_judge/nj-001 judge self-check: added, then one verdict
+ok 32 - MGNB-C-007.4 vector:mgnb_notice_judge/nj-001 judge self-check: added, then one verdict
+  ---
+  duration_ms: 0.06725
+  type: 'test'
+  ...
+# Subtest: MGNB-C-102 vector:mgnb_notice_judge/nj-002 judge self-check: a verdict before media.added fails
+ok 33 - MGNB-C-102 vector:mgnb_notice_judge/nj-002 judge self-check: a verdict before media.added fails
+  ---
+  duration_ms: 0.036542
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.7 vector:mgnb_notice_judge/nj-003 judge self-check: a verdict after media.deleted fails
+ok 34 - MGNB-C-010.7 vector:mgnb_notice_judge/nj-003 judge self-check: a verdict after media.deleted fails
+  ---
+  duration_ms: 0.026541
+  type: 'test'
+  ...
+# Subtest: MGNB-C-010.1 vector:mgnb_notice_judge/nj-004 judge self-check: a second verdict for one item fails
+ok 35 - MGNB-C-010.1 vector:mgnb_notice_judge/nj-004 judge self-check: a second verdict for one item fails
+  ---
+  duration_ms: 0.034041
+  type: 'test'
+  ...
+# Subtest: MGNB-C-102 vector:mgnb_notice_judge/nj-005 judge self-check: a notice carrying a score fails
+ok 36 - MGNB-C-102 vector:mgnb_notice_judge/nj-005 judge self-check: a notice carrying a score fails
+  ---
+  duration_ms: 0.026125
+  type: 'test'
+  ...
+# Subtest: MGNB-C-102 vector:mgnb_notice_judge/nj-006 judge self-check: a notice announcing pending fails
+ok 37 - MGNB-C-102 vector:mgnb_notice_judge/nj-006 judge self-check: a notice announcing pending fails
+  ---
+  duration_ms: 0.020417
+  type: 'test'
+  ...
+# Subtest: MGNB-C-007.1 vector:mgnb_notice_judge/nj-007 judge self-check: an unchecked verdict with its reason
+ok 38 - MGNB-C-007.1 vector:mgnb_notice_judge/nj-007 judge self-check: an unchecked verdict with its reason
+  ---
+  duration_ms: 0.019458
+  type: 'test'
+  ...
+# Subtest: MGNB-C-011.2 vector:mgnb_notice_judge/nj-008 judge self-check: interleaved items each verdict after its own added
+ok 39 - MGNB-C-011.2 vector:mgnb_notice_judge/nj-008 judge self-check: interleaved items each verdict after its own added
+  ---
+  duration_ms: 0.0195
+  type: 'test'
+  ...
+1..39
+# tests 39
+# suites 0
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 603.570791

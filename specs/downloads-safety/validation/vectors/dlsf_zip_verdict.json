@@ -1,0 +1,824 @@
+{
+ "function": "dlsf_zip_verdict",
+ "description": "Whether an engine archive installs, its refusal status and code, and the files a release zip writes: the upload cap, member and total caps (link copies included), entry count, encryption, compression method, expansion past the declared size, CRC-32, paths leaving the destination, links and install markers. Each case is also an archive: tools/reference/dlsf_fixtures.py --zips DIR writes <case-id>.zip from its input, so a contract feeds the daemon the exact archive the case judges. Proves DLSF-C-040 and DLSF-C-041 (DLSF-C-107).",
+ "cases": [
+  {
+   "id": "zv-001",
+   "note": "DLSF-C-040.1 a valid engine zip, stored and deflated members mixed, installs",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ]
+   },
+   "expect": {
+    "installs": true
+   }
+  },
+  {
+   "id": "zv-002",
+   "note": "DLSF-C-040.2 the same archive written with Zip64 records installs",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ],
+    "zip64": true
+   },
+   "expect": {
+    "installs": true
+   }
+  },
+  {
+   "id": "zv-003",
+   "note": "DLSF-C-040.3 an upload one byte over value:dlsf.zip.max_upload_bytes: 413 zip_too_large",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ],
+    "upload_bytes": 2147483649
+   },
+   "expect": {
+    "refused": {
+     "status": 413,
+     "code": "zip_too_large",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-004",
+   "note": "boundary: an upload of exactly value:dlsf.zip.max_upload_bytes is not refused for its size",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ],
+    "upload_bytes": 2147483648
+   },
+   "expect": {
+    "installs": true
+   }
+  },
+  {
+   "id": "zv-005",
+   "note": "DLSF-C-040.4 a member declaring value:dlsf.zip.max_entry_bytes + 1: 413 before any member is unpacked (the member holds 64 bytes; it is never unpacked)",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "big.bin",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2147483649,
+      "actual_size": 64
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "status": 413,
+     "code": "zip_too_large",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-007",
+   "note": "DLSF-C-040 members totalling more than value:dlsf.zip.max_total_bytes: 413 before unpacking",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "a.bin",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2147483648,
+      "actual_size": 64
+     },
+     {
+      "name": "b.bin",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2147483648,
+      "actual_size": 64
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "status": 413,
+     "code": "zip_too_large",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-008",
+   "note": "DLSF-C-040.5 a member that expands past its declared size: 413, refused while unpacking",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "liar.bin",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 1024,
+      "actual_size": 4096
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "status": 413,
+     "code": "zip_too_large",
+     "before_unpack": false
+    }
+   }
+  },
+  {
+   "id": "zv-009",
+   "note": "DLSF-C-040.6 an archive listing value:dlsf.zip.max_entries + 1 members: 400 bad_zip",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ],
+    "listed_entries": 10001
+   },
+   "expect": {
+    "refused": {
+     "status": 400,
+     "code": "bad_zip",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-010",
+   "note": "boundary: exactly value:dlsf.zip.max_entries members",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ],
+    "listed_entries": 10000
+   },
+   "expect": {
+    "installs": true
+   }
+  },
+  {
+   "id": "zv-011",
+   "note": "DLSF-C-040 an archive that is not a well-formed zip: 400 bad_zip",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ],
+    "well_formed": false
+   },
+   "expect": {
+    "refused": {
+     "status": 400,
+     "code": "bad_zip",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-012",
+   "note": "DLSF-C-040.7 an encrypted member: 400 encrypted_zip",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "secret.bin",
+      "method": 8,
+      "encrypted": true,
+      "declared_size": 64
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "status": 400,
+     "code": "encrypted_zip",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-013",
+   "note": "DLSF-C-040.8 a member compressed by another method (12): 400 unsupported_compression",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "bz.bin",
+      "method": 12,
+      "encrypted": false,
+      "declared_size": 64
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "status": 400,
+     "code": "unsupported_compression",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-014",
+   "note": "DLSF-C-040.9 a member with a wrong CRC-32: 400 zip_crc_mismatch",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "lib/libbad.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 512,
+      "crc_ok": false
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "status": 400,
+     "code": "zip_crc_mismatch",
+     "before_unpack": false
+    }
+   }
+  },
+  {
+   "id": "zv-015",
+   "note": "DLSF-C-040.10 a member named as an install marker is never written; the archive still installs",
+   "input": {
+    "path": "upload",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "${install_marker}",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 40,
+      "install_marker": true
+     }
+    ]
+   },
+   "expect": {
+    "installs": true
+   }
+  },
+  {
+   "id": "zv-016",
+   "note": "DLSF-C-041.1 a release zip extracts every member",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     }
+    ]
+   },
+   "expect": {
+    "installs": true,
+    "written": [
+     "README.txt",
+     "bin/llama-server",
+     "lib/libggml.so"
+    ]
+   }
+  },
+  {
+   "id": "zv-017",
+   "note": "DLSF-C-041.2 a member named ../outside: bad_zip, nothing written",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "../outside",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 16
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "code": "bad_zip",
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-018",
+   "note": "DLSF-C-041.3 a link member naming a library inside the archive is written as a copy of it",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "lib/libggml.so.1",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 15,
+      "link_to": "libggml.so"
+     }
+    ]
+   },
+   "expect": {
+    "installs": true,
+    "written": [
+     "README.txt",
+     "bin/llama-server",
+     "lib/libggml.so",
+     "lib/libggml.so.1"
+    ]
+   }
+  },
+  {
+   "id": "zv-019",
+   "note": "DLSF-C-041.5 a link member naming a path outside the archive is not written",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "lib/libc.so",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 20,
+      "link_to": "/usr/lib/libc.so"
+     },
+     {
+      "name": "lib/up.so",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 20,
+      "link_to": "../../etc/passwd"
+     }
+    ]
+   },
+   "expect": {
+    "installs": true,
+    "written": [
+     "README.txt",
+     "bin/llama-server",
+     "lib/libggml.so"
+    ]
+   }
+  },
+  {
+   "id": "zv-020",
+   "note": "DLSF-C-041.4 link copies count toward value:dlsf.zip.max_total_bytes: two copies of a 1.5 GiB member exceed it before anything is unpacked",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "lib/big.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 1610612736,
+      "actual_size": 64
+     },
+     {
+      "name": "lib/big.so.1",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 10,
+      "link_to": "big.so"
+     },
+     {
+      "name": "lib/big.so.2",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 10,
+      "link_to": "big.so"
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "before_unpack": true
+    }
+   }
+  },
+  {
+   "id": "zv-022",
+   "note": "DLSF-C-041 the caps and CRC check apply to a release zip too",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "lib/libbad.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 512,
+      "crc_ok": false
+     }
+    ]
+   },
+   "expect": {
+    "refused": {
+     "before_unpack": false
+    }
+   }
+  },
+  {
+   "id": "zv-023",
+   "note": "DLSF-C-041 install markers are never written from a release zip",
+   "input": {
+    "path": "release",
+    "members": [
+     {
+      "name": "bin/llama-server",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 4096,
+      "content": "engine_program"
+     },
+     {
+      "name": "lib/libggml.so",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 2048
+     },
+     {
+      "name": "README.txt",
+      "method": 8,
+      "encrypted": false,
+      "declared_size": 300
+     },
+     {
+      "name": "${install_marker}",
+      "method": 0,
+      "encrypted": false,
+      "declared_size": 40,
+      "install_marker": true
+     }
+    ]
+   },
+   "expect": {
+    "installs": true,
+    "written": [
+     "README.txt",
+     "bin/llama-server",
+     "lib/libggml.so"
+    ]
+   }
+  }
+ ]
+}

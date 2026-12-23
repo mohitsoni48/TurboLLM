@@ -1,0 +1,698 @@
+{
+ "function": "dlsf_resume_reply",
+ "description": "What a model download's request carries and what it does with each reply: ranged resume with If-Range, a 200 restarting from byte 0, a 416 settled once, and a changed source never spliced. Proves DLSF-C-001, DLSF-C-003, DLSF-C-004 (DLSF-C-101).",
+ "cases": [
+  {
+   "id": "rr-001",
+   "note": "DLSF-C-001.1 resume from 400 bytes: Range from byte 400 with the validator as If-Range; a 206 continuing to the last byte is appended",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "append",
+    "from_byte": 400
+   }
+  },
+  {
+   "id": "rr-002",
+   "note": "DLSF-C-001.1 a row with no validator sends the range without If-Range",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": null,
+     "file_version": null,
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": null,
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": null
+    },
+    "outcome": "append",
+    "from_byte": 400
+   }
+  },
+  {
+   "id": "rr-003",
+   "note": "DLSF-C-001.2 the source answers the resume with the whole file: the partial file is discarded and the file is written from byte 0",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 200,
+     "content_range": null,
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "write_from_zero",
+    "part": "discarded"
+   }
+  },
+  {
+   "id": "rr-004",
+   "note": "a first request (no partial file) carries no range and writes from byte 0",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 0,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": null,
+     "file_version": null,
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 200,
+     "content_range": null,
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": null,
+     "if_range": null
+    },
+    "outcome": "write_from_zero"
+   }
+  },
+  {
+   "id": "rr-005",
+   "note": "DLSF-C-003.1 a 416 to a resume whose partial file passes its size and checksum finishes from it with one request",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 1000,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": true
+    },
+    "reply": {
+     "status": 416,
+     "content_range": "bytes */1000",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=1000-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "finish_from_part",
+    "requests": 1
+   }
+  },
+  {
+   "id": "rr-006",
+   "note": "DLSF-C-003.2, DLSF-C-003.3 a 416 naming bytes */900 to a partial file that does not pass: removed, total 900, retried without a range",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 1000,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 416,
+     "content_range": "bytes */900",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=1000-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "retry_without_range",
+    "part": "removed",
+    "total": 900
+   }
+  },
+  {
+   "id": "rr-007",
+   "note": "DLSF-C-003 a 416 naming no length leaves the total unknown",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 1000,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 416,
+     "content_range": null,
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=1000-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "retry_without_range",
+    "part": "removed",
+    "total": null
+   }
+  },
+  {
+   "id": "rr-008",
+   "note": "DLSF-C-003.4 a 416 to the request without a range ends the row error with the HTTP string and no partial file",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 0,
+     "total": 900,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 416,
+     "content_range": "bytes */900",
+     "etag": "\"a1\"",
+     "last_modified": null
+    },
+    "after_416": true
+   },
+   "expect": {
+    "request": {
+     "range": null,
+     "if_range": null
+    },
+    "outcome": "error",
+    "string": "dlsf.error.http",
+    "params": {
+     "status": 416
+    },
+    "part": "none"
+   }
+  },
+  {
+   "id": "rr-009",
+   "note": "DLSF-C-004.1 a repo row with a SHA-256 whose reply names another ETag: file_changed, source_changed, repo string, partial file removed",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "\"b2\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "code": "file_changed",
+    "failure": "source_changed",
+    "string": "dlsf.error.file_changed_repo",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-010",
+   "note": "DLSF-C-004.2 the same for a raw-address row shows the Import string",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "url",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 200,
+     "content_range": null,
+     "etag": "\"b2\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "code": "file_changed",
+    "failure": "source_changed",
+    "string": "dlsf.error.file_changed_url",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-011",
+   "note": "DLSF-C-004.3 a 206 starting at another byte than the partial file's length: not continuing, partial file removed",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 300-999/1000",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "string": "dlsf.error.not_continuing",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-012",
+   "note": "DLSF-C-004 a 206 that stops short of the last byte does not continue",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-899/1000",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "string": "dlsf.error.not_continuing",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-013",
+   "note": "DLSF-C-004 a 206 naming another full length does not continue",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-1199/1200",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "string": "dlsf.error.not_continuing",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-014",
+   "note": "DLSF-C-004 a row without a SHA-256 whose 206 names another strong ETag does not continue",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "url",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": false,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "\"b2\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "string": "dlsf.error.not_continuing",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-015",
+   "note": "DLSF-C-004 a row without a SHA-256 written under a weak ETag and a date: a 206 with the same weak ETag and another date does not continue",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "url",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": false,
+     "validator": null,
+     "file_version": {
+      "etag": "W/\"a1\"",
+      "last_modified": "Tue, 01 Dec 2026 10:00:00 GMT"
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "W/\"a1\"",
+     "last_modified": "Wed, 02 Dec 2026 10:00:00 GMT"
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": null
+    },
+    "outcome": "error",
+    "string": "dlsf.error.not_continuing",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-016",
+   "note": "DLSF-C-004 two matching strong ETags name the same file even when the date differs",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\"",
+      "last_modified": "Tue, 01 Dec 2026 10:00:00 GMT"
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "\"a1\"",
+     "last_modified": "Wed, 02 Dec 2026 10:00:00 GMT"
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "append",
+    "from_byte": 400
+   }
+  },
+  {
+   "id": "rr-017",
+   "note": "DLSF-C-004.4 a media model row whose source reports another version restarts from byte 0 in the same attempt",
+   "input": {
+    "row": {
+     "kind": "media",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "\"b2\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "restart_same_attempt",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-018",
+   "note": "DLSF-C-004.4 a media model row whose 206 does not continue also restarts from byte 0",
+   "input": {
+    "row": {
+     "kind": "media",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 300-999/1000",
+     "etag": "\"a1\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "restart_same_attempt",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-019",
+   "note": "DLSF-C-004.5 a row from a Hugging Face commit address answered 200 under another ETag is not failed as changed: written from byte 0, its checksum decides",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "hf_commit",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 200,
+     "content_range": null,
+     "etag": "\"b2\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "write_from_zero",
+    "part": "discarded"
+   }
+  },
+  {
+   "id": "rr-020",
+   "note": "DLSF-C-004.5 boundary: a commit-address row's 206 under another ETag still does not continue",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "hf_commit",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 206,
+     "content_range": "bytes 400-999/1000",
+     "etag": "\"b2\"",
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "string": "dlsf.error.not_continuing",
+    "part": "removed"
+   }
+  },
+  {
+   "id": "rr-021",
+   "note": "an HTTP refusal other than 416 ends the row with the HTTP string",
+   "input": {
+    "row": {
+     "kind": "chat",
+     "origin": "repo",
+     "part_bytes": 400,
+     "total": 1000,
+     "has_sha256": true,
+     "validator": "\"a1\"",
+     "file_version": {
+      "etag": "\"a1\""
+     },
+     "part_passes_checks": false
+    },
+    "reply": {
+     "status": 500,
+     "content_range": null,
+     "etag": null,
+     "last_modified": null
+    }
+   },
+   "expect": {
+    "request": {
+     "range": "bytes=400-",
+     "if_range": "\"a1\""
+    },
+    "outcome": "error",
+    "string": "dlsf.error.http",
+    "params": {
+     "status": 500
+    },
+    "part": "none"
+   }
+  }
+ ]
+}

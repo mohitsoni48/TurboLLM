@@ -1,0 +1,1757 @@
+{
+ "MGAP-C-001.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-001.1 vector:mgap_route/rt-001 generations is answered by TurboLLM",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.1 with a chat model loaded whose engine also serves an image path, POST /v1/images/generations creates a parent job and the engine receives no request",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.1 MGAP-C-001.3 MGAP-C-001.4 every daemon case of mgap_route answers on the daemon as its vector, and no media path reaches the engine",
+   "pass"
+  ]
+ ],
+ "MGAP-C-001.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-001.2 vector:mgap_error_map/em-021 not_configured adds the setup step",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.2 with no ComfyUI address set, image and video requests answer 503 not_configured with the setup step, and the queue is unchanged",
+   "pass"
+  ]
+ ],
+ "MGAP-C-001.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-001.3 vector:mgap_route/rt-010 GET on generations",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-001.3 vector:mgap_error_map/em-012 wrong method",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.3 GET /v1/images/generations answers 405 with code method_not_allowed and the string naming the path and method",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.1 MGAP-C-001.3 MGAP-C-001.4 every daemon case of mgap_route answers on the daemon as its vector, and no media path reaches the engine",
+   "pass"
+  ]
+ ],
+ "MGAP-C-001.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-001.4 vector:mgap_route/rt-013 remix is not served",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.4 POST /v1/videos/{id}/remix answers 404 with code not_found and creates no job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.1 MGAP-C-001.3 MGAP-C-001.4 every daemon case of mgap_route answers on the daemon as its vector, and no media path reaches the engine",
+   "pass"
+  ]
+ ],
+ "MGAP-C-001.5": [
+  [
+   "d2-api.tap",
+   "MGAP-C-001.5 with ComfyUI configured on this machine and stopped, an image request is accepted, its job goes through starting_backend once, and the answer carries the image",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-001.5 with a start command whose ComfyUI never answers, an image request answers 503 backend_start_failed after the start timeout",
+   "pass"
+  ]
+ ],
+ "MGAP-C-010.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-010.1 vector:mgap_request/rq-001 prompt, size 768x512, seed 7",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-010.1 a JSON generation makes one text to image job of origin api with width 768, height 512, seed 7 and the caller identity",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-010.1 SF-69 an image job records owner for loopback, the key ID for an ungranted key and for a remote credential",
+   "pass"
+  ]
+ ],
+ "MGAP-C-010.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-010.2 MGAP-C-010.3 MGAP-C-010.4 MGAP-C-013.1 the answer carries created, one b64_json entry per media item identical to the stored bytes, and the turbollm block",
+   "pass"
+  ]
+ ],
+ "MGAP-C-010.3": [
+  [
+   "d2-api.tap",
+   "MGAP-C-010.2 MGAP-C-010.3 MGAP-C-010.4 MGAP-C-013.1 the answer carries created, one b64_json entry per media item identical to the stored bytes, and the turbollm block",
+   "pass"
+  ]
+ ],
+ "MGAP-C-010.4": [
+  [
+   "d2-api.tap",
+   "MGAP-C-010.2 MGAP-C-010.3 MGAP-C-010.4 MGAP-C-013.1 the answer carries created, one b64_json entry per media item identical to the stored bytes, and the turbollm block",
+   "pass"
+  ]
+ ],
+ "MGAP-C-010.5": [
+  [
+   "d2-api.tap",
+   "MGAP-C-010.5 a workflow that writes two images answers two data entries in the job order",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.1 vector:mgap_request/rq-002 negative_prompt and steps as top-level fields",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.1 negative_prompt and steps sent as top-level fields reach the job unchanged",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.2 vector:mgap_request/rq-003 model naming an installed text to image workflow",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.2 a model equal to an installed text to image workflow ID runs that workflow",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.3 vector:mgap_request/rq-004 model dall-e-3 leaves the mode default and is ignored",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.3 vector:mgap_request/rq-005 a workflow of another mode is not this mode's workflow",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.3 model dall-e-3, or a workflow of another mode, runs the mode default and lists model as ignored",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.4 vector:mgap_request/rq-006 size auto leaves width and height to the workflow",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.4 MGAP-C-012.1 MGAP-C-013.1 vector:mgap_request/rq-007 size absent, n absent (MGAP-C-012.1), response_format absent (MGAP-C-013.1)",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.4 size absent or auto leaves width and height to the workflow, and the answer reports the resolved size",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.5": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.5 vector:mgap_request/rq-008 size large",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.5 vector:mgap_request/rq-009 size 1024*768",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.5 vector:mgap_request/rq-010 boundary: size 1024x768 is the accepted form",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.5 size large and size 1024*768 are refused 400 invalid_input param size, and no job is created",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.6": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.6 vector:mgap_request/rq-011 OpenAI fields TurboLLM does not use",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.6 vector:mgap_request/rq-012 the other ignored OpenAI fields and an unknown field",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.6 quality, style, background, output_format, user and other unknown fields are accepted and listed as ignored",
+   "pass"
+  ]
+ ],
+ "MGAP-C-011.7": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.7 vector:mgap_request/rq-013 prompt over value:mgen.prompt.max_chars and steps over value:mgen.steps.range",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.7 vector:mgap_request/rq-014 boundary: prompt of exactly value:mgen.prompt.max_chars and steps 150",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-011.7 a prompt over the limit with steps out of range is refused naming both, param prompt; the boundary is accepted",
+   "pass"
+  ]
+ ],
+ "MGAP-C-012.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.4 MGAP-C-012.1 MGAP-C-013.1 vector:mgap_request/rq-007 size absent, n absent (MGAP-C-012.1), response_format absent (MGAP-C-013.1)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-012.1 vector:mgap_request/rq-016 n 1",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-012.1 n 1 and an absent n each create exactly one job",
+   "pass"
+  ]
+ ],
+ "MGAP-C-012.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-012.2 vector:mgap_request/rq-017 n 2",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-012.2 n 2 is refused 400 unsupported_parameter param n with the n message, and the queue is unchanged",
+   "pass"
+  ]
+ ],
+ "MGAP-C-012.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-012.3 vector:mgap_request/rq-018 n 0",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-012.3 vector:mgap_request/rq-019 n two",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-012.3 n 0 and n \"two\" are each refused 400 with param n",
+   "pass"
+  ]
+ ],
+ "MGAP-C-013.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-011.4 MGAP-C-012.1 MGAP-C-013.1 vector:mgap_request/rq-007 size absent, n absent (MGAP-C-012.1), response_format absent (MGAP-C-013.1)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-013.1 vector:mgap_request/rq-020 response_format b64_json",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-010.2 MGAP-C-010.3 MGAP-C-010.4 MGAP-C-013.1 the answer carries created, one b64_json entry per media item identical to the stored bytes, and the turbollm block",
+   "pass"
+  ]
+ ],
+ "MGAP-C-013.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-013.2 vector:mgap_request/rq-021 response_format url",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-013.2 with response_format url every data entry is an absolute address on the origin the request used, and no b64_json",
+   "pass"
+  ]
+ ],
+ "MGAP-C-013.3": [
+  [
+   "d2-api.tap",
+   "MGAP-C-013.3 MGAP-C-013.4 a returned url fetched with media:generate gives the item bytes; fetched with no key it answers 401",
+   "pass"
+  ]
+ ],
+ "MGAP-C-013.4": [
+  [
+   "d2-api.tap",
+   "MGAP-C-013.3 MGAP-C-013.4 a returned url fetched with media:generate gives the item bytes; fetched with no key it answers 401",
+   "pass"
+  ]
+ ],
+ "MGAP-C-013.5": [
+  [
+   "d2-api.tap",
+   "MGAP-C-013.5 a returned url still serves the item eight days and a restart later, and after the item is deleted answers as deleted",
+   "pass"
+  ]
+ ],
+ "MGAP-C-013.6": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-013.6 vector:mgap_request/rq-022 response_format png",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-013.6 response_format png is refused 400 invalid_input param response_format, and no job is created",
+   "pass"
+  ]
+ ],
+ "MGAP-C-014.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-014.1 vector:mgap_request/rq-023 stream true",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-014.1 stream true, and partial_images above 0, are refused 400 unsupported_parameter naming the field",
+   "pass"
+  ]
+ ],
+ "MGAP-C-020.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.1 vector:mgap_request/rq-025 multipart edit with one PNG in image",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.1 vector:mgap_request/rq-026 the file may come as image[]",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-020.1 MGAP-C-020.2 a multipart edit with one PNG makes one image to image job whose input is the upload, answered with the Image answer",
+   "pass"
+  ]
+ ],
+ "MGAP-C-020.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-020.1 MGAP-C-020.2 a multipart edit with one PNG makes one image to image job whose input is the upload, answered with the Image answer",
+   "pass"
+  ]
+ ],
+ "MGAP-C-020.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.3 vector:mgap_request/rq-027 edit with no image",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-020.3 an edit with no image is refused 400 invalid_input param image",
+   "pass"
+  ]
+ ],
+ "MGAP-C-020.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.4 vector:mgap_request/rq-028 image whose content is text",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.4 vector:mgap_request/rq-029 a GIF is outside value:mgen.input.types",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.4 vector:mgap_request/rq-030 image one byte over value:mgen.input.max_bytes",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-020.4 vector:mgap_request/rq-031 boundary: image of exactly value:mgen.input.max_bytes",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-020.4 an image that is text, a GIF, or one byte over the input limit is refused param image; exactly the limit is accepted",
+   "pass"
+  ]
+ ],
+ "MGAP-C-021.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-021.1 vector:mgap_request/rq-032 edit with a mask",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-021.1 an edit with a mask is refused 400 unsupported_parameter param mask",
+   "pass"
+  ]
+ ],
+ "MGAP-C-021.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-021.2 vector:mgap_request/rq-033 edit with two image[] files",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-021.2 an edit with two image[] files is refused 400 unsupported_parameter param image",
+   "pass"
+  ]
+ ],
+ "MGAP-C-022.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-022.1 vector:mgap_request/rq-034 JSON edit naming an image URL",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-022.1 a JSON edit naming image URLs is refused invalid_content_type and no connection reaches them",
+   "pass"
+  ]
+ ],
+ "MGAP-C-022.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-022.2 vector:mgap_request/rq-035 generations with a multipart body",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-022.2 a generation with a multipart body is refused 400 invalid_content_type",
+   "pass"
+  ]
+ ],
+ "MGAP-C-030.1": [
+  [
+   "m-held-long-holds.tap",
+   "MGAP-C-030.1 MGAP-C-080.1 measure:mgap-long-holds run 1: an image request and a chat completion made at the start of a fifteen-minute render are answered 200 after it, with no refusal or close",
+   "pass"
+  ],
+  [
+   "m-images-long-hold.tap",
+   "MGAP-C-030.1 measure: an image request queued behind a 15-minute render is answered 200 after it, never refused or closed",
+   "pass"
+  ]
+ ],
+ "MGAP-C-030.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-030.2 image requests made while M unloads and while the gate node holds the GPU are answered 200 with no engine_busy",
+   "pass"
+  ]
+ ],
+ "MGAP-C-030.3": [
+  [
+   "d2-api.tap",
+   "MGAP-C-030.3 the request of the last job is answered while the queue phase reads reloading, before M is loaded again",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.1 vector:mgap_reattach/ra-001 disconnect while queued, no retry: cancelled when the period ends",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.1 a queued image request closed with no retry stays queued for the period, then ends cancelled and later jobs move up by one",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.2 vector:mgap_reattach/ra-002 render still running after the period: cancelled; its late end is absorbed",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.2 vector:mgap_reattach/ra-003 render finishes within the period: done, not cancelled",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.2 a rendering image request closed with no retry keeps rendering through the period, then is interrupted and keeps no media",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.3 vector:mgap_reattach/ra-004 disconnect after done changes nothing",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.3 closing the connection after the job is done keeps its media item with origin api",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.4 vector:mgap_reattach/ra-005 two requests on one key, one disconnects: no grace period, the other gets the images",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.4 two open requests on one Idempotency-Key: one closing starts no period, and the other receives the images",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.5": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.5 vector:mgap_reattach/ra-006 retry with the same key 30 s after the close reattaches",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.5 a retry with the same Idempotency-Key 30 s after the close reattaches and gets the job images, and the queue gained no job",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.6": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.6 vector:mgap_reattach/ra-007 identical request without a key 30 s after the close reattaches",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.6 an identical request with no key from the same caller 30 s after the close reattaches, and no job is created",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.7": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.7 vector:mgap_reattach/ra-008 identical request from another caller makes a new job; the first is still cancelled",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.7 an identical request from another caller during the period makes a new job, and the first is still cancelled",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.8": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.8 vector:mgap_reattach/ra-009 identical request while the first is connected makes a second job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.8 an identical request while the first is still connected makes a second job, and each gets its own images",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.9": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.9 vector:mgap_reattach/ra-010 identical request after the period makes a new job; the first reads cancelled",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.9 an identical request without a key after the period makes a new job, and the first reads cancelled",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.10": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.10 vector:mgap_reattach/ra-011 reattach to a job that ended done within the period",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.10 a request reattaching to a job that ended done in the period gets its images in its own response_format",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.11": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.11 vector:mgap_reattach/ra-012 a reattached request that disconnects starts a new full period",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.11 vector:mgap_reattach/ra-013 and the new period ends in a cancel",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.11 a request that reattached and then closes starts a new full period",
+   "pass"
+  ]
+ ],
+ "MGAP-C-031.12": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-031.12 vector:mgap_reattach/ra-014 a different prompt from the same caller makes a new job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-031.12 a different prompt from the same caller during the period makes a new job, and the first is still cancelled",
+   "pass"
+  ]
+ ],
+ "MGAP-C-032.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-032.1 vector:mgap_error_map/em-017 backend_failed passes through",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-032.1 a job that ends backend_failed answers 502 server_error backend_failed with the parent reason holding ComfyUI text",
+   "pass"
+  ]
+ ],
+ "MGAP-C-032.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-032.2 vector:mgap_error_map/em-013 image job cancelled by someone else",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-032.2 vector:mgap_reattach/ra-017 a cancel by someone else answers the open request with the cancel",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-032.2 a job cancelled from the owner's status view answers its open image request 409 cancelled",
+   "pass"
+  ]
+ ],
+ "MGAP-C-032.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-032.3 vector:mgap_error_map/em-019 output_too_large",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-032.3 a job that ends output_too_large answers 502 output_too_large",
+   "pass"
+  ]
+ ],
+ "MGAP-C-040.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.1 vector:mgap_video_status/vs-001 a new video reads queued with progress 0",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-040.1 MGAP-C-040.3 MGAP-C-040.6 a JSON create answers at once with a queued text to video Video object whose id is the job ID",
+   "pass"
+  ]
+ ],
+ "MGAP-C-040.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.2 vector:mgap_request/rq-037 multipart create with an input_reference PNG",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-040.2 MGAP-C-040.6 a multipart create with an input_reference PNG makes an image to video job whose input is that file",
+   "pass"
+  ]
+ ],
+ "MGAP-C-040.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.3 vector:mgap_request/rq-038 JSON create with no input_reference",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-040.1 MGAP-C-040.3 MGAP-C-040.6 a JSON create answers at once with a queued text to video Video object whose id is the job ID",
+   "pass"
+  ]
+ ],
+ "MGAP-C-040.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.4 vector:mgap_request/rq-039 seconds as the string 8",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.4 vector:mgap_request/rq-040 seconds as the number 8",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.4 vector:mgap_request/rq-041 seconds 8 in a multipart form",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-040.4 seconds \"8\" and seconds 8 each give the job length 8",
+   "pass"
+  ]
+ ],
+ "MGAP-C-040.5": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.5 vector:mgap_request/rq-042 seconds above value:mgen.video.length_s",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.5 vector:mgap_request/rq-043 seconds below value:mgen.video.length_s",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-040.5 vector:mgap_request/rq-044 boundary: seconds 30",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-040.5 seconds above or below the video length range is refused 400 invalid_input param seconds; 30 is accepted",
+   "pass"
+  ]
+ ],
+ "MGAP-C-040.6": [
+  [
+   "d2-api.tap",
+   "MGAP-C-040.1 MGAP-C-040.3 MGAP-C-040.6 a JSON create answers at once with a queued text to video Video object whose id is the job ID",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-040.2 MGAP-C-040.6 a multipart create with an input_reference PNG makes an image to video job whose input is that file",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-041.1 vector:mgap_video_status/vs-002 every running stage reads in_progress, percent rounded down",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-041.1 MGAP-C-041.3 MGAP-C-041.7 a rendering video reads in_progress with the parent percent rounded down, then completed at 100 with its resolved seconds and size",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-041.2 a video behind two jobs reads queued with jobs_ahead 2",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-041.3 vector:mgap_video_status/vs-003 done reads completed with progress 100",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-041.1 MGAP-C-041.3 MGAP-C-041.7 a rendering video reads in_progress with the parent percent rounded down, then completed at 100 with its resolved seconds and size",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-041.4 vector:mgap_video_status/vs-004 backend_failed",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-041.4 a video that ended backend_failed reads failed with error.code backend_failed and the parent reason",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.5": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-041.5 vector:mgap_video_status/vs-005 interrupted by a restart",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-041.5 a video rendering when TurboLLM stopped reads failed interrupted after the restart",
+   "pass"
+  ],
+  [
+   "q-041.5-crash.tap",
+   "QA MGAP-C-041.5 hard kill (crash image): a video rendering when TurboLLM was killed reads failed interrupted after the restart",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.6": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-041.6 vector:mgap_video_status/vs-006 cancelled",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-041.6 a cancelled video reads failed with error.code cancelled and the cancelled message",
+   "pass"
+  ]
+ ],
+ "MGAP-C-041.7": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-041.7 vector:mgap_video_status/vs-007 a second sampling pass whose parent percent drops never lowers progress",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-041.1 MGAP-C-041.3 MGAP-C-041.7 a rendering video reads in_progress with the parent percent rounded down, then completed at 100 with its resolved seconds and size",
+   "pass"
+  ]
+ ],
+ "MGAP-C-042.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-042.1 MGAP-C-042.2 MGAP-C-042.3 content is the stored video byte for byte, ranges answer 206 with exactly their bytes, and a video in progress answers 409",
+   "pass"
+  ]
+ ],
+ "MGAP-C-042.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-042.1 MGAP-C-042.2 MGAP-C-042.3 content is the stored video byte for byte, ranges answer 206 with exactly their bytes, and a video in progress answers 409",
+   "pass"
+  ]
+ ],
+ "MGAP-C-042.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-042.3 vector:mgap_error_map/em-014 content of a video not completed",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-042.1 MGAP-C-042.2 MGAP-C-042.3 content is the stored video byte for byte, ranges answer 206 with exactly their bytes, and a video in progress answers 409",
+   "pass"
+  ]
+ ],
+ "MGAP-C-042.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-042.4 vector:mgap_request/rq-046 variant thumbnail",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-042.4 variant thumbnail is refused 400 unsupported_parameter param variant; variant video and no variant answer the content",
+   "pass"
+  ]
+ ],
+ "MGAP-C-043.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-043.1 vector:mgap_video_list/vl-001 45 videos, no parameters",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-043.1 MGAP-C-043.2 MGAP-C-043.4 45 videos list 20 newest first, then the next pages by after with no repeat and no gap, never a chat video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-043.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-043.2 vector:mgap_video_list/vl-002 the next page after the first page's last_id",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-043.2 vector:mgap_video_list/vl-003 the last page",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-043.1 MGAP-C-043.2 MGAP-C-043.4 45 videos list 20 newest first, then the next pages by after with no repeat and no gap, never a chat video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-043.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-043.3 vector:mgap_video_list/vl-004 limit 500 is lowered to value:mgap.videos.list.max_limit",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-043.3 limit 500 returns at most value:mgap.videos.list.max_limit videos",
+   "pass"
+  ]
+ ],
+ "MGAP-C-043.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-043.4 vector:mgap_video_list/vl-008 videos made from chat or forwarding never appear; deleted ones neither",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-043.1 MGAP-C-043.2 MGAP-C-043.4 45 videos list 20 newest first, then the next pages by after with no repeat and no gap, never a chat video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-044.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-044.1 MGAP-C-044.2 MGAP-C-044.3 MGAP-C-044.4 delete cancels a queued video, interrupts a rendering one, removes a completed one, and a second delete answers 404",
+   "pass"
+  ]
+ ],
+ "MGAP-C-044.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-044.1 MGAP-C-044.2 MGAP-C-044.3 MGAP-C-044.4 delete cancels a queued video, interrupts a rendering one, removes a completed one, and a second delete answers 404",
+   "pass"
+  ]
+ ],
+ "MGAP-C-044.3": [
+  [
+   "d2-api.tap",
+   "MGAP-C-044.1 MGAP-C-044.2 MGAP-C-044.3 MGAP-C-044.4 delete cancels a queued video, interrupts a rendering one, removes a completed one, and a second delete answers 404",
+   "pass"
+  ]
+ ],
+ "MGAP-C-044.4": [
+  [
+   "d2-api.tap",
+   "MGAP-C-044.1 MGAP-C-044.2 MGAP-C-044.3 MGAP-C-044.4 delete cancels a queued video, interrupts a rendering one, removes a completed one, and a second delete answers 404",
+   "pass"
+  ]
+ ],
+ "MGAP-C-045.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-045.1 a video whose creator closed every connection right after the create reads completed later, with no interrupt",
+   "pass"
+  ]
+ ],
+ "MGAP-C-046.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-046.1 vector:mgap_error_map/em-011 unknown or hidden video",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-046.1 MGAP-C-046.2 MGAP-C-046.3 MGAP-C-046.4 unknown, chat and other-credential IDs answer one 404 not_found; an ungranted key reads the video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-046.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-046.1 MGAP-C-046.2 MGAP-C-046.3 MGAP-C-046.4 unknown, chat and other-credential IDs answer one 404 not_found; an ungranted key reads the video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-046.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-046.3 vector:mgap_video_list/vl-009 a remote credential sees only its own videos",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-046.1 MGAP-C-046.2 MGAP-C-046.3 MGAP-C-046.4 unknown, chat and other-credential IDs answer one 404 not_found; an ungranted key reads the video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-046.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-046.4 vector:mgap_video_list/vl-010 an ungranted key sees every API video",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-046.1 MGAP-C-046.2 MGAP-C-046.3 MGAP-C-046.4 unknown, chat and other-credential IDs answer one 404 not_found; an ungranted key reads the video",
+   "pass"
+  ]
+ ],
+ "MGAP-C-050.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-050.1 two video creates with one key return the same id and add one job; five concurrent creates with another key add one job",
+   "pass"
+  ]
+ ],
+ "MGAP-C-050.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.2 vector:mgap_reattach/ra-015 the key of a done job answers its images, no job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-050.2 an image request repeated with the key of a done job answers 200 with the same media IDs and creates no job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-050.2 SB-24 a repeated key is answered from its done job even after the backend became unreachable",
+   "pass"
+  ]
+ ],
+ "MGAP-C-050.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.3 vector:mgap_reattach/ra-016 the same key from another caller is a separate job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-050.3 the same key from a different remote credential creates a separate job",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-050.3 SF-69 the same Idempotency-Key from two ungranted keys makes two jobs",
+   "pass"
+  ]
+ ],
+ "MGAP-C-050.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.4 vector:mgap_request/rq-049 empty Idempotency-Key",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.4 vector:mgap_request/rq-050 Idempotency-Key longer than value:mgap.idempotency_key.max_chars",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.4 vector:mgap_request/rq-051 boundary: Idempotency-Key of exactly value:mgap.idempotency_key.max_chars",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.4 vector:mgap_request/rq-052 an Idempotency-Key with a control character is not printable",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-050.4 MGAP-C-109 checkIdempotencyKey accepts 1 to value:mgap.idempotency_key.max_chars printable characters, as mgap_request rq-049 to rq-052",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-050.4 an empty, an over-long or a non-printable Idempotency-Key is refused 400 with the key message; 255 characters is accepted",
+   "pass"
+  ]
+ ],
+ "MGAP-C-060.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-060.1 vector:mgap_error_map/em-016 queue full",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-060.1 with the queue at value:mgen.queue.max_jobs, an image request answers 429 rate_limit_error queue_full and the queue length is unchanged",
+   "pass"
+  ],
+  [
+   "q-sdk.tap",
+   "QA MGAP-C-060.1 sdk client: with the queue full, the OpenAI client raises RateLimitError (429, queue_full)",
+   "pass"
+  ]
+ ],
+ "MGAP-C-060.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-060.2 vector:mgap_error_map/em-023 backend_unreachable",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-060.2 with ComfyUI configured on another machine that does not answer, an image request answers 503 server_error backend_unreachable with the parent reason",
+   "pass"
+  ],
+  [
+   "q-sdk.tap",
+   "QA MGAP-C-060.2 sdk client: with ComfyUI on an unreachable machine, the OpenAI client raises its server error (503, backend_unreachable)",
+   "pass"
+  ]
+ ],
+ "MGAP-C-060.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-060.3 vector:mgap_error_map/em-007 JSON that is not an object keeps the existing body",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-060.3 a generation whose body is a JSON array keeps the gateway refusal 400 invalid_type",
+   "pass"
+  ]
+ ],
+ "MGAP-C-060.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-060.4 vector:mgap_error_map/em-015 body over the gateway cap keeps the existing body",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-060.4 an edit whose body exceeds the gateway body cap answers 413 request_too_large with the existing body before any job is created",
+   "pass"
+  ]
+ ],
+ "MGAP-C-060.5": [
+  [
+   "d2-api.tap",
+   "MGAP-C-060.5 every 4xx and 5xx body of the media endpoints a request can reach has error.message, error.type and error.code equal to its mgap_error_map row",
+   "pass"
+  ]
+ ],
+ "MGAP-C-070.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-070.1 vector:mgap_error_map/em-009 no key from another machine keeps the existing body",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-070.1 a request from another machine with no key answers 401 on every media route, and no job is created",
+   "pass"
+  ]
+ ],
+ "MGAP-C-070.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-070.2 vector:mgap_error_map/em-010 no media:generate keeps the existing body",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-070.2 a remote credential holding only models:use is refused POST /v1/images/generations with 403 naming media:generate, and no job is created",
+   "pass"
+  ]
+ ],
+ "MGAP-C-070.3": [
+  [
+   "d2-api.tap",
+   "MGAP-C-070.3 MGAP-C-070.5 a remote credential holding only media:generate creates, retrieves, downloads and deletes a video, and its image request swaps M out and M is loaded again with its options",
+   "pass"
+  ]
+ ],
+ "MGAP-C-070.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-070.4 vector:mgap_route/rt-006 video content needs media:generate",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-070.4 a remote credential without media:generate is refused GET /v1/videos/{id}/content with 403",
+   "pass"
+  ]
+ ],
+ "MGAP-C-070.5": [
+  [
+   "d2-api.tap",
+   "MGAP-C-070.3 MGAP-C-070.5 a remote credential holding only media:generate creates, retrieves, downloads and deletes a video, and its image request swaps M out and M is loaded again with its options",
+   "pass"
+  ]
+ ],
+ "MGAP-C-070.6": [
+  [
+   "d2-api.tap",
+   "MGAP-C-070.6 a Turbo Link token cannot reach any media endpoint through the fa\u00e7ade: /api/link/v1 media paths answer 404 and create no job",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.1 vector:mgap_held_wire/hw-001 non-streaming chat completion, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.1 vector:mgap_held_wire/hw-015 non-streaming chat completion, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "SB-22 MGAP-C-080.1 with auto-swap off, a /v1 chat completion naming no model held during a gate hold answers 200 after M's reload, not 503 \"No model loaded\"",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.1 a non-streaming chat completion held during a queue swap answers 200 after the reload, never 503, engine_busy or \"ComfyUI is rendering\"",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.1 a non-streaming chat completion held during a gate swap answers 200 after the reload, never 503, engine_busy or \"ComfyUI is rendering\"",
+   "pass"
+  ],
+  [
+   "m-held-long-holds.tap",
+   "MGAP-C-030.1 MGAP-C-080.1 measure:mgap-long-holds run 1: an image request and a chat completion made at the start of a fifteen-minute render are answered 200 after it, with no refusal or close",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-080.2 a streaming chat completion held during a queue swap receives a keep-alive at least every value:mgap.keepalive_s seconds",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.2 a streaming chat completion held during a gate swap receives a keep-alive at least every value:mgap.keepalive_s seconds",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.3 vector:mgap_held_wire/hw-003 held request whose client disconnects, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.3 vector:mgap_held_wire/hw-017 held request whose client disconnects, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.3 a held chat completion whose client disconnects during a queue swap is dropped, and the swap and M's reload run as without it",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.3 a held chat completion whose client disconnects during a gate swap is dropped, and the swap and M's reload run as without it",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.4 vector:mgap_error_map/em-026 reload failed, OpenAI protocol",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.4 vector:mgap_held_wire/hw-009 reload fails, non-streaming chat completion, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.4 vector:mgap_held_wire/hw-023 reload fails, non-streaming chat completion, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.4 when the reload fails after a queue swap, a held non-streaming chat completion answers 503, type model_not_loaded, code reload_failed, naming M",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.4 when the reload fails after a gate swap, a held non-streaming chat completion answers 503, type model_not_loaded, code reload_failed, naming M",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.5": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.5 vector:mgap_held_wire/hw-005 non-streaming messages, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.5 vector:mgap_held_wire/hw-019 non-streaming messages, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.5 a non-streaming POST /v1/messages held during a queue swap answers 200 with the Anthropic message after the reload, never a 503",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.5 a non-streaming POST /v1/messages held during a gate swap answers 200 with the Anthropic message after the reload, never a 503",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.6": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.6 vector:mgap_held_wire/hw-007 embeddings, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.6 vector:mgap_held_wire/hw-021 embeddings, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.6 a POST /v1/embeddings held during a queue swap answers 200 with the embeddings after the reload",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.6 a POST /v1/embeddings held during a gate swap answers 200 with the embeddings after the reload",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.7": [
+  [
+   "d2-api.tap",
+   "MGAP-C-080.7 (scaled) a chat completion held for longer than a 2 s engine-slot wait answers 200 after the reload, never engine_busy",
+   "pass"
+  ],
+  [
+   "m-held-long-holds.tap",
+   "MGAP-C-080.7 measure:mgap-long-holds run 2: a chat completion held through a twenty-minute render, longer than the engine-slot wait, answers 200 with no engine_busy",
+   "pass"
+  ],
+  [
+   "m-held-long-holds.tap",
+   "MGAP-C-080.7 measure:mgap-long-holds run 3: a chat completion held through a twenty-minute gate-only hold answers 200 with no engine_busy",
+   "pass"
+  ],
+  [
+   "m-held-long-holds.tap",
+   "MGAP-C-080.7 (scaled) a chat completion held for longer than a 2 s engine-slot wait answers 200 after the reload, never engine_busy",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.8": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.8 vector:mgap_held_wire/hw-008 a credential without models:load is held, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.8 vector:mgap_held_wire/hw-022 a credential without models:load is held, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.8 a remote credential without models:load asking for M during a queue swap is held and answered 200 after the reload, not refused",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.8 a remote credential without models:load asking for M during a gate swap is held and answered 200 after the reload, not refused",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.9": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.9 vector:mgap_held_wire/hw-029 a request arriving while the queue phase reads reloading",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.9 vector:mgap_held_wire/hw-030 a stream arriving while the queue phase reads reloading",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.9 a chat completion arriving while M's reload runs after a queue swap is answered 200 once M is loaded, with no error",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.9 a chat completion arriving while M's reload runs after a gate swap is answered 200 once M is loaded, with no error",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.11": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.11 vector:mgap_held_wire/hw-014 a linked machine's model is not held, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.11 vector:mgap_held_wire/hw-028 a linked machine's model is not held, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.11 during a queue swap, a chat completion naming <machine>/<model> of an online linked machine is forwarded at once and answered from there, not held",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.11 during a gate swap, a chat completion naming <machine>/<model> of an online linked machine is forwarded at once and answered from there, not held",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.12": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.12 vector:mgap_held_wire/hw-031 another local model during a queue swap stays open through running and reloading, then is routed as today after the swapped-out model's reload",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.12 during a queue swap (auto-swap on) a chat completion naming another local model stays open through running and reloading and is routed as today only after M's reload",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.12 during a queue swap (auto-swap off) a chat completion naming another local model stays open through running and reloading and is routed as today only after M's reload",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.13": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.13 vector:mgap_held_wire/hw-034 another local model during a gate-only hold is held, not refused, and routed as today once the gate node releases",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.13 vector:mgap_held_wire/hw-035 a streaming request for another local model during a gate-only hold opens at once and gets keep-alives",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.13 during a gate-only hold (auto-swap on) a chat completion naming another local model stays open with no 503 and is routed as today once the gate node releases; a client that leaves changes nothing",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.13 during a gate-only hold (auto-swap off) a chat completion naming another local model stays open with no 503 and is routed as today once the gate node releases; a client that leaves changes nothing",
+   "pass"
+  ]
+ ],
+ "MGAP-C-080.14": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.14 vector:mgap_held_wire/hw-036 the queue drained while the gate node still holds: another local model stays held after the phase reads idle",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-080.14 vector:mgap_held_wire/hw-037 a client that leaves while held after the queue drained is dropped and changes nothing",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.14 when the queue drains while the gate node still holds (auto-swap on), a chat completion for another local model stays open after the phase reads idle and is routed only once the gate node releases",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-080.14 when the queue drains while the gate node still holds (auto-swap off), a chat completion for another local model stays open after the phase reads idle and is routed only once the gate node releases",
+   "pass"
+  ]
+ ],
+ "MGAP-C-081.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-081.1 a streaming chat completion held during a queue swap receives 200 and event-stream headers within one second",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.1 a streaming chat completion held during a gate swap receives 200 and event-stream headers within one second",
+   "pass"
+  ]
+ ],
+ "MGAP-C-081.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.2 vector:mgap_held_wire/hw-002 streaming chat completion, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.2 vector:mgap_held_wire/hw-016 streaming chat completion, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.2 the keep-alives of a held streaming chat completion (queue swap) are comment lines, then the same stream carries the engine's chunks ending with [DONE]",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.2 the keep-alives of a held streaming chat completion (gate swap) are comment lines, then the same stream carries the engine's chunks ending with [DONE]",
+   "pass"
+  ],
+  [
+   "q-sdk.tap",
+   "QA MGAP-C-081.2 sdk client (queue swap): a held stream yields no chunk and raises nothing for the keep-alives, then the reply",
+   "pass"
+  ],
+  [
+   "q-sdk.tap",
+   "QA MGAP-C-081.2 sdk client (gate swap): a held stream yields no chunk and raises nothing for the keep-alives, then the reply",
+   "pass"
+  ]
+ ],
+ "MGAP-C-081.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.3 vector:mgap_held_wire/hw-006 streaming messages, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.3 vector:mgap_held_wire/hw-020 streaming messages, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.3 a streaming POST /v1/messages held during a queue swap receives message_start within one second, pings while held, then the reply",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.3 a streaming POST /v1/messages held during a gate swap receives message_start within one second, pings while held, then the reply",
+   "pass"
+  ]
+ ],
+ "MGAP-C-081.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.4 vector:mgap_held_wire/hw-004 held stream whose client disconnects, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.4 vector:mgap_held_wire/hw-018 held stream whose client disconnects, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.4 a held stream whose client disconnects during a queue swap leaves the wait, and the swap and M's reload run as without it",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.4 a held stream whose client disconnects during a gate swap leaves the wait, and the swap and M's reload run as without it",
+   "pass"
+  ]
+ ],
+ "MGAP-C-081.5": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.5 vector:mgap_held_wire/hw-032 a stream with no swap in progress is not held",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-081.5 vector:mgap_held_wire/hw-033 a messages stream with no swap in progress is not held",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-081.5 a streaming chat completion made with no swap in progress gets no keep-alive before its first chunk and behaves as today",
+   "pass"
+  ]
+ ],
+ "MGAP-C-082.1": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.1 vector:mgap_held_wire/hw-010 reload fails, streaming chat completion, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.1 vector:mgap_held_wire/hw-024 reload fails, streaming chat completion, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.1 when the reload fails after a queue swap, a held streaming chat completion receives one data line holding the reload_failed error, and the stream ends without [DONE]",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.1 when the reload fails after a gate swap, a held streaming chat completion receives one data line holding the reload_failed error, and the stream ends without [DONE]",
+   "pass"
+  ]
+ ],
+ "MGAP-C-082.2": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.2 vector:mgap_error_map/em-027 reload failed, Anthropic protocol",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.2 vector:mgap_held_wire/hw-011 reload fails, non-streaming messages, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.2 vector:mgap_held_wire/hw-025 reload fails, non-streaming messages, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.2 when the reload fails after a queue swap, a held non-streaming POST /v1/messages answers 503 with the Anthropic api_error envelope",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.2 when the reload fails after a gate swap, a held non-streaming POST /v1/messages answers 503 with the Anthropic api_error envelope",
+   "pass"
+  ]
+ ],
+ "MGAP-C-082.3": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.3 vector:mgap_held_wire/hw-012 reload fails, streaming messages, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.3 vector:mgap_held_wire/hw-026 reload fails, streaming messages, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.3 when the reload fails after a queue swap, a held streaming POST /v1/messages receives one error event with the Anthropic envelope, and the stream ends",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.3 when the reload fails after a gate swap, a held streaming POST /v1/messages receives one error event with the Anthropic envelope, and the stream ends",
+   "pass"
+  ]
+ ],
+ "MGAP-C-082.4": [
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.4 vector:mgap_held_wire/hw-013 reload fails, embeddings, queue swap",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGAP-C-082.4 vector:mgap_held_wire/hw-027 reload fails, embeddings, gate node hold",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.4 when the reload fails after a queue swap, a held POST /v1/embeddings answers 503 with code reload_failed",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.4 when the reload fails after a gate swap, a held POST /v1/embeddings answers 503 with code reload_failed",
+   "pass"
+  ]
+ ],
+ "MGAP-C-082.5": [
+  [
+   "d2-api.tap",
+   "MGAP-C-082.5 every non-streaming reload-failed answer after a queue swap carries x-should-retry: false",
+   "pass"
+  ],
+  [
+   "d2-api.tap",
+   "MGAP-C-082.5 every non-streaming reload-failed answer after a gate swap carries x-should-retry: false",
+   "pass"
+  ]
+ ],
+ "MGAP-C-090.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-090.1 with Log prompts and responses on, an edit entry holds its prompt and byte sizes, and no log holds image bytes or base64",
+   "pass"
+  ]
+ ],
+ "MGAP-C-090.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-090.2 with Log prompts and responses off, no log of an image request holds its prompt",
+   "pass"
+  ]
+ ],
+ "MGAP-C-091.1": [
+  [
+   "d2-api.tap",
+   "MGAP-C-091.1 a 429 image request writes one summary line with the endpoint, 429, queue_full and the caller kind",
+   "pass"
+  ]
+ ],
+ "MGAP-C-091.2": [
+  [
+   "d2-api.tap",
+   "MGAP-C-091.2 MGAP-C-111 a done image request writes one summary line with its job ID, loopback and its duration, and one request-log entry of source openai",
+   "pass"
+  ]
+ ]
+}

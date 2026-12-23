@@ -1,0 +1,32 @@
+{
+ "MGWF-C-004.1": {
+  "result": "not run",
+  "daemon_exit": "mgwf-manifest.test.ts exit 1 on both runs (batch-b-mgwf, batch-b-rerun)",
+  "detail": "The measure needs the desktop reference machine with the target ComfyUI and every shipped model file; MGWF_REFERENCE_COMFYUI is not set on this machine, so the test stopped at its precondition: \"MGWF-C-004.1 is a measure on the desktop reference machine: set MGWF_REFERENCE_COMFYUI to its ComfyUI address (and MGWF_REFERENCE_COMFYUI_DIR to its install folder) with every shipped model file present\". It also could not pass on this candidate even with the machine: the shipped manifest turbollm/src/media/workflows/manifest/default-workflows.json is a placeholder (comfyui_version and built_in_listing are empty strings) because the default models are not chosen (SF-27, SF-38). The owner's decision on this target says MGWF-C-004 is waived at verify until the models are chosen; a waiver must still be recorded by the owner."
+ },
+ "MGWF-C-004.2": {
+  "result": "fail",
+  "daemon_exit": "mgwf-manifest.test.ts exit 1 on both runs (batch-b-mgwf, batch-b-rerun)",
+  "detail": "Failed twice. First lines: `not ok 1 - MGWF-C-004.2 every node type of the shipped defaults is in the target ComfyUI version's built-in listing ...` error 'EISDIR: illegal operation on a directory, read' at test-support/dr-manifest-checks.ts:43 (builtInNodeTypes). Cause: the shipped manifest's built_in_listing is the empty string, so the listing path resolves to the manifest folder itself; no built-in node listing is committed because the target ComfyUI version and default models are not chosen (SF-27, SF-38). The negative control (MgwfUltraSharpen reported on the fixture listing) passes. Owner decision: waived at verify until models are chosen; a waiver must still be recorded."
+ },
+ "MGWF-C-004.3": {
+  "result": "fail",
+  "daemon_exit": "mgwf-manifest.test.ts exit 1 on both runs (batch-b-mgwf, batch-b-rerun)",
+  "detail": "Failed twice. First lines: `not ok 3 - MGWF-C-004.3 ...` error 'no decision record at /Users/manish/Documents/TurboLLM/docs/decisions/media-generation-workflows-defaults.md (SF-27: the default models are not decided yet)'. The negative control passes. Owner decision: waived at verify until models are chosen; a waiver must still be recorded."
+ },
+ "MGWF-C-004.4": {
+  "result": "not run",
+  "daemon_exit": "mgwf-manifest.test.ts exit 1 on both runs (batch-b-mgwf, batch-b-rerun)",
+  "detail": "The measure needs a GPU with 12 GiB (mgwf.default.vram_gib) running the target ComfyUI with every shipped model file; this machine has none and MGWF_REFERENCE_COMFYUI is unset, so the test stopped at its precondition: \"MGWF-C-004.4 is a measure on a GPU with 12 GiB (or ComfyUI capped to it): set MGWF_REFERENCE_COMFYUI to that ComfyUI's address with every shipped model file present\". The shipped manifest is also still a placeholder (SF-27, SF-38). Owner decision: waived at verify until models are chosen; a waiver must still be recorded."
+ },
+ "MGWF-C-004.5": {
+  "result": "fail",
+  "daemon_exit": "mgwf-manifest.test.ts exit 1 on both runs (batch-b-mgwf, batch-b-rerun)",
+  "detail": "Failed twice. First lines: `not ok 5 - MGWF-C-004.5 ...` error 'no decision record at /Users/manish/Documents/TurboLLM/docs/decisions/media-generation-workflows-defaults.md (SF-27: the default models are not decided yet)'. The negative controls (missing record, no sign-off, extra file) pass. Owner decision: waived at verify until models are chosen; a waiver must still be recorded."
+ },
+ "MGWF-C-012.2": {
+  "result": "fail",
+  "daemon_exit": "mgwf-edit-delete-active.test.ts exit 1 on both runs (batch-b-mgwf, batch-b-rerun); vectors-mgwf-resolve.test.ts exit 0",
+  "detail": "The flow test failed twice: `not ok 11 - MGWF-C-012.2 with ComfyUI stopped the default reads not_checked and a submission is accepted and queued against it`, AssertionError 'the job appears in the queue' (expected true, actual false) at mgwf-edit-delete-active.test.ts:229. The precondition (default reads not_checked) and the acceptance (status < 300) held; the accepted job is not in the queue afterwards. The resolver vector rs-013 (not_checked is accepted) passes. Cause: open spec conflict SF-45 with the parent's verified MGEN-C-003.5, which fails a job at once when ComfyUI is stopped and cannot be started; the build keeps the parent behaviour (MGEN-C-003.5 passes in the regression run, autostart-unreachable.test.ts and the availability and comfy-start vectors). Needs a spec decision, not a code fix, before this criterion can pass."
+ }
+}

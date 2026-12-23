@@ -1,0 +1,231 @@
+{
+  "function": "tsup_log_capture",
+  "description": "TSUP-C-034.1, TSUP-C-034.2 and TSUP-C-034.4: one entry per console line or direct output-stream write, each passed through unchanged.",
+  "cases": [
+    {
+      "id": "lc-001",
+      "note": "TSUP-C-034.1 one console line is one entry, not two",
+      "input": {
+        "writes": [
+          {
+            "via": "console",
+            "method": "log",
+            "args": [
+              "[media] job done"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "entries": [
+          {
+            "stream": "stdout",
+            "text": "[media] job done"
+          }
+        ],
+        "passed_through": [
+          {
+            "stream": "stdout",
+            "chunk": "[media] job done\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lc-002",
+      "note": "TSUP-C-034.1 warn and error go to the error stream, one entry each",
+      "input": {
+        "writes": [
+          {
+            "via": "console",
+            "method": "warn",
+            "args": [
+              "w"
+            ]
+          },
+          {
+            "via": "console",
+            "method": "error",
+            "args": [
+              "e"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "entries": [
+          {
+            "stream": "stderr",
+            "text": "w"
+          },
+          {
+            "stream": "stderr",
+            "text": "e"
+          }
+        ],
+        "passed_through": [
+          {
+            "stream": "stderr",
+            "chunk": "w\n"
+          },
+          {
+            "stream": "stderr",
+            "chunk": "e\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lc-003",
+      "note": "TSUP-C-034.1 info and debug, arguments joined by one space",
+      "input": {
+        "writes": [
+          {
+            "via": "console",
+            "method": "info",
+            "args": [
+              "[gallery] import",
+              3
+            ]
+          },
+          {
+            "via": "console",
+            "method": "debug",
+            "args": [
+              "d"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "entries": [
+          {
+            "stream": "stdout",
+            "text": "[gallery] import 3"
+          },
+          {
+            "stream": "stdout",
+            "text": "d"
+          }
+        ],
+        "passed_through": [
+          {
+            "stream": "stdout",
+            "chunk": "[gallery] import 3\n"
+          },
+          {
+            "stream": "stdout",
+            "chunk": "d\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lc-004",
+      "note": "TSUP-C-034.2 one direct write is one entry",
+      "input": {
+        "writes": [
+          {
+            "via": "stream",
+            "stream": "stderr",
+            "chunk": "[media] nsfw verdict media=m1 verdict=flagged\n"
+          }
+        ]
+      },
+      "expect": {
+        "entries": [
+          {
+            "stream": "stderr",
+            "text": "[media] nsfw verdict media=m1 verdict=flagged"
+          }
+        ],
+        "passed_through": [
+          {
+            "stream": "stderr",
+            "chunk": "[media] nsfw verdict media=m1 verdict=flagged\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lc-005",
+      "note": "TSUP-C-034.2 boundary: a direct write without a line end is still one entry",
+      "input": {
+        "writes": [
+          {
+            "via": "stream",
+            "stream": "stdout",
+            "chunk": "partial"
+          }
+        ]
+      },
+      "expect": {
+        "entries": [
+          {
+            "stream": "stdout",
+            "text": "partial"
+          }
+        ],
+        "passed_through": [
+          {
+            "stream": "stdout",
+            "chunk": "partial"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lc-006",
+      "note": "a console line and a direct write, in order, are two entries",
+      "input": {
+        "writes": [
+          {
+            "via": "console",
+            "method": "log",
+            "args": [
+              "a"
+            ]
+          },
+          {
+            "via": "stream",
+            "stream": "stdout",
+            "chunk": "b\n"
+          }
+        ]
+      },
+      "expect": {
+        "entries": [
+          {
+            "stream": "stdout",
+            "text": "a"
+          },
+          {
+            "stream": "stdout",
+            "text": "b"
+          }
+        ],
+        "passed_through": [
+          {
+            "stream": "stdout",
+            "chunk": "a\n"
+          },
+          {
+            "stream": "stdout",
+            "chunk": "b\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lc-007",
+      "note": "boundary: no writes, no entries",
+      "input": {
+        "writes": []
+      },
+      "expect": {
+        "entries": [],
+        "passed_through": []
+      }
+    }
+  ]
+}

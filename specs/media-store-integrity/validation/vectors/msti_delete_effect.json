@@ -1,0 +1,198 @@
+{
+ "function": "msti_delete_effect",
+ "description": "Effect of every delete path (MSTI-C-003, MSTI-C-103): marked once, announced once, file removed at once only by the API video delete of an unpinned item.",
+ "cases": [
+  {
+   "id": "del-001",
+   "note": "MSTI-C-003.1 / MGEN-C-054.2 a single delete leaves the file to the orphan sweep",
+   "input": {
+    "path": "single",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-002",
+   "note": "MGEN-C-054.3 a repeated single delete changes nothing and sends no notice",
+   "input": {
+    "path": "single",
+    "is_pinned": false,
+    "is_already_deleted": true
+   },
+   "expect": {
+    "media_deleted_notices": 0,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-003",
+   "note": "MGGL-C-107 a gallery delete leaves the file to the orphan sweep",
+   "input": {
+    "path": "gallery",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-004",
+   "note": "MGGL-C-008.6 a second confirm deletes once",
+   "input": {
+    "path": "gallery",
+    "is_pinned": false,
+    "is_already_deleted": true
+   },
+   "expect": {
+    "media_deleted_notices": 0,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-005",
+   "note": "MSTI-C-003.9 deleting the only referencing chat",
+   "input": {
+    "path": "last_reference",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-006",
+   "note": "MGEN-C-053.3 the retention sweep removes a routine run",
+   "input": {
+    "path": "retention_sweep",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-007",
+   "note": "MGEN-C-107 a delete forwarded from a linked device",
+   "input": {
+    "path": "forwarded",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-008",
+   "note": "MSTI-C-003.8 an import rolled back",
+   "input": {
+    "path": "import_rollback",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-009",
+   "note": "MSTI-C-003.2 / MSTI-C-003.4 an API video delete removes the file before it answers",
+   "input": {
+    "path": "api_video",
+    "is_pinned": false,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "gone",
+    "file_after_grace": "gone"
+   }
+  },
+  {
+   "id": "del-010",
+   "note": "MSTI-C-003.3 a pinned item's file outlives the API delete until the export ends",
+   "input": {
+    "path": "api_video",
+    "is_pinned": true,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "kept_until_export_ends"
+   }
+  },
+  {
+   "id": "del-011",
+   "note": "a single delete of an item an export streams keeps the file until the export ends",
+   "input": {
+    "path": "single",
+    "is_pinned": true,
+    "is_already_deleted": false
+   },
+   "expect": {
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "kept_until_export_ends"
+   }
+  },
+  {
+   "id": "del-012",
+   "note": "a second chat write that drops no further reference sends nothing",
+   "input": {
+    "path": "last_reference",
+    "is_pinned": false,
+    "is_already_deleted": true
+   },
+   "expect": {
+    "media_deleted_notices": 0,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone"
+   }
+  }
+ ]
+}

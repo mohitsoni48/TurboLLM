@@ -1,0 +1,150 @@
+{
+ "function": "msti_visibility",
+ "description": "The one media visibility rule (MSTI-C-105): API video endpoints ask for own records only (MSTI-C-006), the parent's media routes do not and keep their own visibility (MGEN-C-071, MSTI-C-006.4). 'owner' covers an owner key, an API key without a grant and a request from this computer with no key.",
+ "cases": [
+  {
+   "id": "vis-001",
+   "note": "MSTI-C-006.3 this computer or an ungranted key sees its own API video",
+   "input": {
+    "credential": "owner",
+    "is_own_record": true,
+    "own_only": true
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-002",
+   "note": "MSTI-C-006.3 / MGAP-C-046.4 this computer or an ungranted key sees a video remote credential A made",
+   "input": {
+    "credential": "owner",
+    "is_own_record": false,
+    "own_only": true
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-003",
+   "note": "parent route, owner key, own record",
+   "input": {
+    "credential": "owner",
+    "is_own_record": true,
+    "own_only": false
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-004",
+   "note": "parent route, owner key, another's record",
+   "input": {
+    "credential": "owner",
+    "is_own_record": false,
+    "own_only": false
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-005",
+   "note": "MSTI-C-006.6 remote credential A sees its own video on the API",
+   "input": {
+    "credential": "remote",
+    "is_own_record": true,
+    "own_only": true
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-006",
+   "note": "MSTI-C-006.1 / MSTI-C-006.2 remote credential B does not see A's video on the API",
+   "input": {
+    "credential": "remote",
+    "is_own_record": false,
+    "own_only": true
+   },
+   "expect": {
+    "sees": false
+   }
+  },
+  {
+   "id": "vis-007",
+   "note": "parent route, remote credential, own record",
+   "input": {
+    "credential": "remote",
+    "is_own_record": true,
+    "own_only": false
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-008",
+   "note": "MSTI-C-006.4 today's outcome: a remote credential reads another's item through the parent media read",
+   "input": {
+    "credential": "remote",
+    "is_own_record": false,
+    "own_only": false
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-009",
+   "note": "MGEN-C-071 a Turbo Link token sees its own record on the parent routes",
+   "input": {
+    "credential": "link",
+    "is_own_record": true,
+    "own_only": false
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-010",
+   "note": "MGEN-C-071.1 a Turbo Link token gets not found for the host's own item",
+   "input": {
+    "credential": "link",
+    "is_own_record": false,
+    "own_only": false
+   },
+   "expect": {
+    "sees": false
+   }
+  },
+  {
+   "id": "vis-011",
+   "note": "own-only asked by a Turbo Link token: its own record",
+   "input": {
+    "credential": "link",
+    "is_own_record": true,
+    "own_only": true
+   },
+   "expect": {
+    "sees": true
+   }
+  },
+  {
+   "id": "vis-012",
+   "note": "own-only asked by a Turbo Link token: another's record stays hidden",
+   "input": {
+    "credential": "link",
+    "is_own_record": false,
+    "own_only": true
+   },
+   "expect": {
+    "sees": false
+   }
+  }
+ ]
+}

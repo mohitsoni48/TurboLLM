@@ -1,0 +1,10 @@
+{
+  "function": "chef_log_gate",
+  "description": "Which unexpected telemetry failures write a daemon log line (CHEF-C-041): at most one per operation every value:chef.telemetry.log_interval_s seconds, each operation on its own.",
+  "cases": [
+    {"id": "lg-001", "note": "CHEF-C-041.3 the same error ten times within the interval writes one line", "input": {"failures": [{"operation": "upload", "at_s": 0}, {"operation": "upload", "at_s": 5}, {"operation": "upload", "at_s": 10}, {"operation": "upload", "at_s": 15}, {"operation": "upload", "at_s": 20}, {"operation": "upload", "at_s": 25}, {"operation": "upload", "at_s": 30}, {"operation": "upload", "at_s": 35}, {"operation": "upload", "at_s": 40}, {"operation": "upload", "at_s": 45}]}, "expect": {"logged": [0]}},
+    {"id": "lg-002", "note": "CHEF-C-041 another operation in the same interval writes its own line", "input": {"failures": [{"operation": "upload", "at_s": 0}, {"operation": "queue_write", "at_s": 1}, {"operation": "upload", "at_s": 2}]}, "expect": {"logged": [0, 1]}},
+    {"id": "lg-003", "note": "CHEF-C-041 boundary: one second before the interval ends writes nothing, one second after writes a line", "input": {"failures": [{"operation": "upload", "at_s": 0}, {"operation": "upload", "at_s": 59}, {"operation": "upload", "at_s": 61}]}, "expect": {"logged": [0, 2]}},
+    {"id": "lg-004", "note": "CHEF-C-041 the interval restarts from the last line written, not the last failure", "input": {"failures": [{"operation": "upload", "at_s": 0}, {"operation": "upload", "at_s": 50}, {"operation": "upload", "at_s": 100}, {"operation": "upload", "at_s": 110}]}, "expect": {"logged": [0, 2]}}
+  ]
+}

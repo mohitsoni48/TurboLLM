@@ -1,0 +1,59 @@
+TAP version 13
+# Subtest: every raw spawn in src is a listed call site, and every listed one still exists
+not ok 1 - every raw spawn in src is a listed call site, and every listed one still exists
+  ---
+  duration_ms: 622.2065
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/test-support/raw-spawn-guard.test.ts:92:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    raw spawns not in RAW_SPAWN_SITES. Start the process with util/tether.ts (spawnTethered, spawnHeld, tetheredExecFile), or list the call site with the reason it may outlive or bypass the daemon's tie:
+    media/gallery/thumbnails/thumbnail-maker.ts#firstFrame:spawn
+    + actual - expected
+    
+    + [
+    +   'media/gallery/thumbnails/thumbnail-maker.ts#firstFrame:spawn'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'media/gallery/thumbnails/thumbnail-maker.ts#firstFrame:spawn'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/test-support/raw-spawn-guard.test.ts:97:10)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: every call the table says is bounded by its own timeout passes one
+ok 2 - every call the table says is bounded by its own timeout passes one
+  ---
+  duration_ms: 15.722875
+  type: 'test'
+  ...
+# Subtest: the scanner sees every route to child_process and node-pty, and no type-only use
+ok 3 - the scanner sees every route to child_process and node-pty, and no type-only use
+  ---
+  duration_ms: 3.512542
+  type: 'test'
+  ...
+# Subtest: every pi resource loader in src loads no extensions from the repository (noExtensions: true)
+ok 4 - every pi resource loader in src loads no extensions from the repository (noExtensions: true)
+  ---
+  duration_ms: 80.632958
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1312.709625
+exit 1

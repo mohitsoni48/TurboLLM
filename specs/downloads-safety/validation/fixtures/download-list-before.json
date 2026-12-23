@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "dl-legacy-2",
+      "name": "model-Q4.gguf",
+      "repo": "owner/repo",
+      "url": "https://huggingface.co/owner/repo/resolve/c1/model-Q4.gguf",
+      "dest": "${model_dir}/owner/repo/model-Q4.gguf",
+      "total": 4000,
+      "sha256": "4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+      "validator": "\"a1\"",
+      "fileVersion": {
+        "etag": "\"a1\""
+      },
+      "createdAt": "2026-12-01T10:00:02.000Z"
+    },
+    {
+      "id": "dl-legacy-1",
+      "name": "raw.gguf",
+      "repo": "",
+      "url": "https://raw.dlsf.test/raw.gguf",
+      "dest": "${model_dir}/raw.gguf",
+      "total": 0,
+      "createdAt": "2026-12-01T10:00:01.000Z"
+    },
+    {
+      "id": "dl-legacy-3",
+      "name": "flux-vae.safetensors",
+      "repo": "",
+      "url": "https://models.dlsf.test/flux-vae.safetensors",
+      "dest": "${comfy_models}/vae/flux-vae.safetensors",
+      "total": 3000,
+      "sha256": "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c",
+      "validator": "Tue, 01 Dec 2026 10:00:00 GMT",
+      "createdAt": "2026-12-01T10:00:03.000Z",
+      "group": "text_to_image",
+      "rescan": false,
+      "onSourceChange": "restart"
+    }
+  ]
+}

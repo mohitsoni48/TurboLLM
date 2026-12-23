@@ -1,0 +1,481 @@
+{
+ "MGGL-C-001.1": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-001.2": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-001.3": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-001.4": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-002.1": [
+  "turbollm/web/src/media/gallery/gallery-filters.test.tsx"
+ ],
+ "MGGL-C-002.2": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-filters.test.tsx"
+ ],
+ "MGGL-C-002.3": [
+  "turbollm/web/src/media/gallery/gallery-filters.test.tsx"
+ ],
+ "MGGL-C-002.4": [
+  "turbollm/web/src/media/gallery/gallery-filters.test.tsx"
+ ],
+ "MGGL-C-002.5": [
+  "turbollm/web/src/media/gallery/gallery-filters.test.tsx"
+ ],
+ "MGGL-C-003.1": [
+  "turbollm/web/src/media/gallery/gallery-paging.test.tsx"
+ ],
+ "MGGL-C-003.2": [
+  "turbollm/web/src/media/gallery/gallery-paging.test.tsx"
+ ],
+ "MGGL-C-003.3": [
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-003.4": [],
+ "MGGL-C-004.1": [
+  "turbollm/src/media/gallery/test/thumbnails.test.ts"
+ ],
+ "MGGL-C-004.2": [
+  "turbollm/src/media/gallery/test/thumbnails-no-ffmpeg.test.ts",
+  "turbollm/src/media/gallery/test/thumbnails.test.ts"
+ ],
+ "MGGL-C-004.3": [
+  "turbollm/src/media/gallery/test/thumbnails.test.ts"
+ ],
+ "MGGL-C-004.4": [
+  "turbollm/src/media/gallery/test/thumbnails-no-ffmpeg.test.ts",
+  "turbollm/src/media/gallery/test/thumbnails.test.ts",
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-004.5": [
+  "turbollm/src/media/gallery/test/thumbnails.test.ts"
+ ],
+ "MGGL-C-005.1": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.2": [
+  "turbollm/src/media/gallery/test/relay-backlog.test.ts",
+  "turbollm/src/media/gallery/test/vectors-reference-delete.test.ts",
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.3": [
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.4": [
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.5": [
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.6": [
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.7": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-005.8": [
+  "turbollm/web/src/media/gallery/gallery-live.test.tsx"
+ ],
+ "MGGL-C-006.1": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-006.2": [
+  "turbollm/src/media/gallery/test/transfer.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-006.3": [
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-006.4": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-open-in-chat.test.tsx"
+ ],
+ "MGGL-C-007.1": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-open-in-chat.test.tsx"
+ ],
+ "MGGL-C-007.2": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-007.3": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-open-in-chat.test.tsx"
+ ],
+ "MGGL-C-007.4": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-open-in-chat.test.tsx"
+ ],
+ "MGGL-C-008.1": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.2": [
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.3": [
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.4": [
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.5": [
+  "turbollm/src/media/gallery/test/delete.test.ts",
+  "turbollm/web/src/media/gallery/gallery-storage.test.tsx"
+ ],
+ "MGGL-C-008.6": [
+  "turbollm/src/media/gallery/test/delete.test.ts",
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.7": [
+  "turbollm/src/media/gallery/test/delete.test.ts",
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.8": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-008.9": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-C-009.1": [
+  "turbollm/web/src/media/gallery/gallery-storage.test.tsx"
+ ],
+ "MGGL-C-009.2": [
+  "turbollm/src/media/gallery/test/delete.test.ts",
+  "turbollm/web/src/media/gallery/gallery-storage.test.tsx"
+ ],
+ "MGGL-C-009.3": [
+  "turbollm/web/src/media/gallery/gallery-storage.test.tsx"
+ ],
+ "MGGL-C-009.4": [
+  "turbollm/src/media/gallery/test/delete.test.ts",
+  "turbollm/web/src/media/gallery/gallery-storage.test.tsx"
+ ],
+ "MGGL-C-010.1": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/gallery-listing.test.tsx"
+ ],
+ "MGGL-C-010.2": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-020.1": [
+  "turbollm/src/media/gallery/test/transfer.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-020.2": [
+  "turbollm/src/media/gallery/test/transfer.test.ts"
+ ],
+ "MGGL-C-020.3": [
+  "turbollm/src/media/gallery/test/transfer.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-020.4": [
+  "turbollm/src/media/gallery/test/transfer.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-020.5": [],
+ "MGGL-C-021.1": [
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-C-021.2": [
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-030.1": [
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-030.2": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-030.3": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-030.4": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-031.1": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-031.2": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-031.3": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.1": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.2": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.3": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.4": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.5": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.6": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-032.7": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-033.1": [],
+ "MGGL-C-033.2": [],
+ "MGGL-C-034.1": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-034.2": [
+  "turbollm/src/media/gallery/test/export.test.ts"
+ ],
+ "MGGL-C-035.1": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-035.2": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-036.1": [],
+ "MGGL-C-036.2": [
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-036.3": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-036.4": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-C-040.1": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-040.2": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-040.3": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-040.4": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/src/media/gallery/test/vectors-reference-delete.test.ts"
+ ],
+ "MGGL-C-040.5": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-041.1": [
+  "turbollm/src/media/gallery/test/import-text.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-041.2": [
+  "turbollm/src/chat/chat-import-routes.characterisation.test.ts"
+ ],
+ "MGGL-C-042.1": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-042.2": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-042.3": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-042.4": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-042.5": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-042.6": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-042.7": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-042.8": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-042.9": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-043.1": [],
+ "MGGL-C-043.2": [
+  "turbollm/src/media/gallery/test/import-archive.test.ts"
+ ],
+ "MGGL-C-050.1": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts"
+ ],
+ "MGGL-C-050.2": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-050.3": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-050.4": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-050.5": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-050.6": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-050.7": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-051.1": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/gallery-forwarding.test.tsx"
+ ],
+ "MGGL-C-051.2": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts"
+ ],
+ "MGGL-C-052.1": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts"
+ ],
+ "MGGL-C-052.2": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts"
+ ],
+ "MGGL-C-052.3": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts"
+ ],
+ "MGGL-C-052.4": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts"
+ ],
+ "MGGL-C-052.5": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/src/media/gallery/test/vectors-reference-delete.test.ts"
+ ],
+ "MGGL-C-053.1": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-053.2": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-053.3": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-053.4": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-053.5": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-053.6": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-053.7": [
+  "turbollm/src/media/gallery/test/forwarding.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-C-060.1": [
+  "turbollm/web/src/media/gallery/gallery-a11y.test.tsx"
+ ],
+ "MGGL-C-060.2": [
+  "turbollm/web/src/media/gallery/gallery-a11y.test.tsx"
+ ],
+ "MGGL-C-060.3": [
+  "turbollm/web/src/media/gallery/gallery-a11y.test.tsx"
+ ],
+ "MGGL-C-060.4": [
+  "turbollm/web/src/media/gallery/gallery-a11y.test.tsx"
+ ],
+ "MGGL-C-060.5": [
+  "turbollm/web/src/media/gallery/gallery-a11y.test.tsx"
+ ],
+ "MGGL-C-060.6": [
+  "turbollm/web/src/media/gallery/gallery-a11y.test.tsx"
+ ],
+ "MGGL-C-061.1": [
+  "turbollm/web/src/media/gallery/gallery-strings.test.tsx"
+ ],
+ "MGGL-C-061.2": [
+  "turbollm/web/src/media/gallery/gallery-storage.test.tsx"
+ ],
+ "MGGL-C-061.3": [
+  "turbollm/web/src/media/gallery/gallery-strings.test.tsx"
+ ],
+ "MGGL-W-001.1": [
+  "turbollm/web/src/media/gallery/workspace-media-mode.test.tsx"
+ ],
+ "MGGL-W-001.2": [
+  "turbollm/src/media/gallery/test/listing.test.ts",
+  "turbollm/web/src/media/gallery/workspace-media-mode.test.tsx"
+ ],
+ "MGGL-W-001.3": [
+  "turbollm/web/src/media/gallery/workspace-media-mode.test.tsx"
+ ],
+ "MGGL-W-001.4": [
+  "turbollm/web/src/media/gallery/workspace-media-mode.test.tsx"
+ ],
+ "MGGL-W-001.5": [
+  "turbollm/web/src/media/gallery/workspace-media-mode.test.tsx"
+ ],
+ "MGGL-W-002.1": [
+  "turbollm/src/media/gallery/test/transfer.test.ts",
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-W-002.2": [
+  "turbollm/web/src/media/gallery/gallery-viewer.test.tsx"
+ ],
+ "MGGL-W-002.3": [
+  "turbollm/src/media/gallery/test/transfer.test.ts"
+ ],
+ "MGGL-W-002.4": [
+  "turbollm/src/media/gallery/test/export.test.ts",
+  "turbollm/web/src/media/gallery/transfer/chat-export.test.tsx"
+ ],
+ "MGGL-W-003.1": [
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-W-003.2": [
+  "turbollm/web/src/media/gallery/transfer/chat-import.test.tsx"
+ ],
+ "MGGL-W-004.1": [
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ],
+ "MGGL-W-004.2": [
+  "turbollm/web/src/media/gallery/gallery-delete.test.tsx"
+ ]
+}

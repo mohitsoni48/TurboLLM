@@ -1399,3 +1399,47 @@ These were recorded while planning `docs/dexter/media-generation-api-web-typescr
 - **Safety net:** `held-router.test.ts`, `model-router*.test.ts`, the parent's `gpu-model-hold*.test.ts`.
 - **Size and risk:** the router, the guard and boot. Small.
 - **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes (validation)
+
+Noticed while checking the chat-engine-fixes criteria against the code; none is in that feature's scope.
+
+## CHEF-RP-1: Two web readers of one chat route's refusal body disagree, and the envelope reading is copied
+
+- **Where:** `turbollm/web/src/lib/mgch-api.ts` (`refusalOf`: `category ?? code`, `reason ?? message`), `turbollm/web/src/lib/chat-api.ts` (`req`, `sendMessage`, `continueConversation`: `code`, `message`), and the same `env?.error?.code ?? 'http_error'` block copied 16 times across `agent-api.ts`, `api.ts`, `chat-api.ts`, `code-api.ts`, `folder-files-api.ts`, `jev-api.ts`, `link-api.ts`, `onboarding-api.ts`, `remote-api.ts`, `routine-api.ts`.
+- **Problem:** copy-paste of one boundary concern; two readers of `POST /conversations/:id/messages` and `/continue` read different keys (one source of truth broken).
+- **Evidence:** on the base commit a refused forced Regenerate or Save & Resend (read by `continueConversation`) toasts "Request failed with status 429." while the same refusal on a forced send (read by `refusalOf`) shows the parent's reason. Raised as an owner question by chat-engine-fixes.
+- **Proposal:** one `readRefusal(res): ApiError` in `lib/` that every client uses, reading `code`, `message` and the optional media keys of CHEF-C-101 once.
+- **Safety net:** the `*-api` tests, `mgch-api` tests, the forced send and Regenerate web tests, vector `chef_refusal_reading`.
+- **Size and risk:** about 12 web files, mechanical; every screen showing an API error depends on it.
+- **Blocks this feature?** No.
+
+## CHEF-RP-2: The chat routes' `body()` turns an unparseable request body into `{}`
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (`body<T>()`, `catch { return {} as T }`), used by `/continue` and other routes.
+- **Problem:** a swallowed error: a malformed JSON body is treated as an empty one instead of being refused (fail fast at the boundary).
+- **Evidence:** a client sending a truncated `/continue` body gets a plain continue (no `regenerate`, no `edit`), a different action from the one asked, with no error.
+- **Proposal:** answer 400 `invalid_input` for a body that does not parse, as the send route's `readCappedJson` already does.
+- **Safety net:** characterisation tests of `/continue` with an empty body (must keep working) and with a malformed one.
+- **Size and risk:** one file; clients that send no body must still work.
+- **Blocks this feature?** No.
+
+## CHEF-RP-3: Three maps from failure category to HTTP status
+
+- **Where:** `turbollm/src/media/http/refusal.ts` (`STATUS`, default 400), `turbollm/src/chat/media/forced-send.ts` (`REFUSAL_STATUS`, default 503), `turbollm/src/chat/media/chat-media-routes.ts` (`STATUS`, default 503).
+- **Problem:** one rule held three times with different defaults (one source of truth).
+- **Evidence:** a category missing from the chat maps (for example `not_configured` is 503 in all three, but `output_too_large` is 413 on the media routes and 503 on a chat route) answers a different status for the same refusal depending on the route.
+- **Proposal:** the chat routes take the status from the parent's map through the chat media port.
+- **Safety net:** `forced-refusals.test.ts`, `api-card-retry.test.ts`, the parent's refusal tests.
+- **Size and risk:** three files, small.
+- **Blocks this feature?** No.
+
+## CHEF-RP-4: Download row actions have no test IDs
+
+- **Where:** `turbollm/web/src/screens/models/DownloadsPanel.tsx` (row Pause, Resume, Cancel, Discard and Dismiss buttons, selected by their labels only).
+- **Problem:** UI tests select them by visible label, which changes with wording and language.
+- **Evidence:** chat-engine-fixes' flow for media model rows can only assert "no action within `downloads.item`".
+- **Proposal:** `downloads.item.pause`, `.resume`, `.cancel`, `.discard`, `.dismiss` test IDs.
+- **Safety net:** `DownloadsPanel.test.tsx`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.

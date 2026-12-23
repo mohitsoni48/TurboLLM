@@ -1,0 +1,226 @@
+{
+  "config": {
+    "argv": [
+      "/opt/homebrew/Cellar/node/26.13.1/bin/node",
+      "/Users/manish/Documents/TurboLLM/turbollm/web/node_modules/.bin/playwright",
+      "test",
+      "--config",
+      "/private/tmp/claude-501/s/198593537894/scratchpad/qa-nsfw/pw/qa.config.mjs"
+    ],
+    "configFile": "/private/tmp/claude-501/s/198593537894/scratchpad/qa-nsfw/pw/qa.config.mjs",
+    "rootDir": "/Users/manish/Documents/TurboLLM/turbollm/web/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/private/tmp/claude-501/s/198593537894/scratchpad/qa-nsfw/pw/out",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chrome",
+        "name": "chrome",
+        "testDir": "/Users/manish/Documents/TurboLLM/turbollm/web/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "mgnb-card-blur.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/private/tmp/claude-501/s/198593537894/scratchpad/qa-nsfw/pw/out",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "chrome",
+        "testDir": "/Users/manish/Documents/TurboLLM/turbollm/web/e2e",
+        "snapshotDir": "/Users/manish/Documents/TurboLLM/turbollm/web/e2e",
+        "testIgnore": [],
+        "testMatch": "mgnb-card-blur.spec.ts",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:5291",
+          "channel": "chrome",
+          "headless": true,
+          "trace": "off",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "chrome"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/nsfw-blur/web-typescript/db0ab0873101b3fa13c0c815e43d5fcf81e9c206/e2e-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.0",
+    "workers": 1,
+    "webServer": {
+      "command": "npx vite --port 5291 --strictPort",
+      "cwd": "/Users/manish/Documents/TurboLLM/turbollm/web",
+      "url": "http://localhost:5291",
+      "reuseExistingServer": false,
+      "timeout": 60000
+    }
+  },
+  "suites": [
+    {
+      "title": "mgnb-card-blur.spec.ts",
+      "file": "mgnb-card-blur.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "MGNB-C-003.6 golden:mgnb-card-blur card-flagged-landscape: the flagged card renders the source blurred by value:mgnb.blur.strength of its shorter side, label and Show centred",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chrome",
+              "projectName": "chrome",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5292,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T23:18:10.608Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "582cb665677693d4dc61-d6268b7108d1b1876d3d",
+          "file": "mgnb-card-blur.spec.ts",
+          "line": 47,
+          "column": 3
+        },
+        {
+          "title": "MGNB-C-003.6 golden:mgnb-card-blur card-flagged-portrait: the flagged card renders the source blurred by value:mgnb.blur.strength of its shorter side, label and Show centred",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chrome",
+              "projectName": "chrome",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2652,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T23:18:16.632Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "582cb665677693d4dc61-4dd86eeed39540a8ded9",
+          "file": "mgnb-card-blur.spec.ts",
+          "line": 47,
+          "column": 3
+        },
+        {
+          "title": "MGNB-C-003.5 MGNB-C-002.6 control: with the setting off the card shows the stored pixels, no overlay and no Show",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chrome",
+              "projectName": "chrome",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2718,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-22T23:18:19.288Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "582cb665677693d4dc61-136c7ef002b16aa631df",
+          "file": "mgnb-card-blur.spec.ts",
+          "line": 84,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-22T23:18:09.400Z",
+    "duration": 12717.469,
+    "expected": 3,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

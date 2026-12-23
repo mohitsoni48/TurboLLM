@@ -1,0 +1,31 @@
+{
+ "biome": {
+  "counts": {
+   "turbollm/src/auth.ts": 6,
+   "turbollm/src/boot.ts": 9,
+   "turbollm/src/config/config.ts": 10,
+   "turbollm/src/config/settings-schema.ts": 1,
+   "turbollm/src/gateway/gateway.ts": 14,
+   "turbollm/src/gateway/model-router.ts": 5,
+   "turbollm/src/server.ts": 2,
+   "turbollm/web/src/App.tsx": 6
+  },
+  "new_vs_baseline": {}
+ },
+ "react": {
+  "counts": {
+   "turbollm/web/src/App.tsx": 4
+  },
+  "new_vs_baseline": {}
+ },
+ "rules": {
+  "counts": {
+   "turbollm/web/src/App.tsx": 1,
+   "turbollm/src/server.ts": 1,
+   "turbollm/src/gateway/gateway.ts": 2,
+   "turbollm/src/config/config.ts": 2,
+   "turbollm/web/src/lib/live-events.ts": 1
+  },
+  "new_vs_baseline": {}
+ }
+}

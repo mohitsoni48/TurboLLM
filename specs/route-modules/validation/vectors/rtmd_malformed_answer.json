@@ -1,0 +1,179 @@
+{
+ "function": "rtmd_malformed_answer",
+ "description": "Judge of a route's answer to a malformed body (RTMD-C-011): 400, invalid_input, string:rtmd.error.malformed_json, and type invalid_request in the External Chat API envelope. Applied by contract:rtmd-malformed-body and contract:rtmd-malformed-sweep to every captured answer.",
+ "cases": [
+  {
+   "id": "ma-001",
+   "note": "RTMD-C-011.1 chat route answer",
+   "input": {
+    "group": "chat",
+    "answer": {
+     "status": 400,
+     "body": {
+      "error": {
+       "code": "invalid_input",
+       "message": "The request body is not valid JSON."
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "ma-002",
+   "note": "RTMD-C-011.1 the base commit's send answer is not the new one",
+   "input": {
+    "group": "chat",
+    "answer": {
+     "status": 400,
+     "body": {
+      "error": {
+       "code": "invalid_input",
+       "message": "Type a message, record one, or attach an image or file."
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "message"
+    ]
+   }
+  },
+  {
+   "id": "ma-003",
+   "note": "RTMD-C-011.3 Code route answer",
+   "input": {
+    "group": "code",
+    "answer": {
+     "status": 400,
+     "body": {
+      "error": {
+       "code": "invalid_input",
+       "message": "The request body is not valid JSON."
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "ma-004",
+   "note": "RTMD-C-011.4 External Chat API envelope",
+   "input": {
+    "group": "ext",
+    "answer": {
+     "status": 400,
+     "body": {
+      "error": {
+       "type": "invalid_request",
+       "code": "invalid_input",
+       "message": "The request body is not valid JSON.",
+       "request_id": "req_1",
+       "retryable": false
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "ma-005",
+   "note": "RTMD-C-011.4 the envelope without type invalid_request fails",
+   "input": {
+    "group": "ext",
+    "answer": {
+     "status": 400,
+     "body": {
+      "error": {
+       "code": "invalid_input",
+       "message": "The request body is not valid JSON."
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "type"
+    ]
+   }
+  },
+  {
+   "id": "ma-006",
+   "note": "RTMD-C-011 a 500 internal error fails",
+   "input": {
+    "group": "ext",
+    "answer": {
+     "status": 500,
+     "body": {
+      "error": {
+       "type": "internal",
+       "code": "internal",
+       "message": "Internal error."
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "code",
+     "message",
+     "status",
+     "type"
+    ]
+   }
+  },
+  {
+   "id": "ma-007",
+   "note": "RTMD-C-011.2 a started continue (200 stream) fails",
+   "input": {
+    "group": "chat",
+    "answer": {
+     "status": 200,
+     "body": null
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "envelope",
+     "status"
+    ]
+   }
+  },
+  {
+   "id": "ma-008",
+   "note": "RTMD-C-011 a different code fails",
+   "input": {
+    "group": "code",
+    "answer": {
+     "status": 400,
+     "body": {
+      "error": {
+       "code": "bad_request",
+       "message": "The request body is not valid JSON."
+      }
+     }
+    }
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "code"
+    ]
+   }
+  }
+ ]
+}

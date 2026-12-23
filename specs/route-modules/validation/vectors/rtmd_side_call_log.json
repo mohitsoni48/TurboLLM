@@ -1,0 +1,180 @@
+{
+ "function": "rtmd_side_call_log",
+ "description": "Judge of the daemon log around a failed title or memory side call (RTMD-C-013, RTMD-C-108): one line with the conversation ID, the kind and the error message, and no message text anywhere. Applied by flow:rtmd-side-call-log.",
+ "cases": [
+  {
+   "id": "sl-001",
+   "note": "RTMD-C-013.1 one title line with ID, kind and error",
+   "input": {
+    "lines": [
+     "[chat] side call title failed for c-7f3e2a: fetch failed"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "errorMessage": "fetch failed",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sl-002",
+   "note": "RTMD-C-013.1 the base commit's silence fails",
+   "input": {
+    "lines": [],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "errorMessage": "fetch failed",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "no_line"
+    ]
+   }
+  },
+  {
+   "id": "sl-003",
+   "note": "RTMD-C-108 reported once: a second line (call and queue both logging) fails",
+   "input": {
+    "lines": [
+     "[chat] title failed c-7f3e2a: socket hang up",
+     "[side-work] title for c-7f3e2a failed: socket hang up"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "errorMessage": "socket hang up",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "repeated"
+    ]
+   }
+  },
+  {
+   "id": "sl-004",
+   "note": "RTMD-C-013.2 a memory line without the error message fails",
+   "input": {
+    "lines": [
+     "[chat] memory side call failed for c-7f3e2a"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "memory",
+    "errorMessage": "socket hang up",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "missing_error"
+    ]
+   }
+  },
+  {
+   "id": "sl-005",
+   "note": "RTMD-C-013.3 a line quoting the question fails",
+   "input": {
+    "lines": [
+     "[chat] memory side call failed for c-7f3e2a: socket hang up (What is the capital of Peru?)"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "memory",
+    "errorMessage": "socket hang up",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "message_text"
+    ]
+   }
+  },
+  {
+   "id": "sl-006",
+   "note": "RTMD-C-013.3 the reply's text in any captured line fails",
+   "input": {
+    "lines": [
+     "[chat] title side call failed for c-7f3e2a: bad answer",
+     "reply was Lima is the capital of Peru."
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "errorMessage": "bad answer",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "message_text"
+    ]
+   }
+  },
+  {
+   "id": "sl-007",
+   "note": "a memory line does not count as the title line",
+   "input": {
+    "lines": [
+     "[chat] memory side call failed for c-7f3e2a: fetch failed"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "errorMessage": "fetch failed",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "no_line"
+    ]
+   }
+  },
+  {
+   "id": "sl-008",
+   "note": "unrelated lines (the startup reconcile, another chat) are allowed",
+   "input": {
+    "lines": [
+     "[chat] marked 2 replies cut off by the last daemon exit as stopped",
+     "[chat] side call memory failed for c-7f3e2a: fetch failed",
+     "[chat] side call memory failed for c-other: timeout"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "memory",
+    "errorMessage": "fetch failed",
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  }
+ ]
+}

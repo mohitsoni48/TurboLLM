@@ -1,0 +1,94 @@
+{
+ "MGGL-C-061.1": {
+  "result": "fail",
+  "notes": [
+   "Command: cd turbollm/web && npx vitest run src/media/gallery ... (exit 1), rerun: npx vitest run src/media/gallery/gallery-strings.test.tsx (exit 1). Failed on both runs.",
+   "First lines: \"AssertionError: mggl.viewer: expected [ 'Previous', 'Next', 'Play', \u2026(3) ] to deeply equal []\" (gallery-strings.test.tsx:82). Text with no string key: Previous, Next, Play, Pause, Position, Volume.",
+   "Cause: the viewer controls have no mggl./mgen. keys in common.md (SPEC-FEEDBACK gallery SF-51, open owner decision). The export-dialog and import-refusal halves pass."
+  ]
+ },
+ "MGGL-C-020.5": {
+  "result": "fail",
+  "notes": [
+   "QA harness 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts (in-process test daemon under tsx, core stub; memory = process RSS sampled every 20 ms, client hashes and discards each chunk). Runs: l-rest.tap (exit 1), rerun l-rerun-020-033.tap (exit 1). Data: 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/large-results.jsonl and large-results.run3.jsonl.",
+   "Three full downloads of video-1gib.mp4 from a download address: 200, 1073741824 bytes, SHA-256 equal to the source every time; RSS growth 10.2 MB, 0.3 MB, 4.8 MB (run 1) and 22.7 MB, 4.7 MB, 0.3 MB (rerun), all under value:mggl.export.max_memory_bytes (256 MiB).",
+   "The resumed-from-the-middle run fails on both runs. Run 1 reused the address: Range bytes=0-536870911 answered 200 with the whole file, and the second request answered 404 (the address is single-use). Rerun with a fresh address per request: Range bytes=0-536870911 answered 200 with all 1073741824 bytes, and Range bytes=536870912- on a new address also answered 200 with the whole file. No content-range and no accept-ranges header came back, so the joined bytes do not equal the source.",
+   "Cause: media-transfer-routes.ts serves ranges only for purpose \"view\" (localFile(..., target.purpose === 'view')). Download addresses ignore Range, which contradicts MGGL-C-104 (\"Byte ranges are honoured so a video can seek in the viewer and a download can resume\") and the procedure of measure:mggl-download-memory.",
+   "Deviation: daemon dev build under tsx, not a release build. The in-process client shares the measured RSS."
+  ]
+ },
+ "MGGL-C-033.1": {
+  "result": "pass",
+  "notes": [
+   "QA harness 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts, measure:mggl-export-streaming. Chat with video-1536mib-a/-b (3 GiB) exported with media three times, read at 1 MiB every 10 ms. Runs: l-rest.tap and rerun l-rerun-020-033.tap. Data in large-results.run3.jsonl (first run) and 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/large-results.jsonl (rerun).",
+   "Memory: peak process RSS growth 91.3, 5.0 and 1.4 MB (first run) and 25.4, 11.4 and 1.2 MB (rerun), all at most 256 MiB.",
+   "No temporary copy: allocation under the daemon data dir grew by 0 bytes in every run. In the rerun, a trace of every fs.createWriteStream in the process, any path, recorded no write at all during each export.",
+   "Free space: the volume's free space dropped 12.5, 18.0 and 36.6 MB (first run) and 25.5, 2.0 and 0.36 MB (rerun). On an idle 18 s window just before each export it drifted 13.4, 12.2 and 1.4 MB, from other processes on this shared machine. Only rerun run 3 meets the literal \"within 1 MiB\" rule. QA judges the drops environmental from the direct write trace. The harness assertion, which used the literal free-space rule, reported not ok on both runs. The owner may treat this as not meeting the literal pass rule.",
+   "The archive of a fourth export passed mggl_fixtures.py --inspect with both entries byte-identical (SHA-256 802590de...). Deviation: dev build under tsx, not a release build."
+  ]
+ },
+ "MGGL-C-033.2": {
+  "result": "pass",
+  "notes": [
+   "Same runs as MGGL-C-033.1. The first byte arrived 7.3, 7.0 and 3.8 ms after the request (first run) and 6.9, 9.7 and 5.7 ms (rerun). The daemon opened the second (last) media file 17.7 to 18.8 s after the request (fs.createReadStream trace). The first byte came before the last media file was opened in every run. The archive passed --inspect."
+  ]
+ },
+ "MGGL-C-036.1": {
+  "result": "pass",
+  "notes": [
+   "QA harness 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts, flow:mggl-export-import-at-limit, l-rest.tap (exit 1 only from the 033 assertion; this test ok). media-at-limit.mp4 (2147483648 bytes, mgen_fixtures.py --large) was registered under chat V. The export plan was allowed (archive 2147484745 bytes). The with-media export streamed to disk was imported, streamed: 201, skipped 0, one item. The restored SHA-256 41010eb9... equals the source. Steps were driven through the contract (the export and import routes the UI calls), not by clicking."
+  ]
+ },
+ "MGGL-C-036.2": {
+  "result": "pass",
+  "notes": [
+   "Web test (string shown, nothing saved, export without media) passes in w1-gallery.",
+   "QA large half (l-rest.tap): chat L with video-1536mib-a/-b/-c registered (4831838208 bytes). Export plan: decision too_large, limits {bytes: 4294967296, entries: 1000}. The with-media export address answered 413 too_large (mggl.import.too_large) and no transfer address was issued, so no archive byte was sent. The text-only export answered 200 application/json."
+  ]
+ },
+ "MGGL-C-042.2": {
+  "result": "pass",
+  "notes": [
+   "Unit and contract tests pass (vectors ic-004/ic-005; declared-bomb integration test in d2-gallery; web refusal test).",
+   "QA large half with the generator's real files: import-bomb-lying and import-bomb-declared, streamed to the import route (9dba783e813ff84a30cf80a15523b71b3e7bf5c8/large-results.jsonl, l-042.2-v2.tap, exit 0). Both: 413 too_large, chats and listed items unchanged, no import temporary left. Lying bomb: two items registered and each deleted (media.added then media.deleted). After the orphan sweep no stored file remained. Unpacked entry bytes written: 4294950912, at most 4294967296. Peak RSS growth 78 MB. Declared bomb: refused before unpacking, 0 bytes written.",
+   "Harness history: runs l-042.2.tap and l-042.2-rerun.tap reported not ok because the harness compared stored files on disk before the orphan sweep. Deleted items keep their file until the sweep (parent MGEN-C-054 design), and the parent C-043.2 test also runs the sweep first. The harness was corrected (sweep, then compare), and the product behaviour was the same in all three runs."
+  ]
+ },
+ "MGGL-C-042.8": {
+  "result": "pass",
+  "notes": [
+   "Unit and contract tests pass (vectors ic-013/ic-015, over-limit integration test).",
+   "QA at-limit half (l-rest.tap): import-entry-at-limit (an entry of exactly 2147483648 bytes) imported 201, skipped 0, video SHA-256 equal to its description (41010eb9...). import-entry-over-limit: 201, skipped 1, the image imported (one item). No temporaries left."
+  ]
+ },
+ "MGGL-C-043.1": {
+  "result": "pass",
+  "notes": [
+   "QA harness 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts (l-042.2-v2.tap, exit 0). The archive was built by 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/prep_large.py: export-three re-packed with three more entries, the lying bomb's 1.5 GiB deflated entries, each declaring 1 MiB and described truthfully.",
+   "Deviation from checks.md's literal fixture: checks.md adds only the lying bomb's first entry as the last entry. One 1.5 GiB entry stays under both value:mgen.media.max_bytes and value:mggl.import.max_bytes, so in this build it can never refuse the whole file (the whole-file refusal comes only when the counted total passes 4 GiB). QA used the three entries so the refusal lands on the last entry after five items were registered.",
+   "Result: 413 too_large. Five media.added notices, each followed by its media.deleted. Chats, listed items and summary count unchanged. No stored file after the orphan sweep, no import temporary."
+  ]
+ },
+ "MGGL-C-003.4": {
+  "result": "pass",
+  "notes": [
+   "QA harness 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/browser.qa.ts (b-c0034.tap, exit 0; 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/browser-results.jsonl). Production vite build of turbollm/web at the candidate, served by a static server that streams /api to the in-process test daemon (dev build under tsx, core stub). Google Chrome headless (Playwright 1.64, channel chrome), 1280x800, fresh profile per run (cache cleared). Machine: Apple M4 Pro, 12 cores, 48 GiB.",
+   "2000 seeded images. Time from navigation start until every tile in the first screen (16 tiles) shows a decoded thumbnail. Thumbnails already made: p50 133 ms, p95 225 ms. Thumbnails not yet made (daemon thumbnail cache emptied before each run): p50 515 ms, p95 518 ms. Both p95 are at most value:mggl.first_tiles_ms (2000).",
+   "Deviation: not a daemon release build, and no project-designated reference machine was confirmed."
+  ]
+ },
+ "MGGL-W-002.2": {
+  "result": "pass",
+  "notes": [
+   "Web test (download handed to the browser, never read into the page) passes in w1-gallery.",
+   "QA memory half: 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/browser.qa.ts (b-w002.tap, exit 0). video-1gib.mp4 was downloaded from the viewer three times in headless Chrome, sampling every 100 ms. Renderer RSS growth 20.2, 10.4 and 11.7 MB; JS heap growth 1.5, 1.4 and 0.4 MB, all under 50 MiB. The saved file SHA-256 equals the source each time (4f609f68...)."
+  ]
+ },
+ "MGGL-W-003.2": {
+  "result": "pass",
+  "notes": [
+   "Web test (picked file sent as itself, percent rising to 100) passes in w1-gallery.",
+   "QA memory half: 9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/browser.qa.ts (b-w003.tap, exit 0). import-2gib.turbollm-chat.zip was imported three times through chat.import.input in headless Chrome. Renderer RSS growth 14.2, 32.0 and 25.7 MB (under 50 MiB). The percents shown rose through 12, 9 and 8 distinct values ending at 100, never decreasing. Each import created the chat with the video byte-identical to its description (76c6ff35...)."
+  ]
+ }
+}

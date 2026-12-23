@@ -1,0 +1,482 @@
+{
+ "function": "msti_serve_answer",
+ "description": "The answer of each serve route through the one serve step (MSTI-C-004, MSTI-C-104), with today's answers and the API content's stored type and nosniff. Sizes are those of the fixtures the contracts use (16707 bytes: video-with-metadata.mp4 of media-generation/api; 4096 bytes: video-small.webm here and a 4096-byte PNG). Headers listed must be present with these values; others are not judged.",
+ "cases": [
+  {
+   "id": "sa-001",
+   "note": "MSTI-C-004.1 parent file read of an image: 200, stored type, size, nosniff",
+   "input": {
+    "route": "parent_file",
+    "size": 4096,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "image/png",
+    "item": "live",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff",
+     "content-length": "4096"
+    },
+    "first": 0,
+    "last": 4095
+   }
+  },
+  {
+   "id": "sa-002",
+   "note": "MSTI-C-004.2 parent file read of a video asked with a range answers the whole file",
+   "input": {
+    "route": "parent_file",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=100-199",
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "16707"
+    },
+    "first": 0,
+    "last": 16706
+   }
+  },
+  {
+   "id": "sa-003",
+   "note": "parent file read ignores a range starting past the end",
+   "input": {
+    "route": "parent_file",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=20000-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "16707"
+    },
+    "first": 0,
+    "last": 16706
+   }
+  },
+  {
+   "id": "sa-004",
+   "note": "MSTI-C-004.3 gallery view, bytes 100 to 199",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=100-199",
+    "if_range": null
+   },
+   "expect": {
+    "status": 206,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "100",
+     "accept-ranges": "bytes",
+     "content-range": "bytes 100-199/16707",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 100,
+    "last": 199,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-005",
+   "note": "MSTI-C-004.4 gallery view, range starting past the end",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=20000-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 416,
+    "headers": {
+     "content-range": "bytes */16707"
+    }
+   }
+  },
+  {
+   "id": "sa-006",
+   "note": "boundary: gallery view, first position exactly at the size",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=16707-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 416,
+    "headers": {
+     "content-range": "bytes */16707"
+    }
+   }
+  },
+  {
+   "id": "sa-007",
+   "note": "boundary: gallery view, the last byte only",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=16706-16706",
+    "if_range": null
+   },
+   "expect": {
+    "status": 206,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "1",
+     "accept-ranges": "bytes",
+     "content-range": "bytes 16706-16706/16707",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 16706,
+    "last": 16706,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-008",
+   "note": "MSTI-C-004.5 gallery view, no range: validator, accept-ranges, no-store",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "16707",
+     "accept-ranges": "bytes",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 0,
+    "last": 16706,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-009",
+   "note": "MSTI-C-004.6 gallery view, If-Range that is not the validator: whole file",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=100-199",
+    "if_range": "\"another\""
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "16707",
+     "accept-ranges": "bytes",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 0,
+    "last": 16706,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-010",
+   "note": "gallery view, If-Range equal to the validator: the range",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=100-199",
+    "if_range": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\""
+   },
+   "expect": {
+    "status": 206,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "100",
+     "accept-ranges": "bytes",
+     "content-range": "bytes 100-199/16707",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 100,
+    "last": 199,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-011",
+   "note": "MSTI-C-004.7 gallery download: attachment disposition",
+   "input": {
+    "route": "gallery_download",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "16707",
+     "accept-ranges": "bytes",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 0,
+    "last": 16706,
+    "disposition": "attachment"
+   }
+  },
+  {
+   "id": "sa-012",
+   "note": "gallery download resumed from byte 8000 (MGGL-C-104)",
+   "input": {
+    "route": "gallery_download",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=8000-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 206,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "8707",
+     "accept-ranges": "bytes",
+     "content-range": "bytes 8000-16706/16707",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 8000,
+    "last": 16706,
+    "disposition": "attachment"
+   }
+  },
+  {
+   "id": "sa-013",
+   "note": "gallery view, a last position past the end is lowered to the last byte",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=16700-20000",
+    "if_range": null
+   },
+   "expect": {
+    "status": 206,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "7",
+     "accept-ranges": "bytes",
+     "content-range": "bytes 16700-16706/16707",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 16700,
+    "last": 16706,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-014",
+   "note": "gallery view, two ranges: whole file",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=0-1,5-6",
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "16707",
+     "accept-ranges": "bytes",
+     "etag": "\"3f2a6c1e-5b7d-4e8f-9a01-23456789abcd\"",
+     "cache-control": "no-store"
+    },
+    "first": 0,
+    "last": 16706,
+    "disposition": "inline"
+   }
+  },
+  {
+   "id": "sa-015",
+   "note": "MSTI-C-004.9 / MSTI-C-004.10 API content of a WebM video: stored type and nosniff",
+   "input": {
+    "route": "api_content",
+    "size": 4096,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/webm",
+    "item": "live",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "content-type": "video/webm",
+     "x-content-type-options": "nosniff",
+     "content-length": "4096",
+     "accept-ranges": "bytes"
+    },
+    "first": 0,
+    "last": 4095
+   }
+  },
+  {
+   "id": "sa-016",
+   "note": "MGAP-C-042.2 API content, a range inside the item",
+   "input": {
+    "route": "api_content",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=1000-1999",
+    "if_range": null
+   },
+   "expect": {
+    "status": 206,
+    "headers": {
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff",
+     "content-length": "1000",
+     "accept-ranges": "bytes",
+     "content-range": "bytes 1000-1999/16707"
+    },
+    "first": 1000,
+    "last": 1999
+   }
+  },
+  {
+   "id": "sa-017",
+   "note": "MSTI-C-004.11 API content, range starting past the end",
+   "input": {
+    "route": "api_content",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=20000-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 416,
+    "headers": {
+     "content-range": "bytes */16707"
+    }
+   }
+  },
+  {
+   "id": "sa-018",
+   "note": "MSTI-C-004.12 gallery address of an item deleted after it was issued",
+   "input": {
+    "route": "gallery_view",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "deleted",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 404,
+    "headers": {}
+   }
+  },
+  {
+   "id": "sa-019",
+   "note": "MSTI-C-004.12 parent file read of a deleted item: not found",
+   "input": {
+    "route": "parent_file",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "deleted",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 404,
+    "headers": {},
+    "code": "not_found"
+   }
+  },
+  {
+   "id": "sa-020",
+   "note": "MGAP-C-044.3 API content of a deleted video: not found",
+   "input": {
+    "route": "api_content",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "deleted",
+    "range": null,
+    "if_range": null
+   },
+   "expect": {
+    "status": 404,
+    "headers": {},
+    "code": "not_found"
+   }
+  }
+ ]
+}

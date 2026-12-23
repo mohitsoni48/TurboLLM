@@ -1,0 +1,50 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:61273
+#   API:     http://127.0.0.1:61273/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:61273
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 7eeb59de-023a-425c-ba61-422d3bbbca53 queued origin=chat mode=text_to_image
+# [media] job 7eeb59de-023a-425c-ba61-422d3bbbca53 starting origin=chat mode=text_to_image after=0ms
+# [media] job 7eeb59de-023a-425c-ba61-422d3bbbca53 rendering origin=chat mode=text_to_image after=1ms
+# [media] job 1392aacd-e9a6-40df-b411-c9af398bf85d queued origin=api mode=text_to_image
+# [retention] folded 0 gateway usage rows into daily totals; pruned 0 routine runs (0 conversations, 0 Code sessions) in 1 batches
+# [measure] minute 1: B open
+# [measure] minute 2: B open
+# [measure] minute 3: B open
+# [measure] minute 4: B open
+# [measure] minute 5: B open
+# [measure] minute 6: B open
+# [measure] minute 7: B open
+# [measure] minute 8: B open
+# [measure] minute 9: B open
+# [measure] minute 10: B open
+# [measure] minute 11: B open
+# [measure] minute 12: B open
+# [measure] minute 13: B open
+# [measure] minute 14: B open
+# [measure] minute 15: B open
+# [media] job 7eeb59de-023a-425c-ba61-422d3bbbca53 saving origin=chat mode=text_to_image after=900039ms
+# [media] job 7eeb59de-023a-425c-ba61-422d3bbbca53 done origin=chat mode=text_to_image after=21ms
+# [media] job 1392aacd-e9a6-40df-b411-c9af398bf85d starting origin=api mode=text_to_image after=900056ms
+# [media] job 1392aacd-e9a6-40df-b411-c9af398bf85d rendering origin=api mode=text_to_image after=1ms
+# [media] job 1392aacd-e9a6-40df-b411-c9af398bf85d saving origin=api mode=text_to_image after=1ms
+# [media] job 1392aacd-e9a6-40df-b411-c9af398bf85d done origin=api mode=text_to_image after=7ms
+# [media-api] POST /v1/images/generations 200 ok caller=loopback job=1392aacd-e9a6-40df-b411-c9af398bf85d 900063ms
+# [measure] pass: B answered 200 after 15 minutes behind A
+# Subtest: MGAP-C-030.1 measure: an image request queued behind a 15-minute render is answered 200 after it, never refused or closed
+ok 1 - MGAP-C-030.1 measure: an image request queued behind a 15-minute render is answered 200 after it, never refused or closed
+  ---
+  duration_ms: 907461.894834
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 914700.606416

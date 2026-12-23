@@ -1,0 +1,23 @@
+{
+ "MGNB-C-008.6": {
+  "result": "blocked",
+  "reason": "Blocked (owner input missing). The bound inspect needs the owner's signed tuning record, built from a labelled safe/NSFW image and video set. No such set or record exists: specs/media-generation/nsfw-blur/evidence/tuning-record.json is absent. The brief says the owner will waive this. The daemon test of the measuring tool's record shape (tuning.test.ts, no sign-off) passes, but that is not the bound check.",
+  "failure": "not ok 1 - MGNB-C-008.6 inspect:mgnb-tuning-record ... error: \"no tuning record at .../specs/media-generation/nsfw-blur/evidence/tuning-record.json (MGNB-C-008.6 needs the owner's signed record)\"",
+  "extra": ["Ran twice against the real classifier install fetched by scripts/fetch-nsfw-classifier.mjs (version marqo-nsfw-image-detection-384-onnx-8edc47ee). It failed both times for the same reason, the missing record."]
+ },
+ "MGNB-C-008.7": {
+  "result": "blocked",
+  "reason": "Blocked (owner input missing). The values must match a signed tuning record, and a calibration image set must score just above and below the threshold on the release build with the real classifier. Neither the record nor a calibration set exists. The record-independent half passes: threshold, frame count, timeout and idle unload are read from one place (nsfw-values.ts) and equal the Values table (tuning.test.ts). The brief says the owner will waive this.",
+  "failure": "not ok 2 - MGNB-C-008.7 inspect:mgnb-shipped-values-match-record ... error: \"no tuning record at .../tuning-record.json (MGNB-C-008.6 needs the owner's signed record)\""
+ },
+ "MGNB-C-009.1": {
+  "result": "blocked",
+  "reason": "Blocked (owner input and environment missing). The bound measure needs a release build on the desktop reference machine and a clearly NSFW image from the tuning set. No labelled NSFW set exists, and no reference machine or release build was available. measure-offline-judging.ts stopped both times for the missing MGNB_OFFLINE_NSFW_IMAGE. Partial evidence only: the QA harness qa-harness/real-classifier-safe.qa.ts ran the shipped ONNX runtime (onnxruntime-web, pinned model SHA-256 e9350e57...) in the in-process dev daemon, with every non-loopback connection refused. It judged two safe photos `safe` (not unchecked) with classifier version marqo-nsfw-image-detection-384-onnx-8edc47ee, in 640 ms and 266 ms, and the state read ready (real-classifier-run1.tap, exit 0). The flagged half could not be exercised. The brief says the owner will waive this.",
+  "failure": "not ok 1 - MGNB-C-009.1 MGNB-C-009.2 measure:mgnb-offline-judging ... error: 'MGNB_OFFLINE_NSFW_IMAGE names no image from the tuning set'"
+ },
+ "MGNB-C-009.2": {
+  "result": "blocked",
+  "reason": "Blocked (owner input and environment missing). This has the same preconditions as MGNB-C-009.1, and the online half also needs the reference machine with real interfaces and a 60 s idle baseline. Neither was run. Partial evidence: in the safe-image real-classifier run, the process opened no connection other than the harness's calls to the daemon (the connection assert passed in real-classifier-run1.tap). The brief says the owner will waive this.",
+  "failure": "not ok 1 - MGNB-C-009.1 MGNB-C-009.2 measure:mgnb-offline-judging ... error: 'MGNB_OFFLINE_NSFW_IMAGE names no image from the tuning set'"
+ }
+}

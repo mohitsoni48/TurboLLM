@@ -1,0 +1,2 @@
+src/media/test/progress-cancel.test.ts
+src/media/test/progress-restart.test.ts

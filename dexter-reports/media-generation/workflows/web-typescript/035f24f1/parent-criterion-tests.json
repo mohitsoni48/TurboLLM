@@ -1,0 +1,4585 @@
+{
+ "MGEN-C-001.1": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-001.1 a test backend implementing only the backend contract runs a job of each of the four modes from queued to done with no ComfyUI present"
+  ]
+ ],
+ "MGEN-C-001.2": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-001.2 shows the backend choice with the selected backend marked and the modes the backend reports"
+  ]
+ ],
+ "MGEN-C-001.3": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-001.3 swapping the test backend for the ComfyUI backend changes no consumer-visible job record field other than backend-specific failure detail"
+  ]
+ ],
+ "MGEN-C-001.4": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-001.4 the sidebar lists Media generation directly after Network & sharing, and it shows the backend section and no other category"
+  ]
+ ],
+ "MGEN-C-002.1": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 a submission with no ComfyUI address set is refused with category not_configured"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 vector:mgen_availability/av-001 no address"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ]
+ ],
+ "MGEN-C-002.2": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-002.2 after a not_configured refusal the queue holds no job and no job record exists for it"
+  ]
+ ],
+ "MGEN-C-002.3": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-002.3 with no ComfyUI address the category shows the not-configured setup, and its control opens Settings at the ComfyUI section, by click and by Enter"
+  ]
+ ],
+ "MGEN-C-003.1": [
+  [
+   "src_media_test_autostart-local.test.ts.log",
+   "pass",
+   "MGEN-C-003.1 a job for a stopped local ComfyUI runs the start command once in the working folder, shows starting_backend, then renders"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.1 vector:mgen_comfy_start/cs-001 local, both fields set, ComfyUI answers 3 s after the start: one start, the job renders"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.1 vector:mgen_comfy_start/cs-002 boundary: ComfyUI answers one second before the start timeout"
+  ]
+ ],
+ "MGEN-C-003.2": [
+  [
+   "src_media_test_autostart-timeout.test.ts.log",
+   "pass",
+   "MGEN-C-003.2 a started ComfyUI that does not answer within the start timeout fails the job with backend_start_failed, not before"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.2 vector:mgen_comfy_start/cs-003 started ComfyUI never answers: the job fails backend_start_failed at the timeout"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.2 vector:mgen_comfy_start/cs-004 ComfyUI answering only after the timeout is too late"
+  ]
+ ],
+ "MGEN-C-003.3": [
+  [
+   "src_media_test_autostart-unreachable.test.ts.log",
+   "pass",
+   "MGEN-C-003.3 a silent ComfyUI on another machine fails the job backend_unreachable and starts no process, with both start fields set"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-003.3 vector:mgen_availability/av-015 silent remote address with a start command and working folder set is not startable"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.3 vector:mgen_comfy_start/cs-006 address on another machine with both fields set: no start, unreachable"
+  ]
+ ],
+ "MGEN-C-003.4": [
+  [
+   "src_media_test_autostart-timeout.test.ts.log",
+   "pass",
+   "MGEN-C-003.4 three jobs queued while ComfyUI fails to start cause one start attempt and all end backend_start_failed"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.4 vector:mgen_comfy_start/cs-005 three jobs behind a failed start: one attempt, all three fail with the same category"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.4 MGEN-C-003.6 vector:mgen_comfy_start/cs-011 two jobs behind a command that cannot be run both fail at once after one attempt"
+  ]
+ ],
+ "MGEN-C-003.5": [
+  [
+   "src_media_test_autostart-unreachable.test.ts.log",
+   "pass",
+   "MGEN-C-003.5 a stopped local ComfyUI with the start command or working folder empty fails jobs backend_unreachable and starts nothing"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 MGEN-C-003.5 vector:mgen_availability/av-005 silent local address with neither start command nor working folder is not startable"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 MGEN-C-003.5 vector:mgen_availability/av-013 silent local address with a start command but no working folder"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 MGEN-C-003.5 vector:mgen_availability/av-014 silent local address with a working folder but no start command"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.5 vector:mgen_comfy_start/cs-007 local with an empty start command: no start, unreachable"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.5 vector:mgen_comfy_start/cs-008 local with an empty working folder: no start, unreachable"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.5 vector:mgen_comfy_start/cs-012 two jobs on a local address with no start fields both fail unreachable, nothing run"
+  ]
+ ],
+ "MGEN-C-003.6": [
+  [
+   "src_media_test_autostart-timeout.test.ts.log",
+   "pass",
+   "MGEN-C-003.6 a start program or working folder that does not exist fails the jobs with backend_start_failed without waiting for the timeout"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.6 vector:mgen_comfy_start/cs-009 a start command whose program does not exist fails at once, without waiting for the timeout"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.6 vector:mgen_comfy_start/cs-010 a working folder that does not exist fails at once, without waiting for the timeout"
+  ],
+  [
+   "src_media_test_vectors-comfy-start.test.ts.log",
+   "pass",
+   "MGEN-C-003.4 MGEN-C-003.6 vector:mgen_comfy_start/cs-011 two jobs behind a command that cannot be run both fail at once after one attempt"
+  ]
+ ],
+ "MGEN-C-003.7": [
+  [
+   "src_media_test_autostart-settings.test.ts.log",
+   "pass",
+   "MGEN-C-003.7 the start command and working folder are empty on a fresh configuration, stored with the ComfyUI settings and unchanged after a restart"
+  ],
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > ComfyUI start command and working folder MGEN-C-003.7 both fields are shown in the ComfyUI section, empty on a fresh configuration, and saved values are shown unchanged"
+  ]
+ ],
+ "MGEN-C-003.8": [
+  [
+   "src_media_test_autostart-settings.test.ts.log",
+   "pass",
+   "MGEN-C-003.8 remote, LAN and Turbo Link clients are refused a change of the start command or working folder even with config write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-003.8 vector:mgen_access/ac-023 the local browser on this computer changes the start command"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-003.8 vector:mgen_access/ac-024 a remote browser with config:write is refused the start command"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-003.8 vector:mgen_access/ac-025 a LAN browser with the owner key is refused the start command"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-003.8 vector:mgen_access/ac-026 a Turbo Link token with config:write is refused the working folder"
+  ],
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > ComfyUI start command and working folder MGEN-C-003.8 in a remote browser both fields are shown read-only with local_only and cannot be edited; on this computer they can"
+  ]
+ ],
+ "MGEN-C-004.1": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 availability reads not_configured, stopped_startable, ready, unreachable for a silent remote and unreachable without a start command or working folder"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 vector:mgen_availability/av-002 stopped local install with a start command and working folder set"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 vector:mgen_availability/av-003 running ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 vector:mgen_availability/av-004 silent remote address"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 MGEN-C-003.5 vector:mgen_availability/av-005 silent local address with neither start command nor working folder is not startable"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 MGEN-C-003.5 vector:mgen_availability/av-013 silent local address with a start command but no working folder"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-004.1 MGEN-C-003.5 vector:mgen_availability/av-014 silent local address with a working folder but no start command"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ]
+ ],
+ "MGEN-C-004.2": [
+  [
+   "src_media_test_autostart-local.test.ts.log",
+   "pass",
+   "MGEN-C-004.2 a subscriber hears availability go stopped_startable, starting, ready while ComfyUI is started, without polling"
+  ]
+ ],
+ "MGEN-C-005.1": [
+  [
+   "src_media_test_forward-queue.test.ts.log",
+   "pass",
+   "MGEN-C-005.1 a job forwarded while the media host has its own jobs queued starts after them, and F is told 2 ahead"
+  ]
+ ],
+ "MGEN-C-005.2": [
+  [
+   "src_media_test_forward-queue.test.ts.log",
+   "pass",
+   "MGEN-C-005.2 the forwarding device receives the same stage, step, percent, position and preview events the media host sends"
+  ]
+ ],
+ "MGEN-C-005.3": [
+  [
+   "src_media_test_forward-queue.test.ts.log",
+   "pass",
+   "MGEN-C-005.3 the forwarding device's loaded chat model stays loaded throughout a forwarded job"
+  ]
+ ],
+ "MGEN-C-005.4": [
+  [
+   "src_media_test_forward-queue.test.ts.log",
+   "pass",
+   "MGEN-C-005.4 the media host unloads its chat model before the forwarded render and loads the same model with the same options after"
+  ]
+ ],
+ "MGEN-C-005.5": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-005.5 a forwarded job's media are stored on the media host with origin forwarded, and the forwarding device holds a reference, not a copy"
+  ]
+ ],
+ "MGEN-C-006.1": [
+  [
+   "src_media_test_forward-setup.test.ts.log",
+   "pass",
+   "MGEN-C-006.1 with no link chosen, a submission and availability on the forwarding device read forward_not_configured"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-006.1 vector:mgen_availability/av-008 no link chosen"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ]
+ ],
+ "MGEN-C-006.2": [
+  [
+   "src_media_test_forward-setup.test.ts.log",
+   "pass",
+   "MGEN-C-006.2 with the chosen link offline, a submission is refused forward_unreachable naming the host's machine"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-006.2 vector:mgen_availability/av-009 link offline"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ]
+ ],
+ "MGEN-C-006.3": [
+  [
+   "src_media_test_forward-setup.test.ts.log",
+   "pass",
+   "MGEN-C-006.3 with a link token lacking media:generate, a submission is refused forward_forbidden and H's queue is unchanged"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-006 start in progress"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-007 running remote ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-006.3 vector:mgen_availability/av-010 token without media:generate"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-011 host link API without media generation"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-012 usable link"
+  ],
+  [
+   "src_media_test_vectors-availability.test.ts.log",
+   "pass",
+   "MGEN-C-002.1 MGEN-C-003.3 MGEN-C-003.5 MGEN-C-004.1 MGEN-C-006.1 MGEN-C-006.2 MGEN-C-006.3 vector:mgen_availability/av-016 running local ComfyUI reads ready whatever the start fields hold"
+  ]
+ ],
+ "MGEN-C-007.1": [
+  [
+   "src_media_test_forward-link-drop.test.ts.log",
+   "pass",
+   "MGEN-C-007.1 cutting the link mid-render shows reconnecting on the forwarding device while the media host keeps rendering"
+  ]
+ ],
+ "MGEN-C-007.2": [
+  [
+   "src_media_test_forward-link-drop.test.ts.log",
+   "pass",
+   "MGEN-C-007.2 a forwarded job that finished while the link was down shows done with its media on the forwarding device after reconnect"
+  ]
+ ],
+ "MGEN-C-007.3": [
+  [
+   "src_media_test_forward-link-drop.test.ts.log",
+   "pass",
+   "MGEN-C-007.3 a forwarded submission retried after a dropped answer creates one job on the media host"
+  ]
+ ],
+ "MGEN-C-008.1": [
+  [
+   "src_media_test_forward-link-drop.test.ts.log",
+   "pass",
+   "MGEN-C-008.1 reading a forwarded media item with the link offline answers host_unreachable naming the machine, and reads after it returns"
+  ]
+ ],
+ "MGEN-C-010.1": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-010.1 a valid submission returns a job ID, state queued and a jobs-ahead count before any render starts"
+  ]
+ ],
+ "MGEN-C-010.2": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-010.2 the job record holds the submitted mode, requested parameters and origin exactly as submitted"
+  ]
+ ],
+ "MGEN-C-011.1": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 an empty prompt is refused with invalid_input naming prompt"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 vector:mgen_submission/sub-001 valid text to image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 vector:mgen_submission/sub-002 empty prompt"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 vector:mgen_submission/sub-003 missing prompt"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-004 prompt at max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-005 prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-006 negative prompt may be empty"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-007 negative prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-012 valid image to image, WebP input"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-032 four bad fields at once"
+  ]
+ ],
+ "MGEN-C-011.2": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 an input image whose content is not PNG, JPEG or WebP is refused naming the input image whatever its declared type"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-001 PNG input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-002 JPEG input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-003 WebP input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 vector:mgen_content_type/ct-004 GIF input declared as PNG"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 vector:mgen_content_type/ct-005 text input declared as PNG"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 vector:mgen_content_type/ct-006 PNG input declared as text keeps the sniffed type"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-008 backend MP4 output"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-009 backend WebM output"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-010 backend GIF output is an image"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-012 registered PNG"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-013 empty file"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-014 RIFF that is not WebP (WAV audio)"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 vector:mgen_submission/sub-013 input of a type outside value:mgen.input.types"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 vector:mgen_submission/sub-014 input whose content is not an image"
+  ]
+ ],
+ "MGEN-C-011.3": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.3 an input image over the byte limit or with a side over the side limit is refused naming the input image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-004 prompt at max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-005 prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-006 negative prompt may be empty"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-007 negative prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-012 valid image to image, WebP input"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.3 vector:mgen_submission/sub-015 input at max bytes"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.3 vector:mgen_submission/sub-016 input one byte over max bytes"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.3 vector:mgen_submission/sub-017 input side at max"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.3 vector:mgen_submission/sub-018 input height one over max side"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-032 four bad fields at once"
+  ]
+ ],
+ "MGEN-C-011.4": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.4 an image mode with no input image and a text mode with one are each refused naming the input image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-004 prompt at max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-005 prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-006 negative prompt may be empty"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-007 negative prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.4 vector:mgen_submission/sub-008 image to image with no input image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.4 vector:mgen_submission/sub-009 text to image with an input image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.4 vector:mgen_submission/sub-010 image to video with no input image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.4 vector:mgen_submission/sub-011 text to video with an input image"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-012 valid image to image, WebP input"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-032 four bad fields at once"
+  ]
+ ],
+ "MGEN-C-011.5": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 a length, step count or seed outside its range is refused naming that field, and two bad fields are both listed"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-004 prompt at max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-005 prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-006 negative prompt may be empty"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-007 negative prompt one over max chars"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-012 valid image to image, WebP input"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-019 length at lower bound"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-020 length below lower bound"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-021 length at upper bound"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-022 length above upper bound"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-023 steps bounds"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-024 steps zero"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-025 steps at 150"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-026 steps at 151"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-027 seed 0 and empty seed"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-028 seed at max"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-029 seed one over max"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-030 negative seed"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.5 vector:mgen_submission/sub-031 two bad fields are both listed"
+  ],
+  [
+   "src_media_test_vectors-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.1 MGEN-C-011.3 MGEN-C-011.4 MGEN-C-011.5 vector:mgen_submission/sub-032 four bad fields at once"
+  ]
+ ],
+ "MGEN-C-011.6": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-011.6 after any invalid_input refusal the queue is unchanged"
+  ]
+ ],
+ "MGEN-C-012.1": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 submitting twice with one request key returns the same job ID and the queue grows by one"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-004 cancelling the running job starts the next"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-006 a full queue accepts again once a job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 vector:mgen_queue/q-007 one request key twice makes one job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-009 a repeated key after its job ended still answers that job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-010 a repeated key on a full queue answers the existing job, not queue_full"
+  ]
+ ],
+ "MGEN-C-012.2": [
+  [
+   "src_media_test_jobs-submission.test.ts.log",
+   "pass",
+   "MGEN-C-012.2 the same request key from a different credential is treated as a different request"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-004 cancelling the running job starts the next"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-006 a full queue accepts again once a job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.2 vector:mgen_queue/q-008 same key from another credential is another request"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-009 a repeated key after its job ended still answers that job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-010 a repeated key on a full queue answers the existing job, not queue_full"
+  ]
+ ],
+ "MGEN-C-013.1": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-013.1 a job on an idle queue with a loaded chat model reports queued, starting, freeing_gpu, rendering, saving, done in that order"
+  ]
+ ],
+ "MGEN-C-013.2": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-013.2 a job submitted with an empty seed records a resolved seed within the seed range, the seed the backend used"
+  ]
+ ],
+ "MGEN-C-013.3": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-013.3 a job submitted with seed 42 records seed 42"
+  ]
+ ],
+ "MGEN-C-013.4": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-013.4 a done job records the workflow name and version that ran and the list of ignored fields"
+  ],
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-013.4 a done job run on comfy-stub records the workflow and version it ran and lists negative_prompt among ignored fields"
+  ]
+ ],
+ "MGEN-C-013.5": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 a late progress or output event from the backend after a job ended cancelled leaves it cancelled with no media"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-001 happy path with a swap"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-002 no swap skips freeing_gpu"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 vector:mgen_job_state/js-004 late progress and output after cancel"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-007 cancel on a failed job answers failed"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-008 a done after failed is dropped"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-009 cancel while saving interrupts once and keeps nothing"
+  ]
+ ],
+ "MGEN-C-014.1": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 a workflow that makes ComfyUI report an execution error ends failed with backend_failed and ComfyUI's message in the reason"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-001 not_configured"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-002 backend_start_failed"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-003 backend_unreachable"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 vector:mgen_failure_reason/fr-004 backend_failed keeps a short message whole"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-007 forward_not_configured uses the setup string"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-008 forward_unreachable"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-009 forward_forbidden"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-010 queue_full"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-011 invalid_input uses field_invalid"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-012 output_unsupported"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-013 output_too_large"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-014 permission_denied"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-015 backend detail on another category is not kept"
+  ]
+ ],
+ "MGEN-C-014.2": [
+  [
+   "src_media_test_jobs-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-014.2 a backend message longer than the detail limit is stored cut to that length"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-001 not_configured"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-002 backend_start_failed"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-003 backend_unreachable"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.2 vector:mgen_failure_reason/fr-005 detail at the cap"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.2 vector:mgen_failure_reason/fr-006 detail over the cap is cut"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-007 forward_not_configured uses the setup string"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-008 forward_unreachable"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-009 forward_forbidden"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-010 queue_full"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-011 invalid_input uses field_invalid"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-012 output_unsupported"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-013 output_too_large"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-014 permission_denied"
+  ],
+  [
+   "src_media_test_vectors-failure-reason.test.ts.log",
+   "pass",
+   "MGEN-C-014.1 MGEN-C-014.2 vector:mgen_failure_reason/fr-015 backend detail on another category is not kept"
+  ]
+ ],
+ "MGEN-C-020.1": [
+  [
+   "src_media_test_jobs-queue.test.ts.log",
+   "pass",
+   "MGEN-C-020.1 jobs accepted from chat A, then chat B, then the API, then a linked device start in that order"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-020.1 vector:mgen_queue/q-001 chat A, chat B, API, linked device start in order"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-004 cancelling the running job starts the next"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-006 a full queue accepts again once a job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-009 a repeated key after its job ended still answers that job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-010 a repeated key on a full queue answers the existing job, not queue_full"
+  ]
+ ],
+ "MGEN-C-020.2": [
+  [
+   "src_media_test_jobs-queue.test.ts.log",
+   "pass",
+   "MGEN-C-020.2 at no moment do two jobs on one media host have state rendering"
+  ]
+ ],
+ "MGEN-C-021.1": [
+  [
+   "src_media_test_jobs-queue.test.ts.log",
+   "pass",
+   "MGEN-C-021.1 the third queued job reports 2 ahead, then 1 ahead after the first job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-021.1 vector:mgen_queue/q-002 third job reports 2 then 1 ahead"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-004 cancelling the running job starts the next"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-006 a full queue accepts again once a job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-009 a repeated key after its job ended still answers that job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-010 a repeated key on a full queue answers the existing job, not queue_full"
+  ]
+ ],
+ "MGEN-C-021.2": [
+  [
+   "src_media_test_jobs-queue.test.ts.log",
+   "pass",
+   "MGEN-C-021.2 cancelling a queued job lowers the jobs-ahead count of every later job by one"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-021.2 vector:mgen_queue/q-003 cancelling a queued job lowers every later count by one"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-004 cancelling the running job starts the next"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-006 a full queue accepts again once a job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-009 a repeated key after its job ended still answers that job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-010 a repeated key on a full queue answers the existing job, not queue_full"
+  ]
+ ],
+ "MGEN-C-021.3": [
+  [
+   "src_media_test_jobs-queue.test.ts.log",
+   "pass",
+   "MGEN-C-021.3 the queue snapshot names the running job and its stage and the number of queued jobs"
+  ]
+ ],
+ "MGEN-C-021.4": [
+  [
+   "src_media_test_gpu-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 the queue phase reads running, then reloading until the model is loaded, then idle, each change sent"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 vector:mgen_queue_phase/qp-002 three jobs: running until the last ends, one reloading"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-006 interruption: a job accepted while reloading makes the phase running again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-007 a model load event with no swap pending changes nothing"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-008 a second run reloads again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 MGEN-C-021.4 vector:mgen_queue_phase/qp-009 the queue drains while the gate node still holds: idle, never reloading, then reloading only once the gate node releases, then idle"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 vector:mgen_queue_phase/qp-011 control: the gate node releasing before the last job ends leaves the ordinary running, reloading, idle"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-013 no swap: the gate node holding at the drain changes nothing, the phase goes idle and stays idle after the release"
+  ]
+ ],
+ "MGEN-C-022.1": [
+  [
+   "src_media_test_jobs-queue.test.ts.log",
+   "pass",
+   "MGEN-C-022.1 with the queue at its limit a submission is refused with queue_full and the queue length is unchanged"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-004 cancelling the running job starts the next"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-022.1 vector:mgen_queue/q-005 the 50th job is accepted, the 51st refused, length unchanged"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-006 a full queue accepts again once a job ends"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-009 a repeated key after its job ended still answers that job"
+  ],
+  [
+   "src_media_test_vectors-queue.test.ts.log",
+   "pass",
+   "MGEN-C-012.1 MGEN-C-012.2 MGEN-C-020.1 MGEN-C-021.1 MGEN-C-021.2 MGEN-C-022.1 vector:mgen_queue/q-010 a repeated key on a full queue answers the existing job, not queue_full"
+  ]
+ ],
+ "MGEN-C-022.2": [
+  [
+   "src_media_test_forward-queue.test.ts.log",
+   "pass",
+   "MGEN-C-022.2 a forwarded submission to a full media host is refused queue_full on the forwarding device and changes nothing on H"
+  ]
+ ],
+ "MGEN-C-030.1": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-030.1 the chat model is unloaded before the backend starts the first render of a queue"
+  ]
+ ],
+ "MGEN-C-030.2": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 three jobs queued back to back cause exactly one unload and one reload"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.4 vector:mgen_gpu_hold/gh-001 one queue of three jobs: one unload, one reload with same options"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ]
+ ],
+ "MGEN-C-030.3": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-030.3 a job accepted while the queue is still running runs before the reload"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.3 MGEN-C-030.5 vector:mgen_gpu_hold/gh-002 the queue re-acquiring for later jobs never unloads again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.3 vector:mgen_queue_phase/qp-003 a job accepted during the run keeps the phase running"
+  ]
+ ],
+ "MGEN-C-030.4": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-030.4 after the queue drains the loaded model is the one unloaded, with the same load options"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.4 vector:mgen_gpu_hold/gh-001 one queue of three jobs: one unload, one reload with same options"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ]
+ ],
+ "MGEN-C-030.5": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-030.5 a steady stream of jobs keeps the model unloaded until the queue is empty, with no forced reload"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.3 MGEN-C-030.5 vector:mgen_gpu_hold/gh-002 the queue re-acquiring for later jobs never unloads again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ]
+ ],
+ "MGEN-C-030.6": [
+  [
+   "src_media_test_gpu-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.6 the first job reports freeing_gpu while unloading and the last job ends done before the model is loaded again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.6 MGEN-C-030.7 vector:mgen_queue_phase/qp-001 one job with a swap: the job's end comes first, then reloading, then idle"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-006 interruption: a job accepted while reloading makes the phase running again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-007 a model load event with no swap pending changes nothing"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-008 a second run reloads again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-013 no swap: the gate node holding at the drain changes nothing, the phase goes idle and stays idle after the release"
+  ]
+ ],
+ "MGEN-C-030.7": [
+  [
+   "src_media_test_gpu-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.7 while the swapped-out model loads again the phase reads reloading naming the model and no job reads a non-end state"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.6 MGEN-C-030.7 vector:mgen_queue_phase/qp-001 one job with a swap: the job's end comes first, then reloading, then idle"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-006 interruption: a job accepted while reloading makes the phase running again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-007 a model load event with no swap pending changes nothing"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-008 a second run reloads again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-013 no swap: the gate node holding at the drain changes nothing, the phase goes idle and stays idle after the release"
+  ]
+ ],
+ "MGEN-C-030.8": [
+  [
+   "src_media_test_gpu-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 when the last job ends while the gate node holds, the phase reads idle, no load starts, and reloading follows the release"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.2 MGEN-C-030.8 vector:mgen_gpu_hold/gh-007 a gate node acquire during a queue: no unload, and no load starts at the queue's drain, only once the gate node releases"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 MGEN-C-031.8 vector:mgen_model_wait/mw-006 the queue drained while the gate node still holds: the phase is idle, a gate-only hold reading ComfyUI rendering, never reloading"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 MGEN-C-031.4 vector:mgen_model_wait/mw-007 the gate node released after the queue drained: the phase is reloading, naming the swapped-out model"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-006 interruption: a job accepted while reloading makes the phase running again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-007 a model load event with no swap pending changes nothing"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-008 a second run reloads again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 MGEN-C-021.4 vector:mgen_queue_phase/qp-009 the queue drains while the gate node still holds: idle, never reloading, then reloading only once the gate node releases, then idle"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 vector:mgen_queue_phase/qp-010 interruption: a job accepted during the gate-only hold after the drain runs, drains again while the gate node holds, and the reload still waits for the gate release"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 vector:mgen_queue_phase/qp-012 the gate node releases while a job accepted after the drain still runs: the reload waits for that job's end"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-021.4 MGEN-C-030.6 MGEN-C-030.7 MGEN-C-030.8 vector:mgen_queue_phase/qp-013 no swap: the gate node holding at the drain changes nothing, the phase goes idle and stays idle after the release"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.10 MGEN-C-030.8 vector:mgen_status_view/sv-007 the queue drained while the gate node still holds: ComfyUI rendering with no percent and no queue length, GPU held, never reloading"
+  ]
+ ],
+ "MGEN-C-031.1": [
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a chat send carrying an image during a queue swap is held, not refused, and answered after the release"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a chat send carrying a voice clip during a queue swap is held, not refused, and answered after the release"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a chat send asking for a spoken reply during a queue swap is held, not refused, and ends after the release as it does with the model loaded"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a /continue of a voice-recording question during a swap is held, not refused, and answered after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a POST .../compact during a swap is held, not refused, and compacts the chat after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 an agent run auto title asked during a swap is held, not skipped, and written after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a voice turn title held until the voice run went quiet, due during a swap, is held and written after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a voice turn memory call held until the voice run went quiet, due during a swap, is held and run after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a Code session turn sent during a swap is accepted, not refused, and answered after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 an External Chat API generate during a swap is held, not refused, and its run completes after the reload"
+  ],
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.1 a chat request made during a swap is held and answered after the reload, with no error"
+  ]
+ ],
+ "MGEN-C-031.2": [
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.2 while a request is held the model wait state reads waiting with the queued count, dropping as jobs end"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-031.2 vector:mgen_model_wait/mw-001 jobs remain: waiting with the jobs left"
+  ]
+ ],
+ "MGEN-C-031.3": [
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.3 a load of model X requested during the queue leaves X loaded after the drain, and M is not loaded"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.3 vector:mgen_gpu_hold/gh-008 a load of X during the queue replaces the reload"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ]
+ ],
+ "MGEN-C-031.4": [
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.4 a request held after the last job ended reads reloading naming the model until the model is loaded and it is answered"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-031.4 vector:mgen_model_wait/mw-002 the queue drained and the model is loading again: reloading naming the model"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 MGEN-C-031.4 vector:mgen_model_wait/mw-007 the gate node released after the queue drained: the phase is reloading, naming the swapped-out model"
+  ]
+ ],
+ "MGEN-C-031.5": [
+  [
+   "src_media_test_gpu-hold-time-limit.test.ts.log",
+   "pass",
+   "MGEN-C-031.5 a request held for over an hour is still held, not refused, and is answered after the reload"
+  ]
+ ],
+ "MGEN-C-031.6": [
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 a chat send carrying an image during a gate-only hold, naming the unloaded model is held, not refused, and answered after the release"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 a chat send carrying a voice clip during a gate-only hold, naming the unloaded model is held, not refused, and answered after the release"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 a chat send asking for a spoken reply during a gate-only hold, naming the unloaded model is held, not refused, and ends after the release as it does with the model loaded"
+  ],
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 during a gate-only hold a chat request for the unloaded model is held and answered after the release and reload"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 vector:mgen_gpu_hold/gh-012 a gate-only hold: the gate node's acquire unloads and its release reloads the same model and options"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 MGEN-C-031.7 vector:mgen_model_wait/mw-004 the gate node released and nothing queued: not held"
+  ]
+ ],
+ "MGEN-C-031.7": [
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.7 a chat send carrying an image during a gate-only hold, naming another model is held, not refused, and answered after the release"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.7 a chat send carrying a voice clip during a gate-only hold, naming another model is held, not refused, and answered after the release"
+  ],
+  [
+   "src_media_test_gpu-model-hold-requests.test.ts.log",
+   "pass",
+   "MGEN-C-031.7 a chat send asking for a spoken reply during a gate-only hold, naming another model is held, not refused, and ends after the release as it does with the model loaded"
+  ],
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.7 during a gate-only hold a request naming another model is held and proceeds only after the release"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-031.6 MGEN-C-031.7 vector:mgen_model_wait/mw-004 the gate node released and nothing queued: not held"
+  ]
+ ],
+ "MGEN-C-031.8": [
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-031.8 during a gate-only hold, also after the queue drained, a held request reads ComfyUI rendering and never reloading"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-031.8 vector:mgen_model_wait/mw-003 gate-only hold: ComfyUI rendering"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-030.8 MGEN-C-031.8 vector:mgen_model_wait/mw-006 the queue drained while the gate node still holds: the phase is idle, a gate-only hold reading ComfyUI rendering, never reloading"
+  ]
+ ],
+ "MGEN-C-032.1": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-032.1 with no model loaded a queue runs with no load or unload"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-032.1 vector:mgen_gpu_hold/gh-003 no model loaded: no unload, no load"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-queue-phase.test.ts.log",
+   "pass",
+   "MGEN-C-032.1 vector:mgen_queue_phase/qp-004 no swap: the phase goes straight back to idle"
+  ]
+ ],
+ "MGEN-C-032.2": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-032.2 with shares GPU off the loaded model stays loaded during a render"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-032.2 vector:mgen_gpu_hold/gh-004 shares_gpu off: the model stays loaded"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-032.2 vector:mgen_status_view/sv-005 a job renders with the model kept loaded: chip shown, no GPU held line"
+  ]
+ ],
+ "MGEN-C-032.3": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 on a fresh configuration the shares GPU setting reads on for 127.0.0.1 and off for another machine"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-001 127.0.0.1"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-002 localhost"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-003 IPv6 loopback"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-004 another machine"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-005 this machine's own LAN address"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-006 host name of another machine"
+  ],
+  [
+   "src_media_test_vectors-shares-gpu-default.test.ts.log",
+   "pass",
+   "MGEN-C-032.3 vector:mgen_shares_gpu_default/sg-007 forwarding never shares"
+  ]
+ ],
+ "MGEN-C-033.1": [
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-033.1 a forced reload failure shows the existing failed-load state and the held chat request ends with reload_failed"
+  ]
+ ],
+ "MGEN-C-033.2": [
+  [
+   "src_media_test_gpu-model-hold.test.ts.log",
+   "pass",
+   "MGEN-C-033.2 after a failed reload the queue media items are all still readable"
+  ]
+ ],
+ "MGEN-C-034.1": [
+  [
+   "src_media_test_gpu-gate-node.test.ts.log",
+   "pass",
+   "MGEN-C-034.1 a job starting while the gate node holds causes no unload, and the model is reloaded only after both release"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.1 vector:mgen_gpu_hold/gh-005 a job starting while the gate node holds causes no unload; reload after both release"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.1 vector:mgen_gpu_hold/gh-006 the gate node releasing first still waits for the queue"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-034.1 vector:mgen_status_view/sv-004 a job renders while the gate node also holds: the job's stage, not ComfyUI rendering"
+  ]
+ ],
+ "MGEN-C-034.2": [
+  [
+   "src_media_test_gpu-gate-node.test.ts.log",
+   "pass",
+   "MGEN-C-034.2 a gate node acquire during a running queue causes no unload and the drain does not reload while it holds"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.2 MGEN-C-030.8 vector:mgen_gpu_hold/gh-007 a gate node acquire during a queue: no unload, and no load starts at the queue's drain, only once the gate node releases"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-model-wait.test.ts.log",
+   "pass",
+   "MGEN-C-034.2 vector:mgen_model_wait/mw-005 the gate node holds while jobs run: the queue decides, waiting with the jobs left"
+  ]
+ ],
+ "MGEN-C-034.3": [
+  [
+   "src_media_test_gpu-lease.test.ts.log",
+   "pass",
+   "MGEN-C-034.3 a video render longer than the gate lease backstop is not cut short by the backstop"
+  ]
+ ],
+ "MGEN-C-034.4": [
+  [
+   "src_engines_comfy-guard.swap.test.ts.log",
+   "pass",
+   "MGEN-C-034.4 a release landing while the render kills a starting load leaves no holder: the model is loaded again and reported once"
+  ],
+  [
+   "src_media_test_gpu-gate-node.test.ts.log",
+   "pass",
+   "MGEN-C-034.4 a gate node release arriving while its own acquire is still unloading leaves no holder and the model is loaded again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.4 vector:mgen_gpu_hold/gh-014 a gate node release arriving while its own acquire is still unloading leaves no holder: the model is loaded again once unloading ends, and a later load is not held"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.4 vector:mgen_gpu_hold/gh-015 boundary: the same release arriving just after unloading ends gives the same result"
+  ]
+ ],
+ "MGEN-C-034.5": [
+  [
+   "src_media_test_gpu-gate-node.test.ts.log",
+   "pass",
+   "MGEN-C-034.5 a gate node release arriving while the queue acquire is still unloading leaves the queue the only holder"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.5 vector:mgen_gpu_hold/gh-016 a gate node release arriving while the queue's acquire is still unloading leaves the queue the only holder; the queue's release reloads"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-034.5 vector:mgen_gpu_hold/gh-017 a stray gate node release during the queue's unload changes nothing"
+  ]
+ ],
+ "MGEN-C-034.6": [
+  [
+   "src_media_test_gpu-gate-node.test.ts.log",
+   "pass",
+   "MGEN-C-034.6 a TurboLLM job makes the installed gate node send no acquire and no release, and the hold reason reads queue only"
+  ]
+ ],
+ "MGEN-C-035.1": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-035.1 a same-engine Restart during a queue render starts no model process until the last job ends, then loads M once"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.1 vector:mgen_gpu_hold/gh-018 a same-engine restart during a queue starts nothing until the queue releases, then loads once in place of the reload"
+  ]
+ ],
+ "MGEN-C-035.2": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-035.2 a same-engine Restart during a gate-only hold starts no model process until the gate node releases"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.2 vector:mgen_gpu_hold/gh-019 a same-engine restart during a gate-only hold starts nothing until the gate node releases"
+  ]
+ ],
+ "MGEN-C-035.3": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-035.3 while the queue holds, a load, a restart on another engine and a same-engine restart start nothing before the last release"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.3 vector:mgen_gpu_hold/gh-020 a load while the queue holds starts nothing before the release"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.3 vector:mgen_gpu_hold/gh-021 a restart on another engine while the queue holds starts nothing before the release"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.3 vector:mgen_gpu_hold/gh-022 with the queue and the gate node both holding, a restart waits for the last of them"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.3 vector:mgen_gpu_hold/gh-023 a start during an unload in progress waits for the unload and the release"
+  ]
+ ],
+ "MGEN-C-035.4": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-035.4 a same-engine restart that fails, with no hold or after being held, shows the failed-load state and never success"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.4 vector:mgen_gpu_hold/gh-024 a same-engine restart that fails with no hold reads failed, never loaded"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-035.4 vector:mgen_gpu_hold/gh-025 a same-engine restart held by the queue that fails after the release reads failed, and the unloaded model is not loaded instead"
+  ]
+ ],
+ "MGEN-C-040.1": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-040.1 a rendering job sends events carrying step, total and percent"
+  ]
+ ],
+ "MGEN-C-040.2": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-040.2 the percent sent never decreases across a second sampling pass and never passes 100"
+  ],
+  [
+   "src_media_test_vectors-percent.test.ts.log",
+   "pass",
+   "MGEN-C-040.2 vector:mgen_percent/pc-001 rising"
+  ],
+  [
+   "src_media_test_vectors-percent.test.ts.log",
+   "pass",
+   "MGEN-C-040.2 vector:mgen_percent/pc-002 second sampling pass computes lower: held"
+  ],
+  [
+   "src_media_test_vectors-percent.test.ts.log",
+   "pass",
+   "MGEN-C-040.2 vector:mgen_percent/pc-003 repeated value"
+  ],
+  [
+   "src_media_test_vectors-percent.test.ts.log",
+   "pass",
+   "MGEN-C-040.2 vector:mgen_percent/pc-004 over 100 is clamped"
+  ],
+  [
+   "src_media_test_vectors-percent.test.ts.log",
+   "pass",
+   "MGEN-C-040.2 vector:mgen_percent/pc-005 fractional values are kept"
+  ]
+ ],
+ "MGEN-C-040.3": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-040.3 each job sends exactly one end event, with its media item IDs when done or category and reason when failed"
+  ]
+ ],
+ "MGEN-C-041.1": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-041.1 a status read mid-render returns stage, step, percent and a latest preview reference that reads as an image"
+  ]
+ ],
+ "MGEN-C-041.2": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-041.2 a client subscribing mid-render first receives a snapshot equal to the status read"
+  ]
+ ],
+ "MGEN-C-041.3": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-041.3 three clients following one job report the same stage and step at each event"
+  ]
+ ],
+ "MGEN-C-042.1": [
+  [
+   "src_media_test_progress-events.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 a subscriber receives a preview frame after the backend sends one"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 vector:mgen_preview_judge/pv-001 judge self-check: one frame arrives and is delivered"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-006 judge self-check: a frame delivered twice fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-007 judge self-check: a frame delivered before it arrived fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-008 judge self-check: two deliveries exactly one second apart pass"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 vector:mgen_preview_judge/pv-001 throttle over these arrivals passes the judge: one frame arrives and is delivered"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-006 throttle over these arrivals passes the judge: a frame delivered twice fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-007 throttle over these arrivals passes the judge: a frame delivered before it arrived fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-008 throttle over these arrivals passes the judge: two deliveries exactly one second apart pass"
+  ]
+ ],
+ "MGEN-C-042.2": [
+  [
+   "src_media_test_progress-preview.test.ts.log",
+   "pass",
+   "MGEN-C-042.2 a subscriber receives at most value:mgen.preview.max_per_s preview frames per second, each the newest"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.2 vector:mgen_preview_judge/pv-002 judge self-check: ten frames a second, two delivered"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.2 vector:mgen_preview_judge/pv-003 judge self-check: three deliveries inside one second fail"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-006 judge self-check: a frame delivered twice fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-007 judge self-check: a frame delivered before it arrived fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-008 judge self-check: two deliveries exactly one second apart pass"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.2 vector:mgen_preview_judge/pv-002 throttle over these arrivals passes the judge: ten frames a second, two delivered"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.2 vector:mgen_preview_judge/pv-003 throttle over these arrivals passes the judge: three deliveries inside one second fail"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-006 throttle over these arrivals passes the judge: a frame delivered twice fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-007 throttle over these arrivals passes the judge: a frame delivered before it arrived fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-008 throttle over these arrivals passes the judge: two deliveries exactly one second apart pass"
+  ]
+ ],
+ "MGEN-C-042.3": [
+  [
+   "src_media_test_progress-preview.test.ts.log",
+   "pass",
+   "MGEN-C-042.3 a subscriber that stalls for ten seconds then resumes gets the latest frame, not the ones it missed"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.3 vector:mgen_preview_judge/pv-004 judge self-check: after a ten second stall only the newest frame is delivered"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.3 vector:mgen_preview_judge/pv-005 judge self-check: a backlog delivered after a stall fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-006 judge self-check: a frame delivered twice fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-007 judge self-check: a frame delivered before it arrived fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-008 judge self-check: two deliveries exactly one second apart pass"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.3 vector:mgen_preview_judge/pv-004 throttle over these arrivals passes the judge: after a ten second stall only the newest frame is delivered"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.3 vector:mgen_preview_judge/pv-005 throttle over these arrivals passes the judge: a backlog delivered after a stall fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-006 throttle over these arrivals passes the judge: a frame delivered twice fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-007 throttle over these arrivals passes the judge: a frame delivered before it arrived fails"
+  ],
+  [
+   "src_media_test_vectors-preview-judge.test.ts.log",
+   "pass",
+   "MGEN-C-042.1 MGEN-C-042.2 MGEN-C-042.3 vector:mgen_preview_judge/pv-008 throttle over these arrivals passes the judge: two deliveries exactly one second apart pass"
+  ]
+ ],
+ "MGEN-C-042.4": [
+  [
+   "src_media_test_progress-preview.test.ts.log",
+   "pass",
+   "MGEN-C-042.4 after a job ends no preview frame of it remains in storage or can be read"
+  ]
+ ],
+ "MGEN-C-043.1": [
+  [
+   "src_media_test_progress-cancel.test.ts.log",
+   "pass",
+   "MGEN-C-043.1 cancelling a queued job removes it from the queue, it ends cancelled and its prompt never reaches ComfyUI"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-001 happy path with a swap"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-002 no swap skips freeing_gpu"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-043.1 vector:mgen_job_state/js-003 cancel while queued"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-007 cancel on a failed job answers failed"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-008 a done after failed is dropped"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-009 cancel while saving interrupts once and keeps nothing"
+  ]
+ ],
+ "MGEN-C-043.2": [
+  [
+   "src_media_test_progress-cancel.test.ts.log",
+   "pass",
+   "MGEN-C-043.2 cancelling a running job interrupts the backend render and the next queued job starts"
+  ]
+ ],
+ "MGEN-C-043.3": [
+  [
+   "src_media_test_progress-cancel.test.ts.log",
+   "pass",
+   "MGEN-C-043.3 a cancelled job leaves no media item and no output file, also when cancelled while saving"
+  ]
+ ],
+ "MGEN-C-043.4": [
+  [
+   "src_media_test_gpu-swap.test.ts.log",
+   "pass",
+   "MGEN-C-043.4 cancelling the only job of a queue loads the swapped-out model again"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-009 the latest of two loads requested meanwhile wins"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-043.4 vector:mgen_gpu_hold/gh-010 cancelling the only job releases and reloads"
+  ],
+  [
+   "src_media_test_vectors-gpu-hold.test.ts.log",
+   "pass",
+   "MGEN-C-030.2 MGEN-C-030.3 MGEN-C-030.4 MGEN-C-030.5 MGEN-C-030.8 MGEN-C-031.3 MGEN-C-031.6 MGEN-C-032.1 MGEN-C-032.2 MGEN-C-034.1 MGEN-C-034.2 MGEN-C-034.4 MGEN-C-034.5 MGEN-C-035.1 MGEN-C-035.2 MGEN-C-035.3 MGEN-C-035.4 MGEN-C-043.4 vector:mgen_gpu_hold/gh-011 a second queue run swaps again"
+  ]
+ ],
+ "MGEN-C-043.5": [
+  [
+   "src_media_test_forward-link-drop.test.ts.log",
+   "pass",
+   "MGEN-C-043.5 cancelling a forwarded job on the forwarding device cancels it on the media host, also when the cancel waits for the link"
+  ]
+ ],
+ "MGEN-C-044.1": [
+  [
+   "src_media_test_progress-cancel.test.ts.log",
+   "pass",
+   "MGEN-C-044.1 cancel on a done job leaves it done with its media and answers done"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-001 happy path with a swap"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-002 no swap skips freeing_gpu"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-044.1 vector:mgen_job_state/js-005 cancel on a done job"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-007 cancel on a failed job answers failed"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-008 a done after failed is dropped"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-009 cancel while saving interrupts once and keeps nothing"
+  ]
+ ],
+ "MGEN-C-044.2": [
+  [
+   "src_media_test_progress-cancel.test.ts.log",
+   "pass",
+   "MGEN-C-044.2 two cancels of one running job produce one cancelled state and one backend interrupt"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-001 happy path with a swap"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-002 no swap skips freeing_gpu"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-044.2 vector:mgen_job_state/js-006 two cancels of a running job"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-007 cancel on a failed job answers failed"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-008 a done after failed is dropped"
+  ],
+  [
+   "src_media_test_vectors-job-state.test.ts.log",
+   "pass",
+   "MGEN-C-013.5 MGEN-C-043.1 MGEN-C-044.1 MGEN-C-044.2 vector:mgen_job_state/js-009 cancel while saving interrupts once and keeps nothing"
+  ]
+ ],
+ "MGEN-C-051.1": [
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-001 PNG input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-002 JPEG input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-003 WebP input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-051.1 vector:mgen_content_type/ct-007 backend output that is text named out.png"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-008 backend MP4 output"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-009 backend WebM output"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-010 backend GIF output is an image"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-012 registered PNG"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-013 empty file"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-014 RIFF that is not WebP (WAV audio)"
+  ]
+ ],
+ "MGEN-C-051.2": [
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 vector:mgen_media_limit/ml-002 backend output one byte over"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 MGEN-C-055.2 MGEN-C-055.3 vector:mgen_media_limit/ml-005 the 25 MiB input image limit does not apply to registered files"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 MGEN-C-055.2 MGEN-C-055.3 vector:mgen_media_limit/ml-006 the 25 MiB input image limit does not apply to backend outputs"
+  ]
+ ],
+ "MGEN-C-052.1": [
+  [
+   "src_media_test_progress-restart.test.ts.log",
+   "pass",
+   "MGEN-C-052.1 after a clean restart and after a crash each media item reads with the same bytes and record"
+  ]
+ ],
+ "MGEN-C-053.1": [
+  [
+   "src_media_test_store-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 deleting a chat removes at once from every listing its items no message of another chat references"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-054.1 vector:mgen_listing_judge/ls-008 judge self-check: an item marked deleted that is still listed is foreign, and the fork-referenced item kept is required"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-057.4 vector:mgen_reference_index/ri-001 deleting a chat whose three items no other chat references deletes all three, one notice each"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-057.8 vector:mgen_reference_index/ri-002 deleting the source chat keeps the item a fork references, and deleting the fork afterwards deletes it"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-053.10": [
+  [
+   "src_media_test_store-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-053.10 a retention sweep leaves every ordinary chat, however old, with all of its media listed and readable"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.10 vector:mgen_reference_index/ri-017 the retention sweep leaves every ordinary chat, however old, with all its items; only the routine run beyond the runs kept loses its item"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.10 vector:mgen_reference_index/ri-018 a sweep with every routine within its runs kept removes nothing"
+  ]
+ ],
+ "MGEN-C-053.11": [
+  [
+   "src_media_test_store-release-hook.test.ts.log",
+   "pass",
+   "MGEN-C-053.11 the release build contains no test-only reference hook: no module, code path or route of it"
+  ]
+ ],
+ "MGEN-C-053.2": [
+  [
+   "src_media_test_store-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-053.2 after the orphan grace period the files of the deleted chat items no other message references are gone"
+  ]
+ ],
+ "MGEN-C-053.3": [
+  [
+   "src_media_test_store-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-053.3 the retention sweep removes a routine-run conversation beyond the runs kept with its unreferenced items and keeps a still referenced one"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.3 MGEN-C-057.4 vector:mgen_reference_index/ri-011 the retention sweep removes a routine-run conversation beyond the runs kept like a chat delete, and keeps items a remaining message references"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.3 MGEN-C-057.4 vector:mgen_reference_index/ri-019 runs are kept per routine: two routines each keep their newest run, and only each one's older run is swept"
+  ]
+ ],
+ "MGEN-C-053.4": [
+  [
+   "src_media_test_store-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-053.4 deleting one message removes only the items no other message references and keeps one an edited copy shares"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.4 MGEN-C-057.4 vector:mgen_reference_index/ri-004 deleting one message deletes only the items no other message references"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.4 vector:mgen_reference_index/ri-016 deleting the edited copy keeps the item its original message still references"
+  ]
+ ],
+ "MGEN-C-053.5": [
+  [
+   "src_media_test_forward-delete.test.ts.log",
+   "pass",
+   "MGEN-C-053.5 deleting on the forwarding device, while the media host is offline, the only chat referencing a forwarded item removes it on the host once the link returns"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.5 MGEN-C-055.7 vector:mgen_reference_index/ri-015 on a forwarding device: deleting the only chat that references a forwarded item forwards its delete"
+  ]
+ ],
+ "MGEN-C-053.6": [
+  [
+   "src_media_test_store-lifecycle.test.ts.log",
+   "pass",
+   "MGEN-C-053.6 after the source chat is deleted a fork keeps its items with the same IDs, files and origin, and deleting the fork removes them"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.6 vector:mgen_listing_judge/ls-013 judge self-check: an item a fork still references, omitted after its source chat was deleted, is missing"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-057.8 vector:mgen_reference_index/ri-002 deleting the source chat keeps the item a fork references, and deleting the fork afterwards deletes it"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.6 vector:mgen_reference_index/ri-003 after the source chat is deleted the fork still lists the item"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-053.7": [
+  [
+   "src_media_test_store-running-job.test.ts.log",
+   "pass",
+   "MGEN-C-053.7 deleting the origin chat of a rendering job a fork references leaves it running, and it ends done with its media stored and listed"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.7 vector:mgen_reference_index/ri-005 deleting the origin chat of a running job that a fork references leaves the job running"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.7 MGEN-C-053.8 vector:mgen_reference_index/ri-007 the job survives its origin chat and is cancelled when the fork goes too"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-053.8": [
+  [
+   "src_media_test_store-running-job.test.ts.log",
+   "pass",
+   "MGEN-C-053.8 deleting the origin chat of a job no other message references cancels it, and no media item or file of it is kept"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.8 vector:mgen_reference_index/ri-006 deleting the origin chat of a running job no other message references cancels it"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.7 MGEN-C-053.8 vector:mgen_reference_index/ri-007 the job survives its origin chat and is cancelled when the fork goes too"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-053.9": [
+  [
+   "src_media_test_forward-delete.test.ts.log",
+   "pass",
+   "MGEN-C-053.9 deleting on the forwarding device a chat whose forwarded item a fork still references sends no delete for it to the media host"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.9 vector:mgen_reference_index/ri-014 on a forwarding device: deleting a chat whose forwarded item a fork on the device references forwards no delete"
+  ]
+ ],
+ "MGEN-C-054.1": [
+  [
+   "src_media_test_store-delete.test.ts.log",
+   "pass",
+   "MGEN-C-054.1 after deleting an item listings omit it and a read answers deleted with its prompt and mode"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-054.1 vector:mgen_listing_judge/ls-008 judge self-check: an item marked deleted that is still listed is foreign, and the fork-referenced item kept is required"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ]
+ ],
+ "MGEN-C-054.2": [
+  [
+   "src_media_test_store-delete.test.ts.log",
+   "pass",
+   "MGEN-C-054.2 after deleting an item its file is gone from disk once the orphan grace period has passed"
+  ]
+ ],
+ "MGEN-C-054.3": [
+  [
+   "src_media_test_store-delete.test.ts.log",
+   "pass",
+   "MGEN-C-054.3 deleting an item twice answers deleted both times and changes nothing the second time"
+  ]
+ ],
+ "MGEN-C-055.2": [
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-001 PNG input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-002 JPEG input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-003 WebP input"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-008 backend MP4 output"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-009 backend WebM output"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-010 backend GIF output is an image"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-055.2 vector:mgen_content_type/ct-011 registered file that is a script"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-012 registered PNG"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-013 empty file"
+  ],
+  [
+   "src_media_test_vectors-content-type.test.ts.log",
+   "pass",
+   "MGEN-C-011.2 MGEN-C-051.1 MGEN-C-055.2 vector:mgen_content_type/ct-014 RIFF that is not WebP (WAV audio)"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-055.2 vector:mgen_media_limit/ml-004 registered file one byte over is refused"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 MGEN-C-055.2 MGEN-C-055.3 vector:mgen_media_limit/ml-005 the 25 MiB input image limit does not apply to registered files"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 MGEN-C-055.2 MGEN-C-055.3 vector:mgen_media_limit/ml-006 the 25 MiB input image limit does not apply to backend outputs"
+  ]
+ ],
+ "MGEN-C-055.3": [
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-055.3 vector:mgen_media_limit/ml-001 backend output of exactly the limit is accepted"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-055.3 vector:mgen_media_limit/ml-003 registered video of exactly the limit is accepted"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 MGEN-C-055.2 MGEN-C-055.3 vector:mgen_media_limit/ml-005 the 25 MiB input image limit does not apply to registered files"
+  ],
+  [
+   "src_media_test_vectors-media-limit.test.ts.log",
+   "pass",
+   "MGEN-C-051.2 MGEN-C-055.2 MGEN-C-055.3 vector:mgen_media_limit/ml-006 the 25 MiB input image limit does not apply to backend outputs"
+  ]
+ ],
+ "MGEN-C-055.4": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-055.4 registering a PNG on the forwarding device stores it on the media host as forwarded, with a reference and no copy on the device"
+  ]
+ ],
+ "MGEN-C-055.5": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-055.5 a forwarded registration retried after a dropped answer creates one item on the media host"
+  ]
+ ],
+ "MGEN-C-055.6": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-055.6 a forwarded registration with the media host offline is refused forward_unreachable naming the machine and stores nothing anywhere"
+  ]
+ ],
+ "MGEN-C-055.7": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-055.7 deleting on the forwarding device the only chat that references a forwarded registered item deletes it on the media host"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.5 MGEN-C-055.7 vector:mgen_reference_index/ri-015 on a forwarding device: deleting the only chat that references a forwarded item forwards its delete"
+  ]
+ ],
+ "MGEN-C-056.1": [
+  [
+   "src_media_test_store-listing.test.ts.log",
+   "pass",
+   "MGEN-C-056.1 a media read returns the stored bytes with an image or video content type, never one taken from a name"
+  ]
+ ],
+ "MGEN-C-056.2": [
+  [
+   "src_media_test_store-listing.test.ts.log",
+   "pass",
+   "MGEN-C-056.2 a listing of 2000 items returns pages newest first, and a type filter returns only that type"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-056.2 vector:mgen_listing_judge/ls-001 judge self-check: two pages newest first"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-056.2 vector:mgen_listing_judge/ls-005 judge self-check: type filter returns only videos"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ]
+ ],
+ "MGEN-C-056.3": [
+  [
+   "src_media_test_store-listing.test.ts.log",
+   "pass",
+   "MGEN-C-056.3 a listing filtered by a chat returns the items its messages reference, including one a fork copied in, and no other"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-056.3 vector:mgen_listing_judge/ls-007 judge self-check: listing by referencing chat includes an item made in another chat and copied in by a fork"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-056.3 vector:mgen_listing_judge/ls-011 judge self-check: an item made in a chat that no message of it references any more is foreign under that chat's filter"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-056.3 vector:mgen_reference_index/ri-010 a chat's filter returns an item made in another chat and copied in by a fork, and no other item"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-056.4": [
+  [
+   "src_media_test_store-listing.test.ts.log",
+   "pass",
+   "MGEN-C-056.4 an item referenced by messages of two chats appears once in an unfiltered listing and in the listing of each chat"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-056.4 vector:mgen_listing_judge/ls-012 judge self-check: an item referenced by two chats listed twice in an unfiltered listing fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-056.4 vector:mgen_reference_index/ri-008 an item referenced by two chats is listed once, and under each chat's filter"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-056.5": [
+  [
+   "src_media_test_store-listing.test.ts.log",
+   "pass",
+   "MGEN-C-056.5 an item referenced only from a branch that is not shown is returned by the listing filtered by that chat"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-002 judge self-check: oldest first fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-003 judge self-check: an item repeated across pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-004 judge self-check: an item skipped between pages fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-006 judge self-check: an image under a video filter fails"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-009 judge self-check: equal created times in either ID order pass"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-010 judge self-check: an empty listing of an empty store passes"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-056.5 vector:mgen_listing_judge/ls-014 judge self-check: an item referenced only from a branch that is not shown belongs to its chat's filter"
+  ],
+  [
+   "src_media_test_vectors-listing-judge.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-054.1 MGEN-C-056.2 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 vector:mgen_listing_judge/ls-015 judge self-check: the origin filter still selects by origin, not by reference"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-056.5 vector:mgen_reference_index/ri-009 an item referenced only from a branch that is not shown is in its chat's filter"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-057.1": [
+  [
+   "src_media_test_store-notices.test.ts.log",
+   "pass",
+   "MGEN-C-057.1 a job ending done with two items sends media.added for each, and a read of each named ID succeeds on arrival"
+  ]
+ ],
+ "MGEN-C-057.2": [
+  [
+   "src_media_test_store-notices.test.ts.log",
+   "pass",
+   "MGEN-C-057.2 registering an item sends one media.added naming it"
+  ]
+ ],
+ "MGEN-C-057.3": [
+  [
+   "src_media_test_store-notices.test.ts.log",
+   "pass",
+   "MGEN-C-057.3 deleting one item sends one media.deleted naming it, and a listing made when it arrives omits the item"
+  ]
+ ],
+ "MGEN-C-057.4": [
+  [
+   "src_media_test_store-notices.test.ts.log",
+   "pass",
+   "MGEN-C-057.4 chat, message and retention deletes send media.deleted once for each item no remaining message references, and none for a still referenced one"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-057.4 vector:mgen_reference_index/ri-001 deleting a chat whose three items no other chat references deletes all three, one notice each"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.4 MGEN-C-057.4 vector:mgen_reference_index/ri-004 deleting one message deletes only the items no other message references"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.3 MGEN-C-057.4 vector:mgen_reference_index/ri-011 the retention sweep removes a routine-run conversation beyond the runs kept like a chat delete, and keeps items a remaining message references"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-057.4 vector:mgen_reference_index/ri-012 an item referenced twice inside the deleted chat gets one notice"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.3 MGEN-C-057.4 vector:mgen_reference_index/ri-019 runs are kept per routine: two routines each keep their newest run, and only each one's older run is swept"
+  ]
+ ],
+ "MGEN-C-057.5": [
+  [
+   "src_media_test_access-link.test.ts.log",
+   "pass",
+   "MGEN-C-057.5 a Turbo Link token subscribed to the event channel receives notices only for items it submitted or registered"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-057.5 vector:mgen_access/ac-016 a link token receives the notice of an item it submitted"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-057.5 vector:mgen_access/ac-017 a link token never receives the notice of the host's own item"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-057.6": [
+  [
+   "src_media_test_store-notices.test.ts.log",
+   "pass",
+   "MGEN-C-057.6 no media.added or media.deleted notice contains prompt text, parameters or file bytes"
+  ]
+ ],
+ "MGEN-C-057.7": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-057.7 the forwarding device sends media.added and media.deleted for its forwarded items to its own clients, and nothing for the host's own"
+  ]
+ ],
+ "MGEN-C-057.8": [
+  [
+   "src_media_test_store-notices.test.ts.log",
+   "pass",
+   "MGEN-C-057.8 deleting a chat whose item a fork still references sends no media.deleted for that item"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.6 MGEN-C-057.8 vector:mgen_reference_index/ri-002 deleting the source chat keeps the item a fork references, and deleting the fork afterwards deletes it"
+  ],
+  [
+   "src_media_test_vectors-reference-index.test.ts.log",
+   "pass",
+   "MGEN-C-053.1 MGEN-C-053.3 MGEN-C-053.4 MGEN-C-053.5 MGEN-C-053.6 MGEN-C-053.7 MGEN-C-053.8 MGEN-C-053.9 MGEN-C-053.10 MGEN-C-055.7 MGEN-C-056.3 MGEN-C-056.4 MGEN-C-056.5 MGEN-C-057.4 MGEN-C-057.8 vector:mgen_reference_index/ri-013 an API request's item is untouched by message and chat deletes"
+  ]
+ ],
+ "MGEN-C-058.1": [
+  [
+   "src_media_test_store-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 with images of 1, 2 and 3 MB and a 10 MB video stored the summary reads 4 items and 16 MB, 3 images and 6 MB, 1 video and 10 MB"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 vector:mgen_storage_summary/ss-001 three images of 1, 2 and 3 MB and one video of 10 MB"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 MGEN-C-058.2 MGEN-C-058.3 vector:mgen_storage_summary/ss-004 an empty store"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 MGEN-C-058.2 MGEN-C-058.3 vector:mgen_storage_summary/ss-005 a remote credential with media:generate counts every item"
+  ]
+ ],
+ "MGEN-C-058.2": [
+  [
+   "src_media_test_store-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.2 right after an item is deleted, and before the orphan sweep removes its file, the summary no longer counts it"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.2 vector:mgen_storage_summary/ss-002 a deleted item leaves the summary before its file is removed"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 MGEN-C-058.2 MGEN-C-058.3 vector:mgen_storage_summary/ss-004 an empty store"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 MGEN-C-058.2 MGEN-C-058.3 vector:mgen_storage_summary/ss-005 a remote credential with media:generate counts every item"
+  ]
+ ],
+ "MGEN-C-058.3": [
+  [
+   "src_media_test_access-link.test.ts.log",
+   "pass",
+   "MGEN-C-058.3 a Turbo Link token\u2019s summary counts only the items it submitted or registered"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-058.3 vector:mgen_access/ac-020 a link token may read its summary"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.3 vector:mgen_storage_summary/ss-003 a link token counts only its own items"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 MGEN-C-058.2 MGEN-C-058.3 vector:mgen_storage_summary/ss-004 an empty store"
+  ],
+  [
+   "src_media_test_vectors-storage-summary.test.ts.log",
+   "pass",
+   "MGEN-C-058.1 MGEN-C-058.2 MGEN-C-058.3 vector:mgen_storage_summary/ss-005 a remote credential with media:generate counts every item"
+  ]
+ ],
+ "MGEN-C-058.4": [
+  [
+   "src_media_test_forward-media.test.ts.log",
+   "pass",
+   "MGEN-C-058.4 the forwarding device's storage summary equals the media host's summary for the link, and names the host while it is down"
+  ]
+ ],
+ "MGEN-C-060.1": [
+  [
+   "src_media_test_progress-restart.test.ts.log",
+   "pass",
+   "MGEN-C-060.1 after a restart a job that was rendering reads interrupted"
+  ]
+ ],
+ "MGEN-C-060.2": [
+  [
+   "src_media_test_progress-restart.test.ts.log",
+   "pass",
+   "MGEN-C-060.2 after a restart a job that was queued reads interrupted and is not run"
+  ]
+ ],
+ "MGEN-C-060.3": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 after a restart during a swap with Load the last model at startup off, the pre-swap model is loaded again with its options"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 vector:mgen_restart_load/rl-001 swap in progress, setting off: the pre-swap model with its options"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 MGEN-C-060.5 MGEN-C-060.6 vector:mgen_restart_load/rl-005 no swap in progress, setting on: the existing startup load is unchanged"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 MGEN-C-060.5 MGEN-C-060.6 vector:mgen_restart_load/rl-006 no swap in progress, setting on with no last model"
+  ]
+ ],
+ "MGEN-C-060.4": [
+  [
+   "src_media_test_progress-restart.test.ts.log",
+   "pass",
+   "MGEN-C-060.4 no media item or partial output file exists for an interrupted job"
+  ]
+ ],
+ "MGEN-C-060.5": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-060.5 after a restart during a swap with Load the last model at startup on, the pre-swap model is loaded exactly once"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.5 vector:mgen_restart_load/rl-002 swap in progress, setting on naming another model: only the pre-swap model"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.5 vector:mgen_restart_load/rl-003 swap in progress, setting on naming the same model: loaded once"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 MGEN-C-060.5 MGEN-C-060.6 vector:mgen_restart_load/rl-005 no swap in progress, setting on: the existing startup load is unchanged"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 MGEN-C-060.5 MGEN-C-060.6 vector:mgen_restart_load/rl-006 no swap in progress, setting on with no last model"
+  ]
+ ],
+ "MGEN-C-060.6": [
+  [
+   "src_media_test_gpu-start-paths.test.ts.log",
+   "pass",
+   "MGEN-C-060.6 after a clean restart with no swap in progress and Load the last model at startup off, no model is loaded at start"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.6 vector:mgen_restart_load/rl-004 no swap in progress, setting off: nothing loads"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 MGEN-C-060.5 MGEN-C-060.6 vector:mgen_restart_load/rl-005 no swap in progress, setting on: the existing startup load is unchanged"
+  ],
+  [
+   "src_media_test_vectors-restart-load.test.ts.log",
+   "pass",
+   "MGEN-C-060.3 MGEN-C-060.5 MGEN-C-060.6 vector:mgen_restart_load/rl-006 no swap in progress, setting on with no last model"
+  ]
+ ],
+ "MGEN-C-061.1": [
+  [
+   "src_media_test_forward-link-drop.test.ts.log",
+   "pass",
+   "MGEN-C-061.1 a forwarding device restarted mid-render shows the forwarded job rendering, then done with its media"
+  ]
+ ],
+ "MGEN-C-070.1": [
+  [
+   "src_media_test_access-capability.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 a remote credential without media:generate is refused a submission, and no job is created"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 vector:mgen_access/ac-002 remote credential without media:generate submits"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-070.2": [
+  [
+   "src_media_test_access-capability.test.ts.log",
+   "pass",
+   "MGEN-C-070.2 a remote credential without media:generate is refused a media read and a media list"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.2 vector:mgen_access/ac-003 media read refused"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.2 vector:mgen_access/ac-004 media list refused"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-070.3": [
+  [
+   "src_media_test_access-capability.test.ts.log",
+   "pass",
+   "MGEN-C-070.3 a credential without config write is refused a change of the selected backend, and the setting is unchanged"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.3 vector:mgen_access/ac-007 change of backend without config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-070.4": [
+  [
+   "src_media_test_access-capability.test.ts.log",
+   "pass",
+   "MGEN-C-070.4 a Turbo Link token with media:generate can submit, and one without it cannot"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.4 vector:mgen_access/ac-009 link token with media:generate submits"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.4 vector:mgen_access/ac-010 link token without media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-070.5": [
+  [
+   "src_media_test_access-link.test.ts.log",
+   "pass",
+   "MGEN-C-070.5 the Turbo Link full preset grants media:generate, and the inference and server presets do not"
+  ]
+ ],
+ "MGEN-C-070.6": [
+  [
+   "src_media_test_access-link.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 after upgrading, a link token minted earlier with the full preset carries media:generate and submits; inference, server and customised grants do not gain it"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-001 full-preset link token minted before this release gains media:generate"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-002 full preset recognised whatever the order, with kind link"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-003 inference preset is unchanged"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-004 server preset is unchanged"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-005 a customised grant (full minus config:write) is unchanged"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-006 a remote-access grant with the same capabilities is not a link token"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-007 an owner key with no grant stays without a grant"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-008 idempotent: running twice equals running once"
+  ],
+  [
+   "src_media_test_vectors-grant-migration.test.ts.log",
+   "pass",
+   "MGEN-C-070.6 vector:mgen_grant_migration/gm-009 an empty grant stays empty"
+  ]
+ ],
+ "MGEN-C-071.1": [
+  [
+   "src_media_test_access-link.test.ts.log",
+   "pass",
+   "MGEN-C-071.1 a Turbo Link token reading a media item made by the host\u2019s own chat gets not found"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-071.1 vector:mgen_access/ac-011 link token reading the host chat's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-071.2": [
+  [
+   "src_media_test_access-link.test.ts.log",
+   "pass",
+   "MGEN-C-071.2 a Turbo Link token cancelling a job from the host\u2019s own chat gets not found, and the job continues"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-001 owner key with no grant may submit"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-005 status, subscribe, cancel and delete need the capability too"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-006 remote credential with media:generate reads the owner's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-008 change of backend with config:write"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-071.2 vector:mgen_access/ac-012 link token cancelling the host chat's job"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-013 link token reading its own media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-014 link token deleting another link's media"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-015 an empty grant grants nothing"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-018 an owner key receives every notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-019 a remote credential without media:generate gets no notice"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-021 registering media needs media:generate"
+  ],
+  [
+   "src_media_test_vectors-access.test.ts.log",
+   "pass",
+   "MGEN-C-070.1 MGEN-C-070.2 MGEN-C-070.3 MGEN-C-070.4 MGEN-C-003.8 MGEN-C-071.1 MGEN-C-071.2 MGEN-C-057.5 MGEN-C-058.3 vector:mgen_access/ac-022 a summary needs media:generate"
+  ]
+ ],
+ "MGEN-C-072.1": [
+  [
+   "src_media_test_access-remote-browser.test.ts.log",
+   "pass",
+   "MGEN-C-072.1 a remote client receives stage, step and preview events for a running job, the same sequence as a local one"
+  ]
+ ],
+ "MGEN-C-072.2": [
+  [
+   "src_media_test_access-remote-browser.test.ts.log",
+   "pass",
+   "MGEN-C-072.2 a remote client\u2019s media read returns bytes identical to a local read"
+  ]
+ ],
+ "MGEN-C-080.1": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.1 while a job renders the status panel and the Settings > ComfyUI block each show the backend ready, the queue length and the GPU held"
+  ]
+ ],
+ "MGEN-C-080.10": [
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 MGEN-C-080.5 MGEN-C-080.8 MGEN-C-080.9 MGEN-C-080.10 MGEN-C-084.5 vector:mgen_status_view/sv-006 a queued job before its render has a stage and no percent"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.10 MGEN-C-030.8 vector:mgen_status_view/sv-007 the queue drained while the gate node still holds: ComfyUI rendering with no percent and no queue length, GPU held, never reloading"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.5 MGEN-C-080.10 vector:mgen_status_view/sv-008 reloading once no holder remains: chip and panel show the reloading stage naming the model, no percent, GPU not held"
+  ],
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.10 when the queue drains while the gate node holds, chip, panel and block show ComfyUI rendering and never reloading, then reloading on the release, then the chip goes"
+  ]
+ ],
+ "MGEN-C-080.11": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.11 with the gate toggle on, a TurboLLM job goes from its stages to reloading to idle and never shows ComfyUI rendering"
+  ]
+ ],
+ "MGEN-C-080.2": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.2 with the forwarding backend the status panel names the linked machine and whether it is reachable, live"
+  ]
+ ],
+ "MGEN-C-080.3": [
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 vector:mgen_status_view/sv-001 a job renders with one queued: chip shows stage, whole percent and queue length"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 vector:mgen_status_view/sv-002 idle with the GPU not held: no chip, panel reads idle"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 MGEN-C-080.5 MGEN-C-080.8 MGEN-C-080.9 MGEN-C-080.10 MGEN-C-084.5 vector:mgen_status_view/sv-006 a queued job before its render has a stage and no percent"
+  ],
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-080.3 while a job renders the header chip shows its stage, whole-number percent and queue length on every shell screen, and is absent when idle"
+  ]
+ ],
+ "MGEN-C-080.4": [
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-080.4 activating the header chip opens the status panel, and closing it returns to the same screen without a page load"
+  ]
+ ],
+ "MGEN-C-080.5": [
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 MGEN-C-080.5 MGEN-C-080.8 MGEN-C-080.9 MGEN-C-080.10 MGEN-C-084.5 vector:mgen_status_view/sv-006 a queued job before its render has a stage and no percent"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.5 MGEN-C-080.10 vector:mgen_status_view/sv-008 reloading once no holder remains: chip and panel show the reloading stage naming the model, no percent, GPU not held"
+  ],
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-080.5 while the queue phase is reloading the chip and the panel show the reloading stage naming the model, and the chip disappears once it is loaded"
+  ]
+ ],
+ "MGEN-C-080.6": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.6 the status panel and the Settings > ComfyUI block show the storage summary item count and total size"
+  ]
+ ],
+ "MGEN-C-080.7": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.7 a step event changes the percent in the chip, the panel and the Settings > ComfyUI block without a page reload, all three the same"
+  ]
+ ],
+ "MGEN-C-080.8": [
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.8 MGEN-C-080.9 MGEN-C-084.5 vector:mgen_status_view/sv-003 gate-only hold: ComfyUI rendering with no percent and no queue length, GPU held"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 MGEN-C-080.5 MGEN-C-080.8 MGEN-C-080.9 MGEN-C-080.10 MGEN-C-084.5 vector:mgen_status_view/sv-006 a queued job before its render has a stage and no percent"
+  ],
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-080.8 during a gate-only hold the chip shows ComfyUI rendering with no percent and no queue length on every shell screen, and disappears on the gate release"
+  ]
+ ],
+ "MGEN-C-080.9": [
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.8 MGEN-C-080.9 MGEN-C-084.5 vector:mgen_status_view/sv-003 gate-only hold: ComfyUI rendering with no percent and no queue length, GPU held"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 MGEN-C-080.5 MGEN-C-080.8 MGEN-C-080.9 MGEN-C-080.10 MGEN-C-084.5 vector:mgen_status_view/sv-006 a queued job before its render has a stage and no percent"
+  ],
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "media generation status panel and Settings > ComfyUI status block MGEN-C-080.9 during a gate-only hold the panel and the block show ComfyUI rendering as the running job and the GPU held"
+  ]
+ ],
+ "MGEN-C-081.1": [
+  [
+   "src_media_test_jobs-privacy.test.ts.log",
+   "pass",
+   "MGEN-C-081.1 during a job TurboLLM opens no network connection for it other than to the selected backend and the requesting client"
+  ]
+ ],
+ "MGEN-C-081.2": [
+  [
+   "src_media_test_jobs-privacy.test.ts.log",
+   "pass",
+   "MGEN-C-081.2 telemetry sent during a job contains no prompt text, no media and no job parameters"
+  ]
+ ],
+ "MGEN-C-081.3": [
+  [
+   "src_media_test_jobs-privacy.test.ts.log",
+   "pass",
+   "MGEN-C-081.3 with \"Log prompts and responses\" off the daemon log holds no prompt text from a job"
+  ]
+ ],
+ "MGEN-C-082.1": [
+  [
+   "src_media_test_jobs-privacy.test.ts.log",
+   "pass",
+   "MGEN-C-082.1 after an image to image job the input TurboLLM uploaded is no longer in the ComfyUI input folder"
+  ]
+ ],
+ "MGEN-C-083.1": [
+  [
+   "src/media/mgen-strings.test.tsx",
+   "pass",
+   "parent-owned text and locale MGEN-C-083.1 every visible text of the Media generation category, chip, panel, block and start fields comes from an mgen. string key"
+  ],
+  [
+   "src/media/mgen-strings.test.tsx",
+   "pass",
+   "parent-owned text and locale MGEN-C-083.1 the start fields read-only in a remote browser, with local_only, take their text from mgen. keys, and a hard-coded string is reported (control run)"
+  ]
+ ],
+ "MGEN-C-083.2": [
+  [
+   "src/media/mgen-strings.test.tsx",
+   "pass",
+   "parent-owned text and locale MGEN-C-083.2 in de-DE the panel storage size uses a decimal comma and the percent the locale format with no decimals; en-US is the control"
+  ]
+ ],
+ "MGEN-C-084.1": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-084.1 every control of Settings > Media generation is reached by Tab in order, has a label and works with the keyboard"
+  ],
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-084.1 an automated accessibility scan of Settings > Media generation reports no violations, not configured and ready"
+  ]
+ ],
+ "MGEN-C-084.2": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-084.2 a change of availability from starting to ready is announced once, politely"
+  ]
+ ],
+ "MGEN-C-084.3": [
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-084.3 the chip is reached by Tab, is named by chip_label with stage, percent and queue length, opens the panel with Enter and Space, and Escape returns focus to it"
+  ],
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-084.3 an automated accessibility scan of the chip and of the open panel reports no violations"
+  ]
+ ],
+ "MGEN-C-084.4": [
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-084.4 percent changes are not announced; the chip appearing and disappearing are each announced once, politely"
+  ]
+ ],
+ "MGEN-C-084.5": [
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.8 MGEN-C-080.9 MGEN-C-084.5 vector:mgen_status_view/sv-003 gate-only hold: ComfyUI rendering with no percent and no queue length, GPU held"
+  ],
+  [
+   "src_media_test_vectors-status-view.test.ts.log",
+   "pass",
+   "MGEN-C-080.3 MGEN-C-080.5 MGEN-C-080.8 MGEN-C-080.9 MGEN-C-080.10 MGEN-C-084.5 vector:mgen_status_view/sv-006 a queued job before its render has a stage and no percent"
+  ],
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in the app shell MGEN-C-084.5 during a gate-only hold the chip is named chip_label_comfyui, and a rendering job names it chip_label"
+  ]
+ ],
+ "MGEN-C-084.6": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-084.6 the Media generation category and the start command and working folder fields are reached and operated by keyboard, each labelled"
+  ],
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-084.6 in a remote browser the read-only start fields are still reached by Tab and expose local_only in their description"
+  ],
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-C-084.6 an automated accessibility scan of the Settings sidebar and the ComfyUI section reports no violations, on this computer and in a remote browser"
+  ]
+ ],
+ "MGEN-C-085.1": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "whole-number percent everywhere it is shown MGEN-C-085.1 a job at 42.7 percent shows 42 in the locale format in the chip, the panel and the block"
+  ]
+ ],
+ "MGEN-C-085.2": [
+  [
+   "src/media/MediaStatusPanel.test.tsx",
+   "pass",
+   "whole-number percent everywhere it is shown MGEN-C-085.2 a job at 99.9 percent shows 99, not 100"
+  ]
+ ],
+ "MGEN-W-001.1": [
+  [
+   "src/screens/SettingsScreen.media-generation.test.tsx",
+   "pass",
+   "Settings > Media generation MGEN-W-001.1 on a desktop daemon the backend choice lists only ComfyUI, selected"
+  ]
+ ],
+ "MGEN-W-002.1": [
+  [
+   "src/media/mgen-events.test.tsx",
+   "pass",
+   "a browser tab following media generation MGEN-W-002.1 a tab whose connection drops during a render and returns after the job finished shows it finished from the snapshot, without a page reload"
+  ],
+  [
+   "src/media/mgen-events.test.tsx",
+   "pass",
+   "a browser tab following media generation MGEN-W-002.1 after the connection returns, the tab shows the job that finished meanwhile as done with its media item IDs, without a page reload"
+  ]
+ ],
+ "MGEN-W-003.1": [
+  [
+   "src/media/mgen-events.test.tsx",
+   "pass",
+   "a browser tab following media generation MGEN-W-003.1 a remote and a local browser follow a job through the daemon only and never address ComfyUI"
+  ]
+ ],
+ "MGEN-W-004.1": [
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in remote and LAN browsers MGEN-W-004.1 during a render a remote browser with media:generate shows the same chip stage, percent and queue length as a local browser"
+  ]
+ ],
+ "MGEN-W-004.2": [
+  [
+   "src/components/Shell.media-status.test.tsx",
+   "pass",
+   "media generation status chip in remote and LAN browsers MGEN-W-004.2 a remote browser whose credential lacks media:generate shows no chip during a render"
+  ]
+ ]
+}

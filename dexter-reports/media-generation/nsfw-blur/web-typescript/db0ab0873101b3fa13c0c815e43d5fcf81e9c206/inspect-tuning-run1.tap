@@ -1,0 +1,54 @@
+TAP version 13
+# Subtest: MGNB-C-008.6 inspect:mgnb-tuning-record the record names the release classifier version, the labelled image and video set with generated media, every candidate with its measured shares and time, the chosen values and a dated owner sign-off
+not ok 1 - MGNB-C-008.6 inspect:mgnb-tuning-record the record names the release classifier version, the labelled image and video set with generated media, every candidate with its measured shares and time, the chosen values and a dated owner sign-off
+  ---
+  duration_ms: 0.553333
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/inspect-tuning-record.ts:36:1'
+  failureType: 'testCodeFailure'
+  error: "no tuning record at /Users/manish/Documents/TurboLLM/specs/media-generation/nsfw-blur/evidence/tuning-record.json (MGNB-C-008.6 needs the owner's signed record)"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    signedRecord (/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/inspect-tuning-record.ts:32:10)
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/inspect-tuning-record.ts:37:18)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: MGNB-C-008.7 inspect:mgnb-shipped-values-match-record the one place the classifier reads, the signed record and the Values table agree on the threshold and sampled frame count
+not ok 2 - MGNB-C-008.7 inspect:mgnb-shipped-values-match-record the one place the classifier reads, the signed record and the Values table agree on the threshold and sampled frame count
+  ---
+  duration_ms: 0.09525
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/inspect-tuning-record.ts:55:1'
+  failureType: 'testCodeFailure'
+  error: "no tuning record at /Users/manish/Documents/TurboLLM/specs/media-generation/nsfw-blur/evidence/tuning-record.json (MGNB-C-008.6 needs the owner's signed record)"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    signedRecord (/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/inspect-tuning-record.ts:32:10)
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/inspect-tuning-record.ts:56:18)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 146.029167

@@ -1,0 +1,239 @@
+{
+ "function": "dlsf_transfer_end",
+ "description": "How a model download ends once its body has ended: size, checksum, truncation and full-disk failures, and the final name never taken over a file in its place. Proves DLSF-C-005, DLSF-C-020 and the no-rescan rule of media model rows (DLSF-C-010.3, DLSF-C-101).",
+ "cases": [
+  {
+   "id": "te-001",
+   "note": "DLSF-C-020.4, DLSF-C-001.3 nothing in the way: done, final file holds the source's bytes, no partial file, provenance recorded, rescan requested",
+   "input": {
+    "kind": "chat",
+    "declared_total": 1000,
+    "received": 1000,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "done",
+    "part": "none",
+    "final_file": "source_bytes",
+    "provenance": true,
+    "rescan": true
+   }
+  },
+  {
+   "id": "te-002",
+   "note": "DLSF-C-010.3 a media model row finishes with no rescan",
+   "input": {
+    "kind": "media",
+    "declared_total": 1000,
+    "received": 1000,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "done",
+    "part": "none",
+    "final_file": "source_bytes",
+    "provenance": true,
+    "rescan": false
+   }
+  },
+  {
+   "id": "te-003",
+   "note": "DLSF-C-005.1 a chat model body shorter than declared: size mismatch, failure network, received 0, no partial file",
+   "input": {
+    "kind": "chat",
+    "declared_total": 1000,
+    "received": 600,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.size_mismatch",
+    "failure": "network",
+    "part": "none",
+    "received": 0
+   }
+  },
+  {
+   "id": "te-004",
+   "note": "DLSF-C-005.2 a media model body cut short: media incomplete, failure network, partial file kept",
+   "input": {
+    "kind": "media",
+    "declared_total": 1000,
+    "received": 600,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.media_incomplete",
+    "failure": "network",
+    "part": "kept"
+   }
+  },
+  {
+   "id": "te-005",
+   "note": "DLSF-C-005.3 a wrong SHA-256: checksum failed, failure checksum, neither partial file nor final name",
+   "input": {
+    "kind": "chat",
+    "declared_total": 1000,
+    "received": 1000,
+    "sha256_matches": false,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.checksum_failed",
+    "failure": "checksum",
+    "part": "none",
+    "final_name": "absent"
+   }
+  },
+  {
+   "id": "te-006",
+   "note": "DLSF-C-005.4 a GGUF of unknown length cut before its data ends: GGUF incomplete, partial file kept",
+   "input": {
+    "kind": "chat",
+    "declared_total": 0,
+    "received": 600,
+    "sha256_matches": null,
+    "is_gguf": true,
+    "gguf_cut_short": true,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.gguf_incomplete",
+    "part": "kept"
+   }
+  },
+  {
+   "id": "te-007",
+   "note": "boundary: a file of unknown length that is not a GGUF cannot be checked and finishes",
+   "input": {
+    "kind": "chat",
+    "declared_total": 0,
+    "received": 600,
+    "sha256_matches": null,
+    "is_gguf": false,
+    "gguf_cut_short": true,
+    "write_error": null,
+    "name_taken": false
+   },
+   "expect": {
+    "status": "done",
+    "part": "none",
+    "final_file": "source_bytes",
+    "provenance": true,
+    "rescan": true
+   }
+  },
+  {
+   "id": "te-008",
+   "note": "DLSF-C-005.5 a write failing because the disk is full: storage full, failure insufficient_disk, partial file kept",
+   "input": {
+    "kind": "chat",
+    "declared_total": 1000,
+    "received": 600,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": "disk_full",
+    "name_taken": false
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.storage_full",
+    "failure": "insufficient_disk",
+    "part": "kept"
+   }
+  },
+  {
+   "id": "te-009",
+   "note": "DLSF-C-020.1, DLSF-C-020.3, DLSF-C-020.5 a file of the destination's name when the final name is taken: dest_exists, failure other, existing file unchanged, no partial file, no provenance, no rescan",
+   "input": {
+    "kind": "chat",
+    "declared_total": 1000,
+    "received": 1000,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": true
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.dest_exists",
+    "code": "dest_exists",
+    "failure": "other",
+    "part": "none",
+    "existing_file": "unchanged",
+    "provenance": false,
+    "rescan": false
+   }
+  },
+  {
+   "id": "te-010",
+   "note": "DLSF-C-020 a media model row meets the same rule",
+   "input": {
+    "kind": "media",
+    "declared_total": 1000,
+    "received": 1000,
+    "sha256_matches": true,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": true
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.dest_exists",
+    "code": "dest_exists",
+    "failure": "other",
+    "part": "none",
+    "existing_file": "unchanged",
+    "provenance": false,
+    "rescan": false
+   }
+  },
+  {
+   "id": "te-011",
+   "note": "a wrong checksum is decided before the name is taken: the file in the way is never reached",
+   "input": {
+    "kind": "chat",
+    "declared_total": 1000,
+    "received": 1000,
+    "sha256_matches": false,
+    "is_gguf": true,
+    "gguf_cut_short": false,
+    "write_error": null,
+    "name_taken": true
+   },
+   "expect": {
+    "status": "error",
+    "string": "dlsf.error.checksum_failed",
+    "failure": "checksum",
+    "part": "none",
+    "final_name": "absent"
+   }
+  }
+ ]
+}

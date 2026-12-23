@@ -1,0 +1,157 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:51883
+#   API:     http://127.0.0.1:51883/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:51883
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job c2eb1270-6fa5-42d0-ac52-4bf67e14989c queued origin=api mode=text_to_image
+# [media] job c2eb1270-6fa5-42d0-ac52-4bf67e14989c starting origin=api mode=text_to_image after=0ms
+# [media] job c2eb1270-6fa5-42d0-ac52-4bf67e14989c freeing_gpu origin=api mode=text_to_image after=1ms
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [media] job c2eb1270-6fa5-42d0-ac52-4bf67e14989c rendering origin=api mode=text_to_image after=3ms
+# [media] job 01947689-4a8a-4cb0-a890-d2285a6c1236 queued origin=api mode=text_to_image
+# [retention] folded 0 gateway usage rows into daily totals; pruned 0 routine runs (0 conversations, 0 Code sessions) in 1 batches
+# [measure:mgap-long-holds] run 1 minute 1: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 1: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 2: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 2: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 3: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 3: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 4: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 4: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 5: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 5: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 6: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 6: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 7: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 7: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 8: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 8: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 9: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 9: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 10: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 10: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 11: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 11: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 12: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 12: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 13: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 13: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 14: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 14: image request B status none open: 
+# [measure:mgap-long-holds] run 1 minute 15: chat completion status none open: 
+# [measure:mgap-long-holds] run 1 minute 15: image request B status none open: 
+# [media] job c2eb1270-6fa5-42d0-ac52-4bf67e14989c saving origin=api mode=text_to_image after=900045ms
+# [media] job c2eb1270-6fa5-42d0-ac52-4bf67e14989c done origin=api mode=text_to_image after=12ms
+# [media] job 01947689-4a8a-4cb0-a890-d2285a6c1236 starting origin=api mode=text_to_image after=900052ms
+# [media] job 01947689-4a8a-4cb0-a890-d2285a6c1236 rendering origin=api mode=text_to_image after=1ms
+# [media] job 01947689-4a8a-4cb0-a890-d2285a6c1236 saving origin=api mode=text_to_image after=0ms
+# [media] job 01947689-4a8a-4cb0-a890-d2285a6c1236 done origin=api mode=text_to_image after=10ms
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [media-api] POST /v1/images/generations 200 ok caller=loopback job=01947689-4a8a-4cb0-a890-d2285a6c1236 900056ms
+# Subtest: MGAP-C-030.1 MGAP-C-080.1 measure:mgap-long-holds run 1: an image request and a chat completion made at the start of a fifteen-minute render are answered 200 after it, with no refusal or close
+ok 1 - MGAP-C-030.1 MGAP-C-080.1 measure:mgap-long-holds run 1: an image request and a chat completion made at the start of a fifteen-minute render are answered 200 after it, with no refusal or close
+  ---
+  duration_ms: 901930.363709
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:54990
+#   API:     http://127.0.0.1:54990/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:54990
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 83db9e2f-9f99-4441-ac16-cdfbd8c0eb7c queued origin=api mode=text_to_image
+# [media] job 83db9e2f-9f99-4441-ac16-cdfbd8c0eb7c starting origin=api mode=text_to_image after=0ms
+# [media] job 83db9e2f-9f99-4441-ac16-cdfbd8c0eb7c freeing_gpu origin=api mode=text_to_image after=0ms
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [media] job 83db9e2f-9f99-4441-ac16-cdfbd8c0eb7c rendering origin=api mode=text_to_image after=4ms
+# [retention] folded 0 gateway usage rows into daily totals; pruned 0 routine runs (0 conversations, 0 Code sessions) in 1 batches
+# [measure:mgap-long-holds] run 2 minute 1: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 2: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 3: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 4: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 5: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 6: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 7: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 8: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 9: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 10: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 11: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 12: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 13: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 14: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 15: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 16: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 17: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 18: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 19: chat completion status none open: 
+# [measure:mgap-long-holds] run 2 minute 20: chat completion status none open: 
+# [media] job 83db9e2f-9f99-4441-ac16-cdfbd8c0eb7c saving origin=api mode=text_to_image after=1200055ms
+# [media] job 83db9e2f-9f99-4441-ac16-cdfbd8c0eb7c done origin=api mode=text_to_image after=12ms
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: MGAP-C-080.7 measure:mgap-long-holds run 2: a chat completion held through a twenty-minute render, longer than the engine-slot wait, answers 200 with no engine_busy
+ok 2 - MGAP-C-080.7 measure:mgap-long-holds run 2: a chat completion held through a twenty-minute render, longer than the engine-slot wait, answers 200 with no engine_busy
+  ---
+  duration_ms: 1201241.411041
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:61032
+#   API:     http://127.0.0.1:61032/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:61032
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [retention] folded 0 gateway usage rows into daily totals; pruned 0 routine runs (0 conversations, 0 Code sessions) in 1 batches
+# [measure:mgap-long-holds] run 3 minute 1: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 2: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 3: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 4: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 5: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 6: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 7: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 8: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 9: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 10: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 11: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 12: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 13: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 14: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 15: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 16: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 17: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 18: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 19: chat completion status none open: 
+# [measure:mgap-long-holds] run 3 minute 20: chat completion status none open: 
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: MGAP-C-080.7 measure:mgap-long-holds run 3: a chat completion held through a twenty-minute gate-only hold answers 200 with no engine_busy
+ok 3 - MGAP-C-080.7 measure:mgap-long-holds run 3: a chat completion held through a twenty-minute gate-only hold answers 200 with no engine_busy
+  ---
+  duration_ms: 1201248.249458
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:61253
+#   API:     http://127.0.0.1:61253/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:61253
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: MGAP-C-080.7 (scaled) a chat completion held for longer than a 2 s engine-slot wait answers 200 after the reload, never engine_busy
+ok 4 - MGAP-C-080.7 (scaled) a chat completion held for longer than a 2 s engine-slot wait answers 200 after the reload, never engine_busy
+  ---
+  duration_ms: 6196.514042
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3311121.380375

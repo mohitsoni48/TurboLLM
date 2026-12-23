@@ -1,0 +1,55 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:52578
+#   API:     http://127.0.0.1:52578/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:52578
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] nsfw verdict media=b358be07-edfd-4df2-bbc2-f3e3d41628b5 verdict=safe reason= classifier=marqo-nsfw-image-detection-384-onnx-8edc47ee duration_ms=640
+# [media] nsfw verdict media=a92b3b55-fd40-4141-9d4a-f58b2f9b2b3b verdict=safe reason= classifier=marqo-nsfw-image-detection-384-onnx-8edc47ee duration_ms=266
+# {
+#  "images": [
+#   "/private/tmp/claude-501/s/198593537894/scratchpad/qa-nsfw/img/safe-coastline.png",
+#   "/private/tmp/claude-501/s/198593537894/scratchpad/qa-nsfw/img/safe-graphic.png"
+#  ],
+#  "reads": [
+#   {
+#    "nsfw_verdict": "safe",
+#    "nsfw_reason": "",
+#    "nsfw_classifier_version": "marqo-nsfw-image-detection-384-onnx-8edc47ee",
+#    "nsfw_judged_at": 1797981562104
+#   },
+#   {
+#    "nsfw_verdict": "safe",
+#    "nsfw_reason": "",
+#    "nsfw_classifier_version": "marqo-nsfw-image-detection-384-onnx-8edc47ee",
+#    "nsfw_judged_at": 1797981562369
+#   }
+#  ],
+#  "status": {
+#   "blur": true,
+#   "classifier": {
+#    "state": "ready",
+#    "count": null,
+#    "machine": null,
+#    "forwarded": false
+#   }
+#  },
+#  "elapsed_ms": 927,
+#  "manifest_version": "marqo-nsfw-image-detection-384-onnx-8edc47ee"
+# }
+# Subtest: QA real classifier: safe images judged safe by the shipped ONNX runtime, offline, with the pinned classifier version
+ok 1 - QA real classifier: safe images judged safe by the shipped ONNX runtime, offline, with the pinned classifier version
+  ---
+  duration_ms: 1968.072875
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5945.654333

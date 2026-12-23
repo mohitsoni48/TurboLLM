@@ -1,0 +1,358 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59544
+#   API:     http://127.0.0.1:59544/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59544
+# [workflows] import staged c41c06e4-94f1-461b-b990-b3110134940e: 7 nodes, readiness ready
+# [workflows] saved dc45dc60-ff4e-40f6-bce3-3b3f6bd61d00 (text_to_image, version 1, readiness ready)
+# [workflows] edited dc45dc60-ff4e-40f6-bce3-3b3f6bd61d00 (text_to_image, version 2, readiness ready)
+# [media] job a7e2f5a4-b68a-4c9d-8ce1-6849c3ac576f queued origin=api mode=text_to_image
+# [media] job a7e2f5a4-b68a-4c9d-8ce1-6849c3ac576f starting origin=api mode=text_to_image after=0ms
+# [media] job a7e2f5a4-b68a-4c9d-8ce1-6849c3ac576f rendering origin=api mode=text_to_image after=5ms
+# [media] job a7e2f5a4-b68a-4c9d-8ce1-6849c3ac576f saving origin=api mode=text_to_image after=1ms
+# [workflows] edited dc45dc60-ff4e-40f6-bce3-3b3f6bd61d00 (text_to_image, version 3, readiness ready)
+# [media] job a7e2f5a4-b68a-4c9d-8ce1-6849c3ac576f done origin=api mode=text_to_image after=7ms
+# [media] job d1f99574-901b-419a-a18e-f4c16616949b queued origin=api mode=text_to_image
+# [media] job d1f99574-901b-419a-a18e-f4c16616949b starting origin=api mode=text_to_image after=0ms
+# [media] job d1f99574-901b-419a-a18e-f4c16616949b rendering origin=api mode=text_to_image after=2ms
+# [media] job d1f99574-901b-419a-a18e-f4c16616949b saving origin=api mode=text_to_image after=0ms
+# [workflows] edited dc45dc60-ff4e-40f6-bce3-3b3f6bd61d00 (text_to_image, version 4, readiness ready)
+# [workflows] edited dc45dc60-ff4e-40f6-bce3-3b3f6bd61d00 (text_to_image, version 5, readiness ready)
+# Subtest: MGWF-C-047.1 each saved change raises the version by one, a refused edit keeps version and mapping, jobs record the version then current, and concurrent edits never share a version
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59552
+#   API:     http://127.0.0.1:59552/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59552
+ok 1 - MGWF-C-047.1 each saved change raises the version by one, a refused edit keeps version and mapping, jobs record the version then current, and concurrent edits never share a version
+  ---
+  duration_ms: 852.599709
+  type: 'test'
+  ...
+# [workflows] import staged 0acb7696-97f7-4ba9-a6df-13cf5857ff8a: 7 nodes, readiness ready
+# [workflows] saved 75d0d701-d4c9-417a-a38f-e5ffcaedbfcf (text_to_image, version 1, readiness ready)
+# [media] job 85193ccc-2737-4994-8952-bb7be71cbcfe queued origin=api mode=text_to_image
+# [media] job 85193ccc-2737-4994-8952-bb7be71cbcfe starting origin=api mode=text_to_image after=0ms
+# [media] job 85193ccc-2737-4994-8952-bb7be71cbcfe rendering origin=api mode=text_to_image after=2ms
+# [media] job 85193ccc-2737-4994-8952-bb7be71cbcfe saving origin=api mode=text_to_image after=0ms
+# [workflows] edited 75d0d701-d4c9-417a-a38f-e5ffcaedbfcf (text_to_image, version 2, readiness ready)
+# [media] job 85193ccc-2737-4994-8952-bb7be71cbcfe done origin=api mode=text_to_image after=4ms
+# [media] job 6a7ab6ac-99b8-4fbd-9808-d5f36e2e2e5c queued origin=api mode=text_to_image
+# [media] job 6a7ab6ac-99b8-4fbd-9808-d5f36e2e2e5c starting origin=api mode=text_to_image after=0ms
+# [media] job 6a7ab6ac-99b8-4fbd-9808-d5f36e2e2e5c rendering origin=api mode=text_to_image after=2ms
+# [media] job 6a7ab6ac-99b8-4fbd-9808-d5f36e2e2e5c saving origin=api mode=text_to_image after=0ms
+# Subtest: MGWF-C-047.2 replacing the file with one lacking node 7 keeps the other targets, flags node 7 text as missing, and refuses the save until it is removed
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59559
+#   API:     http://127.0.0.1:59559/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59559
+ok 2 - MGWF-C-047.2 replacing the file with one lacking node 7 keeps the other targets, flags node 7 text as missing, and refuses the save until it is removed
+  ---
+  duration_ms: 74.695042
+  type: 'test'
+  ...
+# [workflows] import staged f563e39a-77f9-4789-9630-0b2ce76daa2c: 7 nodes, readiness ready
+# [workflows] saved c7521afc-1d86-4c2b-b2d4-561ee2100589 (text_to_image, version 1, readiness ready)
+# [workflows] active text_to_image: c7521afc-1d86-4c2b-b2d4-561ee2100589
+# [media] job 4206296c-a6ed-48d2-958d-8e5b321618d4 queued origin=api mode=text_to_video
+# [media] job 4206296c-a6ed-48d2-958d-8e5b321618d4 starting origin=api mode=text_to_video after=0ms
+# [media] job 4206296c-a6ed-48d2-958d-8e5b321618d4 rendering origin=api mode=text_to_video after=2ms
+# [media] job 5fb038a9-fdf6-4fe5-8dc8-aabcf2c1865e queued origin=api mode=text_to_image
+# [media] job bed9105e-760b-422a-8daf-9c9ab22615e5 queued origin=api mode=text_to_image
+# [workflows] edited c7521afc-1d86-4c2b-b2d4-561ee2100589 (text_to_image, version 2, readiness ready)
+# [workflows] active text_to_image: default.text_to_image
+# [workflows] deleted c7521afc-1d86-4c2b-b2d4-561ee2100589 (text_to_image, version 2)
+# [media] job 4206296c-a6ed-48d2-958d-8e5b321618d4 saving origin=api mode=text_to_video after=6ms
+# [media] job 4206296c-a6ed-48d2-958d-8e5b321618d4 done origin=api mode=text_to_video after=1ms
+# [media] job 5fb038a9-fdf6-4fe5-8dc8-aabcf2c1865e starting origin=api mode=text_to_image after=7ms
+# [media] job 5fb038a9-fdf6-4fe5-8dc8-aabcf2c1865e rendering origin=api mode=text_to_image after=1ms
+# [media] job 5fb038a9-fdf6-4fe5-8dc8-aabcf2c1865e saving origin=api mode=text_to_image after=0ms
+# [media] job 5fb038a9-fdf6-4fe5-8dc8-aabcf2c1865e done origin=api mode=text_to_image after=2ms
+# [media] job bed9105e-760b-422a-8daf-9c9ab22615e5 starting origin=api mode=text_to_image after=8ms
+# [media] job bed9105e-760b-422a-8daf-9c9ab22615e5 rendering origin=api mode=text_to_image after=1ms
+# [media] job bed9105e-760b-422a-8daf-9c9ab22615e5 saving origin=api mode=text_to_image after=1ms
+# [media] job bed9105e-760b-422a-8daf-9c9ab22615e5 done origin=api mode=text_to_image after=1ms
+# Subtest: MGWF-C-047.3 a job accepted before an edit records the earlier version and runs its graph; MGWF-C-048.2 a job naming a workflow deleted after submission still runs with it
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59568
+#   API:     http://127.0.0.1:59568/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59568
+ok 3 - MGWF-C-047.3 a job accepted before an edit records the earlier version and runs its graph; MGWF-C-048.2 a job naming a workflow deleted after submission still runs with it
+  ---
+  duration_ms: 75.437291
+  type: 'test'
+  ...
+# [workflows] import staged 3450841e-3d95-4745-a6ed-2ba7dd16aa5a: 7 nodes, readiness ready
+# [workflows] saved 277dbd08-6909-459f-be84-52939a229283 (text_to_image, version 1, readiness ready)
+# [workflows] active text_to_image: 277dbd08-6909-459f-be84-52939a229283
+# [workflows] active text_to_image: default.text_to_image
+# [workflows] deleted 277dbd08-6909-459f-be84-52939a229283 (text_to_image, version 1)
+# [media] job 676687ec-2e85-4db9-a108-4b86e4bae5d6 queued origin=api mode=text_to_image
+# [media] job 676687ec-2e85-4db9-a108-4b86e4bae5d6 starting origin=api mode=text_to_image after=0ms
+# [media] job 676687ec-2e85-4db9-a108-4b86e4bae5d6 rendering origin=api mode=text_to_image after=2ms
+# [media] job 676687ec-2e85-4db9-a108-4b86e4bae5d6 saving origin=api mode=text_to_image after=1ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59575
+#   API:     http://127.0.0.1:59575/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59575
+# Subtest: MGWF-C-048.1 deleting the active imported workflow makes the default active, tells subscribers, and the next job and a restart keep the default
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59580
+#   API:     http://127.0.0.1:59580/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59580
+ok 4 - MGWF-C-048.1 deleting the active imported workflow makes the default active, tells subscribers, and the next job and a restart keep the default
+  ---
+  duration_ms: 76.644
+  type: 'test'
+  ...
+# [workflows] import staged dcf4bcd8-ab05-4b47-b3b5-c2a4910b08c8: 9 nodes, readiness ready
+# [workflows] saved e96a5d02-299b-477c-925d-f5cef7fc90d7 (text_to_video, version 1, readiness ready)
+# [workflows] active text_to_video: e96a5d02-299b-477c-925d-f5cef7fc90d7
+# [media] job 248d21f2-7979-4bc1-bbd7-34ca4dfe6e1b queued origin=api mode=text_to_video
+# [media] job 248d21f2-7979-4bc1-bbd7-34ca4dfe6e1b starting origin=api mode=text_to_video after=0ms
+# [media] job 248d21f2-7979-4bc1-bbd7-34ca4dfe6e1b rendering origin=api mode=text_to_video after=2ms
+# [media] job 248d21f2-7979-4bc1-bbd7-34ca4dfe6e1b saving origin=api mode=text_to_video after=0ms
+# Subtest: MGWF-C-050.1 after choosing an imported workflow for text to video, a text to video job naming no workflow records its name and version
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59586
+#   API:     http://127.0.0.1:59586/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59586
+ok 5 - MGWF-C-050.1 after choosing an imported workflow for text to video, a text to video job naming no workflow records its name and version
+  ---
+  duration_ms: 58.116375
+  type: 'test'
+  ...
+# [workflows] import staged 4ee5151d-ce20-4ced-8388-932cc04fbd8f: 9 nodes, readiness ready
+# [workflows] saved c2d75ecc-f3ae-4307-b018-f2336301c7dc (text_to_video, version 1, readiness ready)
+# [workflows] active text_to_video: c2d75ecc-f3ae-4307-b018-f2336301c7dc
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59591
+#   API:     http://127.0.0.1:59591/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59591
+# [media] job 756dc38c-b7b3-4255-af85-321f8d9fdacf queued origin=api mode=text_to_video
+# [media] job 756dc38c-b7b3-4255-af85-321f8d9fdacf starting origin=api mode=text_to_video after=0ms
+# [media] job 756dc38c-b7b3-4255-af85-321f8d9fdacf rendering origin=api mode=text_to_video after=2ms
+# [media] job 756dc38c-b7b3-4255-af85-321f8d9fdacf saving origin=api mode=text_to_video after=0ms
+# Subtest: MGWF-C-050.2 the active choice is still active after a daemon restart, the other modes keep the default
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59595
+#   API:     http://127.0.0.1:59595/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59595
+ok 6 - MGWF-C-050.2 the active choice is still active after a daemon restart, the other modes keep the default
+  ---
+  duration_ms: 69.917375
+  type: 'test'
+  ...
+# [workflows] import staged 29c04abf-a11c-446a-9fd4-e387b0f933bd: 8 nodes, readiness models_missing
+# [workflows] saved c870d0a1-b03a-4618-9d0f-45fbebc23735 (text_to_image, version 1, readiness models_missing)
+# [workflows] active text_to_image: c870d0a1-b03a-4618-9d0f-45fbebc23735
+# Subtest: MGWF-C-050.3 a workflow reading models_missing can be chosen, keeps reading models_missing, and a submission is then refused as not ready
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59601
+#   API:     http://127.0.0.1:59601/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59601
+ok 7 - MGWF-C-050.3 a workflow reading models_missing can be chosen, keeps reading models_missing, and a submission is then refused as not ready
+  ---
+  duration_ms: 44.497375
+  type: 'test'
+  ...
+# [workflows] import staged 3e715675-d456-4386-a271-200151592d79: 7 nodes, readiness ready
+# [workflows] saved 440b021f-d431-4283-8504-51cd82a08269 (text_to_image, version 1, readiness ready)
+# [media] job a189df2a-dde7-434d-ad6e-ef91c37a0dd0 queued origin=api mode=text_to_image
+# [media] job a189df2a-dde7-434d-ad6e-ef91c37a0dd0 starting origin=api mode=text_to_image after=0ms
+# [media] job a189df2a-dde7-434d-ad6e-ef91c37a0dd0 rendering origin=api mode=text_to_image after=2ms
+# [media] job a189df2a-dde7-434d-ad6e-ef91c37a0dd0 saving origin=api mode=text_to_image after=0ms
+# Subtest: MGWF-C-051.1 a text to image job naming a non-active text to image workflow runs it, and the active choice is unchanged
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59607
+#   API:     http://127.0.0.1:59607/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59607
+ok 8 - MGWF-C-051.1 a text to image job naming a non-active text to image workflow runs it, and the active choice is unchanged
+  ---
+  duration_ms: 47.955542
+  type: 'test'
+  ...
+# Subtest: MGWF-C-051.2 a text to image job naming the image to video default, or an unknown ID, is refused naming the workflow field and nothing is queued
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59613
+#   API:     http://127.0.0.1:59613/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59613
+ok 9 - MGWF-C-051.2 a text to image job naming the image to video default, or an unknown ID, is refused naming the workflow field and nothing is queued
+  ---
+  duration_ms: 48.141875
+  type: 'test'
+  ...
+# [media] job 8a29a338-ca6a-4b27-bf39-ee2960068c3d queued origin=api mode=text_to_video
+# [media] job 8a29a338-ca6a-4b27-bf39-ee2960068c3d starting origin=api mode=text_to_video after=0ms
+# [media] job 8a29a338-ca6a-4b27-bf39-ee2960068c3d rendering origin=api mode=text_to_video after=2ms
+# Subtest: MGWF-C-012.1 a submission whose active default reads models_missing is refused naming the workflow with readiness models_missing, and the queue is unchanged
+ok 10 - MGWF-C-012.1 a submission whose active default reads models_missing is refused naming the workflow with readiness models_missing, and the queue is unchanged
+  ---
+  duration_ms: 46.766667
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:59620
+#   API:     http://127.0.0.1:59620/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:59620
+# [media] job c6fa90ff-35ee-4fcf-abc1-c4ccb96241da queued origin=api mode=text_to_image
+# [media] job c6fa90ff-35ee-4fcf-abc1-c4ccb96241da starting origin=api mode=text_to_image after=0ms
+# [media] job c6fa90ff-35ee-4fcf-abc1-c4ccb96241da failed origin=api mode=text_to_image after=1ms category=backend_unreachable
+# Subtest: MGWF-C-012.2 with ComfyUI stopped the default reads not_checked and a submission is accepted and queued against it
+not ok 11 - MGWF-C-012.2 with ComfyUI stopped the default reads not_checked and a submission is accepted and queued against it
+  ---
+  duration_ms: 39.046125
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-edit-delete-active.test.ts:222:1'
+  failureType: 'testCodeFailure'
+  error: 'the job appears in the queue'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-edit-delete-active.test.ts:229:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: MGWF-C-004.2 every node type of the shipped defaults is in the target ComfyUI version’s built-in listing, and every mapping target names a node and input of its graph
+not ok 12 - MGWF-C-004.2 every node type of the shipped defaults is in the target ComfyUI version’s built-in listing, and every mapping target names a node and input of its graph
+  ---
+  duration_ms: 0.989
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:33:1'
+  failureType: 'testCodeFailure'
+  error: 'EISDIR: illegal operation on a directory, read'
+  code: 'EISDIR'
+  stack: |-
+    readFileSync (node:fs:624:20)
+    builtInNodeTypes (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/test-support/dr-manifest-checks.ts:43:41)
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:36:50)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: MGWF-C-004.2 negative control: the built-in node check reports MgwfUltraSharpen when t2i-custom-node.json replaces the text to image graph
+ok 13 - MGWF-C-004.2 negative control: the built-in node check reports MgwfUltraSharpen when t2i-custom-node.json replaces the text to image graph
+  ---
+  duration_ms: 1.18075
+  type: 'test'
+  ...
+# Subtest: MGWF-C-004.3 every model file of the shipped manifest names a licence on the decision record’s list of open, redistributable licences
+not ok 14 - MGWF-C-004.3 every model file of the shipped manifest names a licence on the decision record’s list of open, redistributable licences
+  ---
+  duration_ms: 0.100209
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:47:1'
+  failureType: 'testCodeFailure'
+  error: 'no decision record at /Users/manish/Documents/TurboLLM/docs/decisions/media-generation-workflows-defaults.md (SF-27: the default models are not decided yet)'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    readDecisionRecord (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/test-support/dr-manifest-checks.ts:99:32)
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:49:18)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: MGWF-C-004.3 negative control: a manifest with one licence changed to a name not on the list fails naming that file
+ok 15 - MGWF-C-004.3 negative control: a manifest with one licence changed to a name not on the list fails naming that file
+  ---
+  duration_ms: 0.489917
+  type: 'test'
+  ...
+# Subtest: MGWF-C-004.5 the shipped manifest’s model files, licences and ComfyUI version equal the decision record’s, and the record carries the owner’s sign-off
+not ok 16 - MGWF-C-004.5 the shipped manifest’s model files, licences and ComfyUI version equal the decision record’s, and the record carries the owner’s sign-off
+  ---
+  duration_ms: 0.089167
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:65:1'
+  failureType: 'testCodeFailure'
+  error: 'no decision record at /Users/manish/Documents/TurboLLM/docs/decisions/media-generation-workflows-defaults.md (SF-27: the default models are not decided yet)'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    readDecisionRecord (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/test-support/dr-manifest-checks.ts:99:32)
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:67:18)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: MGWF-C-004.5 negative controls: a missing record, a record without sign-off and a manifest with one extra file each fail
+ok 17 - MGWF-C-004.5 negative controls: a missing record, a record without sign-off and a manifest with one extra file each fail
+  ---
+  duration_ms: 0.421958
+  type: 'test'
+  ...
+# Subtest: MGWF-C-004.1 measure: on the reference ComfyUI with no custom nodes each shipped default reads ready, and models_missing naming exactly a removed file
+not ok 18 - MGWF-C-004.1 measure: on the reference ComfyUI with no custom nodes each shipped default reads ready, and models_missing naming exactly a removed file
+  ---
+  duration_ms: 0.33225
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:84:1'
+  failureType: 'testCodeFailure'
+  error: 'MGWF-C-004.1 is a measure on the desktop reference machine: set MGWF_REFERENCE_COMFYUI to its ComfyUI address (and MGWF_REFERENCE_COMFYUI_DIR to its install folder) with every shipped model file present'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: ''
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:85:10)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: MGWF-C-004.4 measure: each shipped default renders its default size (and default length) on a 12 GiB GPU without running out of memory
+not ok 19 - MGWF-C-004.4 measure: each shipped default renders its default size (and default length) on a 12 GiB GPU without running out of memory
+  ---
+  duration_ms: 0.089291
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:107:1'
+  failureType: 'testCodeFailure'
+  error: "MGWF-C-004.4 is a measure on a GPU with 12 GiB (or ComfyUI capped to it): set MGWF_REFERENCE_COMFYUI to that ComfyUI's address with every shipped model file present"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: ''
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/workflows/test/mgwf-manifest.test.ts:108:10)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 13
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2402.616625

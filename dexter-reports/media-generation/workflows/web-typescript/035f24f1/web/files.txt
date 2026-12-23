@@ -1,0 +1,15 @@
+src/components/Shell.media-status.test.tsx
+src/lib/mgwf-queries.test.tsx
+src/media/MediaStatusPanel.test.tsx
+src/media/mgen-events.test.tsx
+src/media/mgen-strings.test.tsx
+src/media/workflows/MappingDialog.test.tsx
+src/media/workflows/WorkflowsSection.a11y.test.tsx
+src/media/workflows/WorkflowsSection.downloads.test.tsx
+src/media/workflows/WorkflowsSection.import.test.tsx
+src/media/workflows/WorkflowsSection.readonly.test.tsx
+src/media/workflows/WorkflowsSection.removal.test.tsx
+src/media/workflows/WorkflowsSection.rows.test.tsx
+src/media/workflows/WorkflowsSection.strings.test.tsx
+src/screens/SettingsScreen.media-generation.test.tsx
+src/screens/SettingsScreen.test.tsx

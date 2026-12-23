@@ -1,0 +1,137 @@
+{
+ "function": "dlsf_run_log_address",
+ "description": "What a run log address answers: once, for value:dlsf.address.lifetime_s, only while the asking key is valid, never after a restart. Proves DLSF-C-030.3 to DLSF-C-030.5 (DLSF-C-106).",
+ "cases": [
+  {
+   "id": "ra-001",
+   "note": "DLSF-C-030.3 used once, then not found",
+   "input": {
+    "issued_at": 0,
+    "bound_to": "owner",
+    "events": [
+     {
+      "at": 1000,
+      "op": "get"
+     },
+     {
+      "at": 2000,
+      "op": "get"
+     }
+    ]
+   },
+   "expect": {
+    "answers": [
+     "file",
+     "not_found"
+    ]
+   }
+  },
+  {
+   "id": "ra-002",
+   "note": "boundary: used at exactly value:dlsf.address.lifetime_s it still serves",
+   "input": {
+    "issued_at": 0,
+    "bound_to": "owner",
+    "events": [
+     {
+      "at": 60000,
+      "op": "get"
+     }
+    ]
+   },
+   "expect": {
+    "answers": [
+     "file"
+    ]
+   }
+  },
+  {
+   "id": "ra-003",
+   "note": "DLSF-C-030.4 unused for longer than value:dlsf.address.lifetime_s: not found",
+   "input": {
+    "issued_at": 0,
+    "bound_to": "owner",
+    "events": [
+     {
+      "at": 60001,
+      "op": "get"
+     }
+    ]
+   },
+   "expect": {
+    "answers": [
+     "not_found"
+    ]
+   }
+  },
+  {
+   "id": "ra-004",
+   "note": "DLSF-C-030.5 asked for with a remote API key, then the key is revoked: not found",
+   "input": {
+    "issued_at": 0,
+    "bound_to": "api_key",
+    "events": [
+     {
+      "at": 1000,
+      "op": "revoke_key"
+     },
+     {
+      "at": 2000,
+      "op": "get"
+     }
+    ]
+   },
+   "expect": {
+    "answers": [
+     "not_found"
+    ]
+   }
+  },
+  {
+   "id": "ra-005",
+   "note": "DLSF-C-106 a daemon restart voids an unused address",
+   "input": {
+    "issued_at": 0,
+    "bound_to": "owner",
+    "events": [
+     {
+      "at": 1000,
+      "op": "restart"
+     },
+     {
+      "at": 5000,
+      "op": "get"
+     }
+    ]
+   },
+   "expect": {
+    "answers": [
+     "not_found"
+    ]
+   }
+  },
+  {
+   "id": "ra-006",
+   "note": "a key revoked after the address was used changes nothing already served",
+   "input": {
+    "issued_at": 0,
+    "bound_to": "api_key",
+    "events": [
+     {
+      "at": 1000,
+      "op": "get"
+     },
+     {
+      "at": 2000,
+      "op": "revoke_key"
+     }
+    ]
+   },
+   "expect": {
+    "answers": [
+     "file"
+    ]
+   }
+  }
+ ]
+}

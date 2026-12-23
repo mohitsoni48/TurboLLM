@@ -1,0 +1,348 @@
+{
+ "function": "rtmd_replay_judge",
+ "description": "Judge of one corpus case replayed (RTMD-C-101, RTMD-C-011.8): equal after normalising, or different only where the corpus lists RTMD-C-011. Applied to every case by the corpus replay methods.",
+ "cases": [
+  {
+   "id": "rj-001",
+   "note": "RTMD-C-002 equal after normalising: pass",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": {
+      "id": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+      "title": "New chat"
+     }
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": {
+      "id": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02",
+      "title": "New chat"
+     }
+    },
+    "changedBy": []
+   },
+   "expect": {
+    "verdict": "pass",
+    "reason": "equal",
+    "differences": []
+   }
+  },
+  {
+   "id": "rj-002",
+   "note": "RTMD-C-011.8 a changed answer the corpus does not list fails",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "ok": true
+     }
+    },
+    "replayed": {
+     "status": 400,
+     "headers": {},
+     "body": {
+      "error": {
+       "code": "invalid_input",
+       "message": "The request body is not valid JSON."
+      }
+     }
+    },
+    "changedBy": []
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "unlisted_change",
+    "differences": [
+     "body",
+     "status"
+    ]
+   }
+  },
+  {
+   "id": "rj-003",
+   "note": "RTMD-C-011.8 a change listed with RTMD-C-011 passes",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "ok": true
+     }
+    },
+    "replayed": {
+     "status": 400,
+     "headers": {},
+     "body": {
+      "error": {
+       "code": "invalid_input",
+       "message": "The request body is not valid JSON."
+      }
+     }
+    },
+    "changedBy": [
+     "RTMD-C-011"
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "reason": "listed_change",
+    "differences": [
+     "body",
+     "status"
+    ]
+   }
+  },
+  {
+   "id": "rj-004",
+   "note": "RTMD-C-011.8 a change listed with another requirement fails",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "ok": true
+     }
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "ok": false
+     }
+    },
+    "changedBy": [
+     "RTMD-C-005"
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "change_by_other",
+    "differences": [
+     "body"
+    ]
+   }
+  },
+  {
+   "id": "rj-005",
+   "note": "RTMD-C-011.8 a listed change that does not happen fails (the fix is missing)",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "ok": true
+     }
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "ok": true
+     }
+    },
+    "changedBy": [
+     "RTMD-C-011"
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "listed_change_not_seen",
+    "differences": []
+   }
+  },
+  {
+   "id": "rj-006",
+   "note": "RTMD-C-002.3 a changed Content-Disposition file name fails",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {
+      "Content-Disposition": "attachment; filename=\"Trip 2026-12-22.turbollm-chat.json\""
+     },
+     "body": {
+      "v": 1
+     }
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {
+      "Content-Disposition": "attachment; filename=\"Trip.turbollm-chat.json\""
+     },
+     "body": {
+      "v": 1
+     }
+    },
+    "changedBy": []
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "unlisted_change",
+    "differences": [
+     "header:content-disposition"
+    ]
+   }
+  },
+  {
+   "id": "rj-007",
+   "note": "RTMD-C-004 a header recorded on one side only differs",
+   "input": {
+    "recorded": {
+     "status": 429,
+     "headers": {
+      "Retry-After": "3"
+     },
+     "body": {
+      "error": {
+       "code": "rate_limited"
+      }
+     }
+    },
+    "replayed": {
+     "status": 429,
+     "headers": {},
+     "body": {
+      "error": {
+       "code": "rate_limited"
+      }
+     }
+    },
+    "changedBy": []
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "unlisted_change",
+    "differences": [
+     "header:retry-after"
+    ]
+   }
+  },
+  {
+   "id": "rj-008",
+   "note": "RTMD-C-005.4 a renumbered frame fails",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "frames": [
+      {
+       "event": "meta",
+       "id": "0",
+       "data": {
+        "userMessageId": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01"
+       }
+      },
+      {
+       "event": "delta",
+       "id": "1",
+       "data": {
+        "t": "a"
+       }
+      }
+     ]
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {},
+     "frames": [
+      {
+       "event": "meta",
+       "id": "0",
+       "data": {
+        "userMessageId": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02"
+       }
+      },
+      {
+       "event": "delta",
+       "id": "2",
+       "data": {
+        "t": "a"
+       }
+      }
+     ]
+    },
+    "changedBy": []
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "unlisted_change",
+    "differences": [
+     "frames"
+    ]
+   }
+  },
+  {
+   "id": "rj-009",
+   "note": "RTMD-C-002.2 ID order matters: two IDs swapped between fields fail",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+      "parentId": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02",
+      "rootId": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01"
+     }
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "id": "3f2a9c1e-0b7d-4e57-9c11-2d1f0a6b7c01",
+      "parentId": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02",
+      "rootId": "9b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c02"
+     }
+    },
+    "changedBy": []
+   },
+   "expect": {
+    "verdict": "fail",
+    "reason": "unlisted_change",
+    "differences": [
+     "body"
+    ]
+   }
+  },
+  {
+   "id": "rj-010",
+   "note": "each daemon's own address is normalised separately",
+   "input": {
+    "recorded": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "url": "http://127.0.0.1:50001/chat/x"
+     }
+    },
+    "replayed": {
+     "status": 200,
+     "headers": {},
+     "body": {
+      "url": "http://127.0.0.1:50002/chat/x"
+     }
+    },
+    "changedBy": [],
+    "environment": {
+     "recorded": {
+      "<origin>": "127.0.0.1:50001"
+     },
+     "replayed": {
+      "<origin>": "127.0.0.1:50002"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "pass",
+    "reason": "equal",
+    "differences": []
+   }
+  }
+ ]
+}

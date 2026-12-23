@@ -1,0 +1,16 @@
+{
+  "function": "errs_classifier_transcript",
+  "description": "Judge applied to one classifier request handler's transcript: every request answered once, in order, a frame never scored without a model, refusals carrying error text, and exit status 0 for a process. Proves ERRS-C-108 as used by ERRS-C-013.1 to ERRS-C-013.3 and ERRS-C-108.1; the judge's own cases fix pass and fail.",
+  "cases": [
+    {"id": "ct-001", "note": "ERRS-C-013.1 load then frame, input closed: both answered in order, exit 0", "input": {"requests": [{"id": 1, "kind": "load"}, {"id": 2, "kind": "frame"}], "answers": [{"id": 1, "ok": true}, {"id": 2, "ok": true}], "exit_status": 0}, "expect": {"verdict": "pass", "violations": []}},
+    {"id": "ct-002", "note": "ERRS-C-013.1 the frame's answer dropped at close fails", "input": {"requests": [{"id": 1, "kind": "load"}, {"id": 2, "kind": "frame"}], "answers": [{"id": 1, "ok": true}], "exit_status": 0}, "expect": {"verdict": "fail", "violations": ["missing_answer"]}},
+    {"id": "ct-003", "note": "ERRS-C-013.1 answers out of order fail", "input": {"requests": [{"id": 1, "kind": "load"}, {"id": 2, "kind": "frame"}], "answers": [{"id": 2, "ok": false, "error": "no model loaded"}, {"id": 1, "ok": true}], "exit_status": 0}, "expect": {"verdict": "fail", "violations": ["out_of_order"]}},
+    {"id": "ct-004", "note": "ERRS-C-013.2 nothing pending: exit 0", "input": {"requests": [], "answers": [], "exit_status": 0}, "expect": {"verdict": "pass", "violations": []}},
+    {"id": "ct-005", "note": "ERRS-C-013.2 a non-zero exit fails", "input": {"requests": [], "answers": [], "exit_status": 1}, "expect": {"verdict": "fail", "violations": ["bad_exit"]}},
+    {"id": "ct-006", "note": "ERRS-C-013.3 a frame with no model is refused with error text and later requests are answered", "input": {"requests": [{"id": 1, "kind": "frame"}, {"id": 2, "kind": "other"}, {"id": 3, "kind": "load"}], "answers": [{"id": 1, "ok": false, "error": "no model loaded"}, {"id": 2, "ok": false, "error": "unknown request"}, {"id": 3, "ok": true}], "exit_status": 0}, "expect": {"verdict": "pass", "violations": []}},
+    {"id": "ct-007", "note": "ERRS-C-108.1 a frame scored with no model loaded in this handler fails", "input": {"requests": [{"id": 1, "kind": "frame"}], "answers": [{"id": 1, "ok": true}], "exit_status": null}, "expect": {"verdict": "fail", "violations": ["frame_unloaded"]}},
+    {"id": "ct-008", "note": "ERRS-C-013.3 a refusal with no error text fails", "input": {"requests": [{"id": 1, "kind": "frame"}], "answers": [{"id": 1, "ok": false}], "exit_status": 0}, "expect": {"verdict": "fail", "violations": ["no_error_text"]}},
+    {"id": "ct-009", "note": "ERRS-C-108.1 the second handler, never loaded, refuses a frame", "input": {"requests": [{"id": 1, "kind": "frame"}], "answers": [{"id": 1, "ok": false, "error": "no model loaded"}], "exit_status": null}, "expect": {"verdict": "pass", "violations": []}},
+    {"id": "ct-010", "note": "ERRS-C-013.1 a request answered twice fails", "input": {"requests": [{"id": 1, "kind": "load"}], "answers": [{"id": 1, "ok": true}, {"id": 1, "ok": true}], "exit_status": 0}, "expect": {"verdict": "fail", "violations": ["extra_answer"]}}
+  ]
+}

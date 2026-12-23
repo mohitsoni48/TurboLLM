@@ -1,0 +1,88 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58196
+#   API:     http://127.0.0.1:58196/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58196
+# Subtest: QA MGGL-C-020.5 measure:mggl-download-memory
+ok 1 - QA MGGL-C-020.5 measure:mggl-download-memory # SKIP
+  ---
+  duration_ms: 0.403
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming
+ok 2 - QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming # SKIP
+  ---
+  duration_ms: 0.050417
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-036.1 flow:mggl-export-import-at-limit
+ok 3 - QA MGGL-C-036.1 flow:mggl-export-import-at-limit # SKIP
+  ---
+  duration_ms: 0.037166
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat)
+ok 4 - QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat) # SKIP
+  ---
+  duration_ms: 0.03025
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:58260
+#   API:     http://127.0.0.1:58260/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:58260
+# Subtest: QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying
+not ok 5 - QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying
+  ---
+  duration_ms: 18578.162125
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/gallery/web-typescript/9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts:366:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(pass)
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/dexter-reports/media-generation/gallery/web-typescript/9dba783e813ff84a30cf80a15523b71b3e7bf5c8/qa-harness/large.qa.ts:385:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared
+ok 6 - QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared
+  ---
+  duration_ms: 1127.187041
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries
+ok 7 - QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries # SKIP
+  ---
+  duration_ms: 0.334084
+  type: 'test'
+  ...
+# Subtest: QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry)
+ok 8 - QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry) # SKIP
+  ---
+  duration_ms: 0.089083
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 6
+# todo 0
+# duration_ms 20841.947708
+exit 1

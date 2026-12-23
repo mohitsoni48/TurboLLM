@@ -1,0 +1,7 @@
+typecheck 0
+lint 0
+web-typecheck 0
+biome 1
+react skipped-no-files
+rules 1
+rule-tests 0

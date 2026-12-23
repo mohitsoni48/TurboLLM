@@ -1,0 +1,17 @@
+{
+ "MGAP-C-030.1": {"result": "blocked", "notes": [
+  "Bound method measure:mgap-long-holds requires the desktop reference machine and a release build. Neither is available here, so the measurement of record is still owed.",
+  "QA ran the full procedure at scale 1 (real minutes, engine-slot wait at its 600 s default) on this machine, using the in-process test daemon (dev build under tsx) with test-backend standing in for comfy-stub. Both runs passed:",
+  "held-long-holds.test.ts run 1 (MGAP_MEASURE_LONG_HOLDS=1, MGAP_LONG_HOLDS_SCALE=1): image request B and chat completion C1 stayed open at all 15 one-minute samples, with no refusal and no close, and were answered 200 after the reload. Exit 0, 902 s, m-held-long-holds.tap.",
+  "images-long-hold.measure.ts (MGAP_LONG_HOLD_MINUTES=15): B stayed open at minutes 1 to 15 and was answered 200 with its image after A. Exit 0, 907 s, m-images-long-hold.tap.",
+  "To clear this criterion, run the same scripts against the release build on the reference machine, or the owner records a waiver using this evidence."]},
+ "MGAP-C-080.7": {"result": "blocked", "notes": [
+  "Bound method measure:mgap-long-holds requires the desktop reference machine and a release build. Neither is available here, so the measurement of record is still owed.",
+  "QA ran it at scale 1 on the in-process test daemon (dev build). Run 2 (a 20-minute queue render) passed in 1201 s, and run 3 (a 20-minute gate-only hold) passed in 1201 s. In both, C2 and C3 were held past the 600 s engine-slot wait, were answered 200 after the reload, and got no engine_busy at any of 20 samples. The scaled 2 s slot-wait check also passed. Exit 0, m-held-long-holds.tap.",
+  "To clear this criterion, run on the reference machine with the release build, or the owner records a waiver."]},
+ "MGAP-C-080.1": {"notes": ["Bound method is contract:mgap-held-text, and its tests pass. Measure run 1 also passed at full scale: C1 got 200 after a 15-minute render, with no 503, engine_busy or rendering refusal (m-held-long-holds.tap)."]},
+ "MGAP-C-041.5": {"notes": ["The candidate's test covers only the method's real-stop run. QA added the hard-kill step with the parent's crash model, crashImageOf: a copy of the data dir taken while V renders, then a boot on that copy. GET /v1/videos/V read status failed, error {code: interrupted, message: 'Interrupted when TurboLLM stopped'}. See qa-harness/video-crash.qa.ts and q-041.5-crash.tap (exit 0)."]},
+ "MGAP-C-060.1": {"notes": ["The candidate's test leaves out the method's sdk-client step. QA ran it with openai 6.26.0, from turbollm/node_modules, with maxRetries 0. On the full queue the client raised RateLimitError with status 429 and code queue_full. See qa-harness/sdk-client.qa.ts and q-sdk.tap (exit 0)."]},
+ "MGAP-C-060.2": {"notes": ["The candidate's test leaves out the method's sdk-client step. QA ran it with the OpenAI client: with ComfyUI on an unreachable host, it raised InternalServerError with status 503 and code backend_unreachable. See q-sdk.tap (exit 0)."]},
+ "MGAP-C-081.2": {"notes": ["The candidate's test leaves out the method's sdk_stream step. QA ran chat.completions.create with stream: true through the OpenAI client, in both the queue and gate swap modes. While held for 25 s, the client yielded 0 chunks and raised nothing. After the reload it yielded the probe reply and ended cleanly. See q-sdk.tap (exit 0)."]}
+}

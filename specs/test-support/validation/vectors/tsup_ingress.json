@@ -1,0 +1,190 @@
+{
+  "function": "tsup_ingress",
+  "description": "TSUP-C-031 and TSUP-C-032: one remote ingress patch per daemon, restored once at teardown whatever order callers close in; revoking removes only that caller's key.",
+  "cases": [
+    {
+      "id": "in-001",
+      "note": "TSUP-C-031.1 two callers closed in creation order",
+      "input": {
+        "events": [
+          "open A",
+          "open B",
+          "close A",
+          "close B",
+          "teardown"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 1,
+        "ingress": "original",
+        "keys": [
+          "A",
+          "B"
+        ],
+        "authenticates": {}
+      }
+    },
+    {
+      "id": "in-002",
+      "note": "TSUP-C-031.2 two callers closed in reverse order",
+      "input": {
+        "events": [
+          "open A",
+          "open B",
+          "close B",
+          "close A",
+          "teardown"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 1,
+        "ingress": "original",
+        "keys": [
+          "A",
+          "B"
+        ],
+        "authenticates": {}
+      }
+    },
+    {
+      "id": "in-003",
+      "note": "TSUP-C-031.3 three callers, interleaved: still one patch",
+      "input": {
+        "events": [
+          "open A",
+          "open B",
+          "close A",
+          "open C",
+          "close C",
+          "close B",
+          "teardown"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 1,
+        "ingress": "original",
+        "keys": [
+          "A",
+          "B",
+          "C"
+        ],
+        "authenticates": {}
+      }
+    },
+    {
+      "id": "in-004",
+      "note": "TSUP-C-031.3 boundary: one caller patches once",
+      "input": {
+        "events": [
+          "open A",
+          "close A",
+          "teardown"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 1,
+        "ingress": "original",
+        "keys": [
+          "A"
+        ],
+        "authenticates": {}
+      }
+    },
+    {
+      "id": "in-005",
+      "note": "TSUP-C-031 before teardown the ingress stays patched for the callers still open",
+      "input": {
+        "events": [
+          "open A",
+          "open B",
+          "close A"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 0,
+        "ingress": "patched",
+        "keys": [
+          "A",
+          "B"
+        ],
+        "authenticates": {
+          "B": true
+        }
+      }
+    },
+    {
+      "id": "in-006",
+      "note": "TSUP-C-032.1 and TSUP-C-032.2 revoking A refuses A and keeps B",
+      "input": {
+        "events": [
+          "open A",
+          "open B",
+          "revoke A"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 0,
+        "ingress": "patched",
+        "keys": [
+          "B"
+        ],
+        "authenticates": {
+          "A": false,
+          "B": true
+        }
+      }
+    },
+    {
+      "id": "in-007",
+      "note": "TSUP-C-032.2 revoking B, the later caller, keeps A",
+      "input": {
+        "events": [
+          "open A",
+          "open B",
+          "revoke B"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 0,
+        "ingress": "patched",
+        "keys": [
+          "A"
+        ],
+        "authenticates": {
+          "A": true,
+          "B": false
+        }
+      }
+    },
+    {
+      "id": "in-008",
+      "note": "TSUP-C-032.3 closing a caller does not remove its key",
+      "input": {
+        "events": [
+          "open A",
+          "close A",
+          "open B"
+        ]
+      },
+      "expect": {
+        "patches": 1,
+        "restores": 0,
+        "ingress": "patched",
+        "keys": [
+          "A",
+          "B"
+        ],
+        "authenticates": {
+          "B": true
+        }
+      }
+    }
+  ]
+}

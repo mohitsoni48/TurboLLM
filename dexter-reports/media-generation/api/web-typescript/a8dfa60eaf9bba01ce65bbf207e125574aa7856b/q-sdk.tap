@@ -1,0 +1,128 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60924
+#   API:     http://127.0.0.1:60924/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60924
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 8e695f78-4f8f-433f-9fbc-a15de67bf9a9 queued origin=api mode=text_to_image
+# [media] job 8e695f78-4f8f-433f-9fbc-a15de67bf9a9 starting origin=api mode=text_to_image after=1ms
+# [media] job 8e695f78-4f8f-433f-9fbc-a15de67bf9a9 rendering origin=api mode=text_to_image after=0ms
+# [media] job fc06b790-67fb-4ff3-9920-9cabffb2e610 queued origin=api mode=text_to_image
+# [media] job 59a4efdf-b6b2-4f4c-9a2c-5898511d7c55 queued origin=api mode=text_to_image
+# [media] job 8c9b5d32-4bdd-4cfd-8813-d7d4c3d07286 queued origin=api mode=text_to_image
+# [media] job 444e723e-3a56-4d71-a7c9-70105dfa5f0a queued origin=api mode=text_to_image
+# [media] job d522f728-7033-4afc-8088-a846429c9c56 queued origin=api mode=text_to_image
+# [media] job 014400e1-2ae1-4253-b4d7-635c5d37a520 queued origin=api mode=text_to_image
+# [media] job ee64ba17-0f0f-4756-a48d-305cfec2e843 queued origin=api mode=text_to_image
+# [media] job 0c62a1b0-c3e8-422e-bbc7-267c3d855b5a queued origin=api mode=text_to_image
+# [media] job 4526865b-24b0-4a55-9fe6-fb4834d19d52 queued origin=api mode=text_to_image
+# [media] job d4a98a3c-344b-433e-b127-165880988ae2 queued origin=api mode=text_to_image
+# [media] job 82dca939-ebab-483a-a812-16febcedc1e2 queued origin=api mode=text_to_image
+# [media] job 75c55c6b-221a-4741-aa32-4e9e56b186a4 queued origin=api mode=text_to_image
+# [media] job 44724088-8534-41a1-9850-fc34fe4ec27b queued origin=api mode=text_to_image
+# [media] job b8fd54ab-8fc8-4d6d-b7d1-0a1318062d3e queued origin=api mode=text_to_image
+# [media] job 12f9f974-faf8-4d64-8b12-f000507751a8 queued origin=api mode=text_to_image
+# [media] job d8ae21f9-fd40-45e3-a8c4-460157f6bb45 queued origin=api mode=text_to_image
+# [media] job 4e66dcc9-468d-400f-aa43-fe9fc7e61df2 queued origin=api mode=text_to_image
+# [media] job cdbd4e88-9832-4850-b57f-29b80f3ed029 queued origin=api mode=text_to_image
+# [media] job 8f9ae962-19e0-49bb-9677-6cfb84da2e49 queued origin=api mode=text_to_image
+# [media] job d17eb67f-6e3f-4944-97dd-e4b0b99beb8d queued origin=api mode=text_to_image
+# [media] job 7ca98b06-50b2-4cbc-9771-d1c2a0563d1a queued origin=api mode=text_to_image
+# [media] job b5ba3b7e-940e-4935-a0cf-604724dc38a9 queued origin=api mode=text_to_image
+# [media] job a3b47ab7-8435-4704-92e7-095d4a817040 queued origin=api mode=text_to_image
+# [media] job a55cb182-ae9d-466f-8392-35d372e0a94c queued origin=api mode=text_to_image
+# [media] job 5a821bda-545b-4fa0-9a2d-1af47b21feb5 queued origin=api mode=text_to_image
+# [media] job 982a81bd-c300-4e06-aaa7-f568c4508495 queued origin=api mode=text_to_image
+# [media] job b07b8a7f-0996-40fa-abf5-dbbebb3a70e0 queued origin=api mode=text_to_image
+# [media] job 55f25e6d-eeb2-478d-968a-c5832deadc8f queued origin=api mode=text_to_image
+# [media] job 6ab0842c-a01b-4d10-be52-eab5304e09ff queued origin=api mode=text_to_image
+# [media] job 7867718a-fd31-43a8-84bc-025d3ffc8d21 queued origin=api mode=text_to_image
+# [media] job 6f92480f-2a28-4f5c-92d4-1eded2e954d3 queued origin=api mode=text_to_image
+# [media] job d68d80a5-0e23-464e-bf27-a01a75891673 queued origin=api mode=text_to_image
+# [media] job 6fd51086-db0a-49fa-8f34-e8342308133a queued origin=api mode=text_to_image
+# [media] job 1e5d9827-99e7-40d0-a21a-18881b75f8bc queued origin=api mode=text_to_image
+# [media] job d8ab17bd-4e0d-4123-b2b1-01636abbeac4 queued origin=api mode=text_to_image
+# [media] job a3c2e177-da48-470b-9bf5-24ebd8c6c908 queued origin=api mode=text_to_image
+# [media] job a9293c74-d27a-4064-9f6c-4760c633969d queued origin=api mode=text_to_image
+# [media] job 046872bc-f6b5-4b9d-8bde-33d6fc81f749 queued origin=api mode=text_to_image
+# [media] job ac0764b1-199f-460e-8a4d-837d36d64b02 queued origin=api mode=text_to_image
+# [media] job 0071681b-db94-4ffc-9592-6a49ec5ff979 queued origin=api mode=text_to_image
+# [media] job aa96687e-c766-472e-8a90-0cf7848ebb09 queued origin=api mode=text_to_image
+# [media] job fe6830da-7fe2-4334-8e7f-49a56c564208 queued origin=api mode=text_to_image
+# [media] job a4904c03-2699-4af7-95a1-45dc4c5b473d queued origin=api mode=text_to_image
+# [media] job cf7b9447-1135-441b-8940-960dfdd54dee queued origin=api mode=text_to_image
+# [media] job bbff9ed7-60af-4555-9caa-73b582310be4 queued origin=api mode=text_to_image
+# [media] job 06472531-be5f-4f21-86ec-0b1c12043290 queued origin=api mode=text_to_image
+# [media] job a4ce3357-67e9-4997-b4ff-90af1240d8a1 queued origin=api mode=text_to_image
+# [media] job 778d49f7-b9c9-41e9-91b3-9fe16ba0cd57 queued origin=api mode=text_to_image
+# [media] job 5cd06601-4244-424e-b1ad-ea5d8d4a9e17 queued origin=api mode=text_to_image
+# [media-api] POST /v1/images/generations 429 queue_full caller=loopback job=- 1ms
+# [qa] 060.1 raised RateLimitError status=429 code=queue_full
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60927
+#   API:     http://127.0.0.1:60927/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60927
+# Subtest: QA MGAP-C-060.1 sdk client: with the queue full, the OpenAI client raises RateLimitError (429, queue_full)
+ok 1 - QA MGAP-C-060.1 sdk client: with the queue full, the OpenAI client raises RateLimitError (429, queue_full)
+  ---
+  duration_ms: 1060.152
+  type: 'test'
+  ...
+# [media] job be7addb9-04ef-4f49-890e-83d12dbd34c3 queued origin=api mode=text_to_image
+# [media] job be7addb9-04ef-4f49-890e-83d12dbd34c3 starting origin=api mode=text_to_image after=0ms
+# [media] job be7addb9-04ef-4f49-890e-83d12dbd34c3 failed origin=api mode=text_to_image after=1ms category=backend_unreachable
+# [media-api] POST /v1/images/generations 503 backend_unreachable caller=loopback job=be7addb9-04ef-4f49-890e-83d12dbd34c3 3ms
+# [qa] 060.2 raised InternalServerError status=503 code=backend_unreachable
+# Subtest: QA MGAP-C-060.2 sdk client: with ComfyUI on an unreachable machine, the OpenAI client raises its server error (503, backend_unreachable)
+ok 2 - QA MGAP-C-060.2 sdk client: with ComfyUI on an unreachable machine, the OpenAI client raises its server error (503, backend_unreachable)
+  ---
+  duration_ms: 33.83175
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60932
+#   API:     http://127.0.0.1:60932/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60932
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 3d2ffd7d-7c55-4055-b0be-a65165ef2f0a queued origin=api mode=text_to_image
+# [media] job 3d2ffd7d-7c55-4055-b0be-a65165ef2f0a starting origin=api mode=text_to_image after=0ms
+# [media] job 3d2ffd7d-7c55-4055-b0be-a65165ef2f0a freeing_gpu origin=api mode=text_to_image after=0ms
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [media] job 3d2ffd7d-7c55-4055-b0be-a65165ef2f0a rendering origin=api mode=text_to_image after=3ms
+# [media] job 3d2ffd7d-7c55-4055-b0be-a65165ef2f0a saving origin=api mode=text_to_image after=25011ms
+# [media] job 3d2ffd7d-7c55-4055-b0be-a65165ef2f0a done origin=api mode=text_to_image after=14ms
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [qa] 081.2 queue: chunks while held=0, failure while held=null, chunks after=2, failure=null, text="probe reply"
+# Subtest: QA MGAP-C-081.2 sdk client (queue swap): a held stream yields no chunk and raises nothing for the keep-alives, then the reply
+ok 3 - QA MGAP-C-081.2 sdk client (queue swap): a held stream yields no chunk and raises nothing for the keep-alives, then the reply
+  ---
+  duration_ms: 26217.287958
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60953
+#   API:     http://127.0.0.1:60953/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60953
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [qa] 081.2 gate: chunks while held=0, failure while held=null, chunks after=2, failure=null, text="probe reply"
+# Subtest: QA MGAP-C-081.2 sdk client (gate swap): a held stream yields no chunk and raises nothing for the keep-alives, then the reply
+ok 4 - QA MGAP-C-081.2 sdk client (gate swap): a held stream yields no chunk and raises nothing for the keep-alives, then the reply
+  ---
+  duration_ms: 26195.319667
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 58474.581959

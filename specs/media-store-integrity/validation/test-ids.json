@@ -1,0 +1,7 @@
+{
+ "description": "Test IDs the media-store-integrity flows select by. Both are owned by media-generation/chat (its result component); this feature only reads them to find the chat result's video and image elements.",
+ "ids": [
+  "mgch.result.video",
+  "mgch.result.image"
+ ]
+}

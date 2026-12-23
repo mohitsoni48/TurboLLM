@@ -1,0 +1,14 @@
+{
+  "function": "tsup_assertion_kept",
+  "description": "TSUP-C-001.5 and TSUP-C-002.4: every assertion a product test had on the base is still in that test; lost ones go to the reviewer.",
+  "cases": [
+    {"id": "ak-001", "note": "positive: same assertions, reformatted", "input": {"before": {"t": ["expect(x).toBe(1)", "expect(y)\n  .toBe(2)"]}, "after": {"t": ["expect(y) .toBe(2)", "expect(x).toBe(1)"]}}, "expect": {"kept": true, "lost": []}},
+    {"id": "ak-002", "note": "negative: an assertion removed", "input": {"before": {"t": ["expect(x).toBe(1)", "expect(y).toBe(2)"]}, "after": {"t": ["expect(x).toBe(1)"]}}, "expect": {"kept": false, "lost": [{"test": "t", "assertion": "expect(y).toBe(2)"}]}},
+    {"id": "ak-003", "note": "negative: an assertion weakened is a lost assertion for the reviewer", "input": {"before": {"t": ["expect(n).toBe(1)"]}, "after": {"t": ["expect(n).toBeGreaterThan(0)"]}}, "expect": {"kept": false, "lost": [{"test": "t", "assertion": "expect(n).toBe(1)"}]}},
+    {"id": "ak-004", "note": "positive: assertions added are allowed", "input": {"before": {"t": ["expect(x).toBe(1)"]}, "after": {"t": ["expect(x).toBe(1)", "expect(order).toEqual(['hold', 'stop'])"]}}, "expect": {"kept": true, "lost": []}},
+    {"id": "ak-005", "note": "boundary: a repeated assertion must stay repeated", "input": {"before": {"t": ["expect(x).toBe(1)", "expect(x).toBe(1)"]}, "after": {"t": ["expect(x).toBe(1)"]}}, "expect": {"kept": false, "lost": [{"test": "t", "assertion": "expect(x).toBe(1)"}]}},
+    {"id": "ak-006", "note": "negative: an assertion moved to another test is lost from its own test", "input": {"before": {"t": ["expect(x).toBe(1)"], "u": []}, "after": {"t": [], "u": ["expect(x).toBe(1)"]}}, "expect": {"kept": false, "lost": [{"test": "t", "assertion": "expect(x).toBe(1)"}]}},
+    {"id": "ak-007", "note": "positive: a renamed test keeps its assertions", "input": {"before": {"old": ["assert.equal(a, 1)"]}, "after": {"new": ["assert.equal(a, 1)"]}, "renamed": {"old": "new"}}, "expect": {"kept": true, "lost": []}},
+    {"id": "ak-008", "note": "positive: a retired route-table test is judged by TSUP-C-044.2 instead", "input": {"before": {"route table": ["assert.equal(res.status, 201)"]}, "after": {}, "retired": ["route table"]}, "expect": {"kept": true, "lost": []}}
+  ]
+}

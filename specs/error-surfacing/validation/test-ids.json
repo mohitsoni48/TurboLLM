@@ -1,0 +1,9 @@
+{
+  "description": "Test IDs the error-surfacing flows select by. chat.import.input, chat.message and mggl.import.result are the existing hooks of the chat import, the message list and the gallery's import result line (media-generation/gallery). chat.import.model_mismatch is a test hook added to the existing model-mismatch banner the chat screen shows after an import whose model this machine does not have; it changes nothing visible, and flow:errs-chat-import shows it present in a positive control so its absence can fail.",
+  "ids": [
+    "chat.import.input",
+    "chat.import.model_mismatch",
+    "chat.message",
+    "mggl.import.result"
+  ]
+}

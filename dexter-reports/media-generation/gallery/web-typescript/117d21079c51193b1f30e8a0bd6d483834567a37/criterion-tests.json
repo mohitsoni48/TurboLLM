@@ -1,0 +1,2619 @@
+{
+ "MGGL-C-001.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 vector:mggl_filter/fl-001 chat A's items then chat B's: B's listed first, newest first",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-001.1 items from chat A and then chat B list chat B's first, newest first, each once",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the gallery lists every item newest first MGGL-C-001.1 with items from chat A and then chat B, chat B's items come before chat A's, newest first, each once",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the gallery lists every item newest first MGGL-C-001.1 boundary: two items stored in the same second keep media ID order",
+   "pass"
+  ]
+ ],
+ "MGGL-C-001.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-001.2 a video item lists its type and duration, an image item its type and no duration (what the tile marks read)",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "tile marks MGGL-C-001.2 a video tile shows its duration and a video mark; an image tile shows an image mark and no duration",
+   "pass"
+  ]
+ ],
+ "MGGL-C-001.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.3 vector:mggl_filter/fl-002 no items: empty state",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-001.3 with no media items the gallery listing holds no item",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the gallery lists every item newest first MGGL-C-001.3 with no media items the gallery shows the empty text and no tiles",
+   "pass"
+  ]
+ ],
+ "MGGL-C-001.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-001.4 the media host labels an item registered on a forwarding device with the forwarded label and the device\u2019s current name",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-001.4 an item made through the API carries the api origin label and no chat; a chat item carries its chat and no label",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the gallery lists every item newest first MGGL-C-001.4 an API item shows the API origin, a forwarded item names its device, and a chat item shows no origin label",
+   "pass"
+  ]
+ ],
+ "MGGL-C-002.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.1 vector:mggl_filter/fl-003 videos only",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "type and chat filters MGGL-C-002.1 filtering to videos lists only video items",
+   "pass"
+  ]
+ ],
+ "MGGL-C-002.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.2 vector:mggl_filter/fl-004 one chat only",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-002.2 the chat filter offers only chats with a listed item, most recently updated first (SF-15)",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "type and chat filters MGGL-C-002.2 filtering to one chat lists only that chat's items, never an API item",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "type and chat filters MGGL-C-002.2 the chat filter offers only chats with a listed item, most recently updated first (SF-15)",
+   "pass"
+  ]
+ ],
+ "MGGL-C-002.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.3 vector:mggl_filter/fl-005 images of one chat, count equals matches",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "type and chat filters MGGL-C-002.3 filtering to images and one chat lists only that chat's images, and the count equals the tiles shown",
+   "pass"
+  ]
+ ],
+ "MGGL-C-002.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.4 vector:mggl_filter/fl-006 no match shows the no-match state",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.4 vector:mggl_filter/fl-007 clearing filters lists every item again",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "type and chat filters MGGL-C-002.4 a filter with no match shows the no-match text, and clearing the filters lists every item again",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "type and chat filters MGGL-C-002.4 leaving the gallery and returning resets both filters (the spec's assumption)",
+   "pass"
+  ]
+ ],
+ "MGGL-C-002.5": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-001.1 MGGL-C-001.3 MGGL-C-002.1 MGGL-C-002.2 MGGL-C-002.3 MGGL-C-002.4 MGGL-C-002.5 vector:mggl_filter/fl-008 boundary: two items with the same created time order by media ID, descending",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.5 vector:mggl_filter/fl-009 filtering to the source lists both shared items",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.5 vector:mggl_filter/fl-010 filtering to the fork lists both shared items and its own",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-002.5 vector:mggl_filter/fl-011 unfiltered, each shared item is listed once",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "a fork shares items with its source MGGL-C-002.5 filtering to the source lists both shared items, to the fork lists them with its own, and unfiltered lists each once",
+   "pass"
+  ]
+ ],
+ "MGGL-C-003.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 vector:mggl_paging/pg-001 2000 items: the first page holds value:mggl.page_size records",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-004 concurrent: several items added between every page",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-005 boundary: exactly one page",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-006 boundary: one more than a page",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "paging and the thumbnail window MGGL-C-003.1 opening the gallery with 2000 items fetches one page of value:mggl.page_size records and thumbnails only within value:mggl.prefetch_screens",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "paging and the thumbnail window MGGL-C-003.1 boundary: with exactly value:mggl.page_size items one page is fetched, also at the end of the list",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "paging and the thumbnail window MGGL-C-003.1 boundary: with one item more than a page the second page is fetched only as the end nears",
+   "pass"
+  ]
+ ],
+ "MGGL-C-003.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.2 vector:mggl_paging/pg-002 a new item and a delete of an unseen item during the scroll",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.2 vector:mggl_paging/pg-003 deleting an item already fetched does not shift the next page",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-004 concurrent: several items added between every page",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-005 boundary: exactly one page",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-003.1 MGGL-C-003.2 vector:mggl_paging/pg-006 boundary: one more than a page",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "a stable scroll while items arrive and leave MGGL-C-003.2 scrolling to the end of 2000 items shows each item exactly once, with a new item made and two deleted during the scroll",
+   "pass"
+  ]
+ ],
+ "MGGL-C-003.3": [
+  [
+   "w1-gallery.json",
+   "the grid never fetches a full file or plays a video MGGL-C-003.3 scrolling 200 items, 40 of them videos, makes no full file or address request and plays no video; opening one makes one view address request",
+   "pass"
+  ]
+ ],
+ "MGGL-C-003.4": [
+  [
+   "b-003.4.tap",
+   "QA MGGL-C-003.4 measure:mggl-first-tiles",
+   "pass"
+  ]
+ ],
+ "MGGL-C-004.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 vector:mggl_thumb_size/ts-001 2048 by 1024 gives 512 by 256 (2 to 1)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-002 portrait",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-003 boundary: exactly the maximum is unchanged",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-004 boundary: one over the maximum",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-005 small images are not enlarged",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-006 rounding of the shorter side",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-007 extreme aspect keeps at least one pixel",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.1 the thumbnail of a 2048 by 1024 image is 512 by 256, longest side at most value:mggl.thumb.max_side, aspect 2 to 1",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.1 inspect:mggl-thumbnail-cache the thumbnail is kept under the media ID in private storage, answers deleted after a delete, and goes with the file in the orphan sweep",
+   "pass"
+  ]
+ ],
+ "MGGL-C-004.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-002 portrait",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-003 boundary: exactly the maximum is unchanged",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-004 boundary: one over the maximum",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-005 small images are not enlarged",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-006 rounding of the shorter side",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.1 MGGL-C-004.2 vector:mggl_thumb_size/ts-007 extreme aspect keeps at least one pixel",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-004.2 vector:mggl_thumb_size/ts-008 a 1280 by 720 video frame",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.4 MGGL-C-004.2 with no ffmpeg on the host a video\u2019s thumbnail is unavailable, every time, and an image\u2019s thumbnail is still made",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.2 a video\u2019s thumbnail is its first frame, 512 by 288 for a 1280 by 720 video",
+   "pass"
+  ]
+ ],
+ "MGGL-C-004.3": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.3 after its thumbnail is made the item's stored file is byte-identical, with its modification time unchanged",
+   "pass"
+  ]
+ ],
+ "MGGL-C-004.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.4 MGGL-C-004.2 with no ffmpeg on the host a video\u2019s thumbnail is unavailable, every time, and an image\u2019s thumbnail is still made",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.4 an item whose file cannot be decoded answers unavailable on every request, the failure is recorded once, and the item still reads",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.4 a file that failed to decode is decoded once only, however often its thumbnail is asked for (MGGL-C-102)",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "a thumbnail that cannot be made MGGL-C-004.4 an item whose file cannot be decoded shows the preview unavailable text and still opens in the viewer",
+   "pass"
+  ]
+ ],
+ "MGGL-C-004.5": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-004.5 a thumbnail carries no embedded prompt or workflow metadata",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-006.1 MGGL-C-005.1 a finished job\u2019s item lists first, and the item route carries its mode, prompt, seed, steps, workflow, created time and size",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.1 a job finishing while the gallery is open adds its item at the top without a reload",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.1 MGGL-C-005.3 repeated, unknown and out-of-order notices change the grid once",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.2 vector:mggl_reference_delete/rd-001 deleting the source chat removes only its unshared item and lowers the figure by its size",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "SB-19 MGGL-C-005.2 a subscriber more than MAX_PENDING_EVENTS behind still receives every media.deleted notice exactly once",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.2 deleting a chat in another tab removes its unshared items and lowers the storage figure by their size, re-reading the summary once",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items a fork still references MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 deleting messages and chats removes only items no other message references, and the figure follows",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.3 vector:mggl_reference_delete/rd-003 deleting one message removes its item when no other message references it",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.3 vector:mggl_reference_delete/rd-004 deleting one message whose item a fork's message also references removes nothing",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.1 MGGL-C-005.3 repeated, unknown and out-of-order notices change the grid once",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.3 deleting one message on another client removes only that message's unshared item",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items a fork still references MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 deleting messages and chats removes only items no other message references, and the figure follows",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.4": [
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.4 with a videos filter an image finishing adds no tile and leaves the count, while the storage figure rises by its size",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.5": [
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.5 a viewer open on an item deleted from another client shows the deleted text and offers no download",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.6": [
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.6 an item made and another deleted while the event connection was down are shown and gone once it returns, as a fresh open shows",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.6 SB-19 a snapshot that replaces missed notices makes the open gallery re-read its loaded range",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.7": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "notices update the open gallery MGGL-C-005.7 importing a with-media export in another browser adds its items to the open gallery in created-time order without a reload",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ]
+ ],
+ "MGGL-C-005.8": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.8 vector:mggl_reference_delete/rd-002 a source chat whose items are all shared with the fork: nothing leaves, figure unchanged",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items a fork still references MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 deleting messages and chats removes only items no other message references, and the figure follows",
+   "pass"
+  ]
+ ],
+ "MGGL-C-006.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-006.1 MGGL-C-005.1 a finished job\u2019s item lists first, and the item route carries its mode, prompt, seed, steps, workflow, created time and size",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the viewer shows what made the item MGGL-C-006.1 MGGL-C-021.1 the viewer shows mode, prompt, seed, steps, workflow, created time, file size and chat as recorded, with its actions and the metadata notice",
+   "pass"
+  ]
+ ],
+ "MGGL-C-006.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-006.2 a view address of a video plays inline, answers byte ranges, may be reused, and answers not found once the item is deleted",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "a video in the viewer MGGL-C-006.2 stays paused until played, is served from a view address, and offers play, pause, seek and volume",
+   "pass"
+  ]
+ ],
+ "MGGL-C-006.3": [
+  [
+   "w1-gallery.json",
+   "previous and next follow the filter MGGL-C-006.3 with a videos filter next moves to the next video in list order and skips images; the ends do nothing",
+   "pass"
+  ]
+ ],
+ "MGGL-C-006.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 vector:mggl_item_chat/ich-001 while the origin message exists the source chat names the item, even with a newer fork",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.4 vector:mggl_item_chat/ich-002 the source deleted: the more recently updated fork names and opens it",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-003 the older fork updated last now names the item: order follows updated time, not creation",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-006 a forwarded item as seen on the media host has no chat and names the device",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-006.4 an item shared by its source chat and two forks is named by the source while its origin message exists, then by the more recently updated fork",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "an item shared by a source chat and two forks MGGL-C-006.4 MGGL-C-007.4 the item is named by the source while its origin message exists, then by the more recently updated fork, which open in chat opens",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "an item shared by a source chat and two forks MGGL-C-006.4 after the older fork is updated last, a fresh gallery names it: the rule follows updated time, not fork order",
+   "pass"
+  ]
+ ],
+ "MGGL-C-007.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-003 the older fork updated last now names the item: order follows updated time, not creation",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-007.1 MGGL-C-007.3 vector:mggl_item_chat/ich-004 an item on a hidden branch opens that branch",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-006 a forwarded item as seen on the media host has no chat and names the device",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-007.1 an item from chat B lists chat B and the message that holds it, so Open in chat opens it there",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "open in chat MGGL-C-007.1 open in chat on an item from chat B opens chat B with the item's message in view and the item marked",
+   "pass"
+  ]
+ ],
+ "MGGL-C-007.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-003 the older fork updated last now names the item: order follows updated time, not creation",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-007.2 vector:mggl_item_chat/ich-005 an API-made item has no chat and no open in chat",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-006 a forwarded item as seen on the media host has no chat and names the device",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-007.2 an item made through the API lists no chat, so it offers no Open in chat",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items without a chat MGGL-C-007.2 an item made through the API offers no open in chat, in the viewer or its tile menu",
+   "pass"
+  ]
+ ],
+ "MGGL-C-007.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-007.1 MGGL-C-007.3 vector:mggl_item_chat/ich-004 an item on a hidden branch opens that branch",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-007.3 an item on a branch not shown lists the branch path whose activation shows its message",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "open in chat MGGL-C-007.3 open in chat on an item from a branch not shown opens the chat showing that branch with the item marked",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "open in chat MGGL-C-007.3 negative: open in chat on the shown version's item leaves the shown version unchanged",
+   "pass"
+  ]
+ ],
+ "MGGL-C-007.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.4 vector:mggl_item_chat/ich-002 the source deleted: the more recently updated fork names and opens it",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-003 the older fork updated last now names the item: order follows updated time, not creation",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-006.4 MGGL-C-007.1 MGGL-C-007.2 MGGL-C-007.4 vector:mggl_item_chat/ich-006 a forwarded item as seen on the media host has no chat and names the device",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-007.4 after the source chat is deleted, the item's chat points at the more recently updated fork's message that references it",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "an item shared by a source chat and two forks MGGL-C-006.4 MGGL-C-007.4 the item is named by the source while its origin message exists, then by the more recently updated fork, which open in chat opens",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.1 an item referenced by one chat lists one referencing chat with its title, for the dialog body naming it",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "deleting one item MGGL-C-008.1 delete on one item shows the one-item title with the image word and the body naming its chat",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.2": [
+  [
+   "w1-gallery.json",
+   "deleting one item MGGL-C-008.2 cancelling, by the cancel control or Escape, leaves the item in the gallery and sends no delete",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.3": [
+  [
+   "w1-gallery.json",
+   "deleting one item MGGL-C-008.3 confirming sends one Media delete, removes the item from the gallery, and the open chat tab shows the deleted marker where it was",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.4": [
+  [
+   "w1-gallery.json",
+   "deleting several items MGGL-C-008.4 selecting three items and deleting asks once with the many title showing 3 and removes all three with three Media deletes",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.5": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.5 MGGL-C-009.2 characterisation after a delete the storage summary is lower by the item\u2019s size at once, before the sweep removes its file",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the storage figure MGGL-C-008.5 MGGL-C-009.2 after an item is deleted the figure is lower by its byte size at once",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.6": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.6 characterisation two deletes of one item in quick succession delete it once and neither answers an error",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "deleting one item MGGL-C-008.6 confirming twice in quick succession deletes the item once and shows no error",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.7": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.7 characterisation deleting an item already deleted elsewhere answers without error",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "deleting one item MGGL-C-008.7 deleting an item another tab already deleted removes it from the grid and shows no error",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.8": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.8 an item shared by its source chat and a fork lists 2 referencing chats, and 3 with a second fork (dc-008)",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items with several chats or none MGGL-C-008.8 an item referenced by a source chat and a fork shows the count body with 2, and confirming shows the deleted marker in both chats",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items with several chats or none MGGL-C-008.8 boundary: an item shared by a source and two forks shows the count body with 3",
+   "pass"
+  ]
+ ],
+ "MGGL-C-008.9": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.9 an item made through the API lists no referencing chat, for the body without a chat",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items with several chats or none MGGL-C-008.9 delete on an item made through the API shows the one-item title with the image word and the body without a chat",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "items with several chats or none MGGL-C-008.9 a forwarded item as seen on the media host has the body without a chat too",
+   "pass"
+  ]
+ ],
+ "MGGL-C-009.1": [
+  [
+   "w1-gallery.json",
+   "the storage figure MGGL-C-009.1 the figure shows the parent summary read under the page's credential, never a sum of the listing",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the storage figure MGGL-C-009.1 boundary: an empty store reads 0 items",
+   "pass"
+  ]
+ ],
+ "MGGL-C-009.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-008.5 MGGL-C-009.2 characterisation after a delete the storage summary is lower by the item\u2019s size at once, before the sweep removes its file",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the storage figure MGGL-C-008.5 MGGL-C-009.2 after an item is deleted the figure is lower by its byte size at once",
+   "pass"
+  ]
+ ],
+ "MGGL-C-009.3": [
+  [
+   "w1-gallery.json",
+   "the storage figure MGGL-C-009.3 changing a filter does not change the figure",
+   "pass"
+  ]
+ ],
+ "MGGL-C-009.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-009.4 characterisation images of 1, 2 and 3 MB and a 10 MB video make the summary read 16 MB used by 4 items",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the storage figure MGGL-C-009.4 with images of 1, 2 and 3 MB and a 10 MB video the figure reads 16 MB used by 4 items",
+   "pass"
+  ]
+ ],
+ "MGGL-C-010.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-010.1 a Turbo Link token without media:generate is refused thumbnails and addresses on the host\u2019s fa\u00e7ade",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-010.1 a remote credential without media:generate is refused the gallery listing; with it the items are listed (control)",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "access without media:generate MGGL-C-010.1 a remote browser whose credential lacks media:generate sees the permission refusal and no tiles",
+   "pass"
+  ]
+ ],
+ "MGGL-C-010.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-010.2 a remote credential without media:generate is refused the with-media export and still exports text-only",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "with-media exports that cannot be made MGGL-C-010.2 a credential without media:generate is refused the with-media export, and the text-only export still works",
+   "pass"
+  ]
+ ],
+ "MGGL-C-020.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-020.1 a downloaded file\u2019s bytes equal the stored file\u2019s bytes",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "downloads go to the browser's download manager MGGL-C-020.1 MGGL-C-020.3 MGGL-W-002.2 the viewer's download asks for a download address with the page's time zone and hands it to the browser, never reading the file into the page",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "downloads go to the browser's download manager MGGL-C-020.1 the tile menu's download gives the same address flow",
+   "pass"
+  ]
+ ],
+ "MGGL-C-020.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-020.2 a downloaded image still holds the prompt and workflow metadata it was made with",
+   "pass"
+  ]
+ ],
+ "MGGL-C-020.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-020.3 vector:mggl_download_name/dn-001 a PNG from text to image, UTC",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-020.3 vector:mggl_download_name/dn-002 an MP4 from image to video",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-020.3 vector:mggl_download_name/dn-003 local time crosses midnight ahead of UTC",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-020.3 vector:mggl_download_name/dn-004 local time behind UTC",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-020.3 vector:mggl_download_name/dn-005 negative: prompt text with path and quote characters never reaches the name",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-020.3 the downloaded file is named by value:mggl.download.name in the time zone the page sends",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "downloads go to the browser's download manager MGGL-C-020.1 MGGL-C-020.3 MGGL-W-002.2 the viewer's download asks for a download address with the page's time zone and hands it to the browser, never reading the file into the page",
+   "pass"
+  ]
+ ],
+ "MGGL-C-020.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-020.4 downloading an item deleted after the viewer opened answers deleted and serves no bytes",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "downloads go to the browser's download manager MGGL-C-020.4 downloading an item deleted after the viewer opened shows the deleted text in the viewer's error and saves nothing",
+   "pass"
+  ]
+ ],
+ "MGGL-C-020.5": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-020.5 MGGL-C-104 a download address answers a byte range with 206, its content-range and exactly those bytes",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-020.5 MGGL-C-104 SF-61 a download interrupted midway resumes by Range on the same address, and the address is spent once the last byte is delivered",
+   "pass"
+  ],
+  [
+   "l-020.5.tap",
+   "QA MGGL-C-020.5 measure:mggl-download-memory",
+   "pass"
+  ]
+ ],
+ "MGGL-C-021.1": [
+  [
+   "w1-gallery.json",
+   "the viewer shows what made the item MGGL-C-006.1 MGGL-C-021.1 the viewer shows mode, prompt, seed, steps, workflow, created time, file size and chat as recorded, with its actions and the metadata notice",
+   "pass"
+  ]
+ ],
+ "MGGL-C-021.2": [
+  [
+   "w1-gallery.json",
+   "the export dialog MGGL-C-021.2 the export dialog of a chat with generated media shows the metadata notice; one without media does not",
+   "pass"
+  ]
+ ],
+ "MGGL-C-030.1": [
+  [
+   "w1-gallery.json",
+   "the export dialog MGGL-C-030.1 the dialog opens with include media off, also right after an export made with it on",
+   "pass"
+  ]
+ ],
+ "MGGL-C-030.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 vector:mggl_export_plan/ep-001 two 3 MB images: 2 files, about 6 MB",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-030.2 the export plan of a chat with two 3 MB images counts 2 files and their bytes, and allows the export",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the export dialog MGGL-C-030.2 for a chat with two generated images of 3 MB each the option's detail shows 2 files and about 6 MB",
+   "pass"
+  ]
+ ],
+ "MGGL-C-030.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.3 vector:mggl_export_plan/ep-002 no generated media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-030.3 the export plan of a chat with no generated media answers no_media with no files",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the export dialog MGGL-C-030.3 for a chat with no generated media the option cannot be turned on, even by keyboard, and says so",
+   "pass"
+  ]
+ ],
+ "MGGL-C-030.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.4 vector:mggl_export_plan/ep-009 one image on the shown branch and one on a regenerated-away branch: 1 file",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-030.4 the export plan counts only the item on the shown branch, not one on a regenerated-away branch",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the export dialog MGGL-C-030.4 with one image on the shown branch and one on a regenerated-away branch, the detail shows 1 file and that image's size",
+   "pass"
+  ]
+ ],
+ "MGGL-C-031.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-031.1 MGGL-C-031.2 vector:mggl_export_descriptions/ed-001 text-only: files_included false, descriptions without bytes, sizes or hashes",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-031.1 MGGL-C-031.2 a default export of a chat with generated media holds no file bytes and describes each item in its message",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "saving an export MGGL-C-031.1 SB-21 a text-only export through the dialog is named in the page's time zone: it asks for an export address with the page's zone, not the UTC-named download",
+   "pass"
+  ]
+ ],
+ "MGGL-C-031.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-031.1 MGGL-C-031.2 vector:mggl_export_descriptions/ed-001 text-only: files_included false, descriptions without bytes, sizes or hashes",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-031.1 MGGL-C-031.2 a default export of a chat with generated media holds no file bytes and describes each item in its message",
+   "pass"
+  ]
+ ],
+ "MGGL-C-031.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-031.3 vector:mggl_export_descriptions/ed-003 a chat without generated media: no media field anywhere",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-031.3 characterisation a chat without generated media exports the same snapshot as before this feature",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.1 MGGL-C-032.2 a with-media export of three items is one uncompressed archive, chat file first, exact length, each media file byte-identical",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.1 MGGL-C-032.2 a with-media export of three items is one uncompressed archive, chat file first, exact length, each media file byte-identical",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.3": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.3 MGGL-C-032.4 a with-media export leaves out uploaded attachments, voice clips and code tool files, and strips their references",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.3 MGGL-C-032.4 a with-media export leaves out uploaded attachments, voice clips and code tool files, and strips their references",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.5": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-032.5 vector:mggl_export_descriptions/ed-002 with media: entries, sizes and hashes; a deleted item only as a description marked deleted",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.5 a deleted item of the chat has no file in the export and is described as deleted",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.6": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-032.6 vector:mggl_export_descriptions/ed-004 an item referenced only on a branch not shown has no entry and no description",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-032.6 vector:mggl_export_descriptions/ed-006 text-only form: a hidden-branch item has no description either",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.6 an item referenced only on a branch not shown has no file and no description in the export",
+   "pass"
+  ]
+ ],
+ "MGGL-C-032.7": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-032.7 vector:mggl_export_descriptions/ed-005 a fork's export holds its two shared items and its own: three entries",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-032.7 vector:mggl_export_plan/ep-011 a fork with two shared items and one of its own counts three",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-032.7 a with-media export of a fork sharing two items with its source and holding one of its own holds three media files",
+   "pass"
+  ]
+ ],
+ "MGGL-C-033.1": [
+  [
+   "l-rest.tap",
+   "QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming",
+   "fail"
+  ],
+  [
+   "l-rerun-033.tap",
+   "QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming",
+   "fail"
+  ]
+ ],
+ "MGGL-C-033.2": [
+  [
+   "l-rest.tap",
+   "QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming",
+   "fail"
+  ],
+  [
+   "l-rerun-033.tap",
+   "QA MGGL-C-033.1 MGGL-C-033.2 measure:mggl-export-streaming",
+   "fail"
+  ]
+ ],
+ "MGGL-C-034.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-034.1 vector:mggl_export_plan/ep-003 a running and a queued job are left out",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-034.1 a chat with one done item and one running job exports with one media file",
+   "pass"
+  ]
+ ],
+ "MGGL-C-034.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-034.2 deleting an item while its chat\u2019s export streams yields an archive that opens, holding the item whole or only describing it",
+   "pass"
+  ]
+ ],
+ "MGGL-C-035.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-035.1 MGGL-C-035.2 with the host offline a with-media export on the device is refused naming the machine, and the text-only export still works",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "with-media exports that cannot be made MGGL-C-035.1 MGGL-C-035.2 with the media host offline the export names the machine and saves nothing; export without media then saves the text-only file",
+   "pass"
+  ]
+ ],
+ "MGGL-C-035.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-035.1 MGGL-C-035.2 with the host offline a with-media export on the device is refused naming the machine, and the text-only export still works",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "with-media exports that cannot be made MGGL-C-035.1 MGGL-C-035.2 with the media host offline the export names the machine and saves nothing; export without media then saves the text-only file",
+   "pass"
+  ]
+ ],
+ "MGGL-C-036.1": [
+  [
+   "l-rest.tap",
+   "QA MGGL-C-036.1 flow:mggl-export-import-at-limit",
+   "pass"
+  ]
+ ],
+ "MGGL-C-036.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-036.2 vector:mggl_export_plan/ep-006 one byte over value:mggl.import.max_bytes is too large",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "with-media exports that cannot be made MGGL-C-036.2 MGGL-C-036.4 media over value:mggl.import.max_bytes show the too-large text with both limits and save nothing; export without media then saves the text-only file",
+   "pass"
+  ],
+  [
+   "l-rest.tap",
+   "QA MGGL-C-036.2 flow:mggl-export-limits (4.5 GiB chat)",
+   "pass"
+  ]
+ ],
+ "MGGL-C-036.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-004 deleted items are not counted (they appear as descriptions only)",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-005 boundary: an archive of exactly value:mggl.import.max_bytes may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-007 boundary: 999 items make 1000 entries and may start",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-036.3 vector:mggl_export_plan/ep-008 1000 items need 1001 entries and are too large",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-030.2 MGGL-C-030.3 MGGL-C-030.4 MGGL-C-034.1 MGGL-C-036.2 MGGL-C-036.3 vector:mggl_export_plan/ep-010 only hidden-branch media: the option is unavailable",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-036.3 MGGL-C-036.4 a chat with more items than value:mggl.import.max_entries allows is refused too_large with media, and exports text-only without",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "with-media exports that cannot be made MGGL-C-036.3 more generated items than fit in value:mggl.import.max_entries show the too-large text",
+   "pass"
+  ]
+ ],
+ "MGGL-C-036.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-036.3 MGGL-C-036.4 a chat with more items than value:mggl.import.max_entries allows is refused too_large with media, and exports text-only without",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "with-media exports that cannot be made MGGL-C-036.2 MGGL-C-036.4 media over value:mggl.import.max_bytes show the too-large text with both limits and save nothing; export without media then saves the text-only file",
+   "pass"
+  ]
+ ],
+ "MGGL-C-040.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ]
+ ],
+ "MGGL-C-040.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ]
+ ],
+ "MGGL-C-040.3": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-040.1 MGGL-C-040.2 MGGL-C-040.3 an exported chat imports as a new chat whose items read byte-identical under new IDs, with their mode, prompt and created time",
+   "pass"
+  ]
+ ],
+ "MGGL-C-040.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-005 deleting an imported chat with no other reference removes all its items",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-040.4 vector:mggl_reference_delete/rd-006 an imported chat forked before its delete keeps the shared item listed",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-040.4 deleting an imported chat removes its items; a fork made before keeps the item it shares",
+   "pass"
+  ]
+ ],
+ "MGGL-C-040.5": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-040.5 MGGL-C-005.7 importing the same export twice yields two chats with six distinct items, each announced once on another subscriber",
+   "pass"
+  ]
+ ],
+ "MGGL-C-041.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-041.1 a text-only export with two media descriptions imports with two not-included placeholders carrying type and prompt, and no media item",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "media descriptions without their files MGGL-C-041.1 a text-only export with two media descriptions shows two not-included placeholders with their type and prompt, as text",
+   "pass"
+  ]
+ ],
+ "MGGL-C-041.2": [
+  [
+   "d2-gallery.tap",
+   "R1 characterisation MGGL-C-041.2 the pre-feature export fixture imports with the same roles and contents in order",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 vector:mggl_import_check/ic-002 one byte over value:mggl.import.max_bytes is refused",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the import result line MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 a file over the archive limits is refused with the too-large text naming both limits, and no chat opens",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.1 a file declared larger than value:mggl.import.max_bytes is refused too_large before it is read, and no chat is created",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.2 vector:mggl_import_check/ic-004 declared unpacked total over the cap is refused",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.2 vector:mggl_import_check/ic-005 a directory that lies small but unpacks over the cap is refused when counted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the import result line MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 a file over the archive limits is refused with the too-large text naming both limits, and no chat opens",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.2 an archive whose directory declares entries unpacking past value:mggl.import.max_bytes is refused too_large, creating nothing",
+   "pass"
+  ],
+  [
+   "l-rest.tap",
+   "QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-lying",
+   "pass"
+  ],
+  [
+   "l-rest.tap",
+   "QA MGGL-C-042.2 contract:mggl-import-bounds import-bomb-declared",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.3 vector:mggl_import_check/ic-006 one entry over value:mggl.import.max_entries is refused",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the import result line MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 a file over the archive limits is refused with the too-large text naming both limits, and no chat opens",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.3 an archive with more than value:mggl.import.max_entries entries is refused too_large",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.4 vector:mggl_import_check/ic-008 parent-folder and absolute names are left out",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.4 entries named with a parent-folder or absolute path write no file outside storage and are left out",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.5": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.5 vector:mggl_import_check/ic-009 a media entry whose content is text is left out and counted, the rest import",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the import result line MGGL-C-042.5 MGGL-C-042.9 an import that left one media file out opens its chat and says so with the skipped count",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.5 a media entry holding text is left out, the other two import, skipped 1",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.6": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.6 vector:mggl_import_check/ic-010 an entry no message refers to is ignored",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.6 an entry no message refers to creates no media item",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.6 an entry no message refers to creates no media item",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.6 an entry no message refers to creates no media item",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.6 an entry no message refers to creates no media item",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.7": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.7 vector:mggl_import_check/ic-011 an archive without a chat file is invalid",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the import result line MGGL-C-042.7 a file with no chat file is refused with the invalid text, and no chat opens",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.7 an archive with no chat file is refused invalid, whatever content type it is sent with",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.8": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.8 vector:mggl_import_check/ic-013 an entry one byte over value:mgen.media.max_bytes is left out and counted, the others import",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.8 vector:mggl_import_check/ic-015 boundary: an entry of exactly value:mgen.media.max_bytes imports",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.8 a media entry declaring value:mgen.media.max_bytes plus one is left out and counted; the valid image imports",
+   "pass"
+  ],
+  [
+   "l-rest.tap",
+   "QA MGGL-C-042.8 contract:mggl-import-bounds at-limit and over-limit entries",
+   "pass"
+  ]
+ ],
+ "MGGL-C-042.9": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-001 a valid export of two media imports both",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-003 boundary: exactly value:mggl.import.max_bytes is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-007 boundary: exactly value:mggl.import.max_entries entries is accepted",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-012 a file that is neither an archive nor JSON by content is invalid, whatever its name",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.1 MGGL-C-042.2 MGGL-C-042.3 MGGL-C-042.4 MGGL-C-042.5 MGGL-C-042.6 MGGL-C-042.7 MGGL-C-042.8 MGGL-C-042.9 vector:mggl_import_check/ic-014 a referenced entry missing from the archive is counted as skipped",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-042.9 vector:mggl_import_check/ic-016 an entry whose hash differs from its description's is left out and counted; the others import",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the import result line MGGL-C-042.5 MGGL-C-042.9 an import that left one media file out opens its chat and says so with the skipped count",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-042.9 an entry whose bytes differ from its described hash creates no item, shows a not-included placeholder and skipped 1, and the rest import",
+   "pass"
+  ]
+ ],
+ "MGGL-C-043.1": [
+  [
+   "l-rest.tap",
+   "QA MGGL-C-043.1 flow:mggl-import-all-or-nothing (refusal on the last entry)",
+   "pass"
+  ]
+ ],
+ "MGGL-C-043.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists",
+   "pass"
+  ],
+  [
+   "ia-run1.tap",
+   "MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists",
+   "pass"
+  ],
+  [
+   "ia-run2.tap",
+   "MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists",
+   "pass"
+  ],
+  [
+   "ia-run3.tap",
+   "MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-050.1 a forwarding device\u2019s gallery lists its own chats\u2019 items and none of the media host\u2019s own",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-050.2 MGGL-C-050.5 with the media host offline a thumbnail on the device answers host_unreachable naming the machine, and is served again once it returns",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-050.2 MGGL-C-050.7 with the media host offline each tile and the storage figure show that the host cannot be reached, with no size",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.3": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-050.3 with the media host offline the device\u2019s listing still filters and its item route answers the kept record",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-050.3 MGGL-C-050.4 with the media host offline filters work, the viewer shows prompt, mode and created time without the file, and download is refused",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-050.4 with the media host offline a download address on the device is refused host_unreachable naming the machine",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-050.3 MGGL-C-050.4 with the media host offline filters work, the viewer shows prompt, mode and created time without the file, and download is refused",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.5": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-050.2 MGGL-C-050.5 with the media host offline a thumbnail on the device answers host_unreachable naming the machine, and is served again once it returns",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-050.5 when the media host is reachable again the open gallery shows thumbnails without a reload",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.6": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-050.6 after a thumbnail and a download through the device, its storage holds no copy of the file or the thumbnail",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-050.6 the storage figure names the media host with the host's summary for the link",
+   "pass"
+  ]
+ ],
+ "MGGL-C-050.7": [
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-050.2 MGGL-C-050.7 with the media host offline each tile and the storage figure show that the host cannot be reached, with no size",
+   "pass"
+  ]
+ ],
+ "MGGL-C-051.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-051.1 MGGL-C-051.2 deleting on the device with the host offline hides the item at once, and the host deletes it once the link returns",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's gallery MGGL-C-051.1 deleting an item with the media host offline removes it from the gallery at once",
+   "pass"
+  ]
+ ],
+ "MGGL-C-051.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-051.1 MGGL-C-051.2 deleting on the device with the host offline hides the item at once, and the host deletes it once the link returns",
+   "pass"
+  ]
+ ],
+ "MGGL-C-052.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-052.1 MGGL-C-052.2 MGGL-C-052.3 importing a three-item export on the device stores the items on the host as forwarded, byte-identical, with no copy on the device",
+   "pass"
+  ]
+ ],
+ "MGGL-C-052.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-052.1 MGGL-C-052.2 MGGL-C-052.3 importing a three-item export on the device stores the items on the host as forwarded, byte-identical, with no copy on the device",
+   "pass"
+  ]
+ ],
+ "MGGL-C-052.3": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-052.1 MGGL-C-052.2 MGGL-C-052.3 importing a three-item export on the device stores the items on the host as forwarded, byte-identical, with no copy on the device",
+   "pass"
+  ]
+ ],
+ "MGGL-C-052.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-052.4 an item upload retried after a dropped answer leaves one item on the host, with the same request key",
+   "pass"
+  ]
+ ],
+ "MGGL-C-052.5": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-005 deleting an imported chat with no other reference removes all its items",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-005.2 MGGL-C-005.3 MGGL-C-005.8 MGGL-C-040.4 MGGL-C-052.5 vector:mggl_reference_delete/rd-007 negative: deleting a chat that references nothing changes nothing",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-052.5 deleting the imported chat on the device deletes on the host its items no other chat there references",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.1": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.1 MGGL-C-053.2 MGGL-C-053.3 MGGL-C-053.4 vector:mggl_import_refusal/ir-001 ready: the import proceeds",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.1 vector:mggl_import_refusal/ir-002 unreachable names the machine",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.1 MGGL-C-053.7 with the host offline an import on the device is refused forward_unreachable naming the machine and creates nothing anywhere",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.1 with the media host offline the dialog names the machine with the three choices, and no chat opens",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.2": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.1 MGGL-C-053.2 MGGL-C-053.3 MGGL-C-053.4 vector:mggl_import_refusal/ir-001 ready: the import proceeds",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.2 vector:mggl_import_refusal/ir-003 no link chosen offers the link settings",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.2 with no link chosen an import on the device is refused forward_not_configured",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.2 with no link chosen the dialog says so, and its link settings control opens Settings > Media generation",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.3": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.1 MGGL-C-053.2 MGGL-C-053.3 MGGL-C-053.4 vector:mggl_import_refusal/ir-001 ready: the import proceeds",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.3 vector:mggl_import_refusal/ir-004 a token without media:generate names the machine",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.3 with a link token lacking media:generate an import on the device is refused forward_forbidden naming the machine, creating nothing on either side",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.3 with a link token lacking media:generate the dialog names the machine",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.4": [
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.1 MGGL-C-053.2 MGGL-C-053.3 MGGL-C-053.4 vector:mggl_import_refusal/ir-001 ready: the import proceeds",
+   "pass"
+  ],
+  [
+   "d1-vectors.tap",
+   "MGGL-C-053.4 vector:mggl_import_refusal/ir-005 cut after two of five uploads: both are deleted on the host",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.4 cutting the link after two of five uploads refuses the import, leaves no chat on the device, and the host holds none of the five once it returns",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.4 a refusal part way through the upload shows the same unreachable dialog",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.5": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.5 importing without media with the host offline creates the chat with one not-included placeholder per entry and no media item anywhere",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.5 import without media sends the same file again with media skipped and opens the chat (SF-13)",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.6": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.6 retrying the import once the host is reachable imports the chat with all its media",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.6 try again sends the same file again with its media and opens the chat once the host takes it",
+   "pass"
+  ]
+ ],
+ "MGGL-C-053.7": [
+  [
+   "d2-gallery.tap",
+   "MGGL-C-053.1 MGGL-C-053.7 with the host offline an import on the device is refused forward_unreachable naming the machine and creates nothing anywhere",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the forwarding device's refusal dialog MGGL-C-053.7 cancel closes the dialog, sends nothing more and opens no chat",
+   "pass"
+  ]
+ ],
+ "MGGL-C-060.1": [
+  [
+   "w1-gallery.json",
+   "tiles by keyboard and screen reader MGGL-C-060.1 every tile is reachable by keyboard and named by its type, mode, prompt and date, plus its duration for a video",
+   "pass"
+  ]
+ ],
+ "MGGL-C-060.2": [
+  [
+   "w1-gallery.json",
+   "tiles by keyboard and screen reader MGGL-C-060.2 arrow keys move focus one tile at a time and Enter opens the focused tile in the viewer",
+   "pass"
+  ]
+ ],
+ "MGGL-C-060.3": [
+  [
+   "w1-gallery.json",
+   "dialogs keep and return focus MGGL-C-060.3 the delete confirmation keeps focus inside through repeated Tab and returns it to the delete control on close",
+   "pass"
+  ]
+ ],
+ "MGGL-C-060.4": [
+  [
+   "w1-gallery.json",
+   "polite announcements MGGL-C-060.4 a filter change gives one polite result count announcement, a deletion one deleted announcement, and re-selecting the same filter none",
+   "pass"
+  ]
+ ],
+ "MGGL-C-060.5": [
+  [
+   "w1-gallery.json",
+   "dialogs keep and return focus MGGL-C-060.5 every control of the export dialog is labelled and operable by keyboard, Space toggling include media",
+   "pass"
+  ]
+ ],
+ "MGGL-C-060.6": [
+  [
+   "w1-gallery.json",
+   "dialogs keep and return focus MGGL-C-060.6 the import refusal dialog is announced with its message, keeps focus inside, and each choice is reached by Tab and activated by Enter",
+   "pass"
+  ]
+ ],
+ "MGGL-C-061.1": [
+  [
+   "w1-gallery.json",
+   "gallery text comes from string keys MGGL-C-061.1 the gallery screen, viewer and delete confirmation show no text outside the string-key markers",
+   "fail"
+  ],
+  [
+   "w1-gallery.json",
+   "gallery text comes from string keys MGGL-C-061.1 the export dialog of a chat with media shows no text outside the markers",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "gallery text comes from string keys MGGL-C-061.1 the import refusal dialog shows no text outside the markers",
+   "pass"
+  ],
+  [
+   "w1-strings-rerun.json",
+   "gallery text comes from string keys MGGL-C-061.1 the gallery screen, viewer and delete confirmation show no text outside the string-key markers",
+   "fail"
+  ],
+  [
+   "w1-strings-rerun.json",
+   "gallery text comes from string keys MGGL-C-061.1 the export dialog of a chat with media shows no text outside the markers",
+   "pass"
+  ],
+  [
+   "w1-strings-rerun.json",
+   "gallery text comes from string keys MGGL-C-061.1 the import refusal dialog shows no text outside the markers",
+   "pass"
+  ]
+ ],
+ "MGGL-C-061.2": [
+  [
+   "w1-gallery.json",
+   "sizes follow the locale MGGL-C-061.2 in de-DE the storage figure shows a fractional size with a comma; en-US uses a period (control)",
+   "pass"
+  ]
+ ],
+ "MGGL-C-061.3": [
+  [
+   "w1-gallery.json",
+   "the type word MGGL-C-061.3 (markers) the video's tile name, delete title and placeholder use the video word, and the image's three the image word",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the type word MGGL-C-061.3 (en-US) the video's tile name, delete title and placeholder use the video word, and the image's three the image word",
+   "pass"
+  ],
+  [
+   "w1-strings-rerun.json",
+   "the type word MGGL-C-061.3 (markers) the video's tile name, delete title and placeholder use the video word, and the image's three the image word",
+   "pass"
+  ],
+  [
+   "w1-strings-rerun.json",
+   "the type word MGGL-C-061.3 (en-US) the video's tile name, delete title and placeholder use the video word, and the image's three the image word",
+   "pass"
+  ]
+ ],
+ "MGGL-W-001.1": [
+  [
+   "w1-gallery.json",
+   "the gallery addresses MGGL-W-001.1 opening /workspace/media in a new tab shows the gallery and the mode control marks Media",
+   "pass"
+  ]
+ ],
+ "MGGL-W-001.2": [
+  [
+   "d2-gallery.tap",
+   "MGGL-W-001.2 the gallery item route answers an item by its ID, a deleted item with the deleted marker, and an unknown ID as not found",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the gallery addresses MGGL-W-001.2 opening /workspace/media/<id> shows that item in the viewer; for a deleted item it shows the deleted text",
+   "pass"
+  ]
+ ],
+ "MGGL-W-001.3": [
+  [
+   "w1-gallery.json",
+   "the gallery addresses MGGL-W-001.3 back from the viewer returns to the grid scrolled to the tile that was opened",
+   "pass"
+  ]
+ ],
+ "MGGL-W-001.4": [
+  [
+   "w1-gallery.json",
+   "the Media row of the mode control MGGL-W-001.4 Media is a full-width row directly below the Chat row",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the Media row of the mode control MGGL-W-001.4 with a text classification model the text classification row stays last, below Media",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "the Media row of the mode control MGGL-W-001.4 picking Media opens the gallery",
+   "pass"
+  ]
+ ],
+ "MGGL-W-001.5": [
+  [
+   "w1-gallery.json",
+   "the Media row of the mode control MGGL-W-001.5 while a text classification model has taken the workspace over there is no Media entry, and /workspace/media lands where a chat address does",
+   "pass"
+  ]
+ ],
+ "MGGL-W-002.1": [
+  [
+   "d2-gallery.tap",
+   "MGGL-W-002.1 a remote browser gets a download address with its credential and saves the stored bytes through it without one",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "downloads go to the browser's download manager MGGL-W-002.1 a remote browser downloads through the address too, so the file is saved on its own device",
+   "pass"
+  ]
+ ],
+ "MGGL-W-002.2": [
+  [
+   "w1-gallery.json",
+   "downloads go to the browser's download manager MGGL-C-020.1 MGGL-C-020.3 MGGL-W-002.2 the viewer's download asks for a download address with the page's time zone and hands it to the browser, never reading the file into the page",
+   "pass"
+  ],
+  [
+   "b-W-002.2.tap",
+   "QA MGGL-W-002.2 measure:mggl-web-download-page-memory",
+   "pass"
+  ]
+ ],
+ "MGGL-W-002.3": [
+  [
+   "d2-gallery.tap",
+   "MGGL-W-002.3 a download address used once answers not found with no bytes",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-W-002.3 a download address expires after value:mggl.download_address_s and then answers not found with no bytes",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-W-002.3 a download address is bound to the credential that asked for it: once that credential is revoked the address serves nothing",
+   "pass"
+  ],
+  [
+   "d2-gallery.tap",
+   "MGGL-W-002.3 SF-61 an interrupted download\u2019s address still expires after value:mggl.download_address_s, and a fresh address resumes by Range",
+   "pass"
+  ]
+ ],
+ "MGGL-W-002.4": [
+  [
+   "d2-gallery.tap",
+   "MGGL-W-002.4 SB-21 a with-media export is named by value:mggl.export.name with the local date of the time zone the page sends",
+   "pass"
+  ],
+  [
+   "w1-gallery.json",
+   "saving an export MGGL-W-002.4 a with-media export is saved by the browser's download manager from its export address, never read into the page",
+   "pass"
+  ]
+ ],
+ "MGGL-W-003.1": [
+  [
+   "w1-gallery.json",
+   "the import picker and upload MGGL-W-003.1 the picker accepts .turbollm-chat.json, .json and .turbollm-chat.zip, and a picked archive imports and opens its chat",
+   "pass"
+  ]
+ ],
+ "MGGL-W-003.2": [
+  [
+   "w1-gallery.json",
+   "the import picker and upload MGGL-W-003.2 a with-media file is sent as the picked file itself, never read into the page, and the progress percent rises to 100 without going down",
+   "pass"
+  ],
+  [
+   "b-W-003.2.tap",
+   "QA MGGL-W-003.2 measure:mggl-web-import-upload",
+   "pass"
+  ]
+ ],
+ "MGGL-W-004.1": [
+  [
+   "w1-gallery.json",
+   "deleting several items MGGL-W-004.1 Ctrl-click on three tiles then Delete opens one confirmation showing 3",
+   "pass"
+  ]
+ ],
+ "MGGL-W-004.2": [
+  [
+   "w1-gallery.json",
+   "deleting several items MGGL-W-004.2 Shift-click from the first to the fifth tile selects five items, and Space after Select adds the focused tile",
+   "pass"
+  ]
+ ]
+}

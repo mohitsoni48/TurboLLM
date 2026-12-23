@@ -1,0 +1,30 @@
+TAP version 13
+# Subtest: MGNB-C-009.1 MGNB-C-009.2 measure:mgnb-offline-judging with every non-loopback connection refused, the real classifier judges a safe and an NSFW image safe and flagged, and opens no connection
+not ok 1 - MGNB-C-009.1 MGNB-C-009.2 measure:mgnb-offline-judging with every non-loopback connection refused, the real classifier judges a safe and an NSFW image safe and flagged, and opens no connection
+  ---
+  duration_ms: 0.819958
+  type: 'test'
+  location: '/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/measure-offline-judging.ts:32:1'
+  failureType: 'testCodeFailure'
+  error: 'MGNB_OFFLINE_NSFW_IMAGE names no image from the tuning set'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    tuningImage (/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/measure-offline-judging.ts:28:10)
+    TestContext.<anonymous> (/Users/manish/Documents/TurboLLM/turbollm/src/media/nsfw/test/measure-offline-judging.ts:34:16)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 443.271542

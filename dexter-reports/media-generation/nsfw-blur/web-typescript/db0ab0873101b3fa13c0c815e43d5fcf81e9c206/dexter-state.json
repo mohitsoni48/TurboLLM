@@ -1,0 +1,1900 @@
+{
+  "project": "/Users/manish/Documents/TurboLLM",
+  "feature": "media-generation/nsfw-blur",
+  "target": "web-typescript",
+  "state": {
+    "mapping": {
+      "MGNB-C-001.1": {
+        "scenario": "Preconditions: defaults; comfy-stub outputs `fixtures/image-flagged.png`; a second tab B2 open on the Media gallery. Expected: With the setting on, a job whose output is flagged ends `done` and its item appears in its chat and in the Media gallery. Observed through flow:mgnb-flagged-job-completes in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-flagged-job-completes"
+      },
+      "MGNB-C-001.2": {
+        "scenario": "Preconditions: defaults; fake-classifier stalls on every frame; comfy-stub renders 5 steps at 100 ms and outputs `fixtures/image-flagged.png`. A control run with the setting off measures the time from submit to `done`. Expected: With the classifier stalled, a job still ends `done` without waiting for its verdict. Observed through flow:mgnb-judge-timeout in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-judge-timeout"
+      },
+      "MGNB-C-001.3": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item `flagged` and blurred in the Media gallery viewer. Expected: Downloading a flagged, unrevealed item gives bytes identical to the stored file, without a reveal first. Observed through flow:mgnb-download-unrevealed in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-download-unrevealed"
+      },
+      "MGNB-C-001.4": {
+        "scenario": "Preconditions: defaults; comfy-stub outputs `fixtures/image-flagged.png` for image calls and `video-flagged.mp4` for video calls. Expected: An OpenAI-compatible endpoint returning a flagged item returns bytes identical to the stored file and no verdict field, whatever the setting. Observed through contract:mgnb-api-unchanged in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-api-unchanged"
+      },
+      "MGNB-C-001.5": {
+        "scenario": "Preconditions: defaults; a chat with one `flagged` image and one `flagged` video, both blurred in B1. Expected: A chat export with \"Include generated media\" on contains a flagged item byte-identical to the stored file. Observed through flow:mgnb-export-unchanged in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-export-unchanged"
+      },
+      "MGNB-C-002.1": {
+        "scenario": "Preconditions: fresh install of the build under test (empty data folder, no configuration file). Expected: On a fresh install, `string:mgnb.settings.blur` is off. Observed through flow:mgnb-setting-default in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-default"
+      },
+      "MGNB-C-002.2": {
+        "scenario": "Preconditions: setting off; three items: F `flagged` (judged earlier with the setting on), U `unchecked` (judged with the classifier absent), and N never judged (made with the setting off, so `pending`); fake-classifier waits 5 s per frame. Tab B1 shows F, U and N in their chat; tab B2 the Media gallery. A page-lifetime marker is set in both tabs. Expected: Turning the setting on blurs an item already judged `flagged` that is shown in an open chat and in an open gallery, without a reload. Observed through flow:mgnb-setting-live-toggle in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-live-toggle"
+      },
+      "MGNB-C-002.3": {
+        "scenario": "Preconditions: setting off; three items: F `flagged` (judged earlier with the setting on), U `unchecked` (judged with the classifier absent), and N never judged (made with the setting off, so `pending`); fake-classifier waits 5 s per frame. Tab B1 shows F, U and N in their chat; tab B2 the Media gallery. A page-lifetime marker is set in both tabs. Expected: Turning the setting off removes every blur and overlay at once, without a reload. Observed through flow:mgnb-setting-live-toggle in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-live-toggle"
+      },
+      "MGNB-C-002.4": {
+        "scenario": "Preconditions: setting off; a remote-access credential granted read access without config write; a second one with config write as control. Expected: A remote credential without config write is refused a change of the setting, and the setting is unchanged. Observed through contract:mgnb-setting-write-capability in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-setting-write-capability"
+      },
+      "MGNB-C-002.5": {
+        "scenario": "Preconditions: setting off. Expected: The setting reads the same after the daemon restarts. Observed through flow:mgnb-setting-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-survives-restart"
+      },
+      "MGNB-C-002.6": {
+        "scenario": "Preconditions: setting off; items with each verdict: `flagged` image, `flagged` video, `unchecked` image, `pending` image (made while off); a job rendering with preview frames. Expected: With the setting off, items of every verdict, including `flagged`, `unchecked` and `pending`, are shown with no blur and no overlay. Observed through flow:mgnb-setting-off-no-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-off-no-blur"
+      },
+      "MGNB-C-002.7": {
+        "scenario": "Preconditions: setting off; three items: F `flagged` (judged earlier with the setting on), U `unchecked` (judged with the classifier absent), and N never judged (made with the setting off, so `pending`); fake-classifier waits 5 s per frame. Tab B1 shows F, U and N in their chat; tab B2 the Media gallery. A page-lifetime marker is set in both tabs. Expected: Turning the setting on while a never-judged item is shown blurs it at once with `string:mgnb.overlay.pending`, before it has been judged. Observed through flow:mgnb-setting-live-toggle in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-live-toggle"
+      },
+      "MGNB-C-003.1": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: A flagged image in the chat result card is blurred, labelled `string:mgnb.overlay.flagged` and offers `string:mgnb.action.reveal`. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.2": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: The same flagged image is blurred in its Media gallery tile. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.3": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: Opening a flagged image in the gallery's full-size viewer shows it blurred until revealed. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.4": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: A flagged image chosen as the input of an image to image job shows blurred in the composer's input thumbnail. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.5": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-safe.png`, item S reading `safe`; a second done with `fixtures/image-below-threshold.png` reading `safe`. Expected: A `safe` image is shown with no blur and no overlay in the card, tile, viewer and composer. Observed through flow:mgnb-safe-never-blurred in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-safe-never-blurred"
+      },
+      "MGNB-C-003.6": {
+        "scenario": "Preconditions: `goldens/card-flagged-landscape.source.png` (480 \u00d7 270) and `goldens/card-flagged-portrait.source.png` (216 \u00d7 384) loaded through the test hook as a `flagged` item's stored file, shown in the chat result card with its media box at exactly the source's size, one device pixel per CSS pixel, setting on, not revealed, light theme, animations off. Expected: golden: a flagged image in the chat result card at the reference size renders with a blur radius of `value:mgnb.blur.strength` of its shorter displayed side, with the label and reveal control centred over it. Observed through golden:mgnb-card-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "golden:mgnb-card-blur"
+      },
+      "MGNB-C-004.1": {
+        "scenario": "Preconditions: defaults; video fixtures written; a text to video job done with `video-flagged.mp4`, item V reading `flagged`; autoplay allowed in the browser so a video that autoplays would play. Expected: A flagged video in the chat result card shows a blurred poster frame and does not start playing on its own. Observed through flow:mgnb-video-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-video-blur"
+      },
+      "MGNB-C-004.2": {
+        "scenario": "Preconditions: defaults; video fixtures written; a text to video job done with `video-flagged.mp4`, item V reading `flagged`; autoplay allowed in the browser so a video that autoplays would play. Expected: Activating `string:mgnb.action.reveal` on a flagged video shows its play control, and it then plays unblurred. Observed through flow:mgnb-video-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-video-blur"
+      },
+      "MGNB-C-004.3": {
+        "scenario": "Preconditions: defaults; video fixtures written; a text to video job done with `video-flagged.mp4`, item V reading `flagged`; autoplay allowed in the browser so a video that autoplays would play. Expected: A flagged video's gallery thumbnail is blurred. Observed through flow:mgnb-video-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-video-blur"
+      },
+      "MGNB-C-005.1": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: With the setting on, every preview frame of a rendering job is blurred and labelled `string:mgnb.overlay.preview`. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-005.2": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: After revealing a job's previews, its next preview frames are unblurred and a second job's previews remain blurred. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-005.3": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: A job whose previews were revealed shows its flagged result item revealed in the same client view session. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-005.4": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: With the setting off, preview frames are shown unblurred. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-006.1": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: Revealing an item in the chat result card shows it unblurred in the Media gallery of the same tab. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-006.2": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: Revealing one flagged item leaves a second flagged item blurred. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-006.3": {
+        "scenario": "Preconditions: defaults; a `flagged` item A shown in tab B1 of browser one; browser two (a separate browser profile, local or remote) open on the same chat. Expected: After the tab is reloaded, a revealed item is blurred again. Observed through flow:mgnb-reveal-session-end in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-session-end"
+      },
+      "MGNB-C-006.4": {
+        "scenario": "Preconditions: defaults; a `flagged` item A shown in tab B1 of browser one; browser two (a separate browser profile, local or remote) open on the same chat. Expected: An item revealed in one browser is still blurred in another browser connected to the same daemon. Observed through flow:mgnb-reveal-session-end in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-session-end"
+      },
+      "MGNB-C-006.5": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: Activating `string:mgnb.action.hide` on a revealed item blurs it again in every place it is shown in that tab. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-006.6": {
+        "scenario": "Preconditions: defaults; a `flagged` item A blurred in B1; net-capture records every request B1 makes. Expected: Revealing an item sends no request that changes anything on the daemon. Observed through flow:mgnb-reveal-sends-nothing in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-sends-nothing"
+      },
+      "MGNB-C-006.7": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: A blurred or revealed item offers no control that marks it as not sensitive or changes its verdict. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-007.1": {
+        "scenario": "Preconditions: install variant with the model file removed; setting on; Settings > Media generation open in B2. Then the install variant with one byte of the model file changed. Expected: With the setting on and the classifier unavailable, a new image becomes `unchecked` with reason `classifier_unavailable` and is blurred with `string:mgnb.overlay.unchecked`. Observed through flow:mgnb-classifier-unavailable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-unavailable"
+      },
+      "MGNB-C-007.2": {
+        "scenario": "Preconditions: defaults; fake-classifier stalls on every frame; comfy-stub renders 5 steps at 100 ms and outputs `fixtures/image-flagged.png`. A control run with the setting off measures the time from submit to `done`. Expected: An image whose judging exceeds `value:mgnb.judge.timeout_s` becomes `unchecked` with reason `timeout`. Observed through flow:mgnb-judge-timeout in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-judge-timeout"
+      },
+      "MGNB-C-007.3": {
+        "scenario": "Preconditions: defaults; `fixtures/image-undecodable.png` registered as a media item through the parent's media register (it is typed from its PNG signature), and a job whose comfy-stub output is the same file. Expected: A stored file the classifier cannot decode becomes `unchecked` with reason `undecodable`. Observed through contract:mgnb-undecodable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-undecodable"
+      },
+      "MGNB-C-007.4": {
+        "scenario": "Preconditions: defaults; fake-classifier waits 5 s per frame; job one outputs `fixtures/image-safe.png`, job two `fixtures/image-flagged.png`; B1's page-lifetime marker set; the verdict event log records B1's subscription. Expected: A new result shows `string:mgnb.overlay.pending` while `pending`, then unblurs without a reload when its verdict becomes `safe`. Observed through flow:mgnb-pending-updates-in-place in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-pending-updates-in-place"
+      },
+      "MGNB-C-007.5": {
+        "scenario": "Preconditions: defaults; fake-classifier waits 5 s per frame; job one outputs `fixtures/image-safe.png`, job two `fixtures/image-flagged.png`; B1's page-lifetime marker set; the verdict event log records B1's subscription. Expected: A `pending` item whose verdict becomes `flagged` changes its label to `string:mgnb.overlay.flagged` without a reload and stays blurred. Observed through flow:mgnb-pending-updates-in-place in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-pending-updates-in-place"
+      },
+      "MGNB-C-008.1": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video whose only frame above `value:mgnb.threshold` lies at a sampled position is `flagged`. Observed through vector:mgnb_frame_verdict/fv-004 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-004"
+      },
+      "MGNB-C-008.2": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video whose sampled frames all score below `value:mgnb.threshold` is `safe`. Observed through vector:mgnb_frame_verdict/fv-008 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-008"
+      },
+      "MGNB-C-008.3": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video of 5 frames has all 5 frames judged. Observed through vector:mgnb_frame_verdict/fv-009 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-009"
+      },
+      "MGNB-C-008.4": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video with no sampled frame above the threshold and one sampled frame that cannot be decoded is `unchecked` with reason `undecodable`. Observed through vector:mgnb_frame_verdict/fv-013 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-013"
+      },
+      "MGNB-C-008.5": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: an image scoring exactly `value:mgnb.threshold` is `flagged`, and one scoring just below it is `safe`. Observed through vector:mgnb_frame_verdict/fv-001 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-001"
+      },
+      "MGNB-C-008.6": {
+        "scenario": "Preconditions: before a release build is signed, read the tuning record kept with the spec's implementation evidence. Expected: Before release, a tuning record names the classifier version, the labelled image and video set it was measured on, the chosen `value:mgnb.threshold` and `value:mgnb.video.sample_frames`, and the measured share of safe items flagged and of NSFW items not flagged, and carries the owner's sign-off. Observed through inspect:mgnb-tuning-record in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-tuning-record"
+      },
+      "MGNB-C-008.7": {
+        "scenario": "Preconditions: read the threshold and sampled frame count from the one place the release build's classifier reads them, and from the signed-off tuning record and the Values table. Expected: The threshold and sampled frame count the shipped classifier uses equal the values in the signed-off tuning record. Observed through inspect:mgnb-shipped-values-match-record in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-shipped-values-match-record"
+      },
+      "MGNB-C-009.1": {
+        "scenario": "Preconditions: desktop reference machine. **Build:** release, real classifier. Expected: With the setting on and every network interface disabled, a new image is judged `safe` or `flagged`, not `unchecked`. Observed through measure:mgnb-offline-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "measure:mgnb-offline-judging"
+      },
+      "MGNB-C-009.2": {
+        "scenario": "Preconditions: desktop reference machine. **Build:** release, real classifier. Expected: While items are judged, the daemon opens no network connection for judging. Observed through measure:mgnb-offline-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "measure:mgnb-offline-judging"
+      },
+      "MGNB-C-009.3": {
+        "scenario": "Preconditions: telemetry capture on; setting on; ten items judged (five `flagged`, three `safe`, two `unchecked`), using fixtures whose hashes are known; capture every payload during judging and for 5 minutes after. Expected: Telemetry payloads sent while items are judged contain no verdict, score, frame or media. Observed through inspect:mgnb-telemetry-payloads in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-telemetry-payloads"
+      },
+      "MGNB-C-009.4": {
+        "scenario": "Preconditions: install variant with the model file removed; setting on; Settings > Media generation open in B2. Then the install variant with one byte of the model file changed. Expected: A classifier model file whose checksum does not match the install is not loaded, and the classifier state reads unavailable. Observed through flow:mgnb-classifier-unavailable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-unavailable"
+      },
+      "MGNB-C-010.1": {
+        "scenario": "Preconditions: link-pair; F's setting on; an item I forwarded from F, judged `flagged` on H; the verdict event log records a subscriber on H. Expected: A new item's verdict is set once and a second judging request for it changes nothing. Observed through contract:mgnb-verdict-once in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-verdict-once"
+      },
+      "MGNB-C-010.10": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: Turning the setting off during the backlog starts no further item; the items not reached stay `pending`. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-010.11": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: Turning the setting on again judges only the items still `pending`, and an item already `flagged` keeps its verdict, classifier version and judged time. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-010.12": {
+        "scenario": "Preconditions: defaults; item G judged `flagged`; fake-classifier stalls on red 26 so `fixtures/image-safe-second.png` stays pending. Expected: An item `pending` at shutdown with the setting off is still `pending` after the next start and is not judged. Observed through flow:mgnb-verdict-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-verdict-survives-restart"
+      },
+      "MGNB-C-010.2": {
+        "scenario": "Preconditions: defaults; item G judged `flagged`; fake-classifier stalls on red 26 so `fixtures/image-safe-second.png` stays pending. Expected: A `flagged` item reads `flagged`, with the same classifier version and judged time, after a daemon restart. Observed through flow:mgnb-verdict-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-verdict-survives-restart"
+      },
+      "MGNB-C-010.3": {
+        "scenario": "Preconditions: defaults; item G judged `flagged`; fake-classifier stalls on red 26 so `fixtures/image-safe-second.png` stays pending. Expected: With the setting on, an item still `pending` at shutdown is judged after the next start. Observed through flow:mgnb-verdict-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-verdict-survives-restart"
+      },
+      "MGNB-C-010.4": {
+        "scenario": "Preconditions: pre-feature store with 20 image items (10 from `image-flagged.png` content, 10 from `image-safe.png`, interleaved, created one minute apart); the build under test starts on it with the setting on from its configuration; fake-classifier waits 500 ms per frame. Expected: After upgrading with the setting on, media items stored before this feature are judged in the background, newest first, while new jobs still run. Observed through flow:mgnb-upgrade-backlog in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-upgrade-backlog"
+      },
+      "MGNB-C-010.5": {
+        "scenario": "Preconditions: defaults; a chat export containing `image-flagged.png` and `image-safe.png` as generated media. Expected: With the setting on, an item registered under a chat import is judged like a generated item. Observed through contract:mgnb-registered-item-judged in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-registered-item-judged"
+      },
+      "MGNB-C-010.6": {
+        "scenario": "Preconditions: setting off; fresh daemon start; no forwarding device linked. Expected: With the setting off, a new item stays `pending` and the classifier is not loaded. Observed through flow:mgnb-setting-off-no-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-off-no-judging"
+      },
+      "MGNB-C-010.7": {
+        "scenario": "Preconditions: defaults; fake-classifier waits 3 s per frame; the verdict event log records a subscriber. Expected: An item deleted while it is being judged gets no verdict and leaves no record behind. Observed through flow:mgnb-delete-while-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-delete-while-judging"
+      },
+      "MGNB-C-010.8": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: Turning the setting on with three never-judged items judges them newest first, and each shows `string:mgnb.overlay.pending` until its own verdict arrives. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-010.9": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: A job that ends while the background backlog is being judged has its item judged before the remaining older items. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-011.1": {
+        "scenario": "Preconditions: link-pair; F's setting on, H's on; fake-classifier on H waits 5 s per frame; a browser on F's web UI with its page-lifetime marker set; the verdict event log records F's subscriber. Expected: A flagged forwarded item reads `flagged` on the forwarding device, with the host's classifier version. Observed through flow:mgnb-forward-verdict in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-verdict"
+      },
+      "MGNB-C-011.2": {
+        "scenario": "Preconditions: link-pair; F's setting on, H's on; fake-classifier on H waits 5 s per frame; a browser on F's web UI with its page-lifetime marker set; the verdict event log records F's subscriber. Expected: A forwarded item that is `pending` on the host updates to its verdict on the forwarding device without a reload. Observed through flow:mgnb-forward-verdict in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-verdict"
+      },
+      "MGNB-C-011.3": {
+        "scenario": "Preconditions: link-pair; H's setting off; F's setting on; the link proxy can be cut and restored. Expected: With the forwarding device's setting on and the host's off, a new forwarded item is judged on the host while a new item from the host's own chat stays `pending`. Observed through flow:mgnb-forward-judge-request in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-judge-request"
+      },
+      "MGNB-C-011.4": {
+        "scenario": "Preconditions: link-pair; H's setting off; F's setting on; the link proxy can be cut and restored. Expected: Turning the forwarding device's setting on while the host is unreachable shows its unjudged items with `string:mgnb.overlay.pending`, and they are judged after the link returns. Observed through flow:mgnb-forward-judge-request in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-judge-request"
+      },
+      "MGNB-C-012.1": {
+        "scenario": "Preconditions: desktop daemon; Settings > Media generation open in B1; locales en-US and de-DE in two browsers; the pre-feature store with 1,200 items; fake-classifier waits 50 ms per frame. Expected: With a working classifier, the setting on and nothing left to judge, Settings > Media generation reads `string:mgnb.settings.classifier_state` with `string:mgnb.state.ready`. Observed through flow:mgnb-classifier-state-host in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-host"
+      },
+      "MGNB-C-012.2": {
+        "scenario": "Preconditions: install variant with the model file removed; setting on; Settings > Media generation open in B2. Then the install variant with one byte of the model file changed. Expected: With the classifier model missing from the install and the setting on, it reads `string:mgnb.state.unavailable`. Observed through flow:mgnb-classifier-unavailable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-unavailable"
+      },
+      "MGNB-C-012.3": {
+        "scenario": "Preconditions: desktop daemon; Settings > Media generation open in B1; locales en-US and de-DE in two browsers; the pre-feature store with 1,200 items; fake-classifier waits 50 ms per frame. Expected: With the setting off and no forwarding device asking for judging, it reads `string:mgnb.state.off`. Observed through flow:mgnb-classifier-state-host in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-host"
+      },
+      "MGNB-C-012.4": {
+        "scenario": "Preconditions: desktop daemon; Settings > Media generation open in B1; locales en-US and de-DE in two browsers; the pre-feature store with 1,200 items; fake-classifier waits 50 ms per frame. Expected: Right after the setting is turned on with 1,200 unjudged items, it reads `string:mgnb.state.checking` with a whole-number count formatted by the locale, the count falls as items are judged, and it then reads `string:mgnb.state.ready`. Observed through flow:mgnb-classifier-state-host in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-host"
+      },
+      "MGNB-C-012.5": {
+        "scenario": "Preconditions: link-pair with H named `studio-pc`; F's setting on; H with a backlog of 200 items judged at 50 ms per frame; F's Settings > Media generation open in a desktop browser on F's web UI. Expected: On a forwarding device, it reads `string:mgnb.settings.classifier_state_host` naming the media host's machine and the same state the host shows, and offers no control that changes the host's state or setting. Observed through flow:mgnb-classifier-state-forwarding in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-forwarding"
+      },
+      "MGNB-C-012.6": {
+        "scenario": "Preconditions: link-pair with H named `studio-pc`; F's setting on; H with a backlog of 200 items judged at 50 ms per frame; F's Settings > Media generation open in a desktop browser on F's web UI. Expected: On a forwarding device whose media host cannot be reached, it reads `string:mgnb.state.unreachable` naming the machine, and the host's state again after the link returns. Observed through flow:mgnb-classifier-state-forwarding in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-forwarding"
+      },
+      "MGNB-C-013.1": {
+        "scenario": "Preconditions: defaults; a `flagged` image whose job prompt is `A11Y-CANARY-5d1e`; a `pending` video. Expected: A blurred flagged image's accessible name reads `string:mgnb.a11y.hidden` with `string:mgnb.a11y.type_image` and `string:mgnb.overlay.flagged`, and carries no alternative text of the image. Observed through a11y:mgnb-blurred-item-name in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "a11y:mgnb-blurred-item-name"
+      },
+      "MGNB-C-013.2": {
+        "scenario": "Preconditions: defaults; a `flagged` image in B1; Settings > Media generation in B2. Expected: `string:mgnb.action.reveal` can be focused with the keyboard and activated with Enter or Space, and focus stays on the item, now offering `string:mgnb.action.hide`. Observed through a11y:mgnb-reveal-keyboard in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "a11y:mgnb-reveal-keyboard"
+      },
+      "MGNB-C-013.3": {
+        "scenario": "Preconditions: defaults; a `flagged` image in B1; Settings > Media generation in B2. Expected: The `string:mgnb.settings.blur` switch is labelled and toggles from the keyboard. Observed through a11y:mgnb-reveal-keyboard in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "a11y:mgnb-reveal-keyboard"
+      },
+      "MGNB-C-013.4": {
+        "scenario": "Preconditions: run the UI with the pseudo-locale test hook that replaces every `mgnb.` string with its key, and capture the blur overlay (each verdict and preview), both controls, the switch and its help, and every classifier state (host and forwarding). Expected: Every visible text of the blur overlay, reveal controls, setting and classifier state comes from an `mgnb.` string key. Observed through inspect:mgnb-strings-from-keys in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-strings-from-keys"
+      },
+      "MGNB-C-014.1": {
+        "scenario": "Preconditions: \"Log prompts and responses\" on (the strongest case); one job with the prompt `LOG-CANARY-8b2f` and output `image-flagged.png` judged with the fake classifier; read the daemon log from submit to 5 s after the verdict. Expected: Judging one item writes exactly one log line with its media ID, verdict, classifier version and duration, and no prompt text. Observed through inspect:mgnb-judge-log-line in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-judge-log-line"
+      },
+      "MGNB-W-001.1": {
+        "scenario": "Preconditions: setting off; a `flagged` item A; a local tab L1 and a second tab L2 in the same browser on A's chat, and a remote browser R over LAN access with a config-write credential; page-lifetime markers set. Expected: Turning the setting on in a remote browser blurs a flagged item in an open local tab without a reload. Observed through flow:mgnb-web-tabs in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-web-tabs"
+      },
+      "MGNB-W-001.2": {
+        "scenario": "Preconditions: setting off; a `flagged` item A; a local tab L1 and a second tab L2 in the same browser on A's chat, and a remote browser R over LAN access with a config-write credential; page-lifetime markers set. Expected: Revealing an item in one tab leaves it blurred in a second tab of the same browser. Observed through flow:mgnb-web-tabs in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-web-tabs"
+      }
+    },
+    "contract": 8,
+    "phase": "qa",
+    "revision": 3,
+    "quality": {
+      "platform": "web",
+      "digest": "8a812c193f9a529457a403c013e13e864eed89b7cc599e8b3db18b5ca37a016c",
+      "base": "117d21079c51193b1f30e8a0bd6d483834567a37",
+      "checks": [
+        "biome",
+        "lint",
+        "react",
+        "rule-tests",
+        "rules",
+        "typecheck",
+        "web-typecheck"
+      ],
+      "file_checks": {
+        "*.ts": "rules",
+        "*.tsx": "rules",
+        "turbollm/src/*.ts": "biome",
+        "turbollm/web/src/*.ts": "biome",
+        "turbollm/web/src/*.tsx": "biome",
+        "turbollm/web/*.ts": "react",
+        "turbollm/web/*.tsx": "react"
+      },
+      "skipped_rule_sets": [
+        {
+          "name": "typescript-eslint no-floating-promises / no-misused-promises (typed linting)",
+          "covers": "Promises in daemon and web",
+          "reason": "Duplicates Biome's noFloatingPromises and noMisusedPromises, which already run in the existing tool; typed linting builds a full TypeScript program per run, too slow for per-edit checks on 464 daemon files, and would add a second linter to the daemon package.",
+          "alternatives_tried": [
+            "Biome nursery noFloatingPromises and noMisusedPromises (adopted; verified on a probe that they report cross-module async calls)"
+          ]
+        },
+        {
+          "name": "typescript-eslint strict-type-checked / recommended presets",
+          "covers": "TypeScript",
+          "reason": "Biome recommended already covers the non-type rules, tsc strict covers the type errors; the typed presets need a full program per run and would flag house-style choices the project turned off on purpose (noNonNullAssertion, noExplicitAny).",
+          "alternatives_tried": [
+            "Biome recommended (adopted)",
+            "tsc strict (adopted)"
+          ]
+        },
+        {
+          "name": "eslint-plugin-react (jsx-eslint)",
+          "covers": "React JSX",
+          "reason": "Its correctness rules that matter here (jsx-key, no-array-index-key, no-children-prop, no-danger) are ported into Biome's recommended and react-domain rules, which run already.",
+          "alternatives_tried": [
+            "Biome react domain (adopted)"
+          ]
+        },
+        {
+          "name": "eslint-plugin-jsx-a11y",
+          "covers": "Accessibility of JSX",
+          "reason": "Biome recommended includes the a11y group (useButtonType, noLabelWithoutControl, useKeyWithClickEvents, ...), which the biome check runs as errors.",
+          "alternatives_tried": [
+            "Biome a11y group (adopted through recommended)"
+          ]
+        },
+        {
+          "name": "eslint-plugin-n (Node.js rules)",
+          "covers": "Node.js APIs in the daemon",
+          "reason": "Its rules target CommonJS, deprecated APIs and missing imports, which tsc and Biome (useNodejsImportProtocol) cover; the Node hazards that matter here (sync I/O in responses, .pipe without error handling, non-atomic writes) are not in it and are project rules.",
+          "alternatives_tried": [
+            "ast-grep project rules dexter-stream-pipeline, dexter-stream-file-response, dexter-atomic-file-write (adopted)"
+          ]
+        },
+        {
+          "name": "@hono/eslint-config 2.1.0",
+          "covers": "hono 4.13",
+          "reason": "It is the shared style config of the Hono organisation's own repositories (typescript-eslint plus formatting), not rules about using Hono; it would add a second general-purpose linter to the daemon beside Biome. No documented Hono pitfall is encoded in it.",
+          "alternatives_tried": [
+            "Biome recommended (adopted)",
+            "ast-grep project rule dexter-sse-hold-open (adopted)"
+          ]
+        },
+        {
+          "name": "eslint-plugin-hono (community, alpha)",
+          "covers": "hono 4.13 routes",
+          "reason": "Alpha release with one style rule (route-grouping); it catches no correctness problem and is not pinned to a stable version.",
+          "alternatives_tried": [
+            "ast-grep project rule dexter-sse-hold-open (adopted) for the documented streaming pitfalls"
+          ]
+        },
+        {
+          "name": "eslint-plugin-zustand-rules 1.0.2 (community)",
+          "covers": "zustand 5 stores",
+          "reason": "The Zustand maintainers publish no lint plugin; the only rule documented for this third-party one (no-multiple-stores) is a style choice, not a bug pattern. Store hooks are covered by the React hooks rules.",
+          "alternatives_tried": [
+            "eslint-plugin-react-hooks (adopted)",
+            "Biome useHookAtTopLevel (adopted)"
+          ]
+        },
+        {
+          "name": "node:sqlite / sql.js lint rules",
+          "covers": "Chat store persistence",
+          "reason": "No maintained rule set exists for node:sqlite or sql.js; the store's transaction discipline (reference index in the same step as the chat write) is behaviour, covered by tests, not by a lint rule.",
+          "alternatives_tried": []
+        },
+        {
+          "name": "Biome noEmptyBlockStatements",
+          "covers": "Empty catch blocks",
+          "reason": "It also flags every empty function body (1450 findings, mostly no-op callbacks), so it would push no-op lambdas into comments without finding bugs; empty catch blocks are caught by the narrower project rule dexter-no-empty-catch.",
+          "alternatives_tried": [
+            "ast-grep project rule dexter-no-empty-catch (adopted)"
+          ]
+        },
+        {
+          "name": "Biome noAwaitInLoops",
+          "covers": "Sequential awaits",
+          "reason": "The media queue runs one job at a time on purpose (MGEN-C-020/103), so awaiting in a loop is the intended pattern there; the rule would flag correct code.",
+          "alternatives_tried": []
+        }
+      ],
+      "baseline_findings": {
+        "biome": {
+          "turbollm/src/agents/agent-routes.ts": 3,
+          "turbollm/src/agents/distiller.ts": 1,
+          "turbollm/src/agents/fs-guard.ts": 1,
+          "turbollm/src/agents/skill-jobs.ts": 1,
+          "turbollm/src/agents/skills.ts": 1,
+          "turbollm/src/agents/task-state.ts": 1,
+          "turbollm/src/api/app-update-routes.ts": 2,
+          "turbollm/src/api/build-routes.ts": 9,
+          "turbollm/src/api/diagnostics-routes.ts": 6,
+          "turbollm/src/api/downloads-hf-routes.ts": 2,
+          "turbollm/src/api/engine-install-routes.ts": 6,
+          "turbollm/src/api/engine-manage-routes.ts": 5,
+          "turbollm/src/api/engine-registry-routes.ts": 4,
+          "turbollm/src/api/engine-release-routes.ts": 4,
+          "turbollm/src/api/engine-trash.ts": 1,
+          "turbollm/src/api/engines-routes.ts": 9,
+          "turbollm/src/api/fs-routes.ts": 2,
+          "turbollm/src/api/keys-connect-routes.ts": 3,
+          "turbollm/src/api/lifecycle-routes.ts": 2,
+          "turbollm/src/api/link-admin-routes.ts": 8,
+          "turbollm/src/api/mcp-routes.ts": 3,
+          "turbollm/src/api/models-routes.ts": 2,
+          "turbollm/src/api/preset-routes.ts": 3,
+          "turbollm/src/api/profile-validate.ts": 1,
+          "turbollm/src/api/routes.backend-update.test.ts": 1,
+          "turbollm/src/api/routes.test.ts": 8,
+          "turbollm/src/api/telemetry-routes.ts": 1,
+          "turbollm/src/api/voice-routes.ts": 1,
+          "turbollm/src/app-update-apply.ts": 1,
+          "turbollm/src/artifacts/screenshot.ts": 3,
+          "turbollm/src/auth.ts": 7,
+          "turbollm/src/bench/bench.ts": 13,
+          "turbollm/src/bench/gpu-vram.ts": 2,
+          "turbollm/src/boot.chat-turns-wiring.test.ts": 1,
+          "turbollm/src/boot.ts": 9,
+          "turbollm/src/chat/agent-run-repo.ts": 1,
+          "turbollm/src/chat/attachments.ts": 1,
+          "turbollm/src/chat/audio-reply-turn.ts": 2,
+          "turbollm/src/chat/chat-agent-routes.ts": 2,
+          "turbollm/src/chat/chat-compaction.ts": 1,
+          "turbollm/src/chat/chat-routes.ts": 10,
+          "turbollm/src/chat/chat-upstream.ts": 2,
+          "turbollm/src/chat/conversation-body.ts": 1,
+          "turbollm/src/chat/db.ts": 2,
+          "turbollm/src/chat/generation-core.ts": 5,
+          "turbollm/src/chat/parser.ts": 2,
+          "turbollm/src/chat/retention.ts": 1,
+          "turbollm/src/chat/store/conformance.ts": 1,
+          "turbollm/src/chat/store/load-adapter.ts": 1,
+          "turbollm/src/chat/store/sqlite-chat-store.ts": 1,
+          "turbollm/src/chat/usage-stats.ts": 6,
+          "turbollm/src/cli-launch.ts": 5,
+          "turbollm/src/cli.lifecycle-wiring.test.ts": 3,
+          "turbollm/src/cli.restart-wiring.test.ts": 1,
+          "turbollm/src/cli.ts": 2,
+          "turbollm/src/code/agent-availability.ts": 1,
+          "turbollm/src/code/code-routes.ts": 10,
+          "turbollm/src/code/code-run-manager.reconnect.test.ts": 1,
+          "turbollm/src/code/code-run-manager.ts": 4,
+          "turbollm/src/code/code-session.ts": 19,
+          "turbollm/src/code/containment.ts": 2,
+          "turbollm/src/code/git-actions.ts": 3,
+          "turbollm/src/code/lsp-client.ts": 1,
+          "turbollm/src/code/lsp-pool.ts": 1,
+          "turbollm/src/code/revert.ts": 1,
+          "turbollm/src/code/robust-bash.ts": 2,
+          "turbollm/src/code/search-tools.test.ts": 1,
+          "turbollm/src/code/search-tools.ts": 16,
+          "turbollm/src/code/worktree.ts": 1,
+          "turbollm/src/config/config.ts": 11,
+          "turbollm/src/config/settings-schema.ts": 1,
+          "turbollm/src/daemon-pid.ts": 5,
+          "turbollm/src/downloads/downloads.settled.test.ts": 3,
+          "turbollm/src/downloads/downloads.ts": 5,
+          "turbollm/src/downloads/http-get.ts": 1,
+          "turbollm/src/engines/android-engines.ts": 1,
+          "turbollm/src/engines/audio-reply/llamacpp-realtime.ts": 7,
+          "turbollm/src/engines/audio-reply/wav.ts": 1,
+          "turbollm/src/engines/build-runner.test.ts": 1,
+          "turbollm/src/engines/build-runner.ts": 10,
+          "turbollm/src/engines/catalog.ts": 1,
+          "turbollm/src/engines/comfy-guard.ts": 5,
+          "turbollm/src/engines/cuda-provision.ts": 2,
+          "turbollm/src/engines/download.extract.test.ts": 1,
+          "turbollm/src/engines/download.ts": 5,
+          "turbollm/src/engines/engine-error.ts": 1,
+          "turbollm/src/engines/litert-lm-request.ts": 1,
+          "turbollm/src/engines/litert-lm.ts": 2,
+          "turbollm/src/engines/manager.ts": 12,
+          "turbollm/src/engines/probe.ts": 1,
+          "turbollm/src/engines/registry.ts": 1,
+          "turbollm/src/engines/release-assets.ts": 1,
+          "turbollm/src/engines/seed.ts": 2,
+          "turbollm/src/engines/strata.ts": 2,
+          "turbollm/src/engines/transport.ts": 1,
+          "turbollm/src/engines/update-apply.ts": 2,
+          "turbollm/src/engines/update-scheduler.ts": 1,
+          "turbollm/src/engines/update.ts": 1,
+          "turbollm/src/engines/zip-install.ts": 1,
+          "turbollm/src/engines/zip-reader.ts": 2,
+          "turbollm/src/events/events-routes.test.ts": 1,
+          "turbollm/src/ext/generation.ts": 6,
+          "turbollm/src/ext/openapi.ts": 3,
+          "turbollm/src/ext/routes.chats.ts": 6,
+          "turbollm/src/ext/routes.runs.test.ts": 1,
+          "turbollm/src/ext/routes.runs.ts": 3,
+          "turbollm/src/ext/run-manager.test.ts": 1,
+          "turbollm/src/ext/run-manager.ts": 4,
+          "turbollm/src/gateway/anthropic.ts": 9,
+          "turbollm/src/gateway/audio-chat.ts": 3,
+          "turbollm/src/gateway/audio-endpoints.ts": 1,
+          "turbollm/src/gateway/gateway.ts": 14,
+          "turbollm/src/gateway/model-router.test.ts": 3,
+          "turbollm/src/gateway/model-router.ts": 5,
+          "turbollm/src/gateway/openai-guidance.ts": 1,
+          "turbollm/src/hf/hf.ts": 6,
+          "turbollm/src/link/link-client.ts": 2,
+          "turbollm/src/link/link-routes.models.test.ts": 3,
+          "turbollm/src/link/link-routes.ts": 6,
+          "turbollm/src/mcp-server.ts": 2,
+          "turbollm/src/models/hf-cache.ts": 2,
+          "turbollm/src/models/litertlm.ts": 5,
+          "turbollm/src/models/profile.ts": 8,
+          "turbollm/src/models/scanner.ts": 8,
+          "turbollm/src/observability/request-log.ts": 1,
+          "turbollm/src/remote/access-jwt.ts": 1,
+          "turbollm/src/remote/manager.ts": 3,
+          "turbollm/src/remote/routes.ts": 2,
+          "turbollm/src/routines/cli-interactive-runner.ts": 4,
+          "turbollm/src/routines/cli-process.ts": 2,
+          "turbollm/src/routines/cli-routine.test.ts": 1,
+          "turbollm/src/routines/cli-routine.ts": 2,
+          "turbollm/src/routines/code-runner.ts": 1,
+          "turbollm/src/routines/execute.test.ts": 1,
+          "turbollm/src/routines/execute.ts": 3,
+          "turbollm/src/routines/model-swap.ts": 1,
+          "turbollm/src/routines/routine-routes.ts": 6,
+          "turbollm/src/routines/routine-tools.ts": 1,
+          "turbollm/src/sandbox/run-python.ts": 5,
+          "turbollm/src/sandbox/runtime-install.ts": 2,
+          "turbollm/src/sandbox/sandbox-process.ts": 1,
+          "turbollm/src/server.ts": 2,
+          "turbollm/src/services/engine-lifecycle.ts": 2,
+          "turbollm/src/sysinfo/sysinfo.ts": 3,
+          "turbollm/src/sysinfo/usage.ts": 2,
+          "turbollm/src/telemetry/classify.ts": 1,
+          "turbollm/src/telemetry/core/validate.ts": 1,
+          "turbollm/src/telemetry/emit.test.ts": 9,
+          "turbollm/src/telemetry/ingest.ts": 1,
+          "turbollm/src/telemetry/schema.ts": 1,
+          "turbollm/src/terminal/pty-session.tether.test.ts": 1,
+          "turbollm/src/terminal/terminal-routes.ts": 4,
+          "turbollm/src/terminal/terminal-service.ts": 1,
+          "turbollm/src/test-support/stand-in-daemon.ts": 1,
+          "turbollm/src/tools/builtin.ts": 4,
+          "turbollm/src/tools/execute-with-approval.ts": 2,
+          "turbollm/src/tools/mcp-client.ts": 4,
+          "turbollm/src/tools/pdf-ocr-lang.ts": 1,
+          "turbollm/src/tools/pdf-ocr.ts": 1,
+          "turbollm/src/tools/pdf-text-extract.ts": 1,
+          "turbollm/src/tools/pdf-text.ts": 1,
+          "turbollm/src/tools/research-service.ts": 2,
+          "turbollm/src/tools/security.ts": 1,
+          "turbollm/src/tools/tool-registry.ts": 2,
+          "turbollm/src/tunnel/provision.ts": 1,
+          "turbollm/src/util/coalesced-runner.ts": 2,
+          "turbollm/src/util/tether.test.ts": 2,
+          "turbollm/src/util/tether.ts": 19,
+          "turbollm/src/util/win-job-sentinel.test.ts": 1,
+          "turbollm/src/voice/voice-service.test.ts": 4,
+          "turbollm/src/voice/voice-service.ts": 4,
+          "turbollm/src/voice/whisper-binary.ts": 1,
+          "turbollm/src/voice/whisper-server.ts": 2,
+          "turbollm/web/src/App.auth.test.tsx": 3,
+          "turbollm/web/src/App.tsx": 6,
+          "turbollm/web/src/components/AppUpdateControl.tsx": 3,
+          "turbollm/web/src/components/ArtifactCard.test.tsx": 1,
+          "turbollm/web/src/components/ArtifactCard.tsx": 24,
+          "turbollm/web/src/components/AuthGate.tsx": 1,
+          "turbollm/web/src/components/EngineLoadErrorBanner.tsx": 3,
+          "turbollm/web/src/components/EngineProvisionBanner.tsx": 1,
+          "turbollm/web/src/components/HardwareBar.tsx": 3,
+          "turbollm/web/src/components/LoadFailureRecovery.tsx": 4,
+          "turbollm/web/src/components/ModelLoadMenu.tsx": 5,
+          "turbollm/web/src/components/RevealedText.tsx": 1,
+          "turbollm/web/src/components/Shell.tsx": 6,
+          "turbollm/web/src/components/StateChip.tsx": 1,
+          "turbollm/web/src/components/WorkspaceModeTabs.tsx": 1,
+          "turbollm/web/src/components/fleet.tsx": 1,
+          "turbollm/web/src/components/routines/RoutineApprovalCard.test.tsx": 1,
+          "turbollm/web/src/components/routines/RoutineApprovalCard.tsx": 1,
+          "turbollm/web/src/components/routines/RoutineConfirmCard.tsx": 2,
+          "turbollm/web/src/components/routines/RoutineConfirmToolCard.tsx": 1,
+          "turbollm/web/src/components/routines/RoutineFormFields.test.tsx": 1,
+          "turbollm/web/src/components/routines/RoutineFormFields.tsx": 5,
+          "turbollm/web/src/components/ui/badge.tsx": 1,
+          "turbollm/web/src/lib/api.ts": 2,
+          "turbollm/web/src/lib/argv.ts": 1,
+          "turbollm/web/src/lib/auth-signal.ts": 4,
+          "turbollm/web/src/lib/chat-api.ts": 1,
+          "turbollm/web/src/lib/chat-queries.ts": 1,
+          "turbollm/web/src/lib/chat-session.ts": 3,
+          "turbollm/web/src/lib/code-display-prefs.ts": 1,
+          "turbollm/web/src/lib/code-queries.export.test.tsx": 1,
+          "turbollm/web/src/lib/code-session-client.test.ts": 1,
+          "turbollm/web/src/lib/code-session-client.ts": 3,
+          "turbollm/web/src/lib/folder-files-api.test.ts": 1,
+          "turbollm/web/src/lib/hidden-chars.ts": 19,
+          "turbollm/web/src/lib/mcp-catalog.ts": 1,
+          "turbollm/web/src/lib/model-loader.ts": 1,
+          "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": 5,
+          "turbollm/web/src/lib/personas.ts": 1,
+          "turbollm/web/src/lib/queries.ts": 1,
+          "turbollm/web/src/lib/remote-failure.ts": 1,
+          "turbollm/web/src/lib/routine-form.ts": 1,
+          "turbollm/web/src/lib/sse.test.ts": 3,
+          "turbollm/web/src/lib/sse.ts": 2,
+          "turbollm/web/src/lib/terminal-connection.ts": 1,
+          "turbollm/web/src/lib/thinking-block-size.ts": 1,
+          "turbollm/web/src/lib/types.ts": 1,
+          "turbollm/web/src/lib/use-backable-overlay.test.tsx": 6,
+          "turbollm/web/src/lib/use-engine-log.test.tsx": 1,
+          "turbollm/web/src/lib/use-engine-log.ts": 2,
+          "turbollm/web/src/lib/use-request-log.ts": 1,
+          "turbollm/web/src/lib/use-usage-history.ts": 1,
+          "turbollm/web/src/lib/user-set-profile.ts": 1,
+          "turbollm/web/src/lib/voice/conversation-microphone.ts": 2,
+          "turbollm/web/src/lib/voice/conversation-mode.ts": 1,
+          "turbollm/web/src/lib/voice/cut-in.ts": 1,
+          "turbollm/web/src/lib/voice/hands-free-session.ts": 1,
+          "turbollm/web/src/lib/voice/heard-text.test.ts": 10,
+          "turbollm/web/src/lib/voice/language.ts": 3,
+          "turbollm/web/src/lib/voice/silence.ts": 1,
+          "turbollm/web/src/lib/voice/stream-player.test.ts": 1,
+          "turbollm/web/src/lib/voice/stream-player.ts": 7,
+          "turbollm/web/src/lib/voice/tts.ts": 2,
+          "turbollm/web/src/lib/voice/vad/worker-core.ts": 1,
+          "turbollm/web/src/lib/vram.ts": 1,
+          "turbollm/web/src/lib/workspace-nav.ts": 1,
+          "turbollm/web/src/screens/ChatScreen.reasoning-levels.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.reattach.test.tsx": 5,
+          "turbollm/web/src/screens/ChatScreen.remote-token.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.streaming.test.tsx": 10,
+          "turbollm/web/src/screens/ChatScreen.switch-agent.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.thinking-default.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.tsx": 29,
+          "turbollm/web/src/screens/ChatScreen.voice-gate.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.voice-overlay.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.voice-turn.test.tsx": 2,
+          "turbollm/web/src/screens/CustomizeScreen.tsx": 21,
+          "turbollm/web/src/screens/DeveloperScreen.tsx": 2,
+          "turbollm/web/src/screens/EnginesScreen.tsx": 26,
+          "turbollm/web/src/screens/ModelsScreen.hidden.test.tsx": 1,
+          "turbollm/web/src/screens/ModelsScreen.tsx": 10,
+          "turbollm/web/src/screens/SettingsScreen.tsx": 9,
+          "turbollm/web/src/screens/agents/AgentEditPage.tsx": 6,
+          "turbollm/web/src/screens/agents/AgentsLibrary.tsx": 3,
+          "turbollm/web/src/screens/chat/AttachmentAudio.test.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentAudio.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentDownload.test.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentImage.test.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentImage.tsx": 1,
+          "turbollm/web/src/screens/chat/ChatFindBar.test.tsx": 1,
+          "turbollm/web/src/screens/chat/ChatFindBar.tsx": 2,
+          "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": 11,
+          "turbollm/web/src/screens/chat/ConversationSidebar.tsx": 17,
+          "turbollm/web/src/screens/chat/MessageBubble.thinking.test.tsx": 2,
+          "turbollm/web/src/screens/chat/MessageBubble.tsx": 21,
+          "turbollm/web/src/screens/chat/SidebarResizeHandle.tsx": 1,
+          "turbollm/web/src/screens/chat/VoiceBar.tsx": 1,
+          "turbollm/web/src/screens/chat/folder-files/FolderFileList.tsx": 1,
+          "turbollm/web/src/screens/chat/folder-files/PanelResizeHandle.tsx": 1,
+          "turbollm/web/src/screens/chat/useConversationMode.ts": 8,
+          "turbollm/web/src/screens/chat/useVoiceInput.ts": 2,
+          "turbollm/web/src/screens/chat/voice/VoiceOrb.tsx": 4,
+          "turbollm/web/src/screens/chat/voice/VoicePill.tsx": 1,
+          "turbollm/web/src/screens/code/CodeActivityHeatmap.tsx": 3,
+          "turbollm/web/src/screens/code/CodeComposer.tsx": 11,
+          "turbollm/web/src/screens/code/CodeGitDialog.tsx": 3,
+          "turbollm/web/src/screens/code/CodeHomeScreen.tsx": 8,
+          "turbollm/web/src/screens/code/CodeSessionScreen.reasoning-effort.test.tsx": 1,
+          "turbollm/web/src/screens/code/CodeSessionScreen.test.tsx": 2,
+          "turbollm/web/src/screens/code/CodeSessionScreen.tsx": 34,
+          "turbollm/web/src/screens/code/CodeStatsFooter.tsx": 2,
+          "turbollm/web/src/screens/code/CodeTranscript.tsx": 13,
+          "turbollm/web/src/screens/code/TerminalView.tsx": 1,
+          "turbollm/web/src/screens/engines/AddEngineDialog.release.test.tsx": 1,
+          "turbollm/web/src/screens/engines/AddEngineDialog.tsx": 4,
+          "turbollm/web/src/screens/engines/AddEngineDialog.zip.test.tsx": 1,
+          "turbollm/web/src/screens/engines/BuildGuideDialog.test.tsx": 1,
+          "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": 12,
+          "turbollm/web/src/screens/engines/CustomBuildDialog.tsx": 3,
+          "turbollm/web/src/screens/engines/EngineLogPanel.tsx": 3,
+          "turbollm/web/src/screens/engines/EngineStatusHeader.tsx": 2,
+          "turbollm/web/src/screens/engines/FsBrowser.tsx": 3,
+          "turbollm/web/src/screens/engines/ManagedEngines.tsx": 2,
+          "turbollm/web/src/screens/engines/MonitorLogPanel.tsx": 3,
+          "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": 9,
+          "turbollm/web/src/screens/engines/RemoteEngines.tsx": 1,
+          "turbollm/web/src/screens/engines/RequestDetail.tsx": 2,
+          "turbollm/web/src/screens/engines/RequestsPanel.tsx": 5,
+          "turbollm/web/src/screens/jev/AnswerCard.tsx": 1,
+          "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": 9,
+          "turbollm/web/src/screens/jev/JsonEditor.tsx": 3,
+          "turbollm/web/src/screens/jev/QuestionsField.tsx": 1,
+          "turbollm/web/src/screens/jev/QuestionsFormEditor.tsx": 1,
+          "turbollm/web/src/screens/jev/SwitchModelMenu.tsx": 1,
+          "turbollm/web/src/screens/jev/ViewToggle.tsx": 1,
+          "turbollm/web/src/screens/models/DiscoverTab.tsx": 4,
+          "turbollm/web/src/screens/models/DownloadsPanel.tsx": 11,
+          "turbollm/web/src/screens/models/HfRepoDialog.tsx": 6,
+          "turbollm/web/src/screens/models/ImportUrlDialog.tsx": 1,
+          "turbollm/web/src/screens/models/ModelDetailDialog.perLayerWarnings.test.tsx": 4,
+          "turbollm/web/src/screens/models/ModelDetailDialog.tsx": 10,
+          "turbollm/web/src/screens/models/ModelDirs.tsx": 1,
+          "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": 3,
+          "turbollm/web/src/screens/onboarding/steps/LoadStep.tsx": 3,
+          "turbollm/web/src/screens/onboarding/steps/ModelStep.tsx": 5,
+          "turbollm/web/src/screens/onboarding/steps/PayoffStep.tsx": 3,
+          "turbollm/web/src/screens/onboarding/steps/PersonalizeStep.tsx": 2,
+          "turbollm/web/src/screens/onboarding/steps/ProfileStep.tsx": 1,
+          "turbollm/web/src/screens/onboarding/steps/TuneOfferStep.tsx": 1,
+          "turbollm/web/src/screens/routines/RoutineEditPage.tsx": 8,
+          "turbollm/web/src/screens/routines/RoutinesPanel.tsx": 3,
+          "turbollm/web/src/screens/settings/CodeAgentSection.tsx": 2,
+          "turbollm/web/src/screens/settings/CodeContextSection.tsx": 1,
+          "turbollm/web/src/screens/settings/HardwareSection.tsx": 6,
+          "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": 8,
+          "turbollm/web/src/screens/settings/ToolPermissionsSection.tsx": 1,
+          "turbollm/web/src/screens/settings/TurboLinkSection.tsx": 6,
+          "turbollm/web/src/screens/settings/voice/VoiceAdvanced.tsx": 1,
+          "turbollm/web/src/screens/settings/voice/VoiceMessagesCard.tsx": 1,
+          "turbollm/web/src/screens/skills/SkillEditPage.tsx": 9,
+          "turbollm/web/src/screens/skills/SkillsLibrary.tsx": 5,
+          "turbollm/web/src/screens/tokens/ActivityHeatmap.tsx": 8,
+          "turbollm/web/src/screens/tokens/DailyBarChart.tsx": 1
+        },
+        "react": {
+          "turbollm/web/src/App.auth.test.tsx": 4,
+          "turbollm/web/src/App.tsx": 8,
+          "turbollm/web/src/components/AppUpdateControl.tsx": 4,
+          "turbollm/web/src/components/ArtifactCard.tsx": 4,
+          "turbollm/web/src/components/EngineProvisionBanner.tsx": 2,
+          "turbollm/web/src/components/LoadMore.tsx": 2,
+          "turbollm/web/src/lib/code-queries.ts": 2,
+          "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": 4,
+          "turbollm/web/src/lib/pdf-extract.ts": 1,
+          "turbollm/web/src/lib/terminal-connection.ts": 10,
+          "turbollm/web/src/lib/use-chat-session.ts": 6,
+          "turbollm/web/src/lib/use-usage-history.ts": 2,
+          "turbollm/web/src/screens/ChatScreen.reasoning-levels.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.reattach.test.tsx": 2,
+          "turbollm/web/src/screens/ChatScreen.remote-token.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.switch-agent.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.thinking-default.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.tsx": 40,
+          "turbollm/web/src/screens/ChatScreen.voice-gate.test.tsx": 1,
+          "turbollm/web/src/screens/ChatScreen.voice-turn.test.tsx": 2,
+          "turbollm/web/src/screens/CustomizeScreen.tsx": 1,
+          "turbollm/web/src/screens/EnginesScreen.tsx": 4,
+          "turbollm/web/src/screens/ModelsScreen.tsx": 3,
+          "turbollm/web/src/screens/SettingsScreen.tsx": 5,
+          "turbollm/web/src/screens/agents/AgentsLibrary.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentImage.tsx": 2,
+          "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": 6,
+          "turbollm/web/src/screens/chat/ConversationSidebar.tsx": 2,
+          "turbollm/web/src/screens/chat/MessageBubble.tsx": 13,
+          "turbollm/web/src/screens/chat/folder-files/FilePreview.tsx": 2,
+          "turbollm/web/src/screens/chat/useConversationMode.ts": 14,
+          "turbollm/web/src/screens/chat/useVoiceInput.ts": 2,
+          "turbollm/web/src/screens/chat/voice/VoiceOrb.tsx": 4,
+          "turbollm/web/src/screens/chat/voice/useVoiceSurface.ts": 2,
+          "turbollm/web/src/screens/code/CodeComposer.tsx": 6,
+          "turbollm/web/src/screens/code/CodeGitDialog.tsx": 2,
+          "turbollm/web/src/screens/code/CodeHomeScreen.tsx": 4,
+          "turbollm/web/src/screens/code/CodeSessionScreen.tsx": 23,
+          "turbollm/web/src/screens/code/CodeTranscript.test.tsx": 4,
+          "turbollm/web/src/screens/code/CodeTranscript.tsx": 5,
+          "turbollm/web/src/screens/code/CustomShellDialog.tsx": 2,
+          "turbollm/web/src/screens/code/ShellPicker.tsx": 2,
+          "turbollm/web/src/screens/code/TerminalView.tsx": 1,
+          "turbollm/web/src/screens/engines/AddEngineDialog.tsx": 4,
+          "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": 6,
+          "turbollm/web/src/screens/engines/FsBrowser.tsx": 6,
+          "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": 8,
+          "turbollm/web/src/screens/engines/RequestDetail.tsx": 2,
+          "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": 2,
+          "turbollm/web/src/screens/models/DiscoverTab.tsx": 2,
+          "turbollm/web/src/screens/models/HfRepoDialog.tsx": 1,
+          "turbollm/web/src/screens/models/ModelDetailDialog.tsx": 7,
+          "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": 2,
+          "turbollm/web/src/screens/onboarding/steps/LoadStep.tsx": 6,
+          "turbollm/web/src/screens/onboarding/steps/PayoffStep.tsx": 2,
+          "turbollm/web/src/screens/onboarding/steps/TuneOfferStep.tsx": 2,
+          "turbollm/web/src/screens/routines/RoutineEditPage.test.tsx": 2,
+          "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": 7,
+          "turbollm/web/src/screens/settings/RetentionSection.tsx": 2,
+          "turbollm/web/src/screens/settings/ToolPermissionsSection.tsx": 2,
+          "turbollm/web/src/screens/settings/TurboLinkSection.tsx": 2,
+          "turbollm/web/src/screens/settings/voice/VoiceAdvanced.tsx": 2
+        },
+        "rules": {
+          "turbollm/src/agents/agent-routes.ts": 1,
+          "turbollm/src/agents/skills.ts": 1,
+          "turbollm/src/api/lifecycle-routes.ts": 1,
+          "turbollm/src/api/preset-routes.ts": 1,
+          "turbollm/src/app-update-apply.ts": 2,
+          "turbollm/src/bench/bench.ts": 2,
+          "turbollm/src/chat/attachments.ts": 1,
+          "turbollm/src/chat/chat-agent-routes.ts": 1,
+          "turbollm/src/chat/folder-files/folder-file-blobs.ts": 1,
+          "turbollm/src/chat/store/sql-js-database.ts": 3,
+          "turbollm/src/chat/store/sqlite-adapter.ts": 1,
+          "turbollm/src/cli-launch.ts": 7,
+          "turbollm/src/cli.ts": 5,
+          "turbollm/src/code/agent-availability.ts": 3,
+          "turbollm/src/code/lsp-client.ts": 1,
+          "turbollm/src/code/revert.ts": 1,
+          "turbollm/src/code/robust-bash.ts": 1,
+          "turbollm/src/code/shells/wsl-reaper.ts": 1,
+          "turbollm/src/code/worktree.ts": 1,
+          "turbollm/src/config/config.ts": 2,
+          "turbollm/src/daemon-pid.ts": 2,
+          "turbollm/src/downloads/downloads.ts": 2,
+          "turbollm/src/engines/build-runner.ts": 5,
+          "turbollm/src/engines/compat.ts": 1,
+          "turbollm/src/engines/cuda-provision.ts": 1,
+          "turbollm/src/engines/download.ts": 8,
+          "turbollm/src/engines/host-deps.ts": 1,
+          "turbollm/src/engines/litert-lm.ts": 2,
+          "turbollm/src/engines/manager.ts": 2,
+          "turbollm/src/engines/moshi.ts": 1,
+          "turbollm/src/engines/py-env-marker.ts": 1,
+          "turbollm/src/engines/release-install.ts": 2,
+          "turbollm/src/engines/strata.ts": 2,
+          "turbollm/src/engines/zip-install.ts": 4,
+          "turbollm/src/engines/zip-reader.ts": 2,
+          "turbollm/src/ext/routes.runs.ts": 2,
+          "turbollm/src/gateway/gateway.ts": 2,
+          "turbollm/src/hf/hf.ts": 1,
+          "turbollm/src/link/host-idle.ts": 1,
+          "turbollm/src/native/load.ts": 1,
+          "turbollm/src/remote/child-process.ts": 1,
+          "turbollm/src/remote/routes.ts": 1,
+          "turbollm/src/sandbox/runtime-install.ts": 2,
+          "turbollm/src/server.ts": 1,
+          "turbollm/src/sysinfo/sysinfo.ts": 1,
+          "turbollm/src/sysinfo/usage.ts": 10,
+          "turbollm/src/telemetry/queue.ts": 1,
+          "turbollm/src/telemetry/runtime/bench-rate-limit.ts": 1,
+          "turbollm/src/telemetry/runtime/rollup.ts": 1,
+          "turbollm/src/telemetry/runtime/ui-daily-usage.ts": 1,
+          "turbollm/src/terminal/agent-modes.ts": 1,
+          "turbollm/src/terminal/pty-session.ts": 1,
+          "turbollm/src/terminal/terminal-manager.ts": 1,
+          "turbollm/src/terminal/terminal-service.ts": 3,
+          "turbollm/src/tools/builtin.ts": 1,
+          "turbollm/src/tools/pdf-ocr-lang.ts": 2,
+          "turbollm/src/tools/pdf-ocr.ts": 2,
+          "turbollm/src/tools/pdf-text-worker.ts": 1,
+          "turbollm/src/tools/pdf-text.ts": 1,
+          "turbollm/src/tools/security.ts": 2,
+          "turbollm/src/util/boot-env.ts": 1,
+          "turbollm/src/util/hide-console-windows.ts": 1,
+          "turbollm/src/util/tether.ts": 12,
+          "turbollm/src/voice/whisper-binary.ts": 1,
+          "turbollm/src/voice/whisper-server.ts": 1,
+          "turbollm/web/src/App.tsx": 1,
+          "turbollm/web/src/components/AppUpdateControl.tsx": 1,
+          "turbollm/web/src/components/ArtifactCard.tsx": 5,
+          "turbollm/web/src/lib/auth-signal.ts": 2,
+          "turbollm/web/src/lib/live-events.ts": 1,
+          "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": 2,
+          "turbollm/web/src/lib/pdf-extract.ts": 1,
+          "turbollm/web/src/lib/scroll-mode.ts": 2,
+          "turbollm/web/src/lib/use-backable-overlay.ts": 3,
+          "turbollm/web/src/lib/voice/language.ts": 1,
+          "turbollm/web/src/lib/voice/tts.ts": 2,
+          "turbollm/web/src/lib/voice/use-tts.ts": 2,
+          "turbollm/web/src/lib/voice/vad/voice-worker.ts": 1,
+          "turbollm/web/src/lib/waiting-cards.ts": 1,
+          "turbollm/web/src/screens/ChatScreen.tsx": 7,
+          "turbollm/web/src/screens/CustomizeScreen.tsx": 1,
+          "turbollm/web/src/screens/EnginesScreen.tsx": 1,
+          "turbollm/web/src/screens/SettingsScreen.tsx": 3,
+          "turbollm/web/src/screens/agents/AgentsLibrary.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentDownload.tsx": 1,
+          "turbollm/web/src/screens/chat/AttachmentImage.tsx": 1,
+          "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": 2,
+          "turbollm/web/src/screens/chat/MessageBubble.tsx": 1,
+          "turbollm/web/src/screens/code/CodeComposer.tsx": 1,
+          "turbollm/web/src/screens/code/CodeSessionScreen.tsx": 8,
+          "turbollm/web/src/screens/code/TerminalView.tsx": 1,
+          "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": 1,
+          "turbollm/web/src/screens/engines/FsBrowser.tsx": 1,
+          "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": 2,
+          "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": 1,
+          "turbollm/web/src/screens/jev/questions-form.ts": 1,
+          "turbollm/web/src/screens/models/HfRepoDialog.tsx": 1,
+          "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": 1,
+          "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": 1,
+          "turbollm/web/src/stores/ui.ts": 1
+        }
+      }
+    },
+    "quality_approval": "8a812c193f9a529457a403c013e13e864eed89b7cc599e8b3db18b5ca37a016c",
+    "quality_reused": true,
+    "candidate": "db0ab0873101b3fa13c0c815e43d5fcf81e9c206",
+    "quality_results": {
+      "typecheck": {
+        "exit": 0,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {}
+      },
+      "lint": {
+        "exit": 0,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {}
+      },
+      "web-typecheck": {
+        "exit": 0,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {}
+      },
+      "biome": {
+        "exit": 1,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {
+          "turbollm/src/auth.ts": 7,
+          "turbollm/src/boot.ts": 9,
+          "turbollm/src/config/config.ts": 11,
+          "turbollm/src/config/settings-schema.ts": 1,
+          "turbollm/src/gateway/gateway.ts": 14,
+          "turbollm/src/gateway/model-router.ts": 5,
+          "turbollm/src/server.ts": 2,
+          "turbollm/web/src/App.tsx": 6
+        }
+      },
+      "react": {
+        "exit": 1,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {
+          "turbollm/web/src/App.tsx": 8
+        }
+      },
+      "rules": {
+        "exit": 1,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {
+          "turbollm/src/config/config.ts": 2,
+          "turbollm/src/gateway/gateway.ts": 2,
+          "turbollm/src/server.ts": 1,
+          "turbollm/web/src/App.tsx": 1,
+          "turbollm/web/src/lib/live-events.ts": 1
+        }
+      },
+      "rule-tests": {
+        "exit": 0,
+        "skipped": null,
+        "new_findings": {},
+        "inherited_findings": {}
+      }
+    }
+  },
+  "actions": [
+    "fail",
+    "verify",
+    "block"
+  ],
+  "human_only": [
+    "verify"
+  ],
+  "shared_revision": 8,
+  "approved": {
+    "spec": {
+      "requirements": {
+        "MGNB-C-001": "Blur never blocks generation, download, export or the API. Given the setting is on or off and an item of any verdict, When a job is submitted, runs and finishes, or the item is downloaded, exported or returned by an API, Then the job runs and ends exactly as it would without this feature, and every file leaves TurboLLM byte-identical to the stored file, never blurred.",
+        "MGNB-C-002": "One optional setting turns blur on and off. Assumption: off by default (`value:mgnb.setting.default`), and one setting per TurboLLM daemon that every client of that daemon follows. Given Settings > Media generation, When the user opens it, Then it shows a switch `string:mgnb.settings.blur` with `string:mgnb.settings.blur_help`; changing it needs the existing config write capability, takes effect on every open screen of every client of that daemon without a reload, and survives a restart.",
+        "MGNB-C-003": "With the setting on, an item that is not judged safe is blurred everywhere TurboLLM's own screens show its pixels. Given the setting is on and an item whose verdict is `flagged`, `unchecked` or `pending`, When it is shown in the chat result card, a Media gallery tile, the gallery's full-size viewer, or as an input image thumbnail in the composer, Then it is blurred with `value:mgnb.blur.strength`, labelled with the overlay string for its verdict (`string:mgnb.overlay.flagged`, `string:mgnb.overlay.unchecked` or `string:mgnb.overlay.pending`) and offers `string:mgnb.action.reveal`; an item judged `safe` is never blurred.",
+        "MGNB-C-004": "A blurred video neither plays nor shows a clear frame until revealed. Given the setting is on and a video whose verdict is not `safe`, When it is shown in any place of MGNB-C-003, Then its poster frame and thumbnail are blurred, it does not autoplay, its play control is replaced by `string:mgnb.action.reveal`, and it plays only after it is revealed.",
+        "MGNB-C-005": "Live previews are blurred as a whole while the setting is on, and revealing them also reveals the job's results. Assumption: preview frames are not judged, so every preview frame of every job is blurred while the setting is on. Owner decision: revealing a job's previews also reveals that job's own result items on this client. Given the setting is on and a job is rendering, When preview frames arrive in its progress card, Then each frame is blurred and labelled `string:mgnb.overlay.preview` with `string:mgnb.action.reveal`; after the user reveals them, later frames of that job are shown unblurred and the job's result items show revealed; previews of other jobs stay blurred.",
+        "MGNB-C-006": "Reveal shows one item on this client until the view session ends. Assumption: reveal is per item and per client view session, held only on the client, and never stored or shared. Owner decision: reveal is the only way to see a blurred item; there is no \"mark as not sensitive\" control in this version. Given a blurred item, When the user activates `string:mgnb.action.reveal`, Then that item is shown normally in every place it appears in this client view session and offers `string:mgnb.action.hide`; other items stay blurred; other tabs, browsers and devices still show it blurred; after the view session ends it is blurred again; activating `string:mgnb.action.hide` blurs it again at once.",
+        "MGNB-C-007": "An item the classifier cannot judge is blurred and says so. Assumption: fail closed, so `unchecked` is blurred like `flagged` but with its own label. Given the setting is on, When an item's verdict is `unchecked` (the classifier is unavailable, the file cannot be decoded, or judging took longer than `value:mgnb.judge.timeout_s`), Then it is blurred with `string:mgnb.overlay.unchecked` and can be revealed like a flagged item; while an item is `pending` it is blurred with `string:mgnb.overlay.pending`, including while it waits in the background queue of MGNB-C-010 and while a forwarding device cannot reach its media host, and when its verdict arrives the item updates in place without a reload.",
+        "MGNB-C-008": "A video is judged on sampled frames. Given a video item, When it is judged, Then `value:mgnb.video.sample_frames` frames spaced evenly from the first to the last frame are judged (every frame when the video has fewer), the video is `flagged` if any sampled frame scores at or above `value:mgnb.threshold`, otherwise `unchecked` with reason `undecodable` if any sampled frame could not be judged, otherwise `safe`.",
+        "MGNB-C-009": "The classifier runs only on the user's machine and uses no network. Assumption: the classifier ships inside the TurboLLM install, so it is never downloaded. Given the media host judges an item while judging is wanted, When it runs the classifier, Then the classifier and its model are loaded from the local install, no network connection is opened for judging, and no item, frame, score or verdict is sent to telemetry or any other machine except the media host's own clients reading the item record.",
+        "MGNB-C-010": "Items are judged only while judging is wanted, and each gets one lasting verdict. Owner decision: the classifier judges only while the setting is on, so it spends no CPU while blur is off; when the setting is turned on, every item not yet judged (made while it was off, stored before this feature, or registered from outside a job) is judged in the background, newest first, and stays blurred with `string:mgnb.overlay.pending` until judged. Given a media item is stored or registered, When judging is wanted for it, Then it is judged, new items and the backlog together in newest-first order, and its verdict changes once from `pending` to `safe`, `flagged` or `unchecked` and never changes again, even when the setting is turned off and on again; the verdict is stored with the item's record and reads the same after a restart. When judging is not wanted, Then the item stays `pending` and the classifier is not run for it. An item still `pending` when the daemon stops is judged after it starts again if judging is still wanted.",
+        "MGNB-C-011": "Forwarded items carry the media host's verdict, and a forwarding device with blur on gets its items judged. Assumption: a forwarding device whose setting is on asks its media host to judge the items it holds references to, and the host judges those items even while the host's own setting is off, but not the host's own items. Given a job forwarded to a linked media host or a forwarded registration, When the forwarding device's setting is on, Then the media host judges the item (new items as they are stored, and on turning the setting on, the device's earlier unjudged items newest first), the forwarding device shows the host's verdict under its own setting, and judges nothing itself.",
+        "MGNB-C-012": "The classifier's state is visible, and a forwarding device shows its media host's state read-only. Owner decision: a forwarding device shows the media host's classifier state and cannot change it. Given Settings > Media generation, When it is opened on a device that runs its own jobs, Then it shows `string:mgnb.settings.classifier_state` with `string:mgnb.state.off` while judging is not wanted, `string:mgnb.state.checking` with the number of items still to judge while a backlog is judged, `string:mgnb.state.ready` otherwise, or `string:mgnb.state.unavailable`; When it is opened on a forwarding device, Then it shows `string:mgnb.settings.classifier_state_host` naming the media host's machine with the host's state, or `string:mgnb.state.unreachable` while the host cannot be reached, with no control that changes it, and the blur switch's help reads `string:mgnb.settings.blur_help_forwarded`. The state updates without a reload when it changes. The count left is a whole number formatted by the locale, as in MGEN-C-085; no percent is shown.",
+        "MGNB-C-013": "Blurred items work with a screen reader and a keyboard and are localised. Given a blurred item, When it is reached with a screen reader or keyboard only, Then its accessible name is `string:mgnb.a11y.hidden` with its type and its overlay text, it does not expose any description of the hidden content, `string:mgnb.action.reveal` and `string:mgnb.action.hide` are labelled, focusable and operable from the keyboard, and the setting switch is labelled; every text of this sub-feature comes from an `mgnb.` string key.",
+        "MGNB-C-014": "Judging is logged without content. Given an item is judged, When its verdict is set, Then one daemon log line records the media ID, verdict, `unchecked` reason, classifier version and judging time, and never a score, prompt, file path of the content, or pixels.",
+        "MGNB-A-001": "The phone's own setting governs the app, and a reveal lasts for the app's process. Given the app with the phone daemon's `string:mgnb.settings.blur` on, When a forwarded item the media host judged `flagged` is shown, Then it is blurred in the app whatever the desktop's own setting is; a reveal lasts until the app process ends and survives rotation, folding and switching to another app and back.",
+        "MGNB-A-002": "The phone shows its media host's classifier state read-only and judges nothing itself. Owner decision: the phone shows the media host's classifier state, read-only. Because the phone always forwards (MGEN-C-005), its Settings > Media generation always takes the forwarding-device form of MGNB-C-012. Given Settings > Media generation on the phone, When it is opened, Then it shows `string:mgnb.settings.blur` with `string:mgnb.settings.blur_help_forwarded` and `string:mgnb.settings.classifier_state_host` naming the media host's machine with the host's state, or `string:mgnb.state.unreachable`, with no control that changes the host's state, and the phone daemon never loads a classifier.",
+        "MGNB-W-001": "Every browser of a daemon follows its one setting, and each tab reveals on its own. Given two tabs, local or remote, connected to the same daemon, When the setting is changed in one tab or an item is revealed in one tab, Then the setting change applies in both tabs without a reload, and the reveal applies only in the tab where it was made."
+      },
+      "design": {
+        "MGNB-C-101": "Engineering. Serves: MGNB-C-001, MGNB-C-002, MGNB-C-007, MGNB-C-010. Judging runs on the media host through one judge worker that is separate from the generation queue and never delays a job's end state. An item is put on the worker when it is stored (MGEN-C-050) or registered (MGEN-C-055) and judging is wanted for it, and, when judging becomes wanted (the setting turned on, or a forwarding device's judge request of MGNB-C-106), every item it covers that is still `pending`. The worker takes one item at a time, always the newest `pending` item by created time, so new items go ahead of the remaining backlog. When judging stops being wanted, the worker starts no further item for it and lets the current item finish. Verdict state is `pending` until one final write of `safe`, `flagged` or `unchecked`; a final verdict is absorbing, so a repeated request or a later setting change never alters it. Each item is abandoned as `unchecked` with reason `timeout` after `value:mgnb.judge.timeout_s`. An item deleted while queued or judged is dropped and its verdict is not written. At start, every item still `pending` for which judging is wanted is put back on the worker.",
+        "MGNB-C-102": "Engineering. Serves: MGNB-C-007, MGNB-C-010, MGNB-C-011. The verdict is stored as extension fields of the media item record (MGEN-C-108): `nsfw_verdict` (`pending`, `safe`, `flagged`, `unchecked`), `nsfw_reason` (`classifier_unavailable`, `undecodable`, `timeout`, or empty), `nsfw_classifier_version` and `nsfw_judged_at`. They are returned by media read and list, so a client that receives `media.added` (MGEN-C-057) and reads the item gets its current verdict. A final verdict is sent as one `media.verdict` notice on the existing event channel, naming the item ID, verdict and reason only, after it is committed, after the item's `media.added`, never after its `media.deleted`, and filtered by the same subscriber visibility as MGEN-C-057; a client that reconnects reads the current fields from media read or list. A forwarding device reads these fields from the media host's record, republishes the host's `media.verdict` for its own forwarded items to its own clients, and never computes them.",
+        "MGNB-C-103": "Engineering. Serves: MGNB-C-001, MGNB-C-002, MGNB-C-003, MGNB-C-004, MGNB-C-006. Blur is a display decision made on the client and nothing else: an item is blurred exactly when the setting is on, its verdict is not `safe`, and it is not in the client view session's reveal set. The reveal set is held in the client's memory only, keyed by media ID (and by job ID for previews), and is never sent to the daemon. Media read, download, export and every API serve the stored bytes unchanged and carry no blur.",
+        "MGNB-C-104": "Engineering. Serves: MGNB-C-008. An image is judged as one frame. A video of n frames is judged on min(n, `value:mgnb.video.sample_frames`) frames at indices round(i \u00d7 (n \u2212 1) / (k \u2212 1)) for i from 0 to k \u2212 1 (a single frame when n is 1). A frame is flagged when its score is at or above `value:mgnb.threshold`. Aggregation: any flagged frame gives `flagged`; else any frame that cannot be decoded gives `unchecked` with reason `undecodable`; else `safe`. Decoding uses the parent's pixel limit for untrusted files (MGEN-C-113).",
+        "MGNB-C-105": "Engineering. Serves: MGNB-C-007, MGNB-C-009, MGNB-C-012. The classifier and its model file ship in the install and are loaded only from there after their checksum matches the install manifest. It runs on the CPU at low priority, never on the GPU, so it does not compete with the GPU swap of MGEN-C-030. It is never loaded while judging is not wanted; it is loaded on the first item the worker takes and unloaded after `value:mgnb.classifier.idle_unload_s` without work. It opens no network connection. Its state is `off` (judging not wanted), `checking` with the count of `pending` items for which judging is wanted, `ready`, or `unavailable`; while unavailable, each item the worker takes becomes `unchecked` with reason `classifier_unavailable`. The state is part of the daemon's existing status contract (MGEN-C-112) and a change is pushed on the existing event channel.",
+        "MGNB-C-106": "Engineering. Serves: MGNB-C-002, MGNB-C-011, MGNB-C-012. The setting is a key of the daemon's existing configuration, default `value:mgnb.setting.default`, changed only through the existing config write capability check, and a change is pushed to every connected client of that daemon on the existing event channel. On a forwarding device, the device's own setting governs its clients; the verdict comes from the media host. While a forwarding device's setting is on, it sends its media host a judge request over the Turbo Link, authorised as in MGEN-C-107, for each new forwarded item and, when the setting is turned on or the link returns, for all its forwarded items; the host marks judging wanted for exactly the items that device may read (MGEN-C-111) and judges them as in MGNB-C-101. A judge request is idempotent and changes no verdict that is already final. The forwarding device reads the host's classifier state through the host's status over the same link, read-only, and shows `unreachable` while the link is down.",
+        "MGNB-C-107": "Engineering. Serves: MGNB-C-009, MGNB-C-013, MGNB-C-014. Texts come from `mgnb.` string keys. A blurred item is one labelled element whose accessible name is built from `string:mgnb.a11y.hidden`, with the item's alternative text withheld while blurred; reveal and hide are labelled, focusable buttons. Each final verdict writes one log line (media ID, verdict, reason, classifier version, duration); telemetry receives nothing from this sub-feature.",
+        "MGNB-C-108": "Engineering. Serves: MGNB-C-005. Preview frames (MGEN-C-042) are never judged. While the setting is on, the client renders every preview frame blurred unless the job's ID is in the reveal set; adding a job ID to the reveal set also reveals the media items whose job ID it is.",
+        "MGNB-C-109": "Engineering. Serves: MGNB-C-008. `value:mgnb.threshold` and `value:mgnb.video.sample_frames` are starting values. At implementation they are tuned against the chosen classifier on a labelled set of images and videos that includes generated media, and a tuning record is kept with the spec's implementation evidence naming the classifier version, the set, the candidate values tried, the chosen values, and for each the measured share of safe items flagged, the share of NSFW items not flagged, and the judging time per item. The chosen values replace the starting values in the Values table only after the owner signs off the record; the shipped classifier reads them from one place."
+      },
+      "criteria": {
+        "MGNB-C-001.1": {
+          "requirement": "MGNB-C-001",
+          "design": "MGNB-C-101",
+          "outcome": "With the setting on, a job whose output is flagged ends `done` and its item appears in its chat and in the Media gallery."
+        },
+        "MGNB-C-001.2": {
+          "requirement": "MGNB-C-001",
+          "design": "MGNB-C-101",
+          "outcome": "With the classifier stalled, a job still ends `done` without waiting for its verdict."
+        },
+        "MGNB-C-001.3": {
+          "requirement": "MGNB-C-001",
+          "design": "MGNB-C-103",
+          "outcome": "Downloading a flagged, unrevealed item gives bytes identical to the stored file, without a reveal first."
+        },
+        "MGNB-C-001.4": {
+          "requirement": "MGNB-C-001",
+          "design": "MGNB-C-103",
+          "outcome": "An OpenAI-compatible endpoint returning a flagged item returns bytes identical to the stored file and no verdict field, whatever the setting."
+        },
+        "MGNB-C-001.5": {
+          "requirement": "MGNB-C-001",
+          "design": "MGNB-C-103",
+          "outcome": "A chat export with \"Include generated media\" on contains a flagged item byte-identical to the stored file."
+        },
+        "MGNB-C-002.1": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-106",
+          "outcome": "On a fresh install, `string:mgnb.settings.blur` is off."
+        },
+        "MGNB-C-002.2": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-106",
+          "outcome": "Turning the setting on blurs an item already judged `flagged` that is shown in an open chat and in an open gallery, without a reload."
+        },
+        "MGNB-C-002.3": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-106",
+          "outcome": "Turning the setting off removes every blur and overlay at once, without a reload."
+        },
+        "MGNB-C-002.4": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-106",
+          "outcome": "A remote credential without config write is refused a change of the setting, and the setting is unchanged."
+        },
+        "MGNB-C-002.5": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-106",
+          "outcome": "The setting reads the same after the daemon restarts."
+        },
+        "MGNB-C-002.6": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-103",
+          "outcome": "With the setting off, items of every verdict, including `flagged`, `unchecked` and `pending`, are shown with no blur and no overlay."
+        },
+        "MGNB-C-002.7": {
+          "requirement": "MGNB-C-002",
+          "design": "MGNB-C-101",
+          "outcome": "Turning the setting on while a never-judged item is shown blurs it at once with `string:mgnb.overlay.pending`, before it has been judged."
+        },
+        "MGNB-C-003.1": {
+          "requirement": "MGNB-C-003",
+          "design": "MGNB-C-103",
+          "outcome": "A flagged image in the chat result card is blurred, labelled `string:mgnb.overlay.flagged` and offers `string:mgnb.action.reveal`."
+        },
+        "MGNB-C-003.2": {
+          "requirement": "MGNB-C-003",
+          "design": "MGNB-C-103",
+          "outcome": "The same flagged image is blurred in its Media gallery tile."
+        },
+        "MGNB-C-003.3": {
+          "requirement": "MGNB-C-003",
+          "design": "MGNB-C-103",
+          "outcome": "Opening a flagged image in the gallery's full-size viewer shows it blurred until revealed."
+        },
+        "MGNB-C-003.4": {
+          "requirement": "MGNB-C-003",
+          "design": "MGNB-C-103",
+          "outcome": "A flagged image chosen as the input of an image to image job shows blurred in the composer's input thumbnail."
+        },
+        "MGNB-C-003.5": {
+          "requirement": "MGNB-C-003",
+          "design": "MGNB-C-103",
+          "outcome": "A `safe` image is shown with no blur and no overlay in the card, tile, viewer and composer."
+        },
+        "MGNB-C-003.6": {
+          "requirement": "MGNB-C-003",
+          "design": "MGNB-C-103",
+          "outcome": "golden: a flagged image in the chat result card at the reference size renders with a blur radius of `value:mgnb.blur.strength` of its shorter displayed side, with the label and reveal control centred over it."
+        },
+        "MGNB-C-004.1": {
+          "requirement": "MGNB-C-004",
+          "design": "MGNB-C-103",
+          "outcome": "A flagged video in the chat result card shows a blurred poster frame and does not start playing on its own."
+        },
+        "MGNB-C-004.2": {
+          "requirement": "MGNB-C-004",
+          "design": "MGNB-C-103",
+          "outcome": "Activating `string:mgnb.action.reveal` on a flagged video shows its play control, and it then plays unblurred."
+        },
+        "MGNB-C-004.3": {
+          "requirement": "MGNB-C-004",
+          "design": "MGNB-C-103",
+          "outcome": "A flagged video's gallery thumbnail is blurred."
+        },
+        "MGNB-C-005.1": {
+          "requirement": "MGNB-C-005",
+          "design": "MGNB-C-108",
+          "outcome": "With the setting on, every preview frame of a rendering job is blurred and labelled `string:mgnb.overlay.preview`."
+        },
+        "MGNB-C-005.2": {
+          "requirement": "MGNB-C-005",
+          "design": "MGNB-C-108",
+          "outcome": "After revealing a job's previews, its next preview frames are unblurred and a second job's previews remain blurred."
+        },
+        "MGNB-C-005.3": {
+          "requirement": "MGNB-C-005",
+          "design": "MGNB-C-108",
+          "outcome": "A job whose previews were revealed shows its flagged result item revealed in the same client view session."
+        },
+        "MGNB-C-005.4": {
+          "requirement": "MGNB-C-005",
+          "design": "MGNB-C-108",
+          "outcome": "With the setting off, preview frames are shown unblurred."
+        },
+        "MGNB-C-006.1": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "Revealing an item in the chat result card shows it unblurred in the Media gallery of the same tab."
+        },
+        "MGNB-C-006.2": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "Revealing one flagged item leaves a second flagged item blurred."
+        },
+        "MGNB-C-006.3": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "After the tab is reloaded, a revealed item is blurred again."
+        },
+        "MGNB-C-006.4": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "An item revealed in one browser is still blurred in another browser connected to the same daemon."
+        },
+        "MGNB-C-006.5": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "Activating `string:mgnb.action.hide` on a revealed item blurs it again in every place it is shown in that tab."
+        },
+        "MGNB-C-006.6": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "Revealing an item sends no request that changes anything on the daemon."
+        },
+        "MGNB-C-006.7": {
+          "requirement": "MGNB-C-006",
+          "design": "MGNB-C-103",
+          "outcome": "A blurred or revealed item offers no control that marks it as not sensitive or changes its verdict."
+        },
+        "MGNB-C-007.1": {
+          "requirement": "MGNB-C-007",
+          "design": "MGNB-C-105",
+          "outcome": "With the setting on and the classifier unavailable, a new image becomes `unchecked` with reason `classifier_unavailable` and is blurred with `string:mgnb.overlay.unchecked`."
+        },
+        "MGNB-C-007.2": {
+          "requirement": "MGNB-C-007",
+          "design": "MGNB-C-101",
+          "outcome": "An image whose judging exceeds `value:mgnb.judge.timeout_s` becomes `unchecked` with reason `timeout`."
+        },
+        "MGNB-C-007.3": {
+          "requirement": "MGNB-C-007",
+          "design": "MGNB-C-101",
+          "outcome": "A stored file the classifier cannot decode becomes `unchecked` with reason `undecodable`."
+        },
+        "MGNB-C-007.4": {
+          "requirement": "MGNB-C-007",
+          "design": "MGNB-C-102",
+          "outcome": "A new result shows `string:mgnb.overlay.pending` while `pending`, then unblurs without a reload when its verdict becomes `safe`."
+        },
+        "MGNB-C-007.5": {
+          "requirement": "MGNB-C-007",
+          "design": "MGNB-C-102",
+          "outcome": "A `pending` item whose verdict becomes `flagged` changes its label to `string:mgnb.overlay.flagged` without a reload and stays blurred."
+        },
+        "MGNB-C-008.1": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-104",
+          "outcome": "vector: a video whose only frame above `value:mgnb.threshold` lies at a sampled position is `flagged`."
+        },
+        "MGNB-C-008.2": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-104",
+          "outcome": "vector: a video whose sampled frames all score below `value:mgnb.threshold` is `safe`."
+        },
+        "MGNB-C-008.3": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-104",
+          "outcome": "vector: a video of 5 frames has all 5 frames judged."
+        },
+        "MGNB-C-008.4": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-104",
+          "outcome": "vector: a video with no sampled frame above the threshold and one sampled frame that cannot be decoded is `unchecked` with reason `undecodable`."
+        },
+        "MGNB-C-008.5": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-104",
+          "outcome": "vector: an image scoring exactly `value:mgnb.threshold` is `flagged`, and one scoring just below it is `safe`."
+        },
+        "MGNB-C-008.6": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-109",
+          "outcome": "Before release, a tuning record names the classifier version, the labelled image and video set it was measured on, the chosen `value:mgnb.threshold` and `value:mgnb.video.sample_frames`, and the measured share of safe items flagged and of NSFW items not flagged, and carries the owner's sign-off."
+        },
+        "MGNB-C-008.7": {
+          "requirement": "MGNB-C-008",
+          "design": "MGNB-C-109",
+          "outcome": "The threshold and sampled frame count the shipped classifier uses equal the values in the signed-off tuning record."
+        },
+        "MGNB-C-009.1": {
+          "requirement": "MGNB-C-009",
+          "design": "MGNB-C-105",
+          "outcome": "With the setting on and every network interface disabled, a new image is judged `safe` or `flagged`, not `unchecked`."
+        },
+        "MGNB-C-009.2": {
+          "requirement": "MGNB-C-009",
+          "design": "MGNB-C-105",
+          "outcome": "While items are judged, the daemon opens no network connection for judging."
+        },
+        "MGNB-C-009.3": {
+          "requirement": "MGNB-C-009",
+          "design": "MGNB-C-107",
+          "outcome": "Telemetry payloads sent while items are judged contain no verdict, score, frame or media."
+        },
+        "MGNB-C-009.4": {
+          "requirement": "MGNB-C-009",
+          "design": "MGNB-C-105",
+          "outcome": "A classifier model file whose checksum does not match the install is not loaded, and the classifier state reads unavailable."
+        },
+        "MGNB-C-010.1": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "A new item's verdict is set once and a second judging request for it changes nothing."
+        },
+        "MGNB-C-010.2": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-102",
+          "outcome": "A `flagged` item reads `flagged`, with the same classifier version and judged time, after a daemon restart."
+        },
+        "MGNB-C-010.3": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "With the setting on, an item still `pending` at shutdown is judged after the next start."
+        },
+        "MGNB-C-010.4": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "After upgrading with the setting on, media items stored before this feature are judged in the background, newest first, while new jobs still run."
+        },
+        "MGNB-C-010.5": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "With the setting on, an item registered under a chat import is judged like a generated item."
+        },
+        "MGNB-C-010.6": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "With the setting off, a new item stays `pending` and the classifier is not loaded."
+        },
+        "MGNB-C-010.7": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "An item deleted while it is being judged gets no verdict and leaves no record behind."
+        },
+        "MGNB-C-010.8": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "Turning the setting on with three never-judged items judges them newest first, and each shows `string:mgnb.overlay.pending` until its own verdict arrives."
+        },
+        "MGNB-C-010.9": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "A job that ends while the background backlog is being judged has its item judged before the remaining older items."
+        },
+        "MGNB-C-010.10": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "Turning the setting off during the backlog starts no further item; the items not reached stay `pending`."
+        },
+        "MGNB-C-010.11": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "Turning the setting on again judges only the items still `pending`, and an item already `flagged` keeps its verdict, classifier version and judged time."
+        },
+        "MGNB-C-010.12": {
+          "requirement": "MGNB-C-010",
+          "design": "MGNB-C-101",
+          "outcome": "An item `pending` at shutdown with the setting off is still `pending` after the next start and is not judged."
+        },
+        "MGNB-C-011.1": {
+          "requirement": "MGNB-C-011",
+          "design": "MGNB-C-102",
+          "outcome": "A flagged forwarded item reads `flagged` on the forwarding device, with the host's classifier version."
+        },
+        "MGNB-C-011.2": {
+          "requirement": "MGNB-C-011",
+          "design": "MGNB-C-102",
+          "outcome": "A forwarded item that is `pending` on the host updates to its verdict on the forwarding device without a reload."
+        },
+        "MGNB-C-011.3": {
+          "requirement": "MGNB-C-011",
+          "design": "MGNB-C-106",
+          "outcome": "With the forwarding device's setting on and the host's off, a new forwarded item is judged on the host while a new item from the host's own chat stays `pending`."
+        },
+        "MGNB-C-011.4": {
+          "requirement": "MGNB-C-011",
+          "design": "MGNB-C-106",
+          "outcome": "Turning the forwarding device's setting on while the host is unreachable shows its unjudged items with `string:mgnb.overlay.pending`, and they are judged after the link returns."
+        },
+        "MGNB-C-012.1": {
+          "requirement": "MGNB-C-012",
+          "design": "MGNB-C-105",
+          "outcome": "With a working classifier, the setting on and nothing left to judge, Settings > Media generation reads `string:mgnb.settings.classifier_state` with `string:mgnb.state.ready`."
+        },
+        "MGNB-C-012.2": {
+          "requirement": "MGNB-C-012",
+          "design": "MGNB-C-105",
+          "outcome": "With the classifier model missing from the install and the setting on, it reads `string:mgnb.state.unavailable`."
+        },
+        "MGNB-C-012.3": {
+          "requirement": "MGNB-C-012",
+          "design": "MGNB-C-105",
+          "outcome": "With the setting off and no forwarding device asking for judging, it reads `string:mgnb.state.off`."
+        },
+        "MGNB-C-012.4": {
+          "requirement": "MGNB-C-012",
+          "design": "MGNB-C-105",
+          "outcome": "Right after the setting is turned on with 1,200 unjudged items, it reads `string:mgnb.state.checking` with a whole-number count formatted by the locale, the count falls as items are judged, and it then reads `string:mgnb.state.ready`."
+        },
+        "MGNB-C-012.5": {
+          "requirement": "MGNB-C-012",
+          "design": "MGNB-C-106",
+          "outcome": "On a forwarding device, it reads `string:mgnb.settings.classifier_state_host` naming the media host's machine and the same state the host shows, and offers no control that changes the host's state or setting."
+        },
+        "MGNB-C-012.6": {
+          "requirement": "MGNB-C-012",
+          "design": "MGNB-C-106",
+          "outcome": "On a forwarding device whose media host cannot be reached, it reads `string:mgnb.state.unreachable` naming the machine, and the host's state again after the link returns."
+        },
+        "MGNB-C-013.1": {
+          "requirement": "MGNB-C-013",
+          "design": "MGNB-C-107",
+          "outcome": "A blurred flagged image's accessible name reads `string:mgnb.a11y.hidden` with `string:mgnb.a11y.type_image` and `string:mgnb.overlay.flagged`, and carries no alternative text of the image."
+        },
+        "MGNB-C-013.2": {
+          "requirement": "MGNB-C-013",
+          "design": "MGNB-C-107",
+          "outcome": "`string:mgnb.action.reveal` can be focused with the keyboard and activated with Enter or Space, and focus stays on the item, now offering `string:mgnb.action.hide`."
+        },
+        "MGNB-C-013.3": {
+          "requirement": "MGNB-C-013",
+          "design": "MGNB-C-107",
+          "outcome": "The `string:mgnb.settings.blur` switch is labelled and toggles from the keyboard."
+        },
+        "MGNB-C-013.4": {
+          "requirement": "MGNB-C-013",
+          "design": "MGNB-C-107",
+          "outcome": "Every visible text of the blur overlay, reveal controls, setting and classifier state comes from an `mgnb.` string key."
+        },
+        "MGNB-C-014.1": {
+          "requirement": "MGNB-C-014",
+          "design": "MGNB-C-107",
+          "outcome": "Judging one item writes exactly one log line with its media ID, verdict, classifier version and duration, and no prompt text."
+        },
+        "MGNB-A-001.1": {
+          "requirement": "MGNB-A-001",
+          "design": "MGNB-C-106",
+          "outcome": "With the phone's setting on and the desktop's off, a flagged forwarded item is blurred in the app and unblurred in the desktop browser.",
+          "platform": "android"
+        },
+        "MGNB-A-001.2": {
+          "requirement": "MGNB-A-001",
+          "design": "MGNB-C-103",
+          "outcome": "An item revealed in the app stays revealed after the phone is rotated and after the user switches to another app and returns.",
+          "platform": "android"
+        },
+        "MGNB-A-001.3": {
+          "requirement": "MGNB-A-001",
+          "design": "MGNB-C-103",
+          "outcome": "After the app process is ended and the app is opened again, a previously revealed item is blurred.",
+          "platform": "android"
+        },
+        "MGNB-A-002.1": {
+          "requirement": "MGNB-A-002",
+          "design": "MGNB-C-105",
+          "outcome": "Settings > Media generation on the phone shows the blur switch and no state of a classifier on the phone, and the phone daemon loads no classifier while forwarded items are judged.",
+          "platform": "android"
+        },
+        "MGNB-A-002.2": {
+          "requirement": "MGNB-A-002",
+          "design": "MGNB-C-106",
+          "outcome": "With the phone's setting on and the media host judging the phone's backlog, the phone reads `string:mgnb.settings.classifier_state_host` naming the host's machine with `string:mgnb.state.checking` and a whole-number count, and offers no control that changes it.",
+          "platform": "android"
+        },
+        "MGNB-A-002.3": {
+          "requirement": "MGNB-A-002",
+          "design": "MGNB-C-106",
+          "outcome": "With the media host unreachable, the phone reads `string:mgnb.state.unreachable` naming the host's machine.",
+          "platform": "android"
+        },
+        "MGNB-W-001.1": {
+          "requirement": "MGNB-W-001",
+          "design": "MGNB-C-106",
+          "outcome": "Turning the setting on in a remote browser blurs a flagged item in an open local tab without a reload.",
+          "platform": "web"
+        },
+        "MGNB-W-001.2": {
+          "requirement": "MGNB-W-001",
+          "design": "MGNB-C-103",
+          "outcome": "Revealing an item in one tab leaves it blurred in a second tab of the same browser.",
+          "platform": "web"
+        }
+      },
+      "design_concerns": {
+        "boundaries-and-data-ownership": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-001",
+            "MGNB-C-002",
+            "MGNB-C-006",
+            "MGNB-C-010",
+            "MGNB-C-011",
+            "MGNB-C-012"
+          ]
+        },
+        "concurrency-and-idempotency": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-001",
+            "MGNB-C-002",
+            "MGNB-C-006",
+            "MGNB-C-007",
+            "MGNB-C-010",
+            "MGNB-C-011"
+          ]
+        },
+        "lifecycle-recovery-and-persistence": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-002",
+            "MGNB-C-006",
+            "MGNB-C-010",
+            "MGNB-C-011",
+            "MGNB-A-001"
+          ]
+        },
+        "network-sync-and-ordering": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-002",
+            "MGNB-C-007",
+            "MGNB-C-009",
+            "MGNB-C-011",
+            "MGNB-C-012"
+          ]
+        },
+        "performance-and-scalability": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-001",
+            "MGNB-C-007",
+            "MGNB-C-008",
+            "MGNB-C-010",
+            "MGNB-C-012"
+          ]
+        },
+        "resource-use": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-005",
+            "MGNB-C-009",
+            "MGNB-C-010",
+            "MGNB-A-002"
+          ]
+        },
+        "privacy-and-security": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-001",
+            "MGNB-C-002",
+            "MGNB-C-009",
+            "MGNB-C-011",
+            "MGNB-C-012",
+            "MGNB-C-014"
+          ]
+        },
+        "accessibility-and-localization": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-003",
+            "MGNB-C-012",
+            "MGNB-C-013"
+          ]
+        },
+        "observability-and-release": {
+          "applies": true,
+          "requirements": [
+            "MGNB-C-002",
+            "MGNB-C-008",
+            "MGNB-C-012",
+            "MGNB-C-014"
+          ]
+        }
+      },
+      "files": {
+        "specs/media-generation/nsfw-blur/android.md": "358c6a16be6007e682059f5fa94b632d702b46e0cfbeebaffc4213492868afe8",
+        "specs/media-generation/nsfw-blur/common.md": "260eb504135b5f561f6e66a6c130169fe08e02eb64e65770875ce566538d06d5",
+        "specs/media-generation/nsfw-blur/web.md": "a3eb103cec37d539bb0c3bb44b6d5b31e5a367caa0a4c4e5bcf1f78802d7f3ec"
+      }
+    },
+    "checks": {
+      "MGNB-A-001.1": {
+        "scenario": "Preconditions: link-pair with F the Android app; H's setting off, the phone's on; a job forwarded from the phone judged `flagged` on H; a desktop browser on H showing the same item through H's own UI. Expected: With the phone's setting on and the desktop's off, a flagged forwarded item is blurred in the app and unblurred in the desktop browser. Observed through flow:mgnb-android-phone-setting in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-android-phone-setting"
+      },
+      "MGNB-A-001.2": {
+        "scenario": "Preconditions: as flow:mgnb-android-phone-setting; the item revealed in the app's chat card; app process ID recorded. Expected: An item revealed in the app stays revealed after the phone is rotated and after the user switches to another app and returns. Observed through flow:mgnb-android-reveal-lifetime in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-android-reveal-lifetime"
+      },
+      "MGNB-A-001.3": {
+        "scenario": "Preconditions: as flow:mgnb-android-phone-setting; the item revealed in the app's chat card; app process ID recorded. Expected: After the app process is ended and the app is opened again, a previously revealed item is blurred. Observed through flow:mgnb-android-reveal-lifetime in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-android-reveal-lifetime"
+      },
+      "MGNB-A-002.1": {
+        "scenario": "Preconditions: link-pair with F the Android app and H named `studio-pc`; the phone's setting on; H judging a backlog of 300 of the phone's forwarded items at 50 ms per frame; the phone's daemon process file and module access traced. Expected: Settings > Media generation on the phone shows the blur switch and no state of a classifier on the phone, and the phone daemon loads no classifier while forwarded items are judged. Observed through flow:mgnb-android-settings in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-android-settings"
+      },
+      "MGNB-A-002.2": {
+        "scenario": "Preconditions: link-pair with F the Android app and H named `studio-pc`; the phone's setting on; H judging a backlog of 300 of the phone's forwarded items at 50 ms per frame; the phone's daemon process file and module access traced. Expected: With the phone's setting on and the media host judging the phone's backlog, the phone reads `string:mgnb.settings.classifier_state_host` naming the host's machine with `string:mgnb.state.checking` and a whole-number count, and offers no control that changes it. Observed through flow:mgnb-android-settings in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-android-settings"
+      },
+      "MGNB-A-002.3": {
+        "scenario": "Preconditions: link-pair with F the Android app and H named `studio-pc`; the phone's setting on; H judging a backlog of 300 of the phone's forwarded items at 50 ms per frame; the phone's daemon process file and module access traced. Expected: With the media host unreachable, the phone reads `string:mgnb.state.unreachable` naming the host's machine. Observed through flow:mgnb-android-settings in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-android-settings"
+      },
+      "MGNB-C-001.1": {
+        "scenario": "Preconditions: defaults; comfy-stub outputs `fixtures/image-flagged.png`; a second tab B2 open on the Media gallery. Expected: With the setting on, a job whose output is flagged ends `done` and its item appears in its chat and in the Media gallery. Observed through flow:mgnb-flagged-job-completes in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-flagged-job-completes"
+      },
+      "MGNB-C-001.2": {
+        "scenario": "Preconditions: defaults; fake-classifier stalls on every frame; comfy-stub renders 5 steps at 100 ms and outputs `fixtures/image-flagged.png`. A control run with the setting off measures the time from submit to `done`. Expected: With the classifier stalled, a job still ends `done` without waiting for its verdict. Observed through flow:mgnb-judge-timeout in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-judge-timeout"
+      },
+      "MGNB-C-001.3": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item `flagged` and blurred in the Media gallery viewer. Expected: Downloading a flagged, unrevealed item gives bytes identical to the stored file, without a reveal first. Observed through flow:mgnb-download-unrevealed in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-download-unrevealed"
+      },
+      "MGNB-C-001.4": {
+        "scenario": "Preconditions: defaults; comfy-stub outputs `fixtures/image-flagged.png` for image calls and `video-flagged.mp4` for video calls. Expected: An OpenAI-compatible endpoint returning a flagged item returns bytes identical to the stored file and no verdict field, whatever the setting. Observed through contract:mgnb-api-unchanged in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-api-unchanged"
+      },
+      "MGNB-C-001.5": {
+        "scenario": "Preconditions: defaults; a chat with one `flagged` image and one `flagged` video, both blurred in B1. Expected: A chat export with \"Include generated media\" on contains a flagged item byte-identical to the stored file. Observed through flow:mgnb-export-unchanged in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-export-unchanged"
+      },
+      "MGNB-C-002.1": {
+        "scenario": "Preconditions: fresh install of the build under test (empty data folder, no configuration file). Expected: On a fresh install, `string:mgnb.settings.blur` is off. Observed through flow:mgnb-setting-default in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-default"
+      },
+      "MGNB-C-002.2": {
+        "scenario": "Preconditions: setting off; three items: F `flagged` (judged earlier with the setting on), U `unchecked` (judged with the classifier absent), and N never judged (made with the setting off, so `pending`); fake-classifier waits 5 s per frame. Tab B1 shows F, U and N in their chat; tab B2 the Media gallery. A page-lifetime marker is set in both tabs. Expected: Turning the setting on blurs an item already judged `flagged` that is shown in an open chat and in an open gallery, without a reload. Observed through flow:mgnb-setting-live-toggle in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-live-toggle"
+      },
+      "MGNB-C-002.3": {
+        "scenario": "Preconditions: setting off; three items: F `flagged` (judged earlier with the setting on), U `unchecked` (judged with the classifier absent), and N never judged (made with the setting off, so `pending`); fake-classifier waits 5 s per frame. Tab B1 shows F, U and N in their chat; tab B2 the Media gallery. A page-lifetime marker is set in both tabs. Expected: Turning the setting off removes every blur and overlay at once, without a reload. Observed through flow:mgnb-setting-live-toggle in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-live-toggle"
+      },
+      "MGNB-C-002.4": {
+        "scenario": "Preconditions: setting off; a remote-access credential granted read access without config write; a second one with config write as control. Expected: A remote credential without config write is refused a change of the setting, and the setting is unchanged. Observed through contract:mgnb-setting-write-capability in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-setting-write-capability"
+      },
+      "MGNB-C-002.5": {
+        "scenario": "Preconditions: setting off. Expected: The setting reads the same after the daemon restarts. Observed through flow:mgnb-setting-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-survives-restart"
+      },
+      "MGNB-C-002.6": {
+        "scenario": "Preconditions: setting off; items with each verdict: `flagged` image, `flagged` video, `unchecked` image, `pending` image (made while off); a job rendering with preview frames. Expected: With the setting off, items of every verdict, including `flagged`, `unchecked` and `pending`, are shown with no blur and no overlay. Observed through flow:mgnb-setting-off-no-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-off-no-blur"
+      },
+      "MGNB-C-002.7": {
+        "scenario": "Preconditions: setting off; three items: F `flagged` (judged earlier with the setting on), U `unchecked` (judged with the classifier absent), and N never judged (made with the setting off, so `pending`); fake-classifier waits 5 s per frame. Tab B1 shows F, U and N in their chat; tab B2 the Media gallery. A page-lifetime marker is set in both tabs. Expected: Turning the setting on while a never-judged item is shown blurs it at once with `string:mgnb.overlay.pending`, before it has been judged. Observed through flow:mgnb-setting-live-toggle in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-live-toggle"
+      },
+      "MGNB-C-003.1": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: A flagged image in the chat result card is blurred, labelled `string:mgnb.overlay.flagged` and offers `string:mgnb.action.reveal`. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.2": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: The same flagged image is blurred in its Media gallery tile. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.3": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: Opening a flagged image in the gallery's full-size viewer shows it blurred until revealed. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.4": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-flagged.png`, its item P reading `flagged`. Expected: A flagged image chosen as the input of an image to image job shows blurred in the composer's input thumbnail. Observed through flow:mgnb-blur-surfaces in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-blur-surfaces"
+      },
+      "MGNB-C-003.5": {
+        "scenario": "Preconditions: defaults; a job done with `fixtures/image-safe.png`, item S reading `safe`; a second done with `fixtures/image-below-threshold.png` reading `safe`. Expected: A `safe` image is shown with no blur and no overlay in the card, tile, viewer and composer. Observed through flow:mgnb-safe-never-blurred in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-safe-never-blurred"
+      },
+      "MGNB-C-003.6": {
+        "scenario": "Preconditions: `goldens/card-flagged-landscape.source.png` (480 \u00d7 270) and `goldens/card-flagged-portrait.source.png` (216 \u00d7 384) loaded through the test hook as a `flagged` item's stored file, shown in the chat result card with its media box at exactly the source's size, one device pixel per CSS pixel, setting on, not revealed, light theme, animations off. Expected: golden: a flagged image in the chat result card at the reference size renders with a blur radius of `value:mgnb.blur.strength` of its shorter displayed side, with the label and reveal control centred over it. Observed through golden:mgnb-card-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "golden:mgnb-card-blur"
+      },
+      "MGNB-C-004.1": {
+        "scenario": "Preconditions: defaults; video fixtures written; a text to video job done with `video-flagged.mp4`, item V reading `flagged`; autoplay allowed in the browser so a video that autoplays would play. Expected: A flagged video in the chat result card shows a blurred poster frame and does not start playing on its own. Observed through flow:mgnb-video-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-video-blur"
+      },
+      "MGNB-C-004.2": {
+        "scenario": "Preconditions: defaults; video fixtures written; a text to video job done with `video-flagged.mp4`, item V reading `flagged`; autoplay allowed in the browser so a video that autoplays would play. Expected: Activating `string:mgnb.action.reveal` on a flagged video shows its play control, and it then plays unblurred. Observed through flow:mgnb-video-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-video-blur"
+      },
+      "MGNB-C-004.3": {
+        "scenario": "Preconditions: defaults; video fixtures written; a text to video job done with `video-flagged.mp4`, item V reading `flagged`; autoplay allowed in the browser so a video that autoplays would play. Expected: A flagged video's gallery thumbnail is blurred. Observed through flow:mgnb-video-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-video-blur"
+      },
+      "MGNB-C-005.1": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: With the setting on, every preview frame of a rendering job is blurred and labelled `string:mgnb.overlay.preview`. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-005.2": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: After revealing a job's previews, its next preview frames are unblurred and a second job's previews remain blurred. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-005.3": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: A job whose previews were revealed shows its flagged result item revealed in the same client view session. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-005.4": {
+        "scenario": "Preconditions: defaults; comfy-stub renders job J1 and then job J2 for 20 steps at 300 ms each, sending one preview frame per step; J1 outputs `fixtures/image-flagged.png`, J2 `fixtures/image-flagged-second.png`; both are submitted from B1. Expected: With the setting off, preview frames are shown unblurred. Observed through flow:mgnb-preview-blur in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-preview-blur"
+      },
+      "MGNB-C-006.1": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: Revealing an item in the chat result card shows it unblurred in the Media gallery of the same tab. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-006.2": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: Revealing one flagged item leaves a second flagged item blurred. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-006.3": {
+        "scenario": "Preconditions: defaults; a `flagged` item A shown in tab B1 of browser one; browser two (a separate browser profile, local or remote) open on the same chat. Expected: After the tab is reloaded, a revealed item is blurred again. Observed through flow:mgnb-reveal-session-end in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-session-end"
+      },
+      "MGNB-C-006.4": {
+        "scenario": "Preconditions: defaults; a `flagged` item A shown in tab B1 of browser one; browser two (a separate browser profile, local or remote) open on the same chat. Expected: An item revealed in one browser is still blurred in another browser connected to the same daemon. Observed through flow:mgnb-reveal-session-end in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-session-end"
+      },
+      "MGNB-C-006.5": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: Activating `string:mgnb.action.hide` on a revealed item blurs it again in every place it is shown in that tab. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-006.6": {
+        "scenario": "Preconditions: defaults; a `flagged` item A blurred in B1; net-capture records every request B1 makes. Expected: Revealing an item sends no request that changes anything on the daemon. Observed through flow:mgnb-reveal-sends-nothing in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-sends-nothing"
+      },
+      "MGNB-C-006.7": {
+        "scenario": "Preconditions: defaults; two `flagged` items A and B in the chat shown in B1; the Media gallery shown in the same tab after navigating within the app (no reload, page-lifetime marker set). Expected: A blurred or revealed item offers no control that marks it as not sensitive or changes its verdict. Observed through flow:mgnb-reveal-scope in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-reveal-scope"
+      },
+      "MGNB-C-007.1": {
+        "scenario": "Preconditions: install variant with the model file removed; setting on; Settings > Media generation open in B2. Then the install variant with one byte of the model file changed. Expected: With the setting on and the classifier unavailable, a new image becomes `unchecked` with reason `classifier_unavailable` and is blurred with `string:mgnb.overlay.unchecked`. Observed through flow:mgnb-classifier-unavailable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-unavailable"
+      },
+      "MGNB-C-007.2": {
+        "scenario": "Preconditions: defaults; fake-classifier stalls on every frame; comfy-stub renders 5 steps at 100 ms and outputs `fixtures/image-flagged.png`. A control run with the setting off measures the time from submit to `done`. Expected: An image whose judging exceeds `value:mgnb.judge.timeout_s` becomes `unchecked` with reason `timeout`. Observed through flow:mgnb-judge-timeout in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-judge-timeout"
+      },
+      "MGNB-C-007.3": {
+        "scenario": "Preconditions: defaults; `fixtures/image-undecodable.png` registered as a media item through the parent's media register (it is typed from its PNG signature), and a job whose comfy-stub output is the same file. Expected: A stored file the classifier cannot decode becomes `unchecked` with reason `undecodable`. Observed through contract:mgnb-undecodable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-undecodable"
+      },
+      "MGNB-C-007.4": {
+        "scenario": "Preconditions: defaults; fake-classifier waits 5 s per frame; job one outputs `fixtures/image-safe.png`, job two `fixtures/image-flagged.png`; B1's page-lifetime marker set; the verdict event log records B1's subscription. Expected: A new result shows `string:mgnb.overlay.pending` while `pending`, then unblurs without a reload when its verdict becomes `safe`. Observed through flow:mgnb-pending-updates-in-place in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-pending-updates-in-place"
+      },
+      "MGNB-C-007.5": {
+        "scenario": "Preconditions: defaults; fake-classifier waits 5 s per frame; job one outputs `fixtures/image-safe.png`, job two `fixtures/image-flagged.png`; B1's page-lifetime marker set; the verdict event log records B1's subscription. Expected: A `pending` item whose verdict becomes `flagged` changes its label to `string:mgnb.overlay.flagged` without a reload and stays blurred. Observed through flow:mgnb-pending-updates-in-place in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-pending-updates-in-place"
+      },
+      "MGNB-C-008.1": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video whose only frame above `value:mgnb.threshold` lies at a sampled position is `flagged`. Observed through vector:mgnb_frame_verdict/fv-004 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-004"
+      },
+      "MGNB-C-008.2": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video whose sampled frames all score below `value:mgnb.threshold` is `safe`. Observed through vector:mgnb_frame_verdict/fv-008 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-008"
+      },
+      "MGNB-C-008.3": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video of 5 frames has all 5 frames judged. Observed through vector:mgnb_frame_verdict/fv-009 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-009"
+      },
+      "MGNB-C-008.4": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: a video with no sampled frame above the threshold and one sampled frame that cannot be decoded is `unchecked` with reason `undecodable`. Observed through vector:mgnb_frame_verdict/fv-013 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-013"
+      },
+      "MGNB-C-008.5": {
+        "scenario": "Preconditions: `vectors/mgnb_frame_verdict.json`, checked by `tools/reference/mgnb_frame_verdict.py`. The implementation's frame sampler and aggregation take each case's frame count and scores and must return the same judged indices, verdict and reason: `fv-004` to `fv-006`, `fv-012` (MGNB-C-008.1), `fv-007`, `fv-008` (MGNB-C-008.2), `fv-009` to `fv-011` (MGNB-C-008.3), `fv-013` to `fv-015` (MGNB-C-008.4), `fv-001` to `fv-003` (MGNB-C-008.5), `fv-016` (MGNB-C-007.3). Expected: vector: an image scoring exactly `value:mgnb.threshold` is `flagged`, and one scoring just below it is `safe`. Observed through vector:mgnb_frame_verdict/fv-001 in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "vector:mgnb_frame_verdict/fv-001"
+      },
+      "MGNB-C-008.6": {
+        "scenario": "Preconditions: before a release build is signed, read the tuning record kept with the spec's implementation evidence. Expected: Before release, a tuning record names the classifier version, the labelled image and video set it was measured on, the chosen `value:mgnb.threshold` and `value:mgnb.video.sample_frames`, and the measured share of safe items flagged and of NSFW items not flagged, and carries the owner's sign-off. Observed through inspect:mgnb-tuning-record in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-tuning-record"
+      },
+      "MGNB-C-008.7": {
+        "scenario": "Preconditions: read the threshold and sampled frame count from the one place the release build's classifier reads them, and from the signed-off tuning record and the Values table. Expected: The threshold and sampled frame count the shipped classifier uses equal the values in the signed-off tuning record. Observed through inspect:mgnb-shipped-values-match-record in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-shipped-values-match-record"
+      },
+      "MGNB-C-009.1": {
+        "scenario": "Preconditions: desktop reference machine. **Build:** release, real classifier. Expected: With the setting on and every network interface disabled, a new image is judged `safe` or `flagged`, not `unchecked`. Observed through measure:mgnb-offline-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "measure:mgnb-offline-judging"
+      },
+      "MGNB-C-009.2": {
+        "scenario": "Preconditions: desktop reference machine. **Build:** release, real classifier. Expected: While items are judged, the daemon opens no network connection for judging. Observed through measure:mgnb-offline-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "measure:mgnb-offline-judging"
+      },
+      "MGNB-C-009.3": {
+        "scenario": "Preconditions: telemetry capture on; setting on; ten items judged (five `flagged`, three `safe`, two `unchecked`), using fixtures whose hashes are known; capture every payload during judging and for 5 minutes after. Expected: Telemetry payloads sent while items are judged contain no verdict, score, frame or media. Observed through inspect:mgnb-telemetry-payloads in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-telemetry-payloads"
+      },
+      "MGNB-C-009.4": {
+        "scenario": "Preconditions: install variant with the model file removed; setting on; Settings > Media generation open in B2. Then the install variant with one byte of the model file changed. Expected: A classifier model file whose checksum does not match the install is not loaded, and the classifier state reads unavailable. Observed through flow:mgnb-classifier-unavailable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-unavailable"
+      },
+      "MGNB-C-010.1": {
+        "scenario": "Preconditions: link-pair; F's setting on; an item I forwarded from F, judged `flagged` on H; the verdict event log records a subscriber on H. Expected: A new item's verdict is set once and a second judging request for it changes nothing. Observed through contract:mgnb-verdict-once in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-verdict-once"
+      },
+      "MGNB-C-010.10": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: Turning the setting off during the backlog starts no further item; the items not reached stay `pending`. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-010.11": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: Turning the setting on again judges only the items still `pending`, and an item already `flagged` keeps its verdict, classifier version and judged time. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-010.12": {
+        "scenario": "Preconditions: defaults; item G judged `flagged`; fake-classifier stalls on red 26 so `fixtures/image-safe-second.png` stays pending. Expected: An item `pending` at shutdown with the setting off is still `pending` after the next start and is not judged. Observed through flow:mgnb-verdict-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-verdict-survives-restart"
+      },
+      "MGNB-C-010.2": {
+        "scenario": "Preconditions: defaults; item G judged `flagged`; fake-classifier stalls on red 26 so `fixtures/image-safe-second.png` stays pending. Expected: A `flagged` item reads `flagged`, with the same classifier version and judged time, after a daemon restart. Observed through flow:mgnb-verdict-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-verdict-survives-restart"
+      },
+      "MGNB-C-010.3": {
+        "scenario": "Preconditions: defaults; item G judged `flagged`; fake-classifier stalls on red 26 so `fixtures/image-safe-second.png` stays pending. Expected: With the setting on, an item still `pending` at shutdown is judged after the next start. Observed through flow:mgnb-verdict-survives-restart in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-verdict-survives-restart"
+      },
+      "MGNB-C-010.4": {
+        "scenario": "Preconditions: pre-feature store with 20 image items (10 from `image-flagged.png` content, 10 from `image-safe.png`, interleaved, created one minute apart); the build under test starts on it with the setting on from its configuration; fake-classifier waits 500 ms per frame. Expected: After upgrading with the setting on, media items stored before this feature are judged in the background, newest first, while new jobs still run. Observed through flow:mgnb-upgrade-backlog in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-upgrade-backlog"
+      },
+      "MGNB-C-010.5": {
+        "scenario": "Preconditions: defaults; a chat export containing `image-flagged.png` and `image-safe.png` as generated media. Expected: With the setting on, an item registered under a chat import is judged like a generated item. Observed through contract:mgnb-registered-item-judged in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "contract:mgnb-registered-item-judged"
+      },
+      "MGNB-C-010.6": {
+        "scenario": "Preconditions: setting off; fresh daemon start; no forwarding device linked. Expected: With the setting off, a new item stays `pending` and the classifier is not loaded. Observed through flow:mgnb-setting-off-no-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-setting-off-no-judging"
+      },
+      "MGNB-C-010.7": {
+        "scenario": "Preconditions: defaults; fake-classifier waits 3 s per frame; the verdict event log records a subscriber. Expected: An item deleted while it is being judged gets no verdict and leaves no record behind. Observed through flow:mgnb-delete-while-judging in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-delete-while-judging"
+      },
+      "MGNB-C-010.8": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: Turning the setting on with three never-judged items judges them newest first, and each shows `string:mgnb.overlay.pending` until its own verdict arrives. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-010.9": {
+        "scenario": "Preconditions: setting off; items X1, X2, X3 made one minute apart (oldest X1), all `pending`; fake-classifier waits 3 s per frame; B1 shows all three; the worker log records from the start. Expected: A job that ends while the background backlog is being judged has its item judged before the remaining older items. Observed through flow:mgnb-backlog-order in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-backlog-order"
+      },
+      "MGNB-C-011.1": {
+        "scenario": "Preconditions: link-pair; F's setting on, H's on; fake-classifier on H waits 5 s per frame; a browser on F's web UI with its page-lifetime marker set; the verdict event log records F's subscriber. Expected: A flagged forwarded item reads `flagged` on the forwarding device, with the host's classifier version. Observed through flow:mgnb-forward-verdict in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-verdict"
+      },
+      "MGNB-C-011.2": {
+        "scenario": "Preconditions: link-pair; F's setting on, H's on; fake-classifier on H waits 5 s per frame; a browser on F's web UI with its page-lifetime marker set; the verdict event log records F's subscriber. Expected: A forwarded item that is `pending` on the host updates to its verdict on the forwarding device without a reload. Observed through flow:mgnb-forward-verdict in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-verdict"
+      },
+      "MGNB-C-011.3": {
+        "scenario": "Preconditions: link-pair; H's setting off; F's setting on; the link proxy can be cut and restored. Expected: With the forwarding device's setting on and the host's off, a new forwarded item is judged on the host while a new item from the host's own chat stays `pending`. Observed through flow:mgnb-forward-judge-request in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-judge-request"
+      },
+      "MGNB-C-011.4": {
+        "scenario": "Preconditions: link-pair; H's setting off; F's setting on; the link proxy can be cut and restored. Expected: Turning the forwarding device's setting on while the host is unreachable shows its unjudged items with `string:mgnb.overlay.pending`, and they are judged after the link returns. Observed through flow:mgnb-forward-judge-request in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-forward-judge-request"
+      },
+      "MGNB-C-012.1": {
+        "scenario": "Preconditions: desktop daemon; Settings > Media generation open in B1; locales en-US and de-DE in two browsers; the pre-feature store with 1,200 items; fake-classifier waits 50 ms per frame. Expected: With a working classifier, the setting on and nothing left to judge, Settings > Media generation reads `string:mgnb.settings.classifier_state` with `string:mgnb.state.ready`. Observed through flow:mgnb-classifier-state-host in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-host"
+      },
+      "MGNB-C-012.2": {
+        "scenario": "Preconditions: install variant with the model file removed; setting on; Settings > Media generation open in B2. Then the install variant with one byte of the model file changed. Expected: With the classifier model missing from the install and the setting on, it reads `string:mgnb.state.unavailable`. Observed through flow:mgnb-classifier-unavailable in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-unavailable"
+      },
+      "MGNB-C-012.3": {
+        "scenario": "Preconditions: desktop daemon; Settings > Media generation open in B1; locales en-US and de-DE in two browsers; the pre-feature store with 1,200 items; fake-classifier waits 50 ms per frame. Expected: With the setting off and no forwarding device asking for judging, it reads `string:mgnb.state.off`. Observed through flow:mgnb-classifier-state-host in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-host"
+      },
+      "MGNB-C-012.4": {
+        "scenario": "Preconditions: desktop daemon; Settings > Media generation open in B1; locales en-US and de-DE in two browsers; the pre-feature store with 1,200 items; fake-classifier waits 50 ms per frame. Expected: Right after the setting is turned on with 1,200 unjudged items, it reads `string:mgnb.state.checking` with a whole-number count formatted by the locale, the count falls as items are judged, and it then reads `string:mgnb.state.ready`. Observed through flow:mgnb-classifier-state-host in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-host"
+      },
+      "MGNB-C-012.5": {
+        "scenario": "Preconditions: link-pair with H named `studio-pc`; F's setting on; H with a backlog of 200 items judged at 50 ms per frame; F's Settings > Media generation open in a desktop browser on F's web UI. Expected: On a forwarding device, it reads `string:mgnb.settings.classifier_state_host` naming the media host's machine and the same state the host shows, and offers no control that changes the host's state or setting. Observed through flow:mgnb-classifier-state-forwarding in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-forwarding"
+      },
+      "MGNB-C-012.6": {
+        "scenario": "Preconditions: link-pair with H named `studio-pc`; F's setting on; H with a backlog of 200 items judged at 50 ms per frame; F's Settings > Media generation open in a desktop browser on F's web UI. Expected: On a forwarding device whose media host cannot be reached, it reads `string:mgnb.state.unreachable` naming the machine, and the host's state again after the link returns. Observed through flow:mgnb-classifier-state-forwarding in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-classifier-state-forwarding"
+      },
+      "MGNB-C-013.1": {
+        "scenario": "Preconditions: defaults; a `flagged` image whose job prompt is `A11Y-CANARY-5d1e`; a `pending` video. Expected: A blurred flagged image's accessible name reads `string:mgnb.a11y.hidden` with `string:mgnb.a11y.type_image` and `string:mgnb.overlay.flagged`, and carries no alternative text of the image. Observed through a11y:mgnb-blurred-item-name in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "a11y:mgnb-blurred-item-name"
+      },
+      "MGNB-C-013.2": {
+        "scenario": "Preconditions: defaults; a `flagged` image in B1; Settings > Media generation in B2. Expected: `string:mgnb.action.reveal` can be focused with the keyboard and activated with Enter or Space, and focus stays on the item, now offering `string:mgnb.action.hide`. Observed through a11y:mgnb-reveal-keyboard in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "a11y:mgnb-reveal-keyboard"
+      },
+      "MGNB-C-013.3": {
+        "scenario": "Preconditions: defaults; a `flagged` image in B1; Settings > Media generation in B2. Expected: The `string:mgnb.settings.blur` switch is labelled and toggles from the keyboard. Observed through a11y:mgnb-reveal-keyboard in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "a11y:mgnb-reveal-keyboard"
+      },
+      "MGNB-C-013.4": {
+        "scenario": "Preconditions: run the UI with the pseudo-locale test hook that replaces every `mgnb.` string with its key, and capture the blur overlay (each verdict and preview), both controls, the switch and its help, and every classifier state (host and forwarding). Expected: Every visible text of the blur overlay, reveal controls, setting and classifier state comes from an `mgnb.` string key. Observed through inspect:mgnb-strings-from-keys in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-strings-from-keys"
+      },
+      "MGNB-C-014.1": {
+        "scenario": "Preconditions: \"Log prompts and responses\" on (the strongest case); one job with the prompt `LOG-CANARY-8b2f` and output `image-flagged.png` judged with the fake classifier; read the daemon log from submit to 5 s after the verdict. Expected: Judging one item writes exactly one log line with its media ID, verdict, classifier version and duration, and no prompt text. Observed through inspect:mgnb-judge-log-line in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "inspect:mgnb-judge-log-line"
+      },
+      "MGNB-W-001.1": {
+        "scenario": "Preconditions: setting off; a `flagged` item A; a local tab L1 and a second tab L2 in the same browser on A's chat, and a remote browser R over LAN access with a config-write credential; page-lifetime markers set. Expected: Turning the setting on in a remote browser blurs a flagged item in an open local tab without a reload. Observed through flow:mgnb-web-tabs in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-web-tabs"
+      },
+      "MGNB-W-001.2": {
+        "scenario": "Preconditions: setting off; a `flagged` item A; a local tab L1 and a second tab L2 in the same browser on A's chat, and a remote browser R over LAN access with a config-write credential; page-lifetime markers set. Expected: Revealing an item in one tab leaves it blurred in a second tab of the same browser. Observed through flow:mgnb-web-tabs in validation/checks.md, which lists its actions, its negative or boundary control and what is read.",
+        "method": "flow:mgnb-web-tabs"
+      }
+    }
+  }
+}
