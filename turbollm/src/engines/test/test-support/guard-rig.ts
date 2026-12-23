@@ -88,6 +88,9 @@ export class GuardRig {
   readonly effects: string[] = []
   readonly reads: Array<Record<string, unknown>> = []
   readonly logs: Array<{ level: 'log' | 'warn' | 'error'; text: string }> = []
+  /** The reasons of the prompt-cache restore skip lines (error surfacing ERRS-C-001), kept apart from `effects`:
+   *  gpu-guard-split's vectors predate those lines and do not name them. */
+  readonly restoreSkips: string[] = []
   readonly notices: ChangeNotice[] = []
   readonly reloadedNotices: Array<{ modelKey: string; engineId: string }> = []
   readonly rejections: string[] = []
@@ -403,10 +406,17 @@ export class GuardRig {
     const text = args.map((arg) => (arg instanceof Error ? arg.message : String(arg))).join(' ')
     this.logs.push({ level, text })
     if (!this.isRecording) return
+    const skip = RESTORE_SKIP.exec(text)
+    if (skip) {
+      this.restoreSkips.push(skip[1])
+      return
+    }
     const effect = guardLogEffect(level, text)
     if (effect) this.effects.push(effect)
   }
 }
+
+const RESTORE_SKIP = /^\[comfy-guard\] prompt-cache restore skipped: (.+)$/
 
 /** A guard log line in the words of the vectors; a guard warning the vectors do not name stays visible as an extra
  *  effect, so a case with an unexpected warning fails. */

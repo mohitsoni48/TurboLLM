@@ -9,6 +9,10 @@ import { settle } from './test/test-support/manual-clock'
 
 const GUARD_CASES = loadVectors<GuardCase>('gpgs_guard')
 
+/** The restore skip lines error surfacing added after these vectors were written (ERRS-C-001.4: the moved engine's
+ *  reload runs another cache key, reported as a different model). Every other case writes none. */
+const RESTORE_SKIPS_BY_CASE: Record<string, string[]> = { 'gg-054': ['a different model is running'] }
+
 /** The criterion IDs a vector case's note names. */
 function criteriaOf(guardCase: GuardCase): string {
   return (guardCase.note.match(/GPGS-C-\d{3}\.\d+|MGEN-C-\d{3}\.\d+/g) ?? ['Values']).join(' ')
@@ -19,6 +23,7 @@ for (const guardCase of GUARD_CASES) {
     const rig = await replayGuardCase(t, guardCase)
     assert.deepEqual(rig.effects, guardCase.expect.effects, `${guardCase.id}: effects in order`)
     assert.deepEqual(rig.reads, guardCase.expect.reads, `${guardCase.id}: reads`)
+    assert.deepEqual(rig.restoreSkips, RESTORE_SKIPS_BY_CASE[guardCase.id] ?? [], `${guardCase.id}: restore skip lines (ERRS-C-001)`)
   })
 }
 
