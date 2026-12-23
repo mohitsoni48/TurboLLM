@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { needsWindow, windowArgs } from '../test-support/tests/browser-windows'
 import {
   browserProcesses, casePage, FIXTURE, killBrowsers, mainProcess, serveFixtures, waitFor,
 } from '../test-support/tests/computer-browsers'
@@ -38,7 +39,7 @@ async function world(t: TestContext, options: WorldOptions = {}) {
   const fixtures = await serveFixtures({})
   if (!fixtures) return void t.skip('port 6997 is taken by something this test does not own, so it cannot serve its pages')
   const seen: PageObservation[] = []
-  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: options.extraArgs ?? [] })
+  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: [...windowArgs(), ...(options.extraArgs ?? [])] })
   const launcher: BrowserLauncher = {
     launch: async (o) => {
       const browser: ControlledBrowser = await real.launch(o)
@@ -99,7 +100,7 @@ async function visit(w: World, path = '/start') {
 
 // ── The window and the profile ─────────────────────────────────────────────────────────────────────────────────
 
-test('CU-C-006.2 starting a run opens a visible browser window', async (t) => {
+test('CU-C-006.2 starting a run opens a visible browser window', { skip: needsWindow('it asserts the window is visible') }, async (t) => {
   const w = await world(t)
   if (!w) return
   const request = await visit(w)
@@ -189,7 +190,7 @@ test('CU-C-009.4 a tab the agent\'s action opens becomes the agent\'s tab', asyn
   assert.equal(w.latest().url, `${FIXTURE}/child`)
 })
 
-test('CU-C-009.5 a tab the user opens does not change which tab the agent observes and acts on', async (t) => {
+test('CU-C-009.5 a tab the user opens does not change which tab the agent observes and acts on', { skip: needsWindow('a second start of the browser adds a tab only to a window') }, async (t) => {
   const w = await world(t)
   if (!w) return
   w.fixtures.routes['/agent'] = `<button onclick="fetch('/hit-agent')">Next</button>`
@@ -311,7 +312,7 @@ test('CU-C-023.3 camera, microphone, location and notification requests are refu
 
 // ── Ending ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('CU-C-024.4 closing the controlled window ends the run as stopped', async (t) => {
+test('CU-C-024.4 closing the controlled window ends the run as stopped', { skip: needsWindow('it closes the window as its close button does') }, async (t) => {
   const w = await world(t)
   if (!w) return
   w.h.model.script = [w.openPage('/open'), call('ask_user', { question: 'Close the window.', needs: 'window' })]

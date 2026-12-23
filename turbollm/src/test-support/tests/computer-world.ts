@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { TestContext } from 'node:test'
+import { windowArgs } from './browser-windows'
 import { killBrowsers, serveFixtures, waitFor } from './computer-browsers'
 import {
   type BrowserLauncher, call, type ControlledBrowser, deferred, finish, type InstalledBrowser, type ModelReply,
@@ -44,7 +45,7 @@ export async function pageWorld(t: TestContext, options: PageWorldOptions = {}) 
 
   const { hostRules, resolver } = machinesNamed(options.names ?? {})
   // The one resolver goes to both places a rule about names can live: the service's port and the launcher.
-  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: [`--host-resolver-rules=${hostRules}`], resolver })
+  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: [...windowArgs(), `--host-resolver-rules=${hostRules}`], resolver })
   const seen: PageObservation[] = []
   const launcher: BrowserLauncher = {
     launch: async (o) => {

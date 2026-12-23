@@ -18,6 +18,8 @@ import { loadComputer } from './computer-load'
 
 export const RAW_KEY = 'tllm-computercomputercomputercomputercom1'
 
+const UNTIL_TIMEOUT_MS = 20_000
+
 export interface Caller {
   remote?: boolean
   key?: string
@@ -127,8 +129,9 @@ function client(app: Hono, store: ConfigStore) {
 
   async function until(id: string, ready: (run: Run) => boolean, what: string): Promise<Run> {
     let last = await run(id)
-    for (let tries = 0; !ready(last); tries++) {
-      assert.ok(tries < 400, `run never reached ${what}: ${JSON.stringify(last)}`)
+    // Wall-clock time: a run in a real browser takes seconds, however long one poll takes.
+    for (const end = performance.now() + UNTIL_TIMEOUT_MS; !ready(last); ) {
+      assert.ok(performance.now() < end, `run never reached ${what}: ${JSON.stringify(last)}`)
       await sleep(5)
       last = await run(id)
     }

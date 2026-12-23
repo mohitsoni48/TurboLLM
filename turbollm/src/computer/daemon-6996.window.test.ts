@@ -13,6 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import type { BootOptions } from '../boot'
 import { bootTestDaemon } from '../test-support/test-daemon'
+import { hideDaemonBrowserWindows, windowArgs } from '../test-support/tests/browser-windows'
 import {
   browserProcesses, FIXTURE, killBrowsers, mainProcess, serveFixtures, waitFor,
 } from '../test-support/tests/computer-browsers'
@@ -20,6 +21,8 @@ import {
   call, click, type ComputerPorts, finish, type ModelInput, type Scripted, ScriptedModel,
 } from '../test-support/tests/computer-fakes'
 import { tmpDir } from '../test-support/tmp'
+
+hideDaemonBrowserWindows()
 
 const CHILD = 'TURBOLLM_COMPUTER_CHILD'
 const closed = process.env.TURBOLLM_COMPUTER_WINDOW !== '1' || process.platform !== 'win32'
@@ -217,7 +220,7 @@ test('CU-W-002.1 ending TurboLLM forcibly leaves the user\'s own browser running
   const userProfile = tmpDir('tllm-user-browser-')
   const main = mainProcess(browserProcesses(run.dataDir))!
   const exe = /^"?([^"]+?\.exe)/i.exec(main.commandLine)![1]
-  const user = execFile(exe, [`--user-data-dir=${userProfile}`, '--no-first-run', 'about:blank'])
+  const user = execFile(exe, [`--user-data-dir=${userProfile}`, '--no-first-run', ...windowArgs(), 'about:blank'])
   try {
     await waitFor(() => browserProcesses(userProfile).length > 0, 'the user\'s browser')
     await killAndWait(run)

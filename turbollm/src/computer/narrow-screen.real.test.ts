@@ -6,6 +6,7 @@ import { extname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import puppeteer, { type HTTPRequest } from 'puppeteer-core'
+import { visibleBrowsers } from '../test-support/tests/browser-windows'
 import { tmpDir } from '../test-support/tmp'
 
 const DIST = process.env.TURBOLLM_WEBDIST ?? fileURLToPath(new URL('../../dist/webdist', import.meta.url))
@@ -46,7 +47,7 @@ async function serve(request: HTTPRequest): Promise<void> {
 const skip = existsSync(join(DIST, 'index.html')) ? false : `the web app is not built at ${DIST}`
 
 test('CU-C-030.4 on a narrow screen the tab needs no horizontal scrolling and Stop and Allow are in view', { skip }, async (t) => {
-  const browser = await puppeteer.launch({ channel: 'chrome', userDataDir: tmpDir('tllm-narrow-') }).catch(() => null)
+  const browser = await puppeteer.launch({ channel: 'chrome', headless: !visibleBrowsers(), userDataDir: tmpDir('tllm-narrow-') }).catch(() => null)
   if (!browser) return t.skip('Google Chrome is not installed')
   t.after(() => browser.close())
   const page = await browser.newPage()
