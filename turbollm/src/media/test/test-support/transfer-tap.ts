@@ -26,9 +26,21 @@ export interface TappedRequest {
   abandonedByForwarder: boolean
   /** The whole answer was relayed to F. */
   completed: boolean
+  /** Why the relay failed (H refused the connection, either side reset), or null. */
+  failure: string | null
 }
 
 const MEDIA_FILE_READ = /\/media\/[^/]+\/file$/
+
+interface Exchange {
+  target: URL
+  req: IncomingMessage
+  res: ServerResponse
+  headers: Record<string, string | string[] | undefined>
+  entry: TappedRequest
+  plan: FileReadPlan
+  signal: AbortSignal
+}
 
 /** How the tap relays one media file read; `allowUpTo` and the releases move it on. */
 export class FileReadPlan {
@@ -176,7 +188,7 @@ export class TransferTap {
     const target = this.target
     if (!target) throw new Error('the tap was not interposed on a link')
     const path = new URL(req.url ?? '/', 'http://tap').pathname
-    const entry: TappedRequest = { method: req.method ?? 'GET', path, range: header(req, 'range'), ifRange: header(req, 'if-range'), status: null, bytesRelayed: 0, abandonedByForwarder: false, completed: false }
+    const entry: TappedRequest = { method: req.method ?? 'GET', path, range: header(req, 'range'), ifRange: header(req, 'if-range'), status: null, bytesRelayed: 0, abandonedByForwarder: false, completed: false, failure: null }
     this.requests.push(entry)
     const isFileRead = MEDIA_FILE_READ.test(path)
     const plan = isFileRead ? (this.plans.shift() ?? FileReadPlan.passThrough()) : FileReadPlan.passThrough()
@@ -195,14 +207,23 @@ export class TransferTap {
       delete headers.range
       delete headers['if-range']
     }
-    const upstream = httpRequest({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers, signal: controller.signal })
-    const answer = once(upstream, 'response', { signal: controller.signal }) as Promise<[IncomingMessage]>
-    const [, [hostAnswer]] = await Promise.all([pipeline(req, upstream), answer])
-    entry.status = hostAnswer.statusCode ?? 0
-    await plan.untilHeadersAllowed(controller.signal)
-    res.writeHead(entry.status, hostAnswer.headers)
-    res.flushHeaders()
-    await this.relayBody(hostAnswer, res, entry, plan, controller.signal)
+    try {
+      await this.exchange({ target, req, res, headers, entry, plan, signal: controller.signal })
+    } catch (error) {
+      entry.failure = error instanceof Error ? `${(error as NodeJS.ErrnoException).code ?? error.name}: ${error.message}` : String(error)
+      throw error
+    }
+  }
+
+  private async exchange(x: Exchange): Promise<void> {
+    const upstream = httpRequest({ host: x.target.hostname, port: x.target.port, method: x.req.method, path: x.req.url, headers: x.headers, signal: x.signal })
+    const answer = once(upstream, 'response', { signal: x.signal }) as Promise<[IncomingMessage]>
+    const [, [hostAnswer]] = await Promise.all([pipeline(x.req, upstream), answer])
+    x.entry.status = hostAnswer.statusCode ?? 0
+    await x.plan.untilHeadersAllowed(x.signal)
+    x.res.writeHead(x.entry.status, hostAnswer.headers)
+    x.res.flushHeaders()
+    await this.relayBody(hostAnswer, x.res, x.entry, x.plan, x.signal)
   }
 
   private async relayBody(hostAnswer: IncomingMessage, res: ServerResponse, entry: TappedRequest, plan: FileReadPlan, signal: AbortSignal): Promise<void> {

@@ -5,10 +5,9 @@
 // media ID on F and H). The video is an MP4 header followed by a deterministic byte pattern, so a byte-range check
 // can tell any span of it from any other.
 import assert from 'node:assert/strict'
-import type { TestContext } from 'node:test'
 import { registration } from '../../gallery/test/test-support/gallery-world'
 import { GalleryClient } from '../../gallery/test/test-support/gallery-client'
-import { bootLinkPair, chatWithMessages, LINK_ID, type LinkPair } from './forward-pair'
+import { bootLinkPair, chatWithMessages, LINK_ID, type LinkPair, type LinkPairOptions } from './forward-pair'
 import type { MediaClock } from './media-daemon'
 import { fixtureFile, type MediaFile } from './store-fixture'
 import { TransferTap } from './transfer-tap'
@@ -41,12 +40,20 @@ export interface ForwardedTransferOptions {
   forwarderClock?: MediaClock
   /** F's transfer address clock, when it must not move with the media clock. */
   forwarderAddressClock?: MediaClock
+  /** Further config of H (bootLinkPair's `configureHost`). */
+  configureHost?: LinkPairOptions['configureHost']
 }
 
-export async function bootForwardedTransferWorld(t: TestContext, opts: ForwardedTransferOptions = {}): Promise<ForwardedTransferWorld> {
+/** Where the world registers its stop: a test's context, or a file's `after` hook for a world its tests share. */
+export interface Teardown {
+  after(fn: () => Promise<void>): void
+}
+
+export async function bootForwardedTransferWorld(t: Teardown, opts: ForwardedTransferOptions = {}): Promise<ForwardedTransferWorld> {
   const tap = await TransferTap.start()
   const pair = await bootLinkPair({
     forwarderClock: opts.forwarderClock,
+    configureHost: opts.configureHost,
     forwarderGallery: opts.forwarderAddressClock ? { clock: opts.forwarderAddressClock } : undefined,
     configureForwarder: (c) => {
       const link = c.links.find((l) => l.id === LINK_ID)
