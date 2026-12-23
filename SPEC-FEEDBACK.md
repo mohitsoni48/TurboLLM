@@ -1394,3 +1394,116 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
 
 **Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.
+
+## chat-engine-fixes · web-typescript (planning, contract revision 8)
+
+Raised while writing `docs/dexter/chat-engine-fixes-web-typescript-plan.md`. No production code was written. Each entry carries a recommendation. The suspected bugs CHEF-PLAN-SB-1 to CHEF-PLAN-SB-10 are in the plan's "Suspected bugs" section.
+
+### CHEF-PLAN-SF-1: The "image URL test" moved to the manifest seam does not exist (CHEF-C-107, CHEF-C-002.1)
+
+Only two tests use the boot-time workflow override (`MediaBootOptions.workflows`):
+
+- `src/media/test/jobs-lifecycle.test.ts:180` (MGEN-C-013.4);
+- `src/chat/media/test/api-details.test.ts:41` (MGCH-C-038.2).
+
+No test about image URLs passes `workflows`. The closest match is `src/media/api/test/images-generations.test.ts` MGAP-C-022.1, which does not use the override.
+
+**Recommendation:** amend CHEF-C-107 and inspect:chef-suites-and-branch to name the two tests. If the owner meant another test, name it.
+
+### CHEF-PLAN-SF-2: "Assertions unchanged" for the moved parent tests (CHEF-C-002.1, CHEF-C-107)
+
+Both tests compare the record against their fixture's name and version (`test-ignores-negative-prompt`, version `3`). Through the manifest seam, the fixture becomes a manifest workflow with its own ID, name and version. The assert lines stay, but the fixture they compare against changes. The test also has to make the manifest workflow ready on comfy-stub (models and node listing).
+
+**Recommendation:** count a changed fixture constant as "assertions unchanged" when every `assert` line is byte-equal.
+
+### CHEF-PLAN-SF-3: route-modules' corpus cannot hold CHEF answer changes (cross-feature: RTMD-C-011.8, RTMD-C-101 against CHEF-C-011, CHEF-C-031)
+
+RTMD records its corpus on the base and allows only RTMD-C-011 differences. Two CHEF changes alter answers the corpus records:
+
+- CHEF-C-011 changes the forced refusal bodies of the send and continue routes;
+- CHEF-C-031 releases reply text sooner, so a scripted stream's `delta` frames split differently and their `id`s shift.
+
+Whichever feature merges second turns the corpus red.
+
+**Recommendation:**
+
+1. Build route-modules first.
+2. Amend RTMD-C-101 and RTMD-C-011.8 so a corpus case may also differ where a named chat-engine-fixes criterion (CHEF-C-011, CHEF-C-031) changes it.
+3. The chat-engine-fixes test author updates those cases in CHEF's test-only commits, naming the criterion.
+
+### CHEF-PLAN-SF-4: A busy-refused send's attachment files (cross-feature: RTMD-C-005.2 against CHEF scope)
+
+RTMD-C-005.2 says that after each refused send "the conversation's messages and the attachment store are unchanged". Today the busy check (and, after CHEF-C-105, the one-step claim) runs after `attachments.save`, so a send refused as busy, which only a race can produce, leaves its image files for the janitor. CHEF's scope says the janitor removes them, as today.
+
+**Recommendation:** RTMD-C-005.2 covers every refusal before the busy one and excludes the busy refusal. The alternative, claiming the slot before the files are written, makes the chat show a running reply before its rows exist, and changes CHEF's stated assumption.
+
+### CHEF-PLAN-SF-5: `src/telemetry/ingest.ts` is the Cloudflare Worker's logic, not the daemon's (CHEF-C-104, CHEF-C-041)
+
+CHEF-C-104 covers "the telemetry modules". `ingest.ts` runs inside the Worker, which has no daemon log. It is also deployed separately (`telemetry-worker/`), outside the web target. Its three catches (store, forward, quarantine) swallow deliberately so that the client always gets 202. CHEF-C-040.3 pins that answer, but nothing says whether those failures are logged.
+
+**Recommendation:** keep `ingest.ts` as today in this feature. Track Worker-side logging separately, through an injected logger in `IngestDeps` that the Worker shell supplies.
+
+### CHEF-PLAN-SF-6: Learn-folder's first path swallows read errors too (CHEF-C-044)
+
+`POST /api/v1/skills/learn-folder` reads the folder with `importSkillsFromFolder` (`src/agents/skills.ts:208, 214`) before the distiller's `collectFolderFiles`. Both of its catches skip every error. CHEF-C-104 lists the telemetry modules, the skill task and the distiller only. CHEF-C-044, however, describes learning from a folder in general.
+
+**Recommendation:** include `importSkillsFromFolder` under CHEF-C-044 with the same rule: missing, not permitted or gone are skipped, and anything else fails the task.
+
+### CHEF-PLAN-SF-7: What whoami answers for callers that are neither the host page nor a remote token (CHEF-C-090, CHEF-C-109)
+
+The spec fixes two cases: the host page holds every capability, and a remote token holds its grant. `lanAuth` also admits these callers without holding them to capabilities:
+
+- a Cloudflare Access or Tailscale identity login;
+- an ungranted API key over LAN;
+- a keyless peer on an open LAN.
+
+Granted link keys never reach `/api/v1`.
+
+**Recommendation:** answer every capability for every admitted caller that `lanAuth` does not hold to a grant, and the grant's list for a remote token on the ingress. That is exactly "the capabilities the daemon's own check grants this request". The route also needs an admitted-only exemption in `lanAuth`, because `requiredCapability` returns null (deny) for an unmapped path.
+
+### CHEF-PLAN-SF-8: What "differs from the last one" means for the availability owner, and late probes (CHEF-C-081, CHEF-C-108)
+
+Two open points, both observable as events:
+
+- **(a) What counts as a change.** Today only `state` counts. A `modes` or `machine` change while the state stays the same publishes nothing (CHEF-PLAN-SB-10).
+- **(b) Late probes.** Probes run concurrently. One started earlier but answered later can contradict a newer one and publish a flap (CHEF-PLAN-SB-2).
+
+A third point: error-surfacing's new `down` report (ERRS-C-105) could also feed the owner.
+
+**Recommendation:**
+- (a) Keep state only, as today. CHEF-C-081 says "only who records and publishes changes".
+- (b) The owner ignores a probe started before the last recorded observation. This changes no criterion outcome and removes the flap.
+- The link-state report does not feed the owner in this wave.
+
+### CHEF-PLAN-SF-9: Where "the daemon's wiring" holds the forced-send registry (CHEF-C-053.4, CHEF-C-105)
+
+`Deps` cannot gain a required member: 23 test files build `Deps` by hand with `new ChatTurns()`, and those files are read-only for the implementer. The plan therefore puts the registry on the `ChatTurns` instance. `bootDaemon` builds one per daemon (`boot.ts:266`), next to the chat in-flight state it extends.
+
+**Recommendation:** accept. inspect:chef-registry-in-wiring reads `chatTurns.requestKeys` as held by the wiring.
+
+### CHEF-PLAN-SF-10: Does a forced Regenerate or edit take the slot, and the legacy `/regenerate` (CHEF-C-105)
+
+- **Forced branch.** `forcedFromContinue` reads `held`, then awaits the image read and the intake, then writes, all without a claim (CHEF-PLAN-SB-3). Forced replies never hold the chat once their run starts (SF-21).
+- **Legacy `/regenerate`.** It only deactivates the last reply, synchronously, and starts no turn.
+
+**Recommendation:**
+- The forced branch claims the slot for its accept-and-store window and releases it when its run starts. The answer while held is unchanged (today it already falls through to the 409).
+- The legacy route keeps its synchronous read, because it starts no turn and has no wait to split.
+
+### CHEF-PLAN-SF-11: Web fake daemons must answer whoami (CHEF-C-002.1, CHEF-C-091)
+
+`web/src/test/mgen-fake-daemon.ts` and `mgwf-fake-daemon.ts` decide write access by answering `/api/v1/settings`. Once the page reads `GET /api/v1/auth/whoami`, their existing workflow and Downloads tests lose write actions unless the fakes answer whoami for their credential. Those tests are owner, `remote_without_media`, and the others.
+
+**Recommendation:** the test author adds the whoami answer to the fakes in RP-46's test-only commit, and counts it as test support, not an altered test.
+
+### CHEF-PLAN-SF-12: The checkpoint search of inspect:chef-no-builtin-graph must skip manifest data (CHEF-C-071.2)
+
+`src/media/workflows/manifest/default-workflows.json` names `v1-5-pruned-emaonly.safetensors` as the shipped workflow's data. It builds no graph in code.
+
+**Recommendation:** search `.ts` sources only. The method already says "graph-building code"; state the file types explicitly.
+
+### CHEF-PLAN-SF-13: Status of a media category missing from the chat maps (CHEF-C-011, CHEF-C-101, CHEF-RP-3)
+
+Today the chat routes answer 503 for a category outside `invalid_input`, `permission_denied`, `queue_full` and `mode_not_served`. The media routes' map answers 400 by default, and maps `output_too_large` to 413 and `output_unsupported` to 415. CHEF-C-011 requires "the status is as today", so one shared map would change some chat statuses.
+
+**Recommendation:** in this feature the single chat body builder takes the chat routes' current status table (default 503). Merge the maps (CHEF-RP-3) later, under its own criterion.

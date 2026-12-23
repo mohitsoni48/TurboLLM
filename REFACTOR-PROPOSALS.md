@@ -1443,3 +1443,78 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `DownloadsPanel.test.tsx`.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes (web-typescript planning)
+
+Noticed while writing `docs/dexter/chat-engine-fixes-web-typescript-plan.md`. None is in that feature's diff.
+
+## CHEF-PLAN-RP-1: `ChatTurns` holds every per-chat runtime concern in one 387-line class
+
+- **Where:** `turbollm/src/chat/chat-turns.ts`. It holds the slot, compaction tags, approval waits, generation parks, after-reply side work, reply saves, the heard ledger and turn tracking.
+- **Problem:** one type with many reasons to change. It is over the profile's 300-line cap.
+- **Evidence:**
+  - chat-engine-fixes adds the one-step claim and the request-key registry here;
+  - route-modules (RTMD-C-108) changes its side-work path;
+  - both features edit one file in the same wave.
+- **Proposal:** keep `ChatTurns` as the slot owner (claim, release, stop, slot state). Move the heard ledger, the reply saves and the after-reply side work into their own classes, which the daemon wiring builds beside it.
+- **Safety net:** `chat-turns.test.ts`, `boot.chat-turns-wiring.test.ts`, `active-work.test.ts`, the chat route stop and heard tests.
+- **Size and risk:** one file split into three or four, with every chat route and the active-work probe as callers. Medium.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-2: Telemetry has no injected file system or clock, and keeps a module-level cache
+
+- **Where:** `turbollm/src/telemetry/daily-usage.ts` (module `cache` map), `queue.ts`, `ledger.ts`, `log.ts`, `consent.ts` (direct `node:fs` and `Date`).
+- **Problem:** hidden global state and outbound effects without a boundary.
+- **Evidence:**
+  - Tests must use real temp folders and permissions to force a failure.
+  - The daily-usage cache survives between two daemons in one process.
+  - chat-engine-fixes has to add a file port and a failure-log parameter to each function separately.
+- **Proposal:** one `TelemetryStore` object per daemon, built by the boot wiring over a `TelemetryFiles` port and a clock. The queue, ledger, sent log and daily usage become its methods, and the `Emitter` and the uploader take it.
+- **Safety net:** the existing `telemetry/*.test.ts` suites, plus the chat-engine-fixes telemetry tests.
+- **Size and risk:** about eight files. Telemetry is best-effort, so the risk to users is low, but its privacy invariants (validate on enqueue) must be kept.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-3: Detached work with no owner: part Retry follower, skill writing, learn-folder
+
+- **Where:**
+  - `turbollm/src/chat/media/chat-media-routes.ts:76-79` (`void follower.follow(...)` without a catch);
+  - `turbollm/src/agents/skill-jobs.ts:29-57` (`void (async () => …)()`);
+  - `turbollm/src/agents/agent-routes.ts:115-168` (the same pattern).
+- **Problem:** fire and forget, with no owner to cancel on stop and no single place where a failure is logged.
+- **Evidence:** CHEF-PLAN-SB-4 (an unhandled rejection when a Retry's part cannot be settled), and a daemon stop that cannot wait for these tasks.
+- **Proposal:** one background-task runner, built by the daemon wiring, that starts a named task, reports its failure through `agentTasks` and the log, and is awaited (or aborted) at stop. RP-57 asks the same for agent routes; this extends it to the chat media Retry follower and to skill writing.
+- **Safety net:** the Retry and Details tests (`api-card-retry.test.ts`), the skill task tests, and a stop-during-task test.
+- **Size and risk:** three call sites and one new class. Small.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-4: `Deps.agentTasks` is optional, so every task report is wrapped in `if (taskId)`
+
+- **Where:** `turbollm/src/deps.ts:108`, and the call sites in `skill-jobs.ts` and `agent-routes.ts`.
+- **Problem:** optional members of a service locator (RP-13), and silent branches.
+- **Evidence:** CHEF-PLAN-SB-9: without the registry, a skill or learn-folder failure leaves no trace.
+- **Proposal:** make the task state a required wiring member, with a no-op-free test double. Or have the runner of CHEF-PLAN-RP-3 own it.
+- **Safety net:** the agent route and skill tests.
+- **Size and risk:** `Deps` and its hand-built test copies (about 25 files). Medium, mechanical.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-5: `MediaModule`'s constructor starts the forwarding connection
+
+- **Where:** `turbollm/src/media/media-module.ts:110, 192-196` (`forwardingFor` calls `forwarding.start()`).
+- **Problem:** a hidden side effect in a constructor. Building the module opens a network connection.
+- **Evidence:**
+  - a test that only needs the module's wiring on an android-platform build starts a host connection;
+  - error-surfacing (ERRS-C-105) and chat-engine-fixes (the availability owner) both change this wiring.
+- **Proposal:** the constructor wires the module, and `bootMedia` calls `module.start()` after `recover()`.
+- **Safety net:** the forwarding boot tests (`forward-setup.test.ts`, `forward-link-drop.test.ts`).
+- **Size and risk:** two files. Small.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-6: `MediaStatusBoard.known()` starts a read from inside a getter
+
+- **Where:** `turbollm/src/media/media-status.ts:65-78` (`known()` calls `refresh()`, which runs `read()` in the background).
+- **Problem:** a hidden side effect in a read, plus a fire-and-forget whose failure is only a warn line.
+- **Evidence:** `/api/v1/status` polling every few seconds triggers backend probes as a side effect of composing its answer, which is one source of the concurrent probes behind CHEF-PLAN-SB-2.
+- **Proposal:** with the chat-engine-fixes availability owner in place, `known()` composes from the owner only. The watch, or an explicit boot read, fills the owner the first time.
+- **Safety net:** the status board tests and the `/api/v1/status` media block tests.
+- **Size and risk:** one file. Small.
+- **Blocks this feature?** No.
