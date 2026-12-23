@@ -63,10 +63,10 @@ export class NavigationWatch {
     session.on('Runtime.bindingCalled', ({ name, payload }) => {
       if (name === USER_BINDING) this.userDid(payload)
     })
-    // A session that is no page's has none of these domains.
+    // A session that is no page's has none of these domains. `Runtime` is left to whoever owns the session: enabled
+    // here, the library would never hear of the scripts' contexts and would wait for them for ever.
     const quietly = (sent: Promise<unknown>) => { sent.catch(ignore) }
     quietly(session.send('Page.enable'))
-    quietly(session.send('Runtime.enable'))
     quietly(session.send('Runtime.addBinding', { name: USER_BINDING, executionContextName: USER_WORLD }))
     quietly(session.send('Page.addScriptToEvaluateOnNewDocument', {
       source: WATCH_USER, worldName: USER_WORLD, runImmediately: true,

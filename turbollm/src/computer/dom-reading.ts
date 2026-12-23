@@ -103,6 +103,14 @@ export async function focusedElement(page: Page, side: PageSide): Promise<Focuse
     at = inside
   }
   if (!['iframe', 'frame', 'object'].includes(element.tag)) return { tree, node: element }
-  const other = element.frameId ? sideOfFrame(page, element.frameId, side.session) : null
-  return other ? focusedElement(page, other) : null
+  return element.frameId ? focusedInOtherProcess(page, element.frameId, side.session) : null
+}
+
+/** A frame of another process learns it has the focus from the key itself, and can move it then: with nothing focused
+ *  inside, what the key will reach cannot be told. */
+async function focusedInOtherProcess(page: Page, frameId: string, own: CDPSession): Promise<Focused | null> {
+  const other = sideOfFrame(page, frameId, own)
+  const inner = other ? await focusedElement(page, other) : null
+  if (inner === null || inner === 'nothing') return null
+  return ['body', 'html'].includes(inner.node.tag) ? null : inner
 }
