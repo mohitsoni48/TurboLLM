@@ -2181,6 +2181,24 @@ test or vector was edited. The owner decides each.
   reported cancelled), and passed in the errs suite run and in two runs of that file alone. Timing under load, not
   traced further.
 
+### RTMD-SF-INT-10: chat-engine-fixes' history inspections cannot find their base once the branch is merged (test or spec update owed)
+
+- **Tests:** `src/chat/test/chef-history.test.ts`: `inspect:chef-characterisation-commits`, CHEF-C-002.1 and the four
+  CHEF-C-070.3 cases fail with `no test(chat-engine-fixes) commit since the nsfw-blur branch`.
+- **Cause:** `chefBase()` (`src/chat/test/test-support/chef-history.ts:95`) walks the first-parent chain from HEAD;
+  after the merge (ca409a8d) the chat-engine-fixes commits sit on the second parent, so none is found. The same
+  helper's `firstParentCommits` would also miss them if `CHEF_BASE` were set. All other chef tests pass on the
+  merged tree. Not a product defect.
+- **Options:** run these inspections only on the feature branch (QA evidence at d3868b62 stands); or let the helper
+  follow the merge's second parent when HEAD is an integration merge.
+
+### RTMD-SF-INT-11: chat-engine-fixes raises `lanAuth`'s cognitive complexity from 73 to 76 (quality baseline)
+
+- `src/auth.ts` `lanAuth`: the reviewed candidate d3868b62 adds the whoami early return (CHEF-C-090.8), taking
+  Biome `noExcessiveCognitiveComplexity` from 73 (157d0dcc and 7115a403) to 76. Every other finding on the files this
+  merge changes is at or below the 157d0dcc baseline. Not changed in the merge; the owner decides whether the early
+  return moves out of `lanAuth` (for example a route-level exemption) or the rise is accepted.
+
 ## chat-engine-fixes · web-typescript (implementation, contract revision 12)
 
 Raised while building the plan's changes on `dexter/chat-engine-fixes-web-typescript`. Each entry names the failing test, what the code does, and a recommendation. The implementer cannot edit tests.
