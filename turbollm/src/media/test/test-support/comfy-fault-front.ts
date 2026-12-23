@@ -1,7 +1,7 @@
 // A front for the comfy-stub that injects the image engine faults of chat-engine-fixes CHEF-C-060 to CHEF-C-063
 // (vector chef_engine_failure): a refused input upload, a prompt left unanswered, a prompt answered with no prompt ID,
-// a refused or failing input delete. Every other request goes to the stub unchanged, so the stub keeps recording what
-// reached the engine. Faults apply to the next matching request only unless `sticky` is set.
+// a refused or failing input delete; and the late health answer of CHEF-C-082. Every other request goes to the stub
+// unchanged, so the stub keeps recording what reached the engine; with the stub stopped, it is answered 502. Faults apply to the next matching request only unless `sticky` is set.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { type AddressInfo, connect } from 'node:net'
 import type { ComfyStub } from './comfy-stub'
@@ -13,6 +13,9 @@ export type EngineFault =
   | { path: '/prompt'; answer: { status: number; body: unknown } }
   | { path: '/prompt'; hang: true }
   | { path: '/turbollm/input/delete'; answer: { status: number; body: unknown } }
+  /** A health request answered late: held `holdMs`, then answered as ComfyUI not answering (chat-engine-fixes
+   *  CHEF-C-082, a probe started before ComfyUI came up and answered after a newer one). */
+  | { path: '/system_stats'; holdMs: number; answer: { status: number; body: unknown } }
 
 export class ComfyFaultFront {
   /** Every request the front received: path and method, in order (faulted ones included). */
@@ -74,6 +77,18 @@ export class ComfyFaultFront {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 
+  /** Waits `ms`, or until the front stops (which destroys the answer). */
+  private held(res: ServerResponse, ms: number): Promise<void> {
+    this.hanging.add(res)
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms)
+      res.on('close', () => {
+        clearTimeout(timer)
+        resolve()
+      })
+    }).finally(() => this.hanging.delete(res))
+  }
+
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = new URL(req.url ?? '/', 'http://front').pathname
     const body = await read(req)
@@ -85,6 +100,8 @@ export class ComfyFaultFront {
         this.hanging.add(res)
         return
       }
+      if ('holdMs' in fault) await this.held(res, fault.holdMs)
+      if (res.destroyed) return
       res.writeHead(fault.answer.status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(fault.answer.body))
       return
