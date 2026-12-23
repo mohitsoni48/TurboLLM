@@ -8,8 +8,9 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { ComfyGuard } from './comfy-guard'
+import type { ConfigStore } from '../config/config'
 import type { FetchImpl } from './comfy-guard'
+import { buildQuietGuard } from './test/test-support/comfy-guard-builder'
 import type { StartOpts, Status } from './manager'
 import { tmpDir } from '../test-support/tmp'
 import { COALESCE_WINDOW_MS, eventBus } from '../events/bus'
@@ -34,8 +35,11 @@ function fakeManager(initial: { state: Status['state']; opts: StartOpts | null }
   let state = initial.state
   let opts = initial.opts
   const calls = { stops: 0, forceStops: 0, starts: [] as StartOpts[] }
+  const listeners = new Set<(s: Status['state']) => void>()
+  const announce = () => { for (const listener of [...listeners]) listener(state) }
   return {
     mgr: {
+      onStateChange: (listener: (s: Status['state']) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
       status: () => ({ state, err: null, port: 0, pid: 0, model: opts?.model ?? null, loadElapsedMs: 0 }) as Status,
       target: () => (state === 'running' ? 'http://127.0.0.1:0' : null),
       currentOpts: () => ((state === 'running' || state === 'starting') ? opts : null),
@@ -45,11 +49,13 @@ function fakeManager(initial: { state: Status['state']; opts: StartOpts | null }
         if (o?.force) calls.forceStops++
         state = 'stopped'
         opts = null
+        announce()
       },
       start: async (o: StartOpts) => {
         calls.starts.push(o)
         state = 'running'
         opts = o
+        announce()
       },
     },
     calls,
@@ -71,7 +77,7 @@ function fakeStore(comfyui: {
     snapshot: () => ({ comfyui: full, activeEngineId: 'e' }), read: () => ({ comfyui: full, activeEngineId: 'e' }),
     // slot-cache helpers ask the store for the data dir to compute the slot-cache path.
     dir: () => '/tmp/turbollm-test',
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
+  } as unknown as ConfigStore
 }
 
 const OPTS = (key: string): StartOpts => ({
@@ -81,9 +87,12 @@ const OPTS = (key: string): StartOpts => ({
   extraArgs: [],
 })
 
+/** The registered engines (the guard's engine lookup): OPTS' engine, unchanged during every render here. */
+const ENGINES = [OPTS('any').engine]
+
 test('acquire force-unloads the running model + blocks; release reloads exactly it', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES)
 
   await g.acquire()
   assert.equal(calls.forceStops, 1, 'should force-unload (free VRAM now)')
@@ -105,8 +114,8 @@ test('release does not reload the model on an engine the user left during the re
   const store = {
     snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }),
     dir: () => '/tmp/turbollm-test',
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
-  const g = new ComfyGuard(store, mgr as never)
+  } as unknown as ConfigStore
+  const g = buildQuietGuard(store, mgr as never, ENGINES)
 
   await g.acquire()
   activeEngineId = 'other'
@@ -118,7 +127,7 @@ test('release does not reload the model on an engine the user left during the re
   // Still selected, it is reloaded as before.
   const again = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
   activeEngineId = 'e'
-  const g2 = new ComfyGuard(store, again.mgr as never)
+  const g2 = buildQuietGuard(store, again.mgr as never, ENGINES)
   await g2.acquire()
   await g2.release()
   assert.equal(again.calls.starts.length, 1)
@@ -134,8 +143,8 @@ test('release does not reload the model once the user removed the selected engin
   const store = {
     snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }),
     dir: () => '/tmp/turbollm-test',
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
-  const g = new ComfyGuard(store, mgr as never)
+  } as unknown as ConfigStore
+  const g = buildQuietGuard(store, mgr as never, ENGINES)
 
   await g.acquire()
   activeEngineId = ''
@@ -155,8 +164,8 @@ test('release does not resume a paused load on an engine that is no longer the s
   const store = {
     snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }),
     dir: () => '/tmp/turbollm-test',
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
-  const g = new ComfyGuard(store, mgr as never)
+  } as unknown as ConfigStore
+  const g = buildQuietGuard(store, mgr as never, ENGINES)
   await g.acquire()
   const refusal = await g.freeComfyUIBeforeLoad().then(() => null, (e: Error) => e.message)
   let paused = true
@@ -188,8 +197,8 @@ test('modelKeyLoadedOnRelease names no model once the user selects another engin
   const store = {
     snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: false }, activeEngineId }),
     dir: () => '/tmp/turbollm-test',
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
-  const g = new ComfyGuard(store, mgr as never)
+  } as unknown as ConfigStore
+  const g = buildQuietGuard(store, mgr as never, ENGINES)
   await g.acquire()
   assert.equal(g.modelKeyLoadedOnRelease(), 'a', 'the model the render unloaded, its engine still selected')
   activeEngineId = 'other'
@@ -208,7 +217,7 @@ test('modelKeyLoadedOnRelease names no model once the user selects another engin
 
 test('acquire with nothing loaded still blocks; release has nothing to reload', async () => {
   const { mgr, calls } = fakeManager({ state: 'stopped', opts: null })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES)
 
   await g.acquire()
   assert.equal(calls.stops, 0, 'no model to stop')
@@ -221,7 +230,7 @@ test('acquire with nothing loaded still blocks; release has nothing to reload', 
 
 test('repeated acquire is idempotent — one unload, stays blocked', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('m') })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES)
 
   await g.acquire()
   await g.acquire()
@@ -232,7 +241,7 @@ test('repeated acquire is idempotent — one unload, stays blocked', async () =>
 
 test('disabled guard is fully inert (never blocks, never touches the engine)', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('m') })
-  const g = new ComfyGuard(fakeStore({ enabled: false, gatePath: '/cn/turbollm_gate' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: false, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES)
 
   await g.acquire()
   assert.equal(calls.stops, 0, 'disabled acquire must not stop the engine')
@@ -244,10 +253,11 @@ test('disabled guard is fully inert (never blocks, never touches the engine)', a
 // then loaded the probe configuration as the user's model, although nothing had been loaded before the run.
 test('acquire during auto-tune cancels the run, and keeps no probe as the model to reload', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('probe-ngl17') })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never)
   let running = true
   let cancels = 0
-  g.setAutoTune({ isRunning: () => running, cancel: () => { cancels++; running = false } })
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES, {
+    autoTune: { isRunning: () => running, cancel: () => { cancels++; running = false } },
+  })
 
   await g.acquire()
   assert.equal(cancels, 1, 'auto-tune cancelled')
@@ -260,9 +270,10 @@ test('acquire during auto-tune cancels the run, and keeps no probe as the model 
 
 test('acquire with no auto-tune running cancels nothing and still keeps the model to reload', async () => {
   const { mgr } = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never)
   let cancels = 0
-  g.setAutoTune({ isRunning: () => false, cancel: () => { cancels++ } })
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES, {
+    autoTune: { isRunning: () => false, cancel: () => { cancels++ } },
+  })
 
   await g.acquire()
   assert.equal(cancels, 0)
@@ -273,7 +284,7 @@ test('acquire with no auto-tune running cancels nothing and still keeps the mode
 test('lease backstop auto-reloads if release never arrives', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('m') })
   // Tiny lease (~60ms) via the injectable constructor param.
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, 0.001)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES, { leaseMinutes: 0.001 })
   await g.acquire()
   assert.equal(g.isBlocked(), true)
   await new Promise((r) => setTimeout(r, 200)) // let the lease fire
@@ -292,7 +303,7 @@ test('reverse gate off → no /free call', async () => {
   const { mgr } = fakeManager({ state: 'stopped', opts: null })
   const f = fakeFetch()
   // enabled but reverseGate not set + no url.
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, undefined, f.impl)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES, { http: f.impl })
   await g.freeComfyUIBeforeLoad()
   assert.equal(f.calls.length, 0, 'must not call ComfyUI when the reverse gate is off')
 })
@@ -300,9 +311,9 @@ test('reverse gate off → no /free call', async () => {
 test('reverse gate on but disabled comfyui → no /free call', async () => {
   const { mgr } = fakeManager({ state: 'stopped', opts: null })
   const f = fakeFetch()
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: false, gatePath: '', url: 'http://127.0.0.1:8188', reverseGate: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
   await g.freeComfyUIBeforeLoad()
   assert.equal(f.calls.length, 0, 'disabled ComfyUI coordination → reverse gate inert')
@@ -311,9 +322,9 @@ test('reverse gate on but disabled comfyui → no /free call', async () => {
 test('reverse gate on + idle → POSTs the free request to {url}/free', async () => {
   const { mgr } = fakeManager({ state: 'stopped', opts: null })
   const f = fakeFetch()
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', url: 'http://127.0.0.1:8188/', reverseGate: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
   await g.freeComfyUIBeforeLoad()
   assert.equal(f.calls.length, 1, 'should ask ComfyUI to free its VRAM')
@@ -324,9 +335,9 @@ test('reverse gate on + idle → POSTs the free request to {url}/free', async ()
 test('reverse gate does NOT fire while holding the GPU for ComfyUI (render in flight)', async () => {
   const { mgr } = fakeManager({ state: 'running', opts: OPTS('m') })
   const f = fakeFetch()
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', url: 'http://127.0.0.1:8188', reverseGate: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
   await g.acquire() // ComfyUI now holds the GPU (held === true)
   // The hook runs inside the load gate right before the spawn: a load that got this far is refused.
@@ -340,9 +351,9 @@ test('a load whose /free call is in flight when ComfyUI acquires is refused', as
   const { mgr } = fakeManager({ state: 'stopped', opts: null })
   let answer!: () => void
   const slowFree: FetchImpl = () => new Promise((r) => { answer = () => r({ ok: true, status: 200 }) })
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', url: 'http://127.0.0.1:8188', reverseGate: true }),
-    mgr as never, undefined, slowFree,
+    mgr as never, ENGINES, { http: slowFree },
   )
   const hook = g.freeComfyUIBeforeLoad()
 
@@ -354,7 +365,7 @@ test('a load whose /free call is in flight when ComfyUI acquires is refused', as
 
 test('acquire during a model swap force-stops the model that is still stopping', async () => {
   const { mgr, calls } = fakeManager({ state: 'stopping', opts: null })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
 
   await g.acquire()
 
@@ -365,7 +376,7 @@ test('acquire during a model swap force-stops the model that is still stopping',
 test('release resumes a load the guard refused mid-render, over the model the render displaced, without its cache', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('a') })
   const f = fakeFetch({ ok: true })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, undefined, f.impl)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, ENGINES, { http: f.impl })
   await g.acquire() // suspends A and saves its KV cache
   // A swap to B, queued behind the render, reaches its start: the hook refuses it and Manager.load stores
   // the refusal as the engine's error (restart() would retry B, the opts it recorded before the hook).
@@ -399,7 +410,7 @@ test('an acquire while the reload waits for the load gate: nothing starts under 
       await start(o)
     },
   })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
   await g.acquire()
 
   const reload = g.release()
@@ -421,7 +432,7 @@ test('an acquire while the reload waits for the load gate: nothing starts under 
 // The gateway answers a caller that may not load models from this: it must name the model release() loads.
 test('modelKeyLoadedOnRelease names what release() loads: the paused load over the unloaded model, none outside a render', async () => {
   const { mgr } = fakeManager({ state: 'running', opts: OPTS('a') })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
   assert.equal(g.modelKeyLoadedOnRelease(), null, 'no render')
   await g.acquire()
   assert.equal(g.modelKeyLoadedOnRelease(), 'a', 'the model the render unloaded')
@@ -443,7 +454,7 @@ test('modelKeyLoadedOnRelease names what release() loads: the paused load over t
 test("reloadOnReleaseInstead: release reloads the routine's displaced model, without the routine model's cache", async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('routine') })
   const f = fakeFetch({ ok: true })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, undefined, f.impl)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, ENGINES, { http: f.impl })
   await g.acquire() // suspends the routine's model and saves its KV cache
   assert.equal(f.calls.filter((c) => c.url.includes('action=save')).length, 1)
 
@@ -457,7 +468,7 @@ test("reloadOnReleaseInstead: release reloads the routine's displaced model, wit
 
 test('reloadOnReleaseInstead: a render that unloaded nothing reloads the displaced model too', async () => {
   const { mgr, calls } = fakeManager({ state: 'stopped', opts: null })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
   await g.acquire()
 
   assert.equal(g.reloadOnReleaseInstead('routine', OPTS('user')), true)
@@ -469,7 +480,7 @@ test('reloadOnReleaseInstead: a render that unloaded nothing reloads the displac
 test('reloadOnReleaseInstead leaves another model the render unloaded, a load it paused, and a time with no render alone', async () => {
   {
     const { mgr } = fakeManager({ state: 'running', opts: OPTS('other') })
-    const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+    const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
     assert.equal(g.reloadOnReleaseInstead('routine', OPTS('user')), false)
     assert.equal(g.snapshot().suspendedModelKey, null, 'no render: nothing recorded')
     await g.acquire()
@@ -478,7 +489,7 @@ test('reloadOnReleaseInstead leaves another model the render unloaded, a load it
   }
   {
     const { mgr } = fakeManager({ state: 'running', opts: OPTS('routine') })
-    const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+    const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
     await g.acquire()
     const refusal = await g.freeComfyUIBeforeLoad().then(() => null, (e: Error) => e.message)
     Object.assign(mgr, {
@@ -496,7 +507,7 @@ test('reloadOnReleaseInstead leaves another model the render unloaded, a load it
 // release() resumes a paused load. That load is the routine's own, for a routine that never ran: it gives way.
 test("reloadOnReleaseInstead drops the routine's own load the render paused, and reloads the displaced model", async () => {
   const { mgr, calls } = fakeManager({ state: 'stopped', opts: null })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
   await g.acquire()
   const refusal = await g.freeComfyUIBeforeLoad().then(() => null, (e: Error) => e.message)
   let paused = true
@@ -528,7 +539,7 @@ test('modelKeyLoadedOnRelease already names the unloaded model while acquire is 
       await new Promise<void>((resolve) => { finishStop = resolve })
     },
   })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES)
 
   const acq = g.acquire()
   await new Promise((resolve) => setImmediate(resolve))
@@ -542,11 +553,12 @@ test('modelKeyLoadedOnRelease already names the unloaded model while acquire is 
 
 test('acquire also stops the gateway pool slots, before it reports the GPU free', async () => {
   const { mgr } = fakeManager({ state: 'running', opts: OPTS('m') })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never)
   const events: string[] = []
-  g.setPoolStopper(async () => {
-    await new Promise((r) => setTimeout(r, 20))
-    events.push('pool slots stopped')
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g' }), mgr as never, ENGINES, {
+    stopPoolSlots: async () => {
+      await new Promise((r) => setTimeout(r, 20))
+      events.push('pool slots stopped')
+    },
   })
 
   await g.acquire()
@@ -559,9 +571,9 @@ test('acquire also stops the gateway pool slots, before it reports the GPU free'
 test('reverse gate HTTP failure is non-fatal (load proceeds)', async () => {
   const { mgr } = fakeManager({ state: 'stopped', opts: null })
   const f = fakeFetch({ throws: true })
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', url: 'http://127.0.0.1:8188', reverseGate: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
   // Must resolve (not reject) even though ComfyUI is unreachable.
   await g.freeComfyUIBeforeLoad()
@@ -582,9 +594,9 @@ const restores = (calls: { url: string }[]) => calls.filter((c) => c.url.include
 test('cachePersist: acquire saves the slot cache then still force-unloads', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
   const f = fakeFetch({ ok: true })
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
 
   await g.acquire()
@@ -597,9 +609,9 @@ test('cachePersist: acquire saves the slot cache then still force-unloads', asyn
 test('cachePersist: release restores the slot cache once the engine is running again', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
   const f = fakeFetch({ ok: true })
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
 
   await g.acquire()
@@ -613,9 +625,9 @@ test('cachePersist: release restores the slot cache once the engine is running a
 test('cachePersist off → neither save nor restore is attempted', async () => {
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
   const f = fakeFetch({ ok: true })
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: false }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
 
   await g.acquire()
@@ -641,7 +653,7 @@ test('cachePersist: an acquire landing during the reload\'s restore keeps the ca
     }
     return { ok: true, status: 200 }
   }
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, undefined, http)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, ENGINES, { http })
   await g.acquire()
 
   const reload = g.release()
@@ -686,8 +698,8 @@ test("cachePersist: the reload's restore keeps the file a save made during it wr
   const store = {
     snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: true }, activeEngineId: 'e' }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g', url: '', reverseGate: false, cachePersist: true }, activeEngineId: 'e' }),
     dir: () => dataDir,
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
-  const g = new ComfyGuard(store, mgr as never, undefined, http)
+  } as unknown as ConfigStore
+  const g = buildQuietGuard(store, mgr as never, ENGINES, { http })
   await g.acquire() // saves kv-1
 
   const reload = g.release()
@@ -725,7 +737,7 @@ test('cachePersist: an acquire that catches the reload still starting keeps the 
       leftStarting()
     },
   })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, undefined, f.impl)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, ENGINES, { http: f.impl })
   await g.acquire()
 
   const reload = g.release()
@@ -741,9 +753,9 @@ test('cachePersist: a failed save means release skips the restore', async () => 
   const { mgr, calls } = fakeManager({ state: 'running', opts: OPTS('llama-8b') })
   // Save POST throws (timeout / hit the cap) → cachedFile stays null.
   const f = fakeFetch({ throws: true })
-  const g = new ComfyGuard(
+  const g = buildQuietGuard(
     fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }),
-    mgr as never, undefined, f.impl,
+    mgr as never, ENGINES, { http: f.impl },
   )
 
   await g.acquire()
@@ -761,7 +773,7 @@ test('cachePersist: a failed save means release skips the restore', async () => 
 test('cachePersist: the saved cache is restored only into the model it was saved from', async () => {
   const { mgr } = fakeManager({ state: 'running', opts: OPTS('a') })
   const f = fakeFetch({ ok: true })
-  const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, undefined, f.impl)
+  const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/g', cachePersist: true }), mgr as never, ENGINES, { http: f.impl })
   await g.acquire() // saves A's cache
   assert.equal(saves(f.calls).length, 1)
   let running: StartOpts | null = null
@@ -786,7 +798,7 @@ test('taking and giving back the GPU each announce status', async () => {
   const unsubscribe = eventBus.subscribe((keys) => heard.push(...keys))
   try {
     const { mgr } = fakeManager({ state: 'stopped', opts: null })
-    const g = new ComfyGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never)
+    const g = buildQuietGuard(fakeStore({ enabled: true, gatePath: '/cn/turbollm_gate' }), mgr as never, ENGINES)
     await g.acquire()
     await new Promise((r) => setTimeout(r, COALESCE_WINDOW_MS + 50))
     assert.deepEqual(heard.splice(0), ['status'])

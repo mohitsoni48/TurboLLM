@@ -16,7 +16,8 @@ import { lanAuth, provisionRemoteApiKey } from '../auth'
 import type { LinkCapability } from '../link/types'
 import { defaultConfig, type Engine } from '../config/config'
 import type { Manager, StartOpts, Status } from '../engines/manager'
-import { ComfyGuard } from '../engines/comfy-guard'
+import type { ComfyGuard } from '../engines/comfy-guard'
+import { buildQuietGuard } from '../engines/test/test-support/comfy-guard-builder'
 import type { Deps } from '../deps'
 
 const LIBRARY = [{ key: 'qwen3-8b|Q4|123', name: 'Qwen3 8B', format: 'gguf' }]
@@ -908,7 +909,7 @@ for (const path of ['/v1/messages', '/v1/chat/completions'] as const) {
       snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g' }, activeEngineId: 'e' }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g' }, activeEngineId: 'e' }),
       dir: () => '/tmp/turbollm-test-data',
     }
-    const guard = new ComfyGuard(comfyStore as never, primary as unknown as Manager, 30, async () => ({ ok: true, status: 200 }))
+    const guard = buildQuietGuard(comfyStore as never, primary as unknown as Manager, [{ id: 'e' } as Engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
     try {
       await guard.acquire() // suspends OTHER, which was running
       // The swap to MODEL reaches its start mid-render: Manager.load recorded MODEL, then the hook refused it.
@@ -965,7 +966,7 @@ for (const path of ['/v1/messages', '/v1/chat/completions'] as const) {
         snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn/g' }, activeEngineId: 'e' }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn/g' }, activeEngineId: 'e' }),
         dir: () => '/tmp/turbollm-test-data',
       }
-      const guard = new ComfyGuard(comfyStore as never, primary as unknown as Manager, 30, async () => ({ ok: true, status: 200 }))
+      const guard = buildQuietGuard(comfyStore as never, primary as unknown as Manager, [{ id: 'e' } as Engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
       try {
         await guard.acquire()
         if (paused) {
