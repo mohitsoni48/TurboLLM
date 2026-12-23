@@ -51,8 +51,9 @@ export async function oneGibVideo(): Promise<LargeVideo> {
 export interface LargeVideoDaemon {
   daemon: MediaDaemon
   backend: TestBackend
-  /** An owner API key with no grant, as a loopback client. */
+  /** An owner API key with no grant, as a loopback client, and its bearer header for a raw read. */
   ungranted: ApiClient
+  ungrantedHeaders: Record<string, string>
 }
 
 /** A media daemon whose every backend output is `video` streamed from disk; stopped in teardown. */
@@ -66,7 +67,7 @@ export async function bootLargeVideoDaemon(t: TestContext, video: LargeVideo): P
   daemon.deps.store.update((config) => {
     config.apiKeys.push(key)
   })
-  return { daemon, backend, ungranted: ApiClient.loopback(daemon.origin, full) }
+  return { daemon, backend, ungranted: ApiClient.loopback(daemon.origin, full), ungrantedHeaders: { authorization: `Bearer ${full}` } }
 }
 
 export interface PacedRead {

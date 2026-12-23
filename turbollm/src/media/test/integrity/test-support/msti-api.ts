@@ -4,7 +4,7 @@
 // key and completed, comfy-stub outputting video-with-metadata.mp4; its media item M").
 import assert from 'node:assert/strict'
 import type { TestContext } from 'node:test'
-import { type ApiAnswer, type ApiClient, type ApiWorld, bootApiWorld } from '../../../api/test/test-support/jobs-api'
+import { type ApiAnswer, type ApiClient, type ApiWorld, type ApiWorldOptions, bootApiWorld } from '../../../api/test/test-support/jobs-api'
 import { ChatFixture } from '../../test-support/store-fixture'
 import type { RenderScript } from '../../test-support/test-backend'
 import { backendOutput, FIXTURE_FILES } from './msti-fixtures'
@@ -17,8 +17,8 @@ export interface ApiStoreWorld extends ApiWorld {
   fixture: ChatFixture
 }
 
-export async function bootApiStoreWorld(t: TestContext, criterion: string): Promise<ApiStoreWorld> {
-  const world = await bootApiWorld(t)
+export async function bootApiStoreWorld(t: TestContext, criterion: string, opts: ApiWorldOptions = {}): Promise<ApiStoreWorld> {
+  const world = await bootApiWorld(t, opts)
   return { ...world, faults: StoreFaults.install(t, world.daemon), fixture: new ChatFixture(world.daemon, criterion) }
 }
 

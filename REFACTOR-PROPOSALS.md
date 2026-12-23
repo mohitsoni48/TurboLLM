@@ -1507,3 +1507,37 @@ Noticed while reading the files this feature touches (`docs/dexter/media-store-i
 - **Safety net:** the restart flows (MGEN-C-060.4).
 - **Size and risk:** one line.
 - **Blocks this feature?** No.
+
+# Raised by media-store-integrity (test authoring, web-typescript)
+
+Noticed while writing this feature's characterisation and integrity tests. None is done by this feature.
+
+## MSTI-RP-7: `EventLog` offers no way to act on each event as it arrives
+
+- **Where:** `turbollm/src/media/test/test-support/event-log.ts` (`waitFor`, `named`; no listener).
+- **Problem:** a check that must act on arrival (read a file the moment its `media.added` lands: MGEN-C-057.1, MSTI-C-002.11, MSTI-C-007.4) has to chain `waitFor` calls with a "not yet handled" set, which every such test re-implements.
+- **Evidence:** `msti-store-faults.test.ts` (`readEachOnArrival`) builds that loop; `msti-char-store.test.ts` chains two `waitFor` calls by hand for the same purpose.
+- **Proposal:** `EventLog.onEvent(listener): () => void`, called from `take` after the event is recorded.
+- **Safety net:** the event-log users in `media/test`, `api/test` and `gallery/test`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-8: `ApiClient.download` and `ApiClient.open` send requests with no deadline
+
+- **Where:** `turbollm/src/media/api/test/test-support/jobs-api.ts` (`download`: `new AbortController().signal`; `open`: an abort the test must call).
+- **Problem:** a daemon that never answers leaves the test hanging until the runner's own timeout, with no message naming the request (code-quality: every network call has a deadline; the profile's `dexter-fetch-deadline` rule applies to production code only, so test support slips past it).
+- **Evidence:** a held request in `msti-api-delete.test.ts` that the store never released would hang for the whole test timeout.
+- **Proposal:** give `download` a default deadline (`AbortSignal.timeout`) and `open` an optional one, failing with the method and path.
+- **Safety net:** the api test suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-9: The web UI's dev proxy hard-codes the daemon's port
+
+- **Where:** `turbollm/web/vite.config.ts` (`server.proxy` targets `http://127.0.0.1:6996`).
+- **Problem:** a browser suite that runs against its own test daemon cannot point the dev server at it without building a Vite server in code with an overriding proxy (`web/e2e/msti/test/msti-stack.ts`), and the default Playwright config talks to whatever daemon happens to run on 6996.
+- **Evidence:** `web/playwright.config.ts` says its smoke test "only asserts on static chrome" because of this.
+- **Proposal:** read the target from an environment variable (`TURBOLLM_DAEMON_ORIGIN`, default `http://127.0.0.1:6996`), so a suite can start `vite` with its daemon's origin.
+- **Safety net:** `npm run dev` by hand, the e2e suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
