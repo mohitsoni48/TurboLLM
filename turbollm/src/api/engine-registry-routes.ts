@@ -144,10 +144,13 @@ export function registerEngineRegistryRoutes(app: Hono, d: Deps, jobs: EngineJob
     }
   }
   // The archive is staged to a file as it streams in, capped as it arrives (engine-zip-staging.ts, DLSF-C-042), and
-  // the staged file is removed when the request ends, whatever the outcome. A declared length over the cap is refused
-  // before any of the body is read.
-  app.post('/api/v1/engines/zip', zipUploadGuard, async (c) => {
+  // the staged file is removed when the request ends, whatever the outcome. A declared length over the cap (the 1 MiB
+  // over MAX_ZIP_BYTES is the multipart framing) is refused before any of the body is read.
+  const zipDeclaredSize: MiddlewareHandler = async (c, next) => {
     if (Number(c.req.header('content-length') ?? 0) > MAX_ZIP_BYTES + 1024 * 1024) return zipTooLarge(c)
+    await next()
+  }
+  app.post('/api/v1/engines/zip', zipUploadGuard, zipDeclaredSize, async (c) => {
     let staged: StagedUpload
     try {
       staged = await stageZipUpload(c.req.raw, join(d.store.dir(), 'engines', '.uploads'), MAX_ZIP_BYTES)

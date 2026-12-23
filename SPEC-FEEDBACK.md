@@ -1561,3 +1561,13 @@ The forwarding device relays a host's 206 with its own headers built from the sp
 and the address is not spent. No criterion names this answer.
 
 - **Recommendation:** confirm 502, or name the answer in DLSF-C-050.
+
+### DLSF-SF-19: The route-table tests pin the diagnostics routes without the run log address (test defect)
+
+`turbollm/src/api/diagnostics-routes.test.ts` ("registerDiagnosticsRoutes mounts its routes in their registration
+order") and `turbollm/src/api/routes.route-table.test.ts` ("registerApi mounts every /api/v1 route ...") list every
+route; DLSF-C-106 adds `POST /api/v1/bench/log/address` (DLSF-SF-11), so both fail with that one extra line and
+nothing else changed. (`registerDownloadsHfRoutes mounts its routes ...` fails on the baseline too: its routes are
+registered twice.)
+
+- **Recommendation:** the test author adds `POST /api/v1/bench/log/address` after `GET /api/v1/bench/log` in both lists.
