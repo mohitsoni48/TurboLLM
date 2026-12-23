@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { lintFiles, ROOT, toPosix } from './lint.mjs'
+import { asPlainText } from './plain-text.mjs'
 
 const BASELINE = new URL('./baseline.json', import.meta.url)
 const SOURCE = /^turbollm\/(?:web\/)?src\/(?!webdist\/).*\.(?:[cm]?[jt]s|tsx|jsx)$/
@@ -46,7 +47,8 @@ if (writing) {
   const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'))
   const grown = findings.filter(({ path, rule }) => counts[path][rule] > (baseline[path]?.[rule] ?? 0))
   for (const { path, line, rule, message } of grown) {
-    process.stdout.write(`${path}:${line} ${rule} (${counts[path][rule]} now, ${baseline[path]?.[rule] ?? 0} allowed) ${message}\n`)
+    const allowed = baseline[path]?.[rule] ?? 0
+    process.stdout.write(asPlainText(`${path}:${line} ${rule} (${counts[path][rule]} now, ${allowed} allowed) ${message}\n`))
   }
   process.exitCode = grown.length ? 1 : 0
 }

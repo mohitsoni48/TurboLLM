@@ -61,3 +61,6 @@ configuration was outside the linted project (reproduced with a floating promise
 
 The guard tests' allowlists (for example `RAW_SPAWN_SITES`) are not part of the approved digest, because features
 legitimately add entries. A reviewer must read changes to them.
+
+`run.mjs` runs the project checks and prints plain ASCII: Dexter decodes check output with the Windows code page
+and crashed on the UTF-8 marks Biome prints.

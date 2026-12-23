@@ -9,13 +9,13 @@
     "turbollm/web/vite.config.ts"
   ],
   "checks": {
-    "typecheck": {"run": "cd turbollm && npm run -s typecheck"},
-    "web-typecheck": {"run": "cd turbollm/web && npx --no-install tsc --noEmit -p tsconfig.json"},
-    "lint": {"run": "cd turbollm && npm run -s lint"},
-    "guard-tests": {"run": "cd turbollm && npx --no-install tsx --test --test-timeout=60000 src/test-support/raw-spawn-guard.test.ts src/test-support/raw-tmp-guard.test.ts src/test-support/test-shards.test.ts"},
-    "web-tests": {"run": "cd turbollm/web && npm test", "timeout": 600},
+    "typecheck": {"run": "node .dexter/quality/windows/run.mjs turbollm \"npm run -s typecheck\""},
+    "web-typecheck": {"run": "node .dexter/quality/windows/run.mjs turbollm/web \"npx --no-install tsc --noEmit -p tsconfig.json\""},
+    "lint": {"run": "node .dexter/quality/windows/run.mjs turbollm \"npm run -s lint\""},
+    "guard-tests": {"run": "node .dexter/quality/windows/run.mjs turbollm \"npx --no-install tsx --test --test-timeout=60000 src/test-support/raw-spawn-guard.test.ts src/test-support/raw-tmp-guard.test.ts src/test-support/test-shards.test.ts\""},
+    "web-tests": {"run": "node .dexter/quality/windows/run.mjs turbollm/web \"npm test\"", "timeout": 600},
     "rules": {"run": "node .dexter/quality/windows/check.mjs", "timeout": 600},
-    "rule-tests": {"run": "node --test .dexter/quality/windows/check.test.mjs"},
+    "rule-tests": {"run": "node .dexter/quality/windows/run.mjs . \"node --test .dexter/quality/windows/check.test.mjs\""},
     "edit-rules": {"run": "node .dexter/quality/windows/check.mjs {files}", "applies_to": ["per-edit-only"]}
   },
   "file_checks": {
