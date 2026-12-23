@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.stubGlobal('AudioContext', FakeAudioContext)
   observedCanListen = undefined
   stopSpy.mockClear()
+  trackSpy.mockClear()
   speechStream.mockClear()
   regenerateSpy.mockClear()
   editMsgMutate.mockReset()
@@ -61,6 +62,9 @@ beforeEach(() => {
   createMutateAsync = vi.fn(() => Promise.resolve({ id: 'new1' }))
 })
 
+/** Every UI action the screen reports: (screen, action). */
+const trackSpy = vi.hoisted(() => vi.fn())
+vi.mock('../lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/api')>()), track: trackSpy }))
 vi.mock('../lib/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/queries')>()
   return {
@@ -195,7 +199,8 @@ vi.mock('../lib/chat-queries', async (importOriginal) => {
   }
 })
 
-type Gen = (signal: AbortSignal) => AsyncGenerator<ChatSseEvent>
+/** `onAccepted`: a send's, run once the daemon has answered 200. */
+type Gen = (signal: AbortSignal, onAccepted?: () => void) => AsyncGenerator<ChatSseEvent>
 let nextGen: Gen
 const sendCalls: unknown[][] = []
 const continueCalls: unknown[][] = []
@@ -206,7 +211,7 @@ vi.mock('../lib/chat-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/chat-api')>()
   return {
     ...actual,
-    sendMessage: (...args: unknown[]) => { sendCalls.push(args); return nextGen(args[2] as AbortSignal) },
+    sendMessage: (...args: unknown[]) => { sendCalls.push(args); return nextGen(args[2] as AbortSignal, args[9] as () => void) },
     continueConversation: (...args: unknown[]) => { continueCalls.push(args); return nextGen(args[1] as AbortSignal) },
     getMessageVariants: () => Promise.resolve({ variants }),
     reportHeard: (...args: unknown[]) => { heardCalls.push(args); return Promise.resolve({ ok: true, applied: 'pending' }) },
@@ -241,7 +246,8 @@ function hangingStream(): Gen {
   }
 }
 function quickStream(): Gen {
-  return async function* () {
+  return async function* (_signal, onAccepted) {
+    onAccepted?.()
     yield meta
     yield { event: 'delta', data: { delta: 'ok' } } as ChatSseEvent
     yield { event: 'done', data: {} } as ChatSseEvent
@@ -308,6 +314,53 @@ async function sendText(text: string) {
 }
 const pressCtrlN = () => act(async () => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true, cancelable: true }))
+})
+
+describe('ChatScreen: send_message is reported once per message the daemon took', () => {
+  const sendMessageReports = () => trackSpy.mock.calls.filter(([, action]) => action === 'send_message')
+  const pressSend = async (text: string) => {
+    fireEvent.change(await composer(), { target: { value: text } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  }
+
+  it('reports a message sent with Enter', async () => {
+    nextGen = quickStream()
+    await renderScreen('/chat/c1')
+    await sendText('hello')
+    await waitFor(() => expect(sendMessageReports()).toEqual([['chat', 'send_message']]))
+    expect(sendCalls).toHaveLength(1)
+  })
+
+  it('reports a message sent with the Send button once', async () => {
+    nextGen = quickStream()
+    await renderScreen('/chat/c1')
+    await pressSend('hello')
+    await waitFor(() => expect(sendMessageReports()).toEqual([['chat', 'send_message']]))
+    expect(sendCalls).toHaveLength(1)
+  })
+
+  it('reports nothing for Enter in an empty composer', async () => {
+    await renderScreen('/chat/c1')
+    await sendText('   ')
+    expect(sendMessageReports()).toEqual([])
+  })
+
+  it('reports nothing for /compact, a command rather than a message', async () => {
+    await renderScreen('/chat/c1')
+    await pressSend('/compact')
+    expect(sendCalls).toHaveLength(0)
+    expect(sendMessageReports()).toEqual([])
+  })
+
+  it('reports nothing for a message the daemon refused', async () => {
+    nextGen = async function* () { throw new ApiError('model_not_loaded', 'No model is loaded.', 409) }
+    await renderScreen('/chat/c1')
+    await pressSend('hello')
+    await waitFor(() => expect(sendCalls).toHaveLength(1))
+    const ta = await composer()
+    await waitFor(() => expect(ta.value).toBe('hello')) // the refusal has been dealt with: the text is back
+    expect(sendMessageReports()).toEqual([])
+  })
 })
 
 describe('ChatScreen — Escape while a reply is running', () => {
