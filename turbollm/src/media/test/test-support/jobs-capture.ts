@@ -83,9 +83,14 @@ export function captureTelemetry(emitter: object): TelemetryCapture {
   }
 }
 
+/** The console method a write came through, or `write` for a direct write to the stream. */
+export type LogLevel = 'log' | 'info' | 'debug' | 'warn' | 'error' | 'write'
+
 /** One write to stdout or stderr: the console writes through them, so a console call is one entry too. */
 export interface LogEntry {
   stream: 'stdout' | 'stderr'
+  /** The console method that made the write (error-surfacing ERRS-W-001.3, ERRS-SF-10), or `write` for a direct one. */
+  level: LogLevel
   /** The chunk as UTF-8, without one trailing line end. */
   text: string
   /** `Date.now()` when the write was made. */
@@ -100,24 +105,41 @@ export interface LogCapture {
   restore(): void
 }
 
-/** Records the daemon log and passes every write through unchanged. Only the two streams' writes are wrapped: the
- *  console writes through them, so each console call is seen once (test-support TSUP-C-034). */
+const CONSOLE_LEVELS = ['log', 'info', 'debug', 'warn', 'error'] as const
+
+/** Records the daemon log and passes every write through unchanged. The two streams' writes are wrapped: the console
+ *  writes through them, so each console call is seen once (test-support TSUP-C-034). The console methods are wrapped
+ *  only to note which one is writing, so each entry carries its level (error-surfacing ERRS-W-001.3); they still
+ *  write through the streams, and every wrapper is put back by `restore()`. */
 export function captureDaemonLog(): LogCapture {
   const entries: LogEntry[] = []
   const lines: string[] = []
+  const levelsWriting: LogLevel[] = []
   const streams = [
     { name: 'stdout' as const, stream: process.stdout },
     { name: 'stderr' as const, stream: process.stderr },
   ]
   const writesBefore = streams.map(({ stream }) => stream.write)
+  const consoleBefore = CONSOLE_LEVELS.map((level) => console[level])
   streams.forEach(({ name, stream }, i) => {
     const write = writesBefore[i]
     stream.write = ((chunk: unknown, ...rest: unknown[]) => {
       const text = (typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8')).replace(/\n$/, '')
-      entries.push({ stream: name, text, at: Date.now() })
+      entries.push({ stream: name, level: levelsWriting.at(-1) ?? 'write', text, at: Date.now() })
       lines.push(text)
       return (write as (...a: unknown[]) => boolean).call(stream, chunk, ...rest)
     }) as typeof stream.write
+  })
+  CONSOLE_LEVELS.forEach((level, i) => {
+    const method = consoleBefore[i]
+    console[level] = (...args: unknown[]) => {
+      levelsWriting.push(level)
+      try {
+        method.apply(console, args)
+      } finally {
+        levelsWriting.pop()
+      }
+    }
   })
   return {
     entries,
@@ -125,6 +147,9 @@ export function captureDaemonLog(): LogCapture {
     restore() {
       streams.forEach(({ stream }, i) => {
         stream.write = writesBefore[i]
+      })
+      CONSOLE_LEVELS.forEach((level, i) => {
+        console[level] = consoleBefore[i]
       })
     },
   }

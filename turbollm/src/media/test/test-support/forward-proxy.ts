@@ -2,7 +2,9 @@
 // stands between the forwarding device F and the media host H. F's link record points at it, so every request F makes
 // to H crosses it. The test can cut it (every open connection is destroyed and new ones are refused), restore it, and
 // make it drop the answer to one request after H has received it. It doubles as H's request log for the link
-// (method, path, arrival time, request key), which is how a test counts what reached H.
+// (method, path, arrival time, request key), which is how a test counts what reached H. With an answer script it is the
+// host stub of error-surfacing's checks.md (Harness): a scripted request is answered by the proxy with a chosen status
+// and body, made unreachable (its connection destroyed), or held until the test releases it and then sent to H.
 import { createServer, request as httpRequest, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { pipeline } from 'node:stream/promises'
@@ -17,7 +19,17 @@ export interface ProxiedRequest {
   /** The answer H gave, or null while it is pending or when the proxy dropped it. */
   status: number | null
   dropped: boolean
+  /** When the answer reached F (or the connection was destroyed), or null while it is pending. */
+  endedAt: number | null
 }
+
+/** How the host stub answers one request: a status and JSON body from the proxy, no answer (the connection is
+ *  destroyed, so F sees the host unreachable), or, once `hold` settles, `answer` (H's own answer when absent). */
+export type ImmediateAnswer = { status: number; body?: unknown } | { unreachable: true }
+export type ScriptedAnswer = ImmediateAnswer | { hold: Promise<void>; answer?: ImmediateAnswer }
+
+/** The host stub's script: the answer for a request, or undefined to send it to H at once. */
+export type AnswerScript = (request: { method: string; path: string; query: URLSearchParams }) => ScriptedAnswer | undefined
 
 export interface AnswerDrop {
   method: string
@@ -37,6 +49,7 @@ export class LinkProxy {
   private readonly waiters = new Set<RequestWaiter>()
   private isCut = false
   private port = 0
+  private answerScript: AnswerScript | null = null
 
   private constructor(
     private readonly target: URL,
@@ -80,6 +93,11 @@ export class LinkProxy {
    *  connection to F is destroyed instead (a dropped answer, checks.md flow:mgen-forward-retry-idempotent). */
   dropNextAnswer(drop: AnswerDrop): void {
     this.drops.push(drop)
+  }
+
+  /** Answers the requests `script` names as it says, from now on (null: every request goes to H again). */
+  script(script: AnswerScript | null): void {
+    this.answerScript = script
   }
 
   /** Requests to one path (exact), optionally of one method. */
@@ -134,8 +152,29 @@ export class LinkProxy {
       requestKey: requestKeyOf(req, body),
       status: null,
       dropped: false,
+      endedAt: null,
     }
     this.record(entry)
+    let scripted = this.answerScript?.({ method: entry.method, path: entry.path, query: url.searchParams })
+    if (scripted && 'hold' in scripted) {
+      await scripted.hold
+      scripted = scripted.answer
+    }
+    if (scripted && 'unreachable' in scripted) {
+      entry.dropped = true
+      entry.endedAt = Date.now()
+      req.socket.destroy()
+      return
+    }
+    if (scripted && 'status' in scripted) {
+      entry.status = scripted.status
+      const body = scripted.status === 204 ? '' : JSON.stringify(scripted.body ?? {})
+      res.writeHead(scripted.status, scripted.status === 204 ? {} : { 'content-type': 'application/json' })
+      res.end(body, () => {
+        entry.endedAt = Date.now()
+      })
+      return
+    }
     const drop = this.takeDrop(entry)
     const upstream = httpRequest({
       host: this.target.hostname,
@@ -155,6 +194,7 @@ export class LinkProxy {
     entry.status = hostAnswer.statusCode ?? 0
     if (drop) {
       entry.dropped = true
+      entry.endedAt = Date.now()
       hostAnswer.resume()
       req.socket.destroy()
       return
@@ -162,6 +202,7 @@ export class LinkProxy {
     res.writeHead(hostAnswer.statusCode ?? 502, hostAnswer.headers)
     res.flushHeaders()
     await pipeline(hostAnswer, res)
+    entry.endedAt = Date.now()
   }
 
   private takeDrop(entry: ProxiedRequest): boolean {
