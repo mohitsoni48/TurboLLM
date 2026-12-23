@@ -59,12 +59,13 @@ export async function messageCount(rig: ChatMediaRig, conv: string): Promise<num
 export const COMPACTING_MESSAGE = 'This chat is being compacted. Try again when it finishes.'
 
 /** A chat with enough history for a manual compaction: a first question longer than the kept tail
- *  (15 % of the stand-in's context) and a second short turn. */
+ *  (15 % of the stand-in's context) and a second short turn. model-script reports each turn's token usage as a real
+ *  engine does, so the stored context size is a measurement the compaction can calibrate against. */
 export async function compactableChat(rig: ChatMediaRig): Promise<string> {
   const conv = await rig.conversation()
-  rig.script.next({ text: 'Noted, that is a long brief.' })
+  rig.script.next({ text: 'Noted, that is a long brief.' }, { usage: 'counted' })
   await rig.send(conv, { content: `Here is the brief. ${'The fox crossed the frozen river at dawn. '.repeat(250)}` }).finished()
-  rig.script.next({ text: 'A short second answer.' })
+  rig.script.next({ text: 'A short second answer.' }, { usage: 'counted' })
   await rig.send(conv, { content: 'And a short second question?' }).finished()
   return conv
 }

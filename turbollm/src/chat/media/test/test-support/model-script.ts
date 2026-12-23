@@ -18,6 +18,12 @@ export type ScriptStep =
   /** A whole (non-streamed) answer whose message `content` is sent as given, not as text, so reading the answer
    *  fails inside the daemon (chat-engine-fixes CHEF-C-043.1). Streamed answers never use it. */
   | { content: unknown }
+  /** The final usage chunk a real engine streams when asked (`stream_options.include_usage`): the request's prompt
+   *  size and the reply's length, counted at CHARS_PER_TOKEN characters a token (chat-engine-fixes CHEF-C-050.2). */
+  | { usage: 'counted' }
+
+/** The stand-in tokenizer of a `usage` step: about four characters of English text a token. */
+const CHARS_PER_TOKEN = 4
 
 export interface OfferedTool {
   name: string
@@ -154,10 +160,10 @@ export class ModelScript {
     }
     const steps = this.scripts.shift() ?? [{ text: UNSCRIPTED_REPLY }]
     if (body.stream === false) return this.answerWhole(req, res, steps)
-    await this.answerStreamed(req, res, steps)
+    await this.answerStreamed(req, res, steps, messages)
   }
 
-  private async answerStreamed(req: IncomingMessage, res: ServerResponse, steps: ScriptStep[]): Promise<void> {
+  private async answerStreamed(req: IncomingMessage, res: ServerResponse, steps: ScriptStep[], messages: EngineMessage[]): Promise<void> {
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     let closed = false
     req.on('close', () => {
@@ -171,13 +177,14 @@ export class ModelScript {
         if (step.hold) await this.holdUntilReleased(() => closed)
         continue
       }
-      if ('content' in step) continue
+      if ('content' in step || 'usage' in step) continue
       calls.push({ id: step.id ?? this.nextCallId(), name: step.call, args: 'argsText' in step ? step.argsText : JSON.stringify(step.args) })
     }
     calls.forEach((call, index) => {
       res.write(chunk({ tool_calls: [{ index, id: call.id, type: 'function', function: { name: call.name, arguments: call.args } }] }, null))
     })
     res.write(chunk({}, calls.length > 0 ? 'tool_calls' : 'stop'))
+    if (steps.some((step) => 'usage' in step)) res.write(usageChunk(countedUsage(messages, steps)))
     res.end('data: [DONE]\n\n')
   }
 
@@ -223,6 +230,26 @@ export class ModelScript {
 
 function chunk(delta: Record<string, unknown>, finish: string | null): string {
   return `data: ${JSON.stringify({ id: 'script', object: 'chat.completion.chunk', created: 1, model: 'script', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+}
+
+/** The usage a `usage` step reports: the prompt's text and the reply's text, each counted at CHARS_PER_TOKEN. */
+function countedUsage(messages: EngineMessage[], steps: ScriptStep[]): { prompt_tokens: number; completion_tokens: number; total_tokens: number } {
+  const promptChars = messages.reduce((sum, message) => sum + textOf(message.content).length, 0)
+  const replyChars = steps.reduce((sum, step) => sum + ('text' in step ? step.text.length : 0), 0)
+  const prompt = Math.ceil(promptChars / CHARS_PER_TOKEN)
+  const completion = Math.max(1, Math.ceil(replyChars / CHARS_PER_TOKEN))
+  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion }
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return (content as { type?: string; text?: string }[]).map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('')
+}
+
+/** The last chunk of a stream that includes usage: no choices, only the usage (OpenAI's `include_usage` form). */
+function usageChunk(usage: Record<string, number>): string {
+  return `data: ${JSON.stringify({ id: 'script', object: 'chat.completion.chunk', created: 1, model: 'script', choices: [], usage })}\n\n`
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
