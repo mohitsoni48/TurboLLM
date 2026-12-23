@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { type BootOptions, bootDaemon } from '../../../boot'
 import { ConfigStore } from '../../../config/config'
+import type { Scanner } from '../../../models/scanner'
 import { holdTelemetryOff, INERT_BOOT_OPTIONS, markRunning, type TestDaemon } from '../../../test-support/test-daemon'
 import { stopDaemonTicks } from '../../../util/daemon-ticks'
 import type { MediaBootOptions as DaemonMediaSeam } from '../../media-boot'
@@ -41,6 +42,7 @@ export interface MediaDaemon extends TestDaemon {
 }
 
 const BIND_DEADLINE_MS = 10_000
+const BOOT_SCAN_DEADLINE_MS = 10_000
 
 /** The one builder: the inert test options, then `seam.boot`, then `seam.media`. */
 export function daemonBootOptions(store: ConfigStore, seam: BootSeam): BootOptions {
@@ -64,6 +66,7 @@ export async function bootWithSeam(dataDir: string, seam: BootSeam): Promise<Med
   try {
     const booted = await bootDaemon(daemonBootOptions(ConfigStore.load(join(dataDir, 'config.json')), seam))
     const origin = `http://127.0.0.1:${await boundPort(booted.listener())}`
+    await bootScanSettled(booted.deps.scanner)
     return mediaDaemon({ ...booted, origin, dataDir }, seam, release)
   } catch (error) {
     release()
@@ -103,6 +106,13 @@ function mediaDaemon(booted: Omit<TestDaemon, 'stop'>, seam: BootSeam, release: 
       return stopping
     },
   }
+}
+
+/** Resolves once the boot's background model scan has written its cache, so a test that snapshots the data folder
+ *  right after the boot sees no file the scan writes later. A rescan resolves only after a pass that started no
+ *  earlier than the call has finished (Scanner.rescan, C2), which covers the boot pass. */
+async function bootScanSettled(scanner: Pick<Scanner, 'rescan'>): Promise<void> {
+  await untilDeadline(scanner.rescan(), 'media test daemon', () => 'the boot model scan did not finish', BOOT_SCAN_DEADLINE_MS)
 }
 
 async function boundPort(listener: ReturnType<TestDaemon['listener']>): Promise<number> {
