@@ -9,7 +9,7 @@ import { availabilityOf } from '../../domain/availability'
 import { isAddressOnThisMachine } from '../../domain/shares-gpu-default'
 import { thisMachineAddresses } from '../../shares-gpu'
 import type { ComfyLauncher } from './comfy-launcher'
-import { ComfyClient, ComfyRefusal, type OutputFile, type UploadedInput } from './comfyui-client'
+import { ComfyClient, type ComfyDeadlines, ComfyRefusal, ComfyUnreachable, type OutputFile, type UploadedInput } from './comfyui-client'
 import { promptGraph } from './comfyui-graph'
 import { ComfySocket, type ComfyMessage } from './comfyui-socket'
 
@@ -52,8 +52,9 @@ export class ComfyBackend implements MediaBackend {
   constructor(
     private readonly settings: () => ComfySettings,
     private readonly launcher: ComfyLauncher,
+    deadlines: ComfyDeadlines = {},
   ) {
-    this.client = new ComfyClient(() => settings().url)
+    this.client = new ComfyClient(() => settings().url, deadlines)
     this.socket = new ComfySocket(() => this.client.socketUrl(this.clientId), {
       message: (message) => this.hear(message),
       binary: (bytes) => this.preview(bytes),
@@ -122,11 +123,13 @@ export class ComfyBackend implements MediaBackend {
     if (preview) this.preview(preview)
   }
 
-  /** Queues the prompt; a prompt ComfyUI refuses ends the job as its failure and removes the upload (SB-11). */
+  /** Queues the prompt; a prompt ComfyUI refuses ends the job as its failure and removes the upload (SB-11). A prompt
+   *  ComfyUI never answered also removes the upload, then throws on as unreachable (CHEF-C-062). */
   private async queue(job: BackendJob, graph: unknown, input: UploadedInput | null): Promise<string | null> {
     try {
       return await this.client.queuePrompt(this.clientId, graph, { turbollm: { job: job.id } })
     } catch (error) {
+      if (error instanceof ComfyUnreachable && input) this.removeInput(input)
       if (!(error instanceof ComfyRefusal)) throw error
       if (input) this.removeInput(input)
       this.emit({ jobId: job.id, type: 'failure', category: 'backend_failed', detail: error.message })

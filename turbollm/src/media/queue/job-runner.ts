@@ -1,7 +1,7 @@
 // Runs one job on the backend (MGEN-C-013, MGEN-C-040-043, MGEN-C-050, MGEN-C-051, MGEN-C-101): hands it over,
 // follows its ordered events, stores its outputs, and ends it once. Events for any other job, or for this job after it
 // ended, are dropped: an ended job absorbs them (MGEN-C-013.5).
-import type { BackendEvent, BackendInputs, MediaBackend } from '../backend/contract'
+import { BackendRefused, BackendUnreachable, type BackendEvent, type BackendInputs, type MediaBackend } from '../backend/contract'
 import { isEnded } from '../domain/job-state'
 import { MediaRejectedError, type MediaStore } from '../store/media-store'
 import type { JobBook, LiveJob } from './job-book'
@@ -39,10 +39,19 @@ export class JobRunner {
         return
       }
       const { id, mode } = job.record
-      this.backend.accept({ id, mode, resolved: job.record.resolved }, running.inputs, running.workflow).catch((error: unknown) => {
-        this.book.apply(job, 'fail', { category: 'backend_unreachable', detail: error instanceof Error ? error.message : String(error) })
-      })
+      this.backend.accept({ id, mode, resolved: job.record.resolved }, running.inputs, running.workflow).catch((error: unknown) => this.notAccepted(job, error))
     })
+  }
+
+  /** The backend did not take the job: unreachable, refused, or an error of neither kind, which is logged with its
+   *  stack (CHEF-C-060 to CHEF-C-063). */
+  private notAccepted(job: LiveJob, error: unknown): void {
+    if (error instanceof BackendUnreachable) {
+      this.book.apply(job, 'fail', { category: 'backend_unreachable', detail: error.message })
+      return
+    }
+    if (!(error instanceof BackendRefused)) console.error(`[media] handing job ${job.record.id} to the backend failed:`, error)
+    this.book.apply(job, 'fail', { category: 'backend_failed', detail: error instanceof Error ? error.message : String(error) })
   }
 
   /** The job the backend is working on, if any. */

@@ -7,6 +7,7 @@ import type { Manager } from '../engines/manager'
 import { FULL_PRESET_BEFORE_MEDIA } from '../link/capabilities'
 import type { LinkCapability } from '../link/types'
 import type { MediaBackend } from './backend/contract'
+import type { ComfyDeadlines } from './backend/comfyui/comfyui-client'
 import { type MediaClock, systemClock } from './clock'
 import { migrateGrants } from './domain/grant-migration'
 import type { MediaWiring } from './http/register-media'
@@ -31,6 +32,8 @@ export interface MediaBootOptions {
   workflows?: readonly GivenWorkflow[]
   /** Test builds only: the workflow manifest file read in place of the bundled one (MGWF-C-102, the manifest seam). */
   workflowManifest?: string
+  /** Test builds only: shortened ComfyUI call deadlines (CHEF-C-062); production keeps 30 s per call, 120 s per upload. */
+  comfyDeadlines?: ComfyDeadlines
   /** Draws a job's seed when it asks for none (injected so tests can repeat one). */
   random?: () => number
   /** media-generation/gallery's boot seam: the transfer address clock and, in tests, a thumbnail maker. */
@@ -67,6 +70,7 @@ export async function bootMedia(opts: {
     platform: opts.media?.platform ?? (process.platform === 'android' ? 'android' : 'desktop'),
     legacyWorkflows: legacyWorkflows(opts.media?.workflows),
     workflowManifest: opts.media?.workflowManifest,
+    comfyDeadlines: opts.media?.comfyDeadlines,
     activeWorkflows: activeChoices(opts.store),
     random: opts.media?.random ?? Math.random,
     modelFiles: opts.downloads,

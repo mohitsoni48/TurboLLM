@@ -3,6 +3,7 @@
 // `jobs` and `store`; the boot passes the platform's backends and, for tests, a clock.
 import { ComfyLauncher } from './backend/comfyui/comfy-launcher'
 import { ComfyBackend } from './backend/comfyui/comfyui-backend'
+import type { ComfyDeadlines } from './backend/comfyui/comfyui-client'
 import { BackendSwitch } from './backend/backend-switch'
 import type { MediaBackend } from './backend/contract'
 import type { MediaClock } from './clock'
@@ -52,6 +53,8 @@ export interface MediaModuleOptions {
   legacyWorkflows: ReadonlyMap<Mode, WorkflowDefinition>
   /** Test builds only: the manifest file read in place of the bundled one (MGWF-C-102). */
   workflowManifest?: string
+  /** Test builds only: shortened ComfyUI call deadlines (CHEF-C-062). */
+  comfyDeadlines?: ComfyDeadlines
   /** The active workflow per mode, kept in config (MGWF-C-060). */
   activeWorkflows: ActiveChoices
   /** Draws a job's seed when it asks for none. */
@@ -200,7 +203,7 @@ export class MediaModule {
     const comfy = new ComfyBackend(() => {
       const c = config()
       return { url: c.comfyui.url, sharesGpu: resolvedSharesGpu(c), startCommand: c.comfyui.startCommand, workingFolder: c.comfyui.workingFolder }
-    }, new ComfyLauncher(this.options.clock))
+    }, new ComfyLauncher(this.options.clock), this.options.comfyDeadlines)
     return new Map<string, MediaBackend>([['comfyui', comfy], ...Object.entries(this.options.backends)])
   }
 }
