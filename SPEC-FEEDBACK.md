@@ -2405,3 +2405,34 @@ The request-parsing layer (RTMD-C-106) is `turbollm/src/api/request-body.ts`: `r
 
 - The line is `console.warn('[chat] <kind> side call failed for <conversation id>: <error message>')`, per RTMD-SF-11's recommendation (the spec's Assumption says "the daemon's normal log level"); a non-2xx engine answer is the error `the engine answered with status <n>`.
 - RTMD-C-108 says the direct title call's failure is reported "at its call site". `code/code-run-manager.ts` (the call site) is outside this slice and carries inherited profile findings (309 non-blank lines, a 225-line function of complexity 38) that touching it would oblige cleaning. So `autoTitleFromConversation` itself reports its failure once with the same line and never rejects; `code-run-manager.ts` is unchanged and its `void … .then(…)` can no longer leave a rejection unhandled. If the owner wants the line written in `code-run-manager.ts`, that file needs its own refactor first (REFACTOR-PROPOSALS RTMD-IMPL-RP-1).
+
+## route-modules · web-typescript (implementation, contract rev 9): Code and External Chat API slice
+
+Raised by the Code and ext builder (one of two parallel builders; the chat builder owns `chat/**` and `server.ts`). Numbering `RTMD-IMPL-CX-SF-n`.
+
+### RTMD-IMPL-CX-SF-1: existing tests whose source-file paths the split changes (test follow-ups, RTMD-C-101)
+
+The implementer does not edit tests. These need a path-literal or expected-list change only (allowed by RTMD-C-101):
+- `turbollm/src/code/worktree-wiring.test.ts` reads only `code/code-routes.ts`. The handlers moved to `code/routes/*.ts`, so "the turn enqueue path passes agentCwd" fails (`const enqueueParams` is now in `code/routes/turn-routes.ts`), and the two scans pass vacuously. Change `ROUTES` to the text of `code/code-routes.ts` plus every `code/routes/*.ts`. I ran the test's own three predicates over that text: no offender, no unclassified `run.repoRoot`, and the enqueue line contains `repoRoot: agentCwd(run)`.
+- `turbollm/src/chat/chat-agent-routes.body.test.ts` "only the modules that deliberately differ declare their own body() reader" expects `ext/routes.chats.ts` in its list; that file no longer declares `async function body<`. The ext reader is now `readExtBody` (`ext/ext-request.ts`) and the Code one `readCodeBody` (`code/routes/code-route-support.ts`). The test's regex does not see either name, so it no longer guards what it was written for; the test author should list or match the new readers (see RTMD-IMPL-CX-RP-1). The chat builder's change to `chat/chat-routes.ts` touches the same list.
+- `turbollm/src/code/shells/light-imports.test.ts` still passes, but `HEAVY_SOURCES` names only `code/code-routes.ts`; adding `/^code\/routes\//` keeps the pi chain out of the light roots if one of them ever imports a route module.
+
+### RTMD-IMPL-CX-SF-2: RTMD-C-012's hold is built in `ext/`, not in `auth.ts` as plan 2.6 says (seam change, please confirm)
+
+The plan adds `noteExtCredential` and an ext branch to `holdOpen` in `auth.ts`. The brief for this slice forbids new shared helpers outside `code/` and `ext/`, and `auth.ts` carries inherited profile findings (598 counted lines, `lanAuth` complexity) that a touched file must clear. Built instead: `extAuth` records the resolved key's hash on the context (`extKeyHash`); `ext/run-stream.ts` (the one writer of both streams) is `streamSSE(c, holdOpen(c, …))` as the plan asks, and also aborts the stream when the `ExtKeyWatch` port that `ext/mount.ts` builds (`ConfigStore.onUpdate` and `keyHashStillAccepted(hash, d, { ext: true })`) says its key is no longer accepted. The observable behaviour is RTMD-C-012's: a stream opened with E1 (from a LAN peer or from the host) closes on E1's removal with no later frame, the run completes, a stream opened with E2 stays open. Differences from plan 2.6 that the owner may care about: the check runs on every stored-settings write (not only where `endStaleStreams` is called), and a route harness that registers the ext routes without `mount.ts` gets no key watch (`keys` is optional on `ExtRouteDeps`). RTMD-RP-1's `CredentialHolds` would be the place to fold both mechanisms into one.
+
+### RTMD-IMPL-CX-SF-3: `GET /api/ext/v1/openapi.json` moved from `ext/mount.ts` to the end of `registerExtRunRoutes`
+
+measure:rtmd-module-size (RTMD-C-014.4) requires every inventory route to be registered from a source-probe module; the inventory includes `GET /api/ext/v1/openapi.json`, which the base registers in `ext/mount.ts` (outside the probe), so the check failed on the base for that route alone. It is now the last registration of `registerExtRunRoutes`, which `mount.ts` calls immediately before where it registered it, so the registration order and the answer are unchanged. A harness calling `registerExtRunRoutes` directly now also has the route (the manifest documents it). Alternative if the owner prefers: add `ext/mount.ts` to the probe's `EXT_ROUTE_MODULES` and move it back.
+
+### RTMD-IMPL-CX-SF-4 (suspected bug RTMD-SB-CX-1): a JSON `null` body to an External Chat API write route answers 500
+
+- **Location:** `turbollm/src/ext/ext-request.ts` `readExtBody` (as on the base: `ext/routes.chats.ts:30-32` `body()` and `ext/routes.runs.ts:136`), read by `chat-handlers.ts` `createChat`/`updateChat`, `message-handlers.ts` `createMessage`/`updateMessage` and `generate-steps.ts` `readGenerateBody`.
+- **Today (and after this slice, unchanged on purpose):** a body that parses to `null` is returned as is, and the first field read (`b.owner`, `b.content`) throws a TypeError, which `extErrorHandler` answers as 500 `internal`.
+- **Why wrong:** a client's bad request is reported as a server failure; every other bad shape on these routes gets 400 `invalid_input` with a `param`.
+- **Reproduce:** `curl -X POST -H 'Authorization: Bearer <ext key>' -H 'content-type: application/json' -d 'null' <daemon>/api/ext/v1/chats` answers 500.
+- **Severity:** low. The spec's owner question leaves non-object bodies unpinned, so this slice keeps the base answer (an array or a number goes through the same path and fails per field or is read as no fields).
+
+### RTMD-IMPL-CX-SF-5: per-group body readers instead of plan 2.1's shared `api/request-body.ts`
+
+The brief forbids a new shared helper outside `code/` and `ext/`, so the Code and ext groups each read the body text themselves (same rule as `rtmd_body_read`: no bytes is empty, a `SyntaxError` is malformed). The chat builder owns the chat reader. One shared reader is RTMD-IMPL-CX-RP-1.

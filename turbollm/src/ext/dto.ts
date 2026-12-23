@@ -7,6 +7,7 @@ import type { AttachmentStore } from '../chat/attachments.js'
 import type { ToolCallRecord } from '../chat/db.js'
 import { LOCAL_SCOPE } from '../chat/store/chat-store.js'
 import type { Chat, ChatMessage } from '../chat/store/types.js'
+import type { PublicRun } from './run-manager.js'
 
 /** Every field of the stored tool call, public or not. A field added to ToolCallRecord does not compile until it is
  *  named here, so whether it goes on the wire is decided, never inherited: the record also carries run_python's
@@ -97,4 +98,11 @@ export async function toMessageDTO(
 async function inlineAll(refs: string[], attachments: Pick<AttachmentStore, 'inline'>): Promise<string[]> {
   const inlined = await Promise.all(refs.map((a) => attachments.inline(a)))
   return inlined.filter((a): a is string => a !== null)
+}
+
+export function toRunDTO(r: PublicRun): Record<string, unknown> {
+  return {
+    id: r.id, chat_id: r.chatId, message_id: r.messageId, status: r.status,
+    event_seq: r.eventSeq, error: r.error, created_at: r.createdAt, ended_at: r.endedAt,
+  }
 }

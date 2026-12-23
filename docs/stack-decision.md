@@ -370,3 +370,30 @@ marks it to read the queue once more, the queue is read in insertion order (`ORD
 the daemon's stop awaits the task (`MediaModule.settled()` in `boot.ts`'s close) before the database closes. Plain
 promises, no queue library.
 Evidence: `src/media/test/errs-forward-delete.test.ts`, `errs-forward-delete.characterisation.test.ts`.
+
+## route-modules, Code and External Chat API slice (`docs/dexter/route-modules-web-typescript-plan.md`)
+
+### Route modules on Hono's own registration, no new library (RTMD-C-014.2, RTMD-C-014.3, RTMD-C-105)
+How: each Code route group is a module under `src/code/routes/` exporting one `register…Routes(app, ctx)`; the
+per-app state (`CodeRouteContext`: deps, store, run manager, the compacting set, the worktree removal seam, the shell
+label cache) is built once in `code/code-routes.ts`. The External Chat API keeps its registrations in
+`ext/routes.chats.ts` and `ext/routes.runs.ts` (each reads its own query parameters and headers) over named handlers
+in `ext/chat-handlers.ts`, `ext/message-handlers.ts` and `ext/generate-steps.ts`; both run streams are written by
+`ext/run-stream.ts`. Plain functions and Hono, nothing added.
+Evidence: `src/rtmd/test/structure.test.ts` (RTMD-C-014.2 to .6), `src/rtmd/test/code-corpus.test.ts`,
+`src/rtmd/test/ext-corpus.test.ts`, `src/rtmd/test/ext-streams.test.ts`, the existing `src/code` and `src/ext` suites.
+
+### The malformed-body answer read from the body text (RTMD-C-011, RTMD-C-106)
+How: `readCodeBody` (`code/routes/code-route-support.ts`) and `readExtBody` (`ext/ext-request.ts`) read
+`c.req.text()`: no bytes is an empty body (`{}` as before), text that `JSON.parse` refuses (whitespace only included)
+is the group's 400 `invalid_input` with `The request body is not valid JSON.`; only a `SyntaxError` is taken as
+malformed, any other error propagates. `api/http.ts`'s `body()` is untouched for routes outside scope (RTMD-C-011.7).
+Evidence: `src/rtmd/test/malformed-body.test.ts` (RTMD-C-011.3, .4, .13), the malformed cases of the Code and ext
+corpus.
+
+### External Chat API streams held on their key through the config store's update listener (RTMD-C-012)
+How: `extAuth` records the hash of the key it resolved (`extKeyHash` on the context). `writeRunStream` wraps the
+stream in `holdOpen` (lanAuth's admission, as every SSE stream) and, through the `ExtKeyWatch` port `mount.ts` builds
+(`ConfigStore.onUpdate` plus `keyHashStillAccepted(hash, d, { ext: true })`), aborts it once its key is no longer
+accepted; abort closes only the subscription, so the run goes on. No library, no change to `auth.ts`.
+Evidence: `src/rtmd/test/ext-revoked-stream.test.ts` (E1 from a LAN peer and from the host, E2 kept open).
