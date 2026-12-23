@@ -47,9 +47,9 @@ export class JobRunner {
     })
   }
 
-  /** Resolves once `id`'s outputs are no longer being saved (at once when they are not). */
-  saved(id: string): Promise<void> {
-    return this.saves.get(id) ?? Promise.resolve()
+  /** The save of `id`'s outputs while it runs: it resolves once they are stored or rolled back; null when none runs. */
+  savingOf(id: string): Promise<void> | null {
+    return this.saves.get(id) ?? null
   }
 
   /** The job the backend is working on, if any. */

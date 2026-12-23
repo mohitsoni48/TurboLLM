@@ -75,6 +75,16 @@ export class JobBook {
     return { changed: true, interruptBackend: step.interruptBackend }
   }
 
+  /** Cancels a job whose outputs are being saved (MSTI-C-008): its state is saved and made live at once, and its event
+   *  is sent once `saving` has settled, so a subscriber that sees the job end finds nothing of its outputs left. */
+  cancelAfterSave(job: LiveJob, saving: Promise<void>): { changed: boolean; interruptBackend: boolean } {
+    const step = this.stepOf(job, 'cancel', {})
+    if (!step) return { changed: false, interruptBackend: false }
+    this.deps.repo.save(step.record)
+    this.enact(job, step, saving)
+    return { changed: true, interruptBackend: step.interruptBackend }
+  }
+
   /** Writes `job`'s `done` record naming `mediaIds` without changing the live job, for the transaction that makes its
    *  items visible (MSTI-C-108); answers the step that makes it the job's state once that transaction has committed.
    *  Throws when the job can no longer end done (it ended, or the daemon is stopping). */
@@ -161,8 +171,9 @@ export class JobBook {
     return { record, previousAt: job.record.timestamps[before] ?? null, at: now, interruptBackend: step.interruptBackend }
   }
 
-  /** Makes a saved step the live job's state: progress, the end of its work, the log line and the job event. */
-  private enact(job: LiveJob, step: JobStepTaken): void {
+  /** Makes a saved step the live job's state: progress, the end of its work, the log line and the job event, sent at
+   *  once or after `publishAfter` settles. */
+  private enact(job: LiveJob, step: JobStepTaken, publishAfter?: Promise<void>): void {
     job.record = step.record
     job.progress = { ...job.progress, stage: null }
     if (isEnded(step.record.state)) {
@@ -171,7 +182,9 @@ export class JobBook {
       this.live.delete(job.record.id)
     }
     this.deps.log.stateChanged(job.record, step.previousAt, step.at)
-    this.publish(job)
+    const publish = () => this.publish(job)
+    if (publishAfter === undefined) publish()
+    else void publishAfter.then(publish, publish)
   }
 
   private publish(job: LiveJob): void {
