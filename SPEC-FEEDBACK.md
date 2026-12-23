@@ -1600,6 +1600,19 @@ depending on where it is stored.
 - **Option C:** amend MSTI-SF-8 so every 416 also carries `accept-ranges` and the ETag.
 - **Recommendation:** B; a 416 carries no representation, and MSTI-SF-8 was approved as today's form.
 
+### DLSF-SF-22: A ranged read of an item whose file is gone answers 416, not not found (suspected bug, not changed)
+
+- **Where:** `turbollm/src/media/http/stored-file-answer.ts` `answerStoredFile`: the asked span is judged against
+  `item.bytes` before `store.file` finds the file missing.
+- **Today:** a live item whose file is not in place, asked with `Range: bytes=<size>-`, answers 416 with
+  `content-range`; asked with no range or a satisfiable one it answers not found (null, then each route's 404). Since the
+  merge this also applies to the media file read `/:id/file`, which honours ranges (DLSF-C-108).
+- **Why it looks wrong:** MSTI-C-004 says "an item ... whose file is not in place answers as each route does today",
+  i.e. not found, whatever the range.
+- **Reproduce:** register an item, remove its stored file from media storage, `GET /api/v1/media/<id>/file` with
+  `Range: bytes=999999999-` gives 416; without `Range` gives 404.
+- **Severity:** low (a client resuming against a lost file sees 416 instead of 404).
+
 ## media-store-integrity · web-typescript (planning)
 
 Raised while planning `docs/dexter/media-store-integrity-web-typescript-plan.md` (contract revision 5, target revision 2, base `157d0dcc`). No production code or tests were written. Each entry has a recommended answer. The suspected bugs MSTI-SB-1 to MSTI-SB-10 are in the plan's "Suspected bugs" section. These entries use an `MSTI-` prefix so they cannot collide with entries that features built in parallel add.
