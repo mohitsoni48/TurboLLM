@@ -1,4 +1,4 @@
-import { FlaskConical, Rocket, Brain, AlarmClock, Network, Globe, Terminal } from 'lucide-react'
+import { FlaskConical, Rocket, Brain, AlarmClock, Network, Globe, Terminal, MonitorPlay } from 'lucide-react'
 import { useSandboxRuntime, useSandboxRuntimeActions, useSettings, useSysInfo } from '../../lib/queries'
 import { ApiError, type SandboxRuntimeState } from '../../lib/api'
 import { isAndroidOs } from '../../lib/platform'
@@ -126,10 +126,10 @@ function SandboxRow({ checked, onChange, disabled }: { checked: boolean; onChang
  *  saved links and granted tokens stay in config, untouched, for when it goes back on. */
 export function ExperimentalSection() {
   const { query: settingsQ, save } = useSettings()
-  const experimental = settingsQ.data?.experimental ?? { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false }
+  const experimental = settingsQ.data?.experimental ?? { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, computer: false }
   const busy = save.isPending
 
-  const setFlag = (key: 'memory' | 'cloudDeploy' | 'routines' | 'turboLink' | 'remoteAccess' | 'sandbox', value: boolean) => {
+  const setFlag = (key: 'memory' | 'cloudDeploy' | 'routines' | 'turboLink' | 'remoteAccess' | 'sandbox' | 'computer', value: boolean) => {
     save.mutate(
       { experimental: { [key]: value } },
       { onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not update experimental setting.') },
@@ -184,6 +184,16 @@ export function ExperimentalSection() {
       />
       {/* Python sandbox (GitHub #52): before Turbo Link, which the section's tests treat as the last checkbox. */}
       <SandboxRow checked={experimental.sandbox} onChange={(v) => setFlag('sandbox', v)} disabled={busy} />
+      <div data-testid="experimental-computer">
+        <FeatureRow
+          icon={MonitorPlay}
+          title="Computer"
+          description="A browser agent: your local model works in a browser window of its own and asks before common risky actions."
+          checked={experimental.computer === true}
+          onChange={(v) => setFlag('computer', v)}
+          disabled={busy}
+        />
+      </div>
       <FeatureRow
         icon={Network}
         title="Turbo Link"

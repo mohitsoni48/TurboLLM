@@ -10,6 +10,9 @@ import {
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { TooltipProvider } from './components/ui/tooltip'
 import { Shell } from './components/Shell'
+import { ComputerNotice } from './screens/computer/ComputerNotice'
+import { ComputerScreen } from './screens/computer/ComputerScreen'
+import { useComputerEnabled } from './lib/computer-queries'
 import { UnreachableOverlay } from './components/UnreachableOverlay'
 import { AuthGate } from './components/AuthGate'
 import { JevLoadConfirmHost } from './components/JevLoadConfirmHost'
@@ -363,10 +366,12 @@ export function App() {
 
   return (
     <TooltipProvider delayDuration={300}>
+      <ComputerNotice />
       <Shell status={statusQ.data} online={online} version={version}>
         <Suspense fallback={<ScreenFallback />}>
           <OnboardingGate shouldOnboard={shouldOnboard}>
           <Routes>
+            <Route path="/computer" element={<ComputerGate><ComputerScreen /></ComputerGate>} />
             <Route path="/onboarding" element={<OnboardingScreen />} />
             {/* Every /workspace* route sits under one Jev mode gate (ADR-434 (i)(1)) — declared
                 once here so a route added later cannot quietly escape it. `/chat/:convId` stays
@@ -446,4 +451,11 @@ export function App() {
       {unreachable && <UnreachableOverlay />}
     </TooltipProvider>
   )
+}
+
+/** Computer is experimental: hidden until the setting is known to be on, and its address leads elsewhere when off. */
+function ComputerGate({ children }: { children: ReactNode }) {
+  const enabled = useComputerEnabled()
+  if (enabled === undefined) return <ScreenFallback />
+  return enabled ? children : <Navigate to="/workspace/chat" replace />
 }

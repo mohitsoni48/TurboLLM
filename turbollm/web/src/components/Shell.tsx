@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useLayoutEffect } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Boxes, Cpu, PanelsTopLeft, Puzzle, Settings2 } from 'lucide-react'
+import { Boxes, Cpu, PanelsTopLeft, Puzzle, Settings2, MonitorPlay } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { type ScrollMode, useScrollMode } from '../lib/scroll-mode'
 import type { Status } from '../lib/types'
@@ -32,6 +32,15 @@ const NAV = [
   { to: '/customize', label: 'Customize', icon: Puzzle },
   { to: '/settings',  label: 'Settings',  icon: Settings2 },
 ] as const
+
+/** Computer joins before Settings once its experimental setting is on. */
+function useNavItems() {
+  const computer = useSettings().query.data?.experimental?.computer === true
+  return useMemo(
+    () => (computer ? [...NAV.slice(0, -1), { to: '/computer', label: 'Computer', icon: MonitorPlay } as const, ...NAV.slice(-1)] : NAV),
+    [computer],
+  )
+}
 
 export function Shell({
   status,
@@ -138,6 +147,7 @@ function NavRail({
   version: string
   className?: string
 }) {
+  const navItems = useNavItems()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const engineState = status?.engine.state ?? 'stopped'
@@ -197,17 +207,17 @@ function NavRail({
       // everywhere in the app) and then throws on NAV[NaN].
       if (!/^[1-9]$/.test(e.key)) return
       const idx = parseInt(e.key, 10) - 1
-      if (idx < 0 || idx >= NAV.length) return
+      if (idx < 0 || idx >= navItems.length) return
       // Don't hijack number input in text fields / chat composer.
       const tag = (document.activeElement as HTMLElement | null)?.tagName ?? ''
       const editable = (document.activeElement as HTMLElement | null)?.isContentEditable
       if (tag === 'INPUT' || tag === 'TEXTAREA' || editable) return
       e.preventDefault()
-      navigate(resolveNavTarget(NAV[idx].to))
+      navigate(resolveNavTarget(navItems[idx].to))
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [navigate])
+  }, [navigate, navItems])
 
   return (
     <nav
@@ -244,7 +254,7 @@ function NavRail({
           and never run. So compute active state here and pass a plain string.
           At xl+ the label is visible so the tooltip is hidden via pointer-events-none. */}
       <ul className="flex flex-1 flex-col items-center gap-1 xl:w-full xl:items-stretch">
-        {NAV.map(({ to, label, icon: Icon }) => {
+        {navItems.map(({ to, label, icon: Icon }) => {
           const isActive = pathname === to || pathname.startsWith(`${to}/`)
           // Count badge, one shared mechanism (ADR-039's downloads indicator, extended):
           // Models counts active downloads, Workspace counts routines waiting on an approval.
@@ -263,6 +273,7 @@ function NavRail({
                 <TooltipTrigger asChild>
                   <Link
                     to={resolveNavTarget(to)}
+                    data-testid={to === '/computer' ? 'nav-computer' : undefined}
                     aria-label={badge ? `${label} (${badge} ${badgeNoun})` : label}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
@@ -344,6 +355,7 @@ function NavRail({
 }
 
 function MobileNav() {
+  const navItems = useNavItems()
   // Computed manually off the STATIC `to` (same as NavRail above), not left to NavLink's own
   // `isActive` — that matches against the `to` PROP, which for Workspace is now a moving target
   // (resolveNavTarget's remembered sub-route). A NavLink-computed isActive would go stale the
@@ -374,12 +386,13 @@ function MobileNav() {
     // needs revisiting, do it with a transform-based promotion (e.g. `transform:
     // translateZ(0)`) verified NOT to collapse child intrinsic sizing in this WebView first.
     <nav className="sticky bottom-0 z-30 flex h-14 shrink-0 border-t border-border bg-panel-2 md:hidden" style={{ paddingBottom: 'var(--tllm-safe-bottom)' }}>
-      {NAV.map(({ to, label, icon: Icon }) => {
+      {navItems.map(({ to, label, icon: Icon }) => {
         const isActive = pathname === to || pathname.startsWith(`${to}/`)
         return (
           <NavLink
             key={to}
             to={resolveNavTarget(to)}
+            data-testid={to === '/computer' ? 'nav-computer' : undefined}
             className={cn(
               'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] transition-colors',
               isActive ? 'text-accent' : 'text-muted',
