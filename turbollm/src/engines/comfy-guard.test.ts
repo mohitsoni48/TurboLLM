@@ -777,7 +777,9 @@ test('cachePersist: the saved cache is restored only into the model it was saved
   await g.acquire() // saves A's cache
   assert.equal(saves(f.calls).length, 1)
   let running: StartOpts | null = null
+  const stateListeners = new Set<(s: Status['state']) => void>()
   Object.assign(mgr, {
+    onStateChange: (listener: (s: Status['state']) => void) => { stateListeners.add(listener); return () => { stateListeners.delete(listener) } },
     start: async () => {}, // A was ejected while it loaded
     status: () => ({ state: running ? 'running' : 'stopped', err: null, port: 0, pid: 0, model: running?.model ?? null, loadElapsedMs: 0 }),
     currentOpts: () => running,
@@ -787,6 +789,7 @@ test('cachePersist: the saved cache is restored only into the model it was saved
   const reload = g.release()
   await new Promise((r) => setTimeout(r, 100))
   running = OPTS('b') // the user loads B meanwhile
+  for (const listener of [...stateListeners]) listener('running') // the real Manager announces every state change
   await reload
 
   assert.equal(restores(f.calls).length, 0, "A's cache is not restored into B")

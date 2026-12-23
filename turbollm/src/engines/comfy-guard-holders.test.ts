@@ -140,7 +140,9 @@ test('GPGS-C-102.4 the holder unit: the gate toggle, the wait for a free GPU and
   r.setReloading(false)
   off()
   const seen = notices
-  await r.holders.acquire('queue')
+  const lastAcquire = r.holders.acquire('queue')
+  r.finishUnload()
+  await lastAcquire
   assert.equal(notices, seen, 'an unsubscribed listener is told nothing')
 })
 
