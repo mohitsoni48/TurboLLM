@@ -42,6 +42,8 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 - On Arch Linux, the command to install a missing library is now `pacman -Syu`, the full upgrade Arch supports,
   instead of the partial upgrade `pacman -Sy`. The Install button in the engine build guide, which TurboLLM runs
   itself, keeps `pacman -Sy`, so one click doesn't upgrade the whole system.
+- The messages for an engine that can't start on Linux point to the Engines page. They said "Settings → Engines",
+  and Settings has no Engines section.
 
 ## [1.16.6] - 2026-12-23
 

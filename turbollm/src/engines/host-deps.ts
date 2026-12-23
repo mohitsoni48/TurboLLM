@@ -231,13 +231,13 @@ const DRIVER_LIBRARY = /^lib(?:cuda|nvidia-[a-z-]+)\.so/
  *  (2026-12-23): without gcompat the loader is missing outright; with it, and with the libgomp and libstdc++ the
  *  loader then names, glibc-only symbols (`__res_init`, `__fprintf_chk`, ...) still stop it. The source build it
  *  suggests was checked there too: b9608 built with those packages and cmake, and its llama-server ran. The guided
- *  build (Settings → Engines) is not suggested: build-prereqs.ts offers no apk install, and it was not run there. */
+ *  build (the Engines page) is not suggested: build-prereqs.ts offers no apk install, and it was not run there. */
 export const MUSL_MESSAGE =
   "This engine is built for glibc, and Alpine Linux uses musl, so it can't start here. No package install fixes" +
   ' that, gcompat included. Either build llama.cpp from source on this machine (install the tools with' +
-  ' `apk add build-base cmake git linux-headers`, build it with cmake, then add the llama-server it makes in' +
-  ' Settings → Engines), or run TurboLLM on a glibc-based system (in Docker, an image such as node:22-slim' +
-  ' instead of node:22-alpine).'
+  ' apk add build-base cmake git linux-headers, build it with cmake, then add the llama-server it makes with' +
+  ' "Add engine" on the Engines page), or run TurboLLM on a glibc-based system (in Docker, an image such as' +
+  ' node:22-slim instead of node:22-alpine; TurboLLM then names any library still missing there).'
 
 /** PURE: the one command line that installs the libraries this table knows, for this family (refreshing the package
  *  lists first where that's needed); null when it knows none. Each step starts with `sudo` unless running as root. */
@@ -268,20 +268,20 @@ export function describeHostProblem(d: HostDiagnosis, family: DistroFamily | nul
         (cmd
           ? ` Install it with: ${cmd}${unknown.length ? ` (and the package that provides ${unknown.join(', ')})` : ''}.`
           : ' Install the package that provides it with your distribution\'s package manager.') +
-        ' Then restart TurboLLM, or install the engine again from Settings → Engines.',
+        ' Then restart TurboLLM, or install the engine again from the Engines page.',
     )
   }
   if (driver.length) {
     parts.push(
       `This is an NVIDIA (CUDA) build, and ${driver.join(', ')} comes with the NVIDIA driver, which this system does not` +
         ' have. Install the NVIDIA driver; in a container, start it with the GPU passed in (Docker: --gpus all, with the' +
-        ' NVIDIA Container Toolkit). Or install the Vulkan or CPU build from Settings → Engines.',
+        ' NVIDIA Container Toolkit). Or install the Vulkan or CPU build from the Engines page.',
     )
   }
   if (d.tooOld.length) {
     parts.push(
       `This engine build needs newer system libraries than this Linux has (${d.tooOld.join(', ')}). No package install` +
-        ' fixes that: use a newer Linux release, or build llama.cpp from source from Settings → Engines.',
+        ' fixes that: use a newer Linux release, or build llama.cpp from source from the Engines page.',
     )
   }
   return parts.join(' ')
