@@ -1964,3 +1964,63 @@ Raised while building. Three are test defects (ERRS-SF-12 to ERRS-SF-14): each l
 - **ERRS-C-016.5:** `[media] the media host refused to delete <media ID> (status <status>); it stays queued`.
 - **ERRS-C-011.3:** `[media] the media host <machine> cannot be reached; retrying`.
 - **For the owner:** wording only; change it here if another wording is wanted.
+
+## route-modules · web-typescript (integration of the refactor base, contract revision 9)
+
+Found while merging test-support, gpu-guard-split, downloads-safety (with media-store-integrity) and error-surfacing
+onto `dexter/refactor-base`. Each is a test or vector of one feature that another feature's reviewed change breaks; no
+test or vector was edited. The owner decides each.
+
+### RTMD-SF-INT-1: error-surfacing's restore driver builds the guard with the constructor gpu-guard-split removed (test update owed)
+
+- **Where:** `turbollm/src/test/test-support/errs/restore-driver.ts:83` (`new ComfyGuard(store, manager, 30, slots)`),
+  used by `src/engines/comfy-guard.errs-restore.test.ts` and `comfy-guard.errs-restore.characterisation.test.ts`.
+- **What breaks:** gpu-guard-split (GPGS-C-101.1) builds the guard from one ports object and refuses a missing port,
+  so the driver's guard throws `ComfyGuard needs store`; every later test in the file then fails on
+  `MockTimers is already enabled`. 22 of the errs run's 203 tests fail this way, and the type check fails at that line
+  (which also fails GPGS-C-102.3's type check test).
+- **Also owed:** the driver's scripted manager has no `onStateChange`; the split guard's restore waits on that
+  readiness change (GPGS-C-103.1, no polling), so the driver must announce its scripted state changes.
+- **Options:** (a) the error-surfacing test author moves the driver to `buildQuietGuard`
+  (`src/engines/test/test-support/comfy-guard-builder.ts`) with the process clock and adds a state change emitter;
+  (b) reopen GPGS-C-101 to keep a positional constructor (undoes the split's construction contract).
+
+### RTMD-SF-INT-2: downloads-safety's run log world imports a store-access type test-support removed (test update owed)
+
+- **Where:** `turbollm/src/api/test/test-support/run-log-world.ts:8,21` imports `type ConfigDirDaemon` from
+  `media/test/test-support/store-access`; test-support (TSUP) replaced it, and `bootFromConfigDir` now returns a
+  `MediaDaemon`.
+- **What breaks:** the type check (`TS2305`, and `TS7006` at line 96 as a follow-on). At run time the import is erased,
+  so the dlsf run log tests still run.
+- **Option:** `type Daemon = MediaDaemon` in that file (a one-line test change for the downloads-safety test author).
+
+### RTMD-SF-INT-3: gpu-guard-split's characterisation vector gg-054 pins silence where ERRS-C-001.4 now writes a skip line
+
+- **Where:** `specs/gpu-guard-split/validation/vectors/gpgs_guard.json` gg-054 ("moved engine: the old binary's cache
+  is not restored into the new one"), run by `src/engines/comfy-guard.characterisation.test.ts`.
+- **What happens:** the reloaded model runs on the moved binary, so its cache key differs from the saved file; no
+  restore is sent (as gg-054 wants), and error surfacing's ERRS-C-001.4 line
+  `[comfy-guard] prompt-cache restore skipped: a different model is running` is written, which gg-054's effect list
+  does not hold.
+- **Options:** (a) add the skip line to gg-054's expected effects (vector change, gpu-guard-split validation author);
+  (b) a separate reason for "same model, different engine binary or version" (spec change to ERRS-C-001.4).
+
+### RTMD-SF-INT-4: when the not-ready skip line is written: ERRS-C-001.9 (130 001 ms) and GPGS-C-103.3/.4 (one 130 000 ms timer)
+
+- **Where:** `turbollm/src/engines/comfy-guard-prompt-cache.ts` (`waitForReadiness`).
+- **The two rules:** ERRS-C-001.8/.9 (polling era) restore a model running at exactly 130 000 ms and end the wait at
+  130 001 ms with the not-ready line, nothing written at 130 000 ms. GPGS-C-103.4 allows only one deadline timer of
+  130 000 ms and no polling.
+- **Built in the merge:** the single 130 000 ms timer; when it fires, a model already running is still restored
+  (ERRS-C-001.8), otherwise the wait ends with the not-ready line at 130 000 ms. GPGS rw-006/rw-007 hold; ERRS-C-001.9's
+  "no line at 130 000 ms" check (ro-003, ro-005) would fail by 1 ms once RTMD-SF-INT-1 lets it run.
+- **Options:** (a) ERRS-C-001.9 accepts the line at the deadline timer (vector/test change); (b) GPGS-C-103.4 allows a
+  1 ms grace timer after the deadline, writing the line at 130 001 ms; (c) GPGS-C-103.4's deadline timer becomes
+  130 001 ms.
+
+### RTMD-SF-INT-5: GPGS-C-102.3's "no caller outside the guard changed" diff fails on any merged base
+
+- **Where:** `turbollm/src/engines/comfy-guard.source.test.ts:121` diffs `turbollm/src` against its pre-split commit,
+  so every source file the other merged features changed (downloads, media, chat, config, ...) is listed.
+- **Option:** compare against the merge base of the gpu-guard-split branch, or run it only on that branch's own
+  candidate (test change for the gpu-guard-split test author).

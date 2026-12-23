@@ -2323,3 +2323,21 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Safety net:** `ChatScreen*.test.tsx`, `App*.test.tsx`, `config.*.test.ts`; add a characterisation test for the data-dir migration's binPath repoint failure first.
 - **Size and risk:** two web files that chat-engine-fixes also edits (coordinate the order), one daemon function.
 - **Blocks this feature?** No.
+
+# Raised by route-modules (integration of the refactor base, web-typescript)
+
+## RTMD-RP-INT-1: The split guard's units still reach the console for some lines
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`GpuHolders` gets `warn: (text) => console.warn(text)`);
+  `turbollm/src/engines/slot-cache.ts` (`restoreSlot`/`saveSlot` write `console.warn` and `console.log` directly).
+- **Problem:** the merge gave `PromptCacheKeeper` a `WarnLine` port (ERRS-C-001 skip lines), but the holders' warn and
+  slot-cache's restore failure line still go to the global console, so a test can read them only through the
+  process-wide log capture. Breaks "every outbound effect goes through an injected boundary".
+- **Evidence:** ERRS-C-001.7's line (`[slot-cache] could not restore ...`) and GPGS-C-103.5's warning are asserted
+  through console capture; a parallel test writing to the console can pollute the count.
+- **Proposal:** the guard takes one `warn: WarnLine` port (defaulting to `stderrWarn` at boot) and passes it to
+  `GpuHolders`, `PromptCacheKeeper` and `restoreSlot`'s caller; slot-cache returns the failure reason instead of
+  writing it.
+- **Safety net:** `comfy-guard*.test.ts`, `comfy-guard.errs-restore*.test.ts`, `slot-cache` tests, warn-line-sites.
+- **Size and risk:** four engine files and the guard builder used by tests.
+- **Blocks this feature?** No.
