@@ -14,6 +14,9 @@ export type ScriptStep =
   | { call: string; args: Record<string, unknown>; id?: string }
   /** A call whose argument text is sent exactly as written, parseable or not (chat-engine-fixes CHEF-C-021). */
   | { call: string; argsText: string; id?: string }
+  /** A whole (non-streamed) answer whose message `content` is sent as given, not as text, so reading the answer
+   *  fails inside the daemon (chat-engine-fixes CHEF-C-043.1). Streamed answers never use it. */
+  | { content: unknown }
 
 export interface OfferedTool {
   name: string
@@ -167,6 +170,7 @@ export class ModelScript {
         if (step.hold) await this.holdUntilReleased(() => closed)
         continue
       }
+      if ('content' in step) continue
       calls.push({ id: step.id ?? this.nextCallId(), name: step.call, args: 'argsText' in step ? step.argsText : JSON.stringify(step.args) })
     }
     calls.forEach((call, index) => {
@@ -177,7 +181,8 @@ export class ModelScript {
   }
 
   private answerWhole(res: ServerResponse, steps: ScriptStep[]): void {
-    const text = steps.flatMap((s) => ('text' in s ? [s.text] : [])).join('')
+    const raw = steps.find((s): s is { content: unknown } => 'content' in s)
+    const text = raw ? raw.content : steps.flatMap((s) => ('text' in s ? [s.text] : [])).join('')
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(
       JSON.stringify({
