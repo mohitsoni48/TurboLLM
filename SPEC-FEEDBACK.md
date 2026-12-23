@@ -2048,3 +2048,22 @@ test or vector was edited. The owner decides each.
 - **Options:** (a) the downloads-safety, gpu-guard-split and media-store-integrity helpers move onto
   `captureDaemonLog` and the storage probe; (b) the inspections are scoped to the files test-support owns, or list
   these helpers as allowed (spec change to TSUP-C-034.6 / TSUP-C-030.2).
+
+### RTMD-SF-INT-8: MGWF-C-071.1 passed only because the old log capture counted each console line twice (suspected product gap)
+
+- **Where:** `turbollm/src/media/workflows/test/mgwf-privacy.test.ts:66-68` expects at least three log lines naming the
+  saved workflow's ID (save, edit, job). The daemon writes two: `[workflows] saved ...` and `[workflows] edited ...`;
+  the job's lines (`src/media/job-log.ts`) name the job ID, origin and mode, never the workflow ID or version.
+- **Why it now fails:** before test-support, `captureDaemonLog` recorded every console call twice (the console wrapper
+  and the stream write), so two lines counted as four. test-support's capture records each write once (TSUP-C-034), so
+  the test now fails on every run (it passes on `dexter/downloads-safety-web-typescript` fc60398f alone).
+- **Suspected bug:** MGWF-C-071.1 asks for one log line per job naming the workflow, mode and version; no such line is
+  written. Reproduce: run the test above on this merge. Severity: low (log content only).
+- **Options:** (a) the job log line also names the workflow ID and version (production change under media-generation
+  workflows, owner decision); (b) MGWF-C-071.1 drops the job line.
+
+### RTMD-SF-INT-9: ERRS-C-016.6 dq-006 timed out once in the full suite (informational)
+
+- `src/media/test/errs-forward-delete.test.ts` dq-006 hit the 60 s test timeout in the full serial run (one test also
+  reported cancelled), and passed in the errs suite run and in two runs of that file alone. Timing under load, not
+  traced further.
