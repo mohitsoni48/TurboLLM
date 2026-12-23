@@ -47,7 +47,9 @@ const PHRASE_FORMS: Record<string, string> = {
 const formsOf = (word: string) => [word, ...(WORD_FORMS[word] ?? PHRASE_FORMS[word] ?? '').split(' ')]
 
 /** Characters that change nothing a reader sees, so cannot split a word to hide it. */
-const INVISIBLE = /\p{Cf}|\u034F/gu
+const INVISIBLE = /\u00AD|\u034F|[\u0600-\u0605\u061C\u06DD\u070F\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu
+/** Spaces, punctuation and symbols. Listed by range, as above, so that letters of every script stay in their word. */
+const WORD_BREAK = /[\s!-/:-@[-`{-~\u00A1-\u00BF\u2000-\u2BFF\u3000-\u303F\uD800-\uDFFF\u{1F000}-\u{1FAFF}]+/u
 
 export function readable(name: string): string {
   return name.replace(INVISIBLE, '').trim()
@@ -59,7 +61,7 @@ function namesRisk(name: string): boolean {
 }
 
 function namesRiskyWords(text: string): boolean {
-  const words = text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const words = text.normalize('NFKC').toLowerCase().split(WORD_BREAK).filter(Boolean)
   return RISKY_NAMES.some((entry) => {
     const phrase = entry.split(' ').map(formsOf)
     return words.some((_, at) => phrase.every((forms, i) => forms.includes(words[at + i])))

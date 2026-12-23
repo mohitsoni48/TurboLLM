@@ -4,6 +4,7 @@ import type { Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { holdOpen } from '../auth'
 import type { Deps } from '../deps'
+import { daemonTick } from '../util/daemon-ticks'
 import { type ComputerRefusal, type ComputerService, Refused } from './computer-service'
 
 const REFUSALS: Record<ComputerRefusal, { status: 404 | 409; message: string }> = {
@@ -65,7 +66,7 @@ const events: Handler = (c, service) =>
   streamSSE(c, holdOpen(c, async (stream) => {
     const tell = (runId: string) => { void stream.writeSSE({ event: 'computer', data: JSON.stringify({ runId }) }).catch(ignore) }
     const unsubscribe = service.subscribe(tell)
-    const heartbeat = setInterval(() => { void stream.write(': keep-alive\n\n').catch(ignore) }, HEARTBEAT_MS)
+    const heartbeat = daemonTick(() => { void stream.write(': keep-alive\n\n').catch(ignore) }, HEARTBEAT_MS)
     try {
       await stream.write(': connected\n\n')
       await new Promise<void>((resolve) => stream.onAbort(resolve))
