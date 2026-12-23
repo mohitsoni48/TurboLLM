@@ -48,6 +48,7 @@ import { servingEngine, servingEngineKind } from '../engines/serving'
 import type { SandboxTurn } from '../sandbox/run-python'
 import type { TurnTool } from '../tools/turn-tool'
 import { type ParkedCall, settleParkedCalls } from './tool-parking'
+import { readToolArguments } from './tool-arguments'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -835,9 +836,14 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
           // run_code, MCP) runs to its end when Stop comes during it, and the round's next call then
           // started after the Stop, a tool set to Allow included.
           if (loop.stopBetweenToolCalls !== false) ac.signal.throwIfAborted()
-          let parsedArgs: Record<string, unknown>
-          try { parsedArgs = JSON.parse(tc.argsBuffer || '{}') as Record<string, unknown> }
-          catch { parsedArgs = {} }
+          // Argument text that does not parse is answered to the model and never run (CHEF-C-021).
+          const read = readToolArguments(tc.name, tc.argsBuffer)
+          if ('error' in read) {
+            await answerUnparseableCall(tc, read.error, { emit, allToolCalls, iterMessages, settled })
+            replyChanged('toolCall')
+            continue
+          }
+          const parsedArgs = read.args
 
           // The caller's say comes first (GenerationPorts.beforeToolCall): a stop ends the turn here, a block
           // answers the call without running it.
@@ -1456,6 +1462,23 @@ function reportChatBenchResult(d: Deps, ms: ModelInfo, stats: Partial<MessageSta
  *  are untouched — Stop aborts via the AbortController, which is what sets `aborted: true`; this
  *  only stops write failures from being fatal. PURE-ish and exported so the latch behaviour is
  *  pinned by tests. */
+/** Where an unparseable call's answer goes: the stream, the reply's calls, the model's messages and the round. */
+interface UnparseableCallAnswer {
+  emit: EmitSink
+  allToolCalls: ToolCallRecord[]
+  iterMessages: GenerationMessage[]
+  settled: SettledToolCall[]
+}
+
+/** Answers a call whose argument text did not parse (CHEF-C-021): shown failed with `text`, recorded with it as its
+ *  error, and given to the model as the call's result, so the turn goes on to its next call. */
+async function answerUnparseableCall(tc: { id: string; name: string }, text: string, answer: UnparseableCallAnswer): Promise<void> {
+  await answer.emit({ event: 'tool_call', data: { id: tc.id, name: tc.name, args: {}, status: 'error', result: text } })
+  answer.allToolCalls.push({ id: tc.id, name: tc.name, args: {}, error: text })
+  answer.iterMessages.push({ role: 'tool', content: text, tool_call_id: tc.id })
+  answer.settled.push({ id: tc.id, name: tc.name, args: {}, result: text })
+}
+
 export function resilientSink(sink: EmitSink): EmitSink & { clientGone: () => boolean } {
   let gone = false
   const wrapped = async (ev: { event: string; data: unknown }): Promise<void> => {
