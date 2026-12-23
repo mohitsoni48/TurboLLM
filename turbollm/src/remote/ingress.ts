@@ -9,6 +9,7 @@
 // Exposing it on the LAN would create a second, unauthenticated-looking door into the same app.
 import { serve } from '@hono/node-server'
 import type { Hono } from 'hono'
+import { holdPort } from '../util/server-ports'
 import type { RemoteIngress } from './ingress-types'
 
 type Server = ReturnType<typeof serve>
@@ -16,6 +17,7 @@ type Server = ReturnType<typeof serve>
 export class IngressListener implements RemoteIngress {
   private _server: Server | null = null
   private port: number | undefined
+  private releasePort: () => void = () => {}
 
   /** `onStop` runs each time a bound listener is stopped, once its connections are closed: the requests that came
    *  through it can no longer be answered, and work that outlives its request (a chat turn) is stopped there
@@ -50,6 +52,7 @@ export class IngressListener implements RemoteIngress {
         settled = true
         this._server = s
         this.port = info.port
+        this.releasePort = holdPort(info.port)
         resolve(info.port)
       })
       ;(s as unknown as { on?: (ev: 'error', cb: (e: Error) => void) => void }).on?.('error', (e) => {
@@ -67,6 +70,7 @@ export class IngressListener implements RemoteIngress {
     if (!s) return
     this._server = null
     this.port = undefined
+    this.releasePort()
     await new Promise<void>((resolve) => {
       try {
         ;(s as unknown as { closeAllConnections?: () => void }).closeAllConnections?.()

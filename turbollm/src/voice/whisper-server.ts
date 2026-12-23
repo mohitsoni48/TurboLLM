@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path'
 import type { SttGpuBackend, SttGpuMemory } from '../contract/voice'
 import { RotatingLogStream, readTail } from '../engines/engine-log'
 import { killTetheredTree, spawnTethered } from '../util/tether'
+import { holdPort } from '../util/server-ports'
 import { whisperServerEnv } from './whisper-binary'
 
 /** What a whisper-server was started with. A different one (another model, the GPU option flipped, another binary)
@@ -241,6 +242,7 @@ export class WhisperServer {
       // app run it under its death-signal helper (util/tether.ts), and one its owner stops (close() calls stop()).
       { kind: 'engine' },
     )
+    const releasePort = holdPort(port)
     child.stdout?.pipe(log, { end: false })
     child.stderr?.pipe(log, { end: false })
     // The last lines it wrote, kept here as well as in the log: a process that dies while starting has usually just
@@ -283,6 +285,7 @@ export class WhisperServer {
       void exited.then(() => sleep(LAST_WORDS_MS)).then(resolve)
     })
     void exited.then(() => {
+      releasePort()
       log.end()
       // An exit nobody asked for (a crash, the user killing it): the next transcription starts a fresh one.
       if (this.running?.child === child) {

@@ -25,6 +25,7 @@ import { probeAudioInput, probeAudioOutput } from './modalities'
 import { rememberLitertLmModel, type LitertLmRequestInfo } from './litert-lm-request'
 import { litertlmHeaderFromFile } from '../models/litertlm'
 import { isTetheredGroupLeader, spawnTethered } from '../util/tether'
+import { holdPort } from '../util/server-ports'
 import {
   AttachedTransport,
   exitedWithin,
@@ -645,6 +646,7 @@ export class Manager {
     this.audioOutput = false
     this.port = port
     this.pid = child.pid ?? 0
+    child.once('exit', holdPort(port))
     // Track the OS process on disk so a daemon that dies WITHOUT running its signal
     // handlers (terminal window closed, killed, crashed) can't leave llama-server
     // orphaned: the next startup reaps it (reapStaleEngines), and the exit handler

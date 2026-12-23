@@ -70,6 +70,7 @@ import { VoiceService } from './voice/voice-service'
 import { VoiceTranscripts } from './chat/voice-transcripts'
 import { syncHarnessModelConfig, CONFIG_FILE_HARNESSES } from './cli-launch'
 import { writePidfile, readPidfile, claimDataDir, releaseDataDirClaim, daemonReachHost } from './daemon-pid'
+import { createDaemonComputer } from './computer/setup'
 import { createApp, registerCodeRoutesIfSupported, registerSpaFallback } from './server'
 import { registerTerminalWs, closeTerminalSockets, dropStaleTerminalSockets } from './terminal/terminal-routes'
 import { reapStaleTerminals } from './terminal/terminal-manager'
@@ -125,6 +126,8 @@ export interface BootOptions {
   checkAppUpdates?: boolean
   /** Turn off a Tailscale serve/funnel a previous run left on the ingress port (default). Off only in tests. */
   reconcileTailscale?: boolean
+  /** Tests only: replaces the named ports of Computer. */
+  computer?: Partial<import('./computer/ports').ComputerPorts>
 }
 
 export interface TeardownOptions {
@@ -711,6 +714,12 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   const cliInteractiveSweepTimer = setInterval(() => sweepInteractiveCliRuns(cliInteractiveSweepDeps), 30_000)
   cliInteractiveSweepTimer.unref()
 
+  // Computer (the browser agent). Android has no desktop browser to drive, so it is not built there.
+  const computer = process.platform === 'android'
+    ? null
+    : createDaemonComputer(deps, () => opts.listenPort ?? parseListenAddr(`:${store.snapshot().daemon.port}`).port, opts.computer)
+  if (computer) deps.computer = computer.service
+
   const app = createApp(deps)
 
   // Remote access (ADR-422). Config is the source of truth; `--tunnel` is a per-run override
@@ -1114,6 +1123,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // intercepts /api/v1/code/terminal/ws upgrades before Hono sees them; serve() returns
     // ServerType (Http2Server | Server), but only the shared .on('upgrade', ...) is used.
     registerTerminalWs(s as unknown as import('http').Server, deps)
+    computer?.attach(s as unknown as import('http').Server)
     ;(s as unknown as { on?: (ev: 'error', cb: (e: NodeJS.ErrnoException) => void) => void }).on?.(
       'error',
       (e) => {
@@ -1262,6 +1272,11 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //   6. only then the store closes, every connection is dropped (an SSE stream otherwise holds close() until the
   //      fallback, and an open Code terminal's WebSocket, which closeAllConnections() leaves, the same way), and the
   //      listener closes, releasing the port.
+  /** The controlled browser closes itself first, so that it writes its sign-ins, then everything tethered ends. */
+  const closeThenStopTethered = async () => {
+    await computer?.shutdown().catch((e) => console.warn(`  Computer did not close cleanly (${(e as Error).name})`))
+    await stopTethered()
+  }
   function close({ forRestart = false, alsoWaitFor = () => Promise.resolve() }: TeardownOptions = {}): Promise<void> {
     chatTurns.abortAll()
     deps.transcripts?.stopAll()
@@ -1276,7 +1291,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     clearInterval(cliInteractiveSweepTimer)
     comfy.stop()
     toolRegistry.disconnectAll()
-    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
+    const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), closeThenStopTethered(), chatTurns.turnsEnded()]
     if (forRestart) stopping.push(downloads.pauseAll())
     stopping.push(alsoWaitFor())
     return new Promise((closed) => {

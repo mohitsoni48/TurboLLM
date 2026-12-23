@@ -241,7 +241,7 @@ export interface ExperimentalFeatures {
   sandbox: boolean
   /** Master gate for Computer (the browser agent). Off for every install. When off, nothing of it is offered, every
    *  `/api/v1/computer` request is refused and no browser is started. Only the host may change it. */
-  computer: boolean
+  computer?: boolean
 }
 export interface Telemetry {
   level: string

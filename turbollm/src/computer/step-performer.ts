@@ -1,7 +1,7 @@
 // Carries out one usable action: names its target, decides whether it may run or must ask, performs it once and
 // records the step. TurboLLM decides what is risky from the action and the real element, never from the model.
 import { isIP } from 'node:net'
-import type { PendingRequest, RiskSignal, RunStep } from '../contract/computer'
+import type { PendingRequest, RiskSignal } from '../contract/computer'
 import { type AgentAction, pageAction } from './actions'
 import { bareHost } from './net-address'
 import { decideNavigation, webAddress } from './navigation-policy'
