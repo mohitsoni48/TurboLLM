@@ -39,6 +39,15 @@ export const CHANGE_ORDER: readonly { criterion: string; serves: readonly string
 /** The two parent tests moved to the manifest seam (CHEF-C-107), which CHEF-C-002.1 allows to change. */
 export const MOVED_PARENT_TESTS = ['turbollm/src/media/test/jobs-lifecycle.test.ts', 'turbollm/src/chat/media/test/api-details.test.ts']
 
+/** The tests moved off the boot-time workflow list onto a manifest workflow (CHEF-C-070.3, CHEF-C-107), by file and
+ *  title: MGEN-C-013.4 (both of the media job lifecycle tests), MGCH-C-038.2 and the boot seam's restart test. */
+export const MOVED_WORKFLOW_TESTS: readonly { path: string; title: string }[] = [
+  { path: MOVED_PARENT_TESTS[0], title: 'MGEN-C-013.4 a done job records the workflow name and version that ran and the list of ignored fields' },
+  { path: MOVED_PARENT_TESTS[0], title: 'MGEN-C-013.4 a done job run on comfy-stub records the workflow and version it ran and lists negative_prompt among ignored fields' },
+  { path: MOVED_PARENT_TESTS[1], title: 'MGCH-C-038.2 Details lists the workflow name and version and negative_prompt among the ignored fields, as the job record does' },
+  { path: 'turbollm/src/media/test/boot-seam.test.ts', title: 'TSUP-C-020.2 a restarted media test daemon keeps the gallery clock and the workflows of its first boot' },
+]
+
 export interface Commit {
   hash: string
   subject: string
@@ -143,6 +152,23 @@ export function testBlocks(text: string): Map<string, string> {
     blocks.set(start[2], text.slice(start.index, end))
   })
   return blocks
+}
+
+/** The assertion statements of a test block, each from the line that calls `assert` to the line closing its call. */
+export function assertionStatements(block: string): string[] {
+  const statements: string[] = []
+  let open: { lines: string[]; depth: number } | null = null
+  for (const line of block.split('\n')) {
+    if (!open && /\bassert(\.\w+)?\(/.test(line)) open = { lines: [], depth: 0 }
+    if (!open) continue
+    open.lines.push(line)
+    open.depth += (line.match(/\(/g) ?? []).length - (line.match(/\)/g) ?? []).length
+    if (open.depth <= 0) {
+      statements.push(open.lines.join('\n'))
+      open = null
+    }
+  }
+  return statements
 }
 
 /** Titles of the tests of `path` that differ, or are gone, between `before` and `after`. */

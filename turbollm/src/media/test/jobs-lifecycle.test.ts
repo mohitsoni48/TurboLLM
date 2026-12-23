@@ -11,6 +11,7 @@ import { captureConnections } from './test-support/jobs-capture'
 import { standInChatModel, subscribed } from './test-support/jobs-daemon'
 import { asInput } from './test-support/jobs-images'
 import { bootMediaDaemon, type MediaBootOptions, type MediaDaemon, textToImage } from './test-support/media-daemon'
+import { readyNoNegativeEngine, TEXT_TO_IMAGE_DEFAULT_ID } from './test-support/no-negative-workflow'
 import { ALL_MODES, type Mode, TestBackend } from './test-support/test-backend'
 import { fixtureBytes, MGEN_VALUES, specStrings } from './test-support/vectors'
 
@@ -165,26 +166,20 @@ test('MGEN-C-013.4 a done job records the workflow name and version that ran and
 })
 
 /** The harness's workflow that ignores the negative prompt (flow:mgen-job-lifecycle precondition): a text to image
- *  workflow that reads every recorded field but `negative_prompt`. */
-const IGNORES_NEGATIVE_PROMPT = {
-  name: 'test-ignores-negative-prompt',
-  version: '3',
-  mode: 'text_to_image',
-  fields: ['prompt', 'seed', 'steps', 'width', 'height', 'workflow_id'],
-  defaults: { steps: 4, width: 8, height: 8 },
-} as const
+ *  manifest workflow, given through the workflows manifest seam and made ready on comfy-stub, that maps every recorded
+ *  field but `negative_prompt` (CHEF-C-070.3). */
+const IGNORES_NEGATIVE_PROMPT = { id: TEXT_TO_IMAGE_DEFAULT_ID, name: 'test-ignores-negative-prompt', version: '3' } as const
 
 test('MGEN-C-013.4 a done job run on comfy-stub records the workflow and version it ran and lists negative_prompt among ignored fields', async (t) => {
-  const stub = await new ComfyStub().start()
-  t.after(() => stub.stop())
-  const d = await boot(t, { comfyui: { url: stub.url }, workflows: [IGNORES_NEGATIVE_PROMPT] })
+  const { stub, install, manifestPath } = await readyNoNegativeEngine(t, IGNORES_NEGATIVE_PROMPT)
+  const d = await boot(t, { comfyui: { url: stub.url, gatePath: install.gatePath }, workflowManifest: manifestPath })
   const events = await subscribed(d)
   const jobId = await submitAccepted(d, textToImage('fox', { negative_prompt: 'blurry smudge', seed: null }))
   const end = await events.waitForEnd(jobId, 30_000)
   assert.equal(end.data.state, 'done', `the job ended ${JSON.stringify(end.data).slice(0, 300)}`)
   const job = await record(d, jobId)
 
-  assert.deepEqual(job.workflow, { name: IGNORES_NEGATIVE_PROMPT.name, version: IGNORES_NEGATIVE_PROMPT.version }, 'the record names the workflow comfy-stub ran')
+  assert.deepEqual(job.workflow, { id: IGNORES_NEGATIVE_PROMPT.id, name: IGNORES_NEGATIVE_PROMPT.name, version: IGNORES_NEGATIVE_PROMPT.version }, 'the record names the workflow comfy-stub ran')
   assert.ok(job.ignored_fields.includes('negative_prompt'), `negative_prompt is not among the ignored fields: ${JSON.stringify(job.ignored_fields)}`)
   const prompts = stub.requestsTo('/prompt')
   assert.equal(prompts.length, 1, 'comfy-stub ran one prompt')

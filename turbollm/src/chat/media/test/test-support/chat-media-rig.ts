@@ -13,7 +13,7 @@ import type { ContractClient } from '../../../../media/test/test-support/contrac
 import type { EventLog, ReceivedEvent } from '../../../../media/test/test-support/event-log'
 import { eventually, FixtureLibraries } from '../../../../media/test/test-support/gpu-rig'
 import { type EngineControl, LOAD_OPTIONS_CTX, modelPorts, StandInEngine } from '../../../../media/test/test-support/gpu-stand-in'
-import { bootMediaDaemon, type MediaClock, type MediaDaemon, type TestWorkflow, textToImage } from '../../../../media/test/test-support/media-daemon'
+import { bootMediaDaemon, type MediaClock, type MediaDaemon, textToImage } from '../../../../media/test/test-support/media-daemon'
 import { IngressCaller } from '../../../../media/test/test-support/store-access'
 import { type RenderScript, TestBackend } from '../../../../media/test/test-support/test-backend'
 import { ChatTurn } from './chat-turn'
@@ -77,7 +77,6 @@ export interface ChatMediaRigOptions {
   autoAllow?: boolean
   /** Load the chat model at boot (default true). */
   loadModel?: boolean
-  workflows?: readonly TestWorkflow[]
   /** The workflows manifest seam (`MediaBootOptions.workflowManifest`): a manifest file read in place of the bundled
    *  one (chat-engine-fixes CHEF-C-070.2). */
   workflowManifest?: string
@@ -170,7 +169,6 @@ export class ChatMediaRig {
         backends: useComfy ? undefined : { test: backend },
         backend: useComfy ? 'comfyui' : 'test',
         clock: opts.clock,
-        workflows: opts.workflows,
         workflowManifest: opts.workflowManifest,
         sharesGpu: opts.sharesGpu ?? false,
         comfyui: { enabled: false, url: opts.comfyUrl ?? '' },

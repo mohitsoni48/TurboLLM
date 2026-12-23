@@ -1,5 +1,5 @@
 // A real test daemon (test-support/test-daemon.ts) booted with the media generation boot seam of the plan
-// (section 5, "Boot and test seams"): `BootOptions.media = { backends, clock, platform, workflows }`. The config block
+// (section 5, "Boot and test seams"): `BootOptions.media = { backends, clock, platform, workflowManifest }`. The config block
 // `mediaGeneration` and the ComfyUI start fields are the plan's persisted formats (section 3, config.ts). Every boot
 // goes through the one seam builder (media-boot-seam.ts), so a restart keeps the seams of this boot.
 import type { Config } from '../../../config/config'
@@ -57,16 +57,6 @@ export class ManualClock implements MediaClock {
   }
 }
 
-/** A workflow definition as the queue records it (media/queue/workflows.ts WorkflowDefinition): its name and version,
- *  the mode it serves, the requested fields it reads and the defaults it resolves the rest to. */
-export interface TestWorkflow {
-  name: string
-  version: string
-  mode: string
-  fields: readonly string[]
-  defaults: Record<string, number>
-}
-
 export interface MediaGenerationConfig {
   backend: string
   sharesGpu: boolean | null
@@ -80,10 +70,6 @@ export interface MediaBootOptions {
   backend?: string
   clock?: MediaClock
   platform?: 'desktop' | 'android'
-  /** Workflows the harness adds for a flow's precondition (flow:mgen-job-lifecycle: "a workflow that ignores the
-   *  negative prompt field"), each used for its mode in place of the built-in default. Assumed seam: the media boot
-   *  options' `workflows`, beside `backends` and `clock`; the plan names no other way to give the daemon one. */
-  workflows?: readonly TestWorkflow[]
   /** Test builds only: the workflow manifest file read in place of the bundled one (MGWF-C-102). */
   workflowManifest?: string
   /** ComfyUI settings (address, gate toggle, start command and working folder). */
@@ -114,7 +100,6 @@ export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<Medi
     backends: opts.backends,
     clock: opts.clock,
     platform: opts.platform ?? 'desktop',
-    workflows: opts.workflows,
     workflowManifest: opts.workflowManifest,
     gallery: opts.gallery,
     nsfw: opts.nsfw,

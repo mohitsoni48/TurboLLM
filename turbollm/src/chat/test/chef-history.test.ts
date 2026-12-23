@@ -10,11 +10,13 @@ import { describe, it } from 'node:test'
 import {
   alteredExistingTestFiles,
   alteredTests,
+  assertionStatements,
   CHANGE_ORDER,
   chefBase,
   type Commit,
   engineeringCriteria,
   firstParentCommits,
+  fileAt,
   fixCriteriaNamed,
   git,
   isChangeCommit,
@@ -23,10 +25,12 @@ import {
   isTestOnlyCommit,
   MAIN_BRANCH,
   MOVED_PARENT_TESTS,
+  MOVED_WORKFLOW_TESTS,
   namesAny,
   NSFW_BLUR_BRANCH,
   REPO,
   runOnBase,
+  testBlocks,
 } from './test-support/chef-history'
 
 interface Change {
@@ -119,4 +123,24 @@ describe('inspect:chef-suites-and-branch', () => {
     assert.ok(own > 0, 'the branch holds commits of its own')
     assert.equal(notOnMain, own, `${own - notOnMain} of the branch's commits are reachable from ${MAIN_BRANCH}`)
   })
+})
+
+/** A moved test's workflow assertion may also name the manifest workflow's ID (owner clarify of CHEF-C-070.3): the
+ *  statement with `id: <fixture>.id, ` taken out. */
+function withoutWorkflowId(statement: string): string {
+  return statement.replace(/\{ id: (\w+)\.id, name: \1\.name,/, '{ name: $1.name,')
+}
+
+describe('inspect:chef-moved-parent-tests', () => {
+  for (const moved of MOVED_WORKFLOW_TESTS) {
+    it(`CHEF-C-070.3 the moved test keeps every base assertion statement byte-equal and boots with no workflow list: ${moved.title}`, () => {
+      const base = chefBase()
+      const before = testBlocks(fileAt(base, moved.path) ?? '').get(moved.title)
+      const after = testBlocks(fileAt('HEAD', moved.path) ?? '').get(moved.title)
+      assert.ok(before, `the base ${base.slice(0, 8)} holds "${moved.title}"`)
+      assert.ok(after, `HEAD holds "${moved.title}"`)
+      assert.deepEqual(assertionStatements(after).map(withoutWorkflowId), assertionStatements(before), 'the assertion statements, in order, against the base')
+      assert.doesNotMatch(after, /\bworkflows: \[/, 'the test no longer boots with the boot-time workflow list')
+    })
+  }
 })

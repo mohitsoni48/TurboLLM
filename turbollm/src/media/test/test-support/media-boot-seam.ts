@@ -1,5 +1,5 @@
 // The one boot seam of every media test daemon (test-support TSUP-C-020, TSUP-C-021; seam plan section 4.2). A seam is
-// the media boot options (backends, clock, platform, workflows, manifest, gallery, nsfw) plus every other daemon boot
+// the media boot options (backends, clock, platform, workflow manifest, gallery, nsfw) plus every other daemon boot
 // option a test sets (gateway, autoLoad, ...). One builder turns a seam into the real `bootDaemon` options, and the
 // booted daemon remembers its seam, so a restart that passes no seam boots with the very seams of the first boot.
 import { once } from 'node:events'
@@ -15,7 +15,7 @@ import { ContractClient } from './contract-client'
 import { untilDeadline } from './deadline'
 import { EventLog } from './event-log'
 
-/** The media seam: backends, clock, platform, workflows, workflowManifest, random, gallery, nsfw. */
+/** The media seam: backends, clock, platform, workflowManifest, random, gallery, nsfw. */
 export type MediaSeam = DaemonMediaSeam
 /** Every other daemon boot option a test may set (gateway, autoLoad, ...). Leaving out `media` makes a media key
  *  placed here an excess-property error. */
