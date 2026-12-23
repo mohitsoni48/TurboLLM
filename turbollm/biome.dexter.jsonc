@@ -1,0 +1,53 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+  // Strict rules for Dexter's quality profile (.dexter/quality/windows), not read by `npm run lint`. Findings are
+  // counted per file and rule against that folder's baseline.json. It sits next to biome.jsonc because Biome's
+  // type-aware rules only work for files below the folder of the configuration.
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "domains": { "react": "recommended", "types": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noNonNullAssertion": "off",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "puppeteer": "TurboLLM downloads no browser (CU-C-006): use puppeteer-core with an installed browser.",
+              "@puppeteer/browsers": "TurboLLM downloads no browser (CU-C-006)."
+            }
+          }
+        }
+      },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "noExplicitAny": "off",
+        "noEmptyBlockStatements": "error",
+        "noConsole": { "level": "error", "options": { "allow": ["error", "warn", "info"] } }
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 80, "skipBlankLines": true } }
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/test-support/**", "**/src/test/**"],
+      "linter": {
+        "rules": {
+          "suspicious": { "noConsole": "off", "noEmptyBlockStatements": "off" },
+          "complexity": { "noExcessiveCognitiveComplexity": "off", "noExcessiveLinesPerFunction": "off" },
+          "nursery": { "noFloatingPromises": "off", "noMisusedPromises": "off" }
+        }
+      }
+    }
+  ]
+}

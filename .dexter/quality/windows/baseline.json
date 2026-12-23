@@ -1,0 +1,1729 @@
+{
+ "turbollm/src/agents/agent-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/agents/distiller.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/agents/fs-guard.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/agents/json-completion.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/agents/skill-jobs.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/agents/skills.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/agents/task-state.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/api/app-update-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/api/build-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 5,
+  "lint/complexity/noExcessiveLinesPerFunction": 2,
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/api/diagnostics-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/api/downloads-hf-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/api/engine-install-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 5,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/api/engine-log-stream.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/api/engine-manage-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/style/useTemplate": 2,
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/src/api/engine-registry-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useLiteralKeys": 1,
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/api/engine-release-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/api/engine-trash.ts": {
+  "lint/nursery/noMisusedPromises": 1
+ },
+ "turbollm/src/api/engines-release.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/api/engines-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 6,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/api/fs-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2
+ },
+ "turbollm/src/api/keys-connect-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/api/lifecycle-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/api/link-admin-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/api/mcp-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/src/api/models-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/api/preset-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/api/profile-validate.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/api/routes.backend-update.test.ts": {
+  "lint/complexity/noCommaOperator": 1
+ },
+ "turbollm/src/api/routes.test.ts": {
+  "lint/complexity/noCommaOperator": 8
+ },
+ "turbollm/src/api/settings-equivalence.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/api/systemone-job.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/api/voice-routes.ts": {
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/app-update-apply.ts": {
+  "lint/style/useTemplate": 1,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 1,
+  "tllm/platform-extension": 1
+ },
+ "turbollm/src/artifacts/screenshot.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/artifacts/screenshot.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useLiteralKeys": 2,
+  "lint/suspicious/noEmptyBlockStatements": 5,
+  "tllm/browser-protection": 2,
+  "tllm/drive-letter": 2
+ },
+ "turbollm/src/auth.lanauth-composed.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/auth.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/bench/bench.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 7,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/suspicious/noEmptyBlockStatements": 5,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/bench/gpu-vram.ts": {
+  "lint/complexity/useOptionalChain": 2
+ },
+ "turbollm/src/boot.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 5,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noConsole": 45,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/chat/agent-run-repo.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/attachments.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/audio-reply-turn.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/chat-agent-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/chat/chat-compaction.test.ts": {
+  "lint/style/useTemplate": 11
+ },
+ "turbollm/src/chat/chat-compaction.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/chat/chat-export.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/chat/chat-import.test.ts": {
+  "lint/complexity/useLiteralKeys": 2,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/chat/chat-routes.generation.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/chat/chat-routes.persist.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/chat/chat-routes.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/chat/chat-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 7,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/suspicious/noConsole": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 3
+ },
+ "turbollm/src/chat/chat-upstream.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/conversation-body.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/db-migrations.ts": {
+  "lint/suspicious/noConsole": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/chat/db.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/chat/folder-files/folder-file-blobs.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/chat/folder-files/folder-file-service.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/chat/generation-core.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/chat/generation-core.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/suspicious/noConsole": 3,
+  "lint/suspicious/noEmptyBlockStatements": 3,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/chat/parser.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/chat/parser.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/retention.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/store/fixtures/echo-store.mjs": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/chat/store/load-adapter.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/chat/store/sql-js-database.ts": {
+  "tllm/mutable-global": 2
+ },
+ "turbollm/src/chat/store/sqlite-adapter.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/chat/store/sqlite-chat-store.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/chat/usage-stats.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/chat/voice-transcripts.ts": {
+  "lint/suspicious/noConsole": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/cli-launch.config.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/cli-launch.model.test.ts": {
+  "lint/complexity/useLiteralKeys": 17
+ },
+ "turbollm/src/cli-launch.remote.test.ts": {
+  "lint/complexity/useLiteralKeys": 5
+ },
+ "turbollm/src/cli-launch.session-token.test.ts": {
+  "lint/complexity/useLiteralKeys": 2
+ },
+ "turbollm/src/cli-launch.test.ts": {
+  "lint/complexity/useLiteralKeys": 2
+ },
+ "turbollm/src/cli-launch.timeout.test.ts": {
+  "lint/complexity/useLiteralKeys": 4
+ },
+ "turbollm/src/cli-launch.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/style/useTemplate": 6,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/cli.lifecycle-wiring.test.ts": {
+  "lint/suspicious/noTemplateCurlyInString": 3
+ },
+ "turbollm/src/cli.restart-wiring.test.ts": {
+  "lint/suspicious/noTemplateCurlyInString": 1
+ },
+ "turbollm/src/cli.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/style/useTemplate": 2,
+  "lint/suspicious/noConsole": 3,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 4
+ },
+ "turbollm/src/code/agent-availability.ts": {
+  "lint/nursery/noMisusedPromises": 1,
+  "tllm/mutable-global": 3
+ },
+ "turbollm/src/code/code-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 7,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/noUselessSwitchCase": 2,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/code/code-run-manager.reconnect.test.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/code/code-run-manager.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/code/code-session.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 8,
+  "lint/complexity/noExcessiveLinesPerFunction": 4,
+  "lint/suspicious/noConfusingVoidType": 3,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/code/containment.test.ts": {
+  "lint/style/useTemplate": 2,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/code/containment.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2
+ },
+ "turbollm/src/code/git-actions.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3
+ },
+ "turbollm/src/code/lsp-client.ts": {
+  "lint/nursery/noMisusedPromises": 1,
+  "lint/suspicious/noEmptyBlockStatements": 4,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/code/lsp-pool.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/code/persona.ts": {
+  "lint/complexity/noUselessSwitchCase": 1,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/code/revert.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/code/robust-bash.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/nursery/noMisusedPromises": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/code/search-tools.test.ts": {
+  "lint/complexity/useOptionalChain": 1,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/code/search-tools.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 7,
+  "lint/complexity/noExcessiveLinesPerFunction": 8,
+  "tllm/platform-extension": 1
+ },
+ "turbollm/src/code/shells/catalog.ts": {
+  "tllm/platform-extension": 1
+ },
+ "turbollm/src/code/shells/detect-windows.ts": {
+  "tllm/platform-extension": 4
+ },
+ "turbollm/src/code/shells/wsl-reaper.ts": {
+  "tllm/mutable-global": 1,
+  "tllm/platform-extension": 1
+ },
+ "turbollm/src/code/worktree.test.ts": {
+  "lint/style/useTemplate": 5,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/code/worktree.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/config/config.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/config/config.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 7,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/style/useTemplate": 1,
+  "tllm/file-too-long": 1,
+  "tllm/unsanctioned-port": 2
+ },
+ "turbollm/src/config/settings-schema.ts": {
+  "tllm/file-too-long": 1,
+  "tllm/unsanctioned-port": 1
+ },
+ "turbollm/src/daemon-pid.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/downloads/downloads.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 2,
+  "lint/nursery/noMisusedPromises": 1,
+  "lint/suspicious/noEmptyBlockStatements": 3,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/downloads/http-get.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/engines/android-engines.ts": {
+  "lint/suspicious/noConsole": 10,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/engines/audio-reply/llamacpp-realtime.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 2
+ },
+ "turbollm/src/engines/audio-reply/moshi.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/audio-reply/moshi.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/engines/audio-reply/wav.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/engines/build-prereqs.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/build-prereqs.ts": {
+  "tllm/drive-letter": 1,
+  "tllm/platform-extension": 1
+ },
+ "turbollm/src/engines/build-runner.test.ts": {
+  "lint/complexity/useOptionalChain": 1,
+  "lint/style/useTemplate": 3
+ },
+ "turbollm/src/engines/build-runner.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 6,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/drive-letter": 1,
+  "tllm/file-too-long": 1,
+  "tllm/platform-extension": 3
+ },
+ "turbollm/src/engines/catalog.ts": {
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/engines/comfy-guard.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/nursery/noMisusedPromises": 2,
+  "lint/suspicious/noConsole": 5,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/engines/compat.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/engines/cuda-provision.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/useLiteralKeys": 1,
+  "tllm/platform-extension": 2
+ },
+ "turbollm/src/engines/download.extract.test.ts": {
+  "lint/complexity/noCommaOperator": 1,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/download.test.ts": {
+  "lint/complexity/useLiteralKeys": 2,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/download.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/useLiteralKeys": 1,
+  "tllm/drive-letter": 1,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 2,
+  "tllm/platform-extension": 1
+ },
+ "turbollm/src/engines/engine-error.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/engines/engine-headers.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/engine-log.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/engines/host-deps.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/engines/import-cycles.test.ts": {
+  "lint/complexity/noUselessStringRaw": 1
+ },
+ "turbollm/src/engines/lifecycle.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/engines/litert-lm-request.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/litert-lm-request.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/engines/litert-lm.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/litert-lm.ts": {
+  "lint/nursery/noMisusedPromises": 1
+ },
+ "turbollm/src/engines/manager.stall.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/manager.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 8,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noConfusingVoidType": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/engines/moshi-fake-worker.mjs": {
+  "lint/style/useTemplate": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/engines/moshi-server.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/moshi.ts": {
+  "lint/style/useTemplate": 1,
+  "tllm/drive-letter": 1
+ },
+ "turbollm/src/engines/probe.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/style/useTemplate": 4
+ },
+ "turbollm/src/engines/registry.custom-source.test.ts": {
+  "lint/complexity/useLiteralKeys": 1
+ },
+ "turbollm/src/engines/registry.ts": {
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/engines/release-install.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/engines/seed.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noConsole": 3
+ },
+ "turbollm/src/engines/slot-cache.ts": {
+  "lint/suspicious/noConsole": 2
+ },
+ "turbollm/src/engines/strata.test.ts": {
+  "lint/style/useTemplate": 6
+ },
+ "turbollm/src/engines/strata.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/nursery/noMisusedPromises": 1,
+  "lint/style/useTemplate": 2,
+  "tllm/drive-letter": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/engines/transport.ts": {
+  "lint/nursery/noMisusedPromises": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/src/engines/update-apply.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2
+ },
+ "turbollm/src/engines/update-scheduler.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/engines/update.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/engines/zip-install.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/style/useTemplate": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/engines/zip-install.walk.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/engines/zip-reader.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/events/chat-store-announcer.test.ts": {
+  "lint/style/useTemplate": 12
+ },
+ "turbollm/src/events/events-routes.test.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/events/events-routes.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/ext/generation.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/nursery/noMisusedPromises": 2,
+  "lint/suspicious/noConsole": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/ext/openapi.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/ext/routes.chats.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/ext/routes.runs.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 2
+ },
+ "turbollm/src/ext/run-manager.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/nursery/noFloatingPromises": 3
+ },
+ "turbollm/src/gateway/anthropic.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/gateway/anthropic.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 6,
+  "lint/complexity/noExcessiveLinesPerFunction": 2,
+  "lint/suspicious/noEmptyBlockStatements": 4,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/gateway/audio-chat.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2
+ },
+ "turbollm/src/gateway/audio-endpoints.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/gateway/gateway.code-activity.test.ts": {
+  "lint/style/useTemplate": 4
+ },
+ "turbollm/src/gateway/gateway.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 8,
+  "lint/complexity/noExcessiveLinesPerFunction": 3,
+  "lint/suspicious/noConsole": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/gateway/model-router.test.ts": {
+  "lint/complexity/noCommaOperator": 2
+ },
+ "turbollm/src/gateway/model-router.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/gateway/openai-guidance.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/hf/hf.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/link/host-idle.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/link/link-client.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2
+ },
+ "turbollm/src/link/link-manager.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/link/link-routes.models.test.ts": {
+  "lint/complexity/noCommaOperator": 3
+ },
+ "turbollm/src/link/link-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/link/link-string.test.ts": {
+  "lint/style/useTemplate": 3
+ },
+ "turbollm/src/mcp-server.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/models/card-sampling.test.ts": {
+  "lint/style/useTemplate": 4
+ },
+ "turbollm/src/models/hf-cache.ts": {
+  "lint/complexity/useOptionalChain": 2,
+  "lint/suspicious/noConsole": 1
+ },
+ "turbollm/src/models/jev.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/models/litertlm.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/style/useTemplate": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/models/profile.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 6,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/models/scanner.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 5,
+  "lint/style/useTemplate": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/native/gguf.golden.test.ts": {
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/native/load.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/observability/request-log.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/remote/access-jwt.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/remote/child-process.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/remote/manager.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/nursery/noMisusedPromises": 1,
+  "lint/suspicious/noEmptyBlockStatements": 3
+ },
+ "turbollm/src/remote/routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/routines/chat-runner.ts": {
+  "lint/suspicious/noConsole": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/src/routines/cli-interactive-runner.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/routines/cli-process.ts": {
+  "lint/complexity/noExcessiveLinesPerFunction": 2
+ },
+ "turbollm/src/routines/cli-routine.test.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/routines/cli-routine.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/routines/code-runner.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/routines/execute.test.ts": {
+  "lint/correctness/noUnusedVariables": 1
+ },
+ "turbollm/src/routines/execute.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/routines/model-swap.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/routines/routine-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 5,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/src/routines/routine-tools.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/sandbox/run-python.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 4
+ },
+ "turbollm/src/sandbox/runtime-install.ts": {
+  "lint/nursery/noMisusedPromises": 2,
+  "lint/suspicious/noEmptyBlockStatements": 3
+ },
+ "turbollm/src/sandbox/sandbox-host.mjs": {
+  "lint/style/useTemplate": 5,
+  "lint/suspicious/noEmptyBlockStatements": 5,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/sandbox/sandbox-process.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/drive-letter": 1
+ },
+ "turbollm/src/server.ts": {
+  "lint/correctness/useHookAtTopLevel": 1
+ },
+ "turbollm/src/services/engine-lifecycle.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/sysinfo/sysinfo.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/suspicious/noConsole": 2,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/sysinfo/usage.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/sysinfo/usage.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noEmptyBlockStatements": 4,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 10
+ },
+ "turbollm/src/telemetry/classify.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/telemetry/core/validate.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/telemetry/daily-usage.test.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/telemetry/emit.test.ts": {
+  "lint/correctness/useHookAtTopLevel": 9
+ },
+ "turbollm/src/telemetry/events/ui.ts": {
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/telemetry/ingest.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/telemetry/schema.test.ts": {
+  "lint/style/useTemplate": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/telemetry/schema.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/terminal/agent-modes.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/terminal/pty-session.tether.test.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/terminal/pty-session.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/terminal/terminal-routes.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/terminal/terminal-routes.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3
+ },
+ "turbollm/src/terminal/terminal-service.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noEmptyBlockStatements": 4,
+  "tllm/mutable-global": 2,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/test-support/fake-realtime-engine.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/test-support/stand-in-daemon.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/src/tools/builtin.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/tools/execute-with-approval.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/tools/fetch-url-pdf-hang-worker.fixture.mjs": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/tools/mcp-client.http-handshake.test.ts": {
+  "lint/complexity/useLiteralKeys": 1
+ },
+ "turbollm/src/tools/mcp-client.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/nursery/noMisusedPromises": 1,
+  "lint/style/useTemplate": 1,
+  "lint/suspicious/noEmptyBlockStatements": 5
+ },
+ "turbollm/src/tools/pdf-ocr-lang.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/tools/pdf-ocr.test.ts": {
+  "lint/style/useTemplate": 4
+ },
+ "turbollm/src/tools/pdf-ocr.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/tools/pdf-text-extract.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/src/tools/pdf-text-worker.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/tools/pdf-text.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/tools/research-service.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/tools/search-providers.test.ts": {
+  "lint/complexity/useLiteralKeys": 1
+ },
+ "turbollm/src/tools/security.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/mutable-global": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/tools/tool-registry.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/tunnel/provision.ts": {
+  "lint/nursery/noMisusedPromises": 1
+ },
+ "turbollm/src/update-helper.mjs": {
+  "lint/complexity/useOptionalChain": 3
+ },
+ "turbollm/src/util/boot-env.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/util/coalesced-runner.ts": {
+  "lint/nursery/noMisusedPromises": 2
+ },
+ "turbollm/src/util/hide-console-windows.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/src/util/path-utils.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/src/util/pid1.test.ts": {
+  "tllm/no-suppression": 1
+ },
+ "turbollm/src/util/resolve-executable.ts": {
+  "tllm/platform-extension": 2
+ },
+ "turbollm/src/util/shell-command.ts": {
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/src/util/tether.test.ts": {
+  "lint/suspicious/noTemplateCurlyInString": 2
+ },
+ "turbollm/src/util/tether.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 9,
+  "lint/nursery/noMisusedPromises": 2,
+  "lint/suspicious/noConsole": 1,
+  "lint/suspicious/noTemplateCurlyInString": 3,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 12
+ },
+ "turbollm/src/util/win-job-sentinel.test.ts": {
+  "lint/correctness/useHookAtTopLevel": 1
+ },
+ "turbollm/src/util/win-job-sentinel.ts": {
+  "tllm/platform-extension": 2
+ },
+ "turbollm/src/voice/voice-service.test.ts": {
+  "lint/style/useConst": 1
+ },
+ "turbollm/src/voice/voice-service.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/correctness/useHookAtTopLevel": 1,
+  "lint/suspicious/noEmptyBlockStatements": 4,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/src/voice/whisper-binary.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/src/voice/whisper-server.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/web/src/App.auth.test.tsx": {
+  "lint/correctness/noUnsafeOptionalChaining": 3
+ },
+ "turbollm/web/src/App.tsx": {
+  "lint/a11y/useAriaPropsSupportedByRole": 1,
+  "lint/correctness/useExhaustiveDependencies": 3,
+  "lint/nursery/noFloatingPromises": 2,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/components/AppUpdateControl.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/components/ArtifactCard.test.tsx": {
+  "lint/style/useTemplate": 2,
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/components/ArtifactCard.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 7,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 6,
+  "lint/correctness/useExhaustiveDependencies": 4,
+  "lint/style/useTemplate": 2,
+  "lint/suspicious/noGlobalIsNan": 2,
+  "lint/suspicious/useIterableCallbackReturn": 2,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/components/AuthGate.tsx": {
+  "lint/suspicious/noConfusingVoidType": 1
+ },
+ "turbollm/web/src/components/EngineLoadErrorBanner.tsx": {
+  "lint/complexity/useOptionalChain": 1,
+  "lint/nursery/noFloatingPromises": 1
+ },
+ "turbollm/web/src/components/EngineProvisionBanner.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/components/HardwareBar.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/nursery/noFloatingPromises": 1
+ },
+ "turbollm/web/src/components/LoadFailureRecovery.tsx": {
+  "lint/nursery/noFloatingPromises": 3
+ },
+ "turbollm/web/src/components/ModelLoadMenu.tsx": {
+  "lint/a11y/useKeyWithClickEvents": 2,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/web/src/components/RevealedText.tsx": {
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/components/Shell.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/nursery/noFloatingPromises": 2,
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/web/src/components/StateChip.tsx": {
+  "lint/a11y/useAriaPropsSupportedByRole": 1
+ },
+ "turbollm/web/src/components/WorkspaceModeTabs.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/components/fleet.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/components/routines/RoutineApprovalCard.test.tsx": {
+  "lint/suspicious/noUselessEscapeInString": 1
+ },
+ "turbollm/web/src/components/routines/RoutineApprovalCard.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/components/routines/RoutineConfirmCard.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/components/routines/RoutineConfirmToolCard.tsx": {
+  "lint/complexity/noUselessFragments": 1,
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/web/src/components/routines/RoutineFormFields.test.tsx": {
+  "lint/suspicious/noPrototypeBuiltins": 1
+ },
+ "turbollm/web/src/components/routines/RoutineFormFields.tsx": {
+  "lint/a11y/useSemanticElements": 2,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/components/ui/badge.tsx": {
+  "lint/style/useImportType": 1
+ },
+ "turbollm/web/src/lib/api.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 3,
+  "lint/suspicious/useIterableCallbackReturn": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/lib/argv.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/auth-signal.ts": {
+  "lint/suspicious/useIterableCallbackReturn": 4,
+  "tllm/mutable-global": 2
+ },
+ "turbollm/web/src/lib/chat-api.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/chat-session.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/code-api.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/web/src/lib/code-display-prefs.ts": {
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/lib/code-queries.export.test.tsx": {
+  "lint/a11y/useButtonType": 1
+ },
+ "turbollm/web/src/lib/code-session-client.test.ts": {
+  "lint/correctness/useYield": 1,
+  "lint/style/useTemplate": 2
+ },
+ "turbollm/web/src/lib/code-session-client.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/folder-files-api.test.ts": {
+  "lint/correctness/noUnsafeOptionalChaining": 1
+ },
+ "turbollm/web/src/lib/hidden-chars.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/useSimpleNumberKeys": 17,
+  "lint/suspicious/noMisleadingCharacterClass": 1
+ },
+ "turbollm/web/src/lib/live-events.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/web/src/lib/mcp-catalog.ts": {
+  "tllm/unsanctioned-port": 2
+ },
+ "turbollm/web/src/lib/model-loader.ts": {
+  "lint/nursery/noFloatingPromises": 1
+ },
+ "turbollm/web/src/lib/notify-routine.ts": {
+  "lint/style/useShorthandFunctionType": 1
+ },
+ "turbollm/web/src/lib/onboarding/useOnboardingMachine.tsx": {
+  "lint/correctness/useExhaustiveDependencies": 4,
+  "tllm/no-suppression": 2
+ },
+ "turbollm/web/src/lib/pdf-extract.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/lib/personas.ts": {
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/lib/queries.ts": {
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/lib/remote-failure.ts": {
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/web/src/lib/routine-form.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/scroll-mode.test.tsx": {
+  "lint/complexity/noUselessFragments": 1
+ },
+ "turbollm/web/src/lib/scroll-mode.ts": {
+  "tllm/mutable-global": 2
+ },
+ "turbollm/web/src/lib/sse.test.ts": {
+  "lint/correctness/noUnsafeOptionalChaining": 2,
+  "lint/style/useTemplate": 1,
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/lib/sse.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/suspicious/noEmptyBlockStatements": 3
+ },
+ "turbollm/web/src/lib/terminal-connection.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/web/src/lib/thinking-block-size.ts": {
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/lib/types.ts": {
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/lib/use-backable-overlay.test.tsx": {
+  "lint/a11y/useButtonType": 6
+ },
+ "turbollm/web/src/lib/use-backable-overlay.ts": {
+  "tllm/mutable-global": 3
+ },
+ "turbollm/web/src/lib/use-engine-log.test.tsx": {
+  "lint/correctness/noUnsafeOptionalChaining": 1
+ },
+ "turbollm/web/src/lib/use-engine-log.ts": {
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/lib/use-request-log.ts": {
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/lib/use-usage-history.ts": {
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/lib/user-set-profile.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/voice/conversation-microphone.ts": {
+  "lint/correctness/useHookAtTopLevel": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/lib/voice/conversation-mode.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/voice/cut-in.ts": {
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/lib/voice/heard-text.test.ts": {
+  "lint/suspicious/noDuplicateTestHooks": 10
+ },
+ "turbollm/web/src/lib/voice/language.test.ts": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/web/src/lib/voice/language.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "tllm/mutable-global": 1
+ },
+ "turbollm/web/src/lib/voice/mic-session.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/web/src/lib/voice/recorder.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/web/src/lib/voice/silence.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/voice/stream-player.test.ts": {
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/lib/voice/stream-player.ts": {
+  "lint/correctness/noVoidTypeReturn": 6,
+  "lint/suspicious/noEmptyBlockStatements": 3
+ },
+ "turbollm/web/src/lib/voice/tts.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1,
+  "tllm/mutable-global": 2
+ },
+ "turbollm/web/src/lib/voice/use-tts.ts": {
+  "tllm/mutable-global": 2
+ },
+ "turbollm/web/src/lib/voice/vad/voice-worker.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/web/src/lib/voice/voice-api.ts": {
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/web/src/lib/vram.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/lib/waiting-cards.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/web/src/lib/workspace-nav.ts": {
+  "lint/complexity/useOptionalChain": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.reasoning-levels.test.tsx": {
+  "lint/correctness/useYield": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.remote-token.test.tsx": {
+  "lint/correctness/useYield": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.streaming.test.tsx": {
+  "lint/correctness/useYield": 10
+ },
+ "turbollm/web/src/screens/ChatScreen.switch-agent.test.tsx": {
+  "lint/correctness/useYield": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.test.tsx": {
+  "lint/complexity/noUselessUndefinedInitialization": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.thinking-default.test.tsx": {
+  "lint/correctness/useYield": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.tsx": {
+  "lint/a11y/noAutofocus": 1,
+  "lint/a11y/noStaticElementInteractions": 2,
+  "lint/a11y/useKeyWithClickEvents": 2,
+  "lint/complexity/noExcessiveCognitiveComplexity": 8,
+  "lint/complexity/noExcessiveLinesPerFunction": 2,
+  "lint/correctness/useExhaustiveDependencies": 15,
+  "lint/suspicious/noArrayIndexKey": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 6
+ },
+ "turbollm/web/src/screens/ChatScreen.voice-gate.test.tsx": {
+  "lint/correctness/useYield": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.voice-overlay.test.tsx": {
+  "lint/complexity/noCommaOperator": 1
+ },
+ "turbollm/web/src/screens/ChatScreen.voice-turn.test.tsx": {
+  "lint/correctness/useYield": 2,
+  "tllm/no-suppression": 2
+ },
+ "turbollm/web/src/screens/CustomizeScreen.tsx": {
+  "lint/a11y/noLabelWithoutControl": 15,
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1,
+  "tllm/unsanctioned-port": 2
+ },
+ "turbollm/web/src/screens/DeveloperScreen.tsx": {
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/screens/EnginesScreen.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 9,
+  "lint/complexity/noExcessiveLinesPerFunction": 3,
+  "lint/correctness/useExhaustiveDependencies": 6,
+  "lint/suspicious/noArrayIndexKey": 4,
+  "lint/suspicious/noEmptyBlockStatements": 3,
+  "lint/suspicious/noThenProperty": 2,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/ModelsScreen.hidden.test.tsx": {
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/screens/ModelsScreen.tsx": {
+  "lint/a11y/useAriaPropsSupportedByRole": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 3,
+  "lint/nursery/noFloatingPromises": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/screens/SettingsScreen.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 2,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 2,
+  "tllm/unsanctioned-port": 1
+ },
+ "turbollm/web/src/screens/agents/AgentEditPage.tsx": {
+  "lint/a11y/noLabelWithoutControl": 3,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/nursery/noFloatingPromises": 1
+ },
+ "turbollm/web/src/screens/agents/AgentsLibrary.tsx": {
+  "lint/a11y/useSemanticElements": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/nursery/noFloatingPromises": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/chat/AttachmentAudio.test.tsx": {
+  "lint/correctness/noUnsafeOptionalChaining": 1
+ },
+ "turbollm/web/src/screens/chat/AttachmentAudio.tsx": {
+  "lint/a11y/useMediaCaption": 1
+ },
+ "turbollm/web/src/screens/chat/AttachmentDownload.test.tsx": {
+  "lint/correctness/noUnsafeOptionalChaining": 1
+ },
+ "turbollm/web/src/screens/chat/AttachmentImage.test.tsx": {
+  "lint/correctness/noUnsafeOptionalChaining": 1
+ },
+ "turbollm/web/src/screens/chat/AttachmentImage.tsx": {
+  "lint/a11y/noRedundantAlt": 1
+ },
+ "turbollm/web/src/screens/chat/ChatFindBar.test.tsx": {
+  "lint/security/noDangerouslySetInnerHtml": 1
+ },
+ "turbollm/web/src/screens/chat/ChatFindBar.tsx": {
+  "lint/a11y/useSemanticElements": 1,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/web/src/screens/chat/ConversationSettingsDialog.tsx": {
+  "lint/a11y/noLabelWithoutControl": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 8,
+  "tllm/no-suppression": 2
+ },
+ "turbollm/web/src/screens/chat/ConversationSidebar.tsx": {
+  "lint/a11y/noAutofocus": 4,
+  "lint/a11y/noStaticElementInteractions": 4,
+  "lint/a11y/useKeyWithClickEvents": 1,
+  "lint/a11y/useSemanticElements": 3,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/nursery/noFloatingPromises": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/screens/chat/MessageBubble.thinking.test.tsx": {
+  "lint/suspicious/useIterableCallbackReturn": 2
+ },
+ "turbollm/web/src/screens/chat/MessageBubble.tsx": {
+  "lint/a11y/noAutofocus": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 3,
+  "lint/nursery/noFloatingPromises": 2,
+  "lint/suspicious/noArrayIndexKey": 7,
+  "lint/suspicious/noFocusedTests": 2,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/chat/SidebarResizeHandle.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/chat/VoiceBar.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/chat/folder-files/FolderFileList.tsx": {
+  "lint/a11y/noStaticElementInteractions": 1
+ },
+ "turbollm/web/src/screens/chat/folder-files/PanelResizeHandle.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/chat/useConversationMode.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 5,
+  "lint/suspicious/noEmptyBlockStatements": 2
+ },
+ "turbollm/web/src/screens/chat/useVoiceInput.ts": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/web/src/screens/chat/voice/VoiceOrb.test.tsx": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/web/src/screens/chat/voice/VoiceOrb.tsx": {
+  "lint/a11y/noAriaHiddenOnFocusable": 1,
+  "lint/correctness/useExhaustiveDependencies": 2
+ },
+ "turbollm/web/src/screens/chat/voice/VoicePill.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/code/CodeActivityHeatmap.tsx": {
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/suspicious/noArrayIndexKey": 2
+ },
+ "turbollm/web/src/screens/code/CodeComposer.tsx": {
+  "lint/a11y/noStaticElementInteractions": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 5,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/code/CodeGitDialog.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/screens/code/CodeHomeScreen.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/nursery/noFloatingPromises": 2,
+  "lint/suspicious/noArrayIndexKey": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/screens/code/CodeSessionScreen.model-settings.test.tsx": {
+  "lint/complexity/noUselessConstructor": 1
+ },
+ "turbollm/web/src/screens/code/CodeSessionScreen.reasoning-effort.test.tsx": {
+  "lint/complexity/noUselessConstructor": 1,
+  "lint/complexity/noUselessUndefinedInitialization": 1,
+  "lint/style/useConst": 1
+ },
+ "turbollm/web/src/screens/code/CodeSessionScreen.test.tsx": {
+  "lint/a11y/useButtonType": 2,
+  "lint/complexity/noUselessConstructor": 1
+ },
+ "turbollm/web/src/screens/code/CodeSessionScreen.tsx": {
+  "lint/a11y/noAutofocus": 1,
+  "lint/a11y/noStaticElementInteractions": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 4,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 22,
+  "lint/nursery/noFloatingPromises": 4,
+  "lint/suspicious/noEmptyBlockStatements": 5,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 8
+ },
+ "turbollm/web/src/screens/code/CodeStatsFooter.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/screens/code/CodeTranscript.rerender.test.tsx": {
+  "lint/style/useTemplate": 1
+ },
+ "turbollm/web/src/screens/code/CodeTranscript.test.tsx": {
+  "tllm/no-suppression": 4
+ },
+ "turbollm/web/src/screens/code/CodeTranscript.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/suspicious/noArrayIndexKey": 9,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/screens/code/TerminalView.tsx": {
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/engines/AddEngineDialog.tsx": {
+  "lint/a11y/noLabelWithoutControl": 2,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noEmptyBlockStatements": 1
+ },
+ "turbollm/web/src/screens/engines/BuildGuideDialog.test.tsx": {
+  "lint/suspicious/useIterableCallbackReturn": 1
+ },
+ "turbollm/web/src/screens/engines/BuildGuideDialog.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 6,
+  "lint/suspicious/noArrayIndexKey": 1,
+  "tllm/drive-letter": 1,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/engines/CustomBuildDialog.tsx": {
+  "lint/a11y/noLabelWithoutControl": 3
+ },
+ "turbollm/web/src/screens/engines/EngineLogPanel.tsx": {
+  "lint/a11y/noNoninteractiveTabindex": 1,
+  "lint/a11y/useAriaPropsSupportedByRole": 1,
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/screens/engines/EngineStatusHeader.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/screens/engines/FsBrowser.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/engines/ManagedEngines.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/noUselessFragments": 1
+ },
+ "turbollm/web/src/screens/engines/MonitorLogPanel.tsx": {
+  "lint/a11y/noNoninteractiveTabindex": 1,
+  "lint/a11y/useAriaPropsSupportedByRole": 1,
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/screens/engines/ReleaseSourcePanel.tsx": {
+  "lint/a11y/noLabelWithoutControl": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 4,
+  "lint/suspicious/noEmptyBlockStatements": 2,
+  "tllm/no-suppression": 2
+ },
+ "turbollm/web/src/screens/engines/RemoteEngines.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/screens/engines/RequestDetail.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/screens/engines/RequestsPanel.tsx": {
+  "lint/a11y/noLabelWithoutControl": 2,
+  "lint/a11y/noNoninteractiveTabindex": 1,
+  "lint/a11y/useAriaPropsSupportedByRole": 1
+ },
+ "turbollm/web/src/screens/jev/AnswerCard.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/jev/JevPlaygroundScreen.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 3,
+  "lint/nursery/noFloatingPromises": 1,
+  "lint/suspicious/noEmptyBlockStatements": 3,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/jev/JsonEditor.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/screens/jev/QuestionsField.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/jev/QuestionsFormEditor.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/jev/SwitchModelMenu.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/jev/ViewToggle.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/jev/questions-form.ts": {
+  "tllm/mutable-global": 1
+ },
+ "turbollm/web/src/screens/models/DiscoverTab.tsx": {
+  "lint/a11y/useSemanticElements": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/screens/models/DownloadsPanel.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/suspicious/noArrayIndexKey": 1,
+  "lint/suspicious/useIterableCallbackReturn": 5
+ },
+ "turbollm/web/src/screens/models/HfRepoDialog.tsx": {
+  "lint/a11y/noLabelWithoutControl": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 3,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/models/ModelDetailDialog.perLayerWarnings.test.tsx": {
+  "lint/suspicious/noUselessEscapeInString": 4
+ },
+ "turbollm/web/src/screens/models/ModelDetailDialog.tsx": {
+  "lint/a11y/useSemanticElements": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 2,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/suspicious/noArrayIndexKey": 3,
+  "tllm/file-too-long": 1
+ },
+ "turbollm/web/src/screens/models/ModelDirs.tsx": {
+  "lint/style/useImportType": 1
+ },
+ "turbollm/web/src/screens/onboarding/OnboardingScreen.tsx": {
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/nursery/noFloatingPromises": 2,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/onboarding/steps/LoadStep.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1
+ },
+ "turbollm/web/src/screens/onboarding/steps/ModelStep.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/complexity/useOptionalChain": 1,
+  "lint/nursery/noFloatingPromises": 2
+ },
+ "turbollm/web/src/screens/onboarding/steps/PayoffStep.tsx": {
+  "lint/nursery/noFloatingPromises": 2
+ },
+ "turbollm/web/src/screens/onboarding/steps/PersonalizeStep.tsx": {
+  "lint/a11y/noLabelWithoutControl": 2
+ },
+ "turbollm/web/src/screens/onboarding/steps/ProfileStep.tsx": {
+  "lint/a11y/useSemanticElements": 1
+ },
+ "turbollm/web/src/screens/routines/RoutineEditPage.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/nursery/noFloatingPromises": 5
+ },
+ "turbollm/web/src/screens/routines/RoutinesPanel.tsx": {
+  "lint/nursery/noFloatingPromises": 3
+ },
+ "turbollm/web/src/screens/settings/CodeAgentSection.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/screens/settings/CodeContextSection.tsx": {
+  "lint/suspicious/noArrayIndexKey": 1
+ },
+ "turbollm/web/src/screens/settings/HardwareSection.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/suspicious/noArrayIndexKey": 4
+ },
+ "turbollm/web/src/screens/settings/RemoteAccessSection.tsx": {
+  "lint/a11y/useSemanticElements": 1,
+  "lint/complexity/noExcessiveCognitiveComplexity": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 2,
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/suspicious/noArrayIndexKey": 2,
+  "tllm/file-too-long": 1,
+  "tllm/no-suppression": 1
+ },
+ "turbollm/web/src/screens/settings/TurboLinkSection.tsx": {
+  "lint/a11y/noLabelWithoutControl": 1,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/correctness/useExhaustiveDependencies": 2
+ },
+ "turbollm/web/src/screens/settings/voice/VoiceAdvanced.tsx": {
+  "lint/complexity/noExcessiveCognitiveComplexity": 1
+ },
+ "turbollm/web/src/screens/settings/voice/VoiceMessagesCard.tsx": {
+  "lint/correctness/useHookAtTopLevel": 1
+ },
+ "turbollm/web/src/screens/skills/SkillEditPage.tsx": {
+  "lint/a11y/noLabelWithoutControl": 5,
+  "lint/complexity/noExcessiveCognitiveComplexity": 2,
+  "lint/complexity/noExcessiveLinesPerFunction": 1,
+  "lint/nursery/noFloatingPromises": 1
+ },
+ "turbollm/web/src/screens/skills/SkillsLibrary.tsx": {
+  "lint/a11y/noLabelWithoutControl": 2,
+  "lint/nursery/noFloatingPromises": 2
+ },
+ "turbollm/web/src/screens/tokens/ActivityHeatmap.tsx": {
+  "lint/correctness/useExhaustiveDependencies": 1,
+  "lint/suspicious/noArrayIndexKey": 7
+ },
+ "turbollm/web/src/screens/tokens/DailyBarChart.tsx": {
+  "lint/correctness/useExhaustiveDependencies": 1
+ },
+ "turbollm/web/src/stores/ui.ts": {
+  "tllm/mutable-global": 1
+ }
+}
