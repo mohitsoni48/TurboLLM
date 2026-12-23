@@ -5,11 +5,9 @@
 // anything assumes a field's type: a body is a bare cast, not a schema, and a non-string reaching `.trim()` or
 // `Buffer.byteLength` threw a TypeError that Hono answered as a bare text 500 instead of the error envelope.
 import type { Context } from 'hono'
+import { MALFORMED_JSON_MESSAGE, readJsonRequest } from '../api/request-body.js'
 import { extError } from './errors.js'
 import { MAX_ATTACHMENTS, MAX_BODY_BYTES } from './limits.js'
-
-/** `string:rtmd.error.malformed_json` (RTMD-C-011). */
-export const MALFORMED_JSON_MESSAGE = 'The request body is not valid JSON.'
 
 /** The fields a message-creating request may carry. */
 export interface MessageFields {
@@ -29,16 +27,12 @@ export interface CheckedMessage {
 }
 
 /** The request's JSON body: {} when there is none, the parsed value as sent otherwise, and the malformed answer
- *  (type `invalid_request`, code `invalid_input`, RTMD-C-011) when it does not parse. Whitespace alone does not parse. */
+ *  (type `invalid_request`, code `invalid_input`, RTMD-C-011) when it does not parse (api/request-body.ts decides
+ *  which). Read through hono's cached text, which the audit middleware reads again for the actor. */
 export async function readExtBody<T>(c: Context): Promise<T | Response> {
-  const text = await c.req.text()
-  if (text === '') return {} as T
-  try {
-    return JSON.parse(text) as T
-  } catch (error) {
-    if (error instanceof SyntaxError) return extError(c, 'invalid_request', 'invalid_input', MALFORMED_JSON_MESSAGE)
-    throw error
-  }
+  const reading = await readJsonRequest(c.req)
+  if (reading.kind === 'malformed') return extError(c, 'invalid_request', 'invalid_input', MALFORMED_JSON_MESSAGE)
+  return (reading.kind === 'value' ? reading.value : {}) as T
 }
 
 /** The first shape refusal of a message-creating body, in the routes' order: content, attachments, owner, role

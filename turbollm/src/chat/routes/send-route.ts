@@ -2,7 +2,7 @@
 // (route-modules RTMD-C-103): read the body within its cap, validate, the conversation, resolve upstream, persist, run.
 // Everything that can refuse the send is decided before a clip, image or row is written.
 import type { Context, Hono } from 'hono'
-import { readCappedJson } from '../../api/request-body'
+import { readCappedJsonRequest } from '../../api/request-body'
 import type { Deps } from '../../deps'
 import { chatMediaCredential } from '../media/chat-media-hooks'
 import { forcedFromSend } from '../media/forced-routes'
@@ -20,7 +20,7 @@ export function registerSendRoutes(app: Hono, d: Deps): void {
 }
 
 async function sendMessage(c: Context, d: Deps, convId: string): Promise<Response> {
-  const read = await readCappedJson(c.req.raw, MAX_MESSAGE_BODY_BYTES)
+  const read = await readCappedJsonRequest(c.req.raw, MAX_MESSAGE_BODY_BYTES)
   if (read.kind === 'too_large') return chatError(c, 413, 'payload_too_large', 'A message with its images and voice clips can be at most about 400 MB.')
   if (read.kind === 'malformed') return malformedBody(c)
   // `/image `, `/video ` and output image or video: a forced generation, with no model (MGCH-C-010, MGCH-C-020).

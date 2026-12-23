@@ -39,7 +39,7 @@ export function malformedBody(c: Context): Response {
 /** The request's JSON body as sent (any JSON type, as the chat routes always read it), `{}` for no body, or the
  *  malformed-body answer. */
 export async function readChatBody<T>(c: Context): Promise<T | Response> {
-  const reading = await readJsonRequest(c.req.raw)
+  const reading = await readJsonRequest(c.req)
   if (reading.kind === 'malformed') return malformedBody(c)
   return (reading.kind === 'value' ? reading.value : {}) as T
 }
