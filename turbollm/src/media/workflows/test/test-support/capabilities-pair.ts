@@ -52,7 +52,7 @@ export async function bootCapabilitiesPair(hostOptions: WorkflowWorldOptions = {
       enableTurboLink(c, 'phone-F')
       c.links.push(linkRecord(proxy.url, key.full))
     },
-    boot: { media: { platform: 'android', workflowManifest: mgwfFixturePath('manifest-v2-same-models.json') } },
+    workflowManifest: mgwfFixturePath('manifest-v2-same-models.json'),
   })
   return {
     host,

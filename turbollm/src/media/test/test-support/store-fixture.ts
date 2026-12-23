@@ -9,16 +9,16 @@
 // catalogue of what the test expects each item's referencing chats to be, which the listing judge reads.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { AttachmentJanitor, type AttachmentJanitorDeps } from '../../../chat/attachment-janitor'
 import type { ConversationStore } from '../../../chat/db'
 import { RetentionSweeper } from '../../../chat/retention'
-import type { SqlDb } from '../../../chat/store/sqlite-adapter'
 import type { CallResult, MediaRecord, SubmitBody } from './contract-client'
 import type { EventLog } from './event-log'
 import type { MediaDaemon } from './media-daemon'
+import { mediaFilesIn, partialFilesIn } from './storage-probe'
 import { type ReferenceHook, referenceHook } from './references'
 import type { JudgedItem, Listing, ListingFilter } from './store-judge'
 import { fixtureBytes } from './vectors'
@@ -190,20 +190,14 @@ export function mediaDir(daemon: MediaDaemon): string {
   return join(daemon.dataDir, 'media')
 }
 
-/** Folders under the media storage that hold no media file: the partial files, and the workflow records
- *  media-generation/workflows keeps under `<data>/media/workflows/` (its plan, section 4). */
-const NOT_MEDIA_FILES = new Set(['.tmp', 'workflows'])
-
-/** The final media files, by name. */
+/** The final media files, by name (no partial files, no workflow records: storage-probe.ts). */
 export function storedFiles(daemon: MediaDaemon): string[] {
-  const dir = mediaDir(daemon)
-  return existsSync(dir) ? readdirSync(dir).filter((name) => !NOT_MEDIA_FILES.has(name)).sort() : []
+  return mediaFilesIn(daemon.dataDir)
 }
 
 /** The partial and temporary files. */
 export function tempFiles(daemon: MediaDaemon): string[] {
-  const dir = join(mediaDir(daemon), '.tmp')
-  return existsSync(dir) ? readdirSync(dir).sort() : []
+  return partialFilesIn(daemon.dataDir)
 }
 
 /** SHA-256 of a small stored media file, or null when it is not on disk. */
@@ -250,7 +244,7 @@ export function routineRuns(daemon: MediaDaemon, count: number): ChatMessageRef[
   for (let i = 0; i < count; i++) {
     const run = store.createRoutineRun({ routineId: routine.id, configSnapshot: '{}' })
     const startedAt = start + i * 1000
-    rawDb(store)
+    store.handle
       .prepare(`UPDATE routine_runs SET started_at = ?, ended_at = ?, status = 'ok' WHERE id = ?`)
       .run(new Date(startedAt).toISOString(), new Date(startedAt + 500).toISOString(), run.id)
     const conversation = store.createConversation({ kind: 'agent', modelKey: 'm' })
@@ -264,19 +258,15 @@ export function routineRuns(daemon: MediaDaemon, count: number): ChatMessageRef[
 
 /** Moves a chat and all of its messages to `at`, as if written then (the checks' test clock at boot). */
 export function ageChat(daemon: MediaDaemon, conversationId: string, at: Date): void {
-  const db = rawDb(daemon.deps.db)
+  const db = daemon.deps.db.handle
   db.prepare('UPDATE conversations SET created_at = ?, updated_at = ? WHERE id = ?').run(at.toISOString(), at.toISOString(), conversationId)
   db.prepare('UPDATE messages SET created_at = ? WHERE conv_id = ?').run(at.toISOString(), conversationId)
 }
 
 function messageAt(store: ConversationStore, conversationId: string, role: 'user' | 'assistant', at: number): string {
   const message = store.addMessage(conversationId, role, `${role} at ${at}`)
-  rawDb(store).prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(new Date(at).toISOString(), message.id)
+  store.handle.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(new Date(at).toISOString(), message.id)
   return message.id
-}
-
-function rawDb(store: ConversationStore): SqlDb {
-  return (store as unknown as { db: SqlDb }).db
 }
 
 /** `fixtures/input-4x4.png` grown to exactly `totalBytes` with a private ancillary chunk before IEND (still valid). */

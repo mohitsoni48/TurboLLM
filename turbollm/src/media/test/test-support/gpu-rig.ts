@@ -8,17 +8,15 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
-import { setTimeout as delay } from 'node:timers/promises'
-import { bootDaemon, type BootOptions } from '../../../boot'
-import { type Config, ConfigStore, type Engine } from '../../../config/config'
+import type { Config, Engine } from '../../../config/config'
 import { Manager } from '../../../engines/manager'
 import type { RouteResult } from '../../../gateway/model-router'
 import type { ModelEntry } from '../../../models/scanner'
 import { Scanner } from '../../../models/scanner'
-import { TELEMETRY_ENV } from '../../../telemetry/disabled'
-import { stopDaemonTicks } from '../../../util/daemon-ticks'
-import { ContractClient } from './contract-client'
-import { EventLog, type ReceivedEvent } from './event-log'
+import { DEFAULT_WAIT_DEADLINE_MS, Signal } from './deadline'
+import type { EventLog, ReceivedEvent } from './event-log'
+import { restartMediaDaemon } from './forward-restart'
+import type { OtherBootOptions } from './media-boot-seam'
 import { bootMediaDaemon, type MediaClock, type MediaDaemon, textToImage } from './media-daemon'
 import { LOAD_OPTIONS_CTX, modelPorts, type ModelStart, StandInEngine } from './gpu-stand-in'
 import { type HeldChatTurn, startChatStream, startChatTurn, track, type Tracked } from './gpu-requests'
@@ -27,7 +25,6 @@ import { type RenderScript, TestBackend } from './test-backend'
 export const ENGINE_ID = 'stand-in'
 export const ENGINE_B_ID = 'stand-in-b'
 const WAIT_DEADLINE_MS = 30_000
-const POLL_MS = 20
 
 export interface GpuRigOptions {
   /** The criterion under test, prefixed to every assertion message of the rig. */
@@ -38,6 +35,16 @@ export interface GpuRigOptions {
   sharesGpu?: boolean
   /** The ComfyUI backend on this address instead of the test-backend (flow:mgen-own-prompts-skip-gate). */
   comfyUrl?: string
+  /** The selected media backend: the test-backend (default), or ComfyUI (at `comfyUrl`, or with no address set). */
+  backend?: 'test' | 'comfyui'
+  /** The stand-in engine the test built (an engine probe, say); a default stand-in when absent. */
+  engine?: StandInEngine
+  /** Every other daemon boot option (the gateway's timings, ...). */
+  boot?: OtherBootOptions
+  /** `gateway.autoSwap`; on unless the flow turns it off. */
+  autoSwap?: boolean
+  /** Load profile fields of every fixture model beside its pinned port (the slot-wait run's `parallel`). */
+  modelProfile?: Record<string, unknown>
   clock?: MediaClock
   /** "Load the last model at startup". */
   autoLoadOnStart?: boolean
@@ -57,7 +64,7 @@ export class GpuRig {
   readonly timeline: string[] = []
   readonly unloads: UnloadRecord[] = []
   readonly log: EventLog
-  private unloadGate: Promise<void> | null = null
+  private unloadHold: { released: Signal; deadlineMs: number } | null = null
   private stopping: Promise<void> | null = null
 
   private constructor(
@@ -74,19 +81,22 @@ export class GpuRig {
   }
 
   static async boot(t: TestContext, opts: GpuRigOptions): Promise<GpuRig> {
-    const engine = new StandInEngine()
-    mockLibrary(t, engine)
+    const engine = opts.engine ?? new StandInEngine()
     const ports = await modelPorts(engine.models)
     const backend = new TestBackend()
     backend.sharesGpuWithChat = opts.sharesGpu ?? true
-    const daemon = await bootMediaDaemon({
-      backends: opts.comfyUrl ? undefined : { test: backend },
-      backend: opts.comfyUrl ? 'comfyui' : 'test',
-      clock: opts.clock,
-      sharesGpu: opts.sharesGpu ?? true,
-      comfyui: { enabled: opts.gate ?? false, url: opts.comfyUrl ?? '' },
-      configure: (c) => configureEngine(c, engine, ports, opts),
-    })
+    const onComfyUi = opts.backend === 'comfyui' || Boolean(opts.comfyUrl)
+    const daemon = await FixtureLibraries.of(t).whileBooting(engine, () =>
+      bootMediaDaemon({
+        backends: onComfyUi ? undefined : { test: backend },
+        backend: onComfyUi ? 'comfyui' : 'test',
+        clock: opts.clock,
+        sharesGpu: opts.sharesGpu ?? true,
+        comfyui: { enabled: opts.gate ?? false, url: opts.comfyUrl ?? '' },
+        configure: (c) => configureEngine(c, engine, ports, opts),
+        boot: opts.boot,
+      }),
+    )
     return GpuRig.wrap(t, opts, daemon, engine, backend)
   }
 
@@ -96,7 +106,7 @@ export class GpuRig {
     await this.stop()
     const backend = new TestBackend()
     backend.sharesGpuWithChat = this.opts.sharesGpu ?? true
-    const daemon = await bootOnDataDir(this.daemon.dataDir, { backends: { test: backend }, clock: this.opts.clock, platform: 'desktop' })
+    const daemon = await FixtureLibraries.of(this.t).whileBooting(this.engine, () => restartMediaDaemon(this.daemon, { backends: { test: backend } }, { autoLoad: true }))
     return GpuRig.wrap(this.t, this.opts, daemon, this.engine, backend)
   }
 
@@ -257,19 +267,18 @@ export class GpuRig {
   async watchStarts(windowMs = 3_000): Promise<void> {
     const from = this.starts().length
     const until = performance.now() + windowMs
-    while (performance.now() < until && this.starts().length === from) await delay(POLL_MS)
+    while (performance.now() < until && this.starts().length === from) await turn()
     await this.settleStarts()
   }
 
-  /** Every unload from now on waits until the returned function is called (the harness's delayed unload). */
-  holdUnloads(): () => void {
-    let release!: () => void
-    this.unloadGate = new Promise<void>((resolve) => {
-      release = resolve
-    })
+  /** Every unload from now on waits until the returned function is called (the harness's delayed unload); one the
+   *  test never releases fails at `deadlineMs`. */
+  holdUnloads(deadlineMs = DEFAULT_WAIT_DEADLINE_MS): () => void {
+    const hold = { released: new Signal('gpu-rig', 'the delayed unload was not finished by the test'), deadlineMs }
+    this.unloadHold = hold
     return () => {
-      this.unloadGate = null
-      release()
+      if (this.unloadHold === hold) this.unloadHold = null
+      hold.released.fire()
     }
   }
 
@@ -297,7 +306,8 @@ export class GpuRig {
       if (record) {
         this.unloads.push(record)
         this.timeline.push(`unload-begin:${record.model}`)
-        await this.unloadGate
+        const hold = this.unloadHold
+        if (hold) await hold.released.wait(hold.deadlineMs)
       }
       await stopAndWait(options)
       if (record) {
@@ -350,13 +360,14 @@ function configureEngine(c: Config, engine: StandInEngine, ports: Record<string,
   if (opts.engineB) engines.push(standInEngine(ENGINE_B_ID, engine.bin))
   c.engines = engines
   c.activeEngineId = ENGINE_ID
-  c.gateway.autoSwap = true
+  c.gateway.autoSwap = opts.autoSwap ?? true
   c.gateway.keepN = 1
   c.autoLoadOnStart = opts.autoLoadOnStart ?? false
   c.comfyui.reverseGate = false
   opts.configure?.(c)
   for (const model of Object.values(engine.models)) {
-    c.modelProfiles[model.key] = Object.fromEntries(engines.map((e) => [e.id, { profile: { port: ports[model.key] }, updatedAt: '' }])) as Config['modelProfiles'][string]
+    const profile = { ...opts.modelProfile, port: ports[model.key] }
+    c.modelProfiles[model.key] = Object.fromEntries(engines.map((e) => [e.id, { profile, updatedAt: '' }])) as Config['modelProfiles'][string]
   }
 }
 
@@ -364,51 +375,53 @@ function standInEngine(id: string, binPath: string): Engine {
   return { id, name: id, binPath, kind: 'llama-server', version: '', capabilities: { kvTypes: [], flags: [] }, addedAt: '' } as Engine
 }
 
-/** The model library holds exactly the fixture models; no file is scanned. */
-function mockLibrary(t: TestContext, engine: StandInEngine): void {
-  const models = Object.values(engine.models)
-  t.mock.method(Scanner.prototype, 'list', () => ({ models, scanning: false, lastScanAt: '' }))
-  t.mock.method(Scanner.prototype, 'get', (key: string) => models.find((m) => m.key === key))
-  t.mock.method(Scanner.prototype, 'rescan', () => Promise.resolve())
-}
+/** The model libraries of the stand-in engines a test boots daemons on. The library is mocked once per test, so two
+ *  rigs running at once each see their own engine's fixture models: a daemon's scanner answers the models of the
+ *  engine it was booted with, and a scanner not yet known (the boot scan of the daemon being booted) the models of the
+ *  boot in progress, or with none in progress (a daemon the test booted on a rig's data folder) those of the last rig
+ *  booted. Daemons boot one after another, so at most one boot is in progress. No file is scanned. */
+export class FixtureLibraries {
+  private static readonly byTest = new WeakMap<TestContext, FixtureLibraries>()
+  private readonly byScanner = new Map<Scanner, ModelEntry[]>()
+  private booting: ModelEntry[] | null = null
+  private lastBooted: ModelEntry[] = []
 
-/** A daemon booted the way test-daemon.ts boots one, but on an existing data directory and with the startup auto-load
- *  path on, as the real start after a stop or a crash runs it. */
-async function bootOnDataDir(dataDir: string, media: Record<string, unknown>): Promise<MediaDaemon> {
-  const telemetryBefore = process.env[TELEMETRY_ENV]
-  process.env[TELEMETRY_ENV] = 'off'
-  const store = ConfigStore.load(join(dataDir, 'config.json'))
-  const booted = await bootDaemon({
-    store,
-    version: 'test',
-    listenPort: 0,
-    openBrowser: false,
-    printToken: false,
-    tunnel: false,
-    autoLoad: true,
-    checkAppUpdates: false,
-    reconcileTailscale: false,
-    media,
-  } as BootOptions)
-  await eventually(() => Boolean(booted.deps.bindPort), 'the restarted daemon binds')
-  const origin = `http://127.0.0.1:${booted.deps.bindPort}`
-  const logs: EventLog[] = []
-  return {
-    ...booted,
-    origin,
-    dataDir,
-    client: new ContractClient(origin),
-    subscribe(headers = {}) {
-      const log = EventLog.subscribe(origin, headers)
-      logs.push(log)
-      return log
-    },
-    async stop() {
-      for (const log of logs) log.close()
-      await booted.close()
-      stopDaemonTicks()
-      if (telemetryBefore === undefined) delete process.env[TELEMETRY_ENV]
-      else process.env[TELEMETRY_ENV] = telemetryBefore
-    },
+  private constructor(t: TestContext) {
+    const libraries = this
+    t.mock.method(Scanner.prototype, 'list', function (this: Scanner) {
+      return { models: libraries.modelsOf(this), scanning: false, lastScanAt: '' }
+    })
+    t.mock.method(Scanner.prototype, 'get', function (this: Scanner, key: string) {
+      return libraries.modelsOf(this).find((m) => m.key === key)
+    })
+    t.mock.method(Scanner.prototype, 'rescan', () => Promise.resolve())
+  }
+
+  /** The libraries of `t`'s daemons, mocked on first use. */
+  static of(t: TestContext): FixtureLibraries {
+    const known = FixtureLibraries.byTest.get(t)
+    if (known) return known
+    const libraries = new FixtureLibraries(t)
+    FixtureLibraries.byTest.set(t, libraries)
+    return libraries
+  }
+
+  /** Boots a daemon whose library holds `engine`'s fixture models. */
+  async whileBooting(engine: StandInEngine, boot: () => Promise<MediaDaemon>): Promise<MediaDaemon> {
+    assert.equal(this.booting, null, 'two stand-in daemons boot at once')
+    const models = Object.values(engine.models)
+    this.booting = models
+    try {
+      const daemon = await boot()
+      this.byScanner.set(daemon.deps.scanner, models)
+      this.lastBooted = models
+      return daemon
+    } finally {
+      this.booting = null
+    }
+  }
+
+  private modelsOf(scanner: Scanner): ModelEntry[] {
+    return this.byScanner.get(scanner) ?? this.booting ?? this.lastBooted
   }
 }
