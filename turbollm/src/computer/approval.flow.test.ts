@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ActResult, ModelReply } from '../test-support/tests/computer-fakes'
-import { button, call, click, deferred, finish } from '../test-support/tests/computer-fakes'
+import { button, call, click, deferred, finish, passwordField } from '../test-support/tests/computer-fakes'
 import { createHarness, type Harness } from '../test-support/tests/computer-harness'
 
 const DAY = 86_400_000
@@ -319,10 +319,15 @@ test('characterisation: saving a setting that does not move the daemon leaves th
   assert.equal(h.browsers.launched.length, 1)
 })
 
-/** A run stopped at the request for one character pressed into the password field. */
+/** A run stopped at the request for one character pressed into `e3`. The observation and the browser's account agree
+ *  on what that field is: either one calling it sensitive is enough, so an ordinary field must be ordinary in both. */
 async function atKeyed(reply: ModelReply, sensitive: boolean) {
   const h = await createHarness()
-  Object.assign(h.page, { inspect: async () => ({ name: 'Password', controls: [], sensitive, unclassified: false }) })
+  const field = sensitive
+    ? passwordField('e3')
+    : ({ ref: 'e3', kind: 'field', name: 'Promo code', field: { type: 'text', label: 'Promo code' } } as const)
+  h.page.elements = [field]
+  Object.assign(h.page, { inspect: async () => ({ name: field.name, controls: [], sensitive, unclassified: false }) })
   return atSend([reply, finish()], h)
 }
 
@@ -336,6 +341,8 @@ test('CU-C-017.2 a character pressed into a sensitive field is shown as sensitiv
 
 test('CU-C-017.2 a character pressed into an ordinary field shows the text to be typed', async () => {
   const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3', risky: true }), false)
+  assert.deepEqual(request.risks, ['model-marked'])
+  assert.equal(request.target, 'Promo code')
   assert.equal(request.text, 'z')
   assert.equal(request.sensitive, false)
   await h.stop(id)
