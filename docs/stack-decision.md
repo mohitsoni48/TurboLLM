@@ -260,3 +260,26 @@ are a table in the chat database (`api_videos`, `media/store/media-schema.ts`, s
 (`src/gateway/held-requests.ts`) wait on `ComfyGuard`'s own predicate and use Hono's `streamSSE` with the existing
 `holdOpen` and `pingWhilePending`. No dependency was added.
 Evidence: `src/media/api/test/*.test.ts` (vector, gateway, held, images, videos and jobs suites).
+
+## media-store-integrity (daemon, `docs/dexter/media-store-integrity-web-typescript-plan.md`)
+
+### Record, then file, then visible: a not-visible state on the media record (MSTI-C-101, MSTI-C-102, MSTI-C-108)
+How: schema step 6 adds `media_items.visible` (default 1, so every existing record stays visible). A store
+(`media/store/media-placement.ts`) writes its records with `visible = 0` in one SQLite transaction, renames each staged
+file into place, then in one more transaction sets `visible = 1` together with the references and, for a job, the
+job's `done` record (`JobBook.saveDone`), checking the job's abort signal first; only after that commit are the items
+announced and the live job moved to `done`. Every reader (`LIVE`, `get`, the request-key lookup, the last-reference
+step, the NSFW judge's pending query) reads visible records only; the orphan sweep's "known IDs" keep any record's file.
+A failure rolls back by deleting the not-visible rows in one transaction and unlinking the moved and staged files before
+the error is reported. At boot `MediaModule.recover` removes every not-visible record and its file before the
+temporary folder is cleared and before the queue takes work. No dependency was added.
+Evidence: `src/media/test/integrity/msti-store-faults.test.ts`, `msti-store-restart.test.ts`, `msti-job-done.test.ts`,
+`msti-import-holds.test.ts`.
+
+### One serve step for stored files (MSTI-C-104)
+How: `media/http/stored-file-answer.ts` `answerStoredFile(c, store, item, rules)` answers the parent's file read, the
+gallery transfer address and the API's video content with Hono's `c.body` over `Readable.toWeb(createReadStream)` and
+the existing `byteRange` parser. Its interface (status, headers, range handling, the streamed body, and the
+`onLastByte` hook) is the seam a forwarded-range change reuses. No dependency was added.
+Evidence: `src/media/test/characterisation/msti-char-serve.test.ts`, `src/media/test/integrity/msti-api-content.test.ts`,
+`msti-serve-memory.measure.ts`.

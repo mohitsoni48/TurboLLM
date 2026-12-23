@@ -1,11 +1,9 @@
 // Jobs as the routes and the event channel see them (MGEN-C-002, MGEN-C-003, MGEN-C-010-013, MGEN-C-041,
 // MGEN-C-043, MGEN-C-105): availability, submission with its refusals, status, cancel, the queue snapshot and the
 // snapshot a subscriber gets first. Every read is filtered to what the reading credential may see.
-import type { BackendSwitch } from './backend/backend-switch'
-import type { MediaClock } from './clock'
 import { maySee, type MediaCredential } from './domain/access'
 import { REFUSING_STATES } from './domain/availability'
-import type { MediaEventSink } from './events/media-event-hub'
+import type { BackendAvailability } from './queue/backend-availability'
 import type { GenerationQueue } from './queue/generation-queue'
 import type { LiveJob } from './queue/job-book'
 import type { JobRecord } from './queue/job-record'
@@ -15,31 +13,17 @@ import type { MediaRepository } from './store/media-repository'
 import type { AvailabilityView, JobService, SubmitOutcome } from './job-service'
 
 export class MediaJobs implements JobService {
-  private lastAvailability: string | null = null
-
   constructor(
     private readonly deps: {
-      backend: BackendSwitch
+      availability: BackendAvailability
       queue: GenerationQueue
       status: QueueStatus
-      events: MediaEventSink
       media: MediaRepository
-      clock: MediaClock
     },
   ) {}
 
-  async availability(): Promise<AvailabilityView> {
-    const read = await this.deps.backend.availability()
-    const view: AvailabilityView = { state: read.state, modes: read.state === 'ready' ? [...this.deps.backend.modes()] : [], ...(read.machine ? { machine: read.machine } : {}) }
-    this.noteAvailability(view)
-    return view
-  }
-
-  /** Sends an availability state the daemon knows without asking the backend (a start under way). */
-  noteAvailability(view: AvailabilityView): void {
-    if (view.state === this.lastAvailability) return
-    this.lastAvailability = view.state
-    this.deps.events.publish({ name: 'mgen.availability', credential: null, data: { ...view } })
+  availability(): Promise<AvailabilityView> {
+    return this.deps.availability.read()
   }
 
   async submit(request: JobRequest, credential: string): Promise<SubmitOutcome> {

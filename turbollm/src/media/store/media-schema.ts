@@ -86,6 +86,10 @@ const SCHEMA_STEPS: readonly string[] = [
      request     TEXT NOT NULL
    );
    CREATE INDEX IF NOT EXISTS idx_api_videos_listed ON api_videos(deleted_at, created_at, id);`,
+  // media-store-integrity (MSTI-C-101, MSTI-C-102): a store writes its records not visible, moves the files into
+  // place, then makes them visible; a record a stopped store left not visible is removed at the next start. Every
+  // record written before was complete, so it is visible.
+  `ALTER TABLE media_items ADD COLUMN visible INTEGER NOT NULL DEFAULT 1;`,
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {

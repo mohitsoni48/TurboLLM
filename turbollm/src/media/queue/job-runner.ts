@@ -14,6 +14,8 @@ export interface RunningJob {
 
 export class JobRunner {
   private current: { job: LiveJob; finished: () => void; saving: boolean } | null = null
+  /** Each job whose outputs are being saved, until its store has finished or rolled back. */
+  private readonly saves = new Map<string, Promise<void>>()
 
   constructor(
     private readonly book: JobBook,
@@ -45,6 +47,11 @@ export class JobRunner {
     })
   }
 
+  /** Resolves once `id`'s outputs are no longer being saved (at once when they are not). */
+  saved(id: string): Promise<void> {
+    return this.saves.get(id) ?? Promise.resolve()
+  }
+
   /** The job the backend is working on, if any. */
   runningJob(): LiveJob | null {
     return this.current?.job ?? null
@@ -63,7 +70,7 @@ export class JobRunner {
     else if (event.type === 'failure') this.book.apply(job, 'fail', { category: event.category ?? 'backend_failed', detail: event.detail })
     else if (!current.saving) {
       current.saving = true
-      void this.save(job, event)
+      this.follow(job.record.id, this.save(job, event))
     }
   }
 
@@ -81,8 +88,8 @@ export class JobRunner {
     if (event.resolved) job.record = { ...job.record, resolved: { ...job.record.resolved, ...event.resolved } }
     const facts = { ...job.record, workflow: job.record.workflow }
     try {
-      const items = await this.store.storeOutputs(facts, event.outputs.map((output) => () => output.open()), job.abort.signal)
-      this.book.apply(job, 'done', { mediaIds: items.map((item) => item.id) })
+      const opens = event.outputs.map((output) => () => output.open())
+      await this.store.storeOutputs(facts, opens, job.abort.signal, (mediaIds) => this.book.saveDone(job, mediaIds))
     } catch (error) {
       if (job.abort.signal.aborted) return
       if (error instanceof MediaRejectedError) {
@@ -91,6 +98,11 @@ export class JobRunner {
       }
       this.book.apply(job, 'fail', { category: 'backend_failed', detail: error instanceof Error ? error.message : String(error) })
     }
+  }
+
+  private follow(id: string, saving: Promise<void>): void {
+    this.saves.set(id, saving)
+    saving.finally(() => this.saves.delete(id)).catch((error: unknown) => console.error(`[media] saving the outputs of job ${id} failed: ${String(error)}`))
   }
 
   /** The job ended (any way): the runner is free for the next one. */

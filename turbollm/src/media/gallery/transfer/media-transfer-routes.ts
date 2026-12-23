@@ -9,6 +9,7 @@ import type { AddressRequest, TransferAddress } from '../../../contract/media-ga
 import type { ForwardedMedia, HostRead } from '../../backend/forwarding/forwarded-media'
 import { hostUnreachable } from '../../http/host-media'
 import { refuse } from '../../http/refusal'
+import { answerStoredFile, onLastByte } from '../../http/stored-file-answer'
 import { denied, type MediaMount, notFound } from '../../http/route-access'
 import type { MediaItem } from '../../store/media-repository'
 import type { MediaStore } from '../../store/media-store'
@@ -16,7 +17,6 @@ import { deletedRefusal } from '../gallery-refusals'
 import { downloadName } from '../domain/download-name'
 import { utcOffsetMinutes } from '../domain/time-zone'
 import type { ThumbnailCache } from '../thumbnails/thumbnail-cache'
-import { byteRange } from './byte-range'
 import type { TransferTarget, TransferTokens } from './transfer-tokens'
 
 export const TRANSFER_PATH = '/api/v1/media-transfer'
@@ -79,7 +79,7 @@ export function registerMediaTransferRoutes(app: Hono, parts: TransferParts, mou
       const read = await parts.forwarded.file(item.id, c.req.raw.signal)
       return hostStream(c, read.kind === 'ok' ? { ...read, value: onLastByte(read.value, spend) } : read, item.mediaType, { 'content-disposition': disposition, 'content-length': String(item.bytes) })
     }
-    return localFile(c, parts.store, item, disposition, spend)
+    return answerStoredFile(c, parts.store, item, { ranges: 'single_range', validator: 'media_id', disposition, cache: 'no-store', onLastByte: spend }) ?? c.body(null, 404)
   })
 }
 
@@ -127,54 +127,4 @@ export function hostRefusal(c: Context, read: Exclude<HostRead<unknown>, { kind:
 function hostStream(c: Context, read: HostRead<ReadableStream<Uint8Array>>, contentType: string, extra: Record<string, string> = {}): Response {
   if (read.kind !== 'ok') return hostRefusal(c, read)
   return c.body(read.value, 200, { 'content-type': contentType, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', ...extra })
-}
-
-/** The stored file, or the one span a `Range` asks for (SF-61); `spend` runs once a response delivers the last byte. */
-function localFile(c: Context, store: MediaStore, item: MediaItem, disposition: string, spend: () => void): Response {
-  const etag = `"${item.id}"`
-  const range = rangeAsked(c, etag, item.bytes)
-  if (range === 'unsatisfiable') return c.body(null, 416, { 'content-range': `bytes */${item.bytes}` })
-  const file = store.file(item.id, range ?? undefined)
-  if (!file) return c.body(null, 404)
-  const headers: Record<string, string> = {
-    'content-type': item.mediaType,
-    'content-disposition': disposition,
-    'x-content-type-options': 'nosniff',
-    'cache-control': 'no-store',
-    'accept-ranges': 'bytes',
-    etag,
-  }
-  const reachesEnd = !range || range.end === item.bytes - 1
-  const web = NodeReadable.toWeb(file) as ReadableStream<Uint8Array>
-  const body = reachesEnd ? onLastByte(web, spend) : web
-  if (!range) return c.body(body, 200, { ...headers, 'content-length': String(item.bytes) })
-  return c.body(body, 206, { ...headers, 'content-length': String(range.end - range.start + 1), 'content-range': `bytes ${range.start}-${range.end}/${item.bytes}` })
-}
-
-/** The span `Range` asks for, or null for the whole file: also when `If-Range` names anything but this file's
- *  strong ETag (RFC 9110 section 13.1.5). */
-function rangeAsked(c: Context, etag: string, size: number): ReturnType<typeof byteRange> {
-  const ifRange = c.req.header('if-range')
-  if (ifRange !== undefined && ifRange.trim() !== etag) return null
-  return byteRange(c.req.header('range'), size)
-}
-
-/** `body` passed through unchanged, calling `delivered` once its last chunk has been handed on; a reader that
- *  cancels first (a dropped connection) never calls it. */
-function onLastByte(body: ReadableStream<Uint8Array>, delivered: () => void): ReadableStream<Uint8Array> {
-  const reader = body.getReader()
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const next = await reader.read()
-      if (!next.done) {
-        controller.enqueue(next.value)
-        return
-      }
-      controller.close()
-      delivered()
-    },
-    cancel(reason) {
-      return reader.cancel(reason)
-    },
-  })
 }

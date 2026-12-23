@@ -1467,3 +1467,19 @@ MSTI-C-104 says the serve step "always sets the stored content type, `x-content-
 During a store the record exists but is not visible. A retry with the same request key arriving in that window has two choices. If the lookup ignores not-visible records (planned), it stores a second item, as today's race already does (MSTI-SB-3). If the lookup returns the not-visible record, it answers with an item that is not yet visible, which MSTI-C-002 forbids.
 
 **Recommendation:** ignore not-visible records in the request-key lookup now. Track the race under MSTI-SB-3.
+
+## media-store-integrity · web-typescript (implementation, contract revision 9): tests that disagree with the spec
+
+Raised while building on the failing tests of `58e91260`. Test files are read-only for the implementer; each entry names the test, why it fails against a build that meets the criterion, and a proposed fix for the test author. No production code works around them.
+
+### MSTI-SF-10: The MSTI-C-007.4 poll reads the job and the listing in two requests (test defect)
+
+`src/media/test/integrity/msti-job-done.test.ts`, `pollWhileSaving`: each poll sends `GET .../jobs/:id` and only then `GET /api/v1/media` (all pages). The job's `done` state and its items' visibility commit together in one transaction, and the live job is updated in the same synchronous step, so no single request can see one without the other. Two sequential requests can: when the commit falls between the status answer and the listing, the poll records "`saving` with both outputs listed" although nothing broke the rule. In the run on the candidate, 3 of 20 polling runs hit that window (`run 9`, `run 10`, `run 15`), each with one poll only.
+
+**Proposed fix:** read the listing first and the status second (a commit between them then shows "not listed, done", which the done branch accepts because it reads the files itself), or retry a poll whose two reads disagree once and fail only when the disagreement persists.
+
+### MSTI-SF-11: The MSTI-C-007.4 concurrency variant counts the registrations' moves as the job's outputs (test defect)
+
+Same file, test "concurrency: the same while two large registrations store at the same time": `outputs = w.faults.movedIds(since)` names every move into place since the poll began, which includes the two concurrent registrations' moves (their 8 MiB uploads are still staging when the poll starts). Those registrations are legitimately listed while the job is still `saving`, so every poll after their moves records "`saving` with <registration IDs> listed" (every poll after those moves, in the run on the candidate), and a `done` poll would also fail its "media IDs equal the outputs" comparison.
+
+**Proposed fix:** take the job's outputs from the fault log entries whose media IDs are not among the registrations' answered IDs, or from `status.media_ids` once done, and judge listed IDs only against those.

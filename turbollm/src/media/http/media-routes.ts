@@ -1,13 +1,13 @@
 // The media store routes (MGEN-C-052-058, MGEN-C-108): read, file, list, summary, register and delete, mounted on the
 // daemon's API and on the Turbo Link façade with the same handlers. A Turbo Link token reaches only its own items.
 import type { Context, Hono } from 'hono'
-import { Readable } from 'node:stream'
 import type { MediaCredential } from '../domain/access'
 import type { MediaModule } from '../media-module'
 import { MediaRejectedError } from '../store/media-store'
 import type { MediaItem } from '../store/media-repository'
 import { deletedView, mediaView } from './media-views'
 import { refuse } from './refusal'
+import { answerStoredFile } from './stored-file-answer'
 import { denied, type MediaMount, notFound } from './route-access'
 import { readRegistration } from './registration-body'
 import { ForwardRefusal } from '../backend/forwarding/forwarded-media'
@@ -59,16 +59,13 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_read')
     if (found instanceof Response) return found
     if (media.forwarding?.media.isOnHost(found.id) && media.store.repo.isLive(found.id)) return hostFile(c, media.forwarding, found)
-    const file = media.store.file(found.id)
-    if (!file) return notFound(c)
-    const headers = { 'content-type': found.mediaType, 'content-length': String(found.bytes), 'x-content-type-options': 'nosniff' }
-    return c.body(Readable.toWeb(file) as ReadableStream<Uint8Array>, 200, headers)
+    return answerStoredFile(c, media.store, found, { ranges: 'whole_file', validator: 'none' }) ?? notFound(c)
   })
 
   app.delete(`${base}/:id`, (c) => {
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_delete')
     if (found instanceof Response) return found
-    media.store.delete(found.id)
+    media.store.delete(found.id, 'by_sweep')
     media.forwarding?.media.followDeleted([found])
     const item = media.store.get(found.id) ?? found
     if (found.deletedAt === null && item.deletedAt !== null) onDeleted?.(item)

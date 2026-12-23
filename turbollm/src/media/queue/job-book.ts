@@ -24,6 +24,14 @@ export interface JobEnd {
   mediaIds?: string[]
 }
 
+/** A state change worked out and not yet made the live job's state. */
+interface JobStepTaken {
+  record: JobRecord
+  previousAt: number | null
+  at: number
+  interruptBackend: boolean
+}
+
 export class JobBook {
   private readonly live = new Map<string, LiveJob>()
   /** Set at daemon stop: the database closes, and the next boot records every unfinished job as interrupted. */
@@ -60,28 +68,21 @@ export class JobBook {
 
   /** Applies one state event; returns whether it changed the state and whether the backend must be interrupted. */
   apply(job: LiveJob, event: JobEvent, end: JobEnd = {}): { changed: boolean; interruptBackend: boolean } {
-    const before = job.record.state
-    const step = applyJobEvent(before, event)
-    if (!step.changed || this.closed) return { ...step, changed: false, interruptBackend: false }
-    const now = this.deps.clock.now()
-    const previousAt = job.record.timestamps[before] ?? null
-    job.record = { ...job.record, state: step.state, timestamps: { ...job.record.timestamps, [step.state]: now } }
-    job.progress = { ...job.progress, stage: null }
-    if (step.state === 'done') job.record.media_ids = end.mediaIds ?? []
-    if (step.state === 'failed' && end.category) {
-      const reason = failureReason(end.category, end.detail ?? null)
-      job.record.category = end.category
-      job.record.reason = fillString(reason.reasonKey, { detail: reason.detail ?? '' })
-    }
-    if (isEnded(step.state)) {
-      job.progress = { ...job.progress, preview: null }
-      job.abort.abort()
-      this.live.delete(job.record.id)
-    }
-    this.deps.repo.save(job.record)
-    this.deps.log.stateChanged(job.record, previousAt, now)
-    this.publish(job)
-    return step
+    const step = this.stepOf(job, event, end)
+    if (!step) return { changed: false, interruptBackend: false }
+    this.deps.repo.save(step.record)
+    this.enact(job, step)
+    return { changed: true, interruptBackend: step.interruptBackend }
+  }
+
+  /** Writes `job`'s `done` record naming `mediaIds` without changing the live job, for the transaction that makes its
+   *  items visible (MSTI-C-108); answers the step that makes it the job's state once that transaction has committed.
+   *  Throws when the job can no longer end done (it ended, or the daemon is stopping). */
+  saveDone(job: LiveJob, mediaIds: readonly string[]): () => void {
+    const step = this.stepOf(job, 'done', { mediaIds: [...mediaIds] })
+    if (!step) throw new Error(`job ${job.record.id} can no longer end done`)
+    this.deps.repo.save(step.record)
+    return () => this.enact(job, step)
   }
 
   /** A rendering job's step; the percent sent never goes down (MGEN-C-040.2). */
@@ -142,6 +143,35 @@ export class JobBook {
       record,
       ...(ended ? { end: endOf(record) } : {}),
     }
+  }
+
+  /** The record `event` moves the job to, or null when the event changes nothing or the book is closed. */
+  private stepOf(job: LiveJob, event: JobEvent, end: JobEnd): JobStepTaken | null {
+    const before = job.record.state
+    const step = applyJobEvent(before, event)
+    if (!step.changed || this.closed) return null
+    const now = this.deps.clock.now()
+    const record: JobRecord = { ...job.record, state: step.state, timestamps: { ...job.record.timestamps, [step.state]: now } }
+    if (step.state === 'done') record.media_ids = end.mediaIds ?? []
+    if (step.state === 'failed' && end.category) {
+      const reason = failureReason(end.category, end.detail ?? null)
+      record.category = end.category
+      record.reason = fillString(reason.reasonKey, { detail: reason.detail ?? '' })
+    }
+    return { record, previousAt: job.record.timestamps[before] ?? null, at: now, interruptBackend: step.interruptBackend }
+  }
+
+  /** Makes a saved step the live job's state: progress, the end of its work, the log line and the job event. */
+  private enact(job: LiveJob, step: JobStepTaken): void {
+    job.record = step.record
+    job.progress = { ...job.progress, stage: null }
+    if (isEnded(step.record.state)) {
+      job.progress = { ...job.progress, preview: null }
+      job.abort.abort()
+      this.live.delete(job.record.id)
+    }
+    this.deps.log.stateChanged(job.record, step.previousAt, step.at)
+    this.publish(job)
   }
 
   private publish(job: LiveJob): void {

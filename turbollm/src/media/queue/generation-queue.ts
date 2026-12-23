@@ -4,8 +4,8 @@
 import { randomUUID } from 'node:crypto'
 import type { BackendInputs, MediaBackend } from '../backend/contract'
 import type { MediaClock } from '../clock'
-import { QueueModel } from '../domain/queue-model'
-import { MGEN_LIMITS } from '../domain/values'
+import type { QueueModel } from '../domain/queue-model'
+import type { BackendReadiness } from './backend-starter'
 import type { JobBook, LiveJob } from './job-book'
 import type { JobRecord } from './job-record'
 import type { JobRunner } from './job-runner'
@@ -24,8 +24,8 @@ export interface QueueGpuHold {
   stop(): void
 }
 
-/** Brings a stopped backend up before a job runs on it (MGEN-C-003); false when it did not come up. */
-export type BackendStarter = (job: LiveJob) => Promise<boolean>
+/** Brings a stopped backend up before a job runs on it (MGEN-C-003). */
+export type BackendStart = (job: LiveJob) => Promise<BackendReadiness>
 
 export type SubmitResult =
   | { ok: true; id: string; state: string; jobsAhead: number }
@@ -40,9 +40,14 @@ export interface QueueListener {
   started(): void
 }
 
+/** How many jobs wait in `model`, the running one not counted (the model-wait count, MGEN-C-031.2). */
+export function waitingJobs(model: QueueModel, book: JobBook): number {
+  return model.jobs().filter((id) => book.liveJob(id)?.record.state === 'queued').length
+}
+
 export class GenerationQueue {
   readonly book: JobBook
-  private readonly model = new QueueModel({ maxJobs: MGEN_LIMITS.queueMaxJobs })
+  private readonly model: QueueModel
   private readonly runner: JobRunner
   private readonly inputs = new Map<string, { inputs: BackendInputs; workflow: unknown }>()
   private readonly unlisten: () => void
@@ -53,21 +58,18 @@ export class GenerationQueue {
     private readonly deps: {
       backend: MediaBackend
       book: JobBook
-      runner: (book: JobBook) => JobRunner
+      model: QueueModel
+      runner: JobRunner
       hold: QueueGpuHold
       clock: MediaClock
-      startBackend: BackendStarter
+      startBackend: BackendStart
       listener: QueueListener
     },
   ) {
     this.book = deps.book
-    this.runner = deps.runner(this.book)
+    this.model = deps.model
+    this.runner = deps.runner
     this.unlisten = this.runner.listen()
-  }
-
-  /** Jobs before `id` in the queue. */
-  aheadOf(id: string): number {
-    return this.model.aheadOf(id)
   }
 
   /** Remembers the request keys of stored records, so a key stays taken for its record's life (MGEN-C-012). */
@@ -138,9 +140,9 @@ export class GenerationQueue {
     }
   }
 
-  /** How many jobs wait in the queue, the running one not counted (the model-wait count, MGEN-C-031.2). */
-  waitingCount(): number {
-    return this.model.jobs().filter((id) => this.book.liveJob(id)?.record.state === 'queued').length
+  /** Resolves once the job's outputs are no longer being saved: stored, or rolled back after a cancel or failure. */
+  saved(id: string): Promise<void> {
+    return this.runner.saved(id)
   }
 
   /** IDs of the jobs queued or running, in order. */
@@ -194,7 +196,9 @@ export class GenerationQueue {
     this.deps.listener.started()
     let holds = held
     try {
-      if (!(await this.deps.startBackend(job))) return holds
+      const readiness = await this.deps.startBackend(job)
+      if (readiness === 'start_failed') this.failWaiting('backend_start_failed')
+      if (readiness !== 'ready') return holds
       if (!holds && this.deps.backend.sharesGpu()) {
         await this.deps.hold.acquire(() => this.book.apply(job, 'free_gpu'))
         holds = true

@@ -1541,3 +1541,37 @@ Noticed while writing this feature's characterisation and integrity tests. None 
 - **Safety net:** `npm run dev` by hand, the e2e suites.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised by media-store-integrity (implementation, web-typescript)
+
+Noticed while building this feature on `58e91260`. The refactors the plan depended on (R-A module assembly, R-B store split, R-C one delete operation) and MSTI-RP-6 (the awaited synchronous `clearTemp`) are done in this diff. The entries below are not.
+
+## MSTI-RP-10: Two copies of "the item this credential may reach" in the media routes
+
+- **Where:** `turbollm/src/media/http/media-routes.ts` (`visibleItem`) and `turbollm/src/media/gallery/transfer/media-transfer-routes.ts` (`visible`): the same refusal, lookup and per-record access check, written twice.
+- **Problem:** copy-paste of an access rule (Structure: one source of truth). MSTI-C-105 moved the rule itself into `maySee`, but the lookup around it is still copied, so a change to who may reach an item must be made in both.
+- **Evidence:** the two differ only in taking `MediaModule` or `MediaStore`; a fix to one silently misses the other.
+- **Proposal:** one `reachableItem(c, store, credential, action)` in `http/route-access.ts`, used by both route files.
+- **Safety net:** the characterisation serve and API suites, the gallery transfer and store access suites.
+- **Size and risk:** three files, mechanical.
+- **Blocks this feature?** No.
+
+## MSTI-RP-11: The daemon has no injected log boundary, so each module picks its own sink
+
+- **Where:** `turbollm/src/media/media-parts.ts` (the store's log writes `process.stderr` directly), `turbollm/src/media/gallery/gallery-log.ts` (`process.stdout.write`), the `JobLog` wiring (`console.info`), `media-transfer-routes.ts`, `forwarded-media.ts`, `generation-queue.ts` (`console.warn`).
+- **Problem:** hidden global output (Structure: every outbound effect goes through an injected boundary). Lines reach the log through three different sinks, and checks that count lines must know which one a module uses, because `captureDaemonLog` records a `console` line twice (MGAP-RP-13).
+- **Evidence:** MSTI-C-003.12 asks for exactly one line naming a failed removal; the store writes it to `process.stderr` only because a `console.warn` line would be counted twice.
+- **Proposal:** one `DaemonLog` interface (`info`, `warn`) built at boot and passed to the media module's parts, writing one line per call; checks capture it directly.
+- **Safety net:** the log-line checks of MGGL-C-107, MGAP-C-091 and MSTI-C-003.12.
+- **Size and risk:** the media module's parts and the gallery, medium; no persisted format changes.
+- **Blocks this feature?** No.
+
+## MSTI-RP-12: Files removed synchronously by a delete and by a store rollback
+
+- **Where:** `turbollm/src/media/store/media-files.ts` (`removeNow`, `discardNow`), called by `MediaStore.delete(id, 'now')` (the API video delete), the `MediaPlacement` rollback and the boot cleanup.
+- **Problem:** blocking file-system calls on a request path (the same class as MSTI-RP-2). They keep the one delete operation synchronous for its synchronous callers (the chat write observer, the forwarded delete, the import undo) and make a rollback finish before the failure is reported, which MSTI-C-002.1 and MSTI-C-008.2 observe right after the answer.
+- **Evidence:** unlinking a large file on a slow disk stalls every other request for that time; it happens only on an API video delete and on a failed or cancelled store.
+- **Proposal:** with MSTI-RP-2, make `delete` async for its one `now` caller (the API delete awaits it already) and keep the rollback awaited before the store rejects, using `fs/promises.rm`.
+- **Safety net:** the integrity API delete, store fault, cancel-while-saving and delete vector checks.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
