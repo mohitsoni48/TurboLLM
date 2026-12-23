@@ -42,10 +42,18 @@ const memoryAndUsage: ChatCase[] = [
   { id: 'ch-memory-list-unknown-cursor', criteria: ['RTMD-C-002.1'], group: 'memory and usage', route: 'GET /api/v1/memory', prepare: async () => ({ caller: HOST, path: '/api/v1/memory?cursor=rtmd-never-issued' }) },
   { id: 'ch-memory-delete', criteria: ['RTMD-C-002.1'], group: 'memory and usage', route: 'DELETE /api/v1/memory/:id', prepare: async (w) => ({ caller: HOST, path: `/api/v1/memory/${w.fx.memoryFact('The user lives in Lisbon.')}`, method: 'DELETE' }) },
   { id: 'ch-memory-delete-404', criteria: ['RTMD-C-002.1'], group: 'memory and usage', route: 'DELETE /api/v1/memory/:id', prepare: async () => ({ caller: HOST, path: '/api/v1/memory/rtmd-unknown-fact', method: 'DELETE' }) },
+  // The usage stats read the clock and the local zone (the window, its hourly buckets, the peak hour): both are fixed
+  // from the turn to the answer, so the case answers alike at any time and place.
   { id: 'ch-tokens-usage', criteria: ['RTMD-C-002.1'], group: 'memory and usage', route: 'GET /api/v1/tokens/usage', fresh: true, prepare: async (w) => {
+    const resetClock = w.rtmd.fixedClock()
+    const resetZone = w.rtmd.fixedZone()
+    w.fx.later(async () => {
+      resetClock()
+      resetZone()
+    })
     await w.fx.chatWithTurn()
     return { caller: HOST, path: '/api/v1/tokens/usage?range=7d' }
-  } },
+  }, settle: (w) => w.fx.settleLater() },
 ]
 
 const tools: ChatCase[] = [{ id: 'ch-tools-list', criteria: ['RTMD-C-002.1'], group: 'tool approvals', route: 'GET /api/v1/tools', prepare: async () => ({ caller: HOST, path: '/api/v1/tools' }) }]

@@ -147,6 +147,19 @@ export class RtmdDaemon {
     return () => this.t.mock.timers.reset()
   }
 
+  /** The process's local time zone is `zone` until the returned reset, or the test's end (token usage groups by local
+   *  day and hour). */
+  fixedZone(zone = 'UTC'): () => void {
+    const before = process.env.TZ
+    const reset = () => {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
+    process.env.TZ = zone
+    this.t.after(reset)
+    return reset
+  }
+
   /** Makes `model` name a linked computer that is down, as the model router answers for one (Turbo Link). */
   linkDown(model: string): void {
     const router = this.deps.modelRouter
