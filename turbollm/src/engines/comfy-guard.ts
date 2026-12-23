@@ -29,6 +29,7 @@ import type { ConfigStore, Engine } from '../config/config'
 import { LoadPausedError, type Manager, type StartOpts } from './manager'
 import { cacheEligible, restoreSlot, SAVE_CAP_MS, saveSlot, slotCacheDir, slotCacheKey, TTL_MS } from './slot-cache'
 import { emitInvalidation } from '../events/bus'
+import { stderrWarn } from '../observability/warn-line'
 
 /** The subset of the global `fetch` the reverse gate needs. Injectable so tests can
  *  assert the call without hitting the network (production defaults to global fetch). */
@@ -38,6 +39,16 @@ export type FetchImpl = (input: string, init?: RequestInit) => Promise<{ ok: boo
  *  hung ComfyUI must NOT stall a TurboLLM load — we treat the timeout as non-fatal and
  *  load anyway (the gate node treats an unreachable TurboLLM the same way). */
 const FREE_TIMEOUT_MS = 10_000
+
+/** How long the restore waits for the reloaded engine to run its model: just over the manager's 120 s readiness
+ *  window. Running at exactly this long after the wait began still restores (ERRS-C-001.8, .9). */
+const RESTORE_WAIT_MS = 130_000
+const RESTORE_POLL_MS = 500
+
+/** The prompt cache was saved but is not restored: one warn line with the reason, never the model (ERRS-C-001.11). */
+function skipRestore(reason: string): void {
+  stderrWarn(`[comfy-guard] prompt-cache restore skipped: ${reason}`)
+}
 
 /** The refusal freeComfyUIBeforeLoad throws (as a LoadPausedError, which Manager.load does not report as a failed
  *  load); Manager.load stores it as the engine's error, and release() recognises it there to resume that load. */
@@ -590,11 +601,13 @@ export class ComfyGuard {
   }
 
   /** Wait for the just-reloaded engine (`opts`) to reach 'running', then restore the saved KV cache
-   *  (F-014), if the model running then is the one it was saved from. Bounded poll: bails on 'error' or after ~130s
-   *  (just over the manager's 120s readiness window), or once `render` is no longer the latest acquire. The restore
-   *  itself is non-fatal — any failure leaves the prefix to re-prefill normally. */
+   *  (F-014), if the model running then is the one it was saved from. Bounded poll: ends on 'error' or once
+   *  RESTORE_WAIT_MS (just over the manager's 120s readiness window) have passed, or once `render` is no longer the
+   *  latest acquire. The restore itself is non-fatal — any failure leaves the prefix to re-prefill normally. Every
+   *  ending that skips the restore but a new render's writes one warn line saying why, never naming the model
+   *  (error surfacing ERRS-C-001). */
   private async restoreAfterReady(opts: StartOpts, filename: string, render: number): Promise<void> {
-    const deadline = Date.now() + 130_000
+    const deadline = Date.now() + RESTORE_WAIT_MS
     for (;;) {
       if (this.acquires !== render) {
         // A new render acquired meanwhile and stopped the engine. Its acquire saved the cache itself if the engine was
@@ -604,23 +617,21 @@ export class ComfyGuard {
         if (this.suspended === opts && this.cachedFile === null) this.cachedFile = filename
         return
       }
+      if (Date.now() > deadline) return skipRestore('the model was not ready in time')
       const state = this.manager.status().state
       if (state === 'running') break
-      if (state === 'error' || Date.now() > deadline) return
-      await this.sleep(500)
+      if (state === 'error') return skipRestore('the engine failed')
+      // Woken just past the deadline too, so a model not running by then is not restored into later.
+      await this.sleep(Math.min(RESTORE_POLL_MS, deadline + 1 - Date.now()))
     }
     // Only into the model it was saved from (the file is named by slotCacheKey: model path, launch args, engine
     // version). The reload's start can end with that model not running (ejected while it loaded, or a swap took the
     // primary), and the poll above then restored the cache into whatever model was running next.
     const running = this.manager.currentOpts()
-    if (!running || slotCacheKey(running) !== filename) return
+    if (!running || slotCacheKey(running) !== filename) return skipRestore('a different model is running')
     const base = this.manager.target()
-    if (!base) return
-    try {
-      await restoreSlot({ http: this.fetchImpl, base, dir: slotCacheDir(this.store.dir()), filename })
-    } catch {
-      /* non-fatal — slot-cache already swallows, but guard the await defensively */
-    }
+    if (!base) return skipRestore('the engine address is unknown')
+    await restoreSlot({ http: this.fetchImpl, base, dir: slotCacheDir(this.store.dir()), filename, model: opts.model.name })
   }
 
   private sleep(ms: number): Promise<void> {
