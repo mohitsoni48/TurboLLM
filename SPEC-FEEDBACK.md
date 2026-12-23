@@ -1468,3 +1468,68 @@ The line is `engine restart failed: ${e}` (`engine-lifecycle.ts:233`), which pri
 contract:errs-classifier-drain loads "the test install's shipped classifier model". It is fetched at build time into `turbollm/.nsfw-classifier/` (untracked); a fresh worktree does not have it, and the pass rules make its absence a failure.
 
 **Recommendation:** the test reads the model path from the install manifest and fails with a clear message naming the missing file; worktrees link `turbollm/.nsfw-classifier/` from the main checkout as they do `node_modules`.
+
+## test-support · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None blocks the plan; each needs the owner's yes or no before the build.
+
+### TSUP-SF-1: The streaming file flaked in a test with no fixed delay (TSUP-C-002.1, TSUP-C-011.1)
+
+- **Open question:** TSUP-C-002.1 requires 20 clean runs of the whole streaming file. TSUP-C-011.1 only removes the ten fixed delays. At Base, the one failure seen in 22 runs was in "closing the Thread settings dialog with Escape does not stop the reply" (`ChatScreen.streaming.test.tsx:314-325`), which has no fixed delay (TSUP-SB-2). The negative assertions after lines 647 and 677 (`toastError` not called) also have no positive effect to wait on.
+- **Options:**
+  1. Let the test author give that test's `waitFor`/`findBy` an explicit deadline (a deterministic wait with a deadline, TSUP-C-010). For the negative assertions, wait on a later positive effect, which is a stricter-or-equal placement. Consequence: no production change.
+  2. If the captured failure shows Escape reaching the stop handler, treat it as a product bug: a new criterion with a failing test, fixed under the owner's decision. Consequence: a production change outside TSUP-C-001.6.
+- **Recommendation:** option 1, after the test author captures the failure message in the Base control series. Option 2 only if the message shows `stopSpy` called.
+
+### TSUP-SF-2: Who edits existing test files (TSUP-C-011, -012, -030, -032, -034.6, -042.3, -044)
+
+- **Open question:** most criteria are met by editing existing test files: the flaky files, MGGL-C-043.2, `worker-order.test.ts`, `listing.test.ts`, `transfer.test.ts`, the nsfw suites, `blur-setting.test.tsx`, and the retired import tests. The implementer cannot change test files.
+- **Options:**
+  1. The test author makes those edits in its failing-test commit. The implementer writes only test-support modules and the production changes.
+  2. The owner lets the implementer edit those test files for this feature only.
+- **Recommendation:** option 1. It keeps the gate and gives review:tsup-assertions-kept one author per test edit.
+
+### TSUP-SF-3: Holds and observation windows under TSUP-C-010.4
+
+- **Open question:** inspect:tsup-wait-deadlines says a hold the system waits on and the test releases "is not a wait of the test". It still lists `gpu-guard-double.ts unloadEnds`, which is such a hold, as a gap to fix. `gpu-rig.ts holdUnloads` is the same kind of hold. `gpu-rig.ts watchStarts` is an observation window that resolves either way (it proves that no start happens), not a condition wait.
+- **Options:**
+  1. Every test-support hold gets a deadline that fails the test with a message (a forgotten release fails instead of hanging). Observation windows are named as such and allowed.
+  2. Only `unloadEnds` gets a deadline. Other holds stay open-ended.
+- **Recommendation:** option 1 (plan section 4.1).
+
+### TSUP-SF-4: The nsfw pre-feature store writes `turbollm.db` directly (TSUP-C-030.2)
+
+- **Open question:** `nsfw/test/test-support/pre-feature-store.ts:43` opens `turbollm.db` read-write on a stopped daemon's folder to build a store from an earlier release, and reads `media_schema` and `PRAGMA table_info` through it. TSUP-C-030.2 says `storage-probe.ts` is the only test-only module that opens the database for reading.
+- **Options:**
+  1. `storage-probe.ts` also exports `editStoppedStore(dataDir, edit)`, a read-write connection that refuses while the folder's daemon runs. `pre-feature-store.ts` uses it, so one module opens the file.
+  2. Exempt offline seeding of a stopped folder from TSUP-C-030.2.
+- **Recommendation:** option 1.
+
+### TSUP-SF-5: Per-layer request lists as views of the one request log (TSUP-C-040.4)
+
+- **Open question:** existing web tests read `daemon.requests`, `chat.media.requests`, gallery and card request lists, and some of these leave out `/api/v1/status` today. TSUP-C-040.4 says each request is in one log "in no second log".
+- **Options:**
+  1. Keep those names as read-only filtered views of the one log, filtered as each is today. Assertions stay as they are.
+  2. Remove them and have the test author rewrite every reader to filter `table.requests`. Consequence: many assertion edits for the assertion review.
+- **Recommendation:** option 1. A view stores nothing, so it is not a second log.
+
+### TSUP-SF-6: MGGL-C-043.2 needs a second gate to be deterministic (TSUP-C-012.1)
+
+- **Open question:** releasing the hold "once the stop has begun" lets the import run on while `close()` waits for its other steps. The import could finish and write its chat before the store closes, which would fail the test for a timing reason.
+- **Options:**
+  1. The test's gate also keeps items 2 and later waiting until the stop has finished. Only one `hold released` entry is recorded. The production hook stays the single `afterItem` call.
+  2. Release only after the stop has finished. Consequence: the answer settles before the release, so the record order of flow:tsup-stop-mid-import-order is not met.
+- **Recommendation:** option 1 (plan section 6.3).
+
+## test-support · web-typescript (implementation, contract revision 5)
+
+### TSUP-SF-7: The gate treats every test-support module under a `test/` folder as a test file, so the implementer cannot write the seams of plan section 4
+
+- **Open question:** the seam plan (sections 2 and 4) and TSUP-SF-2 option 1 give the test-support modules to the implementer. The Dexter gate (`dexter/gate.py` `TEST_PATH`, `(^|/)(tests?|...)/`) classifies any path with a `test/` folder as test code and refuses the implementer's writes there. Every module of section 4 sits under such a folder: `src/media/test/test-support/*.ts` (deadline, media-boot-seam, media-daemon, forward-restart, forward-pair, progress-restart, gpu-rig, gpu-stand-in, gpu-guard-double, progress-frames, test-backend, storage-probe, store-access, store-fixture, jobs-capture), `src/media/api/test/test-support/held-*.ts`, `src/media/gallery/test/test-support/import-gate.ts`, `src/media/nsfw/test/test-support/*.ts`, `src/media/workflows/test/test-support/*.ts`, `src/chat/media/test/test-support/chat-media-rig.ts` and every module of `web/src/test/` (fake-daemon-table, the gallery split, the chat daemon, the card, composer, workflow and downloads layers, the scenes, `setup.ts`). The first write (`src/media/test/test-support/deadline.ts`) was refused with "dexter-implementer cannot change tests".
+- **What is affected:** every bound criterion except TSUP-C-033.1, TSUP-C-033.2, TSUP-C-012.2 (characterisation), TSUP-C-042.1, TSUP-C-042.2 and TSUP-C-042.3, whose production parts are built (atomic writer, toast host, the no-op import hold seam). TSUP-C-033.3 also needs `nsfw/test/test-support/fake-classifier.ts`; TSUP-C-012.1 needs `gallery/test/test-support/import-gate.ts`.
+- **Options:**
+  1. The test author writes the test-support modules of plan section 4 (it may write under `test/`), against the interfaces the plan and the failing tests fix. Consequence: one role writes both the tests and the doubles they drive; QA still verifies against the production code.
+  2. The owner widens the gate for this feature so the implementer may write `test-support/` modules (not `*.test.*` files). Consequence: a gate change outside this target; the rest of the plan runs as written.
+  3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
+- **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
+- **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.

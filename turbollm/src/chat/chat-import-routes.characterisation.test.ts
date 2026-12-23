@@ -121,3 +121,66 @@ test('R1 characterisation MGGL-C-041.2 the pre-feature export fixture imports wi
   const chat = await imported(d, JSON.parse(galleryFixtureBytes('pre-feature.turbollm-chat.json').toString('utf8')))
   assert.deepEqual({ title: chat.title, messages: chat.messages.map((m) => [m.role, m.content]) }, { title: 'Fixture chat', messages: [['user', 'hello'], ['assistant', 'hi']] })
 })
+
+// TSUP-C-044.2: the answers of the route-table import tests (chat-import.test.ts transcript tests and
+// chat-routes.import-files.test.ts) asserted over HTTP on a booted daemon, before those tests are retired.
+const OTHER_CHATS_IMAGE = `attachment:${'b'.repeat(64)}.png`
+
+test('TSUP-C-044.2 characterisation tool calls keep id, name, args and result and leave out files and outputs', async (t) => {
+  const d = await daemon(t)
+  const chat = await imported(d, exportFile([
+    { role: 'user', content: 'Plot it' },
+    {
+      role: 'assistant', content: 'Done',
+      tool_calls: [{ id: 't1', name: 'run_python', args: { code: 'plot()' }, result: 'ok', files: [OTHER_CHATS_IMAGE], outputs: [{ name: 'chart.png', file: OTHER_CHATS_IMAGE, size: 8 }] }],
+    },
+  ]))
+  const reply = chat.messages.find((m) => m.role === 'assistant')
+  assert.deepEqual(reply?.toolCalls, [{ id: 't1', name: 'run_python', args: { code: 'plot()' }, result: 'ok' }])
+})
+
+test('TSUP-C-044.2 characterisation tool call entries that are not objects (null, a number, an array) are skipped', async (t) => {
+  const d = await daemon(t)
+  const chat = await imported(d, exportFile([
+    { role: 'user', content: 'Plot it' },
+    { role: 'assistant', content: 'Done', tool_calls: [{ id: 't1', name: 'run_python', args: {}, result: 'ok' }, null, 7, ['x']] },
+  ]))
+  const reply = chat.messages.find((m) => m.role === 'assistant')
+  assert.deepEqual(reply?.toolCalls?.map((call) => call.id), ['t1'])
+})
+
+test('TSUP-C-044.2 characterisation no imported message names the other chat’s file', async (t) => {
+  const d = await daemon(t)
+  const chat = await imported(d, exportFile([
+    { role: 'user', content: 'Plot it' },
+    { role: 'assistant', content: 'Done', tool_calls: [{ id: 't1', name: 'run_python', args: {}, result: 'ok', files: [OTHER_CHATS_IMAGE], outputs: [{ name: 'chart.png', file: OTHER_CHATS_IMAGE, size: 8 }] }] },
+  ]))
+  assert.equal(chat.messages.length, 2)
+  assert.ok(!JSON.stringify(chat.messages).includes(OTHER_CHATS_IMAGE), 'no message names the other chat’s file')
+})
+
+test('TSUP-C-044.2 characterisation transcripts: a voice-only user message takes its words as text, a typed one keeps both, an assistant reply has none', async (t) => {
+  const d = await daemon(t)
+  const chat = await imported(d, exportFile([
+    { role: 'user', content: '', transcript: 'what is the weather' },
+    { role: 'assistant', content: 'Sunny.' },
+    { role: 'user', content: 'my question', transcript: 'in Berlin' },
+  ]))
+  assert.deepEqual(chat.messages.map((m) => [m.content, m.transcript]), [
+    ['what is the weather', 'what is the weather'],
+    ['Sunny.', undefined],
+    ['my question', 'in Berlin'],
+  ])
+})
+
+test('TSUP-C-044.2 characterisation an assistant entry’s transcript is ignored', async (t) => {
+  const d = await daemon(t)
+  const chat = await imported(d, exportFile([{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', transcript: 'not mine' }]))
+  assert.deepEqual([chat.messages[1]?.content, chat.messages[1]?.transcript], ['', undefined])
+})
+
+test('TSUP-C-044.2 characterisation a transcript that is not a string (a number, an object) is ignored', async (t) => {
+  const d = await daemon(t)
+  const chat = await imported(d, exportFile([{ role: 'user', content: '', transcript: 42 }, { role: 'user', content: 'typed', transcript: { words: 'x' } }]))
+  assert.deepEqual(chat.messages.map((m) => [m.content, m.transcript]), [['', undefined], ['typed', undefined]])
+})

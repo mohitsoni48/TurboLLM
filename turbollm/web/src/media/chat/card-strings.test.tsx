@@ -21,6 +21,7 @@ import {
   FOX,
   generationPart,
   installCardRoutes,
+  chatMediaItem,
   mediaRecord,
   MODEL_NAME,
   pageAttached,
@@ -164,8 +165,8 @@ describe('chat-owned generation text', () => {
     ])
     const turn: LiveTurn = runningChat(daemon, 'hello', earlier)
     for (const job of jobs) daemon.jobs.set(String(job.id), job)
-    daemon.media_items.set('m-img', mediaRecord('m-img', { jobId: 'j-image' }))
-    daemon.media_items.set('m-vid', mediaRecord('m-vid', { type: 'video', width: 1280, height: 720, durationS: 2, prompt: 'waves', jobId: 'j-video' }))
+    daemon.seed(chatMediaItem('m-img', { jobId: 'j-image' }))
+    daemon.seed(chatMediaItem('m-vid', { type: 'video', width: 1280, height: 720, durationS: 2, prompt: 'waves', jobId: 'j-video' }))
     daemon.details.set('p-image', DETAILS)
     daemon.details.set('p-video', { ...DETAILS, job: { ...DETAILS.job, id: 'j-video', mode: 'text_to_video', requested: { prompt: 'waves', seed: 7, steps: 20 } } })
     routes.modelWait = waitingFor(2)

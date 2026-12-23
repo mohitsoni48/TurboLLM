@@ -14,7 +14,8 @@ import { writeFileAtomicSync } from '../../../util/atomic-write'
 
 export const STAND_IN_REPLY = 'stand-in reply'
 
-const ENGINE_SOURCE = `
+/** The default stand-in llama-server script; an engine probe passes its own to the constructor. */
+export const STAND_IN_SCRIPT = `
 const http = require('http')
 const fs = require('fs')
 const path = require('path')
@@ -99,8 +100,9 @@ export class StandInEngine {
   readonly bin = join(this.dir, 'llama-server')
   readonly models: FixtureModels
 
-  constructor() {
-    writeFileAtomicSync(join(this.dir, 'stand-in-engine.js'), ENGINE_SOURCE)
+  /** Writes `script` as this engine's llama-server, once: no one else writes it. */
+  constructor(script = STAND_IN_SCRIPT) {
+    writeFileAtomicSync(join(this.dir, 'stand-in-engine.js'), script)
     writeFileAtomicSync(this.bin, `#!/bin/sh\nexec "${process.execPath}" "${join(this.dir, 'stand-in-engine.js')}" "$@"\n`, { mode: 0o755 })
     this.models = { M: fixtureModel(this.dir, 'model-m'), X: fixtureModel(this.dir, 'model-x'), broken: fixtureModel(this.dir, 'broken-model') }
   }

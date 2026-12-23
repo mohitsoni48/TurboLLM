@@ -17,6 +17,8 @@ import {
   generationPart,
   installCardRoutes,
   JOB_ID,
+  type ChatMediaFields,
+  chatMediaItem,
   mediaRecord,
   PART_ID,
   shownText,
@@ -32,15 +34,15 @@ afterEach(() => {
 
 type MediaItemWire = GenerationPartWire['mediaItems'][number]
 
-/** Opens the chat holding the done forced reply to `/image <prompt>` whose job made `items`, each readable through the
- *  parent's media read as `records` says (default: a live record). */
-async function openDoneReply(prompt: string, items: MediaItemWire[], records: Record<string, Record<string, unknown>> = {}, mode = 'text_to_image'): Promise<void> {
+/** Opens the chat holding the done forced reply to `/image <prompt>` whose job made `items`, each seeded in the media
+ *  store as `stored` says (default: a live item). */
+async function openDoneReply(prompt: string, items: MediaItemWire[], stored: Record<string, ChatMediaFields> = {}, mode = 'text_to_image'): Promise<void> {
   await openChatApp(`/chat/${CHAT_ID}`, {}, (d) => {
     installCardRoutes(d)
     forcedChat(d, [generationPart({ lastState: 'done', mediaItems: items, requested: { mode, prompt } })], { prompt })
     d.jobs.set(JOB_ID, endedJob(JOB_ID, 'done', { mediaIds: items.map((item) => item.id) }))
     for (const item of items) {
-      d.media_items.set(item.id, records[item.id] ?? mediaRecord(item.id, { type: item.type, width: item.width, height: item.height, durationS: item.durationS, prompt }))
+      d.seed(chatMediaItem(item.id, stored[item.id] ?? { type: item.type, width: item.width, height: item.height, durationS: item.durationS, prompt }))
     }
     d.details.set(PART_ID, DETAILS)
   })
@@ -110,7 +112,7 @@ describe('done results inline', () => {
   })
 
   it('MGCH-C-037.4 a deleted item shows the deleted marker in its place', async () => {
-    await openDoneReply('a red fox', [{ id: 'm-1', type: 'image', width: 1024, height: 768 }], { 'm-1': mediaRecord('m-1', { deleted: true }) })
+    await openDoneReply('a red fox', [{ id: 'm-1', type: 'image', width: 1024, height: 768 }], { 'm-1': { deleted: true } })
 
     const deleted = await screen.findByTestId('mgch.result.deleted', undefined, { timeout: 3_000 })
 

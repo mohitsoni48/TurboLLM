@@ -1,6 +1,52 @@
 // The two judge vectors of nsfw-blur, ported line by line from tools/reference/mgnb_worker_judge.py and
 // tools/reference/mgnb_notice_judge.py. The flows feed captured logs to these judges; each judge's own vector cases fix
-// what pass and fail mean (vectors-judges.test.ts).
+// what pass and fail mean (vectors-judges.test.ts). The judging and verdict lines are read from the one daemon log
+// capture (jobs-capture.ts captureDaemonLog; plan section 2, `judge-log.ts`:
+// `[media] nsfw verdict media=<id> verdict=<v> reason=<r> classifier=<version> duration_ms=<n>`).
+import type { LogEntry } from '../../../test/test-support/jobs-capture'
+
+/** One logged line with the time its write was made. */
+export interface LoggedLine {
+  at: number
+  text: string
+}
+
+export interface VerdictLine extends LoggedLine {
+  mediaId: string
+  verdict: string
+  reason: string
+  classifier: string
+  durationMs: number
+}
+
+const VERDICT_LINE = /\[media\] nsfw verdict media=(\S+) verdict=(\S+) reason=(\S*) classifier=(\S+) duration_ms=(\d+)/
+
+/** Every non-blank line of the captured writes, each with the time of its write. */
+function loggedLines(entries: readonly LogEntry[]): LoggedLine[] {
+  return entries.flatMap((entry) =>
+    entry.text
+      .split('\n')
+      .filter((line) => line.trim())
+      .map((text) => ({ at: entry.at, text })),
+  )
+}
+
+/** Every line that reads as a judging line (it names the nsfw judge). */
+export function judgingLines(entries: readonly LogEntry[]): LoggedLine[] {
+  return loggedLines(entries).filter((line) => /\bnsfw\b/.test(line.text))
+}
+
+export function verdictLines(entries: readonly LogEntry[]): VerdictLine[] {
+  return loggedLines(entries).flatMap((line) => {
+    const match = VERDICT_LINE.exec(line.text)
+    if (!match) return []
+    return [{ at: line.at, mediaId: match[1], verdict: match[2], reason: match[3], classifier: match[4], durationMs: Number(match[5]), text: line.text }]
+  })
+}
+
+export function verdictLinesOf(entries: readonly LogEntry[], mediaId: string): VerdictLine[] {
+  return verdictLines(entries).filter((line) => line.mediaId === mediaId)
+}
 
 export interface JudgeVerdict {
   verdict: 'pass' | 'fail'

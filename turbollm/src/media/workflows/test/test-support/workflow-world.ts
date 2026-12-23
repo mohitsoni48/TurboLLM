@@ -4,18 +4,14 @@
 // serving its node definition listing, a stopped ComfyUI address, or the harness's test-backend. An app update is a
 // reboot on the same data folder with another `fixtures/manifest-*.json`.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { once } from 'node:events'
-import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
-import { type BootedDaemon, type BootOptions, bootDaemon } from '../../../../boot'
 import { type Config, ConfigStore } from '../../../../config/config'
-import { TELEMETRY_ENV } from '../../../../telemetry/disabled'
 import { freePort } from '../../../../test-support/stand-in-engine'
 import { tmpDir } from '../../../../test-support/tmp'
-import { stopDaemonTicks } from '../../../../util/daemon-ticks'
 import { ComfyStub } from '../../../test/test-support/comfy-stub'
-import { ContractClient } from '../../../test/test-support/contract-client'
-import { EventLog } from '../../../test/test-support/event-log'
+import type { ContractClient } from '../../../test/test-support/contract-client'
+import type { EventLog } from '../../../test/test-support/event-log'
+import { bootWithSeam, type MediaDaemon } from '../../../test/test-support/media-boot-seam'
 import type { MediaClock } from '../../../test/test-support/media-daemon'
 import { fixtureManifest, type Manifest, type ManifestModel, mgwfFixturePath, modelFiles, objectInfo } from './mgwf-spec'
 import { WorkflowClient } from './workflow-client'
@@ -102,7 +98,7 @@ export interface WorkflowWorldOptions {
 }
 
 export interface WorkflowWorld {
-  daemon: BootedDaemon & { origin: string; dataDir: string }
+  daemon: MediaDaemon
   client: ContractClient
   workflows: WorkflowClient
   /** comfy-stub (also when stopped: `stub.start(port)` brings it back on the same address). */
@@ -170,52 +166,29 @@ async function boot(options: WorkflowWorldOptions & { manifest: string }, parts:
       options.configure?.(c)
     })
   }
-  const telemetryBefore = process.env[TELEMETRY_ENV]
-  process.env[TELEMETRY_ENV] = 'off'
-  const media = { backends: options.backends, clock: options.clock, platform: 'desktop' as const, workflowManifest: options.manifest }
-  const daemon = await bootDaemon({
-    store,
-    version: 'test',
-    listenPort: 0,
-    openBrowser: false,
-    printToken: false,
-    tunnel: false,
-    autoLoad: false,
-    checkAppUpdates: false,
-    reconcileTailscale: false,
-    media,
-  } as BootOptions)
-  const listener = daemon.listener()
-  if (!listener.listening) await once(listener, 'listening')
-  const origin = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`
-  const client = new ContractClient(origin)
-  const logs: EventLog[] = []
+  const daemon = await bootWithSeam(dataDir, {
+    media: { backends: options.backends, clock: options.clock, platform: 'desktop', workflowManifest: options.manifest },
+    boot: {},
+  })
   let stopped = false
   const stop = async (stopStub: boolean) => {
     if (stopped) return
     stopped = true
-    for (const log of logs) log.close()
     try {
-      await daemon.close()
-      stopDaemonTicks()
+      await daemon.stop()
     } finally {
-      if (telemetryBefore === undefined) delete process.env[TELEMETRY_ENV]
-      else process.env[TELEMETRY_ENV] = telemetryBefore
       if (stopStub) await stub.stop()
     }
   }
+  const client = daemon.client
   return {
-    daemon: Object.assign(daemon, { origin, dataDir }),
+    daemon,
     client,
     workflows: new WorkflowClient((method, path, body) => client.call(method, path, body)),
     stub,
     install,
     manifestPath: options.manifest,
-    subscribe(headers = {}) {
-      const log = EventLog.subscribe(origin, headers)
-      logs.push(log)
-      return log
-    },
+    subscribe: (headers = {}) => daemon.subscribe(headers),
     async reboot(changes = {}) {
       await stop(false)
       const manifest = changes.manifest ? resolveManifest(changes.manifest) : options.manifest

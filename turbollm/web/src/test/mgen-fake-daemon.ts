@@ -1,4 +1,5 @@
-// A fake TurboLLM daemon for the media generation web UI tests, installed as the page's `fetch`. It answers the
+// A fake TurboLLM daemon for the media generation web UI tests, the bottom layer of the page's route table
+// (fake-daemon-table.ts). It answers the
 // routes the seam plan names (docs/dexter/media-generation-web-typescript-plan.md, section 5) from one in-memory
 // generation scene, holds the one `/api/v1/events` stream open and feeds it the named `mgen.*` events, records
 // every request the page makes (MGEN-W-003), and can drop and restore the page's connection (MGEN-W-002). Nothing
@@ -18,8 +19,10 @@
 // - media-generation/nsfw-blur (its seam plan, section 5): the status carries `nsfw { blur, classifier }`, a settings
 //   write of `mediaGeneration.blurNsfw` changes it and sends `mgnb.state` on every open stream, as the daemon pushes a
 //   setting change to every client (MGNB-C-106).
-import { vi } from 'vitest'
+import { fakeDaemonTable, PAGE_ORIGIN, type RecordedRequest, resetFakeDaemonTable } from './fake-daemon-table'
 import { hostNsfw, NSFW_OFF, type NsfwStatusWire } from './mgnb-wire'
+
+export type { RecordedRequest } from './fake-daemon-table'
 
 export type Credential = 'owner' | 'remote_with_media' | 'remote_without_media'
 export type QueuePhase = 'idle' | 'running' | 'reloading'
@@ -60,17 +63,9 @@ export interface GenerationScene {
   nsfw: NsfwStatusWire
 }
 
-export interface RecordedRequest {
-  method: string
-  /** Absolute URL as the page asked for it (relative URLs resolved against the page). */
-  href: string
-  path: string
-  body: unknown
-}
 
 export const ALL_MODES = ['text_to_image', 'text_to_video', 'image_to_image', 'image_to_video']
 export const COMFYUI_ADDRESS = 'http://192.168.1.50:8188'
-const PAGE_ORIGIN = 'http://localhost:3000'
 
 const EMPTY_STORAGE: StorageSummary = { total: { count: 0, bytes: 0 }, image: { count: 0, bytes: 0 }, video: { count: 0, bytes: 0 } }
 
@@ -179,13 +174,14 @@ function mergeDeep(target: Record<string, unknown>, patch: Record<string, unknow
   }
 }
 
-/** Installs the fake daemon as `fetch`. Call `uninstall()` (or `vi.unstubAllGlobals()`) after the test. */
+/** Installs the fake daemon on the page's route table. `uninstall()` ends the table (setup.ts also does after each test). */
 export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const credential = options.credential ?? 'owner'
   const scene: GenerationScene = { ...IDLE_SCENE, ...options.scene }
   const settings = baseSettings(options.comfyui ?? {}, options.settings ?? {})
   ;(settings.mediaGeneration as Record<string, unknown>).blurNsfw = scene.nsfw.blur
-  const requests: RecordedRequest[] = []
+  const table = fakeDaemonTable()
+  const requests: RecordedRequest[] = table.requests
   const streams = new Set<ReadableStreamDefaultController<Uint8Array>>()
   const jobs = new Map<string, Record<string, unknown>>()
   let offline = false
@@ -312,17 +308,11 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     return refusal(404, 'not_found')
   }
 
-  const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, PAGE_ORIGIN).href
-    const url = new URL(href)
-    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
-    requests.push({ method, href, path: url.pathname, body })
+  table.route('generation', (request) => {
     if (offline) throw new TypeError('Failed to fetch')
-    if (url.origin !== PAGE_ORIGIN) throw new TypeError(`the fake daemon answers only the page's own origin, not ${url.origin}`)
-    return route(method, url.pathname, body, init?.signal)
+    if (request.url.origin !== PAGE_ORIGIN) throw new TypeError(`the fake daemon answers only the page's own origin, not ${request.url.origin}`)
+    return route(request.method, request.path, request.body, request.init?.signal)
   })
-  vi.stubGlobal('fetch', fakeFetch)
 
   const apply = (change: Partial<GenerationScene>) => {
     const availabilityChanged = change.availability !== undefined && change.availability !== scene.availability
@@ -362,7 +352,7 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     uninstall() {
       for (const controller of streams) controller.close()
       streams.clear()
-      vi.unstubAllGlobals()
+      resetFakeDaemonTable()
     },
   }
 }

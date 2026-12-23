@@ -13,8 +13,9 @@
 // - a reply's part order is its `timeline` (`{ type: 'generation', id: partId }` beside text blocks, plan section 4).
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect } from 'vitest'
-import { vi } from 'vitest'
+import { fakeDaemonTable, PAGE_ORIGIN } from './fake-daemon-table'
 import { chatText } from './mgch-spec'
+import type { GalleryItem } from './mggl-gallery-store'
 import { type ChatDaemon, type GenerationPartWire, LiveTurn, type MessageWire, messageWire, type TurnFrameWire } from './mgch-chat-daemon'
 
 export const CHAT_ID = 'c1'
@@ -24,7 +25,6 @@ export const PART_ID = 'p1'
 export const JOB_ID = 'job-1'
 export const FOX = 'a red fox'
 export const MODEL_NAME = 'qwen3-8b'
-const PAGE_ORIGIN = 'http://localhost:3000'
 
 /** One generation part of a reply: by default the owning part of `/image a red fox`'s queued job. */
 export function generationPart(fields: Partial<GenerationPartWire> = {}): GenerationPartWire {
@@ -108,8 +108,40 @@ export function attachFrames(): TurnFrameWire[] {
   ]
 }
 
-/** A media item as the parent's media read answers it. */
-export function mediaRecord(id: string, fields: { type?: 'image' | 'video'; width?: number; height?: number; durationS?: number | null; prompt?: string; jobId?: string; deleted?: boolean } = {}): Record<string, unknown> {
+/** The fields a test gives a chat media item: the item `chatMediaItem` seeds and `mediaRecord` writes. */
+export interface ChatMediaFields {
+  type?: 'image' | 'video'
+  width?: number
+  height?: number
+  durationS?: number | null
+  prompt?: string
+  jobId?: string
+  deleted?: boolean
+}
+
+/** A media item made by the forced reply of the card scene, as the one fake media store seeds it (`daemon.seed`): the
+ *  parent's media read answers it as `mediaRecord` writes it. */
+export function chatMediaItem(id: string, fields: ChatMediaFields = {}): Partial<GalleryItem> & { id: string } {
+  const type = fields.type ?? 'image'
+  return {
+    id,
+    type,
+    origin: { kind: 'chat', conversation: CHAT_ID, message: REPLY_ID },
+    refs: [{ chatId: CHAT_ID, messageId: REPLY_ID }],
+    jobId: fields.jobId ?? JOB_ID,
+    resolved: {},
+    prompt: fields.prompt ?? FOX,
+    bytes: 4096,
+    width: fields.width ?? 1024,
+    height: fields.height ?? 768,
+    durationS: fields.durationS ?? (type === 'video' ? 2 : null),
+    createdAt: Date.parse('2026-12-22T10:00:00.000Z'),
+    deleted: fields.deleted ?? false,
+  }
+}
+
+/** A media item as the parent's media read answers it (a Details answer's `media`). */
+export function mediaRecord(id: string, fields: ChatMediaFields = {}): Record<string, unknown> {
   const type = fields.type ?? 'image'
   return {
     id,
@@ -180,11 +212,11 @@ export interface CardRoutes {
   restoreConnection(): void
 }
 
-/** Puts the parent's job cancel and model wait routes in front of the shared daemon, the credential rule of a media
- *  read for a credential without `media:generate` (403 `permission_denied`, MGEN-C-070), and a connection cut that
- *  fails every request. Call it from `openChatApp`'s `prepare`. */
+/** Puts the parent's job cancel and model wait routes on the route table's cards layer, in front of the shared
+ *  daemon, the credential rule of a media read for a credential without `media:generate` (403 `permission_denied`,
+ *  MGEN-C-070), and a connection cut that fails every request. Call it from `openChatApp`'s `prepare`. */
 export function installCardRoutes(daemon: ChatDaemon, options: { credential?: 'owner' | 'remote_with_media' | 'remote_without_media' } = {}): CardRoutes {
-  const inner = globalThis.fetch
+  const table = fakeDaemonTable()
   const cancelAnswers: (CancelAnswer | Promise<CancelAnswer>)[] = []
   const retryHandlers: ((partId: string) => void)[] = []
   let offline = false
@@ -193,11 +225,13 @@ export function installCardRoutes(daemon: ChatDaemon, options: { credential?: 'o
     modelWaitReadsAt: [],
     answerNextCancel: (answer) => void cancelAnswers.push(answer),
     holdNextCancel() {
-      let release!: (answer: CancelAnswer) => void
-      cancelAnswers.push(new Promise<CancelAnswer>((resolve) => (release = resolve)))
+      const gate = table.gate('the cancel held by holdNextCancel')
+      let given: CancelAnswer | undefined
+      cancelAnswers.push(gate.wait().then(() => given as CancelAnswer))
       return async (answer) => {
         await act(async () => {
-          release(answer)
+          given = answer
+          gate.release()
           await new Promise((resolve) => setTimeout(resolve, 20))
         })
       }
@@ -213,38 +247,30 @@ export function installCardRoutes(daemon: ChatDaemon, options: { credential?: 'o
     },
   }
 
-  const record = (method: string, url: URL, init: RequestInit | undefined) => {
-    daemon.requests.push({ method, href: url.href, path: url.pathname, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
-  }
-
-  const front = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, PAGE_ORIGIN)
-    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-    if (offline) {
-      record(method, url, init)
-      throw new TypeError('Failed to fetch')
-    }
-    if (url.origin === PAGE_ORIGIN && options.credential === 'remote_without_media' && url.pathname.startsWith('/api/v1/media')) {
-      record(method, url, init)
+  table.route('cards', async (request, next) => {
+    const { method, url } = request
+    if (offline) throw new TypeError('Failed to fetch')
+    if (url.origin !== PAGE_ORIGIN) return null
+    if (options.credential === 'remote_without_media' && url.pathname.startsWith('/api/v1/media')) {
       return json(403, { error: { code: 'permission_denied', category: 'permission_denied', capability: 'media:generate', reason: chatText('mgen.error.permission_denied', { capability: 'media:generate' }) } })
     }
-    if (url.origin === PAGE_ORIGIN && method === 'POST' && /^\/api\/v1\/media-generation\/jobs\/[^/]+\/cancel$/.test(url.pathname)) {
-      record(method, url, init)
+    if (method === 'POST' && /^\/api\/v1\/media-generation\/jobs\/[^/]+\/cancel$/.test(url.pathname)) {
       const answer = await (cancelAnswers.shift() ?? { status: 200, body: { state: 'cancelled' } })
       return json(answer.status, answer.body)
     }
-    if (url.origin === PAGE_ORIGIN && method === 'GET' && url.pathname === '/api/v1/media-generation/model-wait') {
-      record(method, url, init)
+    if (method === 'GET' && url.pathname === '/api/v1/media-generation/model-wait') {
       routes.modelWaitReadsAt.push(Date.now())
       return json(200, routes.modelWait)
     }
     const fork = /^\/api\/v1\/conversations\/([^/]+)\/fork$/.exec(url.pathname)
-    if (url.origin === PAGE_ORIGIN && method === 'POST' && fork) return copyAsReferences(daemon, decodeURIComponent(fork[1]), await inner(input, init))
+    if (method === 'POST' && fork) {
+      const answer = await next()
+      return answer && copyAsReferences(daemon, decodeURIComponent(fork[1]), answer)
+    }
     const retry = /^\/api\/v1\/conversations\/[^/]+\/messages\/[^/]+\/parts\/([^/]+)\/retry$/.exec(url.pathname)
-    if (url.origin === PAGE_ORIGIN && method === 'POST' && retry) for (const handler of retryHandlers) handler(decodeURIComponent(retry[1]))
-    return inner(input, init)
+    if (method === 'POST' && retry) for (const handler of retryHandlers) handler(decodeURIComponent(retry[1]))
+    return null
   })
-  vi.stubGlobal('fetch', front)
   return routes
 }
 

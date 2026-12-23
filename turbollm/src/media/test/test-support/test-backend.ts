@@ -2,6 +2,7 @@
 // MGEN-C-101 (plan section 2, `backend/contract.ts`): availability, modes, accept, ordered events, interrupt, remove
 // and shares-GPU. Scripted like comfy-stub: steps per pass, passes, preview frames, output files or a failure, and a
 // hold before any step that the test releases. It records every call, so a test counts effects instead of sleeping.
+import { DEFAULT_WAIT_DEADLINE_MS, untilDeadline } from './deadline'
 import { fixtureBytes } from './vectors'
 
 export type Mode = 'text_to_image' | 'text_to_video' | 'image_to_image' | 'image_to_video'
@@ -64,6 +65,11 @@ export function defaultScript(): RenderScript {
 
 type Listener = (event: BackendEvent) => void
 
+interface AcceptWaiter {
+  count: number
+  resolve: () => void
+}
+
 interface Running {
   job: BackendJob
   script: RenderScript
@@ -86,7 +92,7 @@ export class TestBackend {
   private readonly listeners = new Set<Listener>()
   private readonly scripts: Partial<RenderScript>[] = []
   private readonly running = new Map<string, Running>()
-  private readonly acceptWaiters: { count: number; resolve: () => void }[] = []
+  private readonly acceptWaiters: AcceptWaiter[] = []
 
   /** Scripts the next accepted job (scripts queue up in acceptance order). */
   next(script: Partial<RenderScript>): this {
@@ -136,10 +142,21 @@ export class TestBackend {
     this.removes.push(jobId)
   }
 
-  /** Resolves once `count` jobs have been accepted in total. */
-  waitForAccepted(count: number): Promise<void> {
+  /** Resolves once `count` jobs have been accepted in total; rejects at `deadlineMs` naming how many were. */
+  waitForAccepted(count: number, deadlineMs = DEFAULT_WAIT_DEADLINE_MS): Promise<void> {
     if (this.accepted.length >= count) return Promise.resolve()
-    return new Promise<void>((resolve) => this.acceptWaiters.push({ count, resolve }))
+    let waiter!: AcceptWaiter
+    const accepted = new Promise<void>((resolve) => {
+      waiter = { count, resolve }
+    })
+    this.acceptWaiters.push(waiter)
+    const progress = () => `${this.accepted.length} of ${count} accepted jobs`
+    return untilDeadline(accepted, 'test-backend', progress, deadlineMs).finally(() => this.forgetWaiter(waiter))
+  }
+
+  private forgetWaiter(waiter: AcceptWaiter): void {
+    const at = this.acceptWaiters.indexOf(waiter)
+    if (at >= 0) this.acceptWaiters.splice(at, 1)
   }
 
   /** Lets a held render go on up to (not including) step `toStep`; Infinity runs it to the end. */

@@ -61,7 +61,7 @@ test('MGEN-C-034.4 a gate node release arriving while its own acquire is still u
   const { guard, unloadBegun, finishUnload, starts } = guardWithSlowUnload()
   try {
     const acquiring = guard.acquire('gateNode')
-    await unloadBegun
+    await unloadBegun()
     const releasing = guard.release('gateNode')
     finishUnload()
     await Promise.all([acquiring, releasing])
@@ -81,7 +81,7 @@ test('MGEN-C-034.5 a gate node release arriving while the queue acquire is still
   const { guard, unloadBegun, finishUnload, starts } = guardWithSlowUnload()
   try {
     const acquiring = guard.acquire('queue')
-    await unloadBegun
+    await unloadBegun()
     const stray = guard.release('gateNode')
     finishUnload()
     await Promise.all([acquiring, stray])

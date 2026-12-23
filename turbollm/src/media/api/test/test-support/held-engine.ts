@@ -1,5 +1,5 @@
-// The harness's engine probe (checks.md, Harness): the parent's stand-in llama-server (gpu-stand-in.ts), whose script in
-// its own folder is replaced by one that also records every request reaching a model process (path, method, model,
+// The harness's engine probe (checks.md, Harness): the parent's stand-in llama-server (gpu-stand-in.ts), built with a
+// script of its own that also records every request reaching a model process (path, method, model,
 // the first user message as a marker, time) in requests.log, answers /v1/embeddings and an image path
 // (/v1/images/generations, the "engine that also serves an image path" of contract:mgap-dispatch), and can hold every
 // chat answer open (`holdChat`) so a test can occupy the engine slots. Readiness holds (`holdLoads`) and failing loads
@@ -7,11 +7,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { StandInEngine, type EngineControl } from '../../../test/test-support/gpu-stand-in'
-import { writeFileAtomicSync } from '../../../../util/atomic-write'
 
 export const PROBE_REPLY = 'probe reply'
 
-const PROBE_SOURCE = `
+const PROBE_SCRIPT = `
 const http = require('http')
 const fs = require('fs')
 const path = require('path')
@@ -105,8 +104,7 @@ export class ProbeEngine extends StandInEngine {
   private current: ProbeControl = {}
 
   constructor() {
-    super()
-    writeFileAtomicSync(join(this.dir, 'stand-in-engine.js'), PROBE_SOURCE)
+    super(PROBE_SCRIPT)
   }
 
   /** Every request that reached a model process so far, in order. */

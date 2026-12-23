@@ -1516,4 +1516,263 @@ Numbering is local to this feature (ERRS-RP-n). None blocks the plan (`docs/dext
 - **Proposal:** one listing pass in `Forwarding`'s `opened` step that hands each page to both the verdict catch-up and the reconciliation.
 - **Safety net:** the MGNB forwarding suites and ERRS-C-010.7 to .10.
 - **Size and risk:** two files; touches the nsfw-blur observer contract.
+
+# Raised by test-support (planning, web-typescript)
+
+Seen while planning `docs/dexter/test-support-web-typescript-plan.md`. None blocks the feature.
+
+## TSUP-RP-1: Telemetry switch saved and restored separately by six boot helpers
+
+- **Where:** `turbollm/src/test-support/test-daemon.ts:21-72`, `src/media/test/test-support/forward-restart.ts:34-67`, `progress-restart.ts:48-53`, `gpu-rig.ts:378-398`, `store-access.ts:247-266`, `src/media/workflows/test/test-support/workflow-world.ts:173-174`.
+- **Problem:** hidden global state (`process.env.TURBOLLM_TELEMETRY`) is changed in six places, with two policies: a running count, and "restore what I saw".
+- **Evidence:** TSUP-SB-3: a second `stop()` restores the variable while another daemon runs.
+- **Proposal:** one owner of the switch (count-based, idempotent per daemon) used by the one boot builder of TSUP-C-020. Section 4.2 of the plan removes five of the six. `test-daemon.ts` keeps the owner.
+- **Safety net:** the daemon suites. A test that two daemons and a double stop leave the variable `off` until the last stops.
+- **Size and risk:** test support only.
+- **Blocks this feature?** No.
+
+## TSUP-RP-2: Four condition-wait helpers
+
+- **Where:** `gpu-rig.ts eventually`, `jobs-capture.ts:136-143 waitUntil`, `progress-jobs.ts:105-118`, `forward-wait.ts:1-20`.
+- **Problem:** one concept with four shapes and messages; `waitUntil` measures with `Date.now()` (wall clock).
+- **Evidence:** TSUP-C-010.4 has to inspect each separately.
+- **Proposal:** all delegate to `test-support/deadline.ts` (plan 4.1), keeping their names.
+- **Safety net:** the suites that use them.
+- **Size and risk:** four small files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-3: `TestBackend.accept` starts the render fire-and-forget
+
+- **Where:** `turbollm/src/media/test/test-support/test-backend.ts:124` (`void this.render(run)`).
+- **Problem:** fire and forget. An exception in `render` (for example a listener throwing) becomes an unhandled rejection with no job context.
+- **Evidence:** not seen failing; a listener error would surface far from the job.
+- **Proposal:** keep the render promise per running job. On rejection, emit a `failure` event naming the job.
+- **Safety net:** the parent's job lifecycle suites.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-4: `writeFileAtomicSync` swallows the temp-file clean-up failure
+
+- **Where:** `turbollm/src/util/atomic-write.ts:19` (`catch { /* best-effort */ }`).
+- **Problem:** a swallowed error. When both the write and the clean-up fail, the clean-up's cause is lost.
+- **Evidence:** no failure seen; the quality rule names empty catches.
+- **Proposal:** attach the clean-up error to the thrown one (`AggregateError` or `cause`).
+- **Safety net:** `atomic-write.test.ts` and the TSUP characterisation.
+- **Size and risk:** one production file. TSUP-C-001.6 allows only the input type change, so this is not done now.
+- **Blocks this feature?** No.
+
+## TSUP-RP-5: The daemon teardown swallows three failures
+
+- **Where:** `turbollm/src/boot.ts:1306-1318` (`db.close`, `closeAllConnections`, `closeTerminalSockets` in `catch { /* best-effort */ }`).
+- **Problem:** swallowed errors in the one teardown; a store that fails to close is invisible.
+- **Evidence:** TSUP-SB-1 shows work continuing after close. A close failure would be just as silent.
+- **Proposal:** log each failure with its step, then continue.
+- **Safety net:** the boot and restart suites.
+- **Size and risk:** `boot.ts`, shared by every daemon path.
+- **Blocks this feature?** No.
+
+## TSUP-RP-6: The chat session uses fixed timers for follow-up work
+
+- **Where:** `turbollm/web/src/lib/chat-session.ts:167` (notify burst `setTimeout(…, 0)`), `:383` (`onActiveReplyDone` after 80 ms), `:538` (invalidate after 400 ms).
+- **Problem:** time read and scheduled directly (no injected clock), so tests must either wait on real time or fake the global timers.
+- **Evidence:** the three fixed delays of `use-chat-session.test.tsx` (TSUP-C-011.2).
+- **Proposal:** give `ChatSession` an injected scheduler, with the real timers by default.
+- **Safety net:** `use-chat-session.test.tsx`, the chat session suites.
+- **Size and risk:** one web file. Production, so out of TSUP scope.
+- **Blocks this feature?** No.
+
+## TSUP-RP-7: `runOrphanSweep` builds the janitor through a cast
+
+- **Where:** `turbollm/src/media/test/test-support/store-fixture.ts:220-226`.
+- **Problem:** `daemon.deps as unknown as {...}` and `deps as unknown as AttachmentJanitorDeps` hide a dependency mismatch from the type checker.
+- **Evidence:** a renamed `sweepOrphans` fails only at runtime, through the assertion.
+- **Proposal:** type `deps.media.store` as the public `MediaStore` and pass exactly the janitor's declared deps.
+- **Safety net:** the store sweep suites.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-8: An archive import cannot be stopped
+
+- **Where:** `turbollm/src/media/gallery/import/archive-import.ts:51-109`, `turbollm/src/boot.ts:1284-1320`.
+- **Problem:** long work with no cancellation tied to the daemon's lifetime (concurrency: cancel on scope end).
+- **Evidence:** TSUP-SB-1.
+- **Proposal:** `ArchiveImports` takes an abort signal from the media module's stop. `close()` waits for running imports to end before the store closes.
+- **Safety net:** MGGL-C-043.2 made deterministic, and the TSUP import characterisation.
+- **Size and risk:** two production files, shared with media-store-integrity.
+- **Blocks this feature?** No.
+
+# Raised by test-support (test authoring, web-typescript)
+
+Seen while writing the failing tests of test-support. Entries already covered by a TSUP criterion are not repeated.
+
+## TSUP-RP-9: `chat-media-rig.ts` repeats the GPU rig's engine set-up and overwrites the stand-in script
+
+- **Where:** `turbollm/src/chat/media/test/test-support/chat-media-rig.ts:161-165` (library mock, own boot, write of `stand-in-engine.js` at :163).
+- **Problem:** copy-paste of `gpu-rig.ts` and `held-rig.ts`, and a second writer of the stand-in script (shared state on disk).
+- **Evidence:** the TSUP-C-022.3 scan (`gpu-rig-injection.test.ts`, "no helper other than the stand-in engine writes to a stand-in's script file") lists it; the seam plan section 4.3 names only `held-engine.ts`.
+- **Proposal:** boot through `GpuRig.boot(t, { engine: new StandInEngine(CHAT_MEDIA_SCRIPT), boot })` like the held rig.
+- **Safety net:** the chat media suites that use the rig.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** Yes for TSUP-C-022.3 as scanned: the plan must add this file to section 4.3, or the scan stays red.
+
+## TSUP-RP-10: Fixed delays in web test support outside the ten named ones
+
+- **Where:** `turbollm/web/src/test/mggl-gallery-daemon.ts:486` (`settle`, 20 ms), `web/src/test/mgch-card-scene.ts:198` (`holdNextCancel`, 20 ms), `web/src/media/nsfw/blur-surfaces.test.tsx:232-235` (20 ms after release).
+- **Problem:** timing used as a wait for an effect.
+- **Evidence:** the same pattern caused the use-chat-session flake (base run 4 of the SB-2 series).
+- **Proposal:** wait on the effect (`waitFor`) or the table's hold release.
+- **Safety net:** the gallery, card and blur suites.
+- **Size and risk:** three files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-11: `installFakeDaemon().uninstall()` removes every global stub
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:363` (`vi.unstubAllGlobals()`).
+- **Problem:** hidden side effect: uninstalling one layer removes stubs other layers or the test installed.
+- **Evidence:** layers installed after it silently lose their `fetch` stub when it uninstalls first.
+- **Proposal:** the route table (TSUP-C-040) owns the only stub and its removal; layers unregister their routes only.
+- **Safety net:** `fake-daemon-table.test.tsx`.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-12: Module-level mutable state in the two formerly flaky web test files
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.streaming.test.tsx:78-210` (mock state reset by hand in `beforeEach`; ten Biome `useYield` findings on throwing generator stubs at 390, 403, 420, 500, 525, 587, 640, 666, 704, 733, present at Base); `turbollm/web/src/lib/use-chat-session.test.tsx:9` (`followCalls` never reset, so test 1 depends on order), `:65-67` (toggles `IS_REACT_ACT_ENVIRONMENT` by hand).
+- **Problem:** global mutable state in tests; lint findings left in place.
+- **Evidence:** order-dependent assertions; ten lint errors on the file.
+- **Proposal:** build the mocks per test from a factory; reset `followCalls` in `beforeEach`; write the stubs as `async function*` that yield nothing before throwing, or plain functions returning a rejecting iterator.
+- **Safety net:** the 20-run series of both files.
+- **Size and risk:** two test files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-13: Busy polls in daemon test waits
+
+- **Where:** `turbollm/src/media/test/test-support/jobs-capture.ts:137-142` (`waitUntil`), `forward-wait.ts:20-29` (`until`), `src/test-support/test-daemon.ts:75-81` and `forward-restart.ts:72-80` (bind wait), `src/media/api/test/test-support/held-engine.ts:40` (`whenChatFree` polls `control.json` every 25 ms), `gpu-rig.ts:260` (`watchStarts` `delay(POLL_MS)`).
+- **Problem:** polling on every event-loop turn or on a fixed period instead of being told; burns CPU on a shared machine.
+- **Evidence:** the waits spin for their whole duration; TSUP-RP-2 covers only their four shapes.
+- **Proposal:** subscribe to the event (daemon `listening`, event log, file watcher) and keep the deadline of `deadline.ts`.
+- **Safety net:** the suites using them.
+- **Size and risk:** five test-support files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-14: Casts hide drift between test doubles and production types
+
+- **Where:** `turbollm/src/media/test/test-support/gpu-guard-double.ts:59-82` (`as unknown as Manager`, `as unknown as CountedGuard`), `media-daemon.ts:111` (config cast to `Record<string, Record<string, unknown>>`), `store-access.ts:48` (`deps as unknown as { remote?: unknown }` though `Deps.remote` is public, `deps.ts:100`).
+- **Problem:** the type checker cannot see a double drift from the type it stands for.
+- **Evidence:** a renamed production member fails only at run time.
+- **Proposal:** type the doubles as `Pick<…>` of the production interfaces; write `mediaGeneration` through the typed `Config`; assign `deps.remote` without a cast.
+- **Safety net:** the GPU gate, media daemon and access suites.
+- **Size and risk:** three test-support files; `gpu-guard-double.ts` is shared with gpu-guard-split.
+- **Blocks this feature?** No.
+
+## TSUP-RP-15: `nsfw` worker-order waits a fixed 1.5 s for things that must not happen
+
+- **Where:** `turbollm/src/media/nsfw/test/worker-order.test.ts:20-24` (`quiet()`, `QUIET_MS = 1500`).
+- **Problem:** an observation window measured in real time (TSUP-SF-3 class).
+- **Evidence:** adds 1.5 s per use and can pass by luck on a slow machine.
+- **Proposal:** drive the worker with the manual clock and assert after the clock passes the window.
+- **Safety net:** the worker-order suite.
+- **Size and risk:** one test file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-16: Twenty-two daemon tests hand-roll their own stdout and stderr capture
+
+- **Where:** for example `turbollm/src/cli-launch.home.test.ts:45-54`, `cli-launch.pi-search.test.ts:139-155`, `chat/db.test.ts`, `util/tether.test.ts`.
+- **Problem:** copy-paste of global patching, each with its own restore.
+- **Evidence:** inspect:tsup-one-log-capture had to be narrowed to media test sources and `test-support/` modules to stay within the feature.
+- **Proposal:** move them to `captureDaemonLog` once it records entries.
+- **Safety net:** each file's own tests.
+- **Size and risk:** twenty-two test files outside the feature.
+- **Blocks this feature?** No.
+
+## TSUP-RP-17: `close()` leaves `daemon.pid` behind for an in-process daemon
+
+- **Where:** `turbollm/src/boot.ts:1098` writes the pid file; only `cli.ts:527` removes it.
+- **Problem:** stale state after a stop; anything reading the pid file in process cannot tell a stopped daemon from a running one.
+- **Evidence:** plan 4.4's `editStoppedStore` rule ("refuse while daemon.pid names this process") would refuse every stopped in-process daemon's folder.
+- **Proposal:** remove the pid file in `close()`; until then `editStoppedStore` keeps its own registry of running test daemons.
+- **Safety net:** the boot and restart suites, `storage-probe.test.ts`.
+- **Size and risk:** production `boot.ts`; out of TSUP scope.
+- **Blocks this feature?** No (the implementer uses a registry).
+
+# Raised by test-support (implementation, web-typescript)
+
+## TSUP-RP-18: The gallery boot seam types its thumbnail maker as `unknown` and checks it by duck typing
+
+- **Where:** `turbollm/src/media/gallery/gallery-module.ts:26` (`thumbnailMaker?: unknown`), `:53` and `:72-74` (`isMaker`).
+- **Problem:** a boot option typed `unknown` and narrowed at run time; a test passing a maker of the wrong shape silently gets the real decoder instead of a type error (the type checker cannot see the seam).
+- **Evidence:** the same pattern let a misspelt boot key reach the media test daemon unseen (TSUP-C-021.1); here a maker whose method is misnamed is ignored with no failure.
+- **Proposal:** type the option as `ThumbnailMaker` and drop `isMaker`; the test-support `MediaSeam` then type-checks it.
+- **Safety net:** the gallery thumbnail suites (`src/media/gallery/test/thumbnails*.test.ts`) and `boot-seam.test.ts`.
+- **Size and risk:** one production file plus the test seams that pass a maker.
+- **Blocks this feature?** No.
+
+## TSUP-RP-19: The telemetry switch is a module-level mutable record
+
+- **Where:** `turbollm/src/test-support/test-daemon.ts:22` (`let telemetryBefore`), read and reset at `:29-30` and `:117-120`.
+- **Problem:** hidden global mutable state shared by every boot helper in the process; its life is "first holder to last release", which no type shows.
+- **Evidence:** TSUP-SB-3 came from the same state handled in two places; `holdTelemetryOff()` now owns it, but any new helper can still reach the module variable.
+- **Proposal:** a `TelemetrySwitch` class instance exported once (`hold(): () => void`), with the saved value and count as private fields.
+- **Safety net:** `media-daemon-stop.test.ts` (double stop) and the boot-seam suite.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-20: `tunnelIngress()` builds a partial `RemoteControl` through a cast
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:60-67` (`{ ingressPort, activeProvider, url, state } as RemoteControl`).
+- **Problem:** a test double typed by a cast (TSUP-RP-14 class): a new required member of `RemoteControl` is not flagged.
+- **Evidence:** auth.ts reads only these four members today; nothing makes the double fail when it reads a fifth.
+- **Proposal:** type the double as `Pick<RemoteControl, 'ingressPort' | 'activeProvider' | 'url' | 'state'>` and narrow `deps.remote` to that pick where auth reads it.
+- **Safety net:** `ingress-callers.test.ts`, `store-access.characterisation.test.ts`, the access suites.
+- **Size and risk:** one test-support file, possibly `deps.ts` typing.
+- **Blocks this feature?** No.
+
+## TSUP-RP-21: The workflow world writes its own boot config next to `writeTestDataDir`
+
+- **Where:** `turbollm/src/media/workflows/test/test-support/workflow-world.ts:122-129` (data folder, `config.json` with `defaultEngineSeeded`, `modelDirs`, `openBrowserOnStart`) and `:152-160` (`mediaGeneration` and `comfyui` through `as unknown as Record<string, Record<string, unknown>>`).
+- **Problem:** copy-paste of the boot data-folder writer of `test-daemon.ts` (`writeTestDataDir`), and a second config cast (TSUP-RP-14).
+- **Evidence:** the world now boots through `bootWithSeam`, so only the data-folder writer remains duplicated.
+- **Proposal:** `writeTestDataDir((c) => { ... })` with typed `c.mediaGeneration` and `c.comfyui` updates.
+- **Safety net:** the `src/media/workflows/test` suites.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-22: `ChatMediaRig` still boots outside `GpuRig.boot`
+
+- **Where:** `turbollm/src/chat/media/test/test-support/chat-media-rig.ts` (boot through `bootMediaDaemon` inside `FixtureLibraries.of(t).whileBooting`).
+- **Problem:** the engine and library set-up are now shared (TSUP-RP-9's in-scope part), but the boot, reboot and stop paths are still a second copy of the GPU rig's.
+- **Evidence:** `api-card-retry.test.ts` reboots on a crash image inside a chat-media test, which is why `FixtureLibraries` falls back to the last-booted models for an unknown scanner.
+- **Proposal:** `GpuRig.boot(t, { engine: new StandInEngine(SCRIPT_ENGINE_SOURCE), ... })` and expose the chat-only helpers on top; drop the fallback once every reboot goes through the rig.
+- **Safety net:** the `src/chat/media/test` suites.
+- **Size and risk:** one test-support file plus its users.
+- **Blocks this feature?** No.
+
+## TSUP-RP-23: Fixed 20 ms and 25 ms waits remain in the web fake daemon layers
+
+- **Where:** `turbollm/web/src/test/mgch-chat-daemon.ts` (`settle()` after `LiveTurn.push/end/drop`, `publishJob`, `emit`), `web/src/test/mggl-gallery-daemon.ts` (`settle` after every notice), `web/src/test/mgch-card-scene.ts` (`holdNextCancel` release), `web/src/test/fake-xhr.ts` (25 ms per upload step).
+- **Problem:** timing used as a wait for an effect (TSUP-RP-10 class); the holds now have deadlines, but the waits after them are still fixed.
+- **Evidence:** the use-chat-session flake came from the same pattern; every push costs 20 ms in hundreds of web tests.
+- **Proposal:** flush with `act(async () => {})` plus a `waitFor` on the effect the caller needs; drive the upload steps from the test (`stepUpload()`).
+- **Safety net:** the chat, gallery, card and import suites, and the 20-run series.
+- **Size and risk:** four test-support files, many callers.
+- **Blocks this feature?** No.
+
+## TSUP-RP-24: Gallery scenes seed an item twice
+
+- **Where:** `turbollm/web/src/test/mggl-scenes.ts` (`chatWithMedia` seeds an item it does not find) and its callers in `web/src/media/gallery/*.test.tsx` and `web/src/media/chat/chat-video-address.test.tsx`, which then `seed` the same ID with its references and created time.
+- **Problem:** the second seed silently replaces the first; the item's job ID matches the chat's part only because both use the default `job-<id>`.
+- **Evidence:** a caller that gives the later seed its own `jobId` breaks the TSUP-C-041.2 rule with no error.
+- **Proposal:** `chatWithMedia` takes the item fields in its plan (`media: { id, type, createdAt, refs }`) and seeds once; callers drop their second seed.
+- **Safety net:** `media-store.test.tsx`, the gallery delete and open-in-chat suites.
+- **Size and risk:** one scene module and about eight test call sites.
+- **Blocks this feature?** No.
+
+## TSUP-RP-25: `serveDownloads` keeps a parameter it no longer uses
+
+- **Where:** `turbollm/web/src/test/mgwf-ui-downloads.ts` (`serveDownloads(_daemon, rows)`), called from `web/src/media/workflows/WorkflowsSection.downloads.test.tsx:167,180`.
+- **Problem:** dead parameter; the route table records the requests, so the daemon is not needed.
+- **Evidence:** kept so the committed failing tests' set-up lines stay unchanged.
+- **Proposal:** drop the parameter and the two call-site arguments.
+- **Safety net:** the downloads suite.
+- **Size and risk:** one helper, two call sites.
 - **Blocks this feature?** No.

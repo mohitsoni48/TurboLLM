@@ -5,6 +5,7 @@
 // - `mgen.preview.data` is read as base64 or as a base64 data URL: the plan names the field (`{ job, seq, mime,
 //   data }`) but not its encoding, so this is the tests' assumption.
 // - HeldOutput: a backend output whose bytes the test releases, so "saving" lasts as long as the test needs.
+import { Signal } from './deadline'
 import { fixtureBytes } from './vectors'
 
 const FRAME_MARK = 'mgen-frame:'
@@ -51,8 +52,7 @@ export function isPng(bytes: Buffer): boolean {
 
 /** A backend output (test-backend's BackendOutput) that sends `head` at once and the rest only on `finish`. */
 export class HeldOutput {
-  readonly pulled: Promise<void>
-  private markPulled: () => void = () => undefined
+  private readonly restAskedFor: Signal
   private sendRest: ((rest: Uint8Array) => void) | null = null
   private readonly restPromise: Promise<Uint8Array>
 
@@ -61,19 +61,22 @@ export class HeldOutput {
     readonly declaredType: string,
     private readonly head: Uint8Array,
   ) {
-    this.pulled = new Promise<void>((resolve) => {
-      this.markPulled = resolve
-    })
+    this.restAskedFor = new Signal(`held output ${name}`, 'the daemon did not read past the head')
     this.restPromise = new Promise<Uint8Array>((resolve) => {
       this.sendRest = resolve
     })
+  }
+
+  /** Resolves once the reader asks for the bytes after the head; rejects at `deadlineMs` when it never does. */
+  pulled(deadlineMs?: number): Promise<void> {
+    return this.restAskedFor.wait(deadlineMs)
   }
 
   /** Called by the daemon's store to read the output. */
   async open(): Promise<ReadableStream<Uint8Array>> {
     const head = this.head
     const rest = this.restPromise
-    const markPulled = () => this.markPulled()
+    const markPulled = () => this.restAskedFor.fire()
     const state = { headSent: false, done: false }
     return new ReadableStream<Uint8Array>(
       {

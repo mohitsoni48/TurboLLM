@@ -8,7 +8,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
 import { test } from 'node:test'
-import { captureDaemonLog } from '../../test/test-support/jobs-capture'
+import { captureDaemonLog, waitUntil } from '../../test/test-support/jobs-capture'
 import { bootMediaDaemon } from '../../test/test-support/media-daemon'
 import { restartMediaDaemon } from '../../test/test-support/forward-restart'
 import { runOrphanSweep, sha256, storedFiles } from '../../test/test-support/store-fixture'
@@ -17,6 +17,7 @@ import { GalleryClient } from './test-support/gallery-client'
 import { archiveOf, chatFileFor, type Described, galleryFixture, paddedVideoBytes, seededPng } from './test-support/gallery-fixtures'
 import { GALLERY_VALUES } from './test-support/gallery-vectors'
 import { at, bootGalleryWorld, type GalleryWorld, SEED_TITLES } from './test-support/gallery-world'
+import { ImportGate } from './test-support/import-gate'
 import { conversationIds, importedChatId, importTempFiles, notIncludedParts, postDeclaredSize } from './test-support/import-harness'
 import { readArchive } from './test-support/export-archive'
 
@@ -217,7 +218,10 @@ test('MGGL-C-042.9 an entry whose bytes differ from its described hash creates n
 })
 
 test('MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, media item or partial file of that import exists', async (t) => {
-  const first = await bootMediaDaemon({ backends: { test: new TestBackend() } })
+  // TSUP-C-012.1: the import hold on the gallery boot seam orders the stop against the import, so in every run the
+  // stop begins while the import is unfinished and the import cannot write its chat before the store is closed.
+  const gate = new ImportGate()
+  const first = await bootMediaDaemon({ backends: { test: new TestBackend() }, gallery: { importHold: gate } })
   const running = { restarted: false }
   t.after(() => (running.restarted ? undefined : first.stop()))
   const events = first.subscribe()
@@ -225,13 +229,30 @@ test('MGGL-C-043.2 after TurboLLM stops mid-import and starts again, no chat, me
   const chatsBefore = conversationIds(first)
   const described: Described[] = Array.from({ length: 200 }, (_, n) => ({ name: `media/${n + 1}.png`, bytes: seededPng(1000 + n) }))
   const archive = archiveOf(chatFileFor(described), described.map((d) => ({ name: d.name, data: d.bytes, method: 0 })))
-  const pending = GalleryClient.owner(first.origin).importFile(archive, { contentType: ZIP }).catch((error: unknown) => error)
+  const order: string[] = []
+  const answerSettled = () => order.push('answer settled')
+  const pending = GalleryClient.owner(first.origin)
+    .importFile(archive, { contentType: ZIP })
+    .then(answerSettled, answerSettled)
+  await gate.reached()
   await events.waitFor((e) => e.event === 'media.added', 'the first imported item registered')
+  order.push('hold reached')
+
+  assert.equal(order.includes('answer settled'), false, 'TSUP-C-012.1 control: the import is unfinished when the stop begins')
+  const stopping = first.stop()
+  order.push('stop begun')
+  gate.holdLaterItemsUntil(stopping)
+  gate.release()
+  order.push('hold released')
+  await waitUntil(() => order.includes('answer settled'), 'the stopped import to answer')
+  await pending
+  await stopping
+  await waitUntil(() => importTempFiles(first).length === 0, 'the stopped daemon’s import to remove its upload')
+  assert.deepEqual(order, ['hold reached', 'stop begun', 'hold released', 'answer settled'], 'TSUP-C-012.1 the recorded order')
 
   running.restarted = true
   const second = await restartMediaDaemon(first)
   t.after(() => second.stop())
-  await pending
   await runOrphanSweep(second, 0)
   assert.deepEqual(conversationIds(second), chatsBefore, 'no chat of that import')
   assert.deepEqual((await GalleryClient.owner(second.origin).listedIds()).length, 0, 'no media item of that import')
