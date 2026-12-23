@@ -1,8 +1,9 @@
 // What the real-browser Computer tests share: the one fixture server on port 6997, the risk pages, and the processes
 // a test's browser runs as.
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { once } from 'node:events'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { connect } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 export const FIXTURE = 'http://localhost:6997'
@@ -16,8 +17,66 @@ export interface Seen {
 
 type Route = string | ((res: ServerResponse, req: IncomingMessage) => void)
 
+const PORT = 6997
+/** Under the 60 s a test may take: a wait abandoned by its test could still take the port and never give it back. */
+const WAIT_MS = 45_000
+const RETRY_MS = 50
+/** A listener on this machine accepts at once; Windows takes some two seconds to report that there is none. */
+const ANSWER_MS = 250
+
+async function answers(host: string): Promise<boolean> {
+  const socket = connect({ host, port: PORT })
+  const connected = await new Promise<boolean>((resolve) => {
+    socket.once('connect', () => resolve(true))
+    socket.once('error', () => resolve(false))
+    socket.setTimeout(ANSWER_MS, () => resolve(false))
+  })
+  socket.destroy()
+  return connected
+}
+
+/** Whether the server now listens there; false when another one already does. */
+function listens(server: Server, where: number | string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const bound = () => {
+      server.off('error', refused)
+      resolve(true)
+    }
+    const refused = (error: NodeJS.ErrnoException) => {
+      server.off('listening', bound)
+      if (error.code === 'EADDRINUSE') resolve(false)
+      else reject(error)
+    }
+    server.once('listening', bound).once('error', refused).listen(where)
+  })
+}
+
+/** Windows lets a wildcard listen succeed beside a listener on one address, so the port is only listened on when
+ *  nothing answers there. */
+async function takeFreePort(server: Server): Promise<boolean> {
+  if ((await Promise.all(['127.0.0.1', '::1'].map(answers))).includes(true)) return false
+  return listens(server, PORT)
+}
+
+const TURN = '\\\\.\\pipe\\turbollm-test-port-6997'
+/** Far longer than all the files that serve fixtures take together: reaching it means one of them hangs. */
+const TURN_WAIT_MS = 30 * 60_000
+
+/** A test file that serves fixtures calls this before its first test, so that only one such file runs at a time.
+ *  Waiting inside a test counts against its time limit, and a file could wait there for all the others. The turn ends
+ *  with the process. Only the Windows files run a browser side by side. */
+export async function takeFixtureTurn(pipe = TURN): Promise<void> {
+  if (process.platform !== 'win32') return
+  const turn = createServer()
+  for (const end = performance.now() + TURN_WAIT_MS; !(await listens(turn, pipe)); ) {
+    assert.ok(performance.now() < end, 'another test file has held port 6997 for half an hour')
+    await sleep(RETRY_MS)
+  }
+  turn.unref()
+}
+
 /** Listens on 6997, waiting while another test file holds it. Null when it stays taken. */
-export async function serveFixtures(routes: Record<string, Route>) {
+export async function serveFixtures(routes: Record<string, Route>, waitMs = WAIT_MS) {
   const seen: Seen[] = []
   const server = createServer((req, res) => {
     const path = req.url ?? '/'
@@ -26,17 +85,13 @@ export async function serveFixtures(routes: Record<string, Route>) {
     if (typeof route === 'function') return route(res, req)
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><title>Fixture</title>${route}`)
   })
-  for (let tries = 0; tries < 60; tries++) {
-    server.listen(6997)
-    const failed = await Promise.race([once(server, 'listening').then(() => null), once(server, 'error').then(([e]) => e)])
-    if (!failed) {
-      const close = async () => { server.closeAllConnections(); server.close() }
-      const hit = (prefix: string) => seen.filter((s) => s.path.startsWith(prefix))
-      return { server, routes, seen, hit, close }
-    }
-    await sleep(2000)
+  for (const end = performance.now() + waitMs; !(await takeFreePort(server)); ) {
+    if (performance.now() >= end) return null
+    await sleep(RETRY_MS)
   }
-  return null
+  const close = async () => { server.closeAllConnections(); server.close() }
+  const hit = (prefix: string) => seen.filter((s) => s.path.startsWith(prefix))
+  return { server, routes, seen, hit, close }
 }
 
 export interface RiskInput {

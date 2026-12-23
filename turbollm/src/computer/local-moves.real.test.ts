@@ -4,9 +4,11 @@ import assert from 'node:assert/strict'
 import type { ServerResponse } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { waitFor } from '../test-support/tests/computer-browsers'
+import { takeFixtureTurn, waitFor } from '../test-support/tests/computer-browsers'
 import { call } from '../test-support/tests/computer-fakes'
 import { pageWorld, PUBLIC, TASK, type World } from '../test-support/tests/computer-world'
+
+await takeFixtureTurn()
 
 const NAMES = { 'private.test': ['192.168.1.1'] }
 const LOCAL = 'http://127.0.0.1:6997/moved'

@@ -4,7 +4,10 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { call, finish, type ModelReply } from '../test-support/tests/computer-fakes'
+import { takeFixtureTurn } from '../test-support/tests/computer-browsers'
 import { pageWorld, TASK, type World } from '../test-support/tests/computer-world'
+
+await takeFixtureTurn()
 
 const PAGE = 'http://localhost:6997/page'
 const chosen = `fetch('/chosen')`

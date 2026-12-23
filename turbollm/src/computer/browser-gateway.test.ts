@@ -3,8 +3,10 @@
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { test, type TestContext } from 'node:test'
-import { serveFixtures } from '../test-support/tests/computer-browsers'
+import { serveFixtures, takeFixtureTurn } from '../test-support/tests/computer-browsers'
 import { BrowserGateway } from './browser-gateway'
+
+await takeFixtureTurn()
 
 async function proxied(t: TestContext) {
   const fixtures = await serveFixtures({})

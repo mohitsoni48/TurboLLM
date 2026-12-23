@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { call } from '../test-support/tests/computer-fakes'
+import { takeFixtureTurn } from '../test-support/tests/computer-browsers'
 import { pageWorld, type World } from '../test-support/tests/computer-world'
+
+await takeFixtureTurn()
 
 const PAGE = 'http://localhost:6997/form'
 const CARD = '<label>Card number <input style="width:200px"></label>'

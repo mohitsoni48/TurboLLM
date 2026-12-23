@@ -4,8 +4,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { call, finish } from '../test-support/tests/computer-fakes'
+import { takeFixtureTurn } from '../test-support/tests/computer-browsers'
 import { savedText } from '../test-support/tests/computer-harness'
 import { BOTH_SPELLINGS, pageWorld, TASK, type World } from '../test-support/tests/computer-world'
+
+await takeFixtureTurn()
 
 const PAGE = 'http://localhost:6997/page'
 const fire = `fetch('/fired')`

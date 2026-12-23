@@ -9,7 +9,7 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { needsWindow, windowArgs } from '../test-support/tests/browser-windows'
 import {
-  browserProcesses, casePage, FIXTURE, killBrowsers, mainProcess, serveFixtures, waitFor,
+  browserProcesses, casePage, FIXTURE, killBrowsers, mainProcess, serveFixtures, takeFixtureTurn, waitFor,
 } from '../test-support/tests/computer-browsers'
 import {
   type BrowserId, type BrowserLauncher, call, type ControlledBrowser, deferred, finish, type InstalledBrowser,
@@ -18,6 +18,8 @@ import {
 import { createHarness } from '../test-support/tests/computer-harness'
 import { loadComputer, vectors, vectorsMissing } from '../test-support/tests/computer-load'
 import { tmpDir } from '../test-support/tmp'
+
+await takeFixtureTurn()
 
 const TASK = 'Test the pages on localhost:6997'
 

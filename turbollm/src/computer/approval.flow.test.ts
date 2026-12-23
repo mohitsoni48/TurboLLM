@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { ActResult, ModelReply } from '../test-support/tests/computer-fakes'
+import type { ActResult, ModelReply, PageElement } from '../test-support/tests/computer-fakes'
 import { button, call, click, deferred, finish, passwordField } from '../test-support/tests/computer-fakes'
 import { createHarness, type Harness } from '../test-support/tests/computer-harness'
 
@@ -319,20 +319,20 @@ test('characterisation: saving a setting that does not move the daemon leaves th
   assert.equal(h.browsers.launched.length, 1)
 })
 
-/** A run stopped at the request for one character pressed into `e3`. The observation and the browser's account agree
- *  on what that field is: either one calling it sensitive is enough, so an ordinary field must be ordinary in both. */
-async function atKeyed(reply: ModelReply, sensitive: boolean) {
+const PROMO_FIELD = { ref: 'e3', kind: 'field', name: 'Promo code', field: { type: 'text', label: 'Promo code' } } as const
+
+/** A run stopped at the request for one character pressed into `e3`: what the observation lists there, and whether
+ *  the browser's own account calls it sensitive. Either one saying so is enough. */
+async function atKeyed(reply: ModelReply, field: PageElement, sensitiveInAccount: boolean) {
   const h = await createHarness()
-  const field = sensitive
-    ? passwordField('e3')
-    : ({ ref: 'e3', kind: 'field', name: 'Promo code', field: { type: 'text', label: 'Promo code' } } as const)
   h.page.elements = [field]
-  Object.assign(h.page, { inspect: async () => ({ name: field.name, controls: [], sensitive, unclassified: false }) })
+  const account = { name: field.name, controls: [], sensitive: sensitiveInAccount, unclassified: false }
+  Object.assign(h.page, { inspect: async () => account })
   return atSend([reply, finish()], h)
 }
 
 test('CU-C-017.2 a character pressed into a sensitive field is shown as sensitive text to be typed', async () => {
-  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3' }), true)
+  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3' }), passwordField('e3'), true)
   assert.deepEqual(request.risks, ['sensitive-field'])
   assert.equal(request.text, 'z')
   assert.equal(request.sensitive, true)
@@ -340,11 +340,19 @@ test('CU-C-017.2 a character pressed into a sensitive field is shown as sensitiv
 })
 
 test('CU-C-017.2 a character pressed into an ordinary field shows the text to be typed', async () => {
-  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3', risky: true }), false)
+  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3', risky: true }), PROMO_FIELD, false)
   assert.deepEqual(request.risks, ['model-marked'])
   assert.equal(request.target, 'Promo code')
   assert.equal(request.text, 'z')
   assert.equal(request.sensitive, false)
+  await h.stop(id)
+})
+
+test('CU-C-016.4 CU-C-017.2 a character pressed into a field the page marks sensitive is sensitive when the browser does not say so', async () => {
+  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3' }), passwordField('e3'), false)
+  assert.deepEqual(request.risks, ['sensitive-field'])
+  assert.equal(request.text, 'z')
+  assert.equal(request.sensitive, true)
   await h.stop(id)
 })
 
