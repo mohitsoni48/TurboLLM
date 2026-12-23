@@ -1797,3 +1797,33 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the engine failure suites and the comfy-stub's own tests.
 - **Size and risk:** one test-support class; low.
 - **Blocks this feature?** No.
+
+## CHEF-TA-RP-3: A boot that throws while building the media module leaves the test process running
+
+- **Where:** `turbollm/src/boot.ts` (`bootDaemon`, media boot at line 397), `turbollm/src/media/media-module.ts:112` and `:172` (`MediaModule` builds `WorkflowsModule` in its constructor), `turbollm/src/media/test/test-support/media-boot-seam.ts` (`bootWithSeam`).
+- **Problem:** errors are not cleaned up at the boundary: when `readManifest` throws inside the `MediaModule` constructor, what the boot had already started (listener, ticks, timers) is neither closed nor handed back, and `bootWithSeam` only releases the telemetry and data-folder holds.
+- **Evidence:** a test given a manifest whose entry ID was not `default.<mode>` failed at once, then its process stayed alive until killed (node:test: "Promise resolution is still pending but the event loop has already resolved"), so one wrong fixture hangs a whole run.
+- **Proposal:** `bootDaemon` closes everything it started when a later step throws (one `try`/`catch` around the steps after the bind, calling the same close as `stop`); build the media module's parts before the bind, or in a factory that cannot throw half-way.
+- **Safety net:** a boot test that injects a throwing manifest and asserts the call rejects and no listener or timer is left (`process.getActiveResourcesInfo()` before and after).
+- **Size and risk:** `boot.ts` and `media-module.ts`; every daemon test boots through them, medium.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-4: Test support writes files and proxies streams outside the project's rules
+
+- **Where:** `turbollm/src/chat/test/test-support/skill-tasks.ts:68` (`writeEntry`, `writeFileSync`), `turbollm/src/media/test/test-support/comfy-fault-front.ts:55-56` (`.pipe()` on the event socket) and `:114` (`fetch` with no deadline).
+- **Problem:** the quality profile's rules (`dexter-atomic-file-write`, `dexter-stream-pipeline`, `dexter-fetch-deadline`) flag these lines; test support is held to the same rules as program code.
+- **Evidence:** `ast-grep scan --config .dexter/quality/web/sgconfig.yml` reports the four lines; a stuck stub answer hangs the front's `fetch` with no deadline, which is how its first version deadlocked teardown (CHEF-TA-RP-2).
+- **Proposal:** write fixture files with `writeFileAtomicSync`; join the sockets with `pipeline()` and destroy both on error; give the forwarding `fetch` `AbortSignal.timeout`.
+- **Safety net:** the engine failure, availability and skill task suites that use these helpers.
+- **Size and risk:** two test-support files; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-5: The JSON completion tests patch the global fetch
+
+- **Where:** `turbollm/src/agents/json-completion.test.ts:40-49` (`engine()` replaces `globalThis.fetch`), with `jsonCompletion` (`src/agents/json-completion.ts`) calling the global `fetch`.
+- **Problem:** the engine call is not behind an injected boundary, so the tests change global state to observe it.
+- **Evidence:** any other request made in the same process while a test runs (a daemon, a stub) is answered by the fake; the patch is restored in `t.after` only.
+- **Proposal:** pass the completion call as a port (the `complete` seam of CHEF-C-043.2, plan 3.7), or a `fetchImpl` as `compactConversation` already takes, and drive these tests through it or through model-script.
+- **Safety net:** the four tests of that file, unchanged in their assertions.
+- **Size and risk:** one test file and the distiller and reviewer call sites; low.
+- **Blocks this feature?** No.
