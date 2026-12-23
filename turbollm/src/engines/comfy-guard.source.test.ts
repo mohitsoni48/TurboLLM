@@ -118,8 +118,26 @@ function isAllowedChange(file: string): boolean {
   return /\.test\.ts$/.test(file) || /\/(test|test-support)\//.test(file)
 }
 
+function isAncestor(ancestor: string, commit: string): boolean {
+  return run('git', ['merge-base', '--is-ancestor', ancestor, commit]).status === 0
+}
+
+/** The split's own end, so later features merged beside it are not counted as its changes: on the split's branch
+ *  (BEFORE_SPLIT on HEAD's first-parent line) the working tree, as before; on a tree that merged that branch, the
+ *  merge's second parent, the branch tip it brought in. */
+function splitEnd(): string[] {
+  const firstParents = run('git', ['rev-list', '--first-parent', 'HEAD'])
+  assert.equal(firstParents.status, 0, firstParents.output)
+  const line = firstParents.output.split('\n').filter(Boolean)
+  const before = run('git', ['rev-parse', `${BEFORE_SPLIT}^{commit}`]).output.trim()
+  if (line.includes(before)) return []
+  const merge = line.find((commit) => !isAncestor(BEFORE_SPLIT, `${commit}^1`))
+  assert.ok(merge && isAncestor(BEFORE_SPLIT, `${merge}^2`), `HEAD neither follows ${BEFORE_SPLIT} nor merges a branch that does`)
+  return [`${merge}^2`]
+}
+
 test('GPGS-C-102.3 the split changes no caller outside the guard, the boot wiring and the tests that build it', () => {
-  const diff = run('git', ['diff', '--name-only', BEFORE_SPLIT, '--', 'turbollm/src'])
+  const diff = run('git', ['diff', '--name-only', BEFORE_SPLIT, ...splitEnd(), '--', 'turbollm/src'])
   assert.equal(diff.status, 0, diff.output)
   const outside = diff.output.split('\n').filter((file) => file && !isAllowedChange(file))
   assert.deepEqual(outside, [], 'no other source file changed')

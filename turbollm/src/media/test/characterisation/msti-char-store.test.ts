@@ -71,7 +71,7 @@ test('MGEN-C-050.4 characterisation a done job is observed only after all of its
   const held = new HeldOutput('ComfyUI_00002_.png', 'image/png', secondBytes.subarray(0, 40))
   w.backend.emitLate({ jobId: job, type: 'stage', stage: 'saving' })
   w.backend.emitLate({ jobId: job, type: 'outputs', outputs: [first, held] })
-  await held.pulled
+  await held.pulled()
   assert.notEqual((await w.daemon.client.status(job)).body.state, 'done', 'not done while the second output is still being stored')
   held.finish(secondBytes.subarray(40))
   await w.events.waitFor((e) => e.event === 'mgen.job' && e.data.id === job && e.data.state === 'done', 'the job reads done')
@@ -213,7 +213,7 @@ test('MGEN-C-060.4 characterisation after a hard stop while a job renders and wh
   const half = new HeldOutput('ComfyUI_00001_.png', 'image/png', FIXTURE_FILES.outputWithMetadata().bytes.subarray(0, 64))
   w.backend.emitLate({ jobId: saving, type: 'stage', stage: 'saving' })
   w.backend.emitLate({ jobId: saving, type: 'outputs', outputs: [half] })
-  await half.pulled
+  await half.pulled()
   assert.equal(tempNames(w.daemon.dataDir).length, 1, 'precondition: a partial output file is in the temporary folder')
   const savingImage = crashImageOf(w.daemon.dataDir)
   half.finish(new Uint8Array())

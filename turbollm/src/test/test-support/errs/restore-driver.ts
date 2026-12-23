@@ -1,19 +1,23 @@
 // The guard driver of error-surfacing's checks.md (Harness): the real ComfyUI guard (engines/comfy-guard.ts, built
 // through its public constructor and driven through acquire and release) over a scripted engine manager whose state
 // after the reload is a function of the time since the reload began (starting, running, error; the model running, by
-// its cache key; the engine's address known or unknown), a prompt-cache stub that records every save and restore
+// its cache key; the engine's address known or unknown) that announces each scripted state change to its listeners
+// as the real manager does (the guard's restore waits on that announcement, GPGS-C-103.1), a prompt-cache stub that records every save and restore
 // request and can fail the restore, a reload that can be made to fail, and a gate acquire for a new render at a set
-// time. Time is node:test's mock clock (setTimeout and Date), advanced to the millisecond, so the restore wait runs
-// without real time whatever clock boundary the guard reads it through. The cache is saved from `errs-model-7c1a`.
+// time. The guard is built by gpu-guard-split's builder over quiet collaborators and the process clock, which is
+// node:test's mock clock here (setTimeout and Date), advanced to the millisecond, so the restore wait runs without
+// real time. The cache is saved from `errs-model-7c1a`.
 import { mock } from 'node:test'
-import { ComfyGuard, type FetchImpl } from '../../../engines/comfy-guard'
+import type { ConfigStore, Engine } from '../../../config/config'
+import type { ComfyGuard, FetchImpl } from '../../../engines/comfy-guard'
 import type { Manager, StartOpts, Status } from '../../../engines/manager'
+import { buildQuietGuard, processClock } from '../../../engines/test/test-support/comfy-guard-builder'
 import { slotCacheKey } from '../../../engines/slot-cache'
 import { tmpDir } from '../../../test-support/tmp'
 
 export const SAVED_MODEL = 'errs-model-7c1a'
 export const RELOAD_FAILURE = 'errs forced reload failure'
-const ENGINE = { id: 'errs-engine', name: 'llama', binPath: '/errs/llama-server', kind: 'llama-server', version: 'b1', capabilities: { kvTypes: [], flags: [] }, addedAt: '' }
+const ENGINE = { id: 'errs-engine', name: 'llama', binPath: '/errs/llama-server', kind: 'llama-server', version: 'b1', capabilities: { kvTypes: [], flags: [] }, addedAt: '' } as unknown as Engine
 const BASE = 'http://127.0.0.1:18081'
 
 export const SAVED_OPTS = {
@@ -59,6 +63,8 @@ export class RestoreRig {
   private phase: 'running' | 'stopped' | 'reloaded' = 'running'
   private reloads = 0
   private releasing: Promise<void> | null = null
+  private readonly stateListeners = new Set<(state: Status['state']) => void>()
+  private announcedState: Status['state'] = 'running'
 
   constructor(private readonly script: RestoreScript) {
     // The folder first: the shared temp root is named by the real clock.
@@ -69,7 +75,7 @@ export class RestoreRig {
       snapshot: () => ({ comfyui, activeEngineId: ENGINE.id }),
       read: () => ({ comfyui, activeEngineId: ENGINE.id }),
       dir: () => dir,
-    } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
+    } as unknown as ConfigStore
     const slots: FetchImpl = async (url, init) => {
       const action = url.includes('action=restore') ? 'restore' : 'save'
       const filename = String((JSON.parse(String(init?.body ?? '{}')) as { filename?: string }).filename)
@@ -80,7 +86,7 @@ export class RestoreRig {
       }
       return { ok: true, status: 200 }
     }
-    this.guard = new ComfyGuard(store, this.manager(), 30, slots)
+    this.guard = buildQuietGuard(store, this.manager(), [ENGINE], { http: slots, clock: processClock, leaseMinutes: 30 })
   }
 
   /** The scripted state since the reload began. */
@@ -104,7 +110,8 @@ export class RestoreRig {
       if (this.script.reload === 'failed' && this.reloads === 0) throw new Error(RELOAD_FAILURE)
       this.reloads++
       this.phase = 'reloaded'
-      if (this.reloads === 1) this.waitBegan = Date.now()
+      if (this.reloads === 1) this.beginScriptedWait()
+      this.announceState()
     }
     return {
       status: () => {
@@ -120,11 +127,32 @@ export class RestoreRig {
       clearError: () => undefined,
       stopAndWait: async () => {
         this.phase = 'stopped'
+        this.announceState()
+      },
+      onStateChange: (listener: (state: Status['state']) => void) => {
+        this.stateListeners.add(listener)
+        return () => this.stateListeners.delete(listener)
       },
       start,
       load: start,
       restart: (hooks?: { beforeStart?: () => Promise<void> }) => start(SAVED_OPTS, hooks),
     } as unknown as Manager
+  }
+
+  /** The restore wait begins: the scripted state changes are announced at their times on the mock clock. */
+  private beginScriptedWait(): void {
+    this.waitBegan = Date.now()
+    for (const at of [this.script.running_at_ms, this.script.error_at_ms]) {
+      if (at !== null) setTimeout(() => this.announceState(), at)
+    }
+  }
+
+  /** Tells the listeners the state when it differs from the last one told, as the real manager does. */
+  private announceState(): void {
+    const state = this.state()
+    if (state === this.announcedState) return
+    this.announcedState = state
+    for (const listener of [...this.stateListeners]) listener(state)
   }
 
   /** The render acquires the GPU with the chat model running (the cache is saved when eligible). */
@@ -139,18 +167,36 @@ export class RestoreRig {
     await flush()
   }
 
-  /** Moves the mock clock on by `ms`, firing the guard's timers in order; a new render acquires at render_at_ms. */
+  /** Moves the mock clock on by `ms`, firing the guard's timers in order; a new render acquires at render_at_ms,
+   *  before the timers due in that same millisecond fire (a render at the deadline is seen by the wait, ro-017). */
   async advance(ms: number): Promise<void> {
     const until = Date.now() + ms
     while (Date.now() < until) {
-      const began = this.waitBegan
-      const renderAt = began !== null && this.script.render_at_ms !== null && this.reloads === 1 && this.phase === 'reloaded' ? began + this.script.render_at_ms : null
+      const renderAt = this.pendingRenderAt()
       const next = renderAt !== null && renderAt > Date.now() && renderAt <= until ? renderAt : until
-      const step = Math.min(next - Date.now(), 100)
-      mock.timers.tick(step)
+      if (next === renderAt && next - Date.now() <= 100) {
+        await this.renderAt(renderAt)
+        continue
+      }
+      mock.timers.tick(Math.min(next - Date.now(), 100))
       await flush()
-      if (renderAt !== null && Date.now() === renderAt) await this.acquire()
     }
+  }
+
+  /** When the scripted new render acquires, on the mock clock, while it is still to come. */
+  private pendingRenderAt(): number | null {
+    const began = this.waitBegan
+    if (began === null || this.script.render_at_ms === null || this.reloads !== 1 || this.phase !== 'reloaded') return null
+    return began + this.script.render_at_ms
+  }
+
+  private async renderAt(at: number): Promise<void> {
+    mock.timers.tick(at - 1 - Date.now())
+    await flush()
+    mock.timers.setTime(at)
+    await this.acquire()
+    mock.timers.tick(0)
+    await flush()
   }
 
   /** Ms since the wait began. */

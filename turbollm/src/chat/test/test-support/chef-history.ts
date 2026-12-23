@@ -2,6 +2,9 @@
 // (CHEF-C-001.1, CHEF-C-001.2, CHEF-C-002.1, CHEF-C-002.3). Read-only git queries on the repository holding this file.
 //
 // Conventions the checks rely on (stated for the implementer, from CHEF-C-100 and the seam plan section 2):
+// - The branch head is HEAD on the branch itself; on a tree that merged the branch (an integration branch), it is the
+//   second parent of the merge on HEAD's first-parent line that brought the branch in (chefHead). Every check reads
+//   the branch up to its head, so features merged beside it are not judged as its changes.
 // - The base is the first-parent parent of the branch's first `test(chat-engine-fixes)` commit (CHEF_BASE overrides).
 // - A change commit is a non-merge first-parent commit since the base that changes program source (a file under
 //   `turbollm/src/` or `turbollm/web/src/` that is not a test, test support or test fixture). Its message names the
@@ -81,9 +84,9 @@ export function isCharacterisationFile(path: string): boolean {
   return /\.characterisation\.test\.tsx?$/.test(path)
 }
 
-/** The non-merge first-parent commits from `from` (exclusive) to HEAD, oldest first. */
+/** The non-merge first-parent commits from `from` (exclusive) to the branch head, oldest first. */
 export function firstParentCommits(from: string): Commit[] {
-  return lines(git('rev-list', '--first-parent', '--no-merges', '--reverse', `${from}..HEAD`)).map((hash) => ({
+  return lines(git('rev-list', '--first-parent', '--no-merges', '--reverse', `${from}..${chefHead()}`)).map((hash) => ({
     hash,
     subject: git('log', '-1', '--format=%s', hash),
     message: git('log', '-1', '--format=%B', hash),
@@ -91,13 +94,27 @@ export function firstParentCommits(from: string): Commit[] {
   }))
 }
 
+/** The chat-engine-fixes branch head (see the conventions above). */
+export function chefHead(): string {
+  if (firstChefTestCommit('HEAD')) return git('rev-parse', 'HEAD')
+  const merges = lines(git('rev-list', '--first-parent', '--merges', `${NSFW_BLUR_BRANCH}..HEAD`))
+  const merge = merges.find((hash) => firstChefTestCommit(`${hash}^2`) !== undefined)
+  if (!merge) throw new Error('no test(chat-engine-fixes) commit since the nsfw-blur branch, on HEAD or on a branch it merged')
+  return git('rev-parse', `${merge}^2`)
+}
+
 /** The CHEF base commit (see the conventions above). */
 export function chefBase(): string {
   if (process.env.CHEF_BASE) return git('rev-parse', process.env.CHEF_BASE)
-  const firstParent = lines(git('rev-list', '--first-parent', '--reverse', `${NSFW_BLUR_BRANCH}..HEAD`))
-  const first = firstParent.find((hash) => git('log', '-1', '--format=%s', hash).startsWith('test(chat-engine-fixes)'))
+  const first = firstChefTestCommit(chefHead())
   if (!first) throw new Error('no test(chat-engine-fixes) commit since the nsfw-blur branch')
   return git('rev-parse', `${first}^1`)
+}
+
+/** The oldest `test(chat-engine-fixes)` commit on `head`'s first-parent line since the nsfw-blur branch. */
+function firstChefTestCommit(head: string): string | undefined {
+  const firstParent = lines(git('log', '--first-parent', '--reverse', '--format=%H %s', `${NSFW_BLUR_BRANCH}..${head}`))
+  return firstParent.find((line) => line.slice(41).startsWith('test(chat-engine-fixes)'))?.slice(0, 40)
 }
 
 export function isChangeCommit(commit: Commit): boolean {
@@ -179,9 +196,9 @@ export function alteredTests(path: string, before: string, after: string): strin
   return [...testBlocks(was)].filter(([title, block]) => now.get(title) !== block).map(([title]) => title)
 }
 
-/** Test files that existed at `base` and differ or are gone at HEAD. */
+/** Test files that existed at `base` and differ or are gone at the branch head. */
 export function alteredExistingTestFiles(base: string): string[] {
-  return lines(git('diff', '--name-only', '--no-renames', '--diff-filter=MD', base, 'HEAD')).filter(isTestFile)
+  return lines(git('diff', '--name-only', '--no-renames', '--diff-filter=MD', base, chefHead())).filter(isTestFile)
 }
 
 /** Test files changed between `base` and `commit`, as of `commit`. */

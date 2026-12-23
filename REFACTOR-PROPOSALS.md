@@ -2511,3 +2511,13 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Safety net:** `src/auth*.test.ts`, `src/link/link-auth.test.ts`, `src/server.ext-remote.test.ts`, `src/server.connect-ui-header.test.ts`, `src/server.api-cors.test.ts`, `src/server.app-proof.test.ts`, the media access tests and `src/chat/test/chef-whoami.test.ts`.
 - **Size and risk:** one file split into a few; high (every request passes through it).
 - **Blocks this feature?** No.
+
+## RTMD-INT-RP-1: The ComfyUI guard units and the download manager log through the global console, so their test rigs patch it
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts:80` (holders `warn: console.warn`), `comfy-guard-reload.ts:150,184,197,211,270` and `comfy-guard-reverse-gate.ts:64-69` (direct `console.log`/`console.warn`); their rigs `turbollm/src/engines/test/test-support/guard-rig.ts` (`installCaptures` replaces `console.log/warn/error`) and `turbollm/src/downloads/test/test-support/download-harness.ts:306-311` (`captureConsoleWarnings` replaces `console.warn`).
+- **Problem:** an outbound effect (the log) not behind an injected boundary; tests reach it by patching process-wide mutable state (code-quality: Structure, every outbound effect through an injected boundary).
+- **Evidence:** the test-support inspection TSUP-C-034.6 had to list these two rigs by name (RTMD-SF-INT-7); a rig that patches the console hides every other line written during its tests, and two rigs active together would capture each other's lines.
+- **Proposal:** give the guard units and the download manager one `WarnLine`/log port (the prompt-cache unit already takes `warn: WarnLine`), wired to `stderrWarn` at the composition root; the rigs pass a recording port and stop touching the console.
+- **Safety net:** the gpgs_guard vector replay (comfy-guard.characterisation.test.ts) and the dlsf failure-warning tests, which already assert the exact lines.
+- **Size and risk:** 4 production files of gpu-guard-split, 1 of downloads-safety, the two rigs; the guard's public surface (GPGS-C-102.3) is unchanged since ports are construction-time.
+- **Blocks this feature?** no.

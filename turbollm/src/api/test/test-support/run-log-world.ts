@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { provisionTunnelApiKey } from '../../../auth'
 import { type MediaDaemon, ManualClock, bootMediaDaemon } from '../../../media/test/test-support/media-daemon'
-import { type ConfigDirDaemon, IngressCaller, bootFromConfigDir, enableTurboLink } from '../../../media/test/test-support/store-access'
+import { IngressCaller, bootFromConfigDir, enableTurboLink } from '../../../media/test/test-support/store-access'
 import type { Config } from '../../../config/config'
 import { recordFinishedRunLog } from './run-log-fixture'
 
@@ -17,8 +17,6 @@ const LAN_HOST = '192.168.1.10'
 const LAN_PEER = '192.168.1.77'
 const LAN_BIND = '0.0.0.0'
 const CALL_DEADLINE_MS = 30_000
-
-type Daemon = MediaDaemon | ConfigDirDaemon
 
 /** Sends `method path` as one caller and answers the raw response. */
 export type Caller = (method: string, path: string) => Promise<Response>
@@ -47,7 +45,7 @@ export interface RunLogWorldOptions {
 /** A daemon of the contract with its manual address clock, restartable on the same data folder. */
 export class RunLogWorld {
   private constructor(
-    private current: Daemon,
+    private current: MediaDaemon,
     readonly clock: ManualClock,
     private readonly dataDir: string,
   ) {}
@@ -61,7 +59,7 @@ export class RunLogWorld {
     return world
   }
 
-  get daemon(): Daemon {
+  get daemon(): MediaDaemon {
     return this.current
   }
 
