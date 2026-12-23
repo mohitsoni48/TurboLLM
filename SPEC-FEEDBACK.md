@@ -2024,3 +2024,27 @@ test or vector was edited. The owner decides each.
   so every source file the other merged features changed (downloads, media, chat, config, ...) is listed.
 - **Option:** compare against the merge base of the gpu-guard-split branch, or run it only on that branch's own
   candidate (test change for the gpu-guard-split test author).
+
+### RTMD-SF-INT-6: media-store-integrity's characterisation awaits `HeldOutput.pulled`, which test-support made a method (test update owed)
+
+- **Where:** `turbollm/src/media/test/characterisation/msti-char-store.test.ts:74` (`await held.pulled`) and `:216`
+  (`await half.pulled`); test-support changed `HeldOutput.pulled` (`src/media/test/test-support/progress-frames.ts`)
+  from a promise to `pulled(deadlineMs?)`.
+- **What breaks:** `await half.pulled` no longer waits, so `MGEN-C-060.4 characterisation after a hard stop while a job
+  renders and while it writes its output ...` fails its precondition (`a partial output file is in the temporary
+  folder`, 0 !== 1) on every run here. It passes on `dexter/downloads-safety-web-typescript` (fc60398f) alone. The
+  `:74` test passes by timing only. Editing these files also trips MSTI-C-001.2 (characterisation pinned), so the
+  owner decides whether the pin moves.
+- **Option:** `await half.pulled()` and `await held.pulled()` (test change for the media-store-integrity author).
+
+### RTMD-SF-INT-7: two test-support shape inspections list other features' test helpers (test or spec update owed)
+
+- **TSUP-C-034.6** (`src/media/test/log-capture-sources.test.ts:59`): `downloads/test/test-support/download-harness.ts`
+  (downloads-safety) and `engines/test/test-support/guard-rig.ts` (gpu-guard-split) assign a console method, besides
+  `jobs-capture.ts`.
+- **TSUP-C-030.2** (`src/media/test/test-support-storage-shape.test.ts:131`):
+  `src/media/test/integrity/test-support/store-probe.ts` (media-store-integrity, lines 16, 55, 85) opens
+  `turbollm.db` outside `storage-probe.ts`.
+- **Options:** (a) the downloads-safety, gpu-guard-split and media-store-integrity helpers move onto
+  `captureDaemonLog` and the storage probe; (b) the inspections are scoped to the files test-support owns, or list
+  these helpers as allowed (spec change to TSUP-C-034.6 / TSUP-C-030.2).
