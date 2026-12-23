@@ -1633,3 +1633,73 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the gallery thumbnail suites (`src/media/gallery/test/thumbnails*.test.ts`) and `boot-seam.test.ts`.
 - **Size and risk:** one production file plus the test seams that pass a maker.
 - **Blocks this feature?** No.
+
+## TSUP-RP-19: The telemetry switch is a module-level mutable record
+
+- **Where:** `turbollm/src/test-support/test-daemon.ts:22` (`let telemetryBefore`), read and reset at `:29-30` and `:117-120`.
+- **Problem:** hidden global mutable state shared by every boot helper in the process; its life is "first holder to last release", which no type shows.
+- **Evidence:** TSUP-SB-3 came from the same state handled in two places; `holdTelemetryOff()` now owns it, but any new helper can still reach the module variable.
+- **Proposal:** a `TelemetrySwitch` class instance exported once (`hold(): () => void`), with the saved value and count as private fields.
+- **Safety net:** `media-daemon-stop.test.ts` (double stop) and the boot-seam suite.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-20: `tunnelIngress()` builds a partial `RemoteControl` through a cast
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:60-67` (`{ ingressPort, activeProvider, url, state } as RemoteControl`).
+- **Problem:** a test double typed by a cast (TSUP-RP-14 class): a new required member of `RemoteControl` is not flagged.
+- **Evidence:** auth.ts reads only these four members today; nothing makes the double fail when it reads a fifth.
+- **Proposal:** type the double as `Pick<RemoteControl, 'ingressPort' | 'activeProvider' | 'url' | 'state'>` and narrow `deps.remote` to that pick where auth reads it.
+- **Safety net:** `ingress-callers.test.ts`, `store-access.characterisation.test.ts`, the access suites.
+- **Size and risk:** one test-support file, possibly `deps.ts` typing.
+- **Blocks this feature?** No.
+
+## TSUP-RP-21: The workflow world writes its own boot config next to `writeTestDataDir`
+
+- **Where:** `turbollm/src/media/workflows/test/test-support/workflow-world.ts:122-129` (data folder, `config.json` with `defaultEngineSeeded`, `modelDirs`, `openBrowserOnStart`) and `:152-160` (`mediaGeneration` and `comfyui` through `as unknown as Record<string, Record<string, unknown>>`).
+- **Problem:** copy-paste of the boot data-folder writer of `test-daemon.ts` (`writeTestDataDir`), and a second config cast (TSUP-RP-14).
+- **Evidence:** the world now boots through `bootWithSeam`, so only the data-folder writer remains duplicated.
+- **Proposal:** `writeTestDataDir((c) => { ... })` with typed `c.mediaGeneration` and `c.comfyui` updates.
+- **Safety net:** the `src/media/workflows/test` suites.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-22: `ChatMediaRig` still boots outside `GpuRig.boot`
+
+- **Where:** `turbollm/src/chat/media/test/test-support/chat-media-rig.ts` (boot through `bootMediaDaemon` inside `FixtureLibraries.of(t).whileBooting`).
+- **Problem:** the engine and library set-up are now shared (TSUP-RP-9's in-scope part), but the boot, reboot and stop paths are still a second copy of the GPU rig's.
+- **Evidence:** `api-card-retry.test.ts` reboots on a crash image inside a chat-media test, which is why `FixtureLibraries` falls back to the last-booted models for an unknown scanner.
+- **Proposal:** `GpuRig.boot(t, { engine: new StandInEngine(SCRIPT_ENGINE_SOURCE), ... })` and expose the chat-only helpers on top; drop the fallback once every reboot goes through the rig.
+- **Safety net:** the `src/chat/media/test` suites.
+- **Size and risk:** one test-support file plus its users.
+- **Blocks this feature?** No.
+
+## TSUP-RP-23: Fixed 20 ms and 25 ms waits remain in the web fake daemon layers
+
+- **Where:** `turbollm/web/src/test/mgch-chat-daemon.ts` (`settle()` after `LiveTurn.push/end/drop`, `publishJob`, `emit`), `web/src/test/mggl-gallery-daemon.ts` (`settle` after every notice), `web/src/test/mgch-card-scene.ts` (`holdNextCancel` release), `web/src/test/fake-xhr.ts` (25 ms per upload step).
+- **Problem:** timing used as a wait for an effect (TSUP-RP-10 class); the holds now have deadlines, but the waits after them are still fixed.
+- **Evidence:** the use-chat-session flake came from the same pattern; every push costs 20 ms in hundreds of web tests.
+- **Proposal:** flush with `act(async () => {})` plus a `waitFor` on the effect the caller needs; drive the upload steps from the test (`stepUpload()`).
+- **Safety net:** the chat, gallery, card and import suites, and the 20-run series.
+- **Size and risk:** four test-support files, many callers.
+- **Blocks this feature?** No.
+
+## TSUP-RP-24: Gallery scenes seed an item twice
+
+- **Where:** `turbollm/web/src/test/mggl-scenes.ts` (`chatWithMedia` seeds an item it does not find) and its callers in `web/src/media/gallery/*.test.tsx` and `web/src/media/chat/chat-video-address.test.tsx`, which then `seed` the same ID with its references and created time.
+- **Problem:** the second seed silently replaces the first; the item's job ID matches the chat's part only because both use the default `job-<id>`.
+- **Evidence:** a caller that gives the later seed its own `jobId` breaks the TSUP-C-041.2 rule with no error.
+- **Proposal:** `chatWithMedia` takes the item fields in its plan (`media: { id, type, createdAt, refs }`) and seeds once; callers drop their second seed.
+- **Safety net:** `media-store.test.tsx`, the gallery delete and open-in-chat suites.
+- **Size and risk:** one scene module and about eight test call sites.
+- **Blocks this feature?** No.
+
+## TSUP-RP-25: `serveDownloads` keeps a parameter it no longer uses
+
+- **Where:** `turbollm/web/src/test/mgwf-ui-downloads.ts` (`serveDownloads(_daemon, rows)`), called from `web/src/media/workflows/WorkflowsSection.downloads.test.tsx:167,180`.
+- **Problem:** dead parameter; the route table records the requests, so the daemon is not needed.
+- **Evidence:** kept so the committed failing tests' set-up lines stay unchanged.
+- **Proposal:** drop the parameter and the two call-site arguments.
+- **Safety net:** the downloads suite.
+- **Size and risk:** one helper, two call sites.
+- **Blocks this feature?** No.
