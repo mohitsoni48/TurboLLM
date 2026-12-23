@@ -13,6 +13,7 @@ import {
   assertionStatements,
   CHANGE_ORDER,
   chefBase,
+  chefHead,
   type Commit,
   engineeringCriteria,
   firstParentCommits,
@@ -117,9 +118,10 @@ describe('inspect:chef-suites-and-branch', () => {
   })
 
   it('CHEF-C-002.3 the branch descends from the media-generation nsfw-blur branch of the web target and none of its commits is on main', () => {
-    assert.doesNotThrow(() => git('merge-base', '--is-ancestor', NSFW_BLUR_BRANCH, 'HEAD'), `HEAD descends from ${NSFW_BLUR_BRANCH}`)
-    const own = Number(git('rev-list', '--count', `${NSFW_BLUR_BRANCH}..HEAD`))
-    const notOnMain = Number(git('rev-list', '--count', `${NSFW_BLUR_BRANCH}..HEAD`, '--not', MAIN_BRANCH))
+    const head = chefHead()
+    assert.doesNotThrow(() => git('merge-base', '--is-ancestor', NSFW_BLUR_BRANCH, head), `${head.slice(0, 8)} descends from ${NSFW_BLUR_BRANCH}`)
+    const own = Number(git('rev-list', '--count', `${NSFW_BLUR_BRANCH}..${head}`))
+    const notOnMain = Number(git('rev-list', '--count', `${NSFW_BLUR_BRANCH}..${head}`, '--not', MAIN_BRANCH))
     assert.ok(own > 0, 'the branch holds commits of its own')
     assert.equal(notOnMain, own, `${own - notOnMain} of the branch's commits are reachable from ${MAIN_BRANCH}`)
   })
@@ -136,9 +138,10 @@ describe('inspect:chef-moved-parent-tests', () => {
     it(`CHEF-C-070.3 the moved test keeps every base assertion statement byte-equal and boots with no workflow list: ${moved.title}`, () => {
       const base = chefBase()
       const before = testBlocks(fileAt(base, moved.path) ?? '').get(moved.title)
-      const after = testBlocks(fileAt('HEAD', moved.path) ?? '').get(moved.title)
+      const head = chefHead()
+      const after = testBlocks(fileAt(head, moved.path) ?? '').get(moved.title)
       assert.ok(before, `the base ${base.slice(0, 8)} holds "${moved.title}"`)
-      assert.ok(after, `HEAD holds "${moved.title}"`)
+      assert.ok(after, `the branch head ${head.slice(0, 8)} holds "${moved.title}"`)
       assert.deepEqual(assertionStatements(after).map(withoutWorkflowId), assertionStatements(before), 'the assertion statements, in order, against the base')
       assert.doesNotMatch(after, /\bworkflows: \[/, 'the test no longer boots with the boot-time workflow list')
     })
