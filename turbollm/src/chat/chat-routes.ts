@@ -9,6 +9,7 @@ import { getAdvertisedHost, getLanIp } from '../net'
 import { CHAT_APPROVAL_WAIT_MINUTES } from '../config/config-bounds'
 import { parseReasoningEffort, type ReasoningEffort } from './reasoning-effort'
 import type { EmitSink } from './emit-sink.js'
+import { chatRefusalBody } from './chat-refusal'
 import type { ChatRun, ChatRunMeta, TransientSink } from './chat-runs.js'
 import { emitInvalidation } from '../events/bus.js'
 import type { ChatTurns, HeardReport } from './chat-turns.js'
@@ -273,7 +274,7 @@ function respondWithChatRun(c: Context, d: Deps, run: ChatRun | null, fromSeq: n
 // 403 joined with ADR-422's N2 fix: a remote-access token is authenticated but
 // deliberately refused a specific action (persisting a global tool policy).
 type S = 200 | 201 | 202 | 400 | 403 | 404 | 409 | 413 | 500 | 503
-function err(c: Context, s: S, code: string, msg: string) { return c.json({ error: { code, message: msg } }, s) }
+function err(c: Context, s: S, code: string, msg: string) { return c.json(chatRefusalBody(code, msg), s) }
 /** A forced generation's answer (media/forced-send.ts): its reply's run, or its refusal before anything was stored. */
 function forcedResponse(c: Context, d: Deps, answer: ForcedAnswer): Response {
   if ('run' in answer) return respondWithChatRun(c, d, answer.run, 0, { synthMeta: false })
@@ -552,7 +553,7 @@ export function registerChatRoutes(app: Hono, d: Deps): void {
     // that /skills and /skills/import refuse could plant a skill through here.
     if (!isLocalOrAuthenticated(c, d)) return err(c, 403, 'forbidden', SKILL_AUTHORING_REFUSED)
     const conv = db.getConversation(c.req.param('id'))
-    if (!conv) return c.json({ error: { code: 'not_found', message: 'Conversation not found.' } }, 404)
+    if (!conv) return err(c, 404, 'not_found', 'Conversation not found.')
     // Same background skill author the in-chat save_skill tool uses (skill-creator model).
     const taskId = saveSkillFromConversation(d, conv.id)
     return c.json({ ok: true, learning: !!taskId })

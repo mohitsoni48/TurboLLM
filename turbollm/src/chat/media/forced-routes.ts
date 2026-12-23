@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from 'hono'
 import type { Deps } from '../../deps'
+import { chatRefusalBody } from '../chat-refusal'
 import type { Conversation, Message } from '../db'
 import { ChatMediaPort } from './chat-media-port'
 import { generationFields } from './domain/generation-fields'
@@ -33,7 +34,7 @@ export async function forcedFromSend(c: Context, d: Deps, convId: string, b: Rec
     if (route.category === 'permission_denied') return forcedRefusal(port, 'permission_denied', { capability: 'media:generate' })
     return forcedRefusal(port, 'invalid_input', { fields: [{ field: route.field, rule: RULES[route.field] }] })
   }
-  if (!d.db.getConversation(convId)) return { refused: { status: 404, body: { error: { code: 'not_found', message: 'Conversation not found.' } } } }
+  if (!d.db.getConversation(convId)) return { refused: { status: 404, body: chatRefusalBody('not_found', 'Conversation not found.') } }
   const clientKey = typeof b.requestKey === 'string' && b.requestKey !== '' ? b.requestKey : null
   const send = () => freshSend(d, port, { convId, text, images, b, mode: route.mode, prompt: route.prompt, identity: credential.identity, output: output === 'auto' ? leadingCommand(text)?.command ?? 'image' : output, requestKey: clientKey ? `chat:${convId}:${clientKey}` : null })
   return clientKey ? once(d, port, convId, `chat:${convId}:${clientKey}`, send) : send()
@@ -100,10 +101,10 @@ async function holdingSlot(d: Deps, convId: string, submit: (replyId: string) =>
 }
 
 function inflightAnswer(d: Deps, held: AbortController): ForcedAnswer {
-  const error = d.chatTurns.isCompaction(held)
-    ? { code: 'compaction_in_progress', message: 'This chat is being compacted. Try again when it finishes.' }
-    : { code: 'generation_in_flight', message: 'A generation is already running for this conversation.' }
-  return { refused: { status: 409, body: { error } } }
+  const body = d.chatTurns.isCompaction(held)
+    ? chatRefusalBody('compaction_in_progress', 'This chat is being compacted. Try again when it finishes.')
+    : chatRefusalBody('generation_in_flight', 'A generation is already running for this conversation.')
+  return { refused: { status: 409, body } }
 }
 
 /** /continue: Regenerate of a forced reply, or an edit whose new text is a forced command; null for the model's turn.
