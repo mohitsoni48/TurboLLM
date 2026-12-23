@@ -216,6 +216,17 @@ function biomeFindings(files: string[]): string[] {
   return `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => line.startsWith('::'))
 }
 
+/** The routes in the inventory that Scope keeps in their own modules, outside the route group modules: the conversation
+ *  import route and the folder file routes (Not in scope, covered only by the inventory check), and the routes under
+ *  `/api/v1/conversations/{id}` the chat registration does not own (Scope: "every route … that registration owns"), the
+ *  message-part retry and details routes of chat media and the with-media export plan and address of the gallery. */
+const OWN_MODULE_ROUTES: { paths: RegExp; module: string }[] = [
+  { paths: /^\/api\/v1\/conversations\/import$/, module: 'chat/chat-import-routes.ts' },
+  { paths: /^\/api\/v1\/folders\/:id\/(files(\/:fileId(\/content)?)?|delete-preview)$/, module: 'chat/folder-file-routes.ts' },
+  { paths: /^\/api\/v1\/conversations\/:id\/messages\/:msgId\/parts\/:partId\/(retry|details)$/, module: 'chat/media/chat-media-routes.ts' },
+  { paths: /^\/api\/v1\/conversations\/:id\/export-(plan|address)$/, module: 'media/gallery/export/export-routes.ts' },
+]
+
 test('RTMD-C-014.4 measure:rtmd-module-size: no route module of the source probe has more non-blank lines than the profile allows, and every route in scope is registered from a listed module', () => {
   const probe = sourceProbe().all
   const cap = qualityLimits({ rules: profileRules() }).moduleMaxLines ?? rtmdValue('rtmd.module_max_lines')
@@ -225,7 +236,10 @@ test('RTMD-C-014.4 measure:rtmd-module-size: no route module of the source probe
   const inventory = (JSON.parse(readFileSync(join(CORPUS_DIR, 'inventory.json'), 'utf8')) as { routes: RoutePair[] }).routes
   const texts = probe.map(sourceText).join('\n')
   const unlisted = inventory.filter(([, path]) => !texts.includes(`'${path}'`) && !texts.includes(path.replace('/api/ext/v1', ['$', '{BASE}'].join(''))))
-  assert.deepEqual(unlisted, [], 'routes registered from a module outside the source probe')
+  const outside = unlisted.map(([method, path]) => [method, path, OWN_MODULE_ROUTES.find(({ paths }) => paths.test(path))?.module] as const)
+  assert.deepEqual(outside.filter(([, , module]) => module === undefined), [], 'routes registered from a module outside the source probe')
+  const misplaced = outside.filter(([, path, module]) => module !== undefined && !sourceText(module).includes(`/${path.split('/').at(-1)}`))
+  assert.deepEqual(misplaced, [], 'routes Scope keeps in their own module that the module no longer registers')
 })
 
 test('RTMD-C-014.5 measure:rtmd-function-complexity: no function in the route modules exceeds the profile\'s cognitive complexity', () => {
