@@ -1776,3 +1776,43 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the downloads suite.
 - **Size and risk:** one helper, two call sites.
 - **Blocks this feature?** No.
+
+## ERRS-RP-8: The prompt-cache restore wait reads the wall clock and a fixed 500 ms poll
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`restoreAfterReady`: `Date.now() + 130_000`, `this.sleep(500)`).
+- **Problem:** the deadline is checked only at the next poll, so the wait ends up to 500 ms late, and the time cannot be injected.
+- **Evidence:** `comfy-guard.errs-restore.test.ts` drives it with node's mock timers; ERRS-C-001.9 fails today because no line is written at 130 001 ms.
+- **Proposal:** take a clock (setTimeout and now) through the constructor or a setter, as `HostConnection` does, and wait on the engine's state change with one deadline timer instead of polling.
+- **Safety net:** the restore suites of error-surfacing and the GPU guard suites.
+- **Size and risk:** one method plus its wiring; medium, because gpu-guard-split is splitting this file.
+- **Blocks this feature?** No (the tests use mock timers).
+
+## ERRS-RP-9: `Manager.load` never rejects on a model that fails to start, so a caller's catch cannot report it
+
+- **Where:** `turbollm/src/engines/manager.ts` (`load`, documented "Never throws on a model that simply fails to load"), `turbollm/src/services/engine-lifecycle.ts` (`restartEngine`'s `.catch` writing `engine restart failed`).
+- **Problem:** the restart's catch is reached only for a thrown error (no model, busy), not for the start failure the Engines card's Restart usually meets; so the line checks.md treats as characterisation is not written.
+- **Evidence:** `services/engine-lifecycle.errs.test.ts` (ERRS-C-004.3) fails today with no line, while the engine is in its error state.
+- **Proposal:** `restartEngine` reads the outcome (`status()` after the load) and writes the line on `error`; or `load` returns the outcome.
+- **Safety net:** `engine-lifecycle.restart.test.ts`, the restart suites of error-surfacing.
+- **Size and risk:** small.
+- **Blocks this feature?** Yes for ERRS-C-004.3 as written; the owner should confirm whether it is characterisation.
+
+## ERRS-RP-10: The event channel registers its abort listener after the snapshot is written
+
+- **Where:** `turbollm/src/events/events-routes.ts` (`serveEventChannel`: `onAbort` registered after `feed.start()` resolves).
+- **Problem:** a page that leaves while the snapshot is written, or while events keep the pump busy, leaves its bus subscription, hub listener and keep-alive interval behind; `start()` may never resolve while events arrive.
+- **Evidence:** `events-channel.errs.test.ts` (ERRS-C-015.1 to ERRS-C-015.3) and the 300 ms read ERRS-C-110.1 needs so `start()` settles first.
+- **Proposal:** one ending path registered before the first write (ERRS-C-110); see also ERRS-RP-3.
+- **Safety net:** the channel suites.
+- **Size and risk:** medium; the channel is shared by every page.
+- **Blocks this feature?** It is this feature (ERRS-SB-2).
+
+## ERRS-RP-11: The link proxy and the error-surfacing tests reach the forwarding device's queue through its repository
+
+- **Where:** `turbollm/src/test/test-support/errs/forward-driver.ts` (`queuedDeletes` builds a `ForwardedRepository` over F's database handle), `media/test/errs-forward-host-record.test.ts` (re-marks an item's link with SQL for the second-link case).
+- **Problem:** no public read of the queued deletes or of an item's link exists, so tests reach the table through the repository class and a row update.
+- **Evidence:** the two helpers above.
+- **Proposal:** a read-only `queuedDeletes()` on `ForwardedMedia`, and a second link fixture in `forward-pair.ts`.
+- **Safety net:** the forwarding suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
