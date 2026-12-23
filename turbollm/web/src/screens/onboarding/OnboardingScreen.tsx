@@ -6,7 +6,7 @@ import { track } from '../../lib/api'
 import { toast } from '../../components/ui/sonner'
 import type { OnboardingCtx } from '../../lib/onboarding/types'
 import type { StepDescriptor } from './steps/define'
-import { reloadTunedModelUnlessSweeping } from './reload-tuned-model'
+import { reloadTunedModel } from './reload-tuned-model'
 
 import WelcomeStep from './steps/WelcomeStep'
 import ProfileStep from './steps/ProfileStep'
@@ -115,12 +115,13 @@ function OnboardingScreenInner() {
   const StepComponent = STEP_COMPONENTS[currentStep.id]
 
   // An auto-tune leaves the engine stopped, so whoever skips gets their model back too (Back does it in LoadStep, which
-  // it lands on). Not awaited: Skip stays instant. A refusal is not reported: the chat it lands on asks for a model.
+  // it lands on). A running sweep is stopped, as Continue does: left alone, it kept swapping the model under the chat
+  // Skip lands on. Not awaited: Skip stays instant. A refusal is not reported: that chat asks for a model.
   const giveModelBack = () => {
     const { tune } = machine.ctx
     if (!tune) return
     machine.patchCtx({ tune: { ...tune, stopping: false } })
-    reloadTunedModelUnlessSweeping(tune).catch(() => {})
+    reloadTunedModel(tune).catch(() => {})
   }
 
   // `skip()` only persists status='skipped' server-side (mirrors PayoffStep's own

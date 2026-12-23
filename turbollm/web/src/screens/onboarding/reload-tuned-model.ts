@@ -3,19 +3,10 @@ import type { Status } from '../../lib/types'
 import type { StartedTune } from './steps/define'
 
 /** Loads the user's model again after an auto-tune took the engine, which stops the sweep if one is running. Resolves
- *  once the daemon took the load, or when there is nothing to give back; rejects when it refused. */
+ *  once the daemon took the load, or when there is nothing to give back; rejects when it refused. Decided on a fresh
+ *  status, not the last poll: a model the user loaded since must never be replaced. */
 export async function reloadTunedModel(tune: StartedTune): Promise<void> {
-  await reloadIf(tune, (status) => !engineTakenSince(tune, status))
-}
-
-/** The same, but a running sweep goes on. */
-export async function reloadTunedModelUnlessSweeping(tune: StartedTune): Promise<void> {
-  await reloadIf(tune, (status) => !status.bench.running && !engineTakenSince(tune, status))
-}
-
-/** Decided on a fresh status, not the last poll: a model the user loaded since must never be replaced. */
-async function reloadIf(tune: StartedTune, wanted: (status: Status) => boolean): Promise<void> {
-  if (wanted(await getStatus())) await loadModel(tune.modelKey)
+  if (!engineTakenSince(tune, await getStatus())) await loadModel(tune.modelKey)
 }
 
 /** Whether something was loaded, or is about to be, after the tune was started. */

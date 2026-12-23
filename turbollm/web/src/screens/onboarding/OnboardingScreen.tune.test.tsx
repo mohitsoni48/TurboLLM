@@ -160,7 +160,7 @@ describe.each([
     expect(daemon.sweeps).toEqual([])
   })
 
-  it.each(['Continue', '← Back'])('%s during a sweep loads the model once, which cancels the sweep', async (exit) => {
+  it.each(['Continue', 'Skip onboarding', '← Back'])('%s during a sweep loads the model once, which cancels the sweep', async (exit) => {
     await startSweeping()
     await press(exit)
     await settle()
