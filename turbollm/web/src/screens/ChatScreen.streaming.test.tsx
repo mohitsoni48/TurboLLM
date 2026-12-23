@@ -13,6 +13,9 @@ import { useVoiceStore } from '../stores/voice'
 import type { ChatSseEvent } from '../lib/chat-types'
 import type { VoiceInputOptions } from './chat/useVoiceInput'
 
+// Rendering the real screen takes several seconds on a loaded box (as ChatScreen.remote-token.test.tsx says).
+vi.setConfig({ testTimeout: 30_000 })
+
 let voiceOptions: VoiceInputOptions
 vi.mock('./chat/useVoiceInput', () => ({
   useVoiceInput: (options: VoiceInputOptions) => {
