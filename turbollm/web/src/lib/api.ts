@@ -43,6 +43,7 @@ import type {
   TokenUsageRange,
 } from './types'
 import { markHostKeyNeeded } from './auth-signal'
+import { saveFromAddress } from './save-from-address'
 
 const AUTH_KEY = 'tllm.authToken'
 
@@ -1268,9 +1269,12 @@ export function downloadChatExport(convId: string): Promise<void> {
   return downloadWithAuth(`/api/v1/conversations/${encodeURIComponent(convId)}/export?format=export`, 'chat.turbollm-chat.json')
 }
 
-/** Download the last auto-tune run's log (GET /api/v1/bench/log). Rejects like {@link downloadChatExport}. */
-export function downloadBenchLog(): Promise<void> {
-  return downloadWithAuth('/api/v1/bench/log', 'autotune-log.json')
+/** Saves the last auto-tune run's log through a run log address (downloads-safety DLSF-C-030, DLSF-W-001): the page
+ *  asks for the address with its credential and hands it to the browser's download manager, so the log never passes
+ *  through page memory. Rejects with the daemon's {@link ApiError} when no address is issued (`no_bench_log`). */
+export async function downloadBenchLog(): Promise<void> {
+  const address = await request<{ url: string; expires_at: number }>('/api/v1/bench/log/address', { method: 'POST' })
+  saveFromAddress(address.url)
 }
 
 /** Import a chat from a parsed JSON object. Returns the new conversation id. */

@@ -13,7 +13,7 @@ import { verdictFromFields } from '../../nsfw/domain/verdict'
 import type { RegistrationDetails } from '../../http/registration-body'
 import type { ForwardedRecord, ForwardedRepository } from './forwarded-repository'
 import type { ChosenLink, ForwardLink } from './forward-link'
-import type { HostAnswer, HostStream } from './link-media-client'
+import type { FileAsk, HostAnswer, HostFile, HostStream } from './link-media-client'
 
 /** A registration the forwarding device could not complete, with the category it is refused with. */
 export class ForwardRefusal extends Error {
@@ -78,7 +78,20 @@ export class ForwardedMedia {
   }
 
   async file(mediaId: string, signal: AbortSignal): Promise<HostRead<ReadableStream<Uint8Array>>> {
-    return this.stream(mediaId, (client) => client.mediaFile(mediaId, signal))
+    const read = await this.fileSpan(mediaId, signal)
+    if (read.kind !== 'ok') return read
+    return read.value.kind === 'file' ? { kind: 'ok', value: read.value.body } : { kind: 'not_found' }
+  }
+
+  /** The item's file as the host answers a read asking for `ask`'s span: the whole file (200), the span (206), or
+   *  unsatisfiable (416) (downloads-safety DLSF-C-050). */
+  async fileSpan(mediaId: string, signal: AbortSignal, ask: FileAsk = {}): Promise<HostRead<Extract<HostFile, { kind: 'file' | 'unsatisfiable' }>>> {
+    const link = this.hostOf(mediaId)
+    if (!link) return { kind: 'not_found' }
+    const answer = await link.client.mediaFile(mediaId, signal, ask)
+    if (answer.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
+    if (answer.kind === 'refused') return answer.status === 403 ? { kind: 'forward_forbidden', machine: link.machine } : { kind: 'not_found' }
+    return { kind: 'ok', value: answer }
   }
 
   /** The item's thumbnail as the host makes it; never kept on this device (MGGL-C-050.6). */
@@ -154,7 +167,7 @@ export class ForwardedMedia {
 
   /** The host deleted one of this device's items: it is deleted here too and announced once (MGEN-C-057.7). */
   hostDeleted(mediaId: string): void {
-    if (this.isOnHost(mediaId)) this.deps.store.delete(mediaId)
+    if (this.isOnHost(mediaId)) this.deps.store.delete(mediaId, 'by_sweep')
   }
 
   stop(): void {

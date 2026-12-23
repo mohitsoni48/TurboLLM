@@ -1712,6 +1712,7 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Proposal:** a boot seam on the daemon that defers background start until a call (`BootOptions.holdBackground` released by the test), or event replay from a cursor on the event channel; then drop `JudgingHold`.
 - **Safety net:** `persistence.test.ts`, `progress-restart.test.ts`, `forward-restart-seams.test.ts`, `api-card-retry.test.ts`, run 10 times each.
 - **Size and risk:** daemon boot (`boot.ts`, `media-boot.ts`) and the restart helpers; every restart test depends on them.
+
 ## GPGS-RP-1: The slot-cache save and restore turn every failure into `false`, and the restore's file cleanup swallows its error
 
 - **Where:** `turbollm/src/engines/slot-cache.ts:132-197` (`saveSlot`, `restoreSlot`), the comment-only `catch` around `rmSync` at `:190-193`.
@@ -1730,4 +1731,431 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Proposal:** boot reads the environment and passes `leaseMinutes`; the rest as their own entries say (GPGS-SB-4 is the owner's "fix later").
 - **Safety net:** the GPGS characterisation suites (`comfy-guard.characterisation.test.ts`, `comfy-guard.stand-in.test.ts`, `comfy-guard.construction.test.ts`).
 - **Size and risk:** small, inside the five guard files and `boot.ts`.
+
+# Raised by downloads-safety
+
+Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/dexter/downloads-safety-web-typescript-plan.md`). Numbers carry the DLSF- prefix. Where an earlier entry already covers the problem, the entry here only records what changes for this feature.
+
+## DLSF-RP-1: Split the download manager behind its public module (supersedes the scope of workflows RP-32 and RP-47 for this feature)
+
+- **Where:** `turbollm/src/downloads/downloads.ts` (1 820 lines; `DownloadManager.run` `:934-1238`, 305 lines; `enqueue` `:323-467`, 145 lines; both over the complexity cap).
+- **Problem:** one class holds HF address parsing, queueing, destinations, the disk rule, ranged resume and reply judgement, checksums, the finish, provenance, the held rescan and the list file (one reason to change becomes many). Every downloads-safety outcome (exclusive finish, warnings, bounded restart, row options, seams) would land inside `run()`.
+- **Evidence:** the profile's per-file check reports 5 biome findings and 2 rule findings on this file; downloads-safety's scope names workflows RP-32 and RP-47.
+- **Proposal:** the thirteen files of the plan's section 5.2 (`download-manager.ts`, `enqueue-targets.ts`, `hf-addresses.ts`, `file-transfer.ts`, `resume-reply.ts`, `final-name.ts`, `disk-guard.ts`, `download-list.ts`, `provenance.ts`, `library-rescan.ts`, `destinations.ts`, `download-warnings.ts`, `download-seams.ts`); `downloads.ts` re-exports today's public names so importers do not change. A pure move first, then the new outcomes.
+- **Safety net:** the existing download test files and the downloads-safety characterisation suite (contracts DLSF-C-001 to DLSF-C-012), green on the baseline before the move and after it.
+- **Size and risk:** one file into thirteen, no importer changes; medium risk, held by characterisation.
+- **Blocks this feature?** Yes, by the quality ratchet: the new outcomes cannot be added to `run()` without raising its findings.
+
+## DLSF-RP-2: Move the streaming multipart reader out of the media module
+
+- **Where:** `turbollm/src/media/http/multipart.ts` (`readMultipart`, `multipartBoundary`), used by four media files; `turbollm/src/api/engine-registry-routes.ts:147-221` buffers the engine zip with `bodyLimit`, `parseBody` and `Buffer.from(await file.arrayBuffer())`.
+- **Problem:** a general HTTP helper lives in a feature module, so the engine upload would have to import from `media/` to stream (layering); the engine route keeps the upload two to three times in memory.
+- **Evidence:** DLSF-C-042.1 bounds the upload's memory; the engine route is the only multipart reader that buffers.
+- **Proposal:** move the file to `turbollm/src/http/multipart.ts` unchanged, update the four media imports, and stream the engine upload through it to a staging file.
+- **Safety net:** the media upload tests that drive `readMultipart`; the engine zip upload tests.
+- **Size and risk:** one moved file, five import lines; low.
+- **Blocks this feature?** Yes, for the streamed upload (plan step 7).
+
+## DLSF-RP-3: Remove the module-wide download client once tests pass it to the constructor
+
+- **Where:** `turbollm/src/downloads/downloads.ts:147-153` (`let downloadGet`, `setDownloadGetForTests`); `turbollm/src/media/workflows/test/test-support/model-host.ts` (sets it on start, resets to `httpGet` on stop).
+- **Problem:** process-wide mutable test state (`no-module-let`); a test that sets it leaks into every manager in the process; ModelHost's reset overwrites whatever an enclosing test had set (workflows RP-36).
+- **Evidence:** DLSF-C-103 requires per-manager sources and the nested restore; downloads-safety keeps the setter only while the existing tests move.
+- **Proposal:** after the test author moves the tests onto the constructor's `get` seam, delete `setDownloadGetForTests` and the `let`.
+- **Safety net:** every download and workflows test.
+- **Size and risk:** two production lines and the test files that call the setter; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-28: The booted daemon's download manager can be given a source only through the module seam
+
+- **Where:** `turbollm/src/boot.ts:283-288` (`new DownloadManager(...)` with no seams); `turbollm/src/boot.auto-load-wiring.test.ts` "a completed download rescans the library" (calls `setDownloadGetForTests` before `bootTestDaemon`).
+- **Problem:** the boot builds the manager with the system's seams and exposes no way to pass its own (outbound effects not behind an injected boundary at the boot level). The only way to finish a download on a test daemon is the process-wide setter DLSF-RP-3 removes, so that removal is blocked by this test.
+- **Evidence:** the wiring test used to call a private `onComplete` field, which broke with no compile error when the callback moved into `LibraryRescan`; the replacement drives a real completed download but has to reach the source through module state.
+- **Proposal:** let `BootOptions` (test-only, like `listenPort`) carry `Partial<DownloadSeams>` and pass it to `new DownloadManager`; move the wiring test onto it, then do DLSF-RP-3.
+- **Safety net:** `boot.auto-load-wiring.test.ts` and the downloads route tests on a test daemon.
+- **Size and risk:** `boot.ts`, `test-support/test-daemon.ts`, one test; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-29: raw-tmp-guard reads a one-line `/** ... */` comment as code
+
+- **Where:** `turbollm/src/test-support/raw-tmp-guard.test.ts` `isCommentLine` (only `//` and `*` starts count as comments).
+- **Problem:** a check that misfires on comments: a doc comment naming the temporary-folder call is reported as a raw temp use, so authors reword true comments to satisfy the guard.
+- **Evidence:** `engines/test/dlsf-zip-staging.test.ts:26` was flagged for a doc comment; the code below it already uses `tmpDir()`.
+- **Proposal:** treat lines starting with `/*` as comment lines too, or scan the TypeScript AST as `raw-spawn-sites.ts` does; add a fixture test for both comment forms.
+- **Safety net:** the guard's own run before and after (same offender list apart from comment-only lines).
+- **Size and risk:** one test-support file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-4: One archive reader for the gallery import and the engines
+
+- **Where:** `turbollm/src/media/gallery/zip/zip-reader.ts` (file-based, no flags, no CRC check, no link support) and `turbollm/src/engines/zip-reader.ts` (buffer-based until this feature).
+- **Problem:** two readers of the same format with different checks (one source of truth); a fix in one does not reach the other.
+- **Evidence:** DLSF-C-107 states the one-reader guidance; gallery RP-8 raised the memory side.
+- **Proposal:** once the engines reader reads from a file (plan step 7), move the gallery import onto it and delete the gallery reader. Requires `engines/zip-reader.ts` to stay a leaf, or a move to `src/zip/`.
+- **Safety net:** the gallery import tests and the engines zip tests.
+- **Size and risk:** two files and the gallery import; medium (import answers for odd archives may change).
+- **Blocks this feature?** No.
+
+## DLSF-RP-5: Swallowed errors in engine install clean-up
+
+- **Where:** `turbollm/src/engines/zip-install.ts:202`, `:236`, `:303`, `:333`, `:339`, `:411`, `:469` (empty or comment-only `catch` blocks in the clean-up of abandoned installs and partial extractions).
+- **Problem:** a clean-up that fails leaves folders behind with no trace (`no-empty-catch`).
+- **Evidence:** the profile's rule scan counts 4 rule findings in this file.
+- **Proposal:** report each failed clean-up as one `[engines] <operation> failed: <message>` warning, the same shape as DLSF-C-021.
+- **Safety net:** `zip-install.test.ts`, `zip-install.gc.test.ts`.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-6: Extract the run log answer from the diagnostics routes
+
+- **Where:** `turbollm/src/api/diagnostics-routes.ts:276-282` (`GET /api/v1/bench/log` builds the answer inline).
+- **Problem:** the run log address (DLSF-C-030) needs the same answer from the transfer route; duplicating it would split one rule.
+- **Proposal:** `turbollm/src/api/run-log-answer.ts` with `runLogAnswer(c, bench)`; both routes call it.
+- **Safety net:** the bench log route tests; the downloads-safety run log tests.
+- **Size and risk:** one new file, one changed route; low.
+- **Blocks this feature?** Yes (plan step 6).
+
+## DLSF-RP-7: Move `saveFromAddress` out of the gallery
+
+- **Where:** `turbollm/web/src/media/gallery/transfer-address.ts` (`saveFromAddress`).
+- **Problem:** a general page helper sits in a feature folder; the model dialog would import from the gallery.
+- **Proposal:** `turbollm/web/src/lib/save-from-address.ts`; the gallery and `lib/api.ts` import it.
+- **Safety net:** the gallery transfer tests; the downloads-safety page flow.
+- **Size and risk:** one moved function; low.
+- **Blocks this feature?** Yes (plan step 6).
+
+## DLSF-RP-8: Delete the Blob download path once the run log no longer uses it
+
+- **Where:** `turbollm/web/src/lib/api.ts:1245-1263` (`downloadWithAuth`), `downloadChatExport` (only `api.downloads.test.ts` calls it).
+- **Problem:** dead code after downloads-safety (gallery RP-3 is the design side).
+- **Proposal:** delete both and their test cases.
+- **Safety net:** web typecheck; no production caller.
+- **Size and risk:** one file and one test file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-9: The engine zip install test assumes `.so` on every non-Windows platform
+
+- **Where:** `turbollm/src/engines/zip-install.test.ts` (`LIBS` fixture; the case at `:442`).
+- **Problem:** on macOS the installer selects `.dylib`, so the test fails there; the suite is platform-dependent without saying so.
+- **Evidence:** red on the baseline run on macOS (`installZipEngine: upload → extract …`).
+- **Proposal:** build the fixture's library names from the same platform rule the installer uses, or skip the case off Linux with a stated reason.
+- **Safety net:** the case itself on Linux.
+- **Size and risk:** one test file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-10: The download manager's own atomic write
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1501` (`writeFileAtomic`), duplicating `turbollm/src/util/atomic-write.ts` (`writeFileAtomicSync`).
+- **Problem:** two implementations of the same rule (`atomic-file-write` finding).
+- **Proposal:** use `writeFileAtomicSync` in `download-list.ts` and `provenance.ts` (part of DLSF-RP-1).
+- **Safety net:** the restore tests; inspect:dlsf-download-list-writes.
+- **Size and risk:** one function removed; low.
+- **Blocks this feature?** No (done inside DLSF-RP-1).
+
+## DLSF-RP-11: `httpGet` reads real time and resolves real names
+
+- **Where:** `turbollm/src/downloads/http-get.ts` (connect and stall timers on the global `setTimeout`; no way to route a host name in tests).
+- **Problem:** timeouts cannot be tested on a manual clock; the real client cannot be tested against named hosts.
+- **Proposal:** `timers` in `HttpGetInit` (production passes the manager's clock) and test-only `connect` and `ca` (DLSF-SF-8).
+- **Safety net:** `http-get.test.ts`.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** Yes (DLSF-C-101 (4), DLSF-C-011).
+
+## DLSF-RP-12: Swallowed errors in the download manager outside the warned failures
+
+- **Where:** `turbollm/src/downloads/downloads.ts:257-263`, `:807-813`, `:1269-1277`, `:1300-1315`, `:1340-1344`, `:1358-1364` (empty or comment-only `catch` blocks).
+- **Problem:** failures vanish with no trace (no swallowed errors). DLSF-C-021 and DLSF-C-023 cover the rescan, observer, removal, list, provenance and restore cases; any catch left after the split has no outcome named for it.
+- **Evidence:** the downloads-safety failure-warning tests (`dlsf-failure-warnings.test.ts`, `dlsf-unreadable-list.test.ts`) see zero warnings for every one of those failures on the baseline.
+- **Proposal:** while doing DLSF-RP-1, route every remaining catch through `download-warnings.ts`, or let it propagate; none stays empty.
+- **Safety net:** the downloads-safety characterisation suite (`src/downloads/test/dlsf-char-*.test.ts`).
+- **Size and risk:** the split files of DLSF-RP-1; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-13: Media model download pacing deps are wider than what pacing uses, and it stats files on every row change
+
+- **Where:** `turbollm/src/media/workflows/model-downloads.ts:23-33` (deps take the whole `WorkflowCatalog` and `DownloadedFiles`), `:228-230` (sync `existsSync`/`statSync` on each row change).
+- **Problem:** hidden, wide dependencies (interface segregation); sync file-system work on a hot path.
+- **Evidence:** the pacing test doubles need casts to satisfy the deps (`src/media/workflows/test/test-support/dlsf-pacing-rig.ts`); a burst of row changes makes one sync stat each.
+- **Proposal:** narrow deps to `{ publish, recheck, clock }`; check the file only when a row ends.
+- **Safety net:** `dlsf-char-pacing.test.ts`, `dlsf-pacing-clock.test.ts`.
+- **Size and risk:** one file and the media module wiring; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-14: Media file answer headers are built in three places
+
+- **Where:** `turbollm/src/media/http/media-routes.ts:62-65`, `turbollm/src/media/http/host-media.ts:24-25`, `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:139-146` (`localFile`), and `:127-130` (`hostStream` hard-codes 200; `:80` takes `content-length` from the local record, not the host).
+- **Problem:** one rule (status, length, range, ETag) copied three times (one source of truth). DLSF-C-050 and DLSF-C-108 change that rule.
+- **Evidence:** the forwarded and host file range tests (`dlsf-forwarded-ranges.test.ts`, `dlsf-host-media-file-ranges.test.ts`) fail on missing `accept-ranges`/`etag` in each of the three places.
+- **Proposal:** one `mediaFileAnswer(request, file)` used by the three routes; the forwarded branch relays the host's status and headers instead.
+- **Safety net:** the two range test files and the existing media route tests.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No, but doing it first avoids three copies of the new range rule.
+
+## DLSF-RP-15: The transfer route swallows a body that does not parse
+
+- **Where:** `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:104` (`c.req.json().catch(() => null)`).
+- **Problem:** swallowed error; a malformed request is indistinguishable from an empty one.
+- **Proposal:** answer 400 with the parse reason.
+- **Safety net:** the gallery transfer route tests.
+- **Size and risk:** one line; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-16: Download address tokens share the media clock, and live shorter than the stall time
+
+- **Where:** `turbollm/src/media/gallery/gallery-module.ts:55` (tokens on `boot.clock ?? options.clock`), `turbollm/src/media/gallery/transfer/transfer-tokens.ts:40` (60 s lifetime).
+- **Problem:** a forwarded download cut by a 300 s stall (DLSF-C-051.2) cannot be resumed on the same address (DLSF-C-051.4): the address expired. The tests give the forwarder's tokens their own frozen clock to observe C-051.4 at all.
+- **Evidence:** `src/media/test/dlsf-forwarded-stall.test.ts` (the `forwarderGallery` option in `forward-pair.ts`).
+- **Proposal:** an owner decision on the address lifetime against the stall time (spec feedback), then tokens on their own injected clock.
+- **Safety net:** the stall tests.
+- **Size and risk:** two files; low code risk, spec decision needed.
+- **Blocks this feature?** Yes for DLSF-C-051.4 as written; reported to the owner.
+
+## DLSF-RP-17: Engine zip install keeps process-wide state and writes non-atomically
+
+- **Where:** `turbollm/src/engines/zip-reader.ts:173` (`let crcTable`); `turbollm/src/api/engine-registry-routes.ts:139` (`engineWork.zipUploadInFlight` flag used as a lock), `:155-162` (`catch {}` turns any `parseBody` failure into 400 and loses the cause); `turbollm/src/engines/zip-install.ts:87` (a `biome-ignore`), `:228-234` (chmod error swallowed), `:229`, `:231`, `:446` (`writeFileSync` without the atomic writer), `:300` (`Date.now`), `:41-44` (comment says the cap is "enforced three times", one being the buffer check staging removes); `turbollm/src/engines/release-install.ts:178-188`, `:249-250` (clean-up `rmSync` failures swallowed; DLSF-RP-5 covers `zip-install.ts` only).
+- **Problem:** global mutable state, swallowed errors, a lint suppression, direct clock, and a non-atomic marker write (a crash leaves a half-written marker).
+- **Evidence:** the profile's rule scan; the archive characterisation suite needed fs-intercept to see the clean-up at all.
+- **Proposal:** compute the CRC table as a module constant; an injected upload lock owned by the engine work queue; the atomic writer for markers; one `[engines]` warning per failed clean-up; the clock from deps; fix the comment.
+- **Safety net:** `src/engines/test/dlsf-char-zip-upload.test.ts`, `dlsf-char-release-zip.test.ts` (Linux), `zip-install*.test.ts`.
+- **Size and risk:** four files; low to medium.
+- **Blocks this feature?** No.
+
+## DLSF-RP-18: Test fakes for the engine routes and GitHub are built inline and duplicated
+
+- **Where:** `turbollm/src/api/engines-zip-upload.test.ts:37-66`, `turbollm/src/engines/release-install.test.ts:91-117`, duplicated again in `turbollm/src/engines/test/test-support/archive-rig.ts`.
+- **Problem:** copy-paste test doubles drift.
+- **Proposal:** shared `src/engines/test/test-support/fake-engine-deps.ts` and `fake-github.ts`; the three files use them.
+- **Safety net:** the three test files themselves.
+- **Size and risk:** test files only; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-19: The temp-folder test helper starts a test harness on import
+
+- **Where:** `turbollm/src/test-support/tmp.ts:14`, `:38` (module `let ownRoot`; calls `node:test`'s `after()` at import time).
+- **Problem:** hidden side effect on import and global state; any non-test process that imports it (the archive memory measure's child run) starts a `node:test` run.
+- **Proposal:** export `createTmpRoot(t)` that registers clean-up on the given test context; no import-time effect.
+- **Safety net:** every test that uses `tmpDir`.
+- **Size and risk:** one helper, many callers (mechanical); low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-20: Media test helpers buffer whole bodies and read real time
+
+- **Where:** `turbollm/src/media/test/test-support/forward-proxy.ts:128`, `:202` (LinkProxy buffers and stringifies each whole request body: `ERR_STRING_TOO_LONG` at 1 GiB), `:133` (`Date.now()`); `turbollm/src/media/test/test-support/forward-wait.ts:24-31` (`until()` busy-polls with `setImmediate`); `turbollm/src/media/test/test-support/media-daemon.ts:44` (`ManualClock.advance` re-sorts every timer per step); `turbollm/src/media/gallery/test/test-support/gallery-client.ts:155-159` (`transfer()` always reads the whole body).
+- **Problem:** test setup that cannot drive large or timed transfers (weak fakes, real clock).
+- **Evidence:** the forwarded memory measure had to raise caps and bypass these helpers.
+- **Proposal:** stream bodies in LinkProxy and the gallery client; wait on events, not polling; a timer heap in the manual clock.
+- **Safety net:** `forwarding.test.ts` and the gallery tests.
+- **Size and risk:** test-support only; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-21: The auto-tune run log is private mutable state with no test seam
+
+- **Where:** `turbollm/src/bench/bench.ts:235-237`, `:623` (run log filled only inside `run()`), `:563`, `:623` (`new Date()`), `:403-414` (`restoreHeld` swallows every error, so a corrupt held file reads as no file), `~:400` (`dropHeld` empty `catch`); `turbollm/src/bench/bench.keep-result.test.ts:37-40`, `:75-76` (stubs private methods).
+- **Problem:** hidden mutable state, direct clock, swallowed errors; tests must reach into private fields (`src/api/test/test-support/run-log-fixture.ts`).
+- **Proposal:** `BenchRunner.restoreRunLog(log)` (or a constructor option, like `restoreHeld`), the clock from deps, one warning when the held file cannot be read.
+- **Safety net:** `dlsf-char-run-log-read.test.ts`, the bench tests.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-22: Web dev and e2e setup is fixed to the user's daemon port, and the settings dialog has no hook
+
+- **Where:** `turbollm/web/vite.config.ts:17-19` (proxy target fixed at `:6996`), `turbollm/web/playwright.config.ts:26-31` (the e2e suite talks to whatever daemon listens there, possibly the user's own), `turbollm/web/src/screens/ModelsScreen.tsx:1065-1070` ("Load settings" button, the only way into the detail dialog, has no test ID).
+- **Problem:** tests can reach a real daemon (offline and deterministic tests); UI tests must select by visible label.
+- **Proposal:** a proxy-target environment variable; e2e launches its own daemon; a `models.row.settings` test ID.
+- **Safety net:** the web e2e suites.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-23: Remote ingress test helper mutates shared config in place
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:43-56` (`IngressCaller` changes `deps.remote` and the stored config, restores only last-in-first-out), `:23` (fixed port 46997); `turbollm/src/auth.ts:80-92` (`provisionTunnelApiKey` returns no key ID, so callers find it by name prefix).
+- **Problem:** shared mutable test state; closing callers out of order corrupts it; a fixed port can collide.
+- **Proposal:** each caller restores its own snapshot; port 0; return the key ID.
+- **Safety net:** the remote access tests.
+- **Size and risk:** two files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-24: Download manager state named for the tests that reach it
+
+- **Where:** `turbollm/src/downloads/download-manager.ts` (`records`, `controllers`, `runs`, `prefixHashes`,
+  `provenanceList`, `saveProvenance`, `assertDisk`), shared with `download-rows.ts`, `row-runs.ts`, `prefix-hashes.ts`.
+- **Problem:** the manager owns maps its collaborators work on, under the names older tests read or replace through
+  casts (DLSF-SF-16). The tests pin private internals; the split cannot give each collaborator its own state.
+- **Proposal:** once the tests use the seams, each collaborator owns its own map and the manager names none.
+- **Safety net:** the download suites and the downloads-safety contracts.
+- **Size and risk:** four files plus the tests; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-25: The sync Buffer zip API is kept only for the older unit tests
+
+- **Where:** `turbollm/src/engines/zip-install.ts` (`extractZipFiles`, sync, writes with `writeFileSync`),
+  `turbollm/src/engines/zip-reader.ts` (`inflateEntry`, `readZipEntries(Buffer)`), driven by `zip-install.test.ts`,
+  `zip-reader.test.ts`, `zip-install.walk.test.ts`.
+- **Problem:** production installs through `unpackZipFiles` and `extractZipAll` on the file; the sync Buffer path is a
+  second implementation of the same writes, kept so those tests keep passing, and it carries two inherited
+  `atomic-file-write` findings.
+- **Proposal:** move the tests onto `unpackZipFiles`/`installZipEngine` with an archive path, then delete
+  `extractZipFiles` and `inflateEntry`.
+- **Safety net:** the archive contracts (`src/engines/test/dlsf-*.test.ts`) on Linux.
+- **Size and risk:** two source files, three test files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-26: Total deadlines left on other forwarded reads
+
+- **Where:** `turbollm/src/media/gallery/export/chat-exports.ts:86` and `chat-file.ts:91`
+  (`AbortSignal.timeout(30 * 60_000)` around `forwarded.file`), `turbollm/src/media/backend/forwarding/link-media-client.ts`
+  (`register`, `TRANSFER_DEADLINE_MS`).
+- **Problem:** the same class as DLSF-SB-9: a slow but moving export or registration is cut at 30 minutes. The media
+  file read itself now has only the stall timer, so the exports' own deadline is the one that cuts.
+- **Proposal:** drop the exports' total deadline (the read's stall timer covers a dead host); give the register
+  upload a stall rule too.
+- **Safety net:** the gallery export tests, the forwarded register tests.
+- **Size and risk:** three files; low. Needs an owner decision for the upload.
+- **Blocks this feature?** No.
+
+## DLSF-RP-27: One stored-file answer once media-store-integrity lands
+
+- **Where:** `turbollm/src/media/http/ranged-answer.ts` (this feature: `answerStoredFile`, `storedFileHeaders`,
+  `spanAsked`, `onLastByte`), and media-store-integrity's planned `media/http/stored-file-answer.ts`.
+- **Problem:** both features move the local serve branches of `media-routes.ts` `/:id/file` and the transfer route into
+  a shared answer; built in parallel they would leave two.
+- **Proposal:** when the two branches meet, keep one module (MSTI's name, this module's header builder and range rules,
+  DLSF-C-108 over MSTI-C-004.2 as the owner decided).
+- **Safety net:** the MSTI serve tests, `dlsf-host-media-file-ranges.test.ts`, `dlsf-forwarded-ranges.test.ts`,
+  the gallery transfer tests.
+- **Size and risk:** three files; low.
+- **Status:** done in the merge of media-store-integrity: `ranged-answer.ts` is folded into
+  `media/http/stored-file-answer.ts`; the forwarded relay builds its headers with `storedFileHeaders` and the route's
+  `ServeRules`.
+
+# Raised by media-store-integrity (planning, web-typescript)
+
+Noticed while reading the files this feature touches (`docs/dexter/media-store-integrity-web-typescript-plan.md`). The refactors the plan itself depends on (module assembly, store split, one delete operation) are in that plan as R-A, R-B and R-C. They extend MGAP-RP-9, RP-19/RP-40 and MGAP-RP-17. The entries below are not done by this feature.
+
+## MSTI-RP-1: Other modules reach into `MediaStore`'s internals
+
+- **Where:** `turbollm/src/media/store/media-store.ts:69-73` (`readonly repo`, `readonly held`, `readonly pins`), used directly by `gallery/import/archive-import.ts:115-142` (`store.repo.addRef`, `store.held.delete`), `media-references.ts:20,33` (`store.repo.copyRefs`, `isReferenced`), `media-routes.ts:54,61` and `media-transfer-routes.ts:45,57,75` (`store.repo.isLive`), and `gallery/export/chat-exports.ts:69` (`store.pins.pin`).
+- **Problem:** tell, don't ask. The store's repository and its mutable sets are public, so the store's rules (who may write a reference, when a held item is released) are spread across callers.
+- **Evidence:** this feature must add a visibility rule to every reader of `media_items`. Every direct `repo` user is another place where that rule can be missed.
+- **Proposal:** the store exposes intent methods (`isListed(id)`, `holdForImport(ids)`, `releaseImport(ids)`, `pinForExport(ids)`, `copyReferences(from, to)`), and `repo`, `held` and `pins` become private.
+- **Safety net:** the gallery import, export and delete suites, the reference vectors, and the characterisation suite of this feature.
+- **Size and risk:** about 8 files, mechanical; gallery and forwarding depend on them.
+- **Blocks this feature?** No.
+
+## MSTI-RP-2: Synchronous file-system calls on request paths of the media store
+
+- **Where:** `turbollm/src/media/store/media-files.ts:44-45,51,92-99,111-118` (`rmSync`, `mkdirSync`, `statSync` in `exists`, `readdirSync` in `storedIds`). `exists` is called on every media file read (`MediaStore.file`, `storedPath`).
+- **Problem:** blocking I/O on the event loop inside request handlers (Structure: explicit concurrency).
+- **Evidence:** each file read or thumbnail request stats the file synchronously. On a slow or network disk this stalls every other request, and the orphan sweep lists the whole folder synchronously.
+- **Proposal:** async `exists` and `storedIds`, with the read path opening the file once and answering not found on `ENOENT`, which also closes the exists-then-open race.
+- **Safety net:** `store-*.test.ts`, `transfer.test.ts`, and this feature's serve characterisation checks.
+- **Size and risk:** two files plus callers of `file()`, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-3: The orphan sweep runs one query per stored file
+
+- **Where:** `turbollm/src/media/store/media-repository.ts:168-173` (`knownIds`).
+- **Problem:** an N+1 query pattern (one `SELECT` per file name).
+- **Evidence:** with 50 000 stored items each sweep runs 50 000 statements on the shared chat database.
+- **Proposal:** query the IDs in chunks with `IN (…)`, as `gallery-queries.ts` already does (`IDS_PER_QUERY`).
+- **Safety net:** the sweep checks of MGEN-C-054.2 and this feature's MSTI-C-002.9.
+- **Size and risk:** one method, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-4: The video list reads every video, then every job, on each page
+
+- **Where:** `turbollm/src/media/api/videos.ts:68-77`.
+- **Problem:** `repo.listed()` loads every API video, then `visible()` re-reads each row and its job status. After filtering, `has_more` (computed before `visible()` drops rows whose job is gone) can disagree with the page.
+- **Evidence:** O(all videos) per list call. A page can come back shorter than `limit` with `has_more: false` while more videos exist.
+- **Proposal:** page in SQL (`ORDER BY created_at, id` with `after` and `limit`), read each row once, and compute `has_more` from the same filtered set.
+- **Safety net:** `videos-list.test.ts`, `videos-list-vectors.test.ts`.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-5: The progress floor of every video is kept in memory forever
+
+- **Where:** `turbollm/src/media/api/video-object.ts:17-27` (`floors`). Only `delete` forgets an entry.
+- **Problem:** unbounded process state, and reading an object writes to it (a read with a side effect; `video-endpoints.ts:46` calls `objectOf` only to read the status).
+- **Evidence:** one map entry per video ever read during the process's life.
+- **Proposal:** forget the floor when the job ends (the end state fixes the progress), and give the content route a status read without the floor write.
+- **Safety net:** `videos-status.test.ts`, `videos-status-vectors.test.ts`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-6: `MediaModule.recover` awaits a synchronous call
+
+- **Where:** `turbollm/src/media/media-module.ts:149` (`await this.files.clearTemp()`, which returns `void`).
+- **Problem:** misleading code. It reads as if the cleanup were async and awaited.
+- **Evidence:** readers assume ordering guarantees that come from synchronous calls, not from the `await`.
+- **Proposal:** call it without `await`. This plan's boot cleanup (§5.6) touches the method anyway, so it can be fixed in scope.
+- **Safety net:** the restart flows (MGEN-C-060.4).
+- **Size and risk:** one line.
+- **Blocks this feature?** No.
+
+# Raised by media-store-integrity (test authoring, web-typescript)
+
+Noticed while writing this feature's characterisation and integrity tests. None is done by this feature.
+
+## MSTI-RP-7: `EventLog` offers no way to act on each event as it arrives
+
+- **Where:** `turbollm/src/media/test/test-support/event-log.ts` (`waitFor`, `named`; no listener).
+- **Problem:** a check that must act on arrival (read a file the moment its `media.added` lands: MGEN-C-057.1, MSTI-C-002.11, MSTI-C-007.4) has to chain `waitFor` calls with a "not yet handled" set, which every such test re-implements.
+- **Evidence:** `msti-store-faults.test.ts` (`readEachOnArrival`) builds that loop; `msti-char-store.test.ts` chains two `waitFor` calls by hand for the same purpose.
+- **Proposal:** `EventLog.onEvent(listener): () => void`, called from `take` after the event is recorded.
+- **Safety net:** the event-log users in `media/test`, `api/test` and `gallery/test`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-8: `ApiClient.download` and `ApiClient.open` send requests with no deadline
+
+- **Where:** `turbollm/src/media/api/test/test-support/jobs-api.ts` (`download`: `new AbortController().signal`; `open`: an abort the test must call).
+- **Problem:** a daemon that never answers leaves the test hanging until the runner's own timeout, with no message naming the request (code-quality: every network call has a deadline; the profile's `dexter-fetch-deadline` rule applies to production code only, so test support slips past it).
+- **Evidence:** a held request in `msti-api-delete.test.ts` that the store never released would hang for the whole test timeout.
+- **Proposal:** give `download` a default deadline (`AbortSignal.timeout`) and `open` an optional one, failing with the method and path.
+- **Safety net:** the api test suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-9: The web UI's dev proxy hard-codes the daemon's port
+
+- **Where:** `turbollm/web/vite.config.ts` (`server.proxy` targets `http://127.0.0.1:6996`).
+- **Problem:** a browser suite that runs against its own test daemon cannot point the dev server at it without building a Vite server in code with an overriding proxy (`web/e2e/msti/test/msti-stack.ts`), and the default Playwright config talks to whatever daemon happens to run on 6996.
+- **Evidence:** `web/playwright.config.ts` says its smoke test "only asserts on static chrome" because of this.
+- **Proposal:** read the target from an environment variable (`TURBOLLM_DAEMON_ORIGIN`, default `http://127.0.0.1:6996`), so a suite can start `vite` with its daemon's origin.
+- **Safety net:** `npm run dev` by hand, the e2e suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+# Raised by media-store-integrity (implementation, web-typescript)
+
+Noticed while building this feature on `58e91260`. The refactors the plan depended on (R-A module assembly, R-B store split, R-C one delete operation) and MSTI-RP-6 (the awaited synchronous `clearTemp`) are done in this diff. The entries below are not.
+
+## MSTI-RP-10: Two copies of "the item this credential may reach" in the media routes
+
+- **Where:** `turbollm/src/media/http/media-routes.ts` (`visibleItem`) and `turbollm/src/media/gallery/transfer/media-transfer-routes.ts` (`visible`): the same refusal, lookup and per-record access check, written twice.
+- **Problem:** copy-paste of an access rule (Structure: one source of truth). MSTI-C-105 moved the rule itself into `maySee`, but the lookup around it is still copied, so a change to who may reach an item must be made in both.
+- **Evidence:** the two differ only in taking `MediaModule` or `MediaStore`; a fix to one silently misses the other.
+- **Proposal:** one `reachableItem(c, store, credential, action)` in `http/route-access.ts`, used by both route files.
+- **Safety net:** the characterisation serve and API suites, the gallery transfer and store access suites.
+- **Size and risk:** three files, mechanical.
+- **Blocks this feature?** No.
+
+## MSTI-RP-11: The daemon has no injected log boundary, so each module picks its own sink
+
+- **Where:** `turbollm/src/media/media-parts.ts` (the store's log writes `process.stderr` directly), `turbollm/src/media/gallery/gallery-log.ts` (`process.stdout.write`), the `JobLog` wiring (`console.info`), `media-transfer-routes.ts`, `forwarded-media.ts`, `generation-queue.ts` (`console.warn`).
+- **Problem:** hidden global output (Structure: every outbound effect goes through an injected boundary). Lines reach the log through three different sinks, and checks that count lines must know which one a module uses, because `captureDaemonLog` records a `console` line twice (MGAP-RP-13).
+- **Evidence:** MSTI-C-003.12 asks for exactly one line naming a failed removal; the store writes it to `process.stderr` only because a `console.warn` line would be counted twice.
+- **Proposal:** one `DaemonLog` interface (`info`, `warn`) built at boot and passed to the media module's parts, writing one line per call; checks capture it directly.
+- **Safety net:** the log-line checks of MGGL-C-107, MGAP-C-091 and MSTI-C-003.12.
+- **Size and risk:** the media module's parts and the gallery, medium; no persisted format changes.
+- **Blocks this feature?** No.
+
+## MSTI-RP-12: Files removed synchronously by a delete and by a store rollback
+
+- **Where:** `turbollm/src/media/store/media-files.ts` (`removeNow`, `discardNow`), called by `MediaStore.delete(id, 'now')` (the API video delete), the `MediaPlacement` rollback and the boot cleanup.
+- **Problem:** blocking file-system calls on a request path (the same class as MSTI-RP-2). They keep the one delete operation synchronous for its synchronous callers (the chat write observer, the forwarded delete, the import undo) and make a rollback finish before the failure is reported, which MSTI-C-002.1 and MSTI-C-008.2 observe right after the answer.
+- **Evidence:** unlinking a large file on a slow disk stalls every other request for that time; it happens only on an API video delete and on a failed or cancelled store.
+- **Proposal:** with MSTI-RP-2, make `delete` async for its one `now` caller (the API delete awaits it already) and keep the rollback awaited before the store rejects, using `fs/promises.rm`.
+- **Safety net:** the integrity API delete, store fault, cancel-while-saving and delete vector checks.
+- **Size and risk:** two files, small.
 - **Blocks this feature?** No.

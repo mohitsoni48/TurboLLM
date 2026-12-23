@@ -46,7 +46,7 @@ export class ForwardLink {
   byId(id: string): ChosenLink | null {
     const record = this.config().links.find((link) => link.id === id)
     if (!record) return null
-    return { id: record.id, machine: record.name, client: new LinkMediaClient(record, this.fetchImpl) }
+    return { id: record.id, machine: record.name, client: new LinkMediaClient(record, this.fetchImpl, this.clock) }
   }
 
   async availability(): Promise<ForwardAvailability> {

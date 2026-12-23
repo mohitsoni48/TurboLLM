@@ -7,6 +7,7 @@ import type { Deps } from '../../deps'
 import { MEDIA_CAPABILITY } from '../domain/access'
 import type { MediaModule } from '../media-module'
 import type { MediaMount } from '../http/route-access'
+import { runLogAnswer } from '../../api/run-log-answer'
 import { registerExportRoutes, serveExport } from './export/export-routes'
 import type { GalleryModule } from './gallery-module'
 import { registerGalleryRoutes } from './listing/gallery-routes'
@@ -26,6 +27,7 @@ export function registerGallery(app: Hono, d: Deps, media: MediaModule, gallery:
       tokens: gallery.tokens,
       keyStillValid: (keyId, target) => keyStillValid(d, keyId, target),
       serveExport: (c, target) => serveExport(c, d, gallery.exports, target),
+      serveRunLog: (c) => runLogAnswer(c, d.bench),
     },
     [api, facade],
   )
@@ -37,6 +39,7 @@ export function registerGallery(app: Hono, d: Deps, media: MediaModule, gallery:
 function keyStillValid(d: Deps, keyId: string, target: TransferTarget): boolean {
   const key = d.store.read().apiKeys.find((each) => each.id === keyId)
   if (!key) return false
+  if (target.kind === 'run_log') return true
   const needsMedia = target.kind === 'media' || target.includeMedia
   return !needsMedia || !key.grant || key.grant.capabilities.includes(MEDIA_CAPABILITY as never)
 }

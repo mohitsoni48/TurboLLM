@@ -9,6 +9,7 @@ import type { AddressRequest, TransferAddress } from '../../../contract/media-ga
 import type { ForwardedMedia, HostRead } from '../../backend/forwarding/forwarded-media'
 import { hostUnreachable } from '../../http/host-media'
 import { refuse } from '../../http/refusal'
+import { answerStoredFile, onLastByte, relayedUnsatisfiable, type ServeRules, spanOfContentRange, storedFileHeaders } from '../../http/stored-file-answer'
 import { denied, type MediaMount, notFound } from '../../http/route-access'
 import type { MediaItem } from '../../store/media-repository'
 import type { MediaStore } from '../../store/media-store'
@@ -16,7 +17,6 @@ import { deletedRefusal } from '../gallery-refusals'
 import { downloadName } from '../domain/download-name'
 import { utcOffsetMinutes } from '../domain/time-zone'
 import type { ThumbnailCache } from '../thumbnails/thumbnail-cache'
-import { byteRange } from './byte-range'
 import type { TransferTarget, TransferTokens } from './transfer-tokens'
 
 export const TRANSFER_PATH = '/api/v1/media-transfer'
@@ -35,6 +35,8 @@ export interface TransferParts {
   keyStillValid(keyId: string, target: TransferTarget): boolean
   /** Streams an export a token names (export-routes.ts). */
   serveExport(c: Context, target: Extract<TransferTarget, { kind: 'export' }>): Promise<Response>
+  /** The run log read's own answer (api/run-log-answer.ts, downloads-safety DLSF-C-106). */
+  serveRunLog(c: Context): Response
 }
 
 export function registerMediaTransferRoutes(app: Hono, parts: TransferParts, mounts: readonly GalleryMount[]): void {
@@ -63,24 +65,44 @@ export function registerMediaTransferRoutes(app: Hono, parts: TransferParts, mou
     })
   }
 
-  app.get(`${TRANSFER_PATH}/:token`, async (c) => {
-    const token = c.req.param('token')
-    const target = parts.tokens.find(token, (keyId, target) => parts.keyStillValid(keyId, target))
-    if (!target) return c.body(null, 404)
-    if (target.kind === 'export') {
-      parts.tokens.spend(token)
-      return parts.serveExport(c, target)
-    }
-    const item = parts.store.get(target.mediaId)
-    if (!item || !parts.store.repo.isLive(item.id)) return c.body(null, 404)
-    const disposition = target.purpose === 'download' ? `attachment; filename="${fileName(item, target.tz)}"` : 'inline'
-    const spend = () => parts.tokens.spend(token)
-    if (parts.forwarded?.isOnHost(item.id)) {
-      const read = await parts.forwarded.file(item.id, c.req.raw.signal)
-      return hostStream(c, read.kind === 'ok' ? { ...read, value: onLastByte(read.value, spend) } : read, item.mediaType, { 'content-disposition': disposition, 'content-length': String(item.bytes) })
-    }
-    return localFile(c, parts.store, item, disposition, spend)
-  })
+  app.get(`${TRANSFER_PATH}/:token`, (c) => serveTransfer(c, parts))
+}
+
+/** What a transfer token names: an export or a run log (spent when its request starts) or a media file. */
+function serveTransfer(c: Context, parts: TransferParts): Promise<Response> | Response {
+  const token = c.req.param('token') ?? ''
+  const target = parts.tokens.find(token, (keyId, target) => parts.keyStillValid(keyId, target))
+  if (!target) return c.body(null, 404)
+  if (target.kind === 'media') return serveMedia(c, parts, token, target)
+  parts.tokens.spend(token)
+  return target.kind === 'export' ? parts.serveExport(c, target) : parts.serveRunLog(c)
+}
+
+async function serveMedia(c: Context, parts: TransferParts, token: string, target: Extract<TransferTarget, { kind: 'media' }>): Promise<Response> {
+  const item = parts.store.get(target.mediaId)
+  if (!item || !parts.store.repo.isLive(item.id)) return c.body(null, 404)
+  const disposition = target.purpose === 'download' ? `attachment; filename="${fileName(item, target.tz)}"` : 'inline'
+  const rules: ServeRules = { ranges: 'single_range', validator: 'media_id', disposition, cache: 'no-store', onLastByte: () => parts.tokens.spend(token) }
+  if (parts.forwarded?.isOnHost(item.id)) return forwardedFile(c, parts.forwarded, item, rules)
+  return answerStoredFile(c, parts.store, item, rules) ?? c.body(null, 404)
+}
+
+/** The media host's answer relayed (DLSF-C-050): the browser's `Range` and `If-Range` passed on, the host's status and
+ *  span relayed with this file's own headers, the body streamed and never kept; spent once the answer reaches the
+ *  file's last byte, as a local answer is. */
+async function forwardedFile(c: Context, forwarded: ForwardedMedia, item: MediaItem, rules: ServeRules): Promise<Response> {
+  const read = await forwarded.fileSpan(item.id, c.req.raw.signal, { range: c.req.header('range'), ifRange: c.req.header('if-range') })
+  if (read.kind !== 'ok') return hostRefusal(c, read)
+  if (read.value.kind === 'unsatisfiable') return relayedUnsatisfiable(c, item)
+  const { status, contentRange, body } = read.value
+  const span = status === 206 ? spanOfContentRange(contentRange, item.bytes) : null
+  if (status === 206 && !span) {
+    await body.cancel()
+    return c.body(null, 502)
+  }
+  const reachesEnd = !span || span.end === item.bytes - 1
+  const relayed = reachesEnd && rules.onLastByte ? onLastByte(body, rules.onLastByte) : body
+  return c.body(relayed, span ? 206 : 200, storedFileHeaders(item, rules, span))
 }
 
 /** The refusal when the item is on the media host and the host cannot serve it now, else null. */
@@ -127,54 +149,4 @@ export function hostRefusal(c: Context, read: Exclude<HostRead<unknown>, { kind:
 function hostStream(c: Context, read: HostRead<ReadableStream<Uint8Array>>, contentType: string, extra: Record<string, string> = {}): Response {
   if (read.kind !== 'ok') return hostRefusal(c, read)
   return c.body(read.value, 200, { 'content-type': contentType, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', ...extra })
-}
-
-/** The stored file, or the one span a `Range` asks for (SF-61); `spend` runs once a response delivers the last byte. */
-function localFile(c: Context, store: MediaStore, item: MediaItem, disposition: string, spend: () => void): Response {
-  const etag = `"${item.id}"`
-  const range = rangeAsked(c, etag, item.bytes)
-  if (range === 'unsatisfiable') return c.body(null, 416, { 'content-range': `bytes */${item.bytes}` })
-  const file = store.file(item.id, range ?? undefined)
-  if (!file) return c.body(null, 404)
-  const headers: Record<string, string> = {
-    'content-type': item.mediaType,
-    'content-disposition': disposition,
-    'x-content-type-options': 'nosniff',
-    'cache-control': 'no-store',
-    'accept-ranges': 'bytes',
-    etag,
-  }
-  const reachesEnd = !range || range.end === item.bytes - 1
-  const web = NodeReadable.toWeb(file) as ReadableStream<Uint8Array>
-  const body = reachesEnd ? onLastByte(web, spend) : web
-  if (!range) return c.body(body, 200, { ...headers, 'content-length': String(item.bytes) })
-  return c.body(body, 206, { ...headers, 'content-length': String(range.end - range.start + 1), 'content-range': `bytes ${range.start}-${range.end}/${item.bytes}` })
-}
-
-/** The span `Range` asks for, or null for the whole file: also when `If-Range` names anything but this file's
- *  strong ETag (RFC 9110 section 13.1.5). */
-function rangeAsked(c: Context, etag: string, size: number): ReturnType<typeof byteRange> {
-  const ifRange = c.req.header('if-range')
-  if (ifRange !== undefined && ifRange.trim() !== etag) return null
-  return byteRange(c.req.header('range'), size)
-}
-
-/** `body` passed through unchanged, calling `delivered` once its last chunk has been handed on; a reader that
- *  cancels first (a dropped connection) never calls it. */
-function onLastByte(body: ReadableStream<Uint8Array>, delivered: () => void): ReadableStream<Uint8Array> {
-  const reader = body.getReader()
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const next = await reader.read()
-      if (!next.done) {
-        controller.enqueue(next.value)
-        return
-      }
-      controller.close()
-      delivered()
-    },
-    cancel(reason) {
-      return reader.cancel(reason)
-    },
-  })
 }

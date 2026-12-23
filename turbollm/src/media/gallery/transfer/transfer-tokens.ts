@@ -3,7 +3,8 @@
 // media element fetches without one. A token names what it serves and is bound to the credential that asked for it:
 // it serves nothing once that credential is revoked or loses `media:generate`. A download or export address is used
 // once (a download once a response has delivered its last byte, SF-61) and lives 60 s; a view address lives 10
-// minutes and may be reused. Tokens are held in memory only, so a restart voids them all.
+// minutes and may be reused. A run log address (downloads-safety DLSF-C-106) is used once, spent when its request
+// starts, and lives value:dlsf.address.lifetime_s. Tokens are held in memory only, so a restart voids them all.
 import { randomBytes } from 'node:crypto'
 import type { MediaClock } from '../../clock'
 import { GALLERY_VALUES } from '../domain/gallery-values'
@@ -11,6 +12,10 @@ import { GALLERY_VALUES } from '../domain/gallery-values'
 export type TransferTarget =
   | { kind: 'media'; mediaId: string; purpose: 'download' | 'view'; tz: string }
   | { kind: 'export'; conversationId: string; includeMedia: boolean; tz: string }
+  | { kind: 'run_log' }
+
+/** `value:dlsf.address.lifetime_s`: how long a run log address lives. */
+export const RUN_LOG_ADDRESS_MS = 60_000
 
 export interface IssuedToken {
   token: string
@@ -37,7 +42,7 @@ export class TransferTokens {
   issue(target: TransferTarget, keyId: string | null): IssuedToken {
     this.prune()
     const reusable = target.kind === 'media' && target.purpose === 'view'
-    const expiresAt = this.clock.now() + (reusable ? GALLERY_VALUES.viewAddressMs : GALLERY_VALUES.downloadAddressMs)
+    const expiresAt = this.clock.now() + lifetimeOf(target)
     const token = randomBytes(TOKEN_BYTES).toString('base64url')
     this.held.set(token, { target, keyId, expiresAt, reusable })
     return { token, expiresAt }
@@ -70,4 +75,10 @@ export class TransferTokens {
       this.held.delete(oldest)
     }
   }
+}
+
+function lifetimeOf(target: TransferTarget): number {
+  if (target.kind === 'run_log') return RUN_LOG_ADDRESS_MS
+  if (target.kind === 'media' && target.purpose === 'view') return GALLERY_VALUES.viewAddressMs
+  return GALLERY_VALUES.downloadAddressMs
 }

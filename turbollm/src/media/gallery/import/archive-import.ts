@@ -150,7 +150,7 @@ export class ArchiveImports {
   private undo(items: MediaItem[]): void {
     for (const item of items) {
       this.parts.store.held.delete(item.id)
-      this.parts.store.delete(item.id)
+      this.parts.store.delete(item.id, 'by_sweep')
     }
     this.parts.forwarded?.followDeleted(items)
   }

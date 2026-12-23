@@ -1459,6 +1459,7 @@ Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None 
   3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
 - **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
 - **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.
+
 ## gpu-guard-split · web-typescript (planning, contract revision 5)
 
 Raised while planning (`docs/dexter/gpu-guard-split-web-typescript-plan.md`). Numbering is local to this feature (GPGS-SF-n). None blocks the plan; each needs the owner's or the test author's decision before the matching step.
@@ -1533,3 +1534,320 @@ Raised while building on `a3427525`. Numbering continues the planning entries ab
 ### GPGS-SF-10: How a new acquire ends the restore wait (plan section 2, point 4; GPGS-C-006.6, GPGS-C-103.4)
 
 The plan gave the prompt-cache unit an `onAcquire(listener)` notice. The build ends the wait from the first holder's unload instead (`PromptCacheKeeper.beginUnload()`, called by the reload unit's `unload()` before anything is stopped), because a render's acquire that finds the GPU not held always runs that unload, and the carry decision needs the suspended model the unload sets. An acquire that arrives before the wait begins is seen by comparing the acquire count, as today. Internal; no test or user can tell the two apart. Recorded so the plan and the code read the same.
+
+## downloads-safety · web-typescript (planning)
+
+Raised while writing `docs/dexter/downloads-safety-web-typescript-plan.md` at `731a03c0`. Each entry names the requirement, the open question, the options with their consequences, and a recommendation. Entries marked **blocks** stop the plan step named until the owner decides.
+
+### DLSF-SF-1: DLSF-C-108 contradicts MSTI-C-004.2 on the media file read (blocks plan step 8)
+
+DLSF-C-108 says the media host's media file read, on its API and on the Turbo Link façade, honours one `Range: bytes=` span and `If-Range` with ETag `"<media id>"` and 206/200/416 answers. Both mounts are one handler, `GET {prefix}/media/:id/file` (`media/http/media-routes.ts:58-66`). media-store-integrity, built first, pins the opposite: MSTI-C-004.2 "the parent media file read of a video asked with a byte range answers 200 with the whole file", its Not-in-scope line keeps "byte ranges or a validator on the parent's media file read" out (Assumption), and MSTI-C-001 requires its characterisation tests to keep passing after every later change. Building DLSF-C-108 turns MSTI's test for MSTI-C-004.2 red.
+
+- **Option A:** DLSF-C-108 supersedes MSTI-C-004.2. The owner amends MSTI-C-004.2 (or marks it superseded by DLSF-C-108) and the MSTI test is updated by the test author. One rule on both mounts, as DLSF-C-108 says. Every API client of `/api/v1/media/:id/file` that sends `Range` starts getting 206.
+- **Option B:** only the façade mount (`/api/link/v1/media/:id/file`, the link read the forwarding device uses) honours ranges; the API mount keeps answering the whole file. MSTI-C-004.2 holds. DLSF-C-108's "on its API" wording changes, and the two mounts stop being one rule.
+- **Recommendation:** A. The spec's intent is one range rule for every read of a stored file, and the only reason MSTI pinned the whole-file answer was "today's outcome".
+
+### DLSF-SF-2: DLSF-C-006.4 cannot pass on the baseline build (characterisation)
+
+contract:dlsf-disk-rule runs "on the baseline build too, except the two-manager step", and DLSF-C-006.4 expects exactly one warning naming the folder. Today an unreadable free space writes two (`downloads.ts:1435` in `freeBytesAt`, then `:839` in `assertDisk`), DLSF-SB-5.
+
+- **Option A:** add "and the warning count" to the baseline exceptions of contract:dlsf-disk-rule; the candidate writes one.
+- **Option B:** the criterion says "at least one warning naming the folder".
+- **Recommendation:** A; one warning per refusal is the better log, and the refactor touches the line anyway.
+
+### DLSF-SF-3: Upload vectors depend on which members today's installer unpacks, and on the platform (blocks plan step 7)
+
+The engine zip upload unpacks only the members `pickInstallFiles` selects: every member of the server binary's folder, plus this platform's shared libraries elsewhere (`engines/zip-install.ts:116-150`). Two vectors break on that:
+
+- `zv-008` puts the member that expands past its declared size at the archive root (`liar.bin`). It is never unpacked, so today the upload installs (200), and the vector's 413 `zip_too_large` fails on the baseline build, though contract:dlsf-zip-upload-rules is "run on the baseline build too".
+- `zv-014` (`lib/libbad.so`, wrong CRC) is unpacked only where `.so` is a platform library (Linux, Termux). On macOS the upload installs; on Windows `bin/llama-server` is not the server binary name (`llama-server.exe`), so every upload vector answers `found: false`.
+
+- **Option A:** move `liar.bin` into `bin/` in `zv-008` (characterisation stays true), and state in checks.md that the upload contract and archive measures run on Linux, as the release contract already does.
+- **Option B:** change the behaviour so every member is unpacked or at least verified before install, whether selected or not. That makes DLSF-C-040.5 hold as written, but it is a behaviour change, and costs a full pass over archives with large unselected members.
+- **Recommendation:** A.
+
+### DLSF-SF-4: A stored member whose size differs from its declared size, and the link text cap (blocks plan step 7)
+
+DLSF-C-040 says "a member expands past its declared size (413, `zip_too_large`)". Today that holds for deflated members (`maxOutputLength`); a **stored** member whose compressed size differs from its declared size is refused 400 `bad_zip` ("does not match its declared size", `zip-reader.ts:235`). A streamed reader counts produced bytes for both methods.
+
+- **Option A:** keep today's answers: deflated past declared → 413 `zip_too_large`; any member producing a count other than declared, stored included → 400 `bad_zip`. Pure characterisation.
+- **Option B:** any member producing more than declared → 413, fewer → 400 `bad_zip`. Consistent with the criterion's wording; a stored liar's answer changes from 400 to 413.
+- **Recommendation:** A, and add a vector for the stored case so it is pinned.
+
+Also: a link member's text is today inflated whole up to `value:dlsf.zip.max_entry_bytes` (DLSF-SB-10). The streamed reader needs a cap on link text. Options: refuse the archive with `bad_zip` when a link's declared size exceeds 4096 bytes; or drop that link member as a dangling link (today's rule for links that resolve to nothing). Recommendation: drop it as dangling, which matches DLSF-C-041.5's "any other link member is dropped".
+
+### DLSF-SF-5: Taking the final name on a file system without hard links (blocks plan step 5)
+
+DLSF-C-101 asks for "an operation that fails when the name exists at that moment". The plan uses `link(part, dest)` then `unlink(part)`. FAT32 and exFAT (Android shared storage and SD cards, which the downloads already support, `onAndroidSharedStorage`), and some network shares, have no hard links: `link` fails with `EPERM`, `ENOTSUP` or `ENOSYS`. Node has no rename-without-replace.
+
+- **Option A:** fall back to an exclusive placeholder: `open(dest, 'wx')` (fails if the name exists), close it, then `rename(part, dest)` over the placeholder. Same disk use and speed; a window remains only against an actor that deletes our empty placeholder and writes its own file in the instant before the rename. An empty `dest` is visible for that instant, which a library scan could list.
+- **Option B:** fall back to `copyFile(part, dest, COPYFILE_EXCL)` then remove the part. No window at all, but twice the disk space and a full copy of a multi-GB file on slow SD storage.
+- **Option C:** on those file systems, refuse to finish (row `error`) with a new message. Safest, but downloads to SD cards stop working.
+- **Recommendation:** A.
+
+### DLSF-SF-6: A crash between the link and the unlink (plan step 5)
+
+After `link(part, dest)` both names point to the same file until `unlink(part)`. A kill in between leaves the row unfinished in the list with a complete `.part`; Resume gets 416 (the `.part` is complete), the 416 path finishes it, and the link now fails because `dest` exists: the row ends `dest_exists` for our own file, and the `.part` is removed. Today's equivalent window is DLSF-SB-3.
+
+- **Option A:** when `link` fails with `EEXIST` and `dest` and the part are the same file (same device and inode), the finish has already happened: remove the part and end `done`.
+- **Option B:** accept the mislabelled outcome as a crash artefact.
+- **Recommendation:** A. It costs one `stat` pair and only applies when the names are the same file, so a user's file is never taken for ours.
+
+### DLSF-SF-7: DLSF-C-021.4 "one warning" when one pause writes the list twice
+
+contract:dlsf-failure-warnings makes the list's folder unwritable, pauses a row, then makes the folder writable. Pausing a downloading row writes the list twice: once in `pause()` and once when its aborted transfer closes (`downloads.ts:1210`). If the folder is still unwritable at the second write, there are two failed writes and two warnings.
+
+- **Option A:** the step pauses a queued row (one write), or waits for the transfer to close before `makeWritable`, and expects one warning per failed write.
+- **Option B:** the manager reports a failing list write once until a write succeeds.
+- **Recommendation:** A in checks.md; B adds state for little gain.
+
+### DLSF-SF-8: Running the real HTTP client against named hosts over TLS
+
+contract:dlsf-token-and-redirects and inspect:dlsf-transfer-engineering (4) need the real `httpGet` to reach `huggingface.co` and `*.dlsf.test` on loopback over TLS with "the test certificate authority the daemon trusts in test builds". No such name routing or trust exists in the code.
+
+- **Option A:** two test-only options on `HttpGetInit`: `connect(url)` (socket to loopback, `Host` and SNI unchanged) and `ca`; the download harness passes them through the manager's seams; the harness creates the CA and leaf with `openssl` per run, nothing committed. Production never sets them.
+- **Option B:** an environment variable read in test builds (like `TURBOLLM_HF_BASE`), which keeps the parameters out of signatures but is process-wide state.
+- **Recommendation:** A.
+
+### DLSF-SF-9: "hard_kill" restart in the download harness
+
+The harness's restart has a `hard_kill` kind. In-process, a kill can be modelled as a crash image (copy the data folder and every `.part` while the source holds the body, abandon the old manager, start a new one on the copy), as media-store-integrity does; a real kill needs a child-process daemon.
+
+- **Recommendation:** crash image in-process for the contracts, child-process kill only in inspect:dlsf-download-list-writes, which kills between the temporary write and the rename. Confirm that is acceptable evidence.
+
+### DLSF-SF-10: Slow volume, small volume and the measures
+
+The slow volume (`dm-delay` or a throttled loop device) and the small volume (a size-limited tmpfs, or `hdiutil` on macOS) need root or OS setup that unit runs do not have. DLSF-C-005.5 is a characterisation run in contract:dlsf-body-end-failures.
+
+- **Recommendation:** in the unit suite, DLSF-C-005.5 injects `ENOSPC` on the partial file's write through fs-intercept (the daemon sees the same error); the small and slow volumes are used in the measure jobs on the reference machines (DLSF-C-022.3, and a repeat of DLSF-C-005.5). Confirm that the injected `ENOSPC` is acceptable for the contract.
+
+### DLSF-SF-11: The run log address route's path and answer
+
+DLSF-C-106 fixes the token rules but not the route. The plan uses `POST /api/v1/bench/log/address` answering the gallery's `TransferAddress` (`{ url, expires_at }`), 404 `no_bench_log` when there is no log. Putting it under `/api/v1/bench` makes lanAuth refuse exactly the callers the read refuses (DLSF-C-030.7) without a new entry in `requiredCapability`.
+
+- **Recommendation:** confirm the path and shape, so the test author binds to them.
+
+### DLSF-SF-12: How the "older host" of DLSF-C-050.5 is run in-process
+
+contract:dlsf-forwarded-ranges uses "a second H of the baseline build (an older host that ignores `Range`)". In-process tests boot the host from the current code. A route option to make the candidate host ignore `Range` would be a test seam in production code.
+
+- **Option A:** the older host is a real baseline-build daemon in a child process (git worktree of `731a03c0`, linked to the forwarding device by URL).
+- **Option B:** the link pair's proxy strips `Range` and `If-Range` from requests to the host, which is exactly what an older host's behaviour looks like from the forwarding device.
+- **Recommendation:** B for the contract (deterministic, no second build), A once in the measure job.
+
+### DLSF-SF-13: The ETag on a forwarded answer behind an older host
+
+DLSF-C-050 says every forwarded answer carries `accept-ranges` and the ETag; DLSF-C-050.7 that forwarded and local answers carry the same ETag. An older host sends no ETag on its media file read.
+
+- **Option A:** the forwarding device always builds the ETag from the item ID (`"<media id>"`), as the local branch does, whatever the host sent. A browser that then sends `If-Range: "<id>"` to an older host gets 200 with the whole file, which is correct.
+- **Option B:** relay the host's ETag only, none from an older host; DLSF-C-050's "on every answer" does not hold behind an older host.
+- **Recommendation:** A; the plan's one header builder does this.
+
+## downloads-safety · web-typescript (implementation)
+
+Raised while building `dexter/downloads-safety-web-typescript` on top of the test author's `4a307489`.
+
+### DLSF-SF-14: DLSF-W-001.1 cannot see the browser's download request (test defect, blocks that one test)
+
+`web/e2e/dlsf/dlsf-run-log.spec.ts` (DLSF-W-001.1) asserts that the address's path is among the requests seen by
+`page.on('request')` and the page's CDP `Network.requestWillBeSent`. In Chrome a link with a `download` attribute is
+fetched by the browser's download manager and reported to neither: a probe of the same flow (built page, real daemon)
+saw the page's one `POST /api/v1/bench/log/address`, the download event with the address's URL, and no request event,
+page or context, for the address. So the test fails on any build that hands the address to the download manager, which
+is what DLSF-W-001 asks for. DLSF-C-030.1, DLSF-W-001.2, DLSF-C-030.2 and DLSF-C-030.6 pass on the same build.
+
+- **Option A:** the test sees the download's fetch where it happens: the download event's URL (already checked), a
+  browser-level CDP session (`Browser.setDownloadBehavior` with `eventsEnabled`, `Browser.downloadWillBegin`), or the
+  daemon side (the transfer route hit once, with no credential).
+- **Option B:** the page saves through a hidden iframe navigation, which Chrome reports as a page `document` request.
+  That changes the gallery's saving too (MGGL-W-002 shares `saveFromAddress`) and an error answer would render in the
+  hidden frame with nothing shown.
+- **Recommendation:** A. No production change.
+
+### DLSF-SF-15: An older web unit test pins the run log path DLSF-W-001 removes (test defect)
+
+`web/src/lib/api.downloads.test.ts` "fetches the log with the API key and saves it under the daemon's filename" expects
+`downloadBenchLog()` to fetch `/api/v1/bench/log` with the key and save it through an object URL. DLSF-W-001 forbids
+both. It fails on this build; its sibling ("rejects with the daemon's error") passes.
+
+- **Recommendation:** the test author replaces it with a case for the address request (POST, then the address handed
+  to a link with `download`), or removes it as superseded by the page flow.
+
+### DLSF-SF-16: Older download tests reach private manager state (test defect, kept passing)
+
+`downloads.enqueue.test.ts`, `downloads.resume.test.ts`, `downloads.pause.test.ts` and `downloads.scale.test.ts` read
+or replace private members of `DownloadManager`: `records` (and its `values`), `controllers`, `runs`, `prefixHashes`,
+`provenanceList`, `saveProvenance()` and a monkeypatched `assertDisk`. The split (DLSF-RP-1) keeps these names on the
+manager as the state it owns and shares with its collaborators, so the tests pass, but they pin internals the seams
+of DLSF-C-103 now cover.
+
+- **Recommendation:** the test author moves them to the seams (free space, clock, source) or the public API; then the
+  names can become private to the collaborators (DLSF-RP-24). Not blocking.
+
+### DLSF-SF-17: Two archive edge cases the criteria leave open (decided provisionally)
+
+- A link member whose declared text is within `value:dlsf.zip.max_link_bytes` but whose compressed data is over 64 KiB
+  is dropped as dangling without reading it (deflate needs only a few bytes over 4096 for 4096 bytes of text, so the
+  rest can only be padding). DLSF-C-043 names declared and produced length only.
+- A link whose deflated text is longer than its declared size but within the cap is refused 413 `zip_too_large`, as
+  any deflated member that expands past its declared size (DLSF-C-040); one that produces more than the cap is dropped
+  (DLSF-C-043.3).
+- **Recommendation:** confirm both, or name the compressed-size rule in DLSF-C-043.
+
+### DLSF-SF-18: A media host's 206 whose `content-range` does not fit the item
+
+The forwarding device relays a host's 206 with its own headers built from the span the host names. A 206 whose
+`content-range` is missing, malformed or names another size is answered 502 with no body (the host read is cancelled),
+and the address is not spent. No criterion names this answer.
+
+- **Recommendation:** confirm 502, or name the answer in DLSF-C-050.
+
+### DLSF-SF-19: The route-table tests pin the diagnostics routes without the run log address (test defect)
+
+`turbollm/src/api/diagnostics-routes.test.ts` ("registerDiagnosticsRoutes mounts its routes in their registration
+order") and `turbollm/src/api/routes.route-table.test.ts` ("registerApi mounts every /api/v1 route ...") list every
+route; DLSF-C-106 adds `POST /api/v1/bench/log/address` (DLSF-SF-11), so both fail with that one extra line and
+nothing else changed. (`registerDownloadsHfRoutes mounts its routes ...` fails on the baseline too: its routes are
+registered twice.)
+
+- **Recommendation:** the test author adds `POST /api/v1/bench/log/address` after `GET /api/v1/bench/log` in both lists.
+
+### DLSF-SF-20: MSTI's characterisation test for MSTI-C-004.2 is red on the merged code, as DLSF-C-108 says (test update owed)
+
+On the merge of media-store-integrity into this branch, `GET {prefix}/media/:id/file` answers through MSTI's
+`answerStoredFile` with rules `single_range` and `media_id` (DLSF-C-108, `common.md` line 9: "It supersedes MSTI-C-004.2
+... and this feature updates that feature's check for MSTI-C-004.2 to the new answer"). The MSTI characterisation test
+`media/test/characterisation/msti-char-serve.test.ts` ("MSTI-C-004.1 MSTI-C-004.2 ...", vectors `msti_serve_answer`
+sa-002 and sa-003) still expects 200 with the whole file and so fails; `dlsf-host-media-file-ranges.test.ts` expects
+206 on the same route on both mounts. Both cannot pass. The merge brief said "MSTI-C-004.2 keeps /:id/file whole-file",
+which contradicts the approved downloads-safety spec; the code follows the spec.
+
+- **Option A (spec as approved):** the test author updates sa-002/sa-003 (or that test) to the DLSF-C-108 answer.
+- **Option B:** the owner reverses DLSF-C-108 on the API mount (DLSF-SF-1 option B) and the DLSF host test changes.
+- **Recommendation:** A, as already decided in DLSF-SF-1.
+
+### DLSF-SF-21: A local 416 and a relayed 416 now carry different headers
+
+MSTI-C-004 / MSTI-SF-8 (vector `msti_serve_answer` sa-005) require a local 416 to carry only `content-range` and no
+`accept-ranges` or ETag. Vector `dlsf_forwarded_range` fr-004 and fr-005 require a forwarding device's 416 to carry
+`accept-ranges: bytes` and the ETag. DLSF-C-108 asks for the headers of a transfer answer to be built in one place for
+the local and forwarded branches. On the merged code both live in `media/http/stored-file-answer.ts`
+(`unsatisfiable`, `relayedUnsatisfiable`), so both vectors are met, but a browser sees two forms of 416 for the same item
+depending on where it is stored.
+
+- **Option A:** keep both forms (today's merge).
+- **Option B:** align fr-004/fr-005 to MSTI-SF-8 (no `accept-ranges`, no ETag on any 416).
+- **Option C:** amend MSTI-SF-8 so every 416 also carries `accept-ranges` and the ETag.
+- **Recommendation:** B; a 416 carries no representation, and MSTI-SF-8 was approved as today's form.
+
+### DLSF-SF-22: A ranged read of an item whose file is gone answers 416, not not found (suspected bug, not changed)
+
+- **Where:** `turbollm/src/media/http/stored-file-answer.ts` `answerStoredFile`: the asked span is judged against
+  `item.bytes` before `store.file` finds the file missing.
+- **Today:** a live item whose file is not in place, asked with `Range: bytes=<size>-`, answers 416 with
+  `content-range`; asked with no range or a satisfiable one it answers not found (null, then each route's 404). Since the
+  merge this also applies to the media file read `/:id/file`, which honours ranges (DLSF-C-108).
+- **Why it looks wrong:** MSTI-C-004 says "an item ... whose file is not in place answers as each route does today",
+  i.e. not found, whatever the range.
+- **Reproduce:** register an item, remove its stored file from media storage, `GET /api/v1/media/<id>/file` with
+  `Range: bytes=999999999-` gives 416; without `Range` gives 404.
+- **Severity:** low (a client resuming against a lost file sees 416 instead of 404).
+
+## media-store-integrity · web-typescript (planning)
+
+Raised while planning `docs/dexter/media-store-integrity-web-typescript-plan.md` (contract revision 5, target revision 2, base `157d0dcc`). No production code or tests were written. Each entry has a recommended answer. The suspected bugs MSTI-SB-1 to MSTI-SB-10 are in the plan's "Suspected bugs" section. These entries use an `MSTI-` prefix so they cannot collide with entries that features built in parallel add.
+
+### MSTI-SF-1: Which tests are "the characterisation checks" (MSTI-C-001.1, MSTI-C-001.2, MSTI-C-107)
+
+The parent's suites already name most pinned criteria (for example `store-*.test.ts` names MGEN-C-050 to MGEN-C-058). Some of them reach `ConversationStore`'s private handle (`store-fixture.ts` `rawDb`), and they change for other features' reasons. inspect:msti-characterisation-unchanged diffs "the characterisation test files" between `pinned` and the candidate.
+
+**Recommendation:** a dedicated suite, `src/media/test/characterisation/msti-char-*.test.ts` plus `web/e2e/msti/msti-char-*.spec.ts`, committed alone as `pinned`. Only those files are judged by the diff. The parent's suites keep running as regression tests but are not the pinned set.
+
+### MSTI-SF-2: "The file layout is its own part" (MSTI-C-106, inspect:msti-store-file-lengths)
+
+Today `media-files.ts` holds both the file layout (paths, the ID pattern, listing stored IDs) and the file I/O (staging, moving, reading, removing).
+
+**Recommendation:** split the layout into `store/media-layout.ts` (about 40 lines). The inspection then reads a file named for each of registration, the orphan sweep and the layout. The other option is to accept `media-files.ts` as the layout part, which needs no split but reads less clearly against the inspection.
+
+### MSTI-SF-3: MSTI-C-002.8's window ends where? (MSTI-C-101, MSTI-C-102)
+
+MSTI-C-101 makes the records visible in one transaction. The job's `done` state is a separate write afterwards (`job-runner.ts:84-85`). A stop between the two leaves visible items while the job reads `interrupted` (MSTI-SB-1). The holds in flow:msti-restart-job-saving all fall before visibility, so this window is not tested.
+
+**Options:**
+1. Write the job's `done` record in the visibility transaction. This closes the window and makes the job and its items atomic. It costs a callback from the placement into the job book.
+2. State that the saving window ends when the records become visible. This keeps today's behaviour, so the job can read `interrupted` while its items exist.
+
+**Recommendation:** option 1, as a new criterion with a failing test first.
+
+### MSTI-SF-4: Which credential finishes an interrupted API delete at boot (MSTI-C-105)
+
+MSTI-C-105 says each video's job is read "with the caller's credential". `Videos.completeInterruptedDeletes` runs at boot with no caller.
+
+**Recommendation:** the request's credential for `delete`. `OWNER` for the boot completion, which is a system action and sees every job (vis-001 to vis-004).
+
+### MSTI-SF-5: The answer of an API video delete whose file removal fails (MSTI-C-003.2, MGAP-C-044.3)
+
+On Windows a file being streamed cannot be removed (`EBUSY`/`EPERM`). Today the video and its item are marked deleted and announced, and only then does the removal throw, so the request answers 500 (MSTI-SB-6). MSTI-C-103 says the file is removed "before it returns".
+
+**Options:**
+1. Answer deleted, leave the file to the orphan sweep and log the failure. The caller sees success, and the disk is freed later.
+2. Keep today's 500. The caller sees a failure for a delete that happened, and a retry answers 404.
+
+**Recommendation:** option 1, as a new criterion.
+
+### MSTI-SF-6: Test IDs for the pinned gallery criteria (MSTI-C-001.1)
+
+`validation/test-ids.json` lists only `mgch.result.video` and `mgch.result.image`. The pinned MGGL-C-006.2, MGGL-C-008.6 and MGGL-C-020.4 are gallery viewer and delete behaviours, which are selected by the gallery's own IDs (`mggl.viewer.*`, `mggl.delete.*` in `specs/media-generation/gallery/validation/test-ids.json`).
+
+**Recommendation:** the characterisation suite uses the gallery's test IDs for those criteria. At the next revision, `test-ids.json` should cite that file.
+
+### MSTI-SF-7: The browser checks need a daemon behind Vite, and ffmpeg (informational)
+
+The Playwright config proxies `/api` to a fixed `127.0.0.1:6996` (`web/vite.config.ts`). The chat flows need a test daemon with the comfy-stub, and `video-seek.mp4` is made by ffmpeg.
+
+**Recommendation:**
+- A test-only Playwright config and launcher that boots a test daemon on a free port and starts Vite with an inline proxy override. `vite.config.ts` is not edited.
+- On machines without a native core, `TURBOLLM_CORE_PATH` points at the core stub.
+- A missing ffmpeg is a harness error (a failure), never a skip.
+
+### MSTI-SF-8: Headers of a 416 answer from the one serve step (MSTI-C-104)
+
+MSTI-C-104 says the serve step "always sets the stored content type, `x-content-type-options: nosniff` and the content length of the body sent". Today a 416 answer carries only `content-range: bytes */<size>` (sa-005, sa-006, sa-017 judge only that header).
+
+**Options:**
+1. Keep 416 answers as they are today (only `content-range`, and an empty body).
+2. Add the stored type and `nosniff` to the 416 answer as well.
+
+**Recommendation:** option 1. "Always" is read as applying to answers that carry the file's bytes, so no answer changes beyond the two named assumptions.
+
+### MSTI-SF-9: A retried registration while the first is still storing (MSTI-C-101, MGEN-C-055.5)
+
+During a store the record exists but is not visible. A retry with the same request key arriving in that window has two choices. If the lookup ignores not-visible records (planned), it stores a second item, as today's race already does (MSTI-SB-3). If the lookup returns the not-visible record, it answers with an item that is not yet visible, which MSTI-C-002 forbids.
+
+**Recommendation:** ignore not-visible records in the request-key lookup now. Track the race under MSTI-SB-3.
+
+## media-store-integrity · web-typescript (implementation, contract revision 9): tests that disagree with the spec
+
+Raised while building on the failing tests of `58e91260`. Test files are read-only for the implementer; each entry names the test, why it fails against a build that meets the criterion, and a proposed fix for the test author. No production code works around them.
+
+### MSTI-SF-10: The MSTI-C-007.4 poll reads the job and the listing in two requests (test defect)
+
+`src/media/test/integrity/msti-job-done.test.ts`, `pollWhileSaving`: each poll sends `GET .../jobs/:id` and only then `GET /api/v1/media` (all pages). The job's `done` state and its items' visibility commit together in one transaction, and the live job is updated in the same synchronous step, so no single request can see one without the other. Two sequential requests can: when the commit falls between the status answer and the listing, the poll records "`saving` with both outputs listed" although nothing broke the rule. In the run on the candidate, 3 of 20 polling runs hit that window (`run 9`, `run 10`, `run 15`), each with one poll only.
+
+**Proposed fix:** read the listing first and the status second (a commit between them then shows "not listed, done", which the done branch accepts because it reads the files itself), or retry a poll whose two reads disagree once and fail only when the disagreement persists.
+
+### MSTI-SF-11: The MSTI-C-007.4 concurrency variant counts the registrations' moves as the job's outputs (test defect)
+
+Same file, test "concurrency: the same while two large registrations store at the same time": `outputs = w.faults.movedIds(since)` names every move into place since the poll began, which includes the two concurrent registrations' moves (their 8 MiB uploads are still staging when the poll starts). Those registrations are legitimately listed while the job is still `saving`, so every poll after their moves records "`saving` with <registration IDs> listed" (every poll after those moves, in the run on the candidate), and a `done` poll would also fail its "media IDs equal the outputs" comparison.
+
+**Proposed fix:** take the job's outputs from the fault log entries whose media IDs are not among the registrations' answered IDs, or from `status.media_ids` once done, and judge listed IDs only against those.
+
+### MSTI-SF-12: When the end event of a job cancelled while saving is sent (informational, built)
+
+MSTI-C-008 says a job cancelled while saving ends `cancelled` and media storage holds no file of its outputs without waiting for the orphan sweep; flow:msti-cancel-while-saving reads storage "right after the end". A cancel can land while a move into place is in flight (the fault injector holds it), and that move cannot be called back, so the file appears in place for a moment before the store's rollback removes it. The build saves the `cancelled` state and answers the cancel with it at once (the cancel answer and a status read say `cancelled`, as today), and sends the job's `mgen.job` end event once the save has rolled back, a few milliseconds later. A cancel of a job that is not saving is unchanged. Without this the check failed in 1 of 2 runs of the suite.
+
+**Question for the owner:** confirm that the end event of a job cancelled while saving may follow the cancel answer by the time the rollback takes. The alternative (event at once) leaves a short window in which a subscriber that saw the end still finds a moved file.
+
+### MSTI-SF-13: MSTI-C-002.10 samples "move in flight" before its read (test defect, timing)
+
+In flow:msti-listing-during-stores the test takes the moves in flight from the fault log, then for each one sends a read over HTTP, and counts a 200 as "read before its move completed". The move can finish, and the item be made visible, while that read is on its way, so a correct store can be counted as a violation. The build makes an item visible only after all of its placement's moves have finished, in the same transaction as its record (media-placement.ts). The test passed 6 of 6 runs alone and in the integrity runs, and failed once (2 items) in one whole-suite run on a loaded machine. **Proposed fix:** count a violation only when the move's `ran` entry in the fault log comes after the read's answer (or take the in-flight set again after the read and require the item to still be in it).

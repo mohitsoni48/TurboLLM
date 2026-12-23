@@ -271,3 +271,82 @@ wraps `Date.now`, `setTimeout`, `clearTimeout`; every handle is `unref`'d). The 
 engine manager's existing `onStateChange` subscription instead of a 500 ms poll.
 Evidence: `src/engines/comfy-guard.construction.test.ts`, `comfy-guard.restore-wait.test.ts` (manual clock),
 `comfy-guard.lease-exit.test.ts`, `src/boot.comfy-guard.test.ts` (booted daemon).
+
+## downloads-safety (`docs/dexter/downloads-safety-web-typescript-plan.md`)
+
+### Constructor seams for the download manager, and a test-only route on the real HTTP client (DLSF-C-103, DLSF-C-104, DLSF-C-101)
+How: `DownloadManager` takes a fifth, optional constructor argument of seams (`src/downloads/download-seams.ts`): the
+HTTP source, the free space reader, the clock and the warning sink. Production passes none and gets `httpGet`,
+`statfs`, the system clock (unref'd timers) and `console.warn`. `httpGet` runs its connect and stall timers on the
+timers it is given (the manager's clock), and takes two options used only by tests, `connect` (route a host name to a
+local port, with the `Host` header and TLS server name kept) and `ca` (trust a test certificate); production never
+passes either. The module setter `setDownloadGetForTests` stays for the older tests (DLSF-RP-3). Media model download
+pacing reads time and schedules on the media module's clock. No dependency added.
+Evidence: `src/downloads/test/dlsf-seams.test.ts`, `src/media/workflows/test/dlsf-pacing-clock.test.ts`.
+
+### The final name is taken by a hard link, never by a replacing rename (DLSF-C-020)
+How: `src/downloads/final-name.ts` links the finished `.part` to its final name (`link` fails when the name exists),
+then unlinks the `.part`. Where the file system has no hard links (`EPERM`, `ENOTSUP`, `EOPNOTSUPP`, `ENOSYS`: FAT32,
+exFAT, some shares) an empty placeholder is created with `open(..., 'wx')` and the `.part` renamed over it, so the name
+is still claimed exclusively. A name that already holds the same file (same device and inode: a crash between the link
+and the unlink) counts as taken. The download list and provenance are written through `writeFileDurablySync`
+(`src/util/atomic-write.ts`): a fixed temporary name, fsync, rename and a folder fsync.
+Evidence: `src/downloads/test/dlsf-exclusive-finish.test.ts`, `dlsf-unreadable-list.test.ts`.
+
+### Engine archives read from a file, and the upload staged to disk (DLSF-C-040 to DLSF-C-043, DLSF-C-107)
+How: `src/engines/zip-reader.ts` (still a leaf) reads an archive from its path or a Buffer: the end record within the
+last 64 KiB plus its fixed size, the central directory entry by entry with positioned reads, every cap checked before any
+member is unpacked. A member streams `createReadStream` → `createInflateRaw` → a counting, CRC-32 transform capped at
+the declared size → `createWriteStream` through `pipeline`; `zlib.crc32` is used incrementally where Node has it, the
+table loop elsewhere (Android's Node 18). Link text is read only up to 4096 bytes (`value:dlsf.zip.max_link_bytes`);
+a longer link is dropped as dangling. The engine zip upload no longer uses `hono/body-limit` (which buffers a chunked
+body whole) nor `parseBody`: the streaming multipart reader, moved to `src/http/multipart.ts` (DLSF-RP-2), writes the
+`file` part to `<dataDir>/engines/.uploads/<uuid>.zip` with the size cap enforced while it streams
+(`src/api/engine-zip-staging.ts`); the staged file is removed when the request ends, and leftovers when the next
+upload starts. The sync Buffer extractor `extractZipFiles` stays for the older unit tests only. No dependency added.
+Evidence: `src/engines/test/dlsf-*.test.ts` (Linux), `src/engines/zip-reader.test.ts`, `zip-install.test.ts`.
+
+### The auto-tune run log saved through a transfer address (DLSF-C-030, DLSF-C-106, DLSF-W-001)
+How: `POST /api/v1/bench/log/address` issues a `run_log` token from the gallery's `TransferTokens` (in memory, 32
+random bytes, 60 s, single use, spent when its request starts, bound to the asking key), served by the gallery's
+credential-free transfer route with the run log read's own answer (`src/api/run-log-answer.ts`). It sits under
+`/api/v1/bench`, so lanAuth refuses exactly the callers it refuses for the read. The page hands the address to the
+browser's download manager (`web/src/lib/save-from-address.ts`), so it neither fetches the log nor makes an object
+URL. The security note on transfer addresses above applies unchanged.
+Evidence: `src/api/test/dlsf-run-log-address.test.ts`, `web/e2e/dlsf/dlsf-run-log.spec.ts`.
+
+### Byte ranges passed through a forwarded transfer, and a stall timer in place of a total deadline (DLSF-C-050, DLSF-C-051, DLSF-C-108, DLSF-C-109)
+How: one header builder for every answer of a stored file (`storedFileHeaders` in media-store-integrity's
+`src/media/http/stored-file-answer.ts`, which this feature's `ranged-answer.ts` was folded into when the branches met):
+content type, disposition for a transfer address, `nosniff`, `no-store`, `accept-ranges: bytes`, ETag `"<media id>"`,
+and the span's length and `content-range`, chosen by the route's `ServeRules`. The media host's media file read (API
+and façade) answers with rules `single_range` and `media_id`, so it honours one `bytes=` span and `If-Range`. A forwarding device's transfer route passes the browser's `Range` and `If-Range` to the host and relays
+200, 206 or 416 with its own headers, the body streamed and never stored, the address spent only when an answer reaches
+the file's last byte. The link client's media file read has no total deadline: a stall timer on the media module's
+clock (`src/media/backend/forwarding/stall-watch.ts`, 300 s) restarts on the answer and on every chunk and aborts the
+host read when it fires. No dependency added.
+Evidence: `src/media/test/dlsf-forwarded-ranges.test.ts`, `dlsf-host-media-file-ranges.test.ts`,
+`dlsf-forwarded-stall.test.ts`.
+
+## media-store-integrity (daemon, `docs/dexter/media-store-integrity-web-typescript-plan.md`)
+
+### Record, then file, then visible: a not-visible state on the media record (MSTI-C-101, MSTI-C-102, MSTI-C-108)
+How: schema step 6 adds `media_items.visible` (default 1, so every existing record stays visible). A store
+(`media/store/media-placement.ts`) writes its records with `visible = 0` in one SQLite transaction, renames each staged
+file into place, then in one more transaction sets `visible = 1` together with the references and, for a job, the
+job's `done` record (`JobBook.saveDone`), checking the job's abort signal first; only after that commit are the items
+announced and the live job moved to `done`. Every reader (`LIVE`, `get`, the request-key lookup, the last-reference
+step, the NSFW judge's pending query) reads visible records only; the orphan sweep's "known IDs" keep any record's file.
+A failure rolls back by deleting the not-visible rows in one transaction and unlinking the moved and staged files before
+the error is reported. At boot `MediaModule.recover` removes every not-visible record and its file before the
+temporary folder is cleared and before the queue takes work. No dependency was added.
+Evidence: `src/media/test/integrity/msti-store-faults.test.ts`, `msti-store-restart.test.ts`, `msti-job-done.test.ts`,
+`msti-import-holds.test.ts`.
+
+### One serve step for stored files (MSTI-C-104)
+How: `media/http/stored-file-answer.ts` `answerStoredFile(c, store, item, rules)` answers the parent's file read, the
+gallery transfer address and the API's video content with Hono's `c.body` over `Readable.toWeb(createReadStream)` and
+the existing `byteRange` parser. Its interface (status, headers, range handling, the streamed body, and the
+`onLastByte` hook) is the seam a forwarded-range change reuses. No dependency was added.
+Evidence: `src/media/test/characterisation/msti-char-serve.test.ts`, `src/media/test/integrity/msti-api-content.test.ts`,
+`msti-serve-memory.measure.ts`.

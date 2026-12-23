@@ -1,6 +1,8 @@
 // Media item records and the reference index (MGEN-C-050.3, MGEN-C-053, MGEN-C-056, MGEN-C-058, MGEN-C-108): the
 // rows, the paged listing by created time and ID, and the references from chat messages to items and jobs. A chat
-// item is listed while any message references it; an item of another origin while it is not deleted.
+// item is listed while any message references it; an item of another origin while it is not deleted. A record a store
+// has written but not yet made visible (MSTI-C-101) is not read, listed, counted or deleted by anything but the store
+// that wrote it, and it keeps its file from the orphan sweep.
 import type { SqlDb, SqlValue } from '../../chat/store/sqlite-adapter.js'
 import { type StoredVerdict, verdictFromFields } from '../nsfw/domain/verdict'
 
@@ -39,53 +41,54 @@ export interface ListQuery {
 export type RefKind = 'media' | 'job'
 
 /** An item still counts while it is not deleted and, when it came from a chat, while a message references it. */
-const LIVE = `i.deleted_at IS NULL AND (i.origin_kind <> 'chat' OR EXISTS (SELECT 1 FROM media_refs r WHERE r.kind = 'media' AND r.target_id = i.id))`
+const LIVE = `i.visible = 1 AND i.deleted_at IS NULL AND (i.origin_kind <> 'chat' OR EXISTS (SELECT 1 FROM media_refs r WHERE r.kind = 'media' AND r.target_id = i.id))`
 
 type Row = Record<string, unknown>
+
+const VISIBLE = 1
+const STORING = 0
 
 export class MediaRepository {
   constructor(private readonly db: SqlDb) {}
 
+  /** Records an item that is visible at once (another machine stores its file). */
   insert(item: MediaItem, requestKey: string | null = null): void {
-    this.db
-      .prepare(
-        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key, sha256,
-                                  nsfw_verdict, nsfw_reason, nsfw_classifier_version, nsfw_judged_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        item.id,
-        String(item.origin.kind),
-        JSON.stringify(item.origin),
-        item.credential,
-        item.jobId,
-        item.mode,
-        json(item.resolved),
-        item.prompt,
-        json(item.workflow),
-        item.mediaType,
-        item.bytes,
-        item.width,
-        item.height,
-        item.durationS,
-        item.createdAt,
-        requestKey,
-        item.sha256 ?? null,
-        item.verdict.verdict,
-        item.verdict.reason,
-        item.verdict.classifierVersion,
-        item.verdict.judgedAt,
-      )
+    this.write(item, requestKey, VISIBLE)
   }
 
-  /** The item a registration with this request key from this credential already made, deleted or not. */
+  /** Records an item a store is placing: not visible until `makeVisible` (MSTI-C-101). */
+  insertStoring(item: MediaItem, requestKey: string | null): void {
+    this.write(item, requestKey, STORING)
+  }
+
+  /** Makes the records of a completed store visible, in one statement. */
+  makeVisible(ids: readonly string[]): void {
+    this.db.prepare(`UPDATE media_items SET visible = ${VISIBLE} WHERE visible = ${STORING} AND id IN (${placeholders(ids)})`).run(...ids)
+  }
+
+  /** Removes the records of a store that did not complete; a visible record is never removed. */
+  removeStoring(ids: readonly string[]): void {
+    this.db.prepare(`DELETE FROM media_items WHERE visible = ${STORING} AND id IN (${placeholders(ids)})`).run(...ids)
+  }
+
+  /** IDs of every record a store left not visible (a store the daemon stopped during). */
+  storingIds(): string[] {
+    return this.db
+      .prepare(`SELECT id FROM media_items WHERE visible = ${STORING}`)
+      .all()
+      .map((row) => String(row.id))
+  }
+
+  /** The visible item a registration with this request key from this credential already made, deleted or not; a
+   *  store still placing one does not count (MSTI-SF-9). */
   byRequestKey(credential: string, requestKey: string): MediaItem | null {
-    const row = this.db.prepare('SELECT * FROM media_items WHERE credential = ? AND request_key = ?').get(credential, requestKey)
+    const row = this.db.prepare(`SELECT * FROM media_items WHERE credential = ? AND request_key = ? AND visible = ${VISIBLE}`).get(credential, requestKey)
     return row ? toItem(row) : null
   }
 
+  /** The visible item `id`, deleted or not. */
   get(id: string): MediaItem | null {
-    const row = this.db.prepare('SELECT * FROM media_items WHERE id = ?').get(id)
+    const row = this.db.prepare(`SELECT * FROM media_items WHERE id = ? AND visible = ${VISIBLE}`).get(id)
     return row ? toItem(row) : null
   }
 
@@ -103,7 +106,7 @@ export class MediaRepository {
   unreferencedChatItems(): MediaItem[] {
     return this.db
       .prepare(
-        `SELECT * FROM media_items i WHERE i.deleted_at IS NULL AND i.origin_kind = 'chat'
+        `SELECT * FROM media_items i WHERE i.visible = ${VISIBLE} AND i.deleted_at IS NULL AND i.origin_kind = 'chat'
            AND NOT EXISTS (SELECT 1 FROM media_refs r WHERE r.kind = 'media' AND r.target_id = i.id)`,
       )
       .all()
@@ -194,6 +197,43 @@ export class MediaRepository {
   messageExists(messageId: string, conversationId: string): boolean {
     return this.db.prepare('SELECT 1 FROM messages WHERE id = ? AND conv_id = ?').get(messageId, conversationId) !== undefined
   }
+
+  private write(item: MediaItem, requestKey: string | null, visible: typeof VISIBLE | typeof STORING): void {
+    this.db
+      .prepare(
+        `INSERT INTO media_items (id, origin_kind, origin, credential, job_id, mode, resolved, prompt, workflow, media_type, bytes, width, height, duration_s, created_at, request_key, sha256,
+                                  nsfw_verdict, nsfw_reason, nsfw_classifier_version, nsfw_judged_at, visible)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        item.id,
+        String(item.origin.kind),
+        JSON.stringify(item.origin),
+        item.credential,
+        item.jobId,
+        item.mode,
+        json(item.resolved),
+        item.prompt,
+        json(item.workflow),
+        item.mediaType,
+        item.bytes,
+        item.width,
+        item.height,
+        item.durationS,
+        item.createdAt,
+        requestKey,
+        item.sha256 ?? null,
+        item.verdict.verdict,
+        item.verdict.reason,
+        item.verdict.classifierVersion,
+        item.verdict.judgedAt,
+        visible,
+      )
+  }
+}
+
+function placeholders(ids: readonly string[]): string {
+  return ids.map(() => '?').join(', ')
 }
 
 function json(value: unknown): string | null {

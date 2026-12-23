@@ -4,8 +4,9 @@
 // delete drops the references in the same statement.
 import { inTransaction, type SqlDb } from '../../chat/store/sqlite-adapter.js'
 
-/** One step per schema version, appended only; a database at an older version gets the missing steps. */
-const SCHEMA_STEPS: readonly string[] = [
+/** One step per schema version, appended only; a database at an older version gets the missing steps. A step is SQL,
+ *  or a function for a step that must hold whatever columns the database already has. */
+const SCHEMA_STEPS: readonly (string | ((db: SqlDb) => void))[] = [
   `CREATE TABLE IF NOT EXISTS generation_jobs (
      id          TEXT PRIMARY KEY,
      state       TEXT NOT NULL,
@@ -86,6 +87,13 @@ const SCHEMA_STEPS: readonly string[] = [
      request     TEXT NOT NULL
    );
    CREATE INDEX IF NOT EXISTS idx_api_videos_listed ON api_videos(deleted_at, created_at, id);`,
+  // media-store-integrity (MSTI-C-101, MSTI-C-102): a store writes its records not visible, moves the files into
+  // place, then makes them visible; a record a stopped store left not visible is removed at the next start. Every
+  // record written before was complete, so it is visible. A database whose version was taken back below this step
+  // keeps its column, so the step adds it only when it is missing.
+  (db) => {
+    if (!hasColumn(db, 'media_items', 'visible')) db.exec('ALTER TABLE media_items ADD COLUMN visible INTEGER NOT NULL DEFAULT 1;')
+  },
 ]
 
 export function ensureMediaSchema(db: SqlDb): void {
@@ -94,9 +102,15 @@ export function ensureMediaSchema(db: SqlDb): void {
   const current = row?.version ?? 0
   for (let step = current; step < SCHEMA_STEPS.length; step++) {
     inTransaction(db, () => {
-      db.exec(SCHEMA_STEPS[step])
+      const change = SCHEMA_STEPS[step]
+      if (typeof change === 'string') db.exec(change)
+      else change(db)
       db.exec('DELETE FROM media_schema')
       db.prepare('INSERT INTO media_schema (version) VALUES (?)').run(step + 1)
     })
   }
+}
+
+function hasColumn(db: SqlDb, table: string, column: string): boolean {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column)
 }

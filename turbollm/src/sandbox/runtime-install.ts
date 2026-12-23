@@ -8,7 +8,7 @@
 // install sweeps. No pause and resume: 75 MB restarts quickly, and the engine downloader this reuses has no Range support.
 import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { emitInvalidation } from '../events/bus'
 import { downloadFile, renameWithRetry, stripMacOsQuarantine } from '../engines/download'
@@ -182,7 +182,7 @@ export class SandboxRuntime {
       }
       const zip = join(stage, files.deno.path)
       await fetchFile(files.deno, zip)
-      await extractZipAll(await readFile(zip), denoDir)
+      await extractZipAll(zip, denoDir)
       rmSync(zip, { force: true })
       const bin = join(denoDir, this.platform === 'win32' ? 'deno.exe' : 'deno')
       if (!existsSync(bin)) throw new SandboxRuntimeError('extract_failed', 'The Deno download did not contain the deno binary.')

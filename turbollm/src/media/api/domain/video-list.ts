@@ -1,5 +1,7 @@
 // The video list (MGAP-C-043, MGAP-C-046): API videos not deleted, newest first by creation time then ID, or oldest
-// first with `order=asc`, paged by `after` and `limit`. A remote credential sees only the videos it created.
+// first with `order=asc`, paged by `after` and `limit`. Who sees a video is the parent's rule asked for own records
+// only (MSTI-C-105): a remote credential sees only the videos it created.
+import { type MediaCredential, maySee } from '../../domain/access'
 
 export interface VideoRecordView {
   id: string
@@ -35,13 +37,19 @@ function newestFirst(a: VideoRecordView, b: VideoRecordView): number {
   return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
 }
 
+/** The caller as the parent's access rule reads it: this computer and an ungranted key act as the owner. */
+function readerOf(caller: VideoListCaller): MediaCredential {
+  return { kind: caller.kind === 'remote' ? 'remote' : 'owner', grant: null, identity: caller.identity }
+}
+
 /** One page of the videos `caller` may see. */
 export function listVideos(
   records: readonly VideoRecordView[],
   caller: VideoListCaller,
   query: { limit?: string; after?: string; order?: string },
 ): VideoListAnswer {
-  const visible = records.filter((r) => r.origin === 'api' && !r.deleted && (caller.kind !== 'remote' || r.creator === caller.identity))
+  const reader = readerOf(caller)
+  const visible = records.filter((r) => r.origin === 'api' && !r.deleted && maySee(reader, r.creator, 'own_records'))
   const sorted = [...visible].sort(newestFirst)
   if (query.order === 'asc') sorted.reverse()
   const start = query.after === undefined ? 0 : sorted.findIndex((r) => r.id === query.after) + 1

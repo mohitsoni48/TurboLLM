@@ -1,6 +1,8 @@
-// Capability and visibility per credential kind (MGEN-C-070, MGEN-C-071, MGEN-C-111). An owner key (no grant) may do
-// everything; a scoped credential needs `media:generate` for job, media, summary and notice actions; a Turbo Link
-// token sees only records that carry its identity; the ComfyUI start settings change only from this computer.
+// Capability and visibility per credential kind (MGEN-C-070, MGEN-C-071, MGEN-C-111, MSTI-C-105). An owner key (no
+// grant) may do everything; a scoped credential needs `media:generate` for job, media, summary and notice actions; a
+// Turbo Link token sees only records that carry its identity, and so does a remote-access credential where the caller
+// asks for its own records only (the API's videos, MGAP-C-046); the ComfyUI start settings change only from this
+// computer.
 
 export const MEDIA_CAPABILITY = 'media:generate'
 export const CONFIG_WRITE = 'config:write'
@@ -40,10 +42,16 @@ export function decideAccess(request: AccessRequest): AccessDecision {
   return ALLOWED
 }
 
-/** Whether a credential may see a record carrying `recordIdentity` (a link token sees only its own). */
-export function maySee(credential: MediaCredential, recordIdentity: string | undefined): boolean {
-  if (credential.kind !== 'link' || recordIdentity === undefined) return true
-  return recordIdentity === credential.identity
+/** Which records a reader asks for: every record its credential may reach, or only its own (a remote-access
+ *  credential's API videos). */
+export type VisibilityScope = 'all_records' | 'own_records'
+
+/** Whether a credential may see a record carrying `recordIdentity`: a link token sees only its own, and with
+ *  `own_records` a remote-access credential too. */
+export function maySee(credential: MediaCredential, recordIdentity: string | undefined, scope: VisibilityScope = 'all_records'): boolean {
+  if (recordIdentity === undefined || recordIdentity === credential.identity) return true
+  if (credential.kind === 'link') return false
+  return !(scope === 'own_records' && credential.kind === 'remote')
 }
 
 function holds(credential: MediaCredential, capability: string): boolean {
