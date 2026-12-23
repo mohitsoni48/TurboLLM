@@ -84,7 +84,9 @@ test('distroFamily: from ID, then ID_LIKE; quoted or not; unknown is null', () =
 test('installCommand: one command for the libraries it knows, none when it knows none', () => {
   assert.equal(installCommand(['libgomp.so.1', 'libvulkan.so.1'], 'debian', false), 'sudo apt-get update && sudo apt-get install libgomp1 libvulkan1')
   assert.equal(installCommand(['libgomp.so.1'], 'fedora', false), 'sudo dnf install libgomp')
-  assert.equal(installCommand(['libgomp.so.1', 'libstdc++.so.6'], 'arch', false), 'sudo pacman -Sy gcc-libs')
+  // The full upgrade Arch supports, not the partial -Sy it warns against: the user runs this one (build-prereqs.ts,
+  // which TurboLLM runs itself, keeps -Sy).
+  assert.equal(installCommand(['libgomp.so.1', 'libstdc++.so.6'], 'arch', false), 'sudo pacman -Syu gcc-libs')
   assert.equal(installCommand(['libgomp.so.1'], 'alpine', false), 'sudo apk add libgomp')
   assert.equal(installCommand(['libgomp.so.1'], 'suse', false), 'sudo zypper install libgomp1')
   // OpenSSL's package name differs between releases of one distribution: named, never guessed.

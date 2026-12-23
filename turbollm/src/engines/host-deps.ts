@@ -143,12 +143,15 @@ const PACKAGES: Record<string, Record<DistroFamily, string>> = {
 }
 /** The install step per family, and the package-list refresh it needs first where the manager won't do it itself. A
  *  fresh Debian/Ubuntu container has no apt lists, so `apt-get install` alone fails there with "Unable to locate
- *  package"; a container's pacman database is usually stale, hence -Sy (both as prereqInstallCommands in
- *  build-prereqs.ts). dnf, zypper and apk fetch their indexes on their own. */
+ *  package" (as prereqInstallCommands in build-prereqs.ts). A fresh Arch container has no package database at all, so
+ *  `pacman -S` fails there too; this is a command the user reads and runs, so it is the full upgrade Arch supports
+ *  (-Syu), not the partial upgrade -Sy that Arch warns against. build-prereqs.ts keeps -Sy on purpose: TurboLLM runs
+ *  that one itself, unattended, and -Syu there would upgrade the whole system from one click. dnf, zypper and apk fetch
+ *  their indexes on their own. Each command checked in a fresh container of its family on 2026-12-23. */
 const INSTALL: Record<DistroFamily, { refresh?: string; install: string }> = {
   debian: { refresh: 'apt-get update', install: 'apt-get install' },
   fedora: { install: 'dnf install' },
-  arch: { install: 'pacman -Sy' },
+  arch: { install: 'pacman -Syu' },
   alpine: { install: 'apk add' },
   suse: { install: 'zypper install' },
 }
