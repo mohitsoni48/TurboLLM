@@ -1527,3 +1527,97 @@ Seen while planning `docs/dexter/test-support-web-typescript-plan.md`. None bloc
 - **Safety net:** MGGL-C-043.2 made deterministic, and the TSUP import characterisation.
 - **Size and risk:** two production files, shared with media-store-integrity.
 - **Blocks this feature?** No.
+
+# Raised by test-support (test authoring, web-typescript)
+
+Seen while writing the failing tests of test-support. Entries already covered by a TSUP criterion are not repeated.
+
+## TSUP-RP-9: `chat-media-rig.ts` repeats the GPU rig's engine set-up and overwrites the stand-in script
+
+- **Where:** `turbollm/src/chat/media/test/test-support/chat-media-rig.ts:161-165` (library mock, own boot, write of `stand-in-engine.js` at :163).
+- **Problem:** copy-paste of `gpu-rig.ts` and `held-rig.ts`, and a second writer of the stand-in script (shared state on disk).
+- **Evidence:** the TSUP-C-022.3 scan (`gpu-rig-injection.test.ts`, "no helper other than the stand-in engine writes to a stand-in's script file") lists it; the seam plan section 4.3 names only `held-engine.ts`.
+- **Proposal:** boot through `GpuRig.boot(t, { engine: new StandInEngine(CHAT_MEDIA_SCRIPT), boot })` like the held rig.
+- **Safety net:** the chat media suites that use the rig.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** Yes for TSUP-C-022.3 as scanned: the plan must add this file to section 4.3, or the scan stays red.
+
+## TSUP-RP-10: Fixed delays in web test support outside the ten named ones
+
+- **Where:** `turbollm/web/src/test/mggl-gallery-daemon.ts:486` (`settle`, 20 ms), `web/src/test/mgch-card-scene.ts:198` (`holdNextCancel`, 20 ms), `web/src/media/nsfw/blur-surfaces.test.tsx:232-235` (20 ms after release).
+- **Problem:** timing used as a wait for an effect.
+- **Evidence:** the same pattern caused the use-chat-session flake (base run 4 of the SB-2 series).
+- **Proposal:** wait on the effect (`waitFor`) or the table's hold release.
+- **Safety net:** the gallery, card and blur suites.
+- **Size and risk:** three files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-11: `installFakeDaemon().uninstall()` removes every global stub
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:363` (`vi.unstubAllGlobals()`).
+- **Problem:** hidden side effect: uninstalling one layer removes stubs other layers or the test installed.
+- **Evidence:** layers installed after it silently lose their `fetch` stub when it uninstalls first.
+- **Proposal:** the route table (TSUP-C-040) owns the only stub and its removal; layers unregister their routes only.
+- **Safety net:** `fake-daemon-table.test.tsx`.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-12: Module-level mutable state in the two formerly flaky web test files
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.streaming.test.tsx:78-210` (mock state reset by hand in `beforeEach`; ten Biome `useYield` findings on throwing generator stubs at 390, 403, 420, 500, 525, 587, 640, 666, 704, 733, present at Base); `turbollm/web/src/lib/use-chat-session.test.tsx:9` (`followCalls` never reset, so test 1 depends on order), `:65-67` (toggles `IS_REACT_ACT_ENVIRONMENT` by hand).
+- **Problem:** global mutable state in tests; lint findings left in place.
+- **Evidence:** order-dependent assertions; ten lint errors on the file.
+- **Proposal:** build the mocks per test from a factory; reset `followCalls` in `beforeEach`; write the stubs as `async function*` that yield nothing before throwing, or plain functions returning a rejecting iterator.
+- **Safety net:** the 20-run series of both files.
+- **Size and risk:** two test files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-13: Busy polls in daemon test waits
+
+- **Where:** `turbollm/src/media/test/test-support/jobs-capture.ts:137-142` (`waitUntil`), `forward-wait.ts:20-29` (`until`), `src/test-support/test-daemon.ts:75-81` and `forward-restart.ts:72-80` (bind wait), `src/media/api/test/test-support/held-engine.ts:40` (`whenChatFree` polls `control.json` every 25 ms), `gpu-rig.ts:260` (`watchStarts` `delay(POLL_MS)`).
+- **Problem:** polling on every event-loop turn or on a fixed period instead of being told; burns CPU on a shared machine.
+- **Evidence:** the waits spin for their whole duration; TSUP-RP-2 covers only their four shapes.
+- **Proposal:** subscribe to the event (daemon `listening`, event log, file watcher) and keep the deadline of `deadline.ts`.
+- **Safety net:** the suites using them.
+- **Size and risk:** five test-support files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-14: Casts hide drift between test doubles and production types
+
+- **Where:** `turbollm/src/media/test/test-support/gpu-guard-double.ts:59-82` (`as unknown as Manager`, `as unknown as CountedGuard`), `media-daemon.ts:111` (config cast to `Record<string, Record<string, unknown>>`), `store-access.ts:48` (`deps as unknown as { remote?: unknown }` though `Deps.remote` is public, `deps.ts:100`).
+- **Problem:** the type checker cannot see a double drift from the type it stands for.
+- **Evidence:** a renamed production member fails only at run time.
+- **Proposal:** type the doubles as `Pick<…>` of the production interfaces; write `mediaGeneration` through the typed `Config`; assign `deps.remote` without a cast.
+- **Safety net:** the GPU gate, media daemon and access suites.
+- **Size and risk:** three test-support files; `gpu-guard-double.ts` is shared with gpu-guard-split.
+- **Blocks this feature?** No.
+
+## TSUP-RP-15: `nsfw` worker-order waits a fixed 1.5 s for things that must not happen
+
+- **Where:** `turbollm/src/media/nsfw/test/worker-order.test.ts:20-24` (`quiet()`, `QUIET_MS = 1500`).
+- **Problem:** an observation window measured in real time (TSUP-SF-3 class).
+- **Evidence:** adds 1.5 s per use and can pass by luck on a slow machine.
+- **Proposal:** drive the worker with the manual clock and assert after the clock passes the window.
+- **Safety net:** the worker-order suite.
+- **Size and risk:** one test file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-16: Twenty-two daemon tests hand-roll their own stdout and stderr capture
+
+- **Where:** for example `turbollm/src/cli-launch.home.test.ts:45-54`, `cli-launch.pi-search.test.ts:139-155`, `chat/db.test.ts`, `util/tether.test.ts`.
+- **Problem:** copy-paste of global patching, each with its own restore.
+- **Evidence:** inspect:tsup-one-log-capture had to be narrowed to media test sources and `test-support/` modules to stay within the feature.
+- **Proposal:** move them to `captureDaemonLog` once it records entries.
+- **Safety net:** each file's own tests.
+- **Size and risk:** twenty-two test files outside the feature.
+- **Blocks this feature?** No.
+
+## TSUP-RP-17: `close()` leaves `daemon.pid` behind for an in-process daemon
+
+- **Where:** `turbollm/src/boot.ts:1098` writes the pid file; only `cli.ts:527` removes it.
+- **Problem:** stale state after a stop; anything reading the pid file in process cannot tell a stopped daemon from a running one.
+- **Evidence:** plan 4.4's `editStoppedStore` rule ("refuse while daemon.pid names this process") would refuse every stopped in-process daemon's folder.
+- **Proposal:** remove the pid file in `close()`; until then `editStoppedStore` keeps its own registry of running test daemons.
+- **Safety net:** the boot and restart suites, `storage-probe.test.ts`.
+- **Size and risk:** production `boot.ts`; out of TSUP scope.
+- **Blocks this feature?** No (the implementer uses a registry).

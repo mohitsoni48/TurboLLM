@@ -7,9 +7,7 @@
 import { closeGalleryApp, findIn, openGalleryApp, placePageMarker } from '../../test/mggl-app'
 import { act, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Toaster } from '../../components/ui/sonner'
 import { focusablesIn, focusTarget, tabUntilFocused } from '../../test/mgen-a11y'
 import type { GalleryDaemon, GalleryDaemonOptions } from '../../test/mggl-gallery-daemon'
 import { NEW_ELEMENT_MS } from '../../test/mgnb-scene'
@@ -27,8 +25,8 @@ const SETTINGS = '/settings?section=media_generation'
 const HOST = 'studio-pc'
 
 /** Opens Settings > Media generation with `nsfw` as the daemon's status, and waits for the parent's section. */
-async function openSettings(nsfw: NsfwStatusWire, options: GalleryDaemonOptions = {}, wrap?: (app: ReactNode) => ReactNode) {
-  const opened = await openGalleryApp(SETTINGS, { ...options, scene: { ...options.scene, nsfw } }, () => {}, wrap)
+async function openSettings(nsfw: NsfwStatusWire, options: GalleryDaemonOptions = {}) {
+  const opened = await openGalleryApp(SETTINGS, { ...options, scene: { ...options.scene, nsfw } }, () => {})
   const section = await findIn(opened.tab.root, 'mgen.settings.section', 15_000)
   return { ...opened, section }
 }
@@ -98,14 +96,9 @@ describe('the blur switch', () => {
     await waitFor(() => expect(isChecked(control)).toBe(false))
   })
 
-  it('MGNB-C-002.4 in a remote browser whose credential lacks config write, toggling the switch is refused, it stays off and the refusal is shown', async () => {
-    const withToaster = (app: ReactNode) => (
-      <>
-        {app}
-        <Toaster />
-      </>
-    )
-    const { section, daemon } = await openSettings(NSFW_OFF, { credential: 'remote_with_media', browser: 'remote' }, withToaster)
+  // The app shows the refusal with its own toast host: the test mounts none (TSUP-C-042.1, TSUP-C-042.3).
+  it('MGNB-C-002.4 TSUP-C-042.1 in a remote browser whose credential lacks config write, toggling the switch is refused, it stays off and the refusal is shown', async () => {
+    const { section, daemon } = await openSettings(NSFW_OFF, { credential: 'remote_with_media', browser: 'remote' })
     const control = await blurSwitch(section)
     expect(isChecked(control)).toBe(false)
     await act(async () => {
@@ -113,6 +106,7 @@ describe('the blur switch', () => {
     })
     await waitFor(() => expect(blurWrites(daemon)).toEqual([true]))
     await waitFor(() => expect(document.body.textContent ?? '').toMatch(/forbidden/i))
+    expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(1)
     expect(isChecked(control)).toBe(false)
     expect(daemon.media.scene.nsfw.blur).toBe(false)
   })

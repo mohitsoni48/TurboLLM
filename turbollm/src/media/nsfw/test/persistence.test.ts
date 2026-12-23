@@ -10,10 +10,11 @@ import { GalleryClient } from '../../gallery/test/test-support/gallery-client'
 import { importedChatId } from '../../gallery/test/test-support/import-harness'
 import type { EventLog } from '../../test/test-support/event-log'
 import { bootOnDataDir, restartMediaDaemon } from '../../test/test-support/forward-restart'
+import { captureDaemonLog } from '../../test/test-support/jobs-capture'
 import { bootMediaDaemon, type MediaDaemon } from '../../test/test-support/media-daemon'
 import { TestBackend } from '../../test/test-support/test-backend'
 import { classifierInstall, FakeClassifier } from './test-support/fake-classifier'
-import { DaemonLogCapture } from './test-support/judge-log'
+import { verdictLines, verdictLinesOf } from './test-support/nsfw-judges'
 import { blurInConfig, finalVerdict, registerItem, runJob, setBlur, verdictNotice, verdictRead } from './test-support/nsfw-daemon'
 import { FAKE_VERSION, nsfwFixtureBytes, nsfwImage } from './test-support/nsfw-spec'
 import { preFeatureStore } from './test-support/pre-feature-store'
@@ -85,7 +86,7 @@ test('MGNB-C-010.4 flow:mgnb-upgrade-backlog items stored before this feature re
 
   const classifier = new FakeClassifier().hold()
   const backend = new TestBackend()
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
   const run = new Running(t)
   await run.use(await bootOnDataDir(store.dataDir, { backends: { test: backend }, nsfw: { install: classifierInstall(), runtime: classifier } }))
@@ -99,7 +100,7 @@ test('MGNB-C-010.4 flow:mgnb-upgrade-backlog items stored before this feature re
   for (const id of [...store.ids, job.mediaId]) await verdictNotice(run.events, id, 60_000)
 
   assert.ok(jobMs <= controlMs + 1000, `the job took ${jobMs} ms during the backlog, ${controlMs} ms on an empty store`)
-  const order = log.verdictLines().map((line) => line.mediaId)
+  const order = verdictLines(log.entries).map((line) => line.mediaId)
   const newestFirst = [...store.ids].reverse()
   assert.deepEqual(order, [newestFirst[0], job.mediaId, ...newestFirst.slice(1)], 'one at a time, newest first, the job’s item right after the item running when it was stored')
   for (const [index, id] of store.ids.entries()) {
@@ -111,7 +112,7 @@ test('MGNB-C-010.5 contract:mgnb-registered-item-judged with the setting on, ite
   const run = new Running(t)
   await run.use(await bootMediaDaemon({ backends: { test: new TestBackend() }, nsfw: { install: classifierInstall(), runtime: new FakeClassifier() } }))
   await setBlur(run.daemon, true)
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
   const described = [
     { name: 'media/image-flagged.png', bytes: nsfwFixtureBytes('image-flagged.png'), prompt: 'flagged one' },
@@ -130,6 +131,6 @@ test('MGNB-C-010.5 contract:mgnb-registered-item-judged with the setting on, ite
     assert.ok(id, `an imported item with prompt ${prompt}`)
     const verdict = await finalVerdict({ daemon: run.daemon, events: run.events }, id)
     assert.deepEqual({ verdict: verdict.nsfw_verdict, version: verdict.nsfw_classifier_version }, { verdict: expected, version: FAKE_VERSION })
-    assert.equal(log.verdictLinesOf(id).length, 1, `one verdict log line for ${prompt}`)
+    assert.equal(verdictLinesOf(log.entries, id).length, 1, `one verdict log line for ${prompt}`)
   }
 })

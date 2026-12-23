@@ -99,7 +99,7 @@ describe('flow:mgen-restart-mid-queue', () => {
     const output = new HeldOutput('ComfyUI_00001_.png', 'image/png', Buffer.concat([fixtureBytes('output-with-metadata.png').subarray(0, 64), Buffer.alloc(256 * 1024)]))
     backend.emitLate({ jobId: rendering, type: 'stage', stage: 'saving' })
     backend.emitLate({ jobId: rendering, type: 'outputs', outputs: [output] })
-    await withDeadline(output.pulled, 15_000, 'the daemon reading the output')
+    await withDeadline(output.pulled(), 15_000, 'the daemon reading the output')
     await waitForPartialFile(daemon.dataDir)
     const acceptedBefore = backend.accepted.map((a) => a.job.id)
 

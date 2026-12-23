@@ -109,7 +109,7 @@ async function cancelWhileSaving(teardown: Teardown) {
   const output = new HeldOutput('ComfyUI_00001_.png', 'image/png', fixtureBytes('output-with-metadata.png').subarray(0, 200))
   backend.emitLate({ jobId: job, type: 'stage', stage: 'saving' })
   backend.emitLate({ jobId: job, type: 'outputs', outputs: [output] })
-  await output.pulled
+  await output.pulled()
   const partialBeforeCancel = await waitForPartialFile(daemon.dataDir)
   const cancel = await daemon.client.cancel(job)
   const end = await log.waitForEnd(job)
