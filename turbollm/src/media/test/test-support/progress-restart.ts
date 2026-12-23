@@ -9,7 +9,7 @@
 import { cpSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { tmpDir } from '../../../test-support/tmp'
-import { bootWithSeam, type MediaDaemon, type MediaSeam } from './media-boot-seam'
+import { bootOnUsedFolder, type MediaDaemon, type MediaSeam } from './media-boot-seam'
 
 export type { MediaSeam } from './media-boot-seam'
 
@@ -26,5 +26,5 @@ export function crashImageOf(dataDir: string): string {
 
 /** Starts the daemon again on `dataDir` (its config.json as the previous run left it). */
 export function rebootOnDataDir(dataDir: string, media: MediaSeam): Promise<RebootedDaemon> {
-  return bootWithSeam(dataDir, { media: { platform: 'desktop', ...media }, boot: {} })
+  return bootOnUsedFolder(dataDir, { media: { platform: 'desktop', ...media }, boot: {} })
 }

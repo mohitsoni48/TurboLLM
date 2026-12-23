@@ -7,13 +7,13 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { type BootOptions, bootDaemon } from '../../../boot'
 import { ConfigStore } from '../../../config/config'
-import type { Scanner } from '../../../models/scanner'
 import { holdTelemetryOff, INERT_BOOT_OPTIONS, markRunning, type TestDaemon } from '../../../test-support/test-daemon'
 import { stopDaemonTicks } from '../../../util/daemon-ticks'
 import type { MediaBootOptions as DaemonMediaSeam } from '../../media-boot'
 import { ContractClient } from './contract-client'
 import { untilDeadline } from './deadline'
 import { EventLog } from './event-log'
+import { JudgingHold } from './judging-hold'
 
 /** The media seam: backends, clock, platform, workflows, workflowManifest, random, gallery, nsfw. */
 export type MediaSeam = DaemonMediaSeam
@@ -56,26 +56,37 @@ export function mergeSeams(first: BootSeam, change: SeamChange = {}): BootSeam {
 
 /** Boots on `dataDir`'s config, waits for the bind, and answers a daemon that remembers `seam`. Telemetry stays off,
  *  and the folder counts as in use, until its stop. */
-export async function bootWithSeam(dataDir: string, seam: BootSeam): Promise<MediaDaemon> {
+export function bootWithSeam(dataDir: string, seam: BootSeam): Promise<MediaDaemon> {
+  return boot(dataDir, seam, JudgingHold.none())
+}
+
+/** `bootWithSeam` on a folder a daemon has run on, whose pending items the boot judges in the background: that judging
+ *  waits until the caller's first event subscription has opened, so the caller sees every `media.verdict` it sends. */
+export function bootOnUsedFolder(dataDir: string, seam: BootSeam): Promise<MediaDaemon> {
+  return boot(dataDir, seam, JudgingHold.untilSubscribed())
+}
+
+async function boot(dataDir: string, seam: BootSeam, hold: JudgingHold): Promise<MediaDaemon> {
   const releaseTelemetry = holdTelemetryOff()
   const releaseDataDir = markRunning(dataDir)
   const release = () => {
+    hold.releaseNow()
     releaseDataDir()
     releaseTelemetry()
   }
   try {
-    const booted = await bootDaemon(daemonBootOptions(ConfigStore.load(join(dataDir, 'config.json')), seam))
+    const booted = await bootDaemon(daemonBootOptions(ConfigStore.load(join(dataDir, 'config.json')), hold.over(seam)))
     const origin = `http://127.0.0.1:${await boundPort(booted.listener())}`
-    await bootScanSettled(booted.deps.scanner)
-    return mediaDaemon({ ...booted, origin, dataDir }, seam, release)
+    return mediaDaemon({ ...booted, origin, dataDir }, seam, hold, release)
   } catch (error) {
     release()
     throw error
   }
 }
 
-/** `booted` with its seam remembered and a stop that runs once; `release` gives back what the boot held. */
-function mediaDaemon(booted: Omit<TestDaemon, 'stop'>, seam: BootSeam, release: () => void): MediaDaemon {
+/** `booted` with its seam remembered and a stop that runs once; its first subscription releases `hold`, and `release`
+ *  gives back what the boot held. */
+function mediaDaemon(booted: Omit<TestDaemon, 'stop'>, seam: BootSeam, hold: JudgingHold, release: () => void): MediaDaemon {
   const logs: EventLog[] = []
   const stopHooks: (() => void | Promise<void>)[] = []
   let stopping: Promise<void> | null = null
@@ -95,6 +106,7 @@ function mediaDaemon(booted: Omit<TestDaemon, 'stop'>, seam: BootSeam, release: 
     client: new ContractClient(booted.origin),
     subscribe(headers = {}) {
       const log = EventLog.subscribe(booted.origin, headers)
+      hold.releaseWhen(log.opened)
       logs.push(log)
       return log
     },
@@ -108,11 +120,12 @@ function mediaDaemon(booted: Omit<TestDaemon, 'stop'>, seam: BootSeam, release: 
   }
 }
 
-/** Resolves once the boot's background model scan has written its cache, so a test that snapshots the data folder
- *  right after the boot sees no file the scan writes later. A rescan resolves only after a pass that started no
- *  earlier than the call has finished (Scanner.rescan, C2), which covers the boot pass. */
-async function bootScanSettled(scanner: Pick<Scanner, 'rescan'>): Promise<void> {
-  await untilDeadline(scanner.rescan(), 'media test daemon', () => 'the boot model scan did not finish', BOOT_SCAN_DEADLINE_MS)
+/** Resolves once `daemon`'s boot model scan has written its cache, so a test that snapshots the data folder right
+ *  after the boot sees no file the scan writes later. A rescan resolves only after a pass that started no earlier than
+ *  the call has finished (Scanner.rescan, C2), which covers the boot pass. */
+export async function untilBootScanSettled(daemon: Pick<TestDaemon, 'deps'>): Promise<void> {
+  const scan = daemon.deps.scanner.rescan()
+  await untilDeadline(scan, 'media test daemon', () => 'the boot model scan did not finish', BOOT_SCAN_DEADLINE_MS)
 }
 
 async function boundPort(listener: ReturnType<TestDaemon['listener']>): Promise<number> {

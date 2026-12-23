@@ -1703,3 +1703,13 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the downloads suite.
 - **Size and risk:** one helper, two call sites.
 - **Blocks this feature?** No.
+
+## TSUP-RP-26: A restart's boot-time events other than verdicts can still be sent before the caller subscribes
+
+- **Where:** `turbollm/src/media/test/test-support/media-boot-seam.ts` (`bootOnUsedFolder`, `JudgingHold`), `forward-restart.ts`, `progress-restart.ts`; the daemon event channel (`GET /api/v1/events`) keeps no replay.
+- **Problem:** hidden ordering dependency. A boot on a used folder starts background work at once, and a test that subscribes after the boot returns misses whatever that work sends first. `JudgingHold` holds only the nsfw judging (through the classifier runtime seam); job resumption, forwarding catch-up and other boot work are not held.
+- **Evidence:** MGNB-C-010.2/010.3/010.12 failed with no `media.verdict` within 15000 ms when the boot also waited for the model scan (53e17c23), and once under suite load with no scan wait at all.
+- **Proposal:** a boot seam on the daemon that defers background start until a call (`BootOptions.holdBackground` released by the test), or event replay from a cursor on the event channel; then drop `JudgingHold`.
+- **Safety net:** `persistence.test.ts`, `progress-restart.test.ts`, `forward-restart-seams.test.ts`, `api-card-retry.test.ts`, run 10 times each.
+- **Size and risk:** daemon boot (`boot.ts`, `media-boot.ts`) and the restart helpers; every restart test depends on them.
+- **Blocks this feature?** No.

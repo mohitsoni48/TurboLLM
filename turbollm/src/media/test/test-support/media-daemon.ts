@@ -4,7 +4,7 @@
 // goes through the one seam builder (media-boot-seam.ts), so a restart keeps the seams of this boot.
 import type { Config } from '../../../config/config'
 import { writeTestDataDir } from '../../../test-support/test-daemon'
-import { bootWithSeam, type MediaDaemon, type MediaSeam, type OtherBootOptions } from './media-boot-seam'
+import { bootWithSeam, type MediaDaemon, type MediaSeam, type OtherBootOptions, untilBootScanSettled } from './media-boot-seam'
 
 export type { MediaDaemon } from './media-boot-seam'
 
@@ -101,7 +101,9 @@ export interface MediaBootOptions {
   boot?: OtherBootOptions
 }
 
-/** Boots a test daemon whose media module uses the given backends, clock and platform. */
+/** Boots a test daemon on a new data folder whose media module uses the given backends, clock and platform, and
+ *  answers once the boot model scan has settled. A new folder holds nothing the boot would judge or resume, so no
+ *  event is sent before the caller subscribes; a restart on a used folder answers at the bind (media-boot-seam.ts). */
 export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<MediaDaemon> {
   const backend = opts.backend ?? (opts.backends?.test ? 'test' : 'comfyui')
   const dataDir = writeTestDataDir((c) => {
@@ -119,7 +121,14 @@ export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<Medi
     gallery: opts.gallery,
     nsfw: opts.nsfw,
   }
-  return bootWithSeam(dataDir, { media, boot: opts.boot ?? {} })
+  const daemon = await bootWithSeam(dataDir, { media, boot: opts.boot ?? {} })
+  try {
+    await untilBootScanSettled(daemon)
+  } catch (error) {
+    await daemon.stop()
+    throw error
+  }
+  return daemon
 }
 
 /** A valid text to image submission from a chat message (MGEN-C-010). */
