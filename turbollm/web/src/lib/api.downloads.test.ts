@@ -17,21 +17,29 @@ afterEach(() => {
 })
 
 describe('downloadBenchLog', () => {
-  it('fetches the log with the API key and saves it under the daemon\'s filename', async () => {
-    const fetchMock = vi.fn(async () => new Response('{"runs":[]}', {
+  // downloads-safety DLSF-W-001 (DLSF-SF-15): the page asks for a run log address with its key and hands the address
+  // to a download link; it never reads the log and builds no object URL.
+  it('DLSF-W-001 requests the run log address with the API key and hands the address to a download link', async () => {
+    const address = '/api/v1/media-transfer/mw_run-log-address'
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ url: address, expires_at: 1_800_000_000_000 }), {
       status: 200,
-      headers: { 'Content-Disposition': 'attachment; filename="autotune-m-2026-10-13.json"' },
+      headers: { 'Content-Type': 'application/json' },
     }))
     vi.stubGlobal('fetch', fetchMock)
-    let saved = ''
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved = this.download })
+    const clicked: Array<{ href: string | null; download: string | null }> = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push({ href: this.getAttribute('href'), download: this.getAttribute('download') })
+    })
 
     await downloadBenchLog()
 
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('/api/v1/bench/log')
+    expect(url).toBe('/api/v1/bench/log/address')
+    expect(init.method).toBe('POST')
     expect(init.headers).toMatchObject({ 'X-TurboLLM-Auth': 'k-123' })
-    expect(saved).toBe('autotune-m-2026-10-13.json')
+    expect(clicked).toEqual([{ href: address, download: '' }])
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 
   it('rejects with the daemon\'s error instead of saving it as the log', async () => {

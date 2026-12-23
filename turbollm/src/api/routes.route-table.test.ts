@@ -92,6 +92,7 @@ test('registerApi mounts every /api/v1 route in its original registration order'
     'POST /api/v1/bench/cancel',
     'POST /api/v1/bench/save',
     'GET /api/v1/bench/log',
+    'POST /api/v1/bench/log/address',
     'GET /api/v1/models',
     'POST /api/v1/models/rescan',
     'DELETE /api/v1/models/:key',

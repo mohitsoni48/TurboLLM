@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { type Download, expect, type Page, test as base } from '@playwright/test'
 import { dlsfString } from '../../../src/api/test/test-support/dlsf-spec'
 import type { DaemonVariant, LaunchedDaemon } from './test/launch-contract'
-import { type BrowserPlace, expectedRunLog, isPageScriptRequest, launchDaemon, RunLogObserver, serveWebApp, signInWithKey } from './test/run-log-world'
+import { type BrowserPlace, expectedRunLog, type ForwardedRequest, isPageScriptRequest, launchDaemon, RunLogObserver, serveWebApp, signInWithKey } from './test/run-log-world'
 
 // flow:dlsf-run-log-save and flow:dlsf-run-log-remote (downloads-safety DLSF-C-030.1, .2, .6, DLSF-W-001.1, .2; plan
 // sections 3.9 and 5.7): the auto-tune results dialog's Save with "Download run log" chosen, in a real Chrome, against
@@ -20,6 +20,8 @@ interface RunLogPage {
   daemon: LaunchedDaemon
   /** The origin the page loads the web app from. */
   appOrigin: string
+  /** Every API request the web app's proxy has forwarded to the daemon, page script's and the browser's own. */
+  forwarded: readonly ForwardedRequest[]
   page: Page
   observer: RunLogObserver
 }
@@ -39,7 +41,7 @@ const test = base.extend<{ openRunLogPage: OpenRunLogPage }>({
       if (place === 'remote-device') await signInWithKey(context, launched.daemon.remoteKey)
       const page = await context.newPage()
       const observer = await RunLogObserver.attach(page)
-      return { daemon: launched.daemon, appOrigin: app.origin, page, observer }
+      return { daemon: launched.daemon, appOrigin: app.origin, forwarded: app.forwarded, page, observer }
     })
     for (const step of teardown.reverse()) await step()
   },
@@ -66,17 +68,26 @@ test('DLSF-C-030.1 the saved run log has the name and the bytes the run log read
   expect(await readDownload(saved)).toEqual(expected.bytes)
 })
 
+// Chrome fetches a download in the browser process, which the page's request events and DevTools session never report
+// (DLSF-SF-14): the page side shows what page script requested, the proxy in front of the daemon shows the browser's
+// own fetch of the address.
 test('DLSF-W-001.1 the page script requests the run log address once and never fetches the address; the browser fetches it as a download', async ({ openRunLogPage }) => {
-  const { page, observer } = await openRunLogPage('finished', 'this-computer')
+  const { daemon, page, observer, forwarded } = await openRunLogPage('finished', 'this-computer')
+  const expected = await expectedRunLog(daemon)
 
   const saved = await saveAndDownload(page)
 
   const addressRequests = observer.requestsTo(RUN_LOG_ADDRESS)
   expect(addressRequests.map((r) => ({ method: r.method, byPageScript: isPageScriptRequest(r) })), 'one run log address request, made by page script').toEqual([{ method: 'POST', byPageScript: true }])
+  expect(forwarded.filter((r) => r.path === RUN_LOG_ADDRESS).map((r) => r.method), 'the daemon is asked for one run log address').toEqual(['POST'])
   expect(observer.requestsTo(RUN_LOG_READ).filter(isPageScriptRequest), 'the page script never reads the run log itself').toEqual([])
-  const transfers = observer.requestsUnder(TRANSFER_PREFIX)
-  expect(transfers.filter(isPageScriptRequest), 'the page script never fetches the address').toEqual([])
-  expect(transfers.map((r) => new URL(r.url).pathname)).toContain(new URL(saved.url()).pathname)
+  expect(forwarded.filter((r) => r.path === RUN_LOG_READ), 'nothing reads the run log through the read route').toEqual([])
+  expect(observer.requestsUnder(TRANSFER_PREFIX).filter(isPageScriptRequest), 'the page script never fetches the address').toEqual([])
+  const savedPath = new URL(saved.url()).pathname
+  expect(savedPath.startsWith(TRANSFER_PREFIX), 'the download is of a transfer address').toBe(true)
+  const transfers = forwarded.filter((r) => r.path.startsWith(TRANSFER_PREFIX))
+  expect(transfers, 'the browser fetches the address once, as a download, without the key').toEqual([{ method: 'GET', path: savedPath, fetchMode: 'navigate', carriesKey: false }])
+  expect(saved.suggestedFilename()).toBe(expected.name)
 })
 
 test('DLSF-W-001.2 the page creates no object URL for the run log', async ({ openRunLogPage }) => {

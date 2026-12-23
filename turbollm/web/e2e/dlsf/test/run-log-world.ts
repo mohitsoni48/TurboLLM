@@ -1,14 +1,17 @@
 // The browser side of flow:dlsf-run-log-save and flow:dlsf-run-log-remote (plan section 3.9): a daemon launched by
 // daemon-launch.ts, the web app served by Vite in front of it, and an observer on a page that records every request
 // with what started it (page.on('request') and the Chrome DevTools Protocol's Network.requestWillBeSent), every object
-// URL the page creates (an init script installed before the page loads) and every download. Everything listens on
-// loopback; no request leaves this machine.
+// URL the page creates (an init script installed before the page loads) and every download, and a log of every request
+// the web app's proxy forwards to the daemon. Chrome fetches a download in the browser process, which neither the
+// page's request events nor its DevTools session report (DLSF-SF-14), so the proxy log is where the browser's own fetch
+// of a download is seen. Everything listens on loopback; no request leaves this machine.
 import { type ChildProcessByStdio, spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
+import type { IncomingMessage } from 'node:http'
 import type { BrowserContext, CDPSession, Download, Page } from '@playwright/test'
-import { createServer, type ViteDevServer } from 'vite'
+import { createServer, type ProxyOptions, type ViteDevServer } from 'vite'
 import { type DaemonVariant, type LaunchedDaemon, READY_LINE } from './launch-contract'
 
 const WEB_ROOT = join(import.meta.dirname, '..', '..', '..')
@@ -17,6 +20,7 @@ const LAUNCHER = join('web', 'e2e', 'dlsf', 'test', 'daemon-launch.ts')
 const LAUNCH_DEADLINE_MS = 60_000
 const AUTH_STORAGE_KEY = 'tllm.authToken'
 const OBJECT_URL_COUNTER = '__dlsfObjectUrls'
+const AUTH_HEADER = 'x-turbollm-auth'
 
 /** A launched daemon process; `stop` closes its standard input and waits for it to exit. */
 export interface DaemonProcess {
@@ -57,10 +61,31 @@ export type BrowserPlace = 'this-computer' | 'remote-device'
  *  reach it through a Vite proxy that sends this Host, which lanAuth judges as a LAN request (a key is required). */
 const REMOTE_HOST = 'turbollm-desktop.lan'
 
-/** Serves the web app with its API proxied to `daemon`; answers the app's origin. */
-export async function serveWebApp(daemon: LaunchedDaemon, place: BrowserPlace): Promise<{ origin: string; close(): Promise<void> }> {
+/** One request the web app's proxy forwarded to the daemon's API, as the browser sent it. */
+export interface ForwardedRequest {
+  method: string
+  path: string
+  /** The browser's `Sec-Fetch-Mode`: `navigate` for a navigation or a download, `cors` or `same-origin` for script. */
+  fetchMode: string | null
+  /** Whether the request carried the web app's API key header. */
+  carriesKey: boolean
+}
+
+/** The web app served in front of a daemon, and every API request it has forwarded so far. */
+export interface ServedWebApp {
+  origin: string
+  forwarded: readonly ForwardedRequest[]
+  close(): Promise<void>
+}
+
+/** Serves the web app with its API proxied to `daemon`, recording each API request the proxy forwards. */
+export async function serveWebApp(daemon: LaunchedDaemon, place: BrowserPlace): Promise<ServedWebApp> {
   const daemonPort = new URL(daemon.origin).port
   const headers = place === 'remote-device' ? { host: `${REMOTE_HOST}:${daemonPort}` } : undefined
+  const forwarded: ForwardedRequest[] = []
+  const recordForwarded: ProxyOptions['configure'] = (proxy) => {
+    proxy.on('proxyReq', (_outgoing, incoming: IncomingMessage) => forwarded.push(forwardedRequest(incoming)))
+  }
   const server: ViteDevServer = await createServer({
     root: WEB_ROOT,
     configFile: join(WEB_ROOT, 'vite.config.ts'),
@@ -70,13 +95,23 @@ export async function serveWebApp(daemon: LaunchedDaemon, place: BrowserPlace): 
       host: '127.0.0.1',
       port: 0,
       strictPort: false,
-      proxy: { '/api': { target: daemon.origin, ws: false, headers }, '/healthz': daemon.origin, '/v1': daemon.origin },
+      proxy: { '/api': { target: daemon.origin, ws: false, headers, configure: recordForwarded }, '/healthz': daemon.origin, '/v1': daemon.origin },
     },
   })
   await server.listen()
   const address = server.httpServer?.address()
   if (!address || typeof address === 'string') throw new Error('Vite did not bind a port')
-  return { origin: `http://127.0.0.1:${address.port}`, close: () => server.close() }
+  return { origin: `http://127.0.0.1:${address.port}`, forwarded, close: () => server.close() }
+}
+
+function forwardedRequest(incoming: IncomingMessage): ForwardedRequest {
+  const fetchMode = incoming.headers['sec-fetch-mode']
+  return {
+    method: incoming.method ?? '',
+    path: new URL(incoming.url ?? '', 'http://proxy.invalid').pathname,
+    fetchMode: typeof fetchMode === 'string' ? fetchMode : null,
+    carriesKey: AUTH_HEADER in incoming.headers,
+  }
 }
 
 /** Stores the remote browser's API key where the web app reads it, before any page loads. */

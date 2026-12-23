@@ -23,5 +23,6 @@ test('registerDiagnosticsRoutes mounts its routes in their registration order', 
     'POST /api/v1/bench/cancel',
     'POST /api/v1/bench/save',
     'GET /api/v1/bench/log',
+    'POST /api/v1/bench/log/address',
   ])
 })
