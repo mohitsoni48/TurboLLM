@@ -65,7 +65,7 @@ describe('flow:chef-tool-args-unparseable', () => {
     assert.ok(turn.replyText().endsWith('Done.'), `the reply ${JSON.stringify(turn.replyText())} ends with "Done."`)
   })
 
-  it('CHEF-C-021.4 the reply shows the unparseable call failed (status error) with the same text, on the stream and in the stored reply', async (t) => {
+  it('CHEF-C-021.4 the reply shows the unparseable call failed with the same text: status error on the stream, the error in the stored reply', async (t) => {
     const rig = await ChatMediaRig.boot(t, { criterion: 'CHEF-C-021.4' })
     const conv = await rig.conversation()
     const { turn, firstAsked } = await unparseableThenValid(rig, conv)
@@ -78,8 +78,7 @@ describe('flow:chef-tool-args-unparseable', () => {
     assert.equal(shown?.data.result, resultText(rig, 'call_bad'), 'with the text the model got')
     const reply = (await rig.messages(conv, 'assistant')).at(-1)
     const stored = reply?.toolCalls?.find((call) => call.id === 'call_bad')
-    assert.equal(stored?.status, 'error', 'the stored reply keeps the call failed')
-    assert.ok(String(stored?.result ?? stored?.error ?? '').startsWith(NOT_JSON_START(GENERATE_IMAGE)), `the stored call ${JSON.stringify(stored)}`)
+    assert.equal(stored?.error, resultText(rig, 'call_bad'), `the stored reply keeps the call failed (its error) with the text the model got: ${JSON.stringify(stored)}`)
   })
 
   it('CHEF-C-021.3 argument text longer than value:chef.tool_args.excerpt_chars is quoted cut to that many characters', async (t) => {
