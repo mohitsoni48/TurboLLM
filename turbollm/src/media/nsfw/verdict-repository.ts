@@ -13,7 +13,8 @@ export interface PendingItem {
   mediaType: string
 }
 
-const PENDING_LIVE = `nsfw_verdict = 'pending' AND deleted_at IS NULL`
+/** Pending, not deleted, and visible: a record a store is still placing has no file in place to judge yet. */
+const PENDING_LIVE = `nsfw_verdict = 'pending' AND deleted_at IS NULL AND visible = 1`
 
 export class VerdictRepository {
   constructor(private readonly db: SqlDb) {}

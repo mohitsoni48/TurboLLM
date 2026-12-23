@@ -9,6 +9,7 @@ import type { AddressRequest, TransferAddress } from '../../../contract/media-ga
 import type { ForwardedMedia, HostRead } from '../../backend/forwarding/forwarded-media'
 import { hostUnreachable } from '../../http/host-media'
 import { refuse } from '../../http/refusal'
+import { answerStoredFile, onLastByte, relayedUnsatisfiable, type ServeRules, spanOfContentRange, storedFileHeaders } from '../../http/stored-file-answer'
 import { denied, type MediaMount, notFound } from '../../http/route-access'
 import type { MediaItem } from '../../store/media-repository'
 import type { MediaStore } from '../../store/media-store'
@@ -16,7 +17,6 @@ import { deletedRefusal } from '../gallery-refusals'
 import { downloadName } from '../domain/download-name'
 import { utcOffsetMinutes } from '../domain/time-zone'
 import type { ThumbnailCache } from '../thumbnails/thumbnail-cache'
-import { answerStoredFile, onLastByte, spanOfContentRange, storedFileHeaders, unsatisfiable } from '../../http/ranged-answer'
 import type { TransferTarget, TransferTokens } from './transfer-tokens'
 
 export const TRANSFER_PATH = '/api/v1/media-transfer'
@@ -82,18 +82,18 @@ async function serveMedia(c: Context, parts: TransferParts, token: string, targe
   const item = parts.store.get(target.mediaId)
   if (!item || !parts.store.repo.isLive(item.id)) return c.body(null, 404)
   const disposition = target.purpose === 'download' ? `attachment; filename="${fileName(item, target.tz)}"` : 'inline'
-  const spend = () => parts.tokens.spend(token)
-  if (parts.forwarded?.isOnHost(item.id)) return forwardedFile(c, parts.forwarded, item, disposition, spend)
-  return answerStoredFile(c, parts.store, item, { disposition, delivered: spend })
+  const rules: ServeRules = { ranges: 'single_range', validator: 'media_id', disposition, cache: 'no-store', onLastByte: () => parts.tokens.spend(token) }
+  if (parts.forwarded?.isOnHost(item.id)) return forwardedFile(c, parts.forwarded, item, rules)
+  return answerStoredFile(c, parts.store, item, rules) ?? c.body(null, 404)
 }
 
 /** The media host's answer relayed (DLSF-C-050): the browser's `Range` and `If-Range` passed on, the host's status and
  *  span relayed with this file's own headers, the body streamed and never kept; spent once the answer reaches the
  *  file's last byte, as a local answer is. */
-async function forwardedFile(c: Context, forwarded: ForwardedMedia, item: MediaItem, disposition: string, spend: () => void): Promise<Response> {
+async function forwardedFile(c: Context, forwarded: ForwardedMedia, item: MediaItem, rules: ServeRules): Promise<Response> {
   const read = await forwarded.fileSpan(item.id, c.req.raw.signal, { range: c.req.header('range'), ifRange: c.req.header('if-range') })
   if (read.kind !== 'ok') return hostRefusal(c, read)
-  if (read.value.kind === 'unsatisfiable') return unsatisfiable(c, item)
+  if (read.value.kind === 'unsatisfiable') return relayedUnsatisfiable(c, item)
   const { status, contentRange, body } = read.value
   const span = status === 206 ? spanOfContentRange(contentRange, item.bytes) : null
   if (status === 206 && !span) {
@@ -101,7 +101,8 @@ async function forwardedFile(c: Context, forwarded: ForwardedMedia, item: MediaI
     return c.body(null, 502)
   }
   const reachesEnd = !span || span.end === item.bytes - 1
-  return c.body(reachesEnd ? onLastByte(body, spend) : body, span ? 206 : 200, storedFileHeaders(item, { disposition, span }))
+  const relayed = reachesEnd && rules.onLastByte ? onLastByte(body, rules.onLastByte) : body
+  return c.body(relayed, span ? 206 : 200, storedFileHeaders(item, rules, span))
 }
 
 /** The refusal when the item is on the media host and the host cannot serve it now, else null. */

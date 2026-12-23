@@ -305,13 +305,37 @@ URL. The security note on transfer addresses above applies unchanged.
 Evidence: `src/api/test/dlsf-run-log-address.test.ts`, `web/e2e/dlsf/dlsf-run-log.spec.ts`.
 
 ### Byte ranges passed through a forwarded transfer, and a stall timer in place of a total deadline (DLSF-C-050, DLSF-C-051, DLSF-C-108, DLSF-C-109)
-How: one header builder for every answer of a stored file (`src/media/http/ranged-answer.ts`): content type,
-disposition for a transfer address, `nosniff`, `no-store`, `accept-ranges: bytes`, ETag `"<media id>"`, and the span's
-length and `content-range`. The media host's media file read (API and façade) honours one `bytes=` span and
-`If-Range`. A forwarding device's transfer route passes the browser's `Range` and `If-Range` to the host and relays
+How: one header builder for every answer of a stored file (`storedFileHeaders` in media-store-integrity's
+`src/media/http/stored-file-answer.ts`, which this feature's `ranged-answer.ts` was folded into when the branches met):
+content type, disposition for a transfer address, `nosniff`, `no-store`, `accept-ranges: bytes`, ETag `"<media id>"`,
+and the span's length and `content-range`, chosen by the route's `ServeRules`. The media host's media file read (API
+and façade) answers with rules `single_range` and `media_id`, so it honours one `bytes=` span and `If-Range`. A forwarding device's transfer route passes the browser's `Range` and `If-Range` to the host and relays
 200, 206 or 416 with its own headers, the body streamed and never stored, the address spent only when an answer reaches
 the file's last byte. The link client's media file read has no total deadline: a stall timer on the media module's
 clock (`src/media/backend/forwarding/stall-watch.ts`, 300 s) restarts on the answer and on every chunk and aborts the
 host read when it fires. No dependency added.
 Evidence: `src/media/test/dlsf-forwarded-ranges.test.ts`, `dlsf-host-media-file-ranges.test.ts`,
 `dlsf-forwarded-stall.test.ts`.
+
+## media-store-integrity (daemon, `docs/dexter/media-store-integrity-web-typescript-plan.md`)
+
+### Record, then file, then visible: a not-visible state on the media record (MSTI-C-101, MSTI-C-102, MSTI-C-108)
+How: schema step 6 adds `media_items.visible` (default 1, so every existing record stays visible). A store
+(`media/store/media-placement.ts`) writes its records with `visible = 0` in one SQLite transaction, renames each staged
+file into place, then in one more transaction sets `visible = 1` together with the references and, for a job, the
+job's `done` record (`JobBook.saveDone`), checking the job's abort signal first; only after that commit are the items
+announced and the live job moved to `done`. Every reader (`LIVE`, `get`, the request-key lookup, the last-reference
+step, the NSFW judge's pending query) reads visible records only; the orphan sweep's "known IDs" keep any record's file.
+A failure rolls back by deleting the not-visible rows in one transaction and unlinking the moved and staged files before
+the error is reported. At boot `MediaModule.recover` removes every not-visible record and its file before the
+temporary folder is cleared and before the queue takes work. No dependency was added.
+Evidence: `src/media/test/integrity/msti-store-faults.test.ts`, `msti-store-restart.test.ts`, `msti-job-done.test.ts`,
+`msti-import-holds.test.ts`.
+
+### One serve step for stored files (MSTI-C-104)
+How: `media/http/stored-file-answer.ts` `answerStoredFile(c, store, item, rules)` answers the parent's file read, the
+gallery transfer address and the API's video content with Hono's `c.body` over `Readable.toWeb(createReadStream)` and
+the existing `byteRange` parser. Its interface (status, headers, range handling, the streamed body, and the
+`onLastByte` hook) is the seam a forwarded-range change reuses. No dependency was added.
+Evidence: `src/media/test/characterisation/msti-char-serve.test.ts`, `src/media/test/integrity/msti-api-content.test.ts`,
+`msti-serve-memory.measure.ts`.

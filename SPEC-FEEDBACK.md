@@ -1571,3 +1571,130 @@ nothing else changed. (`registerDownloadsHfRoutes mounts its routes ...` fails o
 registered twice.)
 
 - **Recommendation:** the test author adds `POST /api/v1/bench/log/address` after `GET /api/v1/bench/log` in both lists.
+
+### DLSF-SF-20: MSTI's characterisation test for MSTI-C-004.2 is red on the merged code, as DLSF-C-108 says (test update owed)
+
+On the merge of media-store-integrity into this branch, `GET {prefix}/media/:id/file` answers through MSTI's
+`answerStoredFile` with rules `single_range` and `media_id` (DLSF-C-108, `common.md` line 9: "It supersedes MSTI-C-004.2
+... and this feature updates that feature's check for MSTI-C-004.2 to the new answer"). The MSTI characterisation test
+`media/test/characterisation/msti-char-serve.test.ts` ("MSTI-C-004.1 MSTI-C-004.2 ...", vectors `msti_serve_answer`
+sa-002 and sa-003) still expects 200 with the whole file and so fails; `dlsf-host-media-file-ranges.test.ts` expects
+206 on the same route on both mounts. Both cannot pass. The merge brief said "MSTI-C-004.2 keeps /:id/file whole-file",
+which contradicts the approved downloads-safety spec; the code follows the spec.
+
+- **Option A (spec as approved):** the test author updates sa-002/sa-003 (or that test) to the DLSF-C-108 answer.
+- **Option B:** the owner reverses DLSF-C-108 on the API mount (DLSF-SF-1 option B) and the DLSF host test changes.
+- **Recommendation:** A, as already decided in DLSF-SF-1.
+
+### DLSF-SF-21: A local 416 and a relayed 416 now carry different headers
+
+MSTI-C-004 / MSTI-SF-8 (vector `msti_serve_answer` sa-005) require a local 416 to carry only `content-range` and no
+`accept-ranges` or ETag. Vector `dlsf_forwarded_range` fr-004 and fr-005 require a forwarding device's 416 to carry
+`accept-ranges: bytes` and the ETag. DLSF-C-108 asks for the headers of a transfer answer to be built in one place for
+the local and forwarded branches. On the merged code both live in `media/http/stored-file-answer.ts`
+(`unsatisfiable`, `relayedUnsatisfiable`), so both vectors are met, but a browser sees two forms of 416 for the same item
+depending on where it is stored.
+
+- **Option A:** keep both forms (today's merge).
+- **Option B:** align fr-004/fr-005 to MSTI-SF-8 (no `accept-ranges`, no ETag on any 416).
+- **Option C:** amend MSTI-SF-8 so every 416 also carries `accept-ranges` and the ETag.
+- **Recommendation:** B; a 416 carries no representation, and MSTI-SF-8 was approved as today's form.
+
+## media-store-integrity · web-typescript (planning)
+
+Raised while planning `docs/dexter/media-store-integrity-web-typescript-plan.md` (contract revision 5, target revision 2, base `157d0dcc`). No production code or tests were written. Each entry has a recommended answer. The suspected bugs MSTI-SB-1 to MSTI-SB-10 are in the plan's "Suspected bugs" section. These entries use an `MSTI-` prefix so they cannot collide with entries that features built in parallel add.
+
+### MSTI-SF-1: Which tests are "the characterisation checks" (MSTI-C-001.1, MSTI-C-001.2, MSTI-C-107)
+
+The parent's suites already name most pinned criteria (for example `store-*.test.ts` names MGEN-C-050 to MGEN-C-058). Some of them reach `ConversationStore`'s private handle (`store-fixture.ts` `rawDb`), and they change for other features' reasons. inspect:msti-characterisation-unchanged diffs "the characterisation test files" between `pinned` and the candidate.
+
+**Recommendation:** a dedicated suite, `src/media/test/characterisation/msti-char-*.test.ts` plus `web/e2e/msti/msti-char-*.spec.ts`, committed alone as `pinned`. Only those files are judged by the diff. The parent's suites keep running as regression tests but are not the pinned set.
+
+### MSTI-SF-2: "The file layout is its own part" (MSTI-C-106, inspect:msti-store-file-lengths)
+
+Today `media-files.ts` holds both the file layout (paths, the ID pattern, listing stored IDs) and the file I/O (staging, moving, reading, removing).
+
+**Recommendation:** split the layout into `store/media-layout.ts` (about 40 lines). The inspection then reads a file named for each of registration, the orphan sweep and the layout. The other option is to accept `media-files.ts` as the layout part, which needs no split but reads less clearly against the inspection.
+
+### MSTI-SF-3: MSTI-C-002.8's window ends where? (MSTI-C-101, MSTI-C-102)
+
+MSTI-C-101 makes the records visible in one transaction. The job's `done` state is a separate write afterwards (`job-runner.ts:84-85`). A stop between the two leaves visible items while the job reads `interrupted` (MSTI-SB-1). The holds in flow:msti-restart-job-saving all fall before visibility, so this window is not tested.
+
+**Options:**
+1. Write the job's `done` record in the visibility transaction. This closes the window and makes the job and its items atomic. It costs a callback from the placement into the job book.
+2. State that the saving window ends when the records become visible. This keeps today's behaviour, so the job can read `interrupted` while its items exist.
+
+**Recommendation:** option 1, as a new criterion with a failing test first.
+
+### MSTI-SF-4: Which credential finishes an interrupted API delete at boot (MSTI-C-105)
+
+MSTI-C-105 says each video's job is read "with the caller's credential". `Videos.completeInterruptedDeletes` runs at boot with no caller.
+
+**Recommendation:** the request's credential for `delete`. `OWNER` for the boot completion, which is a system action and sees every job (vis-001 to vis-004).
+
+### MSTI-SF-5: The answer of an API video delete whose file removal fails (MSTI-C-003.2, MGAP-C-044.3)
+
+On Windows a file being streamed cannot be removed (`EBUSY`/`EPERM`). Today the video and its item are marked deleted and announced, and only then does the removal throw, so the request answers 500 (MSTI-SB-6). MSTI-C-103 says the file is removed "before it returns".
+
+**Options:**
+1. Answer deleted, leave the file to the orphan sweep and log the failure. The caller sees success, and the disk is freed later.
+2. Keep today's 500. The caller sees a failure for a delete that happened, and a retry answers 404.
+
+**Recommendation:** option 1, as a new criterion.
+
+### MSTI-SF-6: Test IDs for the pinned gallery criteria (MSTI-C-001.1)
+
+`validation/test-ids.json` lists only `mgch.result.video` and `mgch.result.image`. The pinned MGGL-C-006.2, MGGL-C-008.6 and MGGL-C-020.4 are gallery viewer and delete behaviours, which are selected by the gallery's own IDs (`mggl.viewer.*`, `mggl.delete.*` in `specs/media-generation/gallery/validation/test-ids.json`).
+
+**Recommendation:** the characterisation suite uses the gallery's test IDs for those criteria. At the next revision, `test-ids.json` should cite that file.
+
+### MSTI-SF-7: The browser checks need a daemon behind Vite, and ffmpeg (informational)
+
+The Playwright config proxies `/api` to a fixed `127.0.0.1:6996` (`web/vite.config.ts`). The chat flows need a test daemon with the comfy-stub, and `video-seek.mp4` is made by ffmpeg.
+
+**Recommendation:**
+- A test-only Playwright config and launcher that boots a test daemon on a free port and starts Vite with an inline proxy override. `vite.config.ts` is not edited.
+- On machines without a native core, `TURBOLLM_CORE_PATH` points at the core stub.
+- A missing ffmpeg is a harness error (a failure), never a skip.
+
+### MSTI-SF-8: Headers of a 416 answer from the one serve step (MSTI-C-104)
+
+MSTI-C-104 says the serve step "always sets the stored content type, `x-content-type-options: nosniff` and the content length of the body sent". Today a 416 answer carries only `content-range: bytes */<size>` (sa-005, sa-006, sa-017 judge only that header).
+
+**Options:**
+1. Keep 416 answers as they are today (only `content-range`, and an empty body).
+2. Add the stored type and `nosniff` to the 416 answer as well.
+
+**Recommendation:** option 1. "Always" is read as applying to answers that carry the file's bytes, so no answer changes beyond the two named assumptions.
+
+### MSTI-SF-9: A retried registration while the first is still storing (MSTI-C-101, MGEN-C-055.5)
+
+During a store the record exists but is not visible. A retry with the same request key arriving in that window has two choices. If the lookup ignores not-visible records (planned), it stores a second item, as today's race already does (MSTI-SB-3). If the lookup returns the not-visible record, it answers with an item that is not yet visible, which MSTI-C-002 forbids.
+
+**Recommendation:** ignore not-visible records in the request-key lookup now. Track the race under MSTI-SB-3.
+
+## media-store-integrity · web-typescript (implementation, contract revision 9): tests that disagree with the spec
+
+Raised while building on the failing tests of `58e91260`. Test files are read-only for the implementer; each entry names the test, why it fails against a build that meets the criterion, and a proposed fix for the test author. No production code works around them.
+
+### MSTI-SF-10: The MSTI-C-007.4 poll reads the job and the listing in two requests (test defect)
+
+`src/media/test/integrity/msti-job-done.test.ts`, `pollWhileSaving`: each poll sends `GET .../jobs/:id` and only then `GET /api/v1/media` (all pages). The job's `done` state and its items' visibility commit together in one transaction, and the live job is updated in the same synchronous step, so no single request can see one without the other. Two sequential requests can: when the commit falls between the status answer and the listing, the poll records "`saving` with both outputs listed" although nothing broke the rule. In the run on the candidate, 3 of 20 polling runs hit that window (`run 9`, `run 10`, `run 15`), each with one poll only.
+
+**Proposed fix:** read the listing first and the status second (a commit between them then shows "not listed, done", which the done branch accepts because it reads the files itself), or retry a poll whose two reads disagree once and fail only when the disagreement persists.
+
+### MSTI-SF-11: The MSTI-C-007.4 concurrency variant counts the registrations' moves as the job's outputs (test defect)
+
+Same file, test "concurrency: the same while two large registrations store at the same time": `outputs = w.faults.movedIds(since)` names every move into place since the poll began, which includes the two concurrent registrations' moves (their 8 MiB uploads are still staging when the poll starts). Those registrations are legitimately listed while the job is still `saving`, so every poll after their moves records "`saving` with <registration IDs> listed" (every poll after those moves, in the run on the candidate), and a `done` poll would also fail its "media IDs equal the outputs" comparison.
+
+**Proposed fix:** take the job's outputs from the fault log entries whose media IDs are not among the registrations' answered IDs, or from `status.media_ids` once done, and judge listed IDs only against those.
+
+### MSTI-SF-12: When the end event of a job cancelled while saving is sent (informational, built)
+
+MSTI-C-008 says a job cancelled while saving ends `cancelled` and media storage holds no file of its outputs without waiting for the orphan sweep; flow:msti-cancel-while-saving reads storage "right after the end". A cancel can land while a move into place is in flight (the fault injector holds it), and that move cannot be called back, so the file appears in place for a moment before the store's rollback removes it. The build saves the `cancelled` state and answers the cancel with it at once (the cancel answer and a status read say `cancelled`, as today), and sends the job's `mgen.job` end event once the save has rolled back, a few milliseconds later. A cancel of a job that is not saving is unchanged. Without this the check failed in 1 of 2 runs of the suite.
+
+**Question for the owner:** confirm that the end event of a job cancelled while saving may follow the cancel answer by the time the rollback takes. The alternative (event at once) leaves a short window in which a subscriber that saw the end still finds a moved file.
+
+### MSTI-SF-13: MSTI-C-002.10 samples "move in flight" before its read (test defect, timing)
+
+In flow:msti-listing-during-stores the test takes the moves in flight from the fault log, then for each one sends a read over HTTP, and counts a 200 as "read before its move completed". The move can finish, and the item be made visible, while that read is on its way, so a correct store can be counted as a violation. The build makes an item visible only after all of its placement's moves have finished, in the same transaction as its record (media-placement.ts). The test passed 6 of 6 runs alone and in the integrity runs, and failed once (2 items) in one whole-suite run on a loaded machine. **Proposed fix:** count a violation only when the move's `ran` entry in the fault log comes after the read's answer (or take the in-flight set again after the read and require the item to still be in it).

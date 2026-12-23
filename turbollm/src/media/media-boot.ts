@@ -73,7 +73,7 @@ export async function bootMedia(opts: {
   })
   if (opts.downloads) opts.downloads.onRowsChanged = () => module.workflows?.downloads.rowsChanged()
   hold?.follow(module.status)
-  await module.recover()
+  module.recover()
   opts.db.referenceObserver = new MediaReferences(module.store, module.orphanFollower())
   const gallery = new GalleryModule({
     db: opts.db,

@@ -167,7 +167,7 @@ export class ForwardedMedia {
 
   /** The host deleted one of this device's items: it is deleted here too and announced once (MGEN-C-057.7). */
   hostDeleted(mediaId: string): void {
-    if (this.isOnHost(mediaId)) this.deps.store.delete(mediaId)
+    if (this.isOnHost(mediaId)) this.deps.store.delete(mediaId, 'by_sweep')
   }
 
   stop(): void {

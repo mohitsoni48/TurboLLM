@@ -1,25 +1,19 @@
 // The media generation module as the daemon wires it (MGEN-C-100-115): its schema and storage, the event hub, the
 // selected backend, the queue and its runner, boot recovery and stop. Routes and the event channel reach it through
 // `jobs` and `store`; the boot passes the platform's backends and, for tests, a clock.
-import { ComfyLauncher } from './backend/comfyui/comfy-launcher'
-import { ComfyBackend } from './backend/comfyui/comfyui-backend'
-import { BackendSwitch } from './backend/backend-switch'
 import type { MediaBackend } from './backend/contract'
+import type { BackendSwitch } from './backend/backend-switch'
 import type { MediaClock } from './clock'
-import { MediaEventHub } from './events/media-event-hub'
-import { JobLog } from './job-log'
+import type { MediaEventHub } from './events/media-event-hub'
 import { Forwarding } from './backend/forwarding/forwarding'
 import type { JobService } from './job-service'
-import { MediaJobs } from './media-jobs'
+import { buildMediaParts } from './media-parts'
 import { cancelUnreferencedJobs, type OrphanFollower } from './media-references'
-import { BackendStarter } from './queue/backend-starter'
-import { GenerationQueue, type QueueGpuHold } from './queue/generation-queue'
-import { JobBook } from './queue/job-book'
-import { JobRepository } from './queue/job-repository'
-import { JobRunner } from './queue/job-runner'
-import { QueueStatus } from './queue/queue-status'
+import type { GenerationQueue, QueueGpuHold } from './queue/generation-queue'
+import type { QueueStatus } from './queue/queue-status'
 import { AcceptanceLock } from './queue/acceptance-lock'
 import { JobIntake } from './queue/job-intake'
+import type { JobRepository } from './queue/job-repository'
 import type { WorkflowDefinition } from './queue/workflows'
 import type { Mode } from './domain/values'
 import { PASS_THROUGH_RESOLVER } from './workflows/workflow-resolver'
@@ -28,14 +22,12 @@ import type { ModelFileDownloads } from './workflows/model-downloads'
 import { AvailabilityWatch } from './workflows/availability-watch'
 import type { ActiveChoices } from './workflows/workflow-catalog'
 import { type CapabilitiesSource, localCapabilities } from './workflows/capabilities-source'
-import { MediaFiles } from './store/media-files'
-import { ensureMediaSchema } from './store/media-schema'
-import { MediaStore } from './store/media-store'
+import type { MediaFiles } from './store/media-files'
+import type { MediaStore } from './store/media-store'
 import type { ConversationStore } from '../chat/db'
 import type { Config, DeepReadonly } from '../config/config'
 import type { MediaCredential } from './domain/access'
 import { MediaStatusBoard } from './media-status'
-import { resolvedSharesGpu } from './shares-gpu'
 
 export interface MediaModuleOptions {
   db: ConversationStore
@@ -64,7 +56,7 @@ export interface MediaModuleOptions {
 export const NO_GPU_HOLD: QueueGpuHold = { acquire: async () => undefined, release: () => undefined, renew: () => undefined, stop: () => undefined }
 
 export class MediaModule {
-  readonly events = new MediaEventHub()
+  readonly events: MediaEventHub
   readonly store: MediaStore
   /** The jobs the routes and the event channel reach: the local queue, or the media host's through the link. */
   readonly jobs: JobService
@@ -88,27 +80,16 @@ export class MediaModule {
   private readonly repo: JobRepository
 
   constructor(private readonly options: MediaModuleOptions) {
-    ensureMediaSchema(options.db.handle)
-    this.files = new MediaFiles(options.dataDir)
-    this.store = new MediaStore(options.db, this.files, options.clock, this.events)
-    this.repo = new JobRepository(options.db.handle)
-    this.backend = new BackendSwitch(this.backendTable(), () => options.config().mediaGeneration.backend)
-    const log = new JobLog({ capturesBodies: () => options.config().requestLog.captureBodies, write: (line) => console.info(line) })
-    const book = new JobBook({ repo: this.repo, clock: options.clock, events: this.events, log, aheadOf: (id) => this.queue.aheadOf(id) })
-    this.status = new QueueStatus(this.events, () => this.queue.waitingCount())
-    const starter = new BackendStarter(this.backend, () => local, () => this.queue)
-    this.queue = new GenerationQueue({
-      backend: this.backend,
-      book,
-      runner: (jobs) => new JobRunner(jobs, this.store, this.backend, () => options.gpu.renew()),
-      hold: options.gpu,
-      clock: options.clock,
-      startBackend: (job) => starter.ready(job),
-      listener: { submitted: () => this.status.apply('submit'), ended: () => this.status.apply('end'), started: () => this.status.publish() },
-    })
-    const local = new MediaJobs({ backend: this.backend, queue: this.queue, status: this.status, events: this.events, media: this.store.repo, clock: options.clock })
+    const parts = buildMediaParts(options)
+    this.events = parts.events
+    this.files = parts.files
+    this.store = parts.store
+    this.repo = parts.jobRecords
+    this.backend = parts.backend
+    this.status = parts.status
+    this.queue = parts.queue
     this.forwarding = options.platform === 'android' ? this.forwardingFor(options) : null
-    this.jobs = this.forwarding?.jobs ?? local
+    this.jobs = this.forwarding?.jobs ?? parts.localJobs
     const wired = this.forwarding ? { workflows: null, capabilities: this.forwarding.capabilities } : this.localWorkflows(options)
     this.workflows = wired.workflows
     this.capabilities = wired.capabilities
@@ -143,10 +124,12 @@ export class MediaModule {
     return forwarding ? (deleted) => forwarding.afterChatWrite(deleted) : cancelUnreferencedJobs(this.queue, this.store)
   }
 
-  /** Boot recovery (MGEN-C-044, MGEN-C-050.4): temporary files of an interrupted save are removed, every job that had
-   *  not ended is recorded as interrupted, and request keys stay taken by their records. */
-  async recover(): Promise<void> {
-    await this.files.clearTemp()
+  /** Boot recovery (MGEN-C-044, MGEN-C-050.4, MSTI-C-102): what a store the daemon stopped during left is removed with
+   *  its files and temporary files, every job that had not ended is recorded as interrupted, and request keys stay
+   *  taken by their records. */
+  recover(): void {
+    this.store.recoverStopped()
+    this.files.clearTemp()
     const now = this.options.clock.now()
     for (const record of this.repo.unfinished()) {
       this.repo.save({ ...record, state: 'interrupted', timestamps: { ...record.timestamps, interrupted: now } })
@@ -194,14 +177,5 @@ export class MediaModule {
     const forwarding = new Forwarding({ db: options.db.handle, config: options.config, clock: options.clock, store: this.store, events: this.events, status: this.status })
     forwarding.start()
     return forwarding
-  }
-
-  private backendTable(): Map<string, MediaBackend> {
-    const config = this.options.config
-    const comfy = new ComfyBackend(() => {
-      const c = config()
-      return { url: c.comfyui.url, sharesGpu: resolvedSharesGpu(c), startCommand: c.comfyui.startCommand, workingFolder: c.comfyui.workingFolder }
-    }, new ComfyLauncher(this.options.clock))
-    return new Map<string, MediaBackend>([['comfyui', comfy], ...Object.entries(this.options.backends)])
   }
 }

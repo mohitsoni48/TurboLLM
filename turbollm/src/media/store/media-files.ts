@@ -1,14 +1,13 @@
-// The private media storage (MGEN-C-050, MGEN-C-052, MGEN-C-108): `<data>/media/<mediaId>`, written to
-// `<data>/media/.tmp/<uuid>` with a byte cap and moved into place only when complete. A name a backend or an upload
-// gave the file is never used. The swap record also lives in `<data>/media` and is never a media file.
-import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream, createWriteStream, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+// The private media storage's files (MGEN-C-050, MGEN-C-052, MGEN-C-108): written to the temporary folder with a
+// byte cap, moved into place only when complete, read, and removed. Where they live is the layout's (media-layout.ts).
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs'
 import { open, rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import { Readable, Transform, type TransformCallback } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { SNIFF_BYTES } from '../domain/content-type'
 import type { ByteReader } from './image-dimensions'
+import { MediaLayout } from './media-layout'
 
 /** A write stopped because the content went past the cap; nothing is kept. */
 export class MediaTooLargeError extends Error {
@@ -27,29 +26,24 @@ export interface StagedFile {
   sha256: string
 }
 
-const TEMP_DIR = '.tmp'
-const MEDIA_ID = /^[0-9a-f-]{36}$/
-
 export class MediaFiles {
-  readonly dir: string
-  private readonly tempDir: string
+  readonly layout: MediaLayout
 
   constructor(dataDir: string) {
-    this.dir = join(dataDir, 'media')
-    this.tempDir = join(this.dir, TEMP_DIR)
+    this.layout = new MediaLayout(dataDir)
   }
 
   /** Removes every partial or temporary file a previous run left (boot recovery, MGEN-C-060.4). */
   clearTemp(): void {
-    rmSync(this.tempDir, { recursive: true, force: true })
-    mkdirSync(this.tempDir, { recursive: true })
+    rmSync(this.layout.tempDir, { recursive: true, force: true })
+    mkdirSync(this.layout.tempDir, { recursive: true })
   }
 
   /** Streams `source` into a temporary file, stopping with MediaTooLargeError past `cap` bytes. On any failure or
    *  abort the temporary file is removed before this rejects. */
   async stage(source: ReadableStream<Uint8Array> | Readable, cap: number, signal?: AbortSignal): Promise<StagedFile> {
-    mkdirSync(this.tempDir, { recursive: true })
-    const path = join(this.tempDir, randomUUID())
+    mkdirSync(this.layout.tempDir, { recursive: true })
+    const path = this.layout.newTempPath()
     const counter = new CappedCounter(cap)
     const input = source instanceof Readable ? source : Readable.fromWeb(source as import('node:stream/web').ReadableStream<Uint8Array>)
     try {
@@ -63,11 +57,16 @@ export class MediaFiles {
 
   /** Moves a staged file into place as `mediaId`. */
   async commit(staged: StagedFile, mediaId: string): Promise<void> {
-    await rename(staged.path, this.pathOf(mediaId))
+    await rename(staged.path, this.layout.pathOf(mediaId))
   }
 
   async discard(staged: StagedFile): Promise<void> {
     await rm(staged.path, { force: true })
+  }
+
+  /** Removes a staged file before this returns (a store rolling back). */
+  discardNow(staged: StagedFile): void {
+    rmSync(staged.path, { force: true })
   }
 
   /** A positional reader over a staged or stored file, for its image dimensions. */
@@ -84,14 +83,9 @@ export class MediaFiles {
     }
   }
 
-  pathOf(mediaId: string): string {
-    if (!MEDIA_ID.test(mediaId)) throw new Error(`not a media ID: ${mediaId}`)
-    return join(this.dir, mediaId)
-  }
-
   exists(mediaId: string): boolean {
     try {
-      return statSync(this.pathOf(mediaId)).isFile()
+      return statSync(this.layout.pathOf(mediaId)).isFile()
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
       throw error
@@ -100,21 +94,16 @@ export class MediaFiles {
 
   /** The file as a stream, for a media read; `range` reads bytes `start` to `end` inclusive. */
   read(mediaId: string, range?: { start: number; end: number }): Readable {
-    return createReadStream(this.pathOf(mediaId), range)
+    return createReadStream(this.layout.pathOf(mediaId), range)
   }
 
   async remove(mediaId: string): Promise<void> {
-    await rm(this.pathOf(mediaId), { force: true })
+    await rm(this.layout.pathOf(mediaId), { force: true })
   }
 
-  /** IDs of every file in place (for the orphan sweep). */
-  storedIds(): string[] {
-    try {
-      return readdirSync(this.dir).filter((name) => MEDIA_ID.test(name))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-      throw error
-    }
+  /** Removes `mediaId`'s file before this returns (a delete asked to remove it now, a store rolling back). */
+  removeNow(mediaId: string): void {
+    rmSync(this.layout.pathOf(mediaId), { force: true })
   }
 }
 

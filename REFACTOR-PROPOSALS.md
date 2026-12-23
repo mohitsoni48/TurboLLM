@@ -1716,4 +1716,138 @@ Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/de
 - **Safety net:** the MSTI serve tests, `dlsf-host-media-file-ranges.test.ts`, `dlsf-forwarded-ranges.test.ts`,
   the gallery transfer tests.
 - **Size and risk:** three files; low.
+- **Status:** done in the merge of media-store-integrity: `ranged-answer.ts` is folded into
+  `media/http/stored-file-answer.ts`; the forwarded relay builds its headers with `storedFileHeaders` and the route's
+  `ServeRules`.
+
+# Raised by media-store-integrity (planning, web-typescript)
+
+Noticed while reading the files this feature touches (`docs/dexter/media-store-integrity-web-typescript-plan.md`). The refactors the plan itself depends on (module assembly, store split, one delete operation) are in that plan as R-A, R-B and R-C. They extend MGAP-RP-9, RP-19/RP-40 and MGAP-RP-17. The entries below are not done by this feature.
+
+## MSTI-RP-1: Other modules reach into `MediaStore`'s internals
+
+- **Where:** `turbollm/src/media/store/media-store.ts:69-73` (`readonly repo`, `readonly held`, `readonly pins`), used directly by `gallery/import/archive-import.ts:115-142` (`store.repo.addRef`, `store.held.delete`), `media-references.ts:20,33` (`store.repo.copyRefs`, `isReferenced`), `media-routes.ts:54,61` and `media-transfer-routes.ts:45,57,75` (`store.repo.isLive`), and `gallery/export/chat-exports.ts:69` (`store.pins.pin`).
+- **Problem:** tell, don't ask. The store's repository and its mutable sets are public, so the store's rules (who may write a reference, when a held item is released) are spread across callers.
+- **Evidence:** this feature must add a visibility rule to every reader of `media_items`. Every direct `repo` user is another place where that rule can be missed.
+- **Proposal:** the store exposes intent methods (`isListed(id)`, `holdForImport(ids)`, `releaseImport(ids)`, `pinForExport(ids)`, `copyReferences(from, to)`), and `repo`, `held` and `pins` become private.
+- **Safety net:** the gallery import, export and delete suites, the reference vectors, and the characterisation suite of this feature.
+- **Size and risk:** about 8 files, mechanical; gallery and forwarding depend on them.
+- **Blocks this feature?** No.
+
+## MSTI-RP-2: Synchronous file-system calls on request paths of the media store
+
+- **Where:** `turbollm/src/media/store/media-files.ts:44-45,51,92-99,111-118` (`rmSync`, `mkdirSync`, `statSync` in `exists`, `readdirSync` in `storedIds`). `exists` is called on every media file read (`MediaStore.file`, `storedPath`).
+- **Problem:** blocking I/O on the event loop inside request handlers (Structure: explicit concurrency).
+- **Evidence:** each file read or thumbnail request stats the file synchronously. On a slow or network disk this stalls every other request, and the orphan sweep lists the whole folder synchronously.
+- **Proposal:** async `exists` and `storedIds`, with the read path opening the file once and answering not found on `ENOENT`, which also closes the exists-then-open race.
+- **Safety net:** `store-*.test.ts`, `transfer.test.ts`, and this feature's serve characterisation checks.
+- **Size and risk:** two files plus callers of `file()`, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-3: The orphan sweep runs one query per stored file
+
+- **Where:** `turbollm/src/media/store/media-repository.ts:168-173` (`knownIds`).
+- **Problem:** an N+1 query pattern (one `SELECT` per file name).
+- **Evidence:** with 50 000 stored items each sweep runs 50 000 statements on the shared chat database.
+- **Proposal:** query the IDs in chunks with `IN (…)`, as `gallery-queries.ts` already does (`IDS_PER_QUERY`).
+- **Safety net:** the sweep checks of MGEN-C-054.2 and this feature's MSTI-C-002.9.
+- **Size and risk:** one method, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-4: The video list reads every video, then every job, on each page
+
+- **Where:** `turbollm/src/media/api/videos.ts:68-77`.
+- **Problem:** `repo.listed()` loads every API video, then `visible()` re-reads each row and its job status. After filtering, `has_more` (computed before `visible()` drops rows whose job is gone) can disagree with the page.
+- **Evidence:** O(all videos) per list call. A page can come back shorter than `limit` with `has_more: false` while more videos exist.
+- **Proposal:** page in SQL (`ORDER BY created_at, id` with `after` and `limit`), read each row once, and compute `has_more` from the same filtered set.
+- **Safety net:** `videos-list.test.ts`, `videos-list-vectors.test.ts`.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-5: The progress floor of every video is kept in memory forever
+
+- **Where:** `turbollm/src/media/api/video-object.ts:17-27` (`floors`). Only `delete` forgets an entry.
+- **Problem:** unbounded process state, and reading an object writes to it (a read with a side effect; `video-endpoints.ts:46` calls `objectOf` only to read the status).
+- **Evidence:** one map entry per video ever read during the process's life.
+- **Proposal:** forget the floor when the job ends (the end state fixes the progress), and give the content route a status read without the floor write.
+- **Safety net:** `videos-status.test.ts`, `videos-status-vectors.test.ts`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-6: `MediaModule.recover` awaits a synchronous call
+
+- **Where:** `turbollm/src/media/media-module.ts:149` (`await this.files.clearTemp()`, which returns `void`).
+- **Problem:** misleading code. It reads as if the cleanup were async and awaited.
+- **Evidence:** readers assume ordering guarantees that come from synchronous calls, not from the `await`.
+- **Proposal:** call it without `await`. This plan's boot cleanup (§5.6) touches the method anyway, so it can be fixed in scope.
+- **Safety net:** the restart flows (MGEN-C-060.4).
+- **Size and risk:** one line.
+- **Blocks this feature?** No.
+
+# Raised by media-store-integrity (test authoring, web-typescript)
+
+Noticed while writing this feature's characterisation and integrity tests. None is done by this feature.
+
+## MSTI-RP-7: `EventLog` offers no way to act on each event as it arrives
+
+- **Where:** `turbollm/src/media/test/test-support/event-log.ts` (`waitFor`, `named`; no listener).
+- **Problem:** a check that must act on arrival (read a file the moment its `media.added` lands: MGEN-C-057.1, MSTI-C-002.11, MSTI-C-007.4) has to chain `waitFor` calls with a "not yet handled" set, which every such test re-implements.
+- **Evidence:** `msti-store-faults.test.ts` (`readEachOnArrival`) builds that loop; `msti-char-store.test.ts` chains two `waitFor` calls by hand for the same purpose.
+- **Proposal:** `EventLog.onEvent(listener): () => void`, called from `take` after the event is recorded.
+- **Safety net:** the event-log users in `media/test`, `api/test` and `gallery/test`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-8: `ApiClient.download` and `ApiClient.open` send requests with no deadline
+
+- **Where:** `turbollm/src/media/api/test/test-support/jobs-api.ts` (`download`: `new AbortController().signal`; `open`: an abort the test must call).
+- **Problem:** a daemon that never answers leaves the test hanging until the runner's own timeout, with no message naming the request (code-quality: every network call has a deadline; the profile's `dexter-fetch-deadline` rule applies to production code only, so test support slips past it).
+- **Evidence:** a held request in `msti-api-delete.test.ts` that the store never released would hang for the whole test timeout.
+- **Proposal:** give `download` a default deadline (`AbortSignal.timeout`) and `open` an optional one, failing with the method and path.
+- **Safety net:** the api test suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-9: The web UI's dev proxy hard-codes the daemon's port
+
+- **Where:** `turbollm/web/vite.config.ts` (`server.proxy` targets `http://127.0.0.1:6996`).
+- **Problem:** a browser suite that runs against its own test daemon cannot point the dev server at it without building a Vite server in code with an overriding proxy (`web/e2e/msti/test/msti-stack.ts`), and the default Playwright config talks to whatever daemon happens to run on 6996.
+- **Evidence:** `web/playwright.config.ts` says its smoke test "only asserts on static chrome" because of this.
+- **Proposal:** read the target from an environment variable (`TURBOLLM_DAEMON_ORIGIN`, default `http://127.0.0.1:6996`), so a suite can start `vite` with its daemon's origin.
+- **Safety net:** `npm run dev` by hand, the e2e suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+# Raised by media-store-integrity (implementation, web-typescript)
+
+Noticed while building this feature on `58e91260`. The refactors the plan depended on (R-A module assembly, R-B store split, R-C one delete operation) and MSTI-RP-6 (the awaited synchronous `clearTemp`) are done in this diff. The entries below are not.
+
+## MSTI-RP-10: Two copies of "the item this credential may reach" in the media routes
+
+- **Where:** `turbollm/src/media/http/media-routes.ts` (`visibleItem`) and `turbollm/src/media/gallery/transfer/media-transfer-routes.ts` (`visible`): the same refusal, lookup and per-record access check, written twice.
+- **Problem:** copy-paste of an access rule (Structure: one source of truth). MSTI-C-105 moved the rule itself into `maySee`, but the lookup around it is still copied, so a change to who may reach an item must be made in both.
+- **Evidence:** the two differ only in taking `MediaModule` or `MediaStore`; a fix to one silently misses the other.
+- **Proposal:** one `reachableItem(c, store, credential, action)` in `http/route-access.ts`, used by both route files.
+- **Safety net:** the characterisation serve and API suites, the gallery transfer and store access suites.
+- **Size and risk:** three files, mechanical.
+- **Blocks this feature?** No.
+
+## MSTI-RP-11: The daemon has no injected log boundary, so each module picks its own sink
+
+- **Where:** `turbollm/src/media/media-parts.ts` (the store's log writes `process.stderr` directly), `turbollm/src/media/gallery/gallery-log.ts` (`process.stdout.write`), the `JobLog` wiring (`console.info`), `media-transfer-routes.ts`, `forwarded-media.ts`, `generation-queue.ts` (`console.warn`).
+- **Problem:** hidden global output (Structure: every outbound effect goes through an injected boundary). Lines reach the log through three different sinks, and checks that count lines must know which one a module uses, because `captureDaemonLog` records a `console` line twice (MGAP-RP-13).
+- **Evidence:** MSTI-C-003.12 asks for exactly one line naming a failed removal; the store writes it to `process.stderr` only because a `console.warn` line would be counted twice.
+- **Proposal:** one `DaemonLog` interface (`info`, `warn`) built at boot and passed to the media module's parts, writing one line per call; checks capture it directly.
+- **Safety net:** the log-line checks of MGGL-C-107, MGAP-C-091 and MSTI-C-003.12.
+- **Size and risk:** the media module's parts and the gallery, medium; no persisted format changes.
+- **Blocks this feature?** No.
+
+## MSTI-RP-12: Files removed synchronously by a delete and by a store rollback
+
+- **Where:** `turbollm/src/media/store/media-files.ts` (`removeNow`, `discardNow`), called by `MediaStore.delete(id, 'now')` (the API video delete), the `MediaPlacement` rollback and the boot cleanup.
+- **Problem:** blocking file-system calls on a request path (the same class as MSTI-RP-2). They keep the one delete operation synchronous for its synchronous callers (the chat write observer, the forwarded delete, the import undo) and make a rollback finish before the failure is reported, which MSTI-C-002.1 and MSTI-C-008.2 observe right after the answer.
+- **Evidence:** unlinking a large file on a slow disk stalls every other request for that time; it happens only on an API video delete and on a failed or cancelled store.
+- **Proposal:** with MSTI-RP-2, make `delete` async for its one `now` caller (the API delete awaits it already) and keep the rollback awaited before the store rejects, using `fs/promises.rm`.
+- **Safety net:** the integrity API delete, store fault, cancel-while-saving and delete vector checks.
+- **Size and risk:** two files, small.
 - **Blocks this feature?** No.

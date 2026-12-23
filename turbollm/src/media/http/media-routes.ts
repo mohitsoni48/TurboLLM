@@ -7,11 +7,11 @@ import { MediaRejectedError } from '../store/media-store'
 import type { MediaItem } from '../store/media-repository'
 import { deletedView, mediaView } from './media-views'
 import { refuse } from './refusal'
+import { answerStoredFile } from './stored-file-answer'
 import { denied, type MediaMount, notFound } from './route-access'
 import { readRegistration } from './registration-body'
 import { ForwardRefusal } from '../backend/forwarding/forwarded-media'
 import { hostFile, hostRecord, hostSummary } from './host-media'
-import { answerStoredFile } from './ranged-answer'
 
 /** `onDeleted` hears each item a delete actually removed (the gallery's log line, MGGL-C-107). */
 export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaMount, onDeleted?: (item: MediaItem) => void): void {
@@ -59,15 +59,15 @@ export function registerMediaRoutes(app: Hono, media: MediaModule, mount: MediaM
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_read')
     if (found instanceof Response) return found
     if (media.forwarding?.media.isOnHost(found.id) && media.store.repo.isLive(found.id)) return hostFile(c, media.forwarding, found)
-    // One byte range honoured (DLSF-C-108): a forwarding device relays a browser's resume or seek through this read.
-    if (!media.store.repo.isLive(found.id) || !media.store.storedPath(found.id)) return notFound(c)
-    return answerStoredFile(c, media.store, found)
+    // One byte range honoured (DLSF-C-108, superseding MSTI-C-004.2): a forwarding device relays a browser's resume or
+    // seek through this read.
+    return answerStoredFile(c, media.store, found, { ranges: 'single_range', validator: 'media_id' }) ?? notFound(c)
   })
 
   app.delete(`${base}/:id`, (c) => {
     const found = visibleItem(c, media, mount.credentialOf(c), 'media_delete')
     if (found instanceof Response) return found
-    media.store.delete(found.id)
+    media.store.delete(found.id, 'by_sweep')
     media.forwarding?.media.followDeleted([found])
     const item = media.store.get(found.id) ?? found
     if (found.deletedAt === null && item.deletedAt !== null) onDeleted?.(item)
