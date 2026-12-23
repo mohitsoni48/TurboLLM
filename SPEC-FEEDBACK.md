@@ -1394,3 +1394,76 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
 
 **Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.
+
+## media-store-integrity · web-typescript (planning)
+
+Raised while planning `docs/dexter/media-store-integrity-web-typescript-plan.md` (contract revision 5, target revision 2, base `157d0dcc`). No production code or tests were written. Each entry has a recommended answer. The suspected bugs MSTI-SB-1 to MSTI-SB-10 are in the plan's "Suspected bugs" section. These entries use an `MSTI-` prefix so they cannot collide with entries that features built in parallel add.
+
+### MSTI-SF-1: Which tests are "the characterisation checks" (MSTI-C-001.1, MSTI-C-001.2, MSTI-C-107)
+
+The parent's suites already name most pinned criteria (for example `store-*.test.ts` names MGEN-C-050 to MGEN-C-058). Some of them reach `ConversationStore`'s private handle (`store-fixture.ts` `rawDb`), and they change for other features' reasons. inspect:msti-characterisation-unchanged diffs "the characterisation test files" between `pinned` and the candidate.
+
+**Recommendation:** a dedicated suite, `src/media/test/characterisation/msti-char-*.test.ts` plus `web/e2e/msti/msti-char-*.spec.ts`, committed alone as `pinned`. Only those files are judged by the diff. The parent's suites keep running as regression tests but are not the pinned set.
+
+### MSTI-SF-2: "The file layout is its own part" (MSTI-C-106, inspect:msti-store-file-lengths)
+
+Today `media-files.ts` holds both the file layout (paths, the ID pattern, listing stored IDs) and the file I/O (staging, moving, reading, removing).
+
+**Recommendation:** split the layout into `store/media-layout.ts` (about 40 lines). The inspection then reads a file named for each of registration, the orphan sweep and the layout. The other option is to accept `media-files.ts` as the layout part, which needs no split but reads less clearly against the inspection.
+
+### MSTI-SF-3: MSTI-C-002.8's window ends where? (MSTI-C-101, MSTI-C-102)
+
+MSTI-C-101 makes the records visible in one transaction. The job's `done` state is a separate write afterwards (`job-runner.ts:84-85`). A stop between the two leaves visible items while the job reads `interrupted` (MSTI-SB-1). The holds in flow:msti-restart-job-saving all fall before visibility, so this window is not tested.
+
+**Options:**
+1. Write the job's `done` record in the visibility transaction. This closes the window and makes the job and its items atomic. It costs a callback from the placement into the job book.
+2. State that the saving window ends when the records become visible. This keeps today's behaviour, so the job can read `interrupted` while its items exist.
+
+**Recommendation:** option 1, as a new criterion with a failing test first.
+
+### MSTI-SF-4: Which credential finishes an interrupted API delete at boot (MSTI-C-105)
+
+MSTI-C-105 says each video's job is read "with the caller's credential". `Videos.completeInterruptedDeletes` runs at boot with no caller.
+
+**Recommendation:** the request's credential for `delete`. `OWNER` for the boot completion, which is a system action and sees every job (vis-001 to vis-004).
+
+### MSTI-SF-5: The answer of an API video delete whose file removal fails (MSTI-C-003.2, MGAP-C-044.3)
+
+On Windows a file being streamed cannot be removed (`EBUSY`/`EPERM`). Today the video and its item are marked deleted and announced, and only then does the removal throw, so the request answers 500 (MSTI-SB-6). MSTI-C-103 says the file is removed "before it returns".
+
+**Options:**
+1. Answer deleted, leave the file to the orphan sweep and log the failure. The caller sees success, and the disk is freed later.
+2. Keep today's 500. The caller sees a failure for a delete that happened, and a retry answers 404.
+
+**Recommendation:** option 1, as a new criterion.
+
+### MSTI-SF-6: Test IDs for the pinned gallery criteria (MSTI-C-001.1)
+
+`validation/test-ids.json` lists only `mgch.result.video` and `mgch.result.image`. The pinned MGGL-C-006.2, MGGL-C-008.6 and MGGL-C-020.4 are gallery viewer and delete behaviours, which are selected by the gallery's own IDs (`mggl.viewer.*`, `mggl.delete.*` in `specs/media-generation/gallery/validation/test-ids.json`).
+
+**Recommendation:** the characterisation suite uses the gallery's test IDs for those criteria. At the next revision, `test-ids.json` should cite that file.
+
+### MSTI-SF-7: The browser checks need a daemon behind Vite, and ffmpeg (informational)
+
+The Playwright config proxies `/api` to a fixed `127.0.0.1:6996` (`web/vite.config.ts`). The chat flows need a test daemon with the comfy-stub, and `video-seek.mp4` is made by ffmpeg.
+
+**Recommendation:**
+- A test-only Playwright config and launcher that boots a test daemon on a free port and starts Vite with an inline proxy override. `vite.config.ts` is not edited.
+- On machines without a native core, `TURBOLLM_CORE_PATH` points at the core stub.
+- A missing ffmpeg is a harness error (a failure), never a skip.
+
+### MSTI-SF-8: Headers of a 416 answer from the one serve step (MSTI-C-104)
+
+MSTI-C-104 says the serve step "always sets the stored content type, `x-content-type-options: nosniff` and the content length of the body sent". Today a 416 answer carries only `content-range: bytes */<size>` (sa-005, sa-006, sa-017 judge only that header).
+
+**Options:**
+1. Keep 416 answers as they are today (only `content-range`, and an empty body).
+2. Add the stored type and `nosniff` to the 416 answer as well.
+
+**Recommendation:** option 1. "Always" is read as applying to answers that carry the file's bytes, so no answer changes beyond the two named assumptions.
+
+### MSTI-SF-9: A retried registration while the first is still storing (MSTI-C-101, MGEN-C-055.5)
+
+During a store the record exists but is not visible. A retry with the same request key arriving in that window has two choices. If the lookup ignores not-visible records (planned), it stores a second item, as today's race already does (MSTI-SB-3). If the lookup returns the not-visible record, it answers with an item that is not yet visible, which MSTI-C-002 forbids.
+
+**Recommendation:** ignore not-visible records in the request-key lookup now. Track the race under MSTI-SB-3.

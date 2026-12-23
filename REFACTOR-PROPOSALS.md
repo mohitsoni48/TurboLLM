@@ -1443,3 +1443,67 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `DownloadsPanel.test.tsx`.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised by media-store-integrity (planning, web-typescript)
+
+Noticed while reading the files this feature touches (`docs/dexter/media-store-integrity-web-typescript-plan.md`). The refactors the plan itself depends on (module assembly, store split, one delete operation) are in that plan as R-A, R-B and R-C. They extend MGAP-RP-9, RP-19/RP-40 and MGAP-RP-17. The entries below are not done by this feature.
+
+## MSTI-RP-1: Other modules reach into `MediaStore`'s internals
+
+- **Where:** `turbollm/src/media/store/media-store.ts:69-73` (`readonly repo`, `readonly held`, `readonly pins`), used directly by `gallery/import/archive-import.ts:115-142` (`store.repo.addRef`, `store.held.delete`), `media-references.ts:20,33` (`store.repo.copyRefs`, `isReferenced`), `media-routes.ts:54,61` and `media-transfer-routes.ts:45,57,75` (`store.repo.isLive`), and `gallery/export/chat-exports.ts:69` (`store.pins.pin`).
+- **Problem:** tell, don't ask. The store's repository and its mutable sets are public, so the store's rules (who may write a reference, when a held item is released) are spread across callers.
+- **Evidence:** this feature must add a visibility rule to every reader of `media_items`. Every direct `repo` user is another place where that rule can be missed.
+- **Proposal:** the store exposes intent methods (`isListed(id)`, `holdForImport(ids)`, `releaseImport(ids)`, `pinForExport(ids)`, `copyReferences(from, to)`), and `repo`, `held` and `pins` become private.
+- **Safety net:** the gallery import, export and delete suites, the reference vectors, and the characterisation suite of this feature.
+- **Size and risk:** about 8 files, mechanical; gallery and forwarding depend on them.
+- **Blocks this feature?** No.
+
+## MSTI-RP-2: Synchronous file-system calls on request paths of the media store
+
+- **Where:** `turbollm/src/media/store/media-files.ts:44-45,51,92-99,111-118` (`rmSync`, `mkdirSync`, `statSync` in `exists`, `readdirSync` in `storedIds`). `exists` is called on every media file read (`MediaStore.file`, `storedPath`).
+- **Problem:** blocking I/O on the event loop inside request handlers (Structure: explicit concurrency).
+- **Evidence:** each file read or thumbnail request stats the file synchronously. On a slow or network disk this stalls every other request, and the orphan sweep lists the whole folder synchronously.
+- **Proposal:** async `exists` and `storedIds`, with the read path opening the file once and answering not found on `ENOENT`, which also closes the exists-then-open race.
+- **Safety net:** `store-*.test.ts`, `transfer.test.ts`, and this feature's serve characterisation checks.
+- **Size and risk:** two files plus callers of `file()`, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-3: The orphan sweep runs one query per stored file
+
+- **Where:** `turbollm/src/media/store/media-repository.ts:168-173` (`knownIds`).
+- **Problem:** an N+1 query pattern (one `SELECT` per file name).
+- **Evidence:** with 50 000 stored items each sweep runs 50 000 statements on the shared chat database.
+- **Proposal:** query the IDs in chunks with `IN (…)`, as `gallery-queries.ts` already does (`IDS_PER_QUERY`).
+- **Safety net:** the sweep checks of MGEN-C-054.2 and this feature's MSTI-C-002.9.
+- **Size and risk:** one method, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-4: The video list reads every video, then every job, on each page
+
+- **Where:** `turbollm/src/media/api/videos.ts:68-77`.
+- **Problem:** `repo.listed()` loads every API video, then `visible()` re-reads each row and its job status. After filtering, `has_more` (computed before `visible()` drops rows whose job is gone) can disagree with the page.
+- **Evidence:** O(all videos) per list call. A page can come back shorter than `limit` with `has_more: false` while more videos exist.
+- **Proposal:** page in SQL (`ORDER BY created_at, id` with `after` and `limit`), read each row once, and compute `has_more` from the same filtered set.
+- **Safety net:** `videos-list.test.ts`, `videos-list-vectors.test.ts`.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-5: The progress floor of every video is kept in memory forever
+
+- **Where:** `turbollm/src/media/api/video-object.ts:17-27` (`floors`). Only `delete` forgets an entry.
+- **Problem:** unbounded process state, and reading an object writes to it (a read with a side effect; `video-endpoints.ts:46` calls `objectOf` only to read the status).
+- **Evidence:** one map entry per video ever read during the process's life.
+- **Proposal:** forget the floor when the job ends (the end state fixes the progress), and give the content route a status read without the floor write.
+- **Safety net:** `videos-status.test.ts`, `videos-status-vectors.test.ts`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-6: `MediaModule.recover` awaits a synchronous call
+
+- **Where:** `turbollm/src/media/media-module.ts:149` (`await this.files.clearTemp()`, which returns `void`).
+- **Problem:** misleading code. It reads as if the cleanup were async and awaited.
+- **Evidence:** readers assume ordering guarantees that come from synchronous calls, not from the `await`.
+- **Proposal:** call it without `await`. This plan's boot cleanup (§5.6) touches the method anyway, so it can be fixed in scope.
+- **Safety net:** the restart flows (MGEN-C-060.4).
+- **Size and risk:** one line.
+- **Blocks this feature?** No.
