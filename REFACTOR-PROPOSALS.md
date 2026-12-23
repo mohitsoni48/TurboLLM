@@ -1828,6 +1828,16 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Size and risk:** one test file and the distiller and reviewer call sites; low.
 - **Blocks this feature?** No.
 
+## CHEF-TA-RP-6: The test boot copies the daemon's media seam field by field
+
+- **Where:** `turbollm/src/media/test/test-support/media-daemon.ts` (`MediaBootOptions` and the `media: MediaSeam = { ... }` list in `bootMediaDaemon`), against `turbollm/src/media/media-boot.ts` (`MediaBootOptions`).
+- **Problem:** the test options restate each daemon seam field and the boot copies them one by one, so a seam field the daemon gains is silently dropped (a hidden dependency kept in step by hand).
+- **Evidence:** CHEF-IMPL-SF-4: `comfyDeadlines` was left out, so CHEF-C-062.1 and CHEF-C-062.2 ran on the 30 s production deadline and timed out; the engine failure rig hid it behind a cast.
+- **Proposal:** type the test options' media part as `Partial<MediaSeam>` (its own fields: backend choice, ComfyUI settings, config) and pass that part through whole, so a new daemon seam field reaches the daemon with no test-support change.
+- **Safety net:** `boot-seam.test.ts` (TSUP-C-020, TSUP-C-021) and `engine-failure.test.ts` CHEF-C-062.1 and CHEF-C-062.2.
+- **Size and risk:** one test-support file and its callers' types; low.
+- **Blocks this feature?** No (the missing field is passed now).
+
 # Raised by chat-engine-fixes (implementation, web-typescript)
 
 ## CHEF-IMPL-RP-1: The telemetry failure log is one process-wide instance
