@@ -5,7 +5,7 @@
 // device, so the façade's token reaches them.
 //
 // DLSF-C-108 supersedes MSTI-C-004.2 (a ranged media file read answering 200 with the whole file); that feature's
-// test for MSTI-C-004.2 is not on this branch, so there is nothing here to update.
+// test for MSTI-C-004.2 (characterisation/msti-char-serve.test.ts) now expects the ranged answer.
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { answerSeen, askOf, assertCaseAnswer, forwardedRangeCase } from './test-support/dlsf-range-judge'

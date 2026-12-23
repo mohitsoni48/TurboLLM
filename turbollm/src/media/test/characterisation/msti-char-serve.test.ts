@@ -27,19 +27,44 @@ async function registered(origin: string, file: MediaFile): Promise<string> {
   return answer.body.id
 }
 
-test('MSTI-C-004.1 MSTI-C-004.2 characterisation contract:msti-parent-file-read the parent file read answers 200 with the stored bytes, type, size and nosniff, and the whole file whatever range is asked (sa-001, sa-002, sa-003)', LONG, async (t) => {
+test('MSTI-C-004.1 characterisation contract:msti-parent-file-read the parent file read with no Range answers 200 with the stored bytes, type, size and nosniff (sa-001)', LONG, async (t) => {
   const world = await bootApiWorld(t)
   const image = FIXTURE_FILES.image4096()
-  const video = FIXTURE_FILES.apiVideo()
   const i = await registered(world.daemon.origin, image)
-  const v = await registered(world.daemon.origin, video)
   assertServed(await parentFile(world.daemon.origin, i, null), serveCase('sa-001'), image.bytes, i)
-  for (const id of ['sa-002', 'sa-003']) {
-    const entry = serveCase(id)
-    const answer = await parentFile(world.daemon.origin, v, entry.input.range)
-    assertServed(answer, entry, video.bytes, v)
-    assert.equal(answer.headers.get('content-range'), null, `${id}: no content-range`)
-  }
+})
+
+// DLSF-C-108 (downloads-safety, owner decision DLSF-SF-1) supersedes MSTI-C-004.2: the parent file read honours one byte
+// range with the validator "<media id>", so the `msti_serve_answer` cases sa-002 and sa-003 (a ranged read answered
+// with the whole file) no longer hold. Their other points stay: the stored type, nosniff, and the whole file when no
+// Range is sent. Only the status and content-range of a 416 are judged here (DLSF-SF-21 leaves its other headers open).
+test('MSTI-C-004.2 superseded by DLSF-C-108 contract:msti-parent-file-read the parent file read of a video asked for bytes 100-199 answers 206 with those bytes, type, nosniff, content-range and ETag, past the end 416, and with no Range the whole file', LONG, async (t) => {
+  const world = await bootApiWorld(t)
+  const video = FIXTURE_FILES.apiVideo()
+  const v = await registered(world.daemon.origin, video)
+  const size = video.bytes.length
+
+  const ranged = await parentFile(world.daemon.origin, v, serveCase('sa-002').input.range)
+  assert.equal(ranged.status, 206, 'a single range answers 206')
+  assert.equal(ranged.headers.get('content-type'), 'video/mp4', 'the stored type')
+  assert.equal(ranged.headers.get('x-content-type-options'), 'nosniff', 'nosniff')
+  assert.equal(ranged.headers.get('content-range'), `bytes 100-199/${size}`, 'content-range of the span')
+  assert.equal(ranged.headers.get('content-length'), '100', 'content-length of the span')
+  assert.equal(ranged.headers.get('accept-ranges'), 'bytes', 'accept-ranges')
+  assert.equal(ranged.headers.get('etag'), `"${v}"`, 'the media ID validator')
+  assert.ok(ranged.bytes.equals(Buffer.from(video.bytes).subarray(100, 200)), `exactly bytes 100 to 199 (got ${ranged.bytes.length} bytes)`)
+
+  const pastEnd = await parentFile(world.daemon.origin, v, serveCase('sa-003').input.range)
+  assert.equal(pastEnd.status, 416, 'a range starting past the end answers 416')
+  assert.equal(pastEnd.headers.get('content-range'), `bytes */${size}`, 'content-range bytes */<size>')
+
+  const whole = await parentFile(world.daemon.origin, v, null)
+  assert.equal(whole.status, 200, 'no Range answers 200')
+  assert.equal(whole.headers.get('content-type'), 'video/mp4', 'the stored type')
+  assert.equal(whole.headers.get('x-content-type-options'), 'nosniff', 'nosniff')
+  assert.equal(whole.headers.get('content-length'), String(size), 'the whole size')
+  assert.equal(whole.headers.get('content-range'), null, 'no content-range')
+  assert.ok(whole.bytes.equals(Buffer.from(video.bytes)), 'the whole stored file')
 })
 
 test('MSTI-C-004.3 MSTI-C-004.4 MSTI-C-004.5 MSTI-C-004.6 characterisation contract:msti-gallery-ranges a view address answers a single range, 416 past the end, the validator, accept-ranges and no-store, and the whole file for another If-Range', LONG, async (t) => {
