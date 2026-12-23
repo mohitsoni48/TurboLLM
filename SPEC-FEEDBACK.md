@@ -1394,3 +1394,99 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
 
 **Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.
+
+## route-modules · web-typescript (planning)
+
+Raised by the seam plan `docs/dexter/route-modules-web-typescript-plan.md` (planning mode, branch at `157d0dcc`). No code was written.
+
+### RTMD-SF-1: RTMD-C-105's generate step order is not today's order (inspect:rtmd-generate-steps)
+
+RTMD-C-105 lists: read and shape-guard the body, scope, idempotent replay, "validation and limiter charge", hold wait and model refusal, persist, start run, respond. `ext/routes.runs.ts` actually runs these in this order:
+- body and shape guards (`:136-169`);
+- `scopeFor` (`:170`);
+- replay (`:186-217`);
+- validation: empty and size caps (`:222-265`);
+- chat reservation (`:280`) and chat lookup with its 404 (`:285-293`);
+- hold wait and model refusal (`:296-300`);
+- context fit (`:315-334`);
+- limiter charge (`:338-343`);
+- persist (`:348-360`);
+- start run (`:362-380`);
+- respond.
+
+The limiter is charged after the hold wait, not with validation. Moving it to match the spec would change which refusal a request that fails both gets (for example 429 `rate_limited` instead of 409 `context_overflow`), and RTMD-C-105 says "today's order".
+
+**Recommendation:** amend RTMD-C-105 and inspect:rtmd-generate-steps to today's order as listed above. The plan builds today's order.
+
+### RTMD-SF-2: a malformed send to an unknown conversation does not keep the 404 (contract:rtmd-malformed-body, Placement)
+
+The Placement line says a malformed body to the send route of an unknown conversation gets "the answer of the earlier check as recorded (404 …)". On the base, the send route reads and validates the body before it looks the conversation up (`chat-routes.ts:752-787`, then `:790`), and the conversation gate passes an unknown id (`:480`). So the 404 is not an earlier check. The base answers the empty-message 400. Continue behaves the same way (body `:901`, lookup `:908`). Keeping a 404 would mean moving the lookup before the body read, which reorders RTMD-C-005's refusals (`so-009`: empty message before unknown conversation) and contradicts RTMD-C-011 ("at the point where it reads its body").
+
+**Recommendation:** Placement keeps 413 (declared length over the cap) and 403 (the gate's refusal) only. For send and continue, an unknown conversation gets the malformed answer. For Code routes that look the session up before reading the body (mode, thinking-budget, reasoning-effort, title, archive, compact, revert, commit, exec), the 404 does stay first.
+
+### RTMD-SF-3: RTMD-C-005.2 asks for an unchanged attachment store after a busy refusal, which the base does not give
+
+flow:rtmd-refused-send-stores-nothing sends each refusal, the busy one included, "carrying an attachment where the check allows", and expects the attachment folder unchanged. On the base, the attachments are saved (`chat-routes.ts:810`) before the busy check (`:816`), and RTMD-C-103 fixes that order ("attachments saved, then the conversation re-read, the busy check…"). chat-engine-fixes also lists "attachment files written by a send that is then refused as busy" as unchanged. The method therefore fails on the base for a case that is not a listed change. This is also suspected bug RTMD-SB-4.
+
+**Recommendation:** for the busy refusal, keep "messages and variant groups unchanged" and drop "attachment folder unchanged" (or attach only an image already stored). Alternatively, decide RTMD-SB-4 as fix-now: that is a new criterion and moves the save after the claim, which changes RTMD-C-103.
+
+### RTMD-SF-4: two existing assertions pin the malformed reading RTMD-C-011 changes (RTMD-C-002.9)
+
+- `chat/chat-routes.test.ts:1852`: `readCappedJson(chunked(['not json']), 100)` is `{ ok: true, value: {} }` ("unparsable is an empty body").
+- `chat/chat-routes.conversation-body.test.ts:145`: PATCH `/api/v1/conversations/:id` with body `'not json'` answers 200.
+
+RTMD-C-011 and RTMD-C-106 change both, but RTMD-C-002.9 allows no assertion change in the chat suites.
+
+**Recommendation:** exempt assertions that pin the old malformed reading of a route in scope, named as changed by RTMD-C-011. The test author updates them to the new answer (and to the capped reader's `malformed` result).
+
+### RTMD-SF-5: source-reading tests pin file paths the split must change (RTMD-C-002.9)
+
+- `chat/chat-routes.test.ts:213-221` reads `./chat-routes.ts` and expects exactly two `const isCodeAuthorized = chatCodeAuthorization(c, d)` lines and `isCodeAuthorized: ctx.isCodeAuthorized` in that file. RTMD-C-014.1 moves both out of the entry point.
+- `chat/chat-agent-routes.body.test.ts:148-164` expects exactly `api/http.ts`, `chat/chat-routes.ts` and `ext/routes.chats.ts` to declare `async function body<`.
+- `util/daemon-ticks.test.ts:28` lists the chat viewer's keepalive `setInterval` under `chat/chat-routes.ts`. This test is outside the suites RTMD-C-002.9 names, but implementers may not edit tests. It also fails on the base already (`media/workflows/model-downloads.ts` is unlisted).
+
+`ext/openapi.test.ts:157-214` also reads `routes.chats.ts` and `routes.runs.ts`. The plan keeps those files' registrations and query and header reads where the scan looks, so it needs no change.
+
+**Recommendation:** allow the test author to change file-path literals and expected file lists in these tests, with no change to what they assert about the code. For the C1 text check, retire it in favour of flow:rtmd-code-routine-decision, which pins the same property behaviourally and survives moves.
+
+### RTMD-SF-6: RTMD-C-103 needs an import line split (RTMD-C-002.9)
+
+`chat/chat-routes.test.ts:14` imports `recentTitleTurns, chatCodeAuthorization, readCappedJson, registerChatRoutes, voiceClipsRefusal` from `./chat-routes.js`. RTMD-C-103 says the decision's tests drive it "from the module production calls it from", which is the new send-turn module, not the entry point. The line must become two lines with different name sets. RTMD-C-002.9 says "every changed line is an import statement whose imported names are unchanged".
+
+**Recommendation:** allow splitting an import statement by module when the union of imported names is unchanged. Also confirm that the entry points may re-export helper names existing tests import (`recentTitleTurns`, `readCappedJson`, `voiceClipsRefusal`, `runGeneration`, `resilientSink`, `streamChunkError`, `autoTitleFromConversation`; `toSessionStatus`, `resolveRevertCut`, `contextFilesBlock` from `code-routes.ts`). That keeps every other test file untouched. `chatCodeAuthorization` would not be re-exported.
+
+### RTMD-SF-7: the import route is registered by `registerChatRoutes`, not "from elsewhere"
+
+Not in scope lists "routes already in their own modules and registered from elsewhere (the conversation import route, …)". `chat-routes.ts:1329` calls `registerChatImportRoutes(app, d)` at the end of `registerChatRoutes`. The folder file and chat agent routes are registered from `server.ts:178-179`.
+
+**Recommendation:** correct the text. inspect:rtmd-chat-entry-point accepts that one call, kept last in the chat entry point so its registration order is unchanged.
+
+### RTMD-SF-8: Base commit and merge order with chat-engine-fixes and error-surfacing
+
+The corpus is recorded on "the commit of the media-generation branch that holds every media-generation part". If chat-engine-fixes merges into the refactor base before route-modules is built, CHEF-C-011 changes forced refusal bodies on the send and continue routes, and CHEF-C-105 changes how they claim the slot. Replayed on route-modules, those cases differ for a reason other than RTMD-C-011, so RTMD-C-011.8 fails. If route-modules goes first instead, chat-engine-fixes must re-apply its route changes onto the split modules. File overlaps are listed in section 7 of the plan.
+
+**Recommendation:** build route-modules after chat-engine-fixes and error-surfacing are merged, and define Base commit as that merged refactor base (recorded in the corpus). The chat-engine-fixes suites then count as "existing suites" for RTMD-C-002.9.
+
+### RTMD-SF-9: does a non-2xx engine answer count as a failed side call? (RTMD-C-013)
+
+`autoTitle` (`chat-routes.ts:1727`) and `extractMemoryFacts` (`memory.ts:94`) return silently on `!res.ok`, without throwing. Under RTMD-C-108 ("stop swallowing and let errors reach the queue"), a 500 or 503 answer to the title call would still leave no line. Only a thrown error (connection refused or reset) would. checks.md tests only the connection cases.
+
+**Recommendation:** count a non-2xx answer as a failure. Throw an error naming the status (for example `engine answered 503`), so the queue logs it once. This is suspected bug RTMD-SB-7.
+
+### RTMD-SF-10: `autoTitleFromConversation` is not a queued side call (RTMD-C-013, RTMD-C-108)
+
+Code sessions and agent runs title their conversation through `autoTitleFromConversation` (`code/code-run-manager.ts:465`, `void autoTitleFromConversation(...).then(...)`), not through the side-work queue. Once `autoTitle` stops swallowing its errors, a failed Code-session title becomes an unhandled rejection unless that call site handles it. The spec does not say whether such a failure is logged.
+
+**Recommendation:** log the same line (kind `title`, the conversation ID, the error message) at that call site. The alternative is to keep it silent by catching there, which leaves a swallowed error.
+
+### RTMD-SF-11: log level of the side-call line
+
+The spec's Assumption says the line is written "at the daemon's normal log level". error-surfacing (ERRS-C-101) writes handled failures as warn lines on standard error.
+
+**Recommendation:** use `console.warn` with the `[chat]` prefix, so both refactors' handled-failure lines look alike. The judge `rtmd_side_call_log` accepts either.
+
+### RTMD-SF-12: corpus replay at move commits before the RTMD-C-011 fix
+
+flow:rtmd-corpus-on-base asks that the corpus pass with `rtmd_replay_judge` at every move commit. Cases that list `changedBy: RTMD-C-011` give `listed_change_not_seen` (a failure) at any commit before the fix lands.
+
+**Recommendation:** land the parsing layer and the malformed answers in the current files first, before any move (the plan's order, step 2), so every later commit passes the judge as written. Alternatively, say that move commits before the fix are judged as on the base.

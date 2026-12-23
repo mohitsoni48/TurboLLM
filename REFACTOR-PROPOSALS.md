@@ -1443,3 +1443,85 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `DownloadsPanel.test.tsx`.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised by route-modules (planning, web-typescript)
+
+## RTMD-RP-1: Credential and hold state is process-wide module state in `auth.ts`
+
+- **Where:** `turbollm/src/auth.ts:1236` (`admissions` WeakMap), `:1247` (`heldStreams` Set), `:1280` (`heldTurns` Set). The route-modules plan adds an ext credential map beside them (plan 2.6).
+- **Problem:** hidden global mutable state (code-quality: state that must survive lives where its lifetime matches the requirement, behind an injected boundary).
+- **Evidence:** two daemons booted in one test process share these sets. `endStaleStreams(dA)` judges daemon B's streams against daemon A's key list and ends them.
+- **Proposal:** a `CredentialHolds` object created by the boot wiring and placed on `Deps`, owning admissions, held streams and held turns; `holdOpen`, `holdTurn` and `endStaleStreams` become its methods.
+- **Safety net:** `server.held-streams.test.ts`, `auth.test.ts`, the RTMD revoked-stream flows.
+- **Size and risk:** `auth.ts` plus every `holdOpen` caller (chat, Code, events, diagnostics, ext): medium.
+- **Blocks this feature?** No.
+
+## RTMD-RP-2: Two presented-key parsers with different header precedence
+
+- **Where:** `turbollm/src/auth.ts:387-393` (`presentedKey`) and `turbollm/src/ext/auth.ts:62-66` (`presented`).
+- **Problem:** one rule held twice, and the copies differ (one source of truth). Suspected bug RTMD-SB-3 follows from it.
+- **Evidence:** a request with `X-Api-Key: A` and `Authorization: Bearer B` is admitted on A and scoped to B's tenant.
+- **Proposal:** `ext/auth.ts` uses `presentedKey`. Alternatively, refuse a request whose headers carry two different keys.
+- **Safety net:** `ext/auth.test.ts`, `auth.test.ts` with a two-header case.
+- **Size and risk:** two files, small. External integrators that send two headers might change tenant.
+- **Blocks this feature?** No.
+
+## RTMD-RP-3: The ext message create forwards through the whole app to reach generate
+
+- **Where:** `turbollm/src/ext/routes.chats.ts:441-483` (`app.fetch(new Request(...))` with an internal-forward token header).
+- **Problem:** a second dispatch through every middleware, with a secret header to skip the rate limiter and a response header (`X-Ext-User-Message-Id`) to carry an id back. This is hidden coupling between two routes through the HTTP layer.
+- **Evidence:** the audit, request-id and rate-limit middlewares each need special cases for the forward (comments at `:115-160`), and the user message id is exposed on every generate answer.
+- **Proposal:** once route-modules has the generate steps as functions (`ext/generate-steps.ts`), message create calls them directly with its own context.
+- **Safety net:** `ext/routes.chats.test.ts` forward and audit cases, the RTMD ext corpus.
+- **Size and risk:** two modules; behaviour must stay byte-equal on the wire (corpus).
+- **Blocks this feature?** No.
+
+## RTMD-RP-4: Code route registration mutates `Deps` and keeps state in a closure
+
+- **Where:** `turbollm/src/code/code-routes.ts:683` (`d.deleteCodeSession = …` inside `registerCodeRoutes`) and `:321` (`compacting` Set in the closure).
+- **Problem:** a hidden side effect of registration (a service locator filled in late), and per-session state that only the routes can see.
+- **Evidence:** the retention sweep's Code deletion exists only if routes were registered (`deps.ts:149`); a second registration in one process replaces it.
+- **Proposal:** the Code wiring (where `CodeRunManager` is built) creates the session deleter and a `CodeCompactions` registry, and passes both to the routes and to `Deps`.
+- **Safety net:** `code-routes.delete-cleanup.test.ts`, `code-routes.compacting.test.ts`, `chat/retention.test.ts`.
+- **Size and risk:** `code-routes.ts`, `cli.ts` or `boot.ts`, `deps.ts`: small to medium.
+- **Blocks this feature?** No (the plan keeps both as they are).
+
+## RTMD-RP-5: `registerCodeRoutesIfSupported` reads `process.platform` directly
+
+- **Where:** `turbollm/src/server.ts:322-323`.
+- **Problem:** a platform service read with no injected boundary (code-quality: every outbound effect through an injected boundary).
+- **Evidence:** RTMD-C-001.7's "build without Code" can only be booted in a test by overriding `process.platform`, which affects everything else in the test process.
+- **Proposal:** pass the platform (or a `codeSupported` flag) into `registerCodeRoutesIfSupported` from the boot.
+- **Safety net:** `boot.test.ts`, the RTMD Code presence contract.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## RTMD-RP-6: Structural tests that read source files by path
+
+- **Where:** `turbollm/src/chat/chat-routes.test.ts:213-221`, `turbollm/src/chat/chat-agent-routes.body.test.ts:148-164`, `turbollm/src/util/daemon-ticks.test.ts:21-45`, `turbollm/src/ext/openapi.test.ts:157-214`.
+- **Problem:** the tests pin where code lives rather than what it does, so a move breaks them with no behaviour change. `daemon-ticks.test.ts` fails on the current base already (`media/workflows/model-downloads.ts` is unlisted).
+- **Evidence:** route-modules cannot split the chat routes without changing four of these tests (SPEC-FEEDBACK RTMD-SF-5).
+- **Proposal:** replace the C1 text check with the behavioural decision flow, have the body-reader rule scan for any JSON body reader outside `api/`, and key the interval list by symbol or by a marker comment instead of file path.
+- **Safety net:** the tests themselves, run before and after.
+- **Size and risk:** test-only, small.
+- **Blocks this feature?** No, but RTMD-SF-5 must be decided.
+
+## RTMD-RP-7: Code session list reads each conversation twice
+
+- **Where:** `turbollm/src/code/code-routes.ts:476-486` (`db.getConversation(r.convId)` in the filter and again in the map, for every agent run).
+- **Problem:** N+1 store reads per sidebar poll (performance).
+- **Evidence:** a machine with hundreds of agent runs does 2N conversation reads on every `GET /api/v1/code/sessions`.
+- **Proposal:** one store query listing Code sessions with their mode.
+- **Safety net:** `code-routes.test.ts` list cases, the RTMD Code corpus.
+- **Size and risk:** `db.ts` and the sessions group, small.
+- **Blocks this feature?** No.
+
+## RTMD-RP-8: Folder deletion drops a failed blob removal without a trace
+
+- **Where:** `turbollm/src/chat/chat-routes.ts:426` (`d.folderFiles.removeBlobs(files).catch(() => {})`).
+- **Problem:** a swallowed error (code-quality: errors). The janitor sweeps later, so it is safe, but it is invisible.
+- **Evidence:** a disk-full or permission failure on folder delete leaves no log line, and files linger until the next sweep with no clue why.
+- **Proposal:** log one warn line naming the folder and the error (error-surfacing's ERRS-C-101 style).
+- **Safety net:** `folders.test.ts` with a failing `removeBlobs`.
+- **Size and risk:** one line, small.
+- **Blocks this feature?** No.
