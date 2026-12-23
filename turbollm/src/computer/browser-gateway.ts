@@ -39,6 +39,29 @@ export async function resolveHost(host: string): Promise<string[]> {
   })
 }
 
+const PIN_MS = 60_000
+const PIN_LIMIT = 2_000
+
+/** A name keeps its answer while it is in use, so that what was judged is what is connected to: a name that changes
+ *  its answer between the check and the connection changes nothing. A failure is kept the same way. */
+export function pinnedResolver(
+  resolver: (host: string) => Promise<string[]>,
+  now: () => number = Date.now,
+): (host: string) => Promise<string[]> {
+  const pins = new Map<string, { answer: Promise<string[]>; used: number }>()
+  return (host) => {
+    const known = pins.get(host)
+    const pin = known && now() - known.used < PIN_MS ? known : { answer: resolver(host), used: 0 }
+    pin.used = now()
+    // Put back at the end, so that the one dropped is the one longest unused.
+    pins.delete(host)
+    pins.set(host, pin)
+    const [oldest] = pins.keys()
+    if (pins.size > PIN_LIMIT) pins.delete(oldest)
+    return pin.answer
+  }
+}
+
 interface Route {
   host: string
   port: number

@@ -72,6 +72,25 @@ export type PageAction =
   | { type: 'wait' }
   | { type: 'dialog'; accept: boolean }
 
+/** A control a click or key press would activate, with every name it has. */
+export interface TargetControl {
+  /** The browser's own number for the element. */
+  id: number
+  kind: PageElement['kind']
+  names: string[]
+  form?: PageElement['form']
+}
+
+/** What an action would act on, as the browser itself reports it now. */
+export interface ActionTarget {
+  name: string
+  controls: TargetControl[]
+  /** Text given to it is a secret. */
+  sensitive: boolean
+  /** What it would do cannot be told, so it is asked about. */
+  unclassified: boolean
+}
+
 export interface ActResult {
   ok: boolean
   /** 'blocked' for a download or file picker, else what failed. */
@@ -86,6 +105,10 @@ export interface DocumentRequest {
   from: string
   /** The document is for a frame inside the page, not for the tab itself. */
   embedded?: boolean
+  /** The user moved the tab, by the browser's own controls or a link they clicked. Unset means they did not. */
+  byUser?: boolean
+  /** The user has clicked or typed in a page since the agent last acted. */
+  userActed?: boolean
 }
 
 export type NavigationGate = (request: DocumentRequest) => Promise<boolean>
@@ -93,6 +116,8 @@ export type NavigationGate = (request: DocumentRequest) => Promise<boolean>
 export interface ControlledBrowser {
   observe(): Promise<PageObservation>
   act(action: PageAction): Promise<ActResult>
+  /** What the action would act on, or null when its element is gone. `act` refuses it if that has changed. */
+  inspect?(action: PageAction): Promise<ActionTarget | null>
   /** PNG bytes, sensitive fields covered. */
   screenshot(): Promise<Uint8Array>
   close(): Promise<void>

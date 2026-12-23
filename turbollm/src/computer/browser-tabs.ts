@@ -21,7 +21,7 @@ export interface TabEvents {
 }
 
 /** The id the protocol's events carry for a frame. The library has no public name for it. */
-const frameIdOf = (frame: Frame): string => (frame as unknown as { _id: string })._id
+export const frameIdOf = (frame: Frame): string => (frame as unknown as { _id: string })._id
 
 export class Tabs {
   /** Oldest first. */
@@ -74,6 +74,8 @@ export class Tabs {
     // Every tab refuses file pickers: the agent can never choose a local file.
     session.on('Page.fileChooserOpened', () => this.events.blocked())
     await session.send('Page.enable')
+    // This session is ours alone: with it on, the user's clicks and typing in the tab are heard.
+    await session.send('Runtime.enable')
     await session.send('Page.setInterceptFileChooserDialog', { enabled: true })
     await session.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     return tab

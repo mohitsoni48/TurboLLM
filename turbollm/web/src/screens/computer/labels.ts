@@ -38,6 +38,7 @@ export const RISK_NAMES: Record<RiskSignal, string> = {
   'confirm-dialog': 'Confirms a dialog',
   'model-marked': 'The model marked it as risky',
   'local-address': 'An address on this computer or network',
+  unclassified: 'TurboLLM cannot tell what this would do',
 }
 
 const ACTION_NAMES: Record<ToolName, string> = {

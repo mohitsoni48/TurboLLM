@@ -1,5 +1,6 @@
 // Runs page-scripts.ts in a world of its own in each frame of a tab, out of reach of the page's scripts, so a page
-// cannot change what TurboLLM reads about its elements. Cross-origin frames are other processes and are not read.
+// cannot change what TurboLLM reads about its elements. Cross-origin frames are other processes: the scan does not
+// read them.
 import type { CDPSession } from 'puppeteer-core'
 import { pageNaming } from './page-scripts'
 
@@ -29,8 +30,13 @@ export class PageWorld {
   constructor(private readonly session: CDPSession) {}
 
   async contextsOfFrames(): Promise<number[]> {
+    return [...(await this.contextsByFrame()).values()]
+  }
+
+  /** The context of each frame of this process, the main one first. */
+  async contextsByFrame(): Promise<Map<string, number>> {
     const { frameTree } = await this.session.send('Page.getFrameTree')
-    const found: number[] = []
+    const found = new Map<string, number>()
     for (const { id, loaderId } of framesOf(frameTree as FrameTree)) {
       const key = `${id}:${loaderId}`
       let context = this.contexts.get(key)
@@ -39,7 +45,7 @@ export class PageWorld {
         context = world.executionContextId
         this.contexts.set(key, context)
       }
-      found.push(context)
+      found.set(id, context)
     }
     return found
   }
