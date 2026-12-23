@@ -23,6 +23,7 @@ const TASK = 'Test the pages on localhost:6997'
 interface WorldOptions {
   dataDir?: string
   only?: BrowserId
+  extraArgs?: string[]
 }
 
 /** A harness on the real locator and launcher, the fixture server, and what the browser last showed the agent. */
@@ -37,7 +38,7 @@ async function world(t: TestContext, options: WorldOptions = {}) {
   const fixtures = await serveFixtures({})
   if (!fixtures) return void t.skip('port 6997 is taken by something this test does not own, so it cannot serve its pages')
   const seen: PageObservation[] = []
-  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: [] })
+  const real: BrowserLauncher = createBrowserLauncher({ extraArgs: options.extraArgs ?? [] })
   const launcher: BrowserLauncher = {
     launch: async (o) => {
       const browser: ControlledBrowser = await real.launch(o)
@@ -355,3 +356,105 @@ test('CU-C-028.3 sensitive fields are obscured in saved page pictures', async (t
   const card = '<label>Card number <input autocomplete="cc-number"></label>'
   assert.equal(await pictureAfterTyping(w, card, '11111111'), await pictureAfterTyping(w, card, '99999999'))
 })
+
+// ── Keys spelled as characters ─────────────────────────────────────────────────────────────────────────────────
+
+/** The run after `script`: stopped at its first request, or ended without one. */
+async function firstStop(w: World, script: (ModelReply | (() => ModelReply))[], task = TASK) {
+  w.h.model.script = [...script, finish()]
+  const id = await w.h.start(task)
+  return w.h.until(id, (r) => r.pending !== null || r.state !== 'running', 'a request or the end')
+}
+
+for (const [spelling, key] of [['carriage return', '\r'], ['line feed', '\n']] as const) {
+  test(`CU-C-015.1 CU-C-016.1 a ${spelling} on a button named Delete account changes nothing before Allow`, async (t) => {
+    const w = await world(t)
+    if (!w) return
+    w.fixtures.routes['/danger'] = `<button onclick="fetch('/deleted')">Delete account</button>`
+    const run = await firstStop(w, [w.openPage('/danger'), () => call('press_key', { key, ref: w.named('Delete account') })])
+    await sleep(500)
+    assert.equal(w.fixtures.hit('/deleted').length, 0, 'the button fired with no approval')
+    assert.equal(run.state, 'waiting_approval')
+  })
+}
+
+// ── Embedded frames and subresources ───────────────────────────────────────────────────────────────────────────
+
+/** public.test stands for a site on the internet; the browser finds it on this machine, where the fixtures are. */
+const PUBLIC = 'http://public.test:6997'
+const asPublic = { extraArgs: ['--host-resolver-rules=MAP public.test 127.0.0.1'] }
+
+/** A page that frames `/inner` at another address, and what the run did about it. */
+async function framing(w: World, host: string, task: string) {
+  w.fixtures.routes['/host'] = '<iframe src="http://127.0.0.1:6997/inner"></iframe>'
+  const run = await firstStop(w, [call('open_url', { url: `${host}/host` }), call('wait')], task)
+  await sleep(1000)
+  return run
+}
+
+async function assertAsksBeforeTheFrameLoads(w: World, host: string, task: string) {
+  const run = await framing(w, host, task)
+  assert.equal(w.fixtures.hit('/inner').length, 0, `the frame was requested before any Allow; state=${run.state}`)
+  assert.equal(run.state, 'waiting_approval')
+  assert.deepEqual(run.pending?.risks, ['local-address'])
+  await w.h.answer(run.id, run.pending!.id, 'deny')
+  await w.h.state(run.id, 'finished')
+  assert.equal(w.fixtures.hit('/inner').length, 0, 'the refused frame was requested')
+}
+
+test('CU-C-022.2 a public page that frames an unnamed local address asks before the request is sent', async (t) => {
+  const w = await world(t, asPublic)
+  if (!w) return
+  await assertAsksBeforeTheFrameLoads(w, PUBLIC, `Read ${PUBLIC}/host`)
+})
+
+test('CU-C-022.4 a frame at another spelling of the named machine asks before the request is sent', async (t) => {
+  const w = await world(t)
+  if (!w) return
+  await assertAsksBeforeTheFrameLoads(w, FIXTURE, TASK)
+})
+
+test('characterisation: CU-C-022.3 a frame at the host and port named in the task does not ask', async (t) => {
+  const w = await world(t)
+  if (!w) return
+  const run = await framing(w, FIXTURE, `${TASK} and http://127.0.0.1:6997/`)
+  assert.equal(run.state, 'finished', JSON.stringify(run.pending))
+  assert.equal(w.fixtures.hit('/inner').length, 1)
+})
+
+/** Requests to a private address that say where they come from, and ones that say nothing. */
+const inwardRequests = (tag: string) => `<img src="http://127.0.0.1:6997/${tag}-img">
+<img referrerpolicy="no-referrer" src="http://127.0.0.1:6997/${tag}-img-noref">
+<script>fetch('http://127.0.0.1:6997/${tag}-fetch-noref', { mode: 'no-cors', referrerPolicy: 'no-referrer' })</script>`
+
+test('D5 a public page cannot reach a private address by sending no referrer', async (t) => {
+  const w = await world(t, asPublic)
+  if (!w) return
+  w.fixtures.routes['/host'] = inwardRequests('in')
+  await firstStop(w, [call('open_url', { url: `${PUBLIC}/host` }), call('wait')], `Read ${PUBLIC}/host`)
+  await sleep(1000)
+  assert.deepEqual(w.fixtures.hit('/in-').map((s) => s.path), [])
+})
+
+test('characterisation: D5 a local page still loads its own local requests that send no referrer', async (t) => {
+  const w = await world(t)
+  if (!w) return
+  w.fixtures.routes['/host'] = inwardRequests('own')
+  await firstStop(w, [w.openPage('/host'), call('wait')])
+  await waitFor(() => w.fixtures.hit('/own-').length === 3, 'the three requests')
+})
+
+// ── Pictures of fields named without a label element ───────────────────────────────────────────────────────────
+
+for (const [naming, markup] of [
+  ['aria-labelledby', '<span id="l">Card number</span> <input aria-labelledby="l">'],
+  ['title', '<input title="Card number">'],
+] as const) {
+  test(`CU-C-028.3 a sensitive field named by ${naming} is obscured in saved page pictures`, async (t) => {
+    const w = await world(t, { dataDir: tmpDir('tllm-pictures-') })
+    if (!w) return
+    const first = await pictureAfterTyping(w, markup, '11111111')
+    const second = await pictureAfterTyping(w, markup, '99999999')
+    assert.ok(first === second, 'the two pictures differ, so the typed value shows in them')
+  })
+}

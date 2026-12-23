@@ -32,7 +32,7 @@ export async function serveFixtures(routes: Record<string, Route>) {
     if (!failed) {
       const close = async () => { server.closeAllConnections(); server.close() }
       const hit = (prefix: string) => seen.filter((s) => s.path.startsWith(prefix))
-      return { routes, seen, hit, close }
+      return { server, routes, seen, hit, close }
     }
     await sleep(2000)
   }

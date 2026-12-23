@@ -9,6 +9,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOOL_DEFINITIONS } from '../../../../src/computer/actions'
 import { App } from '../../App'
 import { Toaster } from '../../components/ui/sonner'
 
@@ -234,6 +235,15 @@ describe('the current run', () => {
     expect(shown.getByTestId('computer-step-reason')).toHaveTextContent('Reason 1')
     await waitFor(() => expect(shown.getByTestId('computer-step-picture').closest('img') ?? shown.getByTestId('computer-step-picture').querySelector('img')).toHaveAttribute('src', 'blob:picture'), WAIT)
   })
+
+  it.each(TOOL_DEFINITIONS.map((d) => d.function.name).filter((name) => name !== 'finish'))(
+    'CU-C-009.2 a %s step names its action in words, not by the tool name', async (tool) => {
+      daemon.runs = [run({ steps: [step(1, { action: tool })] })]
+      open()
+      const shown = within(await find('computer-step')).getByTestId('computer-step-action')
+      expect(shown).not.toBeEmptyDOMElement()
+      expect(shown.textContent).not.toBe(tool)
+    })
 
   it('CU-C-009.3 a tab opened or reloaded during a run shows all steps once and the current state', async () => {
     daemon.runs = [waiting()]
