@@ -1443,3 +1443,112 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `DownloadsPanel.test.tsx`.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised by downloads-safety
+
+Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/dexter/downloads-safety-web-typescript-plan.md`). Numbers carry the DLSF- prefix. Where an earlier entry already covers the problem, the entry here only records what changes for this feature.
+
+## DLSF-RP-1: Split the download manager behind its public module (supersedes the scope of workflows RP-32 and RP-47 for this feature)
+
+- **Where:** `turbollm/src/downloads/downloads.ts` (1 820 lines; `DownloadManager.run` `:934-1238`, 305 lines; `enqueue` `:323-467`, 145 lines; both over the complexity cap).
+- **Problem:** one class holds HF address parsing, queueing, destinations, the disk rule, ranged resume and reply judgement, checksums, the finish, provenance, the held rescan and the list file (one reason to change becomes many). Every downloads-safety outcome (exclusive finish, warnings, bounded restart, row options, seams) would land inside `run()`.
+- **Evidence:** the profile's per-file check reports 5 biome findings and 2 rule findings on this file; downloads-safety's scope names workflows RP-32 and RP-47.
+- **Proposal:** the thirteen files of the plan's section 5.2 (`download-manager.ts`, `enqueue-targets.ts`, `hf-addresses.ts`, `file-transfer.ts`, `resume-reply.ts`, `final-name.ts`, `disk-guard.ts`, `download-list.ts`, `provenance.ts`, `library-rescan.ts`, `destinations.ts`, `download-warnings.ts`, `download-seams.ts`); `downloads.ts` re-exports today's public names so importers do not change. A pure move first, then the new outcomes.
+- **Safety net:** the existing download test files and the downloads-safety characterisation suite (contracts DLSF-C-001 to DLSF-C-012), green on the baseline before the move and after it.
+- **Size and risk:** one file into thirteen, no importer changes; medium risk, held by characterisation.
+- **Blocks this feature?** Yes, by the quality ratchet: the new outcomes cannot be added to `run()` without raising its findings.
+
+## DLSF-RP-2: Move the streaming multipart reader out of the media module
+
+- **Where:** `turbollm/src/media/http/multipart.ts` (`readMultipart`, `multipartBoundary`), used by four media files; `turbollm/src/api/engine-registry-routes.ts:147-221` buffers the engine zip with `bodyLimit`, `parseBody` and `Buffer.from(await file.arrayBuffer())`.
+- **Problem:** a general HTTP helper lives in a feature module, so the engine upload would have to import from `media/` to stream (layering); the engine route keeps the upload two to three times in memory.
+- **Evidence:** DLSF-C-042.1 bounds the upload's memory; the engine route is the only multipart reader that buffers.
+- **Proposal:** move the file to `turbollm/src/http/multipart.ts` unchanged, update the four media imports, and stream the engine upload through it to a staging file.
+- **Safety net:** the media upload tests that drive `readMultipart`; the engine zip upload tests.
+- **Size and risk:** one moved file, five import lines; low.
+- **Blocks this feature?** Yes, for the streamed upload (plan step 7).
+
+## DLSF-RP-3: Remove the module-wide download client once tests pass it to the constructor
+
+- **Where:** `turbollm/src/downloads/downloads.ts:147-153` (`let downloadGet`, `setDownloadGetForTests`); `turbollm/src/media/workflows/test/test-support/model-host.ts` (sets it on start, resets to `httpGet` on stop).
+- **Problem:** process-wide mutable test state (`no-module-let`); a test that sets it leaks into every manager in the process; ModelHost's reset overwrites whatever an enclosing test had set (workflows RP-36).
+- **Evidence:** DLSF-C-103 requires per-manager sources and the nested restore; downloads-safety keeps the setter only while the existing tests move.
+- **Proposal:** after the test author moves the tests onto the constructor's `get` seam, delete `setDownloadGetForTests` and the `let`.
+- **Safety net:** every download and workflows test.
+- **Size and risk:** two production lines and the test files that call the setter; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-4: One archive reader for the gallery import and the engines
+
+- **Where:** `turbollm/src/media/gallery/zip/zip-reader.ts` (file-based, no flags, no CRC check, no link support) and `turbollm/src/engines/zip-reader.ts` (buffer-based until this feature).
+- **Problem:** two readers of the same format with different checks (one source of truth); a fix in one does not reach the other.
+- **Evidence:** DLSF-C-107 states the one-reader guidance; gallery RP-8 raised the memory side.
+- **Proposal:** once the engines reader reads from a file (plan step 7), move the gallery import onto it and delete the gallery reader. Requires `engines/zip-reader.ts` to stay a leaf, or a move to `src/zip/`.
+- **Safety net:** the gallery import tests and the engines zip tests.
+- **Size and risk:** two files and the gallery import; medium (import answers for odd archives may change).
+- **Blocks this feature?** No.
+
+## DLSF-RP-5: Swallowed errors in engine install clean-up
+
+- **Where:** `turbollm/src/engines/zip-install.ts:202`, `:236`, `:303`, `:333`, `:339`, `:411`, `:469` (empty or comment-only `catch` blocks in the clean-up of abandoned installs and partial extractions).
+- **Problem:** a clean-up that fails leaves folders behind with no trace (`no-empty-catch`).
+- **Evidence:** the profile's rule scan counts 4 rule findings in this file.
+- **Proposal:** report each failed clean-up as one `[engines] <operation> failed: <message>` warning, the same shape as DLSF-C-021.
+- **Safety net:** `zip-install.test.ts`, `zip-install.gc.test.ts`.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-6: Extract the run log answer from the diagnostics routes
+
+- **Where:** `turbollm/src/api/diagnostics-routes.ts:276-282` (`GET /api/v1/bench/log` builds the answer inline).
+- **Problem:** the run log address (DLSF-C-030) needs the same answer from the transfer route; duplicating it would split one rule.
+- **Proposal:** `turbollm/src/api/run-log-answer.ts` with `runLogAnswer(c, bench)`; both routes call it.
+- **Safety net:** the bench log route tests; the downloads-safety run log tests.
+- **Size and risk:** one new file, one changed route; low.
+- **Blocks this feature?** Yes (plan step 6).
+
+## DLSF-RP-7: Move `saveFromAddress` out of the gallery
+
+- **Where:** `turbollm/web/src/media/gallery/transfer-address.ts` (`saveFromAddress`).
+- **Problem:** a general page helper sits in a feature folder; the model dialog would import from the gallery.
+- **Proposal:** `turbollm/web/src/lib/save-from-address.ts`; the gallery and `lib/api.ts` import it.
+- **Safety net:** the gallery transfer tests; the downloads-safety page flow.
+- **Size and risk:** one moved function; low.
+- **Blocks this feature?** Yes (plan step 6).
+
+## DLSF-RP-8: Delete the Blob download path once the run log no longer uses it
+
+- **Where:** `turbollm/web/src/lib/api.ts:1245-1263` (`downloadWithAuth`), `downloadChatExport` (only `api.downloads.test.ts` calls it).
+- **Problem:** dead code after downloads-safety (gallery RP-3 is the design side).
+- **Proposal:** delete both and their test cases.
+- **Safety net:** web typecheck; no production caller.
+- **Size and risk:** one file and one test file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-9: The engine zip install test assumes `.so` on every non-Windows platform
+
+- **Where:** `turbollm/src/engines/zip-install.test.ts` (`LIBS` fixture; the case at `:442`).
+- **Problem:** on macOS the installer selects `.dylib`, so the test fails there; the suite is platform-dependent without saying so.
+- **Evidence:** red on the baseline run on macOS (`installZipEngine: upload → extract …`).
+- **Proposal:** build the fixture's library names from the same platform rule the installer uses, or skip the case off Linux with a stated reason.
+- **Safety net:** the case itself on Linux.
+- **Size and risk:** one test file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-10: The download manager's own atomic write
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1501` (`writeFileAtomic`), duplicating `turbollm/src/util/atomic-write.ts` (`writeFileAtomicSync`).
+- **Problem:** two implementations of the same rule (`atomic-file-write` finding).
+- **Proposal:** use `writeFileAtomicSync` in `download-list.ts` and `provenance.ts` (part of DLSF-RP-1).
+- **Safety net:** the restore tests; inspect:dlsf-download-list-writes.
+- **Size and risk:** one function removed; low.
+- **Blocks this feature?** No (done inside DLSF-RP-1).
+
+## DLSF-RP-11: `httpGet` reads real time and resolves real names
+
+- **Where:** `turbollm/src/downloads/http-get.ts` (connect and stall timers on the global `setTimeout`; no way to route a host name in tests).
+- **Problem:** timeouts cannot be tested on a manual clock; the real client cannot be tested against named hosts.
+- **Proposal:** `timers` in `HttpGetInit` (production passes the manager's clock) and test-only `connect` and `ca` (DLSF-SF-8).
+- **Safety net:** `http-get.test.ts`.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** Yes (DLSF-C-101 (4), DLSF-C-011).

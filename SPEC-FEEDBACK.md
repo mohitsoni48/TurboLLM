@@ -1394,3 +1394,111 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
 
 **Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.
+
+## downloads-safety · web-typescript (planning)
+
+Raised while writing `docs/dexter/downloads-safety-web-typescript-plan.md` at `731a03c0`. Each entry names the requirement, the open question, the options with their consequences, and a recommendation. Entries marked **blocks** stop the plan step named until the owner decides.
+
+### DLSF-SF-1: DLSF-C-108 contradicts MSTI-C-004.2 on the media file read (blocks plan step 8)
+
+DLSF-C-108 says the media host's media file read, on its API and on the Turbo Link façade, honours one `Range: bytes=` span and `If-Range` with ETag `"<media id>"` and 206/200/416 answers. Both mounts are one handler, `GET {prefix}/media/:id/file` (`media/http/media-routes.ts:58-66`). media-store-integrity, built first, pins the opposite: MSTI-C-004.2 "the parent media file read of a video asked with a byte range answers 200 with the whole file", its Not-in-scope line keeps "byte ranges or a validator on the parent's media file read" out (Assumption), and MSTI-C-001 requires its characterisation tests to keep passing after every later change. Building DLSF-C-108 turns MSTI's test for MSTI-C-004.2 red.
+
+- **Option A:** DLSF-C-108 supersedes MSTI-C-004.2. The owner amends MSTI-C-004.2 (or marks it superseded by DLSF-C-108) and the MSTI test is updated by the test author. One rule on both mounts, as DLSF-C-108 says. Every API client of `/api/v1/media/:id/file` that sends `Range` starts getting 206.
+- **Option B:** only the façade mount (`/api/link/v1/media/:id/file`, the link read the forwarding device uses) honours ranges; the API mount keeps answering the whole file. MSTI-C-004.2 holds. DLSF-C-108's "on its API" wording changes, and the two mounts stop being one rule.
+- **Recommendation:** A. The spec's intent is one range rule for every read of a stored file, and the only reason MSTI pinned the whole-file answer was "today's outcome".
+
+### DLSF-SF-2: DLSF-C-006.4 cannot pass on the baseline build (characterisation)
+
+contract:dlsf-disk-rule runs "on the baseline build too, except the two-manager step", and DLSF-C-006.4 expects exactly one warning naming the folder. Today an unreadable free space writes two (`downloads.ts:1435` in `freeBytesAt`, then `:839` in `assertDisk`), DLSF-SB-5.
+
+- **Option A:** add "and the warning count" to the baseline exceptions of contract:dlsf-disk-rule; the candidate writes one.
+- **Option B:** the criterion says "at least one warning naming the folder".
+- **Recommendation:** A; one warning per refusal is the better log, and the refactor touches the line anyway.
+
+### DLSF-SF-3: Upload vectors depend on which members today's installer unpacks, and on the platform (blocks plan step 7)
+
+The engine zip upload unpacks only the members `pickInstallFiles` selects: every member of the server binary's folder, plus this platform's shared libraries elsewhere (`engines/zip-install.ts:116-150`). Two vectors break on that:
+
+- `zv-008` puts the member that expands past its declared size at the archive root (`liar.bin`). It is never unpacked, so today the upload installs (200), and the vector's 413 `zip_too_large` fails on the baseline build, though contract:dlsf-zip-upload-rules is "run on the baseline build too".
+- `zv-014` (`lib/libbad.so`, wrong CRC) is unpacked only where `.so` is a platform library (Linux, Termux). On macOS the upload installs; on Windows `bin/llama-server` is not the server binary name (`llama-server.exe`), so every upload vector answers `found: false`.
+
+- **Option A:** move `liar.bin` into `bin/` in `zv-008` (characterisation stays true), and state in checks.md that the upload contract and archive measures run on Linux, as the release contract already does.
+- **Option B:** change the behaviour so every member is unpacked or at least verified before install, whether selected or not. That makes DLSF-C-040.5 hold as written, but it is a behaviour change, and costs a full pass over archives with large unselected members.
+- **Recommendation:** A.
+
+### DLSF-SF-4: A stored member whose size differs from its declared size, and the link text cap (blocks plan step 7)
+
+DLSF-C-040 says "a member expands past its declared size (413, `zip_too_large`)". Today that holds for deflated members (`maxOutputLength`); a **stored** member whose compressed size differs from its declared size is refused 400 `bad_zip` ("does not match its declared size", `zip-reader.ts:235`). A streamed reader counts produced bytes for both methods.
+
+- **Option A:** keep today's answers: deflated past declared → 413 `zip_too_large`; any member producing a count other than declared, stored included → 400 `bad_zip`. Pure characterisation.
+- **Option B:** any member producing more than declared → 413, fewer → 400 `bad_zip`. Consistent with the criterion's wording; a stored liar's answer changes from 400 to 413.
+- **Recommendation:** A, and add a vector for the stored case so it is pinned.
+
+Also: a link member's text is today inflated whole up to `value:dlsf.zip.max_entry_bytes` (DLSF-SB-10). The streamed reader needs a cap on link text. Options: refuse the archive with `bad_zip` when a link's declared size exceeds 4096 bytes; or drop that link member as a dangling link (today's rule for links that resolve to nothing). Recommendation: drop it as dangling, which matches DLSF-C-041.5's "any other link member is dropped".
+
+### DLSF-SF-5: Taking the final name on a file system without hard links (blocks plan step 5)
+
+DLSF-C-101 asks for "an operation that fails when the name exists at that moment". The plan uses `link(part, dest)` then `unlink(part)`. FAT32 and exFAT (Android shared storage and SD cards, which the downloads already support, `onAndroidSharedStorage`), and some network shares, have no hard links: `link` fails with `EPERM`, `ENOTSUP` or `ENOSYS`. Node has no rename-without-replace.
+
+- **Option A:** fall back to an exclusive placeholder: `open(dest, 'wx')` (fails if the name exists), close it, then `rename(part, dest)` over the placeholder. Same disk use and speed; a window remains only against an actor that deletes our empty placeholder and writes its own file in the instant before the rename. An empty `dest` is visible for that instant, which a library scan could list.
+- **Option B:** fall back to `copyFile(part, dest, COPYFILE_EXCL)` then remove the part. No window at all, but twice the disk space and a full copy of a multi-GB file on slow SD storage.
+- **Option C:** on those file systems, refuse to finish (row `error`) with a new message. Safest, but downloads to SD cards stop working.
+- **Recommendation:** A.
+
+### DLSF-SF-6: A crash between the link and the unlink (plan step 5)
+
+After `link(part, dest)` both names point to the same file until `unlink(part)`. A kill in between leaves the row unfinished in the list with a complete `.part`; Resume gets 416 (the `.part` is complete), the 416 path finishes it, and the link now fails because `dest` exists: the row ends `dest_exists` for our own file, and the `.part` is removed. Today's equivalent window is DLSF-SB-3.
+
+- **Option A:** when `link` fails with `EEXIST` and `dest` and the part are the same file (same device and inode), the finish has already happened: remove the part and end `done`.
+- **Option B:** accept the mislabelled outcome as a crash artefact.
+- **Recommendation:** A. It costs one `stat` pair and only applies when the names are the same file, so a user's file is never taken for ours.
+
+### DLSF-SF-7: DLSF-C-021.4 "one warning" when one pause writes the list twice
+
+contract:dlsf-failure-warnings makes the list's folder unwritable, pauses a row, then makes the folder writable. Pausing a downloading row writes the list twice: once in `pause()` and once when its aborted transfer closes (`downloads.ts:1210`). If the folder is still unwritable at the second write, there are two failed writes and two warnings.
+
+- **Option A:** the step pauses a queued row (one write), or waits for the transfer to close before `makeWritable`, and expects one warning per failed write.
+- **Option B:** the manager reports a failing list write once until a write succeeds.
+- **Recommendation:** A in checks.md; B adds state for little gain.
+
+### DLSF-SF-8: Running the real HTTP client against named hosts over TLS
+
+contract:dlsf-token-and-redirects and inspect:dlsf-transfer-engineering (4) need the real `httpGet` to reach `huggingface.co` and `*.dlsf.test` on loopback over TLS with "the test certificate authority the daemon trusts in test builds". No such name routing or trust exists in the code.
+
+- **Option A:** two test-only options on `HttpGetInit`: `connect(url)` (socket to loopback, `Host` and SNI unchanged) and `ca`; the download harness passes them through the manager's seams; the harness creates the CA and leaf with `openssl` per run, nothing committed. Production never sets them.
+- **Option B:** an environment variable read in test builds (like `TURBOLLM_HF_BASE`), which keeps the parameters out of signatures but is process-wide state.
+- **Recommendation:** A.
+
+### DLSF-SF-9: "hard_kill" restart in the download harness
+
+The harness's restart has a `hard_kill` kind. In-process, a kill can be modelled as a crash image (copy the data folder and every `.part` while the source holds the body, abandon the old manager, start a new one on the copy), as media-store-integrity does; a real kill needs a child-process daemon.
+
+- **Recommendation:** crash image in-process for the contracts, child-process kill only in inspect:dlsf-download-list-writes, which kills between the temporary write and the rename. Confirm that is acceptable evidence.
+
+### DLSF-SF-10: Slow volume, small volume and the measures
+
+The slow volume (`dm-delay` or a throttled loop device) and the small volume (a size-limited tmpfs, or `hdiutil` on macOS) need root or OS setup that unit runs do not have. DLSF-C-005.5 is a characterisation run in contract:dlsf-body-end-failures.
+
+- **Recommendation:** in the unit suite, DLSF-C-005.5 injects `ENOSPC` on the partial file's write through fs-intercept (the daemon sees the same error); the small and slow volumes are used in the measure jobs on the reference machines (DLSF-C-022.3, and a repeat of DLSF-C-005.5). Confirm that the injected `ENOSPC` is acceptable for the contract.
+
+### DLSF-SF-11: The run log address route's path and answer
+
+DLSF-C-106 fixes the token rules but not the route. The plan uses `POST /api/v1/bench/log/address` answering the gallery's `TransferAddress` (`{ url, expires_at }`), 404 `no_bench_log` when there is no log. Putting it under `/api/v1/bench` makes lanAuth refuse exactly the callers the read refuses (DLSF-C-030.7) without a new entry in `requiredCapability`.
+
+- **Recommendation:** confirm the path and shape, so the test author binds to them.
+
+### DLSF-SF-12: How the "older host" of DLSF-C-050.5 is run in-process
+
+contract:dlsf-forwarded-ranges uses "a second H of the baseline build (an older host that ignores `Range`)". In-process tests boot the host from the current code. A route option to make the candidate host ignore `Range` would be a test seam in production code.
+
+- **Option A:** the older host is a real baseline-build daemon in a child process (git worktree of `731a03c0`, linked to the forwarding device by URL).
+- **Option B:** the link pair's proxy strips `Range` and `If-Range` from requests to the host, which is exactly what an older host's behaviour looks like from the forwarding device.
+- **Recommendation:** B for the contract (deterministic, no second build), A once in the measure job.
+
+### DLSF-SF-13: The ETag on a forwarded answer behind an older host
+
+DLSF-C-050 says every forwarded answer carries `accept-ranges` and the ETag; DLSF-C-050.7 that forwarded and local answers carry the same ETag. An older host sends no ETag on its media file read.
+
+- **Option A:** the forwarding device always builds the ETag from the item ID (`"<media id>"`), as the local branch does, whatever the host sent. A browser that then sends `If-Range: "<id>"` to an older host gets 200 with the whole file, which is correct.
+- **Option B:** relay the host's ETag only, none from an older host; DLSF-C-050's "on every answer" does not hold behind an older host.
+- **Recommendation:** A; the plan's one header builder does this.
