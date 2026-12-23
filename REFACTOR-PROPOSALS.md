@@ -1443,3 +1443,77 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `DownloadsPanel.test.tsx`.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised while planning error-surfacing · web-typescript
+
+Numbering is local to this feature (ERRS-RP-n). None blocks the plan (`docs/dexter/error-surfacing-web-typescript-plan.md`).
+
+## ERRS-RP-1: No daemon warn boundary; failure lines go straight to `console`
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts:502`, `:686-691`, `:724-725`; `turbollm/src/engines/slot-cache.ts:155-163`, `:182-197`; `turbollm/src/media/backend/forwarding/forwarding.ts:120`, `host-connection.ts:72`, `forwarded-media.ts:152`; `turbollm/src/services/engine-lifecycle.ts:233`; against `ForwardedVerdictsDeps.warn` (`media/nsfw/forwarded-verdicts.ts:27`) and `AttachmentJanitorDeps.log`, which take a sink.
+- **Problem:** hidden dependency on a global output (code-quality: every outbound effect behind an injected boundary); two styles side by side.
+- **Evidence:** tests must patch `console` to see these lines (the shared capture records each twice today, RP-10); four features (error-surfacing, route-modules RTMD-C-013, chat-engine-fixes CHEF-C-104, downloads-safety) each add failure lines.
+- **Proposal:** the `WarnLine` type and `stderrWarn` this plan adds in `src/observability/warn-line.ts`, taken at construction by every unit that writes a failure line; composition roots pass `stderrWarn`.
+- **Safety net:** each site's existing suite with an injected recorder; the shared capture for the stderr route.
+- **Size and risk:** about ten files, mechanical; other features' new lines should use it.
+- **Blocks this feature?** No (this plan introduces the boundary for its own sites only).
+
+## ERRS-RP-2: The attachment janitor sends failures and progress through one stdout sink
+
+- **Where:** `turbollm/src/chat/attachment-janitor.ts:96-139` (`attachment cleanup failed`, `orphan sweep failed`, `thumbnail sweep failed` and the progress lines all via `log`); `turbollm/src/boot.ts:845` (`log: console.log`); `turbollm/src/chat/attachments.ts:326-330`, `:343-350` (`readdir`, `stat`, `unlink` failures swallowed).
+- **Problem:** failures written at info level to standard output, and file-system failures swallowed (code-quality: errors).
+- **Evidence:** an attachment folder that cannot be read collects nothing, silently, every day.
+- **Proposal:** failures through the janitor's `warn` sink (added by this plan for unreadable rows only); `collectGarbage` reports read and removal failures.
+- **Safety net:** the janitor and attachment store suites with a failing folder.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## ERRS-RP-3: The event channel connection is assembled inline, and its sinks hide stream state
+
+- **Where:** `turbollm/src/events/events-routes.ts:49-74` (`serveEventChannel`, `untilClientLeaves`), `:21-24` (`InvalidationSink`); `turbollm/src/media/events/media-relay.ts:15-17` (`MediaSink`), `:73-78` (`close`).
+- **Problem:** one closure owns the subscription, heartbeat, feed and abort wait with no object to end it (code-quality: explicit concurrency, cancel on scope end); a relay cannot end its connection.
+- **Evidence:** ERRS-SB-1 (a closed relay leaves the stream open) and ERRS-SB-2 (late abort registration leaks a connection).
+- **Proposal:** an `EventChannelConnection` that registers its abort first, owns the heartbeat, subscription and feed, and exposes `end()` to the relay; sinks expose `aborted` and `closed`.
+- **Safety net:** the events-routes suite, the parent's progress and store-notice suites, ERRS-C-007 suites.
+- **Size and risk:** three files; the Turbo Link façade's media stream uses the same function.
+- **Blocks this feature?** No.
+
+## ERRS-RP-4: `ConfigStore.load` does file-system work with no boundary in a 2 275-line module
+
+- **Where:** `turbollm/src/config/config.ts:1055-1086` (`sweepDeadSaveTmps`, over the complexity limit), `:1115-1163` (`load`: `readFileSync`, `statSync`, `writeFileSync`, `chmodSync` inline); the file size (Biome `noExcessiveLinesPerFile`), and `:889`, `:1139` (`dexter-atomic-file-write`).
+- **Problem:** untestable side effects and a god module (code-quality: structure, boundaries).
+- **Evidence:** the config-load failures of ERRS-C-012 can only be forced through a seam this plan has to add; ERRS-SB-9 (`null` config) sits in the same function.
+- **Proposal:** split `config.ts` into schema and defaults, migration, validation and the store; the store takes a `ConfigFiles` boundary for every file operation (this plan adds it for two).
+- **Safety net:** the eleven config suites plus a load characterisation over a temp dir.
+- **Size and risk:** large; imported across the daemon.
+- **Blocks this feature?** No.
+
+## ERRS-RP-5: `slot-cache.ts` keeps a module-level map and a comment-only catch
+
+- **Where:** `turbollm/src/engines/slot-cache.ts:125` (`savesStarted`), `:190-192` (`catch { /* best-effort cleanup */ }`).
+- **Problem:** module-level mutable state shared by every guard in the process; swallowed removal failure.
+- **Evidence:** two guards in one test process share save counts; a restore file that cannot be removed leaves no trace.
+- **Proposal:** move the save counter into the prompt-cache unit gpu-guard-split creates; log the removal failure with the path and code.
+- **Safety net:** gpu-guard-split's prompt-cache suites.
+- **Size and risk:** small, after gpu-guard-split.
+- **Blocks this feature?** No.
+
+## ERRS-RP-6: The delete queue is re-read in full for every delete sent
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:180-182` (`nextDelete` reads `queuedDeletes(linkId)[0]`), `forwarded-repository.ts:74-77`.
+- **Problem:** quadratic work for a long queue (code-quality: performance), next to the order defect ERRS-SB-4.
+- **Evidence:** a device that comes back after deleting many items reads the whole queue once per item.
+- **Proposal:** `nextQueuedDelete(linkId)` with `ORDER BY rowid LIMIT 1`.
+- **Safety net:** ERRS-C-006 suites.
+- **Size and risk:** one query; small.
+- **Blocks this feature?** No.
+
+## ERRS-RP-7: Two full host listings on every link return
+
+- **Where:** `turbollm/src/media/nsfw/forwarded-verdicts.ts:126-136` (`catchUp`) and the reconciliation this plan adds (ERRS-C-104).
+- **Problem:** the same pages are read twice per reconnect (code-quality: performance, one source of truth).
+- **Evidence:** a device with thousands of items pages the host's list twice on every link return.
+- **Proposal:** one listing pass in `Forwarding`'s `opened` step that hands each page to both the verdict catch-up and the reconciliation.
+- **Safety net:** the MGNB forwarding suites and ERRS-C-010.7 to .10.
+- **Size and risk:** two files; touches the nsfw-blur observer contract.
+- **Blocks this feature?** No.

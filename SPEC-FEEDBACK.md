@@ -1394,3 +1394,77 @@ The test reads `clock.pending()` right after `clock.advance(50_000)`, then waits
 **Recommendation:** have the test wait for each job to end (or for the queue to drain) before the next create, or create the videos in batches under 50. Left red. The test was not changed.
 
 **Outcome (test author, fix mode):** test defect, fixed in the test. `createVideos` in `videos-list.test.ts` now creates in batches of 40 (under `value:mgen.queue.max_jobs` 50) and waits for each batch's end events before the next, so no create meets `429 queue_full` whatever the machine's speed. MGAP-C-043.3 still creates 120 videos, so `limit=500` lowered to 100 with `has_more: true` is still proved. Green twice against e73823ef.
+
+## error-surfacing · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/error-surfacing-web-typescript-plan.md`). Numbering is local to this feature (ERRS-SF-n). ERRS-SF-1 and ERRS-SF-5 need the owner's decision before the build step named; the others can be settled by the test author or accepted as recommended.
+
+### ERRS-SF-1: One or two lines for a failed prompt-cache restore (ERRS-C-001.6, ERRS-C-101, GPGS-C-103.5)
+
+Today `restoreSlot` writes `[slot-cache] could not restore the prompt cache (...)` (`slot-cache.ts:195-197`) or `[slot-cache] restore returned <status>` (`:182-185`), and returns false. gpu-guard-split's plan makes its prompt-cache unit log one more warning naming the model when `restoreSlot` returns false (GPGS-C-103.5). After both features a failed restore writes two warn lines, while ERRS-C-101 says every handled failure writes one, and flow:errs-restore-request-fails observes "one warn line saying the prompt cache could not be restored".
+
+**Options:** (a) one line, written by the prompt-cache unit, naming the model and the reason: `restoreSlot` returns the reason instead of logging it (changes the `[slot-cache]` wording that ERRS-C-001.6 calls characterisation); (b) one line, written by `restoreSlot`, which is given the model name to include (no second line in the prompt-cache unit; GPGS-C-103.5's "one warning naming the model" still holds); (c) accept two lines and say so in ERRS-C-101.
+
+**Recommendation:** (b): keeps the existing `[slot-cache]` text and component and satisfies GPGS-C-103.5 and ERRS-C-001.6 with one line. Needed before build step 4.8.
+
+### ERRS-SF-2: The restore deadline boundary and the skip lines' wording (ERRS-C-001.3, ro-004, ro-005; GPGS-C-103.3, rw-006, rw-007)
+
+ERRS ro-004 restores when the engine runs at exactly 130 s; GPGS rw-007 ends the wait when it runs at 130 001 ms. gpu-guard-split's plan sets a 130 000 ms timer, which on a manual clock fires before a state change applied at the same instant, so ro-004 would be skipped. Separately, GPGS vectors rw-004, rw-007, rw-008 and rw-010 expect `warnings_naming: []`, a list of warnings that name the model.
+
+**Recommendation:** the deadline timer fires at 130 001 ms (the wait ends once more than 130 000 ms have passed, as today's `Date.now() > deadline`), which satisfies both vector sets; the ERRS skip lines name the component and the reason but not the model (`wl-001` already has that form). No spec text change needed; the gpu-guard-split implementer should take the 130 001 ms timer.
+
+### ERRS-SF-3: Hono's SSE stream never rejects a write (ERRS-C-003.2, ERRS-C-003.3, ERRS-C-007.1, ERRS-C-106.1; stream and relay drivers)
+
+`StreamingApi.write` in hono 4.13.13 catches every writer error (`node_modules/hono/dist/utils/stream.js`, `write`), and `writeSSE` calls it. On a running daemon a keep-alive or key write therefore never fails, whether the page is open or gone, and a media relay write to a gone page resolves instead of failing; the relay is closed by the route's abort handling. The stream driver's "connection made to fail on the next write while it stays open" cannot be produced on the real stream without a test-only production seam.
+
+**Recommendation:** observe ERRS-C-003.2 to .4, ERRS-C-007.1 to .3 and ERRS-C-106.1 at the relay objects (`InvalidationRelay`, `MediaRelay`) with a scripted sink that exposes `aborted` and `closed` like hono's, and keep the running-daemon part for C1 leaving, C4 delivery and R4. The owner should know these warn lines guard against a failure hono does not surface today (they cover a future sink or a hono change).
+
+### ERRS-SF-4: "Export address" of one item is not defined (ERRS-C-010.4, hr-004)
+
+The device answers one address request per item, `POST /api/v1/media/:id/address` with `purpose` `download` or `view` (`media-transfer-routes.ts:52-64`). The gallery spec names no per-item "export address"; chat export plans check reachability of the first host item (`chat-exports.ts:93-102`) and do not answer not found for one item.
+
+**Recommendation:** hr-003 is `purpose: download` and hr-004 is `purpose: view` on the address route. If the owner meant the chat export plan, say what it should answer when one of its items is deleted on the host.
+
+### ERRS-SF-5: The reconciliation compares items by link record while the host lists by link identity (ERRS-C-010.7, rc-008, ERRS-C-104)
+
+The device records each host item under its link record ID (`forwarded_media.link_id`). The host lists items whose credential is the calling link token's identity (`media-routes.ts:20-34`, `credential.identity`). If the link is paired again with a new token (new identity, same link record), or an item on the host was stored under another credential, the host's complete list omits those items and rc-008's rule ("a complete empty list deletes every earlier item of this link") deletes all of them on the device, with `media.deleted` notices, though the host still has them.
+
+**Options:** (a) as written; (b) reconcile only items whose host credential matches the identity the list was read with (needs the identity recorded per item); (c) before deleting, confirm each unlisted item with one host record read and delete only on `deleted`.
+
+**Recommendation:** (c): it keeps ERRS-C-104's paging (the list still decides which items to check) and cannot delete an item the host still holds. Needed before build step 4.6.
+
+### ERRS-SF-6: The forwarding device exists only with the Android media platform (ERRS-C-006, 009, 010, 011, ERRS-W-001.1)
+
+`MediaModule` builds `Forwarding` only when `platform === 'android'` (`media-module.ts:110`), which the desktop daemon sets only through the test seam `media.platform` (`media-boot.ts:67`). The spec's "Not in scope: Android-only behaviour" and the web target sit oddly with four requirements that run only on that platform, and flow:errs-daemon-stderr needs "F as a separate process", for which the desktop CLI has no switch.
+
+**Recommendation:** accept that these run in-process through `bootLinkPair` (`media.platform: 'android'`), and for flow:errs-daemon-stderr start F as a child process running a test entry script that boots with that seam. No production flag.
+
+### ERRS-SF-7: What counts as a readable attachments list, and one line per message (ERRS-C-005, ERRS-C-107)
+
+`parseAttachments` keeps only the string entries of an array (`attachment-janitor.ts:51-58`). An array with a non-string entry is "a list", but the backfill would rewrite it without those entries. A malformed row holding both `"data:image/` and `"attachment:` is met by the backfill and by the collection, so a naive build writes two lines for it in one run.
+
+**Recommendation:** an array with any non-string entry is unreadable (fail closed: skipped by the backfill, blocks the collection); one warn line per message ID per run.
+
+### ERRS-SF-8: A restore skipped because the engine's address is unknown (ERRS-C-001)
+
+`restoreAfterReady` also returns with no line when `manager.target()` is null while the model runs (`comfy-guard.ts:617-618`). ERRS-C-001 lists three reasons and not this one.
+
+**Recommendation:** treat it as a fourth skip reason with its own line (`the engine address is unknown`), or state that it is out of scope. It is practically unreachable.
+
+### ERRS-SF-9: The engine restart line names no bracketed component (ERRS-C-004.3, inspect:errs-warn-line-sites)
+
+The line is `engine restart failed: ${e}` (`engine-lifecycle.ts:233`), which prints `Error: <message>`. inspect:errs-warn-line-sites requires each line to name its component.
+
+**Recommendation:** accept `engine restart` as the component (characterisation, no change).
+
+### ERRS-SF-10: The shared log capture has no stream or level (all methods, TSUP-C-034, TSUP-D-004)
+
+`errs_warn_lines` judges each line's source (`daemon_stderr`, `daemon_stdout`) and level. TSUP's `captureDaemonLog` (`jobs-capture.ts:96-124`) records text only, and TSUP-D-004 allows one log capture.
+
+**Recommendation:** after test-support merges, the test author adds `source` and `level` to that capture's entries (the console method gives the level, the patched stream gives the source) instead of writing a second capture helper.
+
+### ERRS-SF-11: The classifier contract needs the shipped model file
+
+contract:errs-classifier-drain loads "the test install's shipped classifier model". It is fetched at build time into `turbollm/.nsfw-classifier/` (untracked); a fresh worktree does not have it, and the pass rules make its absence a failure.
+
+**Recommendation:** the test reads the model path from the install manifest and fails with a clear message naming the missing file; worktrees link `turbollm/.nsfw-classifier/` from the main checkout as they do `node_modules`.
