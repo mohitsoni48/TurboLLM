@@ -32,7 +32,8 @@ test('CU-C-004.3 a vision model is sent the page outline and the current page pi
 
 async function assertEndsNoAction(script: ModelReply[]): Promise<void> {
   const h = await createHarness()
-  h.model.script = script
+  // The scripted model empties the array it is given, and the count below needs the full one.
+  h.model.script = [...script]
   const run = await h.state(await h.start(), 'failed')
   assert.equal(run.reason, 'no-action')
   assert.deepEqual(h.page.acts, [])

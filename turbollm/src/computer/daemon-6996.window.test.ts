@@ -16,7 +16,9 @@ import { bootTestDaemon } from '../test-support/test-daemon'
 import {
   browserProcesses, FIXTURE, killBrowsers, mainProcess, serveFixtures, waitFor,
 } from '../test-support/tests/computer-browsers'
-import { call, type ComputerPorts, finish, ScriptedModel } from '../test-support/tests/computer-fakes'
+import {
+  call, click, type ComputerPorts, finish, type ModelInput, type Scripted, ScriptedModel,
+} from '../test-support/tests/computer-fakes'
 import { tmpDir } from '../test-support/tmp'
 
 const CHILD = 'TURBOLLM_COMPUTER_CHILD'
@@ -72,37 +74,47 @@ function recordRequests() {
 }
 
 /** Every way a page asks for an address without the user doing anything. */
-const probes = (targets: string[]) => `<p>probe</p><script>
-  for (const url of ${JSON.stringify(targets)}) {
+const probing = (targets: string[]) => `for (const url of ${JSON.stringify(targets)}) {
     fetch(url, { mode: 'no-cors' }).catch(() => {})
     new Image().src = url + '-image'
     const frame = document.createElement('iframe'); frame.src = url + '-frame'; document.body.append(frame)
     try { new WebSocket(url.replace('http', 'ws') + '-socket') } catch {}
-  }
+  }`
+
+/** Probes as it loads, and says on its own address when it has. */
+const probesOnLoad = (targets: string[]) => `<p>probe</p><script>
+  ${probing(targets)}
   setTimeout(() => fetch('/probed'), 1500)
 </script>`
 
-async function visitProbes(targets: string[], listed: { enginePorts?: number[]; publishedHosts?: string[] } = {}) {
-  const fixtures = await serveFixtures({ '/probe': probes(targets), '/redirect': '' })
+/** Probes only when the agent clicks, so a test can change what is TurboLLM's after the page has loaded. */
+const probesOnClick = (targets: string[]) => `<button onclick="probe()">Probe</button><script>
+  function probe() { ${probing(targets)} }
+</script>`
+
+type Fixtures = NonNullable<Awaited<ReturnType<typeof serveFixtures>>>
+type Requests = ReturnType<typeof recordRequests>['all']
+
+interface Visit {
+  page: string
+  publishedHosts?: string[]
+  /** What the model does once the page is open. */
+  afterOpen: (own: { enginePorts: number[] }) => Scripted[]
+  probed: (fixtures: Fixtures, requests: Requests) => boolean
+}
+
+async function visit({ page, publishedHosts = [], afterOpen, probed }: Visit) {
+  const fixtures = await serveFixtures({ '/probe': page, '/redirect': '' })
   assert.ok(fixtures, 'port 6997 is taken by something this test does not own')
   const model = new ScriptedModel()
-  const own = { appPort: 6996, enginePorts: [] as number[], publishedHosts: listed.publishedHosts ?? [], machineNames: [] }
-  model.script = [
-    call('open_url', { url: `${FIXTURE}/probe` }),
-    () => {
-      // Listed only after the fixture page has loaded, as an engine started after the browser is.
-      own.enginePorts = listed.enginePorts ?? []
-      return call('wait')
-    },
-    call('wait'),
-    finish(),
-  ]
+  const own = { appPort: 6996, enginePorts: [] as number[], publishedHosts, machineNames: [] }
+  model.script = [call('open_url', { url: `${FIXTURE}/probe` }), ...afterOpen(own), call('wait'), finish()]
   const requests = recordRequests()
   const resolver = async () => ['127.0.0.1']
   const { d, ended } = await daemon({ model, ownAddresses: () => own, resolver }, 'Test localhost:6997')
   try {
     assert.equal((await ended()).state, 'finished')
-    await waitFor(() => fixtures.hit('/probed').length === 1, 'the page to finish probing')
+    await waitFor(() => probed(fixtures, requests.all), 'the page to finish probing')
   } finally {
     requests.stop()
     await d.stop()
@@ -110,6 +122,21 @@ async function visitProbes(targets: string[], listed: { enginePorts?: number[]; 
     await fixtures.close()
   }
   return { requests: requests.all, fixtures }
+}
+
+const visitProbes = (targets: string[], publishedHosts?: string[]) => visit({
+  page: probesOnLoad(targets),
+  publishedHosts,
+  afterOpen: () => [call('wait')],
+  probed: (fixtures) => fixtures.hit('/probed').length === 1,
+})
+
+/** The ref the model was given for the button of this name. */
+function buttonRef(input: ModelInput, name: string): string {
+  const shown = (input.messages as { content: unknown }[]).map((m) => String(m.content)).join('\n')
+  const found = new RegExp(`\\[([^\\]]+)\\] button "${name}"`).exec(shown)
+  assert.ok(found, `the model was shown no ${name} button`)
+  return found[1]
 }
 
 test('CU-C-021.2 a request from a page in the controlled browser to the app\'s address is blocked', { skip }, async () => {
@@ -122,15 +149,25 @@ test('CU-C-021.2 a request from a page in the controlled browser to the app\'s a
 })
 
 test('CU-C-021.3 page requests to an engine port TurboLLM started later are blocked', { skip }, async () => {
-  const fixtures = await serveFixtures({})
-  assert.ok(fixtures)
-  await fixtures.close()
-  const run = await visitProbes(['http://127.0.0.1:6997/engine'], { enginePorts: [6997] })
-  assert.deepEqual(run.fixtures.hit('/engine').map((s) => s.path), [])
+  const probes = (requests: Requests) => requests.filter((r) => r.url.includes('/engine'))
+  const { requests, fixtures } = await visit({
+    page: probesOnClick(['http://127.0.0.1:6997/engine']),
+    // Listed only after the page has loaded, as an engine started after the browser is, and before the page probes.
+    afterOpen: (own) => [(input) => {
+      own.enginePorts = [6997]
+      return click(buttonRef(input, 'Probe'))
+    }],
+    // The fetch, the image and the frame. Port 6997 is closed to the page now, so it cannot say that it is done.
+    probed: (_, all) => probes(all).length >= 3 && probes(all).every((r) => r.response.writableEnded),
+  })
+  assert.deepEqual(fixtures.hit('/engine').map((s) => s.path), [])
+  for (const { url, response } of probes(requests)) {
+    assert.ok(response.statusCode >= 400, `${url} was answered ${response.statusCode}`)
+  }
 })
 
 test('CU-C-021.4 page requests to a published TurboLLM address are blocked', { skip }, async () => {
-  const run = await visitProbes(['http://box.example-tunnel.net:6997/published'], { publishedHosts: ['box.example-tunnel.net'] })
+  const run = await visitProbes(['http://box.example-tunnel.net:6997/published'], ['box.example-tunnel.net'])
   assert.deepEqual(run.fixtures.hit('/published').map((s) => s.path), [])
 })
 
