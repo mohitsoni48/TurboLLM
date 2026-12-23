@@ -262,7 +262,9 @@ for (const criterion of ['CU-C-016.1', 'CU-C-016.2', 'CU-C-016.3', 'CU-C-016.4',
   test(`${criterion} each of its risk cases asks, or not, on a real page`, { skip: vectorsMissing }, async (t) => {
     const w = await world(t)
     if (!w) return
-    const cases = vectors('risk').filter((c) => c.note.includes(criterion))
+    // A whole criterion ID: CU-C-016.1 is not CU-C-016.10.
+    const named = new RegExp(`${criterion.replaceAll('.', '\\.')}(?!\\d)`)
+    const cases = vectors('risk').filter((c) => named.test(c.note))
     assert.ok(cases.length > 0)
     for (const c of cases) await assertRiskCase(w, c.id, c.input, c.expect.asks)
   })

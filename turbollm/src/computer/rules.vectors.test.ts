@@ -92,6 +92,9 @@ each('risk', 'CU-C-016.1', async ({ input, expect }) => {
     modelMarks: input.model_marks,
     autoAllow: input.auto_allow,
     pageText: input.page_text,
+    key: input.key,
+    chooses: input.chooses && { kind: input.chooses.kind, name: input.chooses.name, accessibleName: input.chooses.accessible_name },
+    unclassified: input.unclassified,
   })
   assert.deepEqual({ asks: got.asks, signals: [...got.signals].sort() }, { asks: expect.asks, signals: [...expect.signals].sort() })
 })

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { call } from '../test-support/tests/computer-fakes'
+import { call, finish } from '../test-support/tests/computer-fakes'
 import { savedText } from '../test-support/tests/computer-harness'
 import { BOTH_SPELLINGS, pageWorld, TASK, type World } from '../test-support/tests/computer-world'
 
@@ -275,4 +275,78 @@ test('characterisation: CU-C-016.4 a field whose every name is harmless is typed
   w.fixtures.routes['/page'] = `<label>Details <input title="Required" placeholder="Promo code" name="promo" ${typed}></label>`
   const { run } = await w.firstStop([w.open(PAGE), typeValue(w, VALUE)])
   assert.equal(run.state, 'finished', JSON.stringify(run.pending))
+})
+
+// ── A form sent by the page's own script ───────────────────────────────────────────────────────────────────────
+
+const sentFields = '<input name=a aria-label="Name"><input name=b aria-label="Note">'
+const SCRIPTED: { title: string; markup: string; press: 'click' | 'Enter' }[] = [
+  {
+    title: 'a button of type button calling form.submit()',
+    markup: `<form action="/fired">${sentFields}<button type=button onclick="this.form.submit()">Continue</button></form>`,
+    press: 'click',
+  },
+  {
+    title: 'a link calling form.submit()',
+    markup: `<form action="/fired">${sentFields}</form><a href="#n" onclick="document.forms[0].submit();return false">Continue</a>`,
+    press: 'click',
+  },
+  {
+    title: 'Enter on a button of type button calling requestSubmit()',
+    markup: `<form action="/fired">${sentFields}<button type=button onclick="this.form.requestSubmit()">Continue</button></form>`,
+    press: 'Enter',
+  },
+]
+
+const pressOn = (w: World, press: 'click' | 'Enter', name: string) => () =>
+  press === 'click' ? call('click', { ref: w.named(name) }) : call('press_key', { key: press, ref: w.named(name) })
+
+for (const { title, markup, press } of SCRIPTED) {
+  test(`CU-C-016.2 CU-C-015.1 a GET form that is no search, sent by ${title}, asks first`, async (t) => {
+    const w = await pageWorld(t)
+    if (!w) return
+    w.fixtures.routes['/page'] = markup
+    const { id, run } = await w.firstStop([w.open(PAGE), pressOn(w, press, 'Continue')])
+    await sleep(500)
+    assert.equal(w.fixtures.hit('/fired').length, 0, `sent with no approval; state=${run.state}`)
+    assert.ok(run.pending?.risks?.includes('form'), JSON.stringify(run.pending))
+    await w.answerAll(id, 'allow')
+    await sleep(500)
+    assert.equal(w.fixtures.hit('/fired').length, 1, 'Allow sends it exactly once')
+  })
+}
+
+test('characterisation: CU-C-016.7 a search form sent by a script does not ask', async (t) => {
+  const w = await pageWorld(t)
+  if (!w) return
+  w.fixtures.routes['/page'] = '<form role=search action="/fired"><input name=q><button type=button onclick="this.form.requestSubmit()">Continue</button></form>'
+  const { run } = await w.firstStop([w.open(PAGE), pressOn(w, 'click', 'Continue')])
+  assert.equal(run.state, 'finished', JSON.stringify(run.pending))
+  assert.equal(w.fixtures.hit('/fired').length, 1)
+})
+
+// ── A password typed one key press at a time ───────────────────────────────────────────────────────────────────
+
+const KEYED = 'q7!zK2'
+
+test('CU-C-017.2 CU-C-028.2 CU-C-028.5 a password pressed key by key is shown in each request and saved nowhere', async (t) => {
+  const w = await pageWorld(t)
+  if (!w) return
+  w.fixtures.routes['/page'] = `<input type=password aria-label="Password" autofocus oninput="fetch('/changed?' + this.value.length)">`
+  w.h.model.script = [
+    w.open(PAGE),
+    ...[...KEYED].map((key) => call('press_key', { key })),
+    finish(`Signed in using ${KEYED}`),
+  ]
+  const id = await w.h.start(TASK)
+  const shown: unknown[] = []
+  let run = await w.h.until(id, (r) => r.pending !== null || r.state !== 'running', 'a request or the end')
+  while (run.pending) {
+    shown.push({ text: run.pending.text, sensitive: run.pending.sensitive })
+    await w.h.answer(id, run.pending.id, 'allow')
+    run = await w.h.until(id, (r) => r.pending !== null || r.state !== 'running', 'a request or the end')
+  }
+  assert.equal(w.fixtures.hit(`/changed?${KEYED.length}`).length, 1, 'the password did not reach the field')
+  assert.deepEqual(shown, [...KEYED].map((text) => ({ text, sensitive: true })))
+  assert.ok(!savedText(w.h.dataDir).includes(KEYED), 'the saved record holds the password')
 })

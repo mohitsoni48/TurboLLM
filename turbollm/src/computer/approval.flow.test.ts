@@ -318,3 +318,44 @@ test('characterisation: saving a setting that does not move the daemon leaves th
   await h.state(await h.start(), 'finished')
   assert.equal(h.browsers.launched.length, 1)
 })
+
+/** A run stopped at the request for one character pressed into the password field. */
+async function atKeyed(reply: ModelReply, sensitive: boolean) {
+  const h = await createHarness()
+  Object.assign(h.page, { inspect: async () => ({ name: 'Password', controls: [], sensitive, unclassified: false }) })
+  return atSend([reply, finish()], h)
+}
+
+test('CU-C-017.2 a character pressed into a sensitive field is shown as sensitive text to be typed', async () => {
+  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3' }), true)
+  assert.deepEqual(request.risks, ['sensitive-field'])
+  assert.equal(request.text, 'z')
+  assert.equal(request.sensitive, true)
+  await h.stop(id)
+})
+
+test('CU-C-017.2 a character pressed into an ordinary field shows the text to be typed', async () => {
+  const { h, id, request } = await atKeyed(call('press_key', { key: 'z', ref: 'e3', risky: true }), false)
+  assert.equal(request.text, 'z')
+  assert.equal(request.sensitive, false)
+  await h.stop(id)
+})
+
+for (const [what, reply] of [['a click', click('e1')], ['a press of Enter', call('press_key', { key: 'Enter', ref: 'e1' })]] as const) {
+  test(`characterisation: CU-C-016.14 CU-C-017.4 ${what} asks as unclassified when the browser cannot report the target`, async () => {
+    const h = await createHarness()
+    Object.assign(h.page, { inspect: async () => { throw new Error('gone') } })
+    const { id, request } = await atSend([reply, finish()], h)
+    assert.deepEqual(request.risks, ['unclassified'])
+    assert.deepEqual(h.page.acts, [])
+    await h.stop(id)
+  })
+}
+
+test('characterisation: CU-C-016.14 an arrow key does not ask when the browser cannot report the target', async () => {
+  const h = await createHarness()
+  Object.assign(h.page, { inspect: async () => { throw new Error('gone') } })
+  h.model.script = [call('press_key', { key: 'ArrowDown', ref: 'e1' }), finish()]
+  await h.state(await h.start('Look'), 'finished')
+  assert.deepEqual(h.page.acts, [{ type: 'key', key: 'ArrowDown', ref: 'e1' }])
+})

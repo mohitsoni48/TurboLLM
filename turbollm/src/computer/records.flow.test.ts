@@ -200,3 +200,65 @@ test('CU-C-028.5 exact copies are removed from saved reasons and the final answe
   assert.ok(run.steps.some((s) => s.reason.startsWith('typed ') && !s.reason.includes(SECRET)))
   assert.ok(!savedText(h.dataDir).includes(SECRET))
 })
+
+/** The browser's account of a focused password field, as the real one reports it. */
+const PASSWORD_TARGET = { name: 'Password', controls: [], sensitive: true, unclassified: false }
+
+const presses = (value: string) => [...value].map((key) => call('press_key', { key, ref: 'e3', reason: 'sign in' }))
+
+/** A run whose password reaches the field one key press at a time, after and before it is written down elsewhere. */
+async function keyedRun(secret: string, typing: ModelReply[] = presses(secret)) {
+  const h = await createHarness()
+  h.page.elements = [button('e1', 'Next page'), passwordField('e3')]
+  Object.assign(h.page, { inspect: async () => PASSWORD_TARGET })
+  h.model.script = [
+    call('ask_user', { question: 'Password?', needs: 'answer', reason: `asking for ${secret}` }),
+    ...typing,
+    click('e1', { reason: `typed ${secret} already` }),
+    finish(`Signed in using ${secret}`),
+  ]
+  const id = await h.start(`Sign in with ${secret}`)
+  await h.answer(id, (await h.pending(id)).id, 'answer', `The password is ${secret}`)
+  for (;;) {
+    const run = await h.until(id, (r) => r.pending !== null || r.state !== 'running', 'a request or the end')
+    if (!run.pending) return { h, run }
+    await h.answer(id, run.pending.id, 'allow')
+  }
+}
+
+test('CU-C-028.2 a password typed one character at a time is absent from the saved step record and the logs', async (t) => {
+  const logged = captureConsole(t)
+  const { h, run } = await keyedRun(SECRET)
+  assert.equal(h.page.acts.filter((a) => a.type === 'key').length, SECRET.length)
+  assert.ok(!JSON.stringify(run.steps).includes(SECRET), 'a step holds the password')
+  assert.ok(!savedText(h.dataDir).includes(SECRET), 'the saved record holds the password')
+  assert.ok(!logged().includes(SECRET))
+})
+
+test('CU-C-028.4 a password typed one character at a time is removed from the saved task and answers', async () => {
+  const { run } = await keyedRun(SECRET)
+  assert.ok(run.task.startsWith('Sign in with ') && !run.task.includes(SECRET), run.task)
+  const answered = run.steps.find((s) => s.action === 'ask_user') as { answer?: string }
+  assert.ok(answered.answer?.startsWith('The password is ') && !answered.answer.includes(SECRET), String(answered.answer))
+})
+
+test('CU-C-028.5 a password typed one character at a time is removed from saved reasons and the final answer', async () => {
+  const { run } = await keyedRun(SECRET)
+  assert.ok(run.answer?.startsWith('Signed in using ') && !run.answer.includes(SECRET), String(run.answer))
+  for (const step of run.steps) assert.ok(!step.reason.includes(SECRET), step.reason)
+})
+
+test('CU-C-028.2 a passphrase with a space, typed one character at a time, is absent from the saved record', async () => {
+  const secret = 'horse 9!battery'
+  const { h } = await keyedRun(secret)
+  assert.ok(!savedText(h.dataDir).includes(secret), 'the saved record holds the passphrase')
+})
+
+test('CU-C-028.2 CU-C-028.4 a password typed in part with type and finished key by key is absent from the saved record', async () => {
+  const [start, rest] = ['pw-7Qx!f', 'Kv93#mZ']
+  const typing = [call('type', { ref: 'e3', text: start, reason: 'start' }), ...presses(rest)]
+  const { h, run } = await keyedRun(start + rest, typing)
+  assert.ok(!run.task.includes(rest), run.task)
+  assert.ok(!String(run.answer).includes(rest), String(run.answer))
+  assert.ok(!savedText(h.dataDir).includes(rest), 'the saved record holds the rest of the password')
+})
