@@ -3,9 +3,9 @@
 Input: {"rows": [{"id": str, "attachments": the stored attachments text, "local": bool}],
         "files": [{"name": str, "age_s": int}], "grace_s": int}
 The backfill reads local rows whose text holds an inline image (`"data:image/`); the collection reads rows whose text
-names an attachment file (`"attachment:`). A value is readable when it parses as a list.
-Output: {"deleted": sorted file names, "warned": sorted message IDs, "unchanged": sorted IDs the backfill must leave
-         byte-for-byte as they are, "sweeps_ran": true}
+names an attachment file (`"attachment:`). A value is readable when it parses as a list whose every entry is text.
+Output: {"deleted": sorted file names, "warned": sorted message IDs, one warn line each in the run, even for a row both
+         steps met, "unchanged": sorted IDs the backfill must leave byte-for-byte as they are, "sweeps_ran": true}
 A run that met an unreadable row deletes no attachment file; otherwise files older than the grace period that no
 readable row names are deleted.
 """
@@ -28,15 +28,16 @@ def evaluate(case: dict) -> dict:
     }
 
 
-def attachment_list(text: str) -> list | None:
+def attachment_list(text: str) -> list[str] | None:
     try:
         parsed = json.loads(text)
     except ValueError:
         return None
-    return parsed if isinstance(parsed, list) else None
+    is_readable = isinstance(parsed, list) and all(isinstance(entry, str) for entry in parsed)
+    return parsed if is_readable else None
 
 
 def unreferenced_old_files(case: dict, collected: list[dict]) -> list[str]:
     named = {entry[len(REF_PREFIX):] for row in collected for entry in attachment_list(row["attachments"])
-             if isinstance(entry, str) and entry.startswith(REF_PREFIX)}
+             if entry.startswith(REF_PREFIX)}
     return sorted(f["name"] for f in case["files"] if f["name"] not in named and f["age_s"] > case["grace_s"])

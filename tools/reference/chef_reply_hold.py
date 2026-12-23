@@ -1,18 +1,24 @@
-"""The reply parser's release of streamed text (CHEF-C-030, CHEF-C-031, CHEF-C-103).
+"""The reply parser's release of streamed text (CHEF-C-030, CHEF-C-031, CHEF-C-032, CHEF-C-103, CHEF-C-112).
 
-Phases: opening (looks for a reasoning opener), reasoning (looks for its closer), final (looks for the channel final
-marker), content (looks for nothing). In the opening and reasoning phases a read releases everything except the
-longest end of the unread text that is a proper prefix of a tag of that phase. The opening window closes once more
-characters than the longest opener's length minus one were received without an opener; the text is then content. The
-final phase is as on the base commit: the marker is skipped when the text starts with it, held while the text is a
-proper prefix of it, and otherwise skipped wherever it is found, the text before it dropped (all of it if absent).
-The end of the stream releases what is held, as does a mid-stream release (a tool call begins), after which the text
-is content.
+Phases: opening (looks for a reasoning opener), reasoning (looks for its closer), after_closer (a channel reply after
+its closer, looks for the final marker), content (looks for nothing). In the opening and reasoning phases a read
+releases everything except the longest end of the unread text that is a proper prefix of a tag of that phase. The
+opening window closes once more characters than the longest opener's length minus one were received without an
+opener; the text is then content. After the channel closer (CHEF-C-112) whitespace directly following the closer is
+dropped, the first whole final marker is removed wherever it comes, only an end that could start the marker is held,
+and every other character is content; a later marker is content. The base commit's after-closer phase is kept as
+`BaseReplyParser`: the marker is skipped when the text starts with it, held while the text is a proper prefix of it,
+and otherwise skipped wherever it is found, the text before it dropped (all of it if absent). The end of the stream
+releases what is held, as does a mid-stream release (a tool call begins), after which the text is content.
 
-Input: {"chunks": [text | {"release_held": true}], "tags": [{"open", "close", "final"?}] (default: the parser's own),
-        "show_reads": bool}.
+Input: {"chunks": [text | {"release_held": true}]} or {"text": text, "split": "whole" | characters per chunk},
+       plus "tags": [{"open", "close", "final"?}] (default: the parser's own), "show_reads": bool and
+       "compare_base": bool.
 Output: {"reasoning": joined reasoning, "content": joined content}, plus with show_reads "reads": one list per chunk
-of [kind, text] releases (adjacent releases of one kind joined) and "end": the releases at the end of the stream.
+of [kind, text] releases (adjacent releases of one kind joined) and "end": the releases at the end of the stream; with
+compare_base "base": the base commit parser's {"reasoning", "content"} for the same chunks, and
+"content_must_equal": whether CHEF-C-030.7 requires the content to equal the base's (the output has no channel closer,
+or its closer is followed directly by the whole final marker or by nothing).
 """
 THINK = {"open": "<think>", "close": "</think>"}
 CHANNEL = {"open": "<|channel|>analysis<|message|>", "close": "<|end|>",
@@ -20,14 +26,48 @@ CHANNEL = {"open": "<|channel|>analysis<|message|>", "close": "<|end|>",
 
 
 def evaluate(case: dict) -> dict:
-    parser = ReplyParser(case.get("tags", [THINK, CHANNEL]))
-    reads = [parser.release_held() if isinstance(chunk, dict) else parser.read(chunk) for chunk in case["chunks"]]
-    end = parser.end()
-    released = [release for read in reads + [end] for release in read]
-    result = {"reasoning": joined(released, "reasoning"), "content": joined(released, "content")}
+    tags = case.get("tags", [THINK, CHANNEL])
+    chunks = chunks_of(case)
+    reads, end = parse(ReplyParser(tags), chunks)
+    result = released_text(reads + [end])
     if case.get("show_reads"):
         result.update(reads=reads, end=end)
+    if case.get("compare_base"):
+        base_reads, base_end = parse(BaseReplyParser(tags), chunks)
+        result.update(base=released_text(base_reads + [base_end]),
+                      content_must_equal=is_closer_followed_by_marker_or_nothing("".join(chunks), tags))
     return result
+
+
+def chunks_of(case: dict) -> list:
+    if "chunks" in case:
+        return case["chunks"]
+    text, split = case["text"], case["split"]
+    if split == "whole":
+        return [text]
+    return [text[at:at + split] for at in range(0, len(text), split)]
+
+
+def parse(parser: "ReplyParser", chunks: list) -> tuple[list, list]:
+    reads = [parser.release_held() if isinstance(chunk, dict) else parser.read(chunk) for chunk in chunks]
+    return reads, parser.end()
+
+
+def released_text(reads: list) -> dict:
+    released = [release for read in reads for release in read]
+    return {"reasoning": joined(released, "reasoning"), "content": joined(released, "content")}
+
+
+def is_closer_followed_by_marker_or_nothing(text: str, tags: list) -> bool:
+    for tag in tags:
+        if not tag.get("final") or tag["open"] not in text:
+            continue
+        closer_at = text.find(tag["close"], text.index(tag["open"]) + len(tag["open"]))
+        if closer_at < 0:
+            continue
+        rest = text[closer_at + len(tag["close"]):]
+        return rest == "" or rest.startswith(tag["final"])
+    return True
 
 
 def joined(released: list, kind: str) -> str:
@@ -42,6 +82,7 @@ class ReplyParser:
         self.tag = None
         self.unread = ""
         self.received = 0
+        self.is_dropping_space = False
 
     def read(self, chunk: str) -> list:
         self.unread += chunk
@@ -66,7 +107,7 @@ class ReplyParser:
 
     def step(self, out: "Releases") -> bool:
         """One step of the current phase; False when the rest must wait for the next chunk."""
-        return {"opening": self.opening, "reasoning": self.reasoning, "final": self.final,
+        return {"opening": self.opening, "reasoning": self.reasoning, "after_closer": self.after_closer,
                 "content": self.content}[self.phase](out)
 
     def opening(self, out: "Releases") -> bool:
@@ -89,18 +130,22 @@ class ReplyParser:
             return self.release_unless_tag_start(out, "reasoning", [close])
         out.add("reasoning", self.unread[:at])
         self.unread = self.unread[at + len(close):]
-        self.phase = "final" if self.tag.get("final") else "content"
+        self.phase = "after_closer" if self.tag.get("final") else "content"
+        self.is_dropping_space = self.phase == "after_closer"
         return True
 
-    def final(self, out: "Releases") -> bool:
+    def after_closer(self, out: "Releases") -> bool:
+        if self.is_dropping_space:
+            self.unread = self.unread.lstrip()
+            if not self.unread:
+                return False
+            self.is_dropping_space = False
         marker = self.tag["final"]
-        if self.unread.startswith(marker):
-            self.unread = self.unread[len(marker):]
-        elif marker.startswith(self.unread):
-            return False
-        else:
-            at = self.unread.find(marker)
-            self.unread = self.unread[at + len(marker):] if at >= 0 else ""
+        at = self.unread.find(marker)
+        if at < 0:
+            return self.release_unless_tag_start(out, "content", [marker])
+        out.add("content", self.unread[:at])
+        self.unread = self.unread[at + len(marker):]
         self.phase = "content"
         return True
 
@@ -114,6 +159,22 @@ class ReplyParser:
         out.add(kind, self.unread[:len(self.unread) - held])
         self.unread = self.unread[len(self.unread) - held:]
         return False
+
+
+class BaseReplyParser(ReplyParser):
+    """The parser of the base commit, which differs only after the channel closer (CHEF-C-030.7)."""
+
+    def after_closer(self, out: "Releases") -> bool:
+        marker = self.tag["final"]
+        if self.unread.startswith(marker):
+            self.unread = self.unread[len(marker):]
+        elif marker.startswith(self.unread):
+            return False
+        else:
+            at = self.unread.find(marker)
+            self.unread = self.unread[at + len(marker):] if at >= 0 else ""
+        self.phase = "content"
+        return True
 
 
 def earliest_opener(text: str, tags: list):
