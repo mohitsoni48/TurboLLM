@@ -92,7 +92,7 @@ export function checkBundle(input) {
   return failures
 }
 
-function unicodePropertyFailures(daemonJsSources) {
+export function unicodePropertyFailures(daemonJsSources) {
   const nodeLoaded = Object.entries(daemonJsSources).filter(([path]) => !path.startsWith(WEB_UI_ROOT))
   if (nodeLoaded.length === 0) return []
   let acorn

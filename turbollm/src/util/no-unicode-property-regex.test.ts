@@ -5,8 +5,10 @@
 // research-service.ts does, or use util/invisible-chars.ts.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import ts from 'typescript'
 
 const SRC = join(import.meta.dirname, '..')
 // A single backslash then `p{`: the literal form. The string form `'\\p{'` has two backslashes and parses fine.
@@ -30,3 +32,17 @@ test('no daemon source file has a \\p{...} regex literal that nodejs-mobile cann
   )
   assert.deepEqual(offenders, [])
 })
+
+// The line scan above misses the string form (`new RegExp('\\\\p{L}', 'u')`), which throws where it runs unless a try
+// guards it. This applies the Android release check itself, so that failure shows up before a release does.
+test('no daemon source file builds an unguarded \\p{...} regex that the Android release check rejects', async () => {
+  const verifier = join(SRC, '..', '..', 'android', 'scripts', 'verify-release-bundle.mjs')
+  const { unicodePropertyFailures } = await import(pathToFileURL(verifier).href)
+  const sources = Object.fromEntries(productionSources(SRC).map((file) => [relative(SRC, file), asJavaScript(file)]))
+  assert.deepEqual(unicodePropertyFailures(sources), [])
+})
+
+function asJavaScript(file: string): string {
+  const compilerOptions = { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext }
+  return ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions }).outputText
+}

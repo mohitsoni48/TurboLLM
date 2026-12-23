@@ -23,7 +23,9 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+- Android: the 1.16.5 app update did not build, because of a pattern Android cannot read in the code that hides your
+  folder paths from sandbox output. The other platforms are not affected.
 
 ## [1.16.5] - 2026-12-22
 
