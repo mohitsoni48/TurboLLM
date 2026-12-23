@@ -171,8 +171,10 @@ jobs:
           name: core-node-win32-x64-msvc
           path: turbollm/core/bindings/node
 
+      # The limit also covers each file as a whole: auth.lanauth-composed alone took 35 to 54 s here on passing runs,
+      # and over 60 s on a slow runner.
       - name: Unit tests (Windows smoke)
-        run: npx tsx --test --test-timeout=60000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
+        run: npx tsx --test --test-timeout=180000 "src/tools/*.test.ts" src/auth.lanauth-composed.test.ts src/test-support/test-shards.test.ts src/code/shells/launch-powershell.test.ts
         working-directory: turbollm
 
       # git-actions.test.ts as a whole has known Windows failures (above), but its scaled-down commit-everything case
