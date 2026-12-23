@@ -4,7 +4,7 @@
 //
 // Type-only imports from ./profile and ../sysinfo/sysinfo: profile.ts imports this module.
 import type { Capabilities } from '../config/config'
-import { VRAM_HEADROOM_SPILL_MB } from '../config/config'
+import { VRAM_HEADROOM_SPILL_MB } from '../config/vram-headroom'
 import type { LoadProfile } from './profile'
 import type { ModelEntry } from './scanner'
 import type { SysInfo } from '../sysinfo/sysinfo'
