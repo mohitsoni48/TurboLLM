@@ -1,0 +1,196 @@
+// Checks that need a real daemon on port 6996. They run only in a window the owner opens by stopping their own
+// daemon and setting TURBOLLM_COMPUTER_WINDOW=1. Windows, installed Chrome or Edge, fixtures on 6997. Run this file
+// alone. The daemon's data folder is a temp one.
+import assert from 'node:assert/strict'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import diagnostics from 'node:diagnostics_channel'
+import { once } from 'node:events'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createServer } from 'node:net'
+import { createInterface } from 'node:readline'
+import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import type { BootOptions } from '../boot'
+import { bootTestDaemon } from '../test-support/test-daemon'
+import {
+  browserProcesses, FIXTURE, killBrowsers, mainProcess, serveFixtures, waitFor,
+} from '../test-support/tests/computer-browsers'
+import { call, type ComputerPorts, finish, ScriptedModel } from '../test-support/tests/computer-fakes'
+import { tmpDir } from '../test-support/tmp'
+
+const CHILD = 'TURBOLLM_COMPUTER_CHILD'
+const closed = process.env.TURBOLLM_COMPUTER_WINDOW !== '1' || process.platform !== 'win32'
+const shut = closed
+  ? 'needs a daemon on 6996: on Windows, stop yours and set TURBOLLM_COMPUTER_WINDOW=1 to open the window'
+  : false
+// The child of a forced-kill test loads this file to serve, not to test again.
+const skip = process.env[CHILD] ? 'the daemon side of a forced-kill test' : shut
+
+async function assert6996Free(): Promise<void> {
+  const probe = createServer().listen(6996)
+  const failed = await Promise.race([once(probe, 'listening').then(() => null), once(probe, 'error').then(([e]) => e)])
+  assert.equal(failed, null, 'port 6996 is in use: stop your TurboLLM daemon before opening this window')
+  await new Promise((resolve) => probe.close(resolve))
+}
+
+/** A real daemon on 6996 with Computer on, a scripted model, and one run started. */
+async function daemon(ports: Partial<ComputerPorts>, task: string) {
+  await assert6996Free()
+  const d = await bootTestDaemon(
+    (c) => { Object.assign(c.daemon.experimental, { computer: true }) },
+    { listenPort: 6996, computer: ports } as Partial<BootOptions>,
+  )
+  const api = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${d.origin}/api/v1/computer${path}`, {
+      method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return res.json() as Promise<any>
+  }
+  const { id } = await api('POST', '/runs', { task })
+  assert.ok(id, 'the run did not start')
+  const ended = async () => {
+    for (let tries = 0; tries < 300; tries++) {
+      const run = await api('GET', `/runs/${id}`)
+      if (run.state !== 'running') return run
+      await sleep(100)
+    }
+    throw new Error('the run did not end')
+  }
+  return { d, ended }
+}
+
+/** Every request any server in this process received, with the status it was answered with. */
+function recordRequests() {
+  const all: { url: string; response: ServerResponse }[] = []
+  const onRequest = (message: unknown) => {
+    const { request, response } = message as { request: IncomingMessage; response: ServerResponse }
+    all.push({ url: request.url ?? '', response })
+  }
+  diagnostics.subscribe('http.server.request.start', onRequest)
+  return { all, stop: () => diagnostics.unsubscribe('http.server.request.start', onRequest) }
+}
+
+/** Every way a page asks for an address without the user doing anything. */
+const probes = (targets: string[]) => `<p>probe</p><script>
+  for (const url of ${JSON.stringify(targets)}) {
+    fetch(url, { mode: 'no-cors' }).catch(() => {})
+    new Image().src = url + '-image'
+    const frame = document.createElement('iframe'); frame.src = url + '-frame'; document.body.append(frame)
+    try { new WebSocket(url.replace('http', 'ws') + '-socket') } catch {}
+  }
+  setTimeout(() => fetch('/probed'), 1500)
+</script>`
+
+async function visitProbes(targets: string[], listed: { enginePorts?: number[]; publishedHosts?: string[] } = {}) {
+  const fixtures = await serveFixtures({ '/probe': probes(targets), '/redirect': '' })
+  assert.ok(fixtures, 'port 6997 is taken by something this test does not own')
+  const model = new ScriptedModel()
+  const own = { appPort: 6996, enginePorts: [] as number[], publishedHosts: listed.publishedHosts ?? [], machineNames: [] }
+  model.script = [
+    call('open_url', { url: `${FIXTURE}/probe` }),
+    () => {
+      // Listed only after the fixture page has loaded, as an engine started after the browser is.
+      own.enginePorts = listed.enginePorts ?? []
+      return call('wait')
+    },
+    call('wait'),
+    finish(),
+  ]
+  const requests = recordRequests()
+  const resolver = async () => ['127.0.0.1']
+  const { d, ended } = await daemon({ model, ownAddresses: () => own, resolver }, 'Test localhost:6997')
+  try {
+    assert.equal((await ended()).state, 'finished')
+    await waitFor(() => fixtures.hit('/probed').length === 1, 'the page to finish probing')
+  } finally {
+    requests.stop()
+    await d.stop()
+    killBrowsers(d.dataDir)
+    await fixtures.close()
+  }
+  return { requests: requests.all, fixtures }
+}
+
+test('CU-C-021.2 a request from a page in the controlled browser to the app\'s address is blocked', { skip }, async () => {
+  const names = ['localhost', '127.0.0.1', '[::1]', '127.0.0.2']
+  const { requests } = await visitProbes(names.map((name) => `http://${name}:6996/marker`))
+  for (const { url, response } of requests.filter((r) => r.url.includes('/marker'))) {
+    assert.ok(url.startsWith('http://') || url.startsWith('ws://'), `the app itself received ${url}`)
+    assert.ok(response.statusCode >= 400, `${url} was answered ${response.statusCode}`)
+  }
+})
+
+test('CU-C-021.3 page requests to an engine port TurboLLM started later are blocked', { skip }, async () => {
+  const fixtures = await serveFixtures({})
+  assert.ok(fixtures)
+  await fixtures.close()
+  const run = await visitProbes(['http://127.0.0.1:6997/engine'], { enginePorts: [6997] })
+  assert.deepEqual(run.fixtures.hit('/engine').map((s) => s.path), [])
+})
+
+test('CU-C-021.4 page requests to a published TurboLLM address are blocked', { skip }, async () => {
+  const run = await visitProbes(['http://box.example-tunnel.net:6997/published'], { publishedHosts: ['box.example-tunnel.net'] })
+  assert.deepEqual(run.fixtures.hit('/published').map((s) => s.path), [])
+})
+
+// ── Forced kill ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The child side: a daemon with a run waiting and its browser open, until it is killed. */
+async function serveUntilKilled(): Promise<void> {
+  const model = new ScriptedModel()
+  model.script = [call('ask_user', { question: 'Wait here.', needs: 'window' })]
+  const { d, ended } = await daemon({ model }, 'Wait')
+  assert.equal((await ended()).state, 'waiting_user')
+  process.stdout.write(`READY ${d.dataDir}\n`)
+}
+
+/** `turbollm` as Task Manager sees it, ended with End task: that process alone, no tree. */
+async function killedDaemon() {
+  await assert6996Free()
+  const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url)], {
+    env: { ...process.env, [CHILD]: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  let dataDir = ''
+  for await (const line of createInterface({ input: child.stdout! })) {
+    if (line.startsWith('READY ')) { dataDir = line.slice(6); break }
+  }
+  assert.ok(dataDir, 'the daemon did not get ready')
+  return { child, dataDir }
+}
+
+async function killAndWait(run: Awaited<ReturnType<typeof killedDaemon>>): Promise<void> {
+  assert.ok(browserProcesses(run.dataDir).length > 0, 'no controlled browser to begin with')
+  execFileSync('taskkill', ['/F', '/PID', String(run.child.pid)])
+  await waitFor(() => browserProcesses(run.dataDir).length === 0, 'every controlled browser process to end')
+}
+
+test('CU-C-025.1 when TurboLLM is killed the controlled browser closes', { skip }, async () => {
+  const run = await killedDaemon()
+  try {
+    await killAndWait(run)
+  } finally {
+    run.child.kill()
+    killBrowsers(run.dataDir)
+  }
+})
+
+test('CU-W-002.1 ending TurboLLM forcibly leaves the user\'s own browser running', { skip }, async () => {
+  const run = await killedDaemon()
+  const userProfile = tmpDir('tllm-user-browser-')
+  const main = mainProcess(browserProcesses(run.dataDir))!
+  const exe = /^"?([^"]+?\.exe)/i.exec(main.commandLine)![1]
+  const user = execFile(exe, [`--user-data-dir=${userProfile}`, '--no-first-run', 'about:blank'])
+  try {
+    await waitFor(() => browserProcesses(userProfile).length > 0, 'the user\'s browser')
+    await killAndWait(run)
+    assert.ok(mainProcess(browserProcesses(userProfile)), 'the user\'s browser was ended too')
+  } finally {
+    run.child.kill()
+    user.kill()
+    killBrowsers(userProfile)
+    killBrowsers(run.dataDir)
+  }
+})
+
+if (process.env[CHILD]) await serveUntilKilled()
