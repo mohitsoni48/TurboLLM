@@ -18,18 +18,25 @@ Everything in media-generation's harness (`specs/media-generation/validation/che
 - **log probe**: captures every line the daemon writes to its log, with time and level. Every warning a method expects is also judged by the rule of `dlsf_warning_line` (one line, `[downloads]` prefix, the download ID where one row is concerned, a reason, and none of the run's secrets: the Hugging Face token `hf_DLSFTESTTOKEN0000` and every source address of the run).
 - **staging probe**: lists every file under the daemon's data folder and its temporary folders, with sizes, before and after a request.
 - **auto-tune fixture**: an auto-tune of the chat-model fixture run to completion through the existing auto-tune action, leaving the results dialog with a winning profile; the run log read (`GET` of the existing run log route) answers its log. The **held-result** variant restarts the daemon after the run finishes, so the results dialog comes back from the held result with no run log in memory.
-- **archives**: `python3 -B tools/reference/dlsf_fixtures.py --zips <dir> --install-marker <marker file name> --engine-program <program>` writes `<case-id>.zip` for every case of `vectors/dlsf_zip_verdict.json`; `<program>` is the stand-in engine program the existing engine zip tests install (any program the engine probe accepts) and `<marker file name>` each of the app's install marker names in turn. `--large <dir>` writes `model-1gib.gguf`, `engine-stored-1536mib.zip`, `release-stored-1536mib.zip` and `release-deflated-1536mib.zip` and prints their SHA-256s. Committed fixtures (`fixtures/`, `--check` fails on drift): `download-list-before.json`, the download list as the version before this refactor writes it, and `gguf-one-tensor.gguf`.
+- **archives**: `python3 -B tools/reference/dlsf_fixtures.py --zips <dir> --install-marker <marker file name> --engine-program <program>` writes `<case-id>.zip` for every case of `vectors/dlsf_zip_verdict.json`; `<program>` is the stand-in engine program the existing engine zip tests install (any program the engine probe accepts) and `<marker file name>` each of the app's install marker names in turn. `--large <dir>` writes `model-1gib.gguf`, `engine-stored-1536mib.zip`, `release-stored-1536mib.zip` and `release-deflated-1536mib.zip` and prints their SHA-256s, plus `release-link-2gib.zip` (DLSF-C-043.4: zv-016's members and a deflated link member declaring and producing `value:dlsf.zip.max_entry_bytes` of text) with the files it must write. The engine zip upload installs only the members the installer selects on Linux (every member of the server binary's folder and Linux shared libraries elsewhere, DLSF-SF-3), which the `written` lists of the upload cases follow; every upload method therefore runs on Linux, as release extraction does. Committed fixtures (`fixtures/`, `--check` fails on drift): `download-list-before.json`, the download list as the version before this refactor writes it, and `gguf-one-tensor.gguf`.
+- **no-link volume**: a folder on a file system that cannot make hard links: a FAT32 image mounted as the model folder (a loop device on Linux, a disk image on macOS). In the unit suite the same method may instead run with fs-intercept failing every hard-link call on the model folder, once each with `EPERM`, `ENOTSUP` and `ENOSYS`; the method also runs once on the real FAT32 volume in the volume job, and both must pass.
+- **child-process daemon**: the daemon run as a child process on the test's data folder, so fs-intercept's hook can kill it with `SIGKILL` between two named calls; restart starts a new child on the same folder.
+- **host-media read**: the contract client's `GET` of the media host's media file read on its API (`/api/v1/media/<id>/file`, owner credential) and on the Turbo Link façade (`/api/link/v1/media/<id>/file`, a link token of the paired device), with any `Range` and `If-Range` the step names.
+- **stall link-pair**: link-pair with F made with the media module's manual clock and scheduler (DLSF-C-109), and the link proxy able to hold H's answer before its headers, hold its body after a set byte count until released, and pace its body (one chunk per manual or real interval the step names). net-capture records when F's response to the browser ends and how many bytes it carried, and whether H's read was aborted.
 - **release extraction**: the daemon extracts a release `.zip` itself only where it has no system extraction tool for it (Linux and the phone daemon; macOS uses its archive tool and Windows its own); release methods run on Linux, and once on the phone daemon, through the existing release install job with its download served by the source stub.
 
 ## Feasibility in the shipped app
 
-Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-typescript`, so every check can fail for the reason it names:
+Checked at revision 3 against the branch holding every media-generation part, and for the items added or edited at revision 7 against the base branch this feature now builds on, so every check can fail for the reason it names:
 
 - `turbollm/src/downloads/downloads.ts`, `http-get.ts`: the download manager and its HTTP client exist with every characterised behaviour (`.part` beside the destination, `Range` plus `If-Range` on the strong validator, `fileVersion` checks, the 416 settle, media rows restarting on change, size, checksum, truncation and full-disk failures, the disk rule with the 1.1 margin rounded up, held rows, `download_in_progress`, 200 finished rows, 4096 folder files, a 15 s held rescan, provenance by destination, the manifest written through a temporary file and restored as paused, identity encoding, 20 redirects, credentials dropped on a cross-origin redirect, 10 s and 300 s timeouts). The new outcomes are observable and fail today: `finish()` checks `existsSync` and then `renameSync`, so a file created between them is replaced (contract:dlsf-never-replace step 2 fails); the rescan, the settled observer, the provenance write, the manifest write and the later `.part` removal each swallow their error in an empty `catch` (contract:dlsf-failure-warnings fails on the missing warning); the HTTP source is a module-level `setDownloadGetForTests` seam, free space is read with `statfsSync` and time from `Date.now()` and `setTimeout` (inspect:dlsf-download-seams fails); a media row restarting on change calls `run()` again with no once-per-attempt bound (contract:dlsf-changed-source counts requests).
 - `turbollm/src/media/workflows/model-downloads.ts`: progress pacing reads `Date.now()` and schedules with `setTimeout`, not the media module's clock in `turbollm/src/media/clock.ts` (contract:dlsf-media-progress-pacing's manual-clock steps fail, and inspect:dlsf-media-pacing-clock).
 - `turbollm/src/api/diagnostics-routes.ts` (`GET /api/v1/bench/log`, `no_bench_log`, the `autotune-<model>-<date>.json` disposition), `turbollm/web/src/lib/api.ts` (`downloadWithAuth` fetches the log with the API key and saves it through an object URL), `turbollm/web/src/screens/models/ModelDetailDialog.tsx` (the results dialog's Save with the run log checkbox, the toasts) and `turbollm/src/bench/bench.ts` (the run log lives in memory; a held result restored after a restart has none, so the no-log case is reachable): no run log address exists, so flow:dlsf-run-log-save fails on the script fetch and the object URL. The results dialog has no test hooks yet; `test-ids.json` names the ones to add.
 - `turbollm/src/media/gallery/transfer/media-transfer-routes.ts`, `transfer-tokens.ts`, `byte-range.ts`: the token-gated transfer route, its single-use and bound-key rules and its byte ranges serve local items; the forwarded branch (`hostStream`) always answers 200 with the whole file and no `accept-ranges` or ETag, and `turbollm/src/media/http/media-routes.ts` `/:id/file` and `turbollm/src/media/backend/forwarding/link-media-client.ts` neither send nor honour `Range` (contract:dlsf-forwarded-ranges fails).
 - `turbollm/src/api/engine-registry-routes.ts`, `turbollm/src/engines/zip-install.ts`, `zip-reader.ts`, `download.ts`, `release-install.ts`: the upload is read whole (`file.arrayBuffer()`) and both paths parse and inflate from one in-memory buffer (`readZipEntries(buf)`, `extractZipAll(await readFile(archive))`), so the memory measures fail at the large archive sizes; every refusal code, cap, the marker names and the link copy rule exist today. The release `.zip` is extracted by the daemon only on Linux and the phone (`zipExtractor`).
+- Revision 7, `turbollm/src/downloads/downloads.ts`: `finish()` still checks `existsSync` then `renameSync` with no link, so contract:dlsf-never-replace-without-links passes its copied case on the baseline and fails the raced one, and contract:dlsf-finish-after-crash cannot reach its window on the baseline (the rename removes the partial name in the same call) while a link-only candidate without the same-file rule ends it `dest_exists`; `restore()` wraps `JSON.parse(readFileSync(manifest))` in an empty `catch` and returns, and the next `persist()` writes over the file, so contract:dlsf-unreadable-download-list fails on the missing warning and the lost bytes.
+- Revision 7, `turbollm/src/engines/zip-reader.ts` and `zip-install.ts`: a link's text is inflated whole by `inflateEntry` (up to its declared size), the release path resolves it with `resolve()` (so `./` segments name the library) and the upload path by its file name (`followLink`), so a 4106-byte padded link is written as a copy today and contract:dlsf-zip-link-cap fails on zv-027 and zv-028; a link producing more than it declares throws `zip_too_large` and refuses the whole archive today (zv-029 fails); a stored member's count mismatch is `bad_zip` today (`verifiedMember`), so zv-024 and zv-025 pin it; `pickInstallFiles` selects only the binary's folder and this platform's libraries, hence the Linux-only upload methods and zv-008's member in `bin/`.
+- Revision 7, `turbollm/src/media/http/media-routes.ts` (`/:id/file` answers 200 with the whole file, no `accept-ranges` and no ETag) and `turbollm/src/media/backend/forwarding/link-media-client.ts` (`mediaFile` aborts at `TRANSFER_DEADLINE_MS`, 30 minutes, whatever the flow, and has no stall timer): contract:dlsf-host-media-file-ranges and contract:dlsf-forwarded-long-transfer fail today. media-store-integrity's approved check for MSTI-C-004.2 (a ranged media file read answers 200 with the whole file) is not changed by this feature's validation; DLSF-C-108 supersedes that criterion, so the two cannot both pass on a candidate with DLSF-C-108, and contract:dlsf-host-media-file-ranges carries the superseding answer.
 - `android/`: the phone daemon runs the same daemon code; no Android-only behaviour is checked, and `android.md` has no criteria.
 
 ## Methods
@@ -248,6 +255,42 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 ```
 **Observed:** for the copied case the file under the destination name still has `user-copy.gguf`'s SHA-256 and size, and the row reads `error` with code `dest_exists`, failure `other` and `${string:dlsf.error.dest_exists}` (DLSF-C-020.1, vectors `dlsf_transfer_end/te-009`, `te-010`); for the raced case, where the file appears after every presence check and immediately before the final-name call, the file is still `user-copy.gguf`'s bytes and the row ends `error` with code `dest_exists` (DLSF-C-020.2); in both, no `model.gguf.part` remains (DLSF-C-020.3); neither row is in provenance and the recording rescan received no request for them (DLSF-C-020.5); the clean row ends `done` with the source's SHA-256 and no partial file (DLSF-C-020.4, `te-001`). The copied case also passes on the baseline build; the raced case fails there (today's presence check, then replace).
 
+### contract:dlsf-never-replace-without-links
+**Criteria:** DLSF-C-020.6, DLSF-C-020.7
+**Preconditions:** download harness with the recording rescan; the model folder on the no-link volume; fs-intercept on the destination and its partial file; a 1 KiB `user-copy.gguf` whose SHA-256 is kept.
+**Steps:**
+```yaml
+- enqueue: {repo: owner/repo, file: model.gguf, save: clean, until: settled}
+- enqueue: {repo: owner/repo2, file: model.gguf, throttle: true, save: copied}
+- copyFile: {from: user-copy.gguf, to: "model folder/owner/repo2/model.gguf", while: "the row downloads"}
+- waitFor: {row: $copied, settled: true}
+- enqueue: {repo: owner/repo3, file: model.gguf, save: raced}
+- fsIntercept: {path: "owner/repo3/model.gguf", before_call: "the call that takes the destination name", after_every: "read of the destination", action: "create the file with user-copy.gguf's bytes"}
+- waitFor: {row: $raced, settled: true}
+```
+**Observed:** the clean row ends `done`, the file under the destination name has the source's SHA-256 and no `model.gguf.part` remains (DLSF-C-020.6, vector `dlsf_transfer_end/te-001`); for the copied case the file under the destination name still has `user-copy.gguf`'s SHA-256 and size, and the row ends `error` with code `dest_exists`, failure `other`, `${string:dlsf.error.dest_exists}` and no `model.gguf.part` (DLSF-C-020.7, `te-009`, `te-010`); the raced case, where the file appears after every presence check and immediately before the call that takes the name, ends the same way with the file still `user-copy.gguf`'s bytes (DLSF-C-020.7, the exclusive create fails on the name); neither failed row is in provenance or asked for a rescan. On the baseline build the clean and copied cases pass and the raced case fails (today's presence check, then replace).
+
+### contract:dlsf-finish-after-crash
+**Criteria:** DLSF-C-020.8
+**Preconditions:** download harness on a child-process daemon; the model folder on an ordinary volume (hard links allowed); source stub serving `owner/repo/model.gguf` and `owner/repo2/model.gguf` (4 MiB each, SHA-256 known to the rows); fs-intercept on both destinations and their partial files.
+**Steps:**
+```yaml
+- enqueue: {repo: owner/repo, file: model.gguf, save: own}
+- fsIntercept: {path: "owner/repo/model.gguf", after_call: "the call that gives the destination its name", before_call: "the removal of the partial file's name", action: kill_daemon}
+- listFolder: {path: "model folder/owner/repo", save: at_kill}
+- restart: {kind: hard_kill}
+- list: {save: restored}
+- resume: {row: $own}
+- waitFor: {row: $own, settled: true}
+- enqueue: {repo: owner/repo2, file: model.gguf, save: other}
+- fsIntercept: {path: "owner/repo2/model.gguf", after_call: "the call that gives the destination its name", before_call: "the removal of the partial file's name", action: kill_daemon}
+- replaceWithCopy: {file: "model folder/owner/repo2/model.gguf", same_bytes: true, note: "a new file holding the same bytes, so not the partial file's own"}
+- restart: {kind: hard_kill}
+- resume: {row: $other}
+- waitFor: {row: $other, settled: true}
+```
+**Observed:** `at_kill` holds both `model.gguf` and `model.gguf.part` (the window was reached); `restored` lists the row; after Resume it ends `done`, not `dest_exists`, `model.gguf` has the source's SHA-256 and no `model.gguf.part` remains (DLSF-C-020.8); the second row, whose destination was replaced by another file with the same bytes, ends `error` with code `dest_exists`, the copy is unchanged and no partial file remains (DLSF-C-101: only the same file is taken for the download's own). Not run on the baseline build: its rename removes the partial file's name in the same call, so the window does not exist there.
+
 ### contract:dlsf-failure-warnings
 **Criteria:** DLSF-C-021.1, DLSF-C-021.2, DLSF-C-021.3, DLSF-C-021.4, DLSF-C-021.5, DLSF-C-021.6
 **Preconditions:** download harness; log probe; the Hugging Face token `hf_DLSFTESTTOKEN0000`; every row downloads from `huggingface.co`, so its source address is a secret the log must not carry.
@@ -269,6 +312,44 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 - enqueue: {repo: owner/repo, file: d.gguf, until: settled, save: d}
 ```
 **Observed:** A reads `done` and the log has exactly one warning for the rescan naming A's download ID and the reason (DLSF-C-021.1, vector `dlsf_rescan_schedule/rs-001` names the row a held rescan's warning carries); B's outcome is `done` as without the throw, with one warning naming B's ID (DLSF-C-021.2); C reads `cancelled` and one warning names C's ID and the failed removal (DLSF-C-021.3); the download list file is byte for byte `list_before` and one warning reports the failed list write (DLSF-C-021.4); D reads `done` and one warning names D's ID and the provenance write (DLSF-C-021.5); every captured warning passes `dlsf_warning_line` with the token and every source address as secrets, so none contains them (DLSF-C-021.6, `dlsf_warning_line/wl-001` to `wl-008`). Each row's status, failure code and message equal those of the same run with nothing failing. On the baseline build the outcomes hold and the warnings are missing (today's empty `catch` blocks).
+
+### contract:dlsf-unreadable-download-list
+**Criteria:** DLSF-C-023.1, DLSF-C-023.2, DLSF-C-023.3, DLSF-C-023.4, DLSF-C-023.5
+**Preconditions:** download harness run as a user other than the superuser (so a removed read permission holds); log probe; fs-intercept on the download list's folder; `L` names the file the daemon keeps its download list in; `bad` is the bytes `{"version": 1, "entries": [` (a list cut mid-write); each case starts from a fresh data folder.
+**Steps:**
+```yaml
+- case: {vector: ul-001, list_file: "L holds bad"}
+  do:
+    - start: {}
+    - list: {save: rows_at_start}
+    - listFolder: {path: "L's folder", with_bytes: true, save: folder_at_start}
+    - enqueue: {url: "https://raw.dlsf.test/new.gguf", until: settled, save: new}
+    - listFolder: {path: "L's folder", with_bytes: true, save: folder_after}
+    - restart: {kind: stop}
+    - list: {save: rows_after_restart}
+- case: {vector: ul-001, variant: empty, list_file: "L is an empty file"}
+  do: [start, list, listFolder]
+- case: {vector: ul-002, list_file: "L holds a valid list of one paused row, its read permission removed"}
+  do:
+    - start: {}
+    - list: {save: rows_at_start}
+    - enqueue: {url: "https://raw.dlsf.test/new.gguf", until: settled}
+    - restorePermission: {files: "every file in L's folder"}
+    - listFolder: {path: "L's folder", with_bytes: true, save: folder_after}
+- case: {vector: ul-003, list_file: absent}
+  do: [start, list, {enqueue: {url: "https://raw.dlsf.test/new.gguf", until: settled}}, listFolder]
+- case: {vector: ul-004, list_file: "L holds bad", fsIntercept: {fail: "every rename whose source is L", error: EACCES}}
+  do:
+    - start: {}
+    - enqueue: {url: "https://raw.dlsf.test/new.gguf", throttle: true, save: new}
+    - pause: {row: $new}
+    - resume: {row: $new}
+    - waitFor: {row: $new, settled: true}
+    - readFile: {file: L, save: list_after}
+- case: {vector: ul-005, list_file: "L holds a valid list, its read permission removed", fsIntercept: {fail: "every rename whose source is L", error: EACCES}}
+  do: "as ul-004"
+```
+**Observed:** every case matches its `dlsf_unreadable_list` case. ul-001: `rows_at_start` is empty and the log probe has exactly one `[downloads]` warning saying the download list could not be read and why, judged by `dlsf_warning_line` (DLSF-C-023.1, `wl-009`); `folder_at_start` already holds a file other than `L` whose bytes equal `bad` and fs-intercept records that rename before any write of the list or its temporary file; `folder_after` still holds that file with `bad`'s bytes, and `L` parses and lists `new` (DLSF-C-023.2); after the restart `new` comes back and no warning is written. The empty file is handled the same way. ul-002: no row is restored, one warning is written, and the file set aside, before any list write, holds the old list's exact bytes (DLSF-C-023.3). ul-003: no `[downloads]` warning and no file in the folder but `L` (DLSF-C-023.4). ul-004 and ul-005: `L`'s bytes are unchanged after every row change, the log has the could-not-read warning and exactly one more saying the list is not being written (`wl-010`), and `new` ends `done` as it would with a writable list (DLSF-C-023.5). On the baseline build ul-003 passes and the others fail (today's empty `catch`, and the first list write replaces the file).
 
 ### measure:dlsf-download-memory
 **Criteria:** DLSF-C-022.1, DLSF-C-022.2, DLSF-C-022.3
@@ -330,18 +411,18 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 **Observed:** `first` is the run log with its name, `second` answers not found with no body (DLSF-C-030.3, vector `dlsf_run_log_address/ra-001`); `expired` answers not found (DLSF-C-030.4, `ra-002`, `ra-003`); `revoked` answers not found (DLSF-C-030.5, `ra-004`, `ra-006`); `after_restart` answers not found (DLSF-C-106, `ra-005`); for every refused caller the address request's status and error code equal the run log read's, and no address is issued (DLSF-C-030.7). Each address URL holds a token of at least 32 random bytes (43 or more base64url characters), different every time (DLSF-C-106).
 
 ### contract:dlsf-zip-upload-rules
-**Criteria:** DLSF-C-040.1, DLSF-C-040.2, DLSF-C-040.3, DLSF-C-040.4, DLSF-C-040.5, DLSF-C-040.6, DLSF-C-040.7, DLSF-C-040.8, DLSF-C-040.9, DLSF-C-040.10
-**Preconditions:** archives `--zips` with the stand-in engine program; a remote browser credential allowed to upload engine zips (the existing upload's rules); a working zip install named like the uploads (`zv-001`'s install, started once); staging probe on the daemon data folder.
+**Criteria:** DLSF-C-040.1, DLSF-C-040.2, DLSF-C-040.3, DLSF-C-040.4, DLSF-C-040.5, DLSF-C-040.6, DLSF-C-040.7, DLSF-C-040.8, DLSF-C-040.9, DLSF-C-040.10, DLSF-C-040.11
+**Preconditions:** Linux only (the upload cases follow the Linux selection; on macOS `lib/libbad.so` is not unpacked and on Windows the server binary has another name); archives `--zips` with the stand-in engine program; a remote browser credential allowed to upload engine zips (the existing upload's rules); a working zip install named like the uploads (`zv-001`'s install, started once); staging probe on the daemon data folder.
 **Steps:**
 ```yaml
-- forEach: {case: [zv-001, zv-002, zv-003, zv-004, zv-005, zv-007, zv-008, zv-009, zv-010, zv-011, zv-012, zv-013, zv-014, zv-015]}
+- forEach: {case: [zv-001, zv-002, zv-003, zv-004, zv-005, zv-007, zv-008, zv-009, zv-010, zv-011, zv-012, zv-013, zv-014, zv-015, zv-024, zv-025, zv-026]}
   do:
     - api: {call: engine_zip_upload, file: "$case.zip", name: "engine.zip", save: "answer_$case"}
     - listFolder: {path: "engines folder", save: "engines_$case"}
     - api: {call: engine_start, engine: "the working install", save: "start_$case"}
 - runOn: {build: baseline, cases: [zv-001, zv-002, zv-015], save: baseline}
 ```
-**Observed:** every answer matches its `dlsf_zip_verdict` case: zv-001 and zv-002 install, with the same installed files (names, sizes, SHA-256) and the same probe result as the baseline build installs from the same archive (DLSF-C-040.1, DLSF-C-040.2); zv-003 answers 413 `zip_too_large` with `${string:dlsf.zip.too_large_upload}` and zv-004 is not refused for its size (DLSF-C-040.3); zv-005 answers 413 `zip_too_large` and fs-intercept on the install's temporary folder records no member written (DLSF-C-040.4, and zv-007 for the total); zv-008 answers 413 `zip_too_large` and no install folder or temporary folder of it remains (DLSF-C-040.5); zv-009 answers 400 `bad_zip` while zv-010 installs (DLSF-C-040.6, and zv-011 for a malformed zip); zv-012 answers 400 `encrypted_zip` (DLSF-C-040.7); zv-013 answers 400 `unsupported_compression` (DLSF-C-040.8); zv-014 answers 400 `zip_crc_mismatch` and the working install still starts after it (DLSF-C-040.9); zv-015, run once per install marker name, installs and the marker file in the install holds the daemon's own content, not the archive member's (DLSF-C-040.10). After every refusal the engines folder holds nothing new and the working install starts. Run on the baseline build too.
+**Observed:** every answer matches its `dlsf_zip_verdict` case, and an install's folder holds exactly the case's `written` files plus the daemon's own marker: zv-001 and zv-002 install, with the same installed files (names, sizes, SHA-256) and the same probe result as the baseline build installs from the same archive (DLSF-C-040.1, DLSF-C-040.2); zv-003 answers 413 `zip_too_large` with `${string:dlsf.zip.too_large_upload}` and zv-004 is not refused for its size (DLSF-C-040.3); zv-005 answers 413 `zip_too_large` and fs-intercept on the install's temporary folder records no member written (DLSF-C-040.4, and zv-007 for the total); zv-008, whose `bin/liar.bin` the install unpacks, answers 413 `zip_too_large` and no install folder or temporary folder of it remains (DLSF-C-040.5); zv-009 answers 400 `bad_zip` while zv-010 installs (DLSF-C-040.6, and zv-011 for a malformed zip); zv-012 answers 400 `encrypted_zip` (DLSF-C-040.7); zv-013 answers 400 `unsupported_compression` (DLSF-C-040.8); zv-014 answers 400 `zip_crc_mismatch` and the working install still starts after it (DLSF-C-040.9); zv-015, run once per install marker name, installs and the marker file in the install holds the daemon's own content, not the archive member's (DLSF-C-040.10); zv-024 (a stored member holding more than it declares) and zv-025 (fewer) each answer 400 `bad_zip`, never 413, and leave no install folder or temporary folder of it (DLSF-C-040.11); zv-026 (a deflated member producing fewer than it declares) answers 400 `bad_zip` (DLSF-C-040). After every refusal the engines folder holds nothing new and the working install starts. Run on the baseline build too.
 
 ### contract:dlsf-release-zip-rules
 **Criteria:** DLSF-C-041.1, DLSF-C-041.2, DLSF-C-041.3, DLSF-C-041.4, DLSF-C-041.5
@@ -358,14 +439,14 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 **Observed:** zv-016's extraction holds exactly the case's `written` files with the archive's bytes, the same as the baseline build extracts (DLSF-C-041.1); zv-017 is refused with `bad_zip` and fs-intercept records no write outside the destination, `outside` not existing next to it (DLSF-C-041.2); zv-018 writes `lib/libggml.so.1` as a regular file whose bytes equal `lib/libggml.so` (DLSF-C-041.3); zv-019 writes neither link member (DLSF-C-041.5); zv-020 is refused with fs-intercept recording no member written (DLSF-C-041.4); zv-022 is refused (the CRC check applies); zv-023 writes no marker from the archive. Run once on the phone daemon too.
 
 ### measure:dlsf-archive-memory
-**Criteria:** DLSF-C-042.1, DLSF-C-042.2, DLSF-C-042.4
-**Device:** desktop reference machine running Linux for the release cases; daemon release build; memory probe on the daemon; archives `--large`.
-**Procedure:** (1) upload `engine-stored-1536mib.zip` through the engine zip upload from a remote browser credential and let it install; (2) install `release-stored-1536mib.zip` through the release install job; (3) the same with `release-deflated-1536mib.zip`. Three runs each.
-**Reports:** extra memory per run, and the SHA-256 of `lib/blob.bin` as installed or extracted. Pass: (1) installs and its extra memory stays under `value:dlsf.daemon.max_extra_memory_bytes` (DLSF-C-042.1); (2) extracts with the same bound (DLSF-C-042.2); (3) extracts `lib/blob.bin` with the SHA-256 the generator printed and the same bound (DLSF-C-042.4); every run.
+**Criteria:** DLSF-C-042.1, DLSF-C-042.2, DLSF-C-042.4, DLSF-C-043.4
+**Device:** desktop reference machine running Linux for every case; daemon release build; memory probe on the daemon; archives `--large`.
+**Procedure:** (1) upload `engine-stored-1536mib.zip` through the engine zip upload from a remote browser credential and let it install; (2) install `release-stored-1536mib.zip` through the release install job; (3) the same with `release-deflated-1536mib.zip`; (4) the same with `release-link-2gib.zip`. Three runs each.
+**Reports:** extra memory per run, the SHA-256 of `lib/blob.bin` as installed or extracted, and the files (4) wrote. Pass: (1) installs and its extra memory stays under `value:dlsf.daemon.max_extra_memory_bytes` (DLSF-C-042.1); (2) extracts with the same bound (DLSF-C-042.2); (3) extracts `lib/blob.bin` with the SHA-256 the generator printed and the same bound (DLSF-C-042.4); (4) extracts exactly the files the generator printed, with no file for `lib/libggml.so.1`, and the same bound (DLSF-C-043.4); every run.
 
 ### contract:dlsf-zip-staging-cleanup
 **Criteria:** DLSF-C-042.3
-**Preconditions:** staging probe on the daemon data folder and its temporary folders; archives `--zips`.
+**Preconditions:** Linux (zv-014 is refused only there); staging probe on the daemon data folder and its temporary folders; archives `--zips`.
 **Steps:**
 ```yaml
 - snapshot: {staging: true, save: before}
@@ -377,6 +458,24 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 - snapshot: {staging: true, save: after_abort}
 ```
 **Observed:** apart from the install itself, no file added between `before` and each later snapshot remains under the daemon's data folder or its temporary folders: no staged archive after the upload that installs, after the one refused, or after one whose request ended early (DLSF-C-042.3).
+
+### contract:dlsf-zip-link-cap
+**Criteria:** DLSF-C-043.1, DLSF-C-043.2, DLSF-C-043.3, DLSF-C-043.5
+**Preconditions:** Linux; archives `--zips` with the stand-in engine program; release extraction through the release install job as in contract:dlsf-release-zip-rules; the engine zip upload as in contract:dlsf-zip-upload-rules; fs-intercept on the extraction destination and the install's temporary folder.
+**Steps:**
+```yaml
+- forEach: {case: [zv-027, zv-029, zv-030]}
+  do:
+    - api: {call: release_install, asset: "$case.zip", save: "job_$case"}
+    - waitFor: {job: "job_$case", settled: true}
+    - listFolder: {path: "the extraction destination", with_bytes: true, save: "files_$case"}
+- forEach: {case: [zv-028, zv-031]}
+  do:
+    - api: {call: engine_zip_upload, file: "$case.zip", name: "engine.zip", save: "answer_$case"}
+    - listFolder: {path: "the install folder", with_bytes: true, save: "files_$case"}
+- runOn: {build: baseline, cases: [zv-027, zv-028, zv-029, zv-030], save: baseline}
+```
+**Observed:** every outcome matches its `dlsf_zip_verdict` case. zv-027 extracts exactly `README.txt`, `bin/llama-server` and `lib/libggml.so`, and fs-intercept records no write to `lib/libggml.so.1` (DLSF-C-043.1); zv-028 installs and its folder holds exactly `llama-server`, `libggml.so` and the daemon's marker, no `libggml.so.1` (DLSF-C-043.2); zv-029, whose link declares 10 bytes and produces 5000, is not refused and writes the same files as zv-027 with no file for the link (DLSF-C-043.3); zv-030 writes `lib/libggml.so.1` as a regular file whose bytes equal `lib/libggml.so`, and zv-031 writes `libggml.so.1` in the install folder with `libggml.so`'s bytes (DLSF-C-043.5, the boundary at `value:dlsf.zip.max_link_bytes`). On the baseline build zv-030 passes, zv-027 and zv-028 fail (the padded link is copied today) and zv-029 fails (refused 413 today), so the check fails for the reason the criteria name. Run the release cases once on the phone daemon too.
 
 ### contract:dlsf-forwarded-ranges
 **Criteria:** DLSF-C-050.1, DLSF-C-050.3, DLSF-C-050.4, DLSF-C-050.5, DLSF-C-050.6, DLSF-C-050.7
@@ -432,15 +531,69 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 ```
 **Observed:** both answers are the refusal with `string:mgen.media.host_unreachable`, as today, with no body bytes of the file (DLSF-C-050.9). Run on the baseline build too.
 
+### contract:dlsf-host-media-file-ranges
+**Criteria:** DLSF-C-050.12, DLSF-C-050.13
+**Preconditions:** one daemon H acting as a media host (no forwarding), paired over Turbo Link with a device whose link token the contract client holds; on H a 5 000 000-byte video item and an image item made by comfy-stub jobs; host-media read on both mounts.
+**Steps:**
+```yaml
+- forEach: {mount: [api, facade]}
+  do:
+    - http: {get: "the host-media read of the video on $mount", range: "bytes=100-199", save: "ranged_$mount"}
+    - http: {get: "the host-media read of the video on $mount", range: "bytes=100-199", if_range: "\"<video id>\"", save: "same_version_$mount"}
+    - http: {get: "the host-media read of the video on $mount", save: "whole_$mount"}
+    - http: {get: "the host-media read of the image on $mount", save: "image_$mount"}
+```
+**Observed:** on both mounts `ranged` is 206 with `content-range: bytes 100-199/5000000`, `content-length: 100` and exactly bytes 100 to 199 of the stored file, and `same_version` the same (DLSF-C-050.12, vector `dlsf_forwarded_range/fr-001`); `whole` and `image` are 200 with the whole stored file, `accept-ranges: bytes` and ETag `"<media id>"` of their item (DLSF-C-050.13). On the baseline build every answer is 200 with the whole file and neither header, the answer MSTI-C-004.2 pinned and DLSF-C-108 supersedes; media-store-integrity's own check for MSTI-C-004.2 stays as that feature approved it.
+
+### contract:dlsf-forwarded-stall
+**Criteria:** DLSF-C-051.2, DLSF-C-051.3, DLSF-C-051.4
+**Preconditions:** stall link-pair; the 5 000 000-byte video on H; contract client on F with a credential holding `media:generate`.
+**Steps:**
+```yaml
+- api: {call: media_address, item: video, purpose: download, save: d}
+- linkProxy: {hold_body_after_bytes: 1000000}
+- http: {get: $d.url, stream: true, save: cut}
+- waitFor: {response: cut, received_at_least: 1000000}
+- advanceClock: {by_ms: "value:dlsf.forward.stall_timeout_ms - 1"}
+- assert: {response: cut, still_open: true}
+- advanceClock: {by_ms: 1}
+- waitFor: {response: cut, ended: true}
+- linkProxy: {release: true}
+- http: {get: $d.url, range: "bytes=<bytes received by cut>-", save: rest}
+- api: {call: media_address, item: video, purpose: download, save: e}
+- linkProxy: {pause_body_after_bytes: [1000000, 2000000, 3000000], each_pause_ms: "value:dlsf.forward.stall_timeout_ms - 1"}
+- http: {get: $e.url, advance_clock_through_pauses: true, save: paused}
+- api: {call: media_address, item: video, purpose: view, save: v}
+- linkProxy: {hold_answer: true}
+- http: {get: $v.url, stream: true, save: no_answer}
+- advanceClock: {by_ms: "value:dlsf.forward.stall_timeout_ms"}
+- linkProxy: {release: true}
+- api: {call: media_address, item: video, purpose: download, count: 2, save: [f1, f2]}
+- linkProxy: {for: $f1, hold_body_after_bytes: 1000000}
+- linkProxy: {for: $f2, pace_body: {chunk_bytes: 65536, every_manual_ms: 1000}}
+- http: {get: [$f1.url, $f2.url], stream: true, advance_clock_ms_per_step: 1000, until: "both ended", save: [g1, g2]}
+```
+**Observed:** `cut` is still open one millisecond before `value:dlsf.forward.stall_timeout_ms` of silence and is ended by F at that mark, having carried 1 000 000 bytes and not the file's last byte, and net-capture shows H's read aborted (DLSF-C-051.2); `rest` answers 206 from that byte and `cut` joined with `rest` has H's file's SHA-256, so the cut left the address unspent (DLSF-C-051.4, vector `dlsf_forwarded_range/fr-002`); `paused` completes with H's SHA-256 though its body paused three times, each one millisecond short of the stall time (DLSF-C-051.3: the timer restarts on each chunk); `no_answer`, whose host sent no headers, is ended by F once the manual clock reaches the stall time, with no file bytes (DLSF-C-051, DLSF-C-109); of the two transfers at once, `g1` is cut at its own stall and `g2` completes with H's SHA-256 (one timer per transfer). Not run on the baseline build: it has no stall timer and no injected clock on F, so nothing there is cut for a stall.
+
+### contract:dlsf-forwarded-long-transfer
+**Criteria:** DLSF-C-051.1
+**Preconditions:** link-pair in real time (no manual clock), run in the long job; the link proxy paces H's body of the 5 000 000-byte video so it ends 35 minutes after the request, a chunk at least every 10 seconds; net-capture records the time of F's first and last byte to the browser.
+**Steps:**
+```yaml
+- api: {call: media_address, item: video, purpose: download, save: d}
+- http: {get: $d.url, timeout_ms: 2400000, save: long}
+```
+**Observed:** `long` is 200, carries all 5 000 000 bytes with H's file's SHA-256, and its last byte arrives more than 30 minutes after the request, F never having ended it (DLSF-C-051.1). On the baseline build the transfer is cut at 30 minutes, so the check fails there for the reason the criterion names.
+
 ### inspect:dlsf-transfer-engineering
 **Reviewer:** spec reviewer with the candidate source and the contract runs above.
-**Procedure:** in the candidate, (1) every model download request sets identity encoding and the body is streamed to the partial file through a bounded read-ahead, never collected whole; (2) the final name is taken by one operation that fails when the name exists (a link or exclusive create followed by removing the partial file, or a no-replace rename), with no presence check deciding a replace; (3) the short-body and restart-on-change rules are read from options recorded on the row, and the restart is bounded to once per attempt; (4) the connect and stall timeouts and the redirect limit are `value:dlsf.http.connect_timeout_ms`, `value:dlsf.http.stall_timeout_ms` and `value:dlsf.http.max_redirects`, proved by a request to a stub that accepts no connection (fails after the connect timeout) and one that sends headers then stalls (fails after the stall timeout), with the manual clock.
-**Reports:** file and line for each of (1) to (4), and the two timeout runs. Pass: all four hold (DLSF-C-101), and `dlsf_resume_reply/rr-021` holds in a contract run.
+**Procedure:** in the candidate, (1) every model download request sets identity encoding and the body is streamed to the partial file through a bounded read-ahead, never collected whole; (2) the final name is taken by making the destination a second name of the verified partial file with an operation that fails when the name exists, then removing the partial file's name; where the file system cannot make that second name, by creating an empty file under the destination name exclusively and then renaming the partial file over it; when the name exists and is the same file as the partial file (same device and file number) the partial file's name is removed and the row ends `done`, and any other file is never taken for the download's own; no presence check decides a replace; (3) the short-body and restart-on-change rules are read from options recorded on the row, and the restart is bounded to once per attempt; (4) the connect and stall timeouts and the redirect limit are `value:dlsf.http.connect_timeout_ms`, `value:dlsf.http.stall_timeout_ms` and `value:dlsf.http.max_redirects`, proved by a request to a stub that accepts no connection (fails after the connect timeout) and one that sends headers then stalls (fails after the stall timeout), with the manual clock.
+**Reports:** file and line for each of (1) to (4), the two timeout runs, and fs-intercept's call record of one finish on an ordinary volume and one on the no-link volume. Pass: all four hold, and the call records show the exclusive operation on the destination name before the partial file's name is removed (DLSF-C-101), and `dlsf_resume_reply/rr-021` holds in a contract run.
 
 ### inspect:dlsf-download-list-writes
 **Reviewer:** spec reviewer with the candidate source.
-**Procedure:** fs-intercept hard-kills the daemon right after it writes the temporary file of the download list and before the rename, then restarts it; the same for provenance. Read the code path that resolves stop and pause all, and the removal of a cancelled row's partial file.
-**Reports:** the list and provenance read after each kill, and file and line of each rule. Pass: each file after the kill is the previous whole file (DLSF-C-102); stop and pause all resolve only after every ended transfer has closed its file; the removal runs at once and again after the transfer closed; the concurrency limit is read on each start.
+**Procedure:** fs-intercept hard-kills the daemon right after it writes the temporary file of the download list and before the rename, then restarts it; the same for provenance. Read the code path that resolves stop and pause all, the removal of a cancelled row's partial file, and the start's handling of a list that cannot be read or parsed; start twice, a second apart, each time with an unparseable list.
+**Reports:** the list and provenance read after each kill, the names of the set-aside files, and file and line of each rule. Pass: each file after the kill is the previous whole file (DLSF-C-102); an unusable list is renamed in its folder to a name holding the time it was set aside, before the first list write of the run, the two starts leave two set-aside files both kept, and while the rename fails no list write is attempted (DLSF-C-102, DLSF-C-023); stop and pause all resolve only after every ended transfer has closed its file; the removal runs at once and again after the transfer closed; the concurrency limit is read on each start.
 
 ### inspect:dlsf-download-seams
 **Reviewer:** spec reviewer with the candidate source.
@@ -455,7 +608,7 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 ### inspect:dlsf-warning-format
 **Reviewer:** spec reviewer with the candidate source and the log probe captures of contract:dlsf-failure-warnings.
 **Procedure:** read every place a dropped download failure is reported; run contract:dlsf-failure-warnings once more with the daemon's log write made to fail.
-**Reports:** file and line of each report. Pass: each is one `[downloads]` warning with the download ID where one row is concerned (the last row whose finish requested a held rescan), the kind of operation and the error's message, never request headers, the token or the source address (`dlsf_warning_line`); with the log write failing, every row's outcome is the same and the daemon keeps running (DLSF-C-105).
+**Reports:** file and line of each report, the download list warnings of contract:dlsf-unreadable-download-list included. Pass: each is one `[downloads]` warning with the download ID where one row is concerned (the last row whose finish requested a held rescan), the kind of operation and the error's message, never request headers, the token or the source address (`dlsf_warning_line`); with the log write failing, every row's outcome is the same and the daemon keeps running (DLSF-C-105).
 
 ### inspect:dlsf-run-log-address-route
 **Reviewer:** spec reviewer with the candidate source.
@@ -465,9 +618,14 @@ Checked at revision 3 against the branch `dexter/media-generation-nsfw-blur-web-
 ### inspect:dlsf-zip-reader-leaf
 **Reviewer:** spec reviewer with the candidate source.
 **Procedure:** read the archive reader and its imports; read the upload route's body handling.
-**Reports:** file and line. Pass: the reader works from a file, finds the end record within the last 64 KiB plus its fixed size, honours Zip64, checks every cap from the whole directory before unpacking, streams each member with its produced count capped at and compared with its declared size and its CRC-32 computed while it streams, and imports nothing else of the daemon; the upload streams to a staging file under the daemon's data folder with the cap enforced while it streams and removes it when the request ends; extraction still replaces the install only after a successful probe (DLSF-C-107).
+**Reports:** file and line. Pass: the reader works from a file, finds the end record within the last 64 KiB plus its fixed size, honours Zip64, checks every cap from the whole directory before unpacking, streams each member with its produced count capped at and compared with its declared size and its CRC-32 computed while it streams, a deflated member past its declared size refused 413 `zip_too_large` and any other count difference, a stored member's included, 400 `bad_zip`, reads a link's text only when its declared size is at most `value:dlsf.zip.max_link_bytes` with its inflation capped at that many bytes, and imports nothing else of the daemon; the upload streams to a staging file under the daemon's data folder with the cap enforced while it streams and removes it when the request ends; extraction still replaces the install only after a successful probe (DLSF-C-107).
+
+### inspect:dlsf-forward-stall-timer
+**Reviewer:** spec reviewer with the candidate source and the runs of contract:dlsf-forwarded-stall and contract:dlsf-forwarded-long-transfer.
+**Procedure:** read the forwarding device's read of a media file from its host, its timer and its abort, and the thumbnail and event reads.
+**Reports:** file and line. Pass: the media file read has no total deadline; one stall timer of `value:dlsf.forward.stall_timeout_ms` is started with the request and restarted on the answer's headers and on each body chunk, and when it fires it aborts the host read and ends the browser's response without its last byte; the timer reads the media module's injected clock and scheduler, with no direct read of the system clock or timer; the thumbnail and event reads keep the deadlines they have on the baseline build (DLSF-C-109).
 
 ### inspect:dlsf-transfer-headers-one-place
 **Reviewer:** spec reviewer with the candidate source and contract:dlsf-forwarded-ranges.
 **Procedure:** read the transfer route's local and forwarded branches, the media host's media file read on its API and on the Turbo Link façade, and the link read.
-**Reports:** file and line. Pass: one function builds the transfer answer's headers for both branches; the host's media file read honours one `bytes=` span and `If-Range` with ETag `"<media id>"` on both mounts, serving several spans or another unit whole (`dlsf_forwarded_range/fr-008`, `fr-009`); F passes `Range` and `If-Range` through and relays status, `content-length`, `content-range` and ETag; the relayed body is streamed and nothing of it is stored on F (DLSF-C-108).
+**Reports:** file and line. Pass: one function builds the transfer answer's headers for both branches; the host's media file read honours one `bytes=` span and `If-Range` with ETag `"<media id>"` on both mounts, serving several spans or another unit whole (`dlsf_forwarded_range/fr-008`, `fr-009`, and contract:dlsf-host-media-file-ranges); F passes `Range` and `If-Range` through and relays status, `content-length`, `content-range` and ETag; the relayed body is streamed and nothing of it is stored on F (DLSF-C-108).
