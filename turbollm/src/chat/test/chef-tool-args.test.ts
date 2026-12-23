@@ -18,6 +18,13 @@ function firstApproval(turn: ChatTurn): Promise<TurnFrame> {
   return turn.waitFor((f) => f.event === 'tool_call' && f.data.status === 'awaiting_approval', 'an approval request', FEATURE_DEADLINE_MS)
 }
 
+/** 'asked approval' as soon as the turn asks for one, else 'ended' once it ends. The approval wait rejects when the turn
+ *  ends with none, so its rejection defers to the turn's end instead of racing it. */
+function approvalOrEnd(turn: ChatTurn): Promise<'asked approval' | 'ended'> {
+  const ended = turn.finished().then(() => 'ended' as const)
+  return Promise.race([ended, firstApproval(turn).then(() => 'asked approval' as const, () => ended)])
+}
+
 function resultText(rig: ChatMediaRig, callId: string): string {
   const result = rig.script.toolResultFor(callId)
   return typeof result === 'string' ? result : JSON.stringify(result)
@@ -89,8 +96,7 @@ describe('flow:chef-tool-args-unparseable', () => {
     rig.script.next({ text: 'Done.' })
 
     const turn = rig.send(conv, { content: 'long' })
-    const ended = await Promise.race([turn.finished().then(() => 'ended'), firstApproval(turn).then(() => 'asked approval')])
-    assert.equal(ended, 'ended', 'the unparseable call ends the round without asking approval')
+    assert.equal(await approvalOrEnd(turn), 'ended', 'the unparseable call ends the round without asking approval')
 
     const result = resultText(rig, 'call_long')
     const excerpt = long.slice(0, chefValue('chef.tool_args.excerpt_chars'))
