@@ -101,7 +101,7 @@
   },
   {
    "id": "sa-005",
-   "note": "MSTI-C-004.4 gallery view, range starting past the end",
+   "note": "MSTI-C-004.4 gallery view, range starting past the end (MSTI-C-004.14: empty body, no body headers)",
    "input": {
     "route": "gallery_view",
     "size": 16707,
@@ -115,7 +115,16 @@
     "status": 416,
     "headers": {
      "content-range": "bytes */16707"
-    }
+    },
+    "body_length": 0,
+    "absent_headers": [
+     "accept-ranges",
+     "cache-control",
+     "content-disposition",
+     "content-type",
+     "etag",
+     "x-content-type-options"
+    ]
    }
   },
   {
@@ -134,7 +143,16 @@
     "status": 416,
     "headers": {
      "content-range": "bytes */16707"
-    }
+    },
+    "body_length": 0,
+    "absent_headers": [
+     "accept-ranges",
+     "cache-control",
+     "content-disposition",
+     "content-type",
+     "etag",
+     "x-content-type-options"
+    ]
    }
   },
   {
@@ -408,7 +426,7 @@
   },
   {
    "id": "sa-017",
-   "note": "MSTI-C-004.11 API content, range starting past the end",
+   "note": "MSTI-C-004.11 API content, range starting past the end (MSTI-C-004.14: empty body, no body headers)",
    "input": {
     "route": "api_content",
     "size": 16707,
@@ -422,7 +440,16 @@
     "status": 416,
     "headers": {
      "content-range": "bytes */16707"
-    }
+    },
+    "body_length": 0,
+    "absent_headers": [
+     "accept-ranges",
+     "cache-control",
+     "content-disposition",
+     "content-type",
+     "etag",
+     "x-content-type-options"
+    ]
    }
   },
   {
@@ -476,6 +503,62 @@
     "status": 404,
     "headers": {},
     "code": "not_found"
+   }
+  },
+  {
+   "id": "sa-021",
+   "note": "MSTI-C-004.14 / MSTI-C-004.4 gallery download, range starting past the end: 416 with an empty body",
+   "input": {
+    "route": "gallery_download",
+    "size": 16707,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/mp4",
+    "item": "live",
+    "range": "bytes=16707-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 416,
+    "headers": {
+     "content-range": "bytes */16707"
+    },
+    "body_length": 0,
+    "absent_headers": [
+     "accept-ranges",
+     "cache-control",
+     "content-disposition",
+     "content-type",
+     "etag",
+     "x-content-type-options"
+    ]
+   }
+  },
+  {
+   "id": "sa-022",
+   "note": "MSTI-C-004.14 / MSTI-C-004.11 API content of a WebM video, a range starting past the end: 416 with an empty body",
+   "input": {
+    "route": "api_content",
+    "size": 4096,
+    "media_id": "3f2a6c1e-5b7d-4e8f-9a01-23456789abcd",
+    "content_type": "video/webm",
+    "item": "live",
+    "range": "bytes=5000-",
+    "if_range": null
+   },
+   "expect": {
+    "status": 416,
+    "headers": {
+     "content-range": "bytes */4096"
+    },
+    "body_length": 0,
+    "absent_headers": [
+     "accept-ranges",
+     "cache-control",
+     "content-disposition",
+     "content-type",
+     "etag",
+     "x-content-type-options"
+    ]
    }
   }
  ]

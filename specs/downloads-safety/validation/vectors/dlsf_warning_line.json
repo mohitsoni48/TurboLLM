@@ -1,6 +1,6 @@
 {
  "function": "dlsf_warning_line",
- "description": "Whether a daemon log line is a well-formed report of a dropped download failure: one line, prefixed [downloads], naming the download ID where one row is concerned, with a reason, never the Hugging Face token or the source address. The contract checks judge every warning they capture with this rule. Proves DLSF-C-021 (DLSF-C-105).",
+ "description": "Whether a daemon log line is a well-formed report of a dropped download failure: one line, prefixed [downloads], naming the download ID where one row is concerned, with a reason, never the Hugging Face token or the source address. The contract checks judge every warning they capture with this rule. Proves DLSF-C-021 and the download list warnings of DLSF-C-023 (DLSF-C-105).",
  "cases": [
   {
    "id": "wl-001",
@@ -140,6 +140,38 @@
     "problems": [
      "no_reason"
     ]
+   }
+  },
+  {
+   "id": "wl-009",
+   "note": "DLSF-C-023.1 an unreadable download list concerns no one row: the reason, no download ID",
+   "input": {
+    "line": "[downloads] download list could not be read (Unexpected end of JSON input); kept it as manifest.json.unreadable-20261223T101500Z",
+    "download_id": null,
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": true,
+    "problems": []
+   }
+  },
+  {
+   "id": "wl-010",
+   "note": "DLSF-C-023.5 the list cannot be set aside, so it is not being written for this run",
+   "input": {
+    "line": "[downloads] download list is not being written this run: could not set the unreadable list aside (EACCES: permission denied)",
+    "download_id": null,
+    "secrets": [
+     "hf_SECRET123",
+     "https://huggingface.co/owner/repo/resolve/c1/model.gguf"
+    ]
+   },
+   "expect": {
+    "valid": true,
+    "problems": []
    }
   }
  ]
