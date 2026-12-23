@@ -70,6 +70,7 @@ import { ModelLoadMenu } from '../components/ModelLoadMenu'
 import { useLinks, useLinkStatus, useRemoteModels } from '../lib/link-queries'
 import { describeRemoteHost, findRemoteChoice, selectModel } from '../lib/remote-models'
 import { chatModelsForPicker, isChatModel } from '../lib/model-kind'
+import { EmptyChatPrompt } from './EmptyChatPrompt'
 import { ModelDetailDialog } from './models/ModelDetailDialog'
 import { ConversationSettingsDialog, type ConversationSettingsDraft } from './chat/ConversationSettingsDialog'
 import { useUiStore } from '../stores/ui'
@@ -1813,7 +1814,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
                       </div>
                     </>
                   ) : (
-                    <p className="text-[14px] text-muted">{scopedTokenLimited ? 'Load a model on the host to begin' : 'Select a model above to begin'}</p>
+                    <EmptyChatPrompt scopedTokenLimited={scopedTokenLimited} />
                   )}
                 </div>
               )}

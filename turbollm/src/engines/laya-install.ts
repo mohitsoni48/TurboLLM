@@ -3,6 +3,7 @@
 import { layaStatus } from '../api/laya-status'
 import type { Deps } from '../deps'
 import { ensureLayaEnv } from './laya'
+import { startRuntimeEnv } from './provision-state'
 
 export type LayaInstallDeps = Pick<Deps, 'provision' | 'registry'>
 
@@ -13,7 +14,7 @@ export async function installLayaEngine(
   ensureEnv: typeof ensureLayaEnv = ensureLayaEnv,
 ): Promise<void> {
   try {
-    d.provision.start('laya', 'runtime_env')
+    startRuntimeEnv(d.provision, 'laya', upgrade)
     const rt = await ensureEnv(enginesRoot, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
     d.registry.addLaya(`Laya (${rt.version})`, rt.python, rt.version)
     d.provision.done()

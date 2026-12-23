@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ProvisionState } from './provision-state'
+import { ProvisionState, startRuntimeEnv } from './provision-state'
 
 test('startCount counts every start, so a caller can tell whether a run began', () => {
   const state = new ProvisionState()
@@ -28,6 +28,51 @@ test('each run carries its own startedAt, kept on its failure and cleared when i
   state.start('vllm', 'runtime_env')
   state.done()
   assert.equal(state.get().startedAt, 0)
+})
+
+// The web banner offers Retry only for a failed install or first-run seed: repeating a failed update as an install would
+// select the build already on disk. A run whose kind is not known says nothing, so the banner offers no Retry.
+test('a failure says whether a seed, an install or an update failed', () => {
+  const state = new ProvisionState()
+  const runKindAfterFailing = (start: () => void) => {
+    start()
+    state.fail('boom')
+    return state.get().runKind
+  }
+  assert.equal(runKindAfterFailing(() => state.start('cuda', 'seed')), 'seed')
+  assert.equal(runKindAfterFailing(() => state.start('cuda')), 'install')
+  assert.equal(runKindAfterFailing(() => state.start('cuda', 'user_update')), 'update')
+  assert.equal(runKindAfterFailing(() => state.start('cuda', 'auto_update')), 'update')
+  assert.equal(runKindAfterFailing(() => state.start('vllm', 'runtime_env')), undefined, 'runtime_env covers installs and updates')
+  assert.equal(runKindAfterFailing(() => startRuntimeEnv(state, 'vllm', false)), 'install')
+  assert.equal(runKindAfterFailing(() => startRuntimeEnv(state, 'vllm', true)), 'update')
+  state.start('cuda')
+  state.done()
+  assert.equal(state.get().runKind, undefined)
+})
+
+test('an engine that turns out to be installed clears the failure it answers, and no other', () => {
+  const heard: string[] = []
+  const state = new ProvisionState((key) => heard.push(key))
+  const settled: boolean[] = []
+  state.onSettled = (ok) => settled.push(ok)
+  const phaseAfter = (backend: string, trigger: Parameters<ProvisionState['start']>[1], installed: string) => {
+    state.start(backend, trigger)
+    state.fail('boom')
+    heard.length = 0
+    state.clearFailureOf(installed)
+    return state.get().phase
+  }
+  assert.equal(phaseAfter('cuda', 'user_install', 'cuda'), 'idle')
+  assert.ok(heard.includes('status'), 'open pages are told')
+  assert.equal(phaseAfter('cpu', 'seed', 'cuda'), 'idle', 'a failed seed names its last fallback, and any build answers it')
+  assert.equal(phaseAfter('vllm', 'user_install', 'cuda'), 'error', 'another engine\'s failure')
+  assert.equal(phaseAfter('cuda', 'user_update', 'cuda'), 'error', 'a failed update is not answered by the old build')
+  assert.deepEqual(settled, [false, false, false, false], 'clearing reports no install')
+
+  state.start('cuda')
+  state.clearFailureOf('cuda')
+  assert.equal(state.get().active, true, 'a run under way is left alone')
 })
 
 // A backend download runs for minutes with nothing else telling an open page it moved: the state announces the

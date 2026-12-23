@@ -17,6 +17,7 @@ import { catalogEngine } from '../engines/catalog'
 import { isEngineInBuildDir } from '../engines/build-runner'
 import { getSysInfo, primaryVendor } from '../sysinfo/sysinfo'
 import { stopEngineUsers } from '../engines/serving'
+import { startRuntimeEnv } from '../engines/provision-state'
 import { err } from './http'
 import { engineWork, engineWorkBusy, autoTuneUpdateBlock, type EngineJobs } from './engine-work'
 
@@ -58,7 +59,7 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start(distribution, 'runtime_env')
+        startRuntimeEnv(d.provision, distribution, upgrade)
         const rt = await ensureVllmEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade, distribution)
         const eng = d.registry.addVllm(`${label} (${rt.version})`, rt.python, rt.version)
         if (!upgrade || d.registry.active()?.id === eng.id) d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
@@ -79,7 +80,7 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
     const upgrade = c.req.query('update') === '1'
     void (async () => {
       try {
-        d.provision.start('sglang', 'runtime_env')
+        startRuntimeEnv(d.provision, 'sglang', upgrade)
         const rt = await ensureSglangEnv(root, (p) => d.provision.progress(p.phase, p.pct, p.part, p.parts), upgrade)
         const eng = d.registry.addSglang(`SGLang (${rt.version})`, rt.python, rt.version)
         if (!upgrade || d.registry.active()?.kind === 'sglang') d.registry.activate(eng.id) // an update keeps the active engine, read now (see MLX)
@@ -140,7 +141,7 @@ export function registerEngineInstallRoutes(app: Hono, d: Deps, jobs: EngineJobs
     jobs.provisionAbort = ac
     void (async () => {
       try {
-        d.provision.start('litert-lm', 'runtime_env')
+        startRuntimeEnv(d.provision, 'litert-lm', upgrade)
         // A loaded LiteRT-LM model holds the native library open (file-locked on Windows), so installing
         // into the venv under it fails midway. Keyed on what is RUNNING, not the active engine: an install
         // activates an engine without stopping what is loaded, so the two can differ. (PR #275 arrived
