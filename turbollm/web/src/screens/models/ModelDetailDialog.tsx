@@ -518,7 +518,7 @@ export function ModelDetailDialog({
   const onTuneSave = (downloadLog: boolean) => {
     bench.save.mutate(undefined, {
       onSuccess: () => {
-        toast.success('Tuned settings saved')
+        toast.success('Tuned settings saved', { testId: 'app.toast' })
         // No explicit invalidateQueries needed here — `bench.save`'s own mutation hook
         // (useBenchActions, queries.ts) already invalidates the `['model']` prefix on success,
         // which covers this detail query and runs independent of this component's lifecycle.
@@ -526,12 +526,13 @@ export function ModelDetailDialog({
         // (cancel included), clobbering unsaved local edits before the user had even decided
         // Save vs. Cancel — that effect is deleted; a real save is the only thing that should
         // ever trigger a refetch, and the existing hook-level invalidation already does that.
-        // Fetched with the API key, not a plain <a href> — that would save a 401 over LAN/remote.
+        // Saved through a run log address asked for with the API key: a plain <a href> to the read would save a 401
+        // over LAN/remote, and fetching it here would hold the log in page memory (DLSF-W-001).
         if (downloadLog) {
-          downloadBenchLog().catch((e) => toast.error(e instanceof ApiError ? e.message : 'Could not download the run log.'))
+          downloadBenchLog().catch((e) => toast.error(e instanceof ApiError ? e.message : 'Could not download the run log.', { testId: 'app.toast' }))
         }
       },
-      onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not save tuned settings.'),
+      onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not save tuned settings.', { testId: 'app.toast' }),
     })
     onClose()
   }
@@ -544,6 +545,7 @@ export function ModelDetailDialog({
     <>
     <Sheet open={!!modelKey} onOpenChange={(o) => !o && onClose()} modal={false}>
       <SheetContent
+        data-testid="models.detail.dialog"
         className="overflow-y-auto p-5"
         // It's a push panel, not a modal: keep it open while the user works in
         // the resized content behind it. Close is via the ✕, Esc, or the buttons.
@@ -1248,7 +1250,7 @@ function AutoTuneResultDialog({
   ]
   return (
     <AlertDialog open={!!result} onOpenChange={(o) => { if (!o && !answered.current) onCancel() }}>
-      <AlertDialogContent>
+      <AlertDialogContent data-testid="models.tune_result.dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>Auto-tune complete</AlertDialogTitle>
           <AlertDialogDescription asChild>
@@ -1305,11 +1307,11 @@ function AutoTuneResultDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-[12px] text-muted">
-            <input type="checkbox" checked={downloadLog} onChange={(e) => setDownloadLog(e.target.checked)} className="h-3.5 w-3.5 accent-[var(--accent)]" />
+            <input type="checkbox" data-testid="models.tune_result.download_log" checked={downloadLog} onChange={(e) => setDownloadLog(e.target.checked)} className="h-3.5 w-3.5 accent-[var(--accent)]" />
             Download run log
           </label>
           <AlertDialogCancel onClick={() => { answered.current = true; track('models', 'dismiss_autotune_result'); onCancel() }}>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => { answered.current = true; track('models', 'save_autotune_result'); onSave(downloadLog) }}>Save</AlertDialogAction>
+          <AlertDialogAction data-testid="models.tune_result.save" onClick={() => { answered.current = true; track('models', 'save_autotune_result'); onSave(downloadLog) }}>Save</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -1388,7 +1390,7 @@ function AutoTune({
                   : 'Measures real speed on your hardware and saves the fastest settings (~3 min).'}
               </p>
             </div>
-            <Button variant="outline" onClick={() => { track('models', 'start_autotune'); onStart() }} disabled={pending}>
+            <Button variant="outline" data-testid="models.detail.autotune" onClick={() => { track('models', 'start_autotune'); onStart() }} disabled={pending}>
               <Zap size={14} />
               {loaded ? 'Stop & benchmark' : 'Auto-tune'}
             </Button>

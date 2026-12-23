@@ -35,6 +35,8 @@ export interface TransferParts {
   keyStillValid(keyId: string, target: TransferTarget): boolean
   /** Streams an export a token names (export-routes.ts). */
   serveExport(c: Context, target: Extract<TransferTarget, { kind: 'export' }>): Promise<Response>
+  /** The run log read's own answer (api/run-log-answer.ts, downloads-safety DLSF-C-106). */
+  serveRunLog(c: Context): Response
 }
 
 export function registerMediaTransferRoutes(app: Hono, parts: TransferParts, mounts: readonly GalleryMount[]): void {
@@ -63,24 +65,29 @@ export function registerMediaTransferRoutes(app: Hono, parts: TransferParts, mou
     })
   }
 
-  app.get(`${TRANSFER_PATH}/:token`, async (c) => {
-    const token = c.req.param('token')
-    const target = parts.tokens.find(token, (keyId, target) => parts.keyStillValid(keyId, target))
-    if (!target) return c.body(null, 404)
-    if (target.kind === 'export') {
-      parts.tokens.spend(token)
-      return parts.serveExport(c, target)
-    }
-    const item = parts.store.get(target.mediaId)
-    if (!item || !parts.store.repo.isLive(item.id)) return c.body(null, 404)
-    const disposition = target.purpose === 'download' ? `attachment; filename="${fileName(item, target.tz)}"` : 'inline'
-    const spend = () => parts.tokens.spend(token)
-    if (parts.forwarded?.isOnHost(item.id)) {
-      const read = await parts.forwarded.file(item.id, c.req.raw.signal)
-      return hostStream(c, read.kind === 'ok' ? { ...read, value: onLastByte(read.value, spend) } : read, item.mediaType, { 'content-disposition': disposition, 'content-length': String(item.bytes) })
-    }
-    return localFile(c, parts.store, item, disposition, spend)
-  })
+  app.get(`${TRANSFER_PATH}/:token`, (c) => serveTransfer(c, parts))
+}
+
+/** What a transfer token names: an export or a run log (spent when its request starts) or a media file. */
+function serveTransfer(c: Context, parts: TransferParts): Promise<Response> | Response {
+  const token = c.req.param('token') ?? ''
+  const target = parts.tokens.find(token, (keyId, target) => parts.keyStillValid(keyId, target))
+  if (!target) return c.body(null, 404)
+  if (target.kind === 'media') return serveMedia(c, parts, token, target)
+  parts.tokens.spend(token)
+  return target.kind === 'export' ? parts.serveExport(c, target) : parts.serveRunLog(c)
+}
+
+async function serveMedia(c: Context, parts: TransferParts, token: string, target: Extract<TransferTarget, { kind: 'media' }>): Promise<Response> {
+  const item = parts.store.get(target.mediaId)
+  if (!item || !parts.store.repo.isLive(item.id)) return c.body(null, 404)
+  const disposition = target.purpose === 'download' ? `attachment; filename="${fileName(item, target.tz)}"` : 'inline'
+  const spend = () => parts.tokens.spend(token)
+  if (parts.forwarded?.isOnHost(item.id)) {
+    const read = await parts.forwarded.file(item.id, c.req.raw.signal)
+    return hostStream(c, read.kind === 'ok' ? { ...read, value: onLastByte(read.value, spend) } : read, item.mediaType, { 'content-disposition': disposition, 'content-length': String(item.bytes) })
+  }
+  return localFile(c, parts.store, item, disposition, spend)
 }
 
 /** The refusal when the item is on the media host and the host cannot serve it now, else null. */
