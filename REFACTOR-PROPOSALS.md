@@ -2501,3 +2501,13 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Proposal:** delete both with the override once CHEF-C-070.3 is decided.
 - **Size and risk:** small. **Blocks this feature?** No.
 - **Status:** done in the CHEF-C-107 completion commit (58a5f3c1): `legacyIntake`, `queue/workflows.ts` and `comfyui-graph.ts` are deleted.
+
+## RTMD-INT-RP-1: The ComfyUI guard units and the download manager log through the global console, so their test rigs patch it
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts:80` (holders `warn: console.warn`), `comfy-guard-reload.ts:150,184,197,211,270` and `comfy-guard-reverse-gate.ts:64-69` (direct `console.log`/`console.warn`); their rigs `turbollm/src/engines/test/test-support/guard-rig.ts` (`installCaptures` replaces `console.log/warn/error`) and `turbollm/src/downloads/test/test-support/download-harness.ts:306-311` (`captureConsoleWarnings` replaces `console.warn`).
+- **Problem:** an outbound effect (the log) not behind an injected boundary; tests reach it by patching process-wide mutable state (code-quality: Structure, every outbound effect through an injected boundary).
+- **Evidence:** the test-support inspection TSUP-C-034.6 had to list these two rigs by name (RTMD-SF-INT-7); a rig that patches the console hides every other line written during its tests, and two rigs active together would capture each other's lines.
+- **Proposal:** give the guard units and the download manager one `WarnLine`/log port (the prompt-cache unit already takes `warn: WarnLine`), wired to `stderrWarn` at the composition root; the rigs pass a recording port and stop touching the console.
+- **Safety net:** the gpgs_guard vector replay (comfy-guard.characterisation.test.ts) and the dlsf failure-warning tests, which already assert the exact lines.
+- **Size and risk:** 4 production files of gpu-guard-split, 1 of downloads-safety, the two rigs; the guard's public surface (GPGS-C-102.3) is unchanged since ports are construction-time.
+- **Blocks this feature?** no.
