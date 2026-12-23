@@ -4,7 +4,7 @@
 // of the plan (`ConfigStore.load(path, { files })`, ConfigFiles = chmod and remove) made to fail with a chosen code,
 // and a daemon booted in this process on the loaded store. Every daemon here runs under the shared net capture, so a
 // start on default settings (whose first run seeds an engine) reaches no host beyond loopback.
-import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { type BootedDaemon, bootDaemon } from '../../../boot'
 import { ConfigStore } from '../../../config/config'
@@ -12,6 +12,7 @@ import type { LinkRecord } from '../../../link/types'
 import { captureConnections } from '../../../media/test/test-support/jobs-capture'
 import { holdTelemetryOff, INERT_BOOT_OPTIONS, markRunning, writeTestDataDir } from '../../../test-support/test-daemon'
 import { tmpDir } from '../../../test-support/tmp'
+import { writeFileAtomicSync } from '../../../util/atomic-write'
 import { stopDaemonTicks } from '../../../util/daemon-ticks'
 import { PLANTED } from './warn-lines'
 
@@ -54,7 +55,7 @@ export function savedConfigWithDeadTemp(): { dataDir: string; configPath: string
   const configPath = join(dataDir, 'config.json')
   chmodSync(configPath, 0o644)
   const tempPath = join(dataDir, `config.json.${deadPid()}.tmp`)
-  writeFileSync(tempPath, JSON.stringify({ hfToken: PLANTED.content }))
+  writeFileAtomicSync(tempPath, JSON.stringify({ hfToken: PLANTED.content }))
   return { dataDir, configPath, tempPath }
 }
 
@@ -62,7 +63,7 @@ export function savedConfigWithDeadTemp(): { dataDir: string; configPath: string
 export function configText(text: string): { dataDir: string; configPath: string } {
   const dataDir = tmpDir('tllm-errs-config-')
   const configPath = join(dataDir, 'config.json')
-  writeFileSync(configPath, text, { mode: 0o644 })
+  writeFileAtomicSync(configPath, text, { mode: 0o644 })
   chmodSync(configPath, 0o644)
   return { dataDir, configPath }
 }

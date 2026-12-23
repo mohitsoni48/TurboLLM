@@ -3,12 +3,12 @@
 // standard error captured apart. The entries are written at test time into a temp folder and import the daemon's
 // modules by file URL.
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { record } from '../../../test-support/stand-in-daemon'
 import { tmpDir } from '../../../test-support/tmp'
+import { writeFileAtomicSync } from '../../../util/atomic-write'
 
 const require = createRequire(import.meta.url)
 const SRC = fileURLToPath(new URL('../../../', import.meta.url))
@@ -31,7 +31,7 @@ export interface ProcessRun {
 export async function runDaemonProcess(entry: string, options: { env?: NodeJS.ProcessEnv; stopWhen?: RegExp } = {}): Promise<ProcessRun> {
   const dir = tmpDir('tllm-errs-process-')
   const file = join(dir, 'entry.mts')
-  writeFileSync(file, entry)
+  writeFileAtomicSync(file, entry)
   const child = spawn(process.execPath, ['--import', TSX_LOADER, file], { cwd: dir, env: { ...process.env, ...options.env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   record(child.pid)
   let stdout = ''

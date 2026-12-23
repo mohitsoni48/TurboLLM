@@ -5,7 +5,7 @@
 // card's test hooks are not in the web code yet (checks.md, Feasibility), so the failed-load state is read from the
 // engine's status.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Hono } from 'hono'
 import { registerApi } from '../../../api/routes'
@@ -13,6 +13,7 @@ import { ChatTurns } from '../../../chat/chat-turns'
 import type { Deps } from '../../../deps'
 import { captureDaemonLog } from '../../../media/test/test-support/jobs-capture'
 import { realEngineSetUp } from '../../../test-support/stand-in-engine'
+import { writeFileAtomicSync } from '../../../util/atomic-write'
 
 export const skipOnWindows = process.platform === 'win32' && 'uses a POSIX shell wrapper as the fake engine binary'
 export const START_FAILURE = 'errs forced start failure'
@@ -37,8 +38,8 @@ export async function restartThatFails(t: { after: (fn: () => unknown) => void }
   // The engine's next start: 2 s, then it fails with the forced message.
   const engineScript = join(dirname(h.registry.active()?.binPath ?? ''), 'fake-engine.js')
   const working = readFileSync(engineScript, 'utf8')
-  writeFileSync(engineScript, `setTimeout(() => { console.error(${JSON.stringify(START_FAILURE)}); process.exit(1) }, 2000)\n`)
-  t.after(() => writeFileSync(engineScript, working))
+  writeFileAtomicSync(engineScript, `setTimeout(() => { console.error(${JSON.stringify(START_FAILURE)}); process.exit(1) }, 2000)\n`)
+  t.after(() => writeFileAtomicSync(engineScript, working))
   const capture = captureDaemonLog()
   try {
     const answer = await post('/api/v1/engine/restart')

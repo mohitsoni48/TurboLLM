@@ -5,11 +5,12 @@
 // thumbnail sweeps. Rows of errs_attachment_collect cases name files `f1.png`...; the store only keeps files named by
 // a 64-digit hex id, so each case name maps to one such name. A malformed value also carries the planted contents.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { AttachmentJanitor, type AttachmentJanitorDeps, type AttachmentJanitorSummary } from '../../../chat/attachment-janitor'
 import { ConversationStore } from '../../../chat/db'
 import { tmpDir } from '../../../test-support/tmp'
+import { writeFileAtomicSync } from '../../../util/atomic-write'
 import { PLANTED } from './warn-lines'
 
 export interface CaseRow {
@@ -79,7 +80,7 @@ export class JanitorFixture {
     const dir = tmpDir('tllm-errs-janitor-')
     const fixture = new JanitorFixture(dir, new ConversationStore(dir), input.grace_s)
     for (const row of input.rows) fixture.writeRow(row, malformed.includes(row.id))
-    for (const file of input.files) fixture.writeFile(file)
+    for (const file of input.files) fixture.plantAttachmentFile(file)
     return fixture
   }
 
@@ -104,11 +105,11 @@ export class JanitorFixture {
     this.written.delete(id)
   }
 
-  writeFile(file: CaseFile): void {
+  plantAttachmentFile(file: CaseFile): void {
     const folder = join(this.dir, 'attachments')
     mkdirSync(folder, { recursive: true })
     const path = join(folder, storedName(file.name))
-    writeFileSync(path, `bytes of ${file.name}`)
+    writeFileAtomicSync(path, `bytes of ${file.name}`)
     const at = (Date.now() - file.age_s * 1000) / 1000
     utimesSync(path, at, at)
   }
