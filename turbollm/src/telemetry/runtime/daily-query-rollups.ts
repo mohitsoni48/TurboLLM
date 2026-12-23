@@ -20,6 +20,7 @@ import { DailyRollup, daysBetween } from './rollup'
 import { chatDaily } from '../events/chat'
 import { gatewayDaily, HARNESSES } from '../events/gateway'
 import { codeDaily } from '../events/code'
+import { telemetryFailures } from '../failure-log'
 
 const HARNESS_SET: ReadonlySet<string> = new Set(HARNESSES)
 
@@ -54,7 +55,8 @@ export function checkDailyQueryRollups(
   // same trade.
   try {
     runDailyQueryRollups(dataDir, db, telemetry, today)
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('daily_query_rollups', error)
     // Best-effort by contract. The day's counters are lost when this fires —
     // `takeRolledOver()` has already reset and persisted the boundary — but a
     // missing rollup is recoverable and a dead daemon is not.

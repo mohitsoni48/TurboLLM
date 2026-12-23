@@ -15,6 +15,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { telemetryFailures } from '../failure-log'
 
 interface ScreenUsage {
   day: string
@@ -35,7 +36,8 @@ function readFromDisk(dataDir: string): UiDailyUsage {
     const parsed: unknown = JSON.parse(readFileSync(usagePath(dataDir), 'utf8'))
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
     return parsed as UiDailyUsage
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('ui_daily_usage_read', error)
     return {}
   }
 }
@@ -90,7 +92,8 @@ export function recordUiAction(
     usage[screen] = { day: today, actions: 1, distinctActions: [action] }
     writeToDisk(dataDir, usage)
     return rolled
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('ui_daily_usage_record', error)
     return null
   }
 }
@@ -117,7 +120,8 @@ export function flushStaleUiUsage(
     }
     if (changed) writeToDisk(dataDir, usage)
     return rolled
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('ui_daily_usage_rollover', error)
     return []
   }
 }
@@ -130,7 +134,8 @@ export function persistUiDailyUsage(dataDir: string): void {
     const usage = cache.get(dataDir)
     if (usage === undefined) return
     writeToDisk(dataDir, usage)
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('ui_daily_usage_persist', error)
     // Best-effort by contract (ADR-009).
   }
 }
