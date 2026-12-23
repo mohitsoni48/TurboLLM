@@ -1,0 +1,137 @@
+{
+ "baseCommit": "4aa19d3cc3e33703e6122e40bd14d6926533c73f",
+ "answer": {
+  "status": 200,
+  "headers": {
+   "content-type": "text/event-stream"
+  },
+  "frames": [
+   {
+    "event": "meta",
+    "id": "0",
+    "data": {
+     "userMessageId": "<uuid:1>",
+     "assistantMessageId": "<uuid:2>"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 0,
+     "sampleRate": 24000,
+     "pcm16": "AgADAP//+//4//n/+P8AAPf/8f/5//f//P/5//f/7//y//T/+//8//X/+v8AAAAA///5//z//////wEA+//3//v/AAACAP3/AwACAP////8CAA8AEAAMABMAEQANABAAEgARABUAGAAXABwAHgAXABkAIAAhACIAIAAjACQAIgAmAB4AGwAZACEAJQAiACMAIQAiACMAIwAjACMAJQAhACMAKAArACwALgAzADYAMwAyADoANQAzAD0APwA6AD4ANgA1ADsAPAA8ADgAOQA7ADgAOQA9AEAARQBKAEMARABGAEwAUABMAEgASABPAFEASgBLAFAATgBFAEYAVABRAEkASwBRAEwATgBTAFcAUQBKAE4AUABNAFAATABKAFAATABEAEYASgBOAEwASQBNAEkAQgBKAEcARwBCAEIASABGAEIARABCAEEASQBLAEUAQgBAAEQARwA/ADoAQABEAD8ARAA+ADoANgA9ADwANwA6AD4APwA+ADsANAA5ADwAOQAxADoAQgA3ADAAMQAzADAANQA5ADcALgAwADwAOgArAC8AMwA5ADoAOQA8AD0APAA4ADQAOwA6ADYANwA7ADYAOgBBADMAMwA1ADAAMQA8ADsAPAA8ADwAOwA7AEAA"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 1,
+     "sampleRate": 24000,
+     "pcm16": "IwAgACAAHwAkACQAIwAiABwAIQAjABwAGQAdACIAHwAZABoAFwAZACEAIwAkACIALAAsACEAJQAsADAAMQArACkAKQAmACEAKQArACwALAAsADMALwAzADYAMQAuADAANAA1ADgAMgAzADUAOgA7ADQANQA6ADQANAA3AC0AJwAnAC8ANwA0ADYAPgA4ADAANQA2ADUAMgA0ADoAPAAzADkAOgA3ADcAOQBAAD4ANQAzADcAMgAxADcAOwA/ADgAOQA5ADQAMwA+AD8AQAA9ADsANwAyADQAMQAwADAAMQAtACUAKwAvADIAMAAoACsALQAsAC8AKgAmACsAKQAnAC4ALwAuACoAJAAmACYAIwAiACMAIgAfABwAJgAlACAAIQAdAB4AHAAbAB8AHgAeABsAFwAXABkAHQAeAB0AHgAbABsAHAAdACAAIQAiACUAJAAlACkAHgAfACsALwAnACUAIQAmACYAJwArACwALgAyACkAJAAsADAAKwAwADcAMwAxADMALgAsAC8ALQAqADEANgAqACUAKAAuAC8ALAAnACwAMgAsACYAIwAmACcAKAAkACgALAAkACMAKQAqACcAHQAhACkAIgAnACsAKwAvACkAKAArACsAKgAtACYA"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 2,
+     "sampleRate": 24000,
+     "pcm16": "CwAMAA4ADQAHAAkAEgAPAAwADQAJAAMA/v8CAAAABAAHAAsAEwAIAAAACAAMAAsABQAGAAsACwAEAAEA/v8EAAoABQACAA0ABAADAAQACAALAAIABQAOAA8AEgAPAAEA/f8LAAcABgAJAAsACQANAA4ADAAJAAwABQAJAAwAFQAdABUADgANABEADAAOAAoADAAKAAMACwARAAwAEQAWABAAEwAdABwAFQAOABcAHQAXAB0AIgAhABcAGAAdACIAJAAoACwAKQAjABwAIAAhACEAJgAoACMAIQAeACgAJQAkACkAKQAkACEAKAAsACcAKgAlACUAJAAtACoAHgAgACQAIQAbACMAKAAlACYAKAAjACUAJAAoACIAGgAaABQAEgAUAA8AEgAOAAsACAAHAA0ADQAKAA0ADwAGAAYACAANAAsABAAMAAwADAAMAAwABAAEAA4ACgAKAAQABAAGAA4ACwAOABEAEAATABEAEgAWABwAIQAgACEAIwAiAB0AIwAlACAAIwAoACQAKQAqAB8AJAArADIAMAApACoAKgAuACsAJAAmACsALgAmACUAJgAmACQAIgApACYAGwAiACMAJgAoACMAJQAlACQAJQApADAALQAuAC8AMgAzACoA"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 3,
+     "sampleRate": 24000,
+     "pcm16": "AAD6/wEACAAJAAsABgADAAcADQAJAAcADAAIAAUACAAHAAMABwAHAAkAEAAKAAUACQAQABEACQACAA4AFQAKAAUABgAEAP3/BwAQAAkABAABAAYACQAFAAQABwAEAAEABwAJAAMABwAGAAkADAAGAAMACQAOAAkABwAIAAkABQD//wgAEgALAA4AEQAMABQACgADAAoA/P/2//7/BAAGAAcADwAQAA0ADgAGAAoABgAFAAYAAgADAAcABAAFAAUAAQD///z///8CAAYABgACAAMABQAGAAYA///8/wUA///1//b//P/9/wEAAQD7//7/+f/5//T/7//w/+r/7//t//P/9P/n//D/7//q/+n/6//l/+j/7//n/+f/6v/u/+3/6P/r/+f/6//z/+v/7v/x//D/7v/w/+v/6f/r/+j/4f/o/+7/8v/x/+7/7v/r/+z/7f/t/+7/8//s/+7/+v/z/+7/8//0//H/7f/s/+n/7P/p/+7/9f/w//L/7v/m/+//9P/t//D/7P/r//P/6P/p/+X/5f/k/+D/8f/t/+n/6P/n/+f/6f/v/+3/7v/w/+7/6//m/+X/7f/p/+j/8v/s/+X/6f/p/+X/4v/b/+L/5v/i/+3/7P/m/+z/6P/k/+T/"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 4,
+     "sampleRate": 24000,
+     "pcm16": "JAAjACAAHgAiACYAJQAlABoAIQAlAB0AHQAbABwAHAAVABEADgALABUAGQAaABUAHAAcABMAFgAcACEAHAAbABwAGgAZABYAHAAfAB8AHQAbACIAHAAeAB8AGgAXABUAHgAgACEAGwAaABYAHQAjABsAHwAkACAAHQAhAB0AFQAOABoAKQAnACgALAAkABkAFwAYABgAFwAVABsAHQAZACEAHgAcACIAJQAsACsAIQAfACQAHQAfACQAJQAqACUAJgAmACAAIQArADAAMQAuACwAJgAgACYAJAAgACIAJgAnAB8AJAApACwAKAAeACIAIwAlACkAIQAgACcAIgAgACkAJwAiACEAHQAeAB4AHQAhACEAJAAiABgAJgAkAB4AIQAaABkAGgAYAB0AFgAYABMACwAOABYAGAAXAB0AFwANABMAFQATABgAFwAUABoAGwAZACAAGQAWAB4AIgAcABoAGAAaABoAGAAcACAAIAAhABgAFgAeACMAHwAiACkAJQAjACQAIAAfACUAIAAdACQAKwAfABkAHAAiACQAHgAcACAAJAAfABoAFgAbAB4AIAAaAB4AHwARABUAHgAaABcAEAATAB0AFwAbACIAHQAWABYAHQAbAB4AHwAhACAA"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 5,
+     "sampleRate": 24000,
+     "pcm16": "AwABAAYABQAHAAoABAAEAAQAAwAEAAYADQALAAkACgAEAAEA+v/7/wgACAD+/wEADAAMAAcAAwD+/wUADQAIAAUABwAEAAEAAAAGAAkABgABAAUABAAAAP3/9f/2/wMADAANAAQABgAHAAQAAgAGAAMACgAQAAYACAARAAgABgACAAAABAANABEACgARABMAEAAUABkAEAAOAA0ACgAJAAgAFwAUAA8AEwAWABQAFQAVAA4ACwAIAAoAFAASAAwADAANAAsACwAOABIAFwAWABkAGgAYABAAFQAaABoADwAMABEAEgAMABcAGQATABcAEwATABAAEAALAAQABwAJAAYAAgAHAAoAAwD5//n/+f/2//v/9P/x//T/8//2//j/9//3//T/8v/w/+7/9f/3//T/9P/y//P/7f/p/+z/8f/y/+//8P/w//P/7//v//P/7//3//v/9f/z//j/+v/4/wAA/P/9//r/9v/3//v/+v/8/wIA+f/6//r/+P/8///////8//v///8DAPz/+//6//b//f/9//n/9f/5//X/+v/9//X///8CAAAA///7/wEA/f/+/wIAAAACAAEAAQAFAAQACAABAPv//v8BAAMAAAAGAAYA+/8AAAUABAD///z/"
+    }
+   },
+   {
+    "event": "audio_chunk",
+    "id": null,
+    "data": {
+     "replyId": "<uuid:2>",
+     "index": 6,
+     "sampleRate": 24000,
+     "pcm16": "+f/2/xkAEQD7/wAAEwAJAAUAEgD5/wYAFAABAP//GQAWAAwAIQAMAA4ADgAKAAgADwAOAP7/BAAYACIABgAOACIAKgAKAAUANgAFAOT/IwAhAOb/HwAnAO3/HAAYAPn/FAAWAPT//v8KAP//+P8KAA8A8v/1//z/+f/w//P/+v/v/+D/8P/4/9j/5f/t/+X/7f/2//T/3v/v//P/3P/T//r/7//Y//b/7//q////7P/a/wYA6P/V/wwAAgDt//T/CQD+//X/+/8KAAEA7/8KAPb/+v8bAPn/3f8eABEA0f8FAB4A6//4/w4A8v/1/wAA+/8JAPn/AwALAAkACwAcAAkA/f8pAA8ABwAUACIABAD//yIADADu/xgAJQD//xkAJAD8/wwAJwD1//b/LgANAPf/GQAgAPj/EAAvAPz/EgAwAAEA+/8kAAoA9f8bABUA/P8DABMACwD8/w4AGAD+/w4AJgAEAAIAGgAOAPr/FAAeAPv/BgAcAAMAAQAYABYAAAAAABYAEgAAAA4AGwD+/woAGAAHAA0AEQAEAPb/GQANAPP/JAARAPj/HAAUAPr/AwAbABUAAwAVAB8AAwAHABgADAD5/wMAGAAIAPL/BAANAP7//P8MAAcA9P/+/wUA"
+    }
+   },
+   {
+    "event": "audio_end",
+    "id": "1",
+    "data": {
+     "replyId": "<uuid:2>",
+     "chunks": 7,
+     "samples": 1680,
+     "sampleRate": 24000
+    }
+   },
+   {
+    "event": "delta",
+    "id": "2",
+    "data": {
+     "delta": "The capital of France is Paris."
+    }
+   },
+   {
+    "event": "done",
+    "id": "3",
+    "data": {
+     "message": {
+      "id": "<uuid:2>",
+      "convId": "<uuid:3>",
+      "seq": 2,
+      "role": "assistant",
+      "content": "The capital of France is Paris.",
+      "reasoning": "",
+      "attachments": [
+       "attachment:cfda917298741fdc053cf607cd52a5c042687bbbc6515dfa56e8006b7f9bfe8c.wav"
+      ],
+      "textAttachments": [],
+      "toolCalls": [],
+      "stats": {
+       "totalMs": "<measured>",
+       "genTokens": 42,
+       "ctxMax": 32768,
+       "model": "RTMD Model",
+       "aborted": false
+      },
+      "createdAt": "<iso-time>",
+      "variantGroup": null,
+      "isActive": true,
+      "branchOf": null,
+      "edited": false
+     }
+    }
+   }
+  ]
+ }
+}

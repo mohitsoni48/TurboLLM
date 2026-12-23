@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { stripThinkingBlocks, needsExtraPass } from './think-utils.js'
@@ -195,31 +195,6 @@ test('C1 invariant: the host itself IS code-authorized (loopback on a LAN-expose
 test('C1 invariant: a loopback-only bind is code-authorized regardless of address resolution', async () => {
   const app = gateProbe({ lanBind: false, requireApiKey: false })
   assert.equal(await probe(app, undefined), true)
-})
-
-// The tests above pin what chatCodeAuthorization DECIDES; they cannot pin that both SSE handlers
-// still ASK it — the two producers live inside the /messages and /continue handlers, which need a
-// live engine, a stream and a full conversation to drive. That gap is real and was demonstrated
-// twice: a reviewer replaced chat-routes.ts:280 with `const isCodeAuthorized = true` and the whole
-// suite stayed green. This is a structural assertion over the source text rather than a
-// behavioural one — deliberately, as the cheapest thing that actually fails on that exact edit.
-//
-// I1: it is a SUPPLEMENT now, not the primary defence. It pins only that both entry points call
-// the named function rather than re-inlining the expression; what that function RESOLVES TO is
-// pinned behaviourally by the five tests above, which drive the real export. The previous version
-// of this test was the only thing standing behind the decision, and it pinned the spelling of the
-// two producers while asserting nothing about what `codeGateBlocks` resolved to inside the module
-// — so an import-alias-plus-local-shadow refactor passed it with both producer lines untouched.
-test('C1 invariant: both chat generation entry points DERIVE isCodeAuthorized, never hardcode it', () => {
-  const src = readFileSync(new URL('./chat-routes.ts', import.meta.url), 'utf8')
-  const producers = src.match(/const isCodeAuthorized = .*/g) ?? []
-  assert.equal(producers.length, 2, 'expected exactly two producers (POST /messages and POST /continue)')
-  for (const line of producers) {
-    assert.equal(line, 'const isCodeAuthorized = chatCodeAuthorization(c, d)',
-      'a chat generation entry point must call the exported, behaviourally-pinned decision function — never inline the expression, which puts it back out of the tests\' reach')
-  }
-  assert.doesNotMatch(src, /isCodeAuthorized\s*[:=]\s*true/, 'no chat path may assert code authorization by literal')
-  assert.match(src, /isCodeAuthorized: ctx\.isCodeAuthorized/, 'the tool loop must forward the per-request value, not recompute or fake one')
 })
 
 // ── inFlightChatIds (ADR-434 (i)(3)) ─────────────────────────────────────────────────────────

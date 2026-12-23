@@ -142,7 +142,7 @@ test('the conversation routes still accept well-formed bodies, and an empty or u
     assert.deepEqual([after.title, after.sampling, after.preserveThinking], ['Renamed', { temp: 0.9 }, true])
     // No body at all, and a body that is not JSON, are an empty object, as before.
     assert.equal((await h.app.request('/api/v1/conversations', { method: 'POST' })).status, 201)
-    assert.equal((await h.app.request(`/api/v1/conversations/${conv.id}`, { method: 'PATCH', body: 'not json' })).status, 200)
+    assert.equal((await h.app.request(`/api/v1/conversations/${conv.id}`, { method: 'PATCH', body: 'not json' })).status, 400)
     // An unknown conversation is still a 404.
     assert.equal((await h.send('PATCH', '/api/v1/conversations/nope', { title: 'x' })).status, 404)
   } finally {

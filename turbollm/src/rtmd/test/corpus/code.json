@@ -1,0 +1,6041 @@
+{
+ "corpus": "code",
+ "cases": [
+  {
+   "id": "cd-create",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": "{\"repoRoot\":\"/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sTTKT4\",\"task\":\"Fix the bug\"}"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "sessionId": "8ea463c7-624b-4965-b43e-7fd1d85166a1",
+     "convId": "0ad44ffd-4547-4a8d-a28b-d570ad3b8860"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976"
+   }
+  },
+  {
+   "id": "cd-create-no-repo",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": "{\"task\":\"Fix the bug\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "repoRoot is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976"
+   }
+  },
+  {
+   "id": "cd-create-no-task",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": "{\"repoRoot\":\"/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-D1ZE9n\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "A task description is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976"
+   }
+  },
+  {
+   "id": "cd-create-bad-mode",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": "{\"repoRoot\":\"/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-x79IAI\",\"task\":\"x\",\"mode\":\"turbo\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "mode must be one of: auto, plan, ask."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976"
+   }
+  },
+  {
+   "id": "cd-create-not-string",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": "{\"repoRoot\":4,\"task\":\"x\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "repoRoot must be a string."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976"
+   }
+  },
+  {
+   "id": "cd-create-malformed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.3",
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "repoRoot is required."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976"
+   }
+  },
+  {
+   "id": "cd-list",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "GET /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "sessions": [
+      {
+       "shell": "auto",
+       "shellLabel": "Automatic",
+       "id": "3a3d9c36-8231-4554-a60b-7627b004a7da",
+       "convId": "6cd10721-6a02-449b-b707-88e3ddf18f9c",
+       "title": "Listed task",
+       "status": "review",
+       "branch": "",
+       "when": "just now",
+       "add": 0,
+       "del": 0,
+       "mode": "auto",
+       "running": false,
+       "createdAt": "2026-12-23T16:36:32.609Z",
+       "repoRoot": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-SdqCyY",
+       "worktreePath": "",
+       "codeAgent": "turbollm"
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50978",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50978",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-SdqCyY"
+   }
+  },
+  {
+   "id": "cd-read",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "GET /api/v1/code/sessions/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/f2a2d8c3-fff8-4fc0-9bbe-843d7c80a60e",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "session": {
+      "shell": "auto",
+      "shellLabel": "Automatic",
+      "id": "f2a2d8c3-fff8-4fc0-9bbe-843d7c80a60e",
+      "convId": "ab18a6b1-ab0f-41a2-8333-b07fe346e15b",
+      "title": "A Code task",
+      "status": "review",
+      "branch": "",
+      "when": "just now",
+      "add": 0,
+      "del": 0,
+      "mode": "auto",
+      "createdAt": "2026-12-23T16:36:32.685Z",
+      "repoRoot": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sJHGTn",
+      "worktreePath": "",
+      "codeAgent": "turbollm"
+     },
+     "conversation": {
+      "id": "ab18a6b1-ab0f-41a2-8333-b07fe346e15b",
+      "title": "New chat",
+      "systemPrompt": "",
+      "modelKey": "",
+      "sampling": {},
+      "expertMode": false,
+      "kind": "code",
+      "folderId": null,
+      "toolOverrides": {},
+      "agentMode": "auto",
+      "preserveThinking": true,
+      "createdAt": "2026-12-23T16:36:32.685Z",
+      "updatedAt": "2026-12-23T16:36:32.686Z",
+      "messages": [
+       {
+        "id": "3461a111-cda9-432b-bda3-5526aec0e8ed",
+        "convId": "ab18a6b1-ab0f-41a2-8333-b07fe346e15b",
+        "seq": 1,
+        "role": "user",
+        "content": "A Code task",
+        "reasoning": "",
+        "attachments": [],
+        "textAttachments": [],
+        "toolCalls": [],
+        "stats": {},
+        "createdAt": "2026-12-23T16:36:32.685Z",
+        "variantGroup": null,
+        "isActive": true,
+        "branchOf": null,
+        "edited": false
+       }
+      ]
+     },
+     "doc": "",
+     "running": false,
+     "compacting": false,
+     "queued": [],
+     "todos": [],
+     "hasAgentsMd": {
+      "project": false,
+      "global": false
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sJHGTn"
+   }
+  },
+  {
+   "id": "cd-read-404",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "GET /api/v1/code/sessions/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/rtmd-unknown-session",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Session not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sJHGTn"
+   }
+  },
+  {
+   "id": "cd-mode",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/mode",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/9df22ab4-e024-4e69-a4a3-022fcc4964b9/mode",
+    "headers": {},
+    "body": "{\"mode\":\"plan\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "mode": "plan"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-TC5XBu"
+   }
+  },
+  {
+   "id": "cd-mode-bad",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/mode",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/b4160280-bdaf-4835-bac2-2abfd303289b/mode",
+    "headers": {},
+    "body": "{\"mode\":\"turbo\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "mode must be one of: auto, plan, ask."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-qatOH8"
+   }
+  },
+  {
+   "id": "cd-mode-malformed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/mode",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/3c5ea1e2-15c8-4cc6-a260-b818ed44b88d/mode",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "mode must be one of: auto, plan, ask."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-2lBC5v"
+   }
+  },
+  {
+   "id": "cd-thinking-budget",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/thinking-budget",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/68b8469b-3632-4842-9dae-a9b0cb4603cb/thinking-budget",
+    "headers": {},
+    "body": "{\"tokens\":2048}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "tokens": 2048
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-t9rCEP"
+   }
+  },
+  {
+   "id": "cd-thinking-budget-bad",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/thinking-budget",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/4c6d1e62-a6a8-466b-8272-576cd3189b0f/thinking-budget",
+    "headers": {},
+    "body": "{\"tokens\":\"many\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "tokens": -1
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-UtAVsQ"
+   }
+  },
+  {
+   "id": "cd-thinking-budget-malformed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/thinking-budget",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/43b99419-89ba-4b20-81b4-0c63603271f1/thinking-budget",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "tokens": -1
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-0MkNkq"
+   }
+  },
+  {
+   "id": "cd-reasoning-effort",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/reasoning-effort",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/3d555329-c6f1-47b7-8e59-7be5b2a30229/reasoning-effort",
+    "headers": {},
+    "body": "{\"effort\":\"high\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "effort": "high"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-mJLUB4"
+   }
+  },
+  {
+   "id": "cd-reasoning-effort-bad",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/reasoning-effort",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/b61db8c3-cc10-42d8-bc5e-7b7a4aed585d/reasoning-effort",
+    "headers": {},
+    "body": "{\"effort\":\"enormous\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "effort": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-gKzd8E"
+   }
+  },
+  {
+   "id": "cd-reasoning-effort-malformed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/reasoning-effort",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/14d0ba40-57aa-4c9c-9ed7-50afc75edf8b/reasoning-effort",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "effort": null
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-1p7Q73"
+   }
+  },
+  {
+   "id": "cd-last-usage",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/last-usage",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/089d3026-f18a-4b11-aeab-922a6e4fa7f0/last-usage",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "usage": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-0wScLT"
+   }
+  },
+  {
+   "id": "cd-title",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/title",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/80192713-8147-4b53-a231-cee8e884adb8/title",
+    "headers": {},
+    "body": "{\"title\":\"Renamed session\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "title": "Renamed session"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sTI3y4"
+   }
+  },
+  {
+   "id": "cd-title-empty",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/title",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/6f7d5720-f259-4d00-a83c-7f639367f239/title",
+    "headers": {},
+    "body": "{\"title\":\"\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "title is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-h2qGsg"
+   }
+  },
+  {
+   "id": "cd-title-malformed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.5",
+    "RTMD-C-011.13"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/title",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/7c547c58-bb74-48ac-80cd-27d20da53c58/title",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "title is required."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-wiQP0D"
+   }
+  },
+  {
+   "id": "cd-title-malformed-unknown-session",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.13"
+   ],
+   "route": "PATCH /api/v1/code/sessions/:id/title",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "PATCH",
+    "path": "/api/v1/code/sessions/rtmd-unknown-session/title",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Session not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-wiQP0D"
+   }
+  },
+  {
+   "id": "cd-archive",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/archive",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/1d43be38-28b9-4df6-a186-c80d355198bf/archive",
+    "headers": {},
+    "body": "{\"archived\":true}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "archived": true
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-cQ0Fq4"
+   }
+  },
+  {
+   "id": "cd-archive-run-active",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/archive",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/7aa46d45-630c-4f63-a25a-edf7429f5084/archive",
+    "headers": {},
+    "body": "{\"archived\":true}"
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "run_active",
+      "message": "Stop the current run before archiving this session."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-JZSRmg"
+   }
+  },
+  {
+   "id": "cd-archive-malformed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/archive",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/35d6e0f4-fa77-469e-ad2f-d74140f5ec04/archive",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "archived": true
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-TEGKrr"
+   }
+  },
+  {
+   "id": "cd-delete",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "DELETE /api/v1/code/sessions/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/v1/code/sessions/ed1e4e47-537b-47bb-900f-02a3c361a189",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-WyZSPe"
+   }
+  },
+  {
+   "id": "cd-delete-run-active",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "DELETE /api/v1/code/sessions/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/v1/code/sessions/8c59b54b-f303-4df5-8afa-27637b05a2ce",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "run_active",
+      "message": "Stop the current run before deleting this session."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-Zagbar"
+   }
+  },
+  {
+   "id": "cd-delete-404",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "DELETE /api/v1/code/sessions/:id",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "DELETE",
+    "path": "/api/v1/code/sessions/rtmd-unknown-session",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Session not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-Zagbar"
+   }
+  },
+  {
+   "id": "cd-export-markdown",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/export",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/8384a111-696b-4507-bdab-e4edf2c17fbc/export?format=markdown",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "text/markdown; charset=utf-8",
+     "content-disposition": "attachment; filename=\"A-Code-task-2026-12-23.md\""
+    },
+    "body": {
+     "text": "# A Code task\n\n- **Session ID:** 8384a111-696b-4507-bdab-e4edf2c17fbc\n- **Repo:** /var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-cY4G0P\n- **Mode:** auto\n- **Status:** done\n- **Created:** 2026-12-23T16:36:33.989Z\n- **Exported:** 2026-12-23T16:36:33.991Z\n\n---\n\n## You\n\nA Code task\n\n---\n\n## Assistant\n\nWorking on it.\n"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-cY4G0P"
+   }
+  },
+  {
+   "id": "cd-export-html",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-003.1"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/export",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/46c7c7c5-8556-4660-b34d-5564580bc157/export?format=html",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unsupported_format",
+      "message": "HTML export is not available yet — use format=markdown."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-AOf4Av"
+   }
+  },
+  {
+   "id": "cd-compact-model-not-string",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/compact",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/a460abb5-9c5d-4b35-9dac-2e4a1646d71a/compact",
+    "headers": {},
+    "body": "{\"model\":3}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "model must be a string."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-zInClL"
+   }
+  },
+  {
+   "id": "cd-compact-nothing",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/compact",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/63837071-2cc1-4792-acb2-39026b7c62ed/compact",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "nothing_to_compact",
+      "message": "Nothing to compact yet — history is already short enough."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-6RNgfk"
+   }
+  },
+  {
+   "id": "cd-compact-remote-down",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/compact",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/6d47362f-7fe8-42da-b7f7-b57176e8c406/compact",
+    "headers": {},
+    "body": "{\"model\":\"down-host/model\"}"
+   },
+   "answer": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "remote_unavailable",
+      "message": "The linked computer down-host is not reachable."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-PwLqH3"
+   }
+  },
+  {
+   "id": "cd-compact-run-active",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/compact",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/e603d51e-423b-47f4-9425-86643e93776d/compact",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "run_active",
+      "message": "Stop or wait for the current run before compacting."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-9GPtBw"
+   }
+  },
+  {
+   "id": "cd-compact-cleared",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/compact",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/7e773b1a-ebd1-4f48-8a93-517a1c839c87/compact",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "session_cleared",
+      "message": "Resume this session before compacting — compacting a cleared session would lose the hidden history."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-7iC2IY"
+   }
+  },
+  {
+   "id": "cd-compact-malformed",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/compact",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/1990e375-5eed-4299-92ce-af7ac949c9bf/compact",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "nothing_to_compact",
+      "message": "Nothing to compact yet — history is already short enough."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-40LoCV"
+   }
+  },
+  {
+   "id": "cd-clear",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/clear",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/d7459152-9a87-4158-b1ff-3b47ba23496a/clear",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "clearedUpToMessageId": "a5e36012-73bb-4ecd-a5cc-f4e9127135fa"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-0mv77W"
+   }
+  },
+  {
+   "id": "cd-clear-twice",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/clear",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/65701863-f16f-429e-b1f0-f7a305dc4ae8/clear",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "nothing_to_clear",
+      "message": "Nothing to clear yet."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-g1j8bp"
+   }
+  },
+  {
+   "id": "cd-clear-reverted",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/clear",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/0f1c86a2-fff0-499a-9351-9ff3af103837/clear",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "session_reverted",
+      "message": "Resume this session before clearing — it currently has a reverted message pending."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-5dLpOO"
+   }
+  },
+  {
+   "id": "cd-resume",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/resume",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/b16390b7-d49a-48b9-95db-2509fa3fe49e/resume",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-VYMbGi"
+   }
+  },
+  {
+   "id": "cd-resume-not-cleared",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/resume",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/a6b9bb16-7ecf-40f6-97ff-b5329d0600bb/resume",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_cleared",
+      "message": "This session has not been cleared."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-SWPCXf"
+   }
+  },
+  {
+   "id": "cd-fork",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/fork",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/41d754c2-72b0-47fd-b96b-643f3b3f47ab/fork",
+    "headers": {},
+    "body": "{\"messageId\":\"13b82db6-04ff-4ab2-bb80-9b65aa1713b7\"}"
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "sessionId": "249bd108-ef69-45f5-bfc3-f2d6d1bf7a95",
+     "convId": "af631072-68bb-48e0-8487-c4afe758c2c1"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-kVxOPC"
+   }
+  },
+  {
+   "id": "cd-fork-no-message",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/fork",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/1682c59b-6a86-412f-b0f0-ad36523bc0f9/fork",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "messageId is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-FCv2oH"
+   }
+  },
+  {
+   "id": "cd-fork-foreign-message",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/fork",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/ca36f9cd-45a1-43ce-8346-b436e0acbe7f/fork",
+    "headers": {},
+    "body": "{\"messageId\":\"rtmd-unknown-message\"}"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "That message is not in this session."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-bucMCl"
+   }
+  },
+  {
+   "id": "cd-fork-malformed",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/fork",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/7e8d35ea-3429-46ac-8819-ec9dbf3e5467/fork",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "messageId is required."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-iG4Mh9"
+   }
+  },
+  {
+   "id": "cd-revert",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/revert",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/a1054965-1dd4-40de-96d6-f8f38e428e67/revert",
+    "headers": {},
+    "body": "{\"messageId\":\"97f56ee6-2f7b-4f9f-b265-f41f88adcff9\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "revertedFromMessageId": "97f56ee6-2f7b-4f9f-b265-f41f88adcff9",
+     "revertText": "A second task",
+     "revertedFiles": [],
+     "failedFiles": []
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-pOQRVN"
+   }
+  },
+  {
+   "id": "cd-revert-cleared",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/revert",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/5bcb5989-a9ca-47d3-a57c-0d7102d98451/revert",
+    "headers": {},
+    "body": "{\"messageId\":\"233bf3fd-8295-441a-9477-341a9ddb6fc3\"}"
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "session_cleared",
+      "message": "Resume this session before reverting — it currently has cleared messages pending."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-WK5sl7"
+   }
+  },
+  {
+   "id": "cd-revert-first-message",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/revert",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/a52ba08e-2890-444e-ac77-9f79de3f35f0/revert",
+    "headers": {},
+    "body": "{\"messageId\":\"de3edbdc-760b-4832-8ed5-c8c11fb5a720\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "This is the first message in the session — nothing before it to revert to."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-Nuxfzl"
+   }
+  },
+  {
+   "id": "cd-revert-no-message",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-003.2"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/revert",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/42a08fd0-21c8-4cb9-91cc-913a89ea29f1/revert",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "messageId is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-0x78Ws"
+   }
+  },
+  {
+   "id": "cd-revert-malformed",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/revert",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/43a28f8a-3090-4c1c-aab8-917aa1dc5d31/revert",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "messageId is required."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-eQuOi2"
+   }
+  },
+  {
+   "id": "cd-git-status",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/git/status",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/1bb69300-5460-4dad-9794-0abf396d9320/git/status",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "status": {
+      "isRepo": true,
+      "branch": "main",
+      "detached": false,
+      "files": [],
+      "hasRemote": false,
+      "hasUpstream": false,
+      "ahead": 0,
+      "behind": 0
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sbabHu"
+   }
+  },
+  {
+   "id": "cd-git-commit-nothing",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/fe35e404-4d4d-418b-bc41-25007a792530/git/commit",
+    "headers": {},
+    "body": "{\"message\":\"Nothing here\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "nothing_to_commit",
+      "message": "Nothing to commit — the working tree is clean."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-6llhSy"
+   }
+  },
+  {
+   "id": "cd-git-commit-no-message",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/49771d88-9069-4169-aeed-f7fca8997587/git/commit",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "A commit message is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-v8DO6P"
+   }
+  },
+  {
+   "id": "cd-git-commit-message-not-string",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/08cb958a-2d2e-484c-9876-356759539455/git/commit",
+    "headers": {},
+    "body": "{\"message\":1}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "message must be a string."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-AfHy9z"
+   }
+  },
+  {
+   "id": "cd-git-commit-bad-files",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/569a58a1-a87c-4fb1-9b80-0fd99ba05242/git/commit",
+    "headers": {},
+    "body": "{\"message\":\"x\",\"files\":\"README.md\"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "files must be an array of strings."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-v3e6sJ"
+   }
+  },
+  {
+   "id": "cd-git-commit-outside",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/2ee3e794-5739-4b09-9d57-0d9664eac2dd/git/commit",
+    "headers": {},
+    "body": "{\"message\":\"x\",\"files\":[\"../outside.txt\"]}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "nothing_to_commit",
+      "message": "Nothing to commit — the working tree is clean."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-V8aGzU"
+   }
+  },
+  {
+   "id": "cd-git-commit-run-active",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/9437dce2-ef24-47d6-9a11-f83d48bc1b27/git/commit",
+    "headers": {},
+    "body": "{\"message\":\"x\"}"
+   },
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "run_active",
+      "message": "Stop or wait for the current run before committing."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-NUR0jG"
+   }
+  },
+  {
+   "id": "cd-git-commit-malformed",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/commit",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/0b0686dd-0366-4d70-bc02-f769facee23d/git/commit",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "A commit message is required."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-F4dP6L"
+   }
+  },
+  {
+   "id": "cd-git-push-no-remote",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/git/push",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/35d56b90-71f8-48a6-95aa-6fcabfd529ad/git/push",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "no_remote",
+      "message": "This repo has no configured remote."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-cauLX6"
+   }
+  },
+  {
+   "id": "cd-git-compare-url",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/git/compare-url",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/22c43814-01fc-4a61-ba67-2a334c32cbea/git/compare-url",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "compareUrl": null
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-VAE0qN"
+   }
+  },
+  {
+   "id": "cd-exec",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/exec",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/2bcb8f11-e7dc-4ea4-9321-e93c7144fc2c/exec",
+    "headers": {},
+    "body": "{\"command\":\"echo rtmd\"}"
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "command": "echo rtmd",
+     "output": "rtmd\n",
+     "exitCode": 0,
+     "timedOut": false,
+     "truncated": false,
+     "messageId": "ca2cbba2-8647-4bb3-98ee-bbccc318551c"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-v8h0yb"
+   }
+  },
+  {
+   "id": "cd-exec-empty",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-003.3"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/exec",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/2ac61905-2d6e-4999-b851-a324f1d2c846/exec",
+    "headers": {},
+    "body": "{\"command\":\" \"}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "A command is required."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-A7BTda"
+   }
+  },
+  {
+   "id": "cd-exec-malformed",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/exec",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/6abde4bb-a97e-4bff-a259-829b0b61f21f/exec",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "A command is required."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-shells",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-003.4"
+   ],
+   "route": "GET /api/v1/code/shells",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/shells",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "shells": [
+      {
+       "ref": "auto",
+       "label": "Automatic (Git Bash / bash)",
+       "family": "auto",
+       "os": "macOS"
+      },
+      {
+       "ref": "posix:/bin/bash",
+       "label": "bash (/bin/bash)",
+       "family": "posix",
+       "os": "macOS",
+       "detail": "/bin/bash"
+      },
+      {
+       "ref": "posix:/bin/dash",
+       "label": "dash (/bin/dash)",
+       "family": "posix",
+       "os": "macOS",
+       "detail": "/bin/dash"
+      },
+      {
+       "ref": "posix:/bin/ksh",
+       "label": "ksh (/bin/ksh)",
+       "family": "posix",
+       "os": "macOS",
+       "detail": "/bin/ksh"
+      },
+      {
+       "ref": "posix:/bin/sh",
+       "label": "sh (/bin/sh)",
+       "family": "posix",
+       "os": "macOS",
+       "detail": "/bin/sh"
+      },
+      {
+       "ref": "posix:/bin/zsh",
+       "label": "zsh (/bin/zsh)",
+       "family": "posix",
+       "os": "macOS",
+       "detail": "/bin/zsh",
+       "isLoginShell": true
+      }
+     ],
+     "default": "auto",
+     "defaultAvailable": true,
+     "canUseCustom": true
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-shell-validate-lan",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-003.4"
+   ],
+   "route": "POST /api/v1/code/shells/validate",
+   "caller": {
+    "from": "lan",
+    "key": "K"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/shells/validate",
+    "headers": {},
+    "body": "{\"path\":\"/bin/sh\"}"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "host_only",
+      "message": "Custom shell paths can only be chosen on the computer running TurboLLM."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-shell-validate-not-string",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-003.4"
+   ],
+   "route": "POST /api/v1/code/shells/validate",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/shells/validate",
+    "headers": {},
+    "body": "{\"path\":7}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "path must be a string."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-shell-validate-malformed",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/shells/validate",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/shells/validate",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "invalid_input",
+      "message": "path must be a string."
+     }
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-agents",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-003.4"
+   ],
+   "route": "GET /api/v1/code/agents",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/agents",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "agents": [
+      {
+       "id": "claude",
+       "installed": true,
+       "installCommand": "npm install -g @anthropic-ai/claude-code",
+       "installing": false
+      },
+      {
+       "id": "pi",
+       "installed": true,
+       "installCommand": "npm install -g @earendil-works/pi-coding-agent",
+       "installing": false
+      },
+      {
+       "id": "opencode",
+       "installed": false,
+       "installCommand": "npm install -g opencode-ai",
+       "installing": false
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-agent-install-not-json",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-003.4"
+   ],
+   "route": "POST /api/v1/code/agents/:id/install",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/agents/claude-code/install",
+    "headers": {
+     "content-type": "application/zip"
+    },
+    "body": "PK\u0003\u0004"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unsupported_media_type",
+      "message": "This endpoint requires Content-Type: application/json."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EeDAcK"
+   }
+  },
+  {
+   "id": "cd-stats",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-003.4"
+   ],
+   "route": "GET /api/v1/code/stats",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/stats",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "range": "all",
+     "sessions": 1,
+     "tasksShipped": 1,
+     "filesTouched": 0,
+     "diffAdded": 0,
+     "diffRemoved": 0,
+     "activeDays": 1,
+     "currentStreak": 1,
+     "longestStreak": 1,
+     "favoriteModel": null,
+     "heatmap": [
+      {
+       "date": "2026-06-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-23",
+       "sessions": 1
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50984",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50984",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-ZEUPEw"
+   }
+  },
+  {
+   "id": "cd-turn-idle",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/messages",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/6da221ac-708b-4cb7-8be6-45b3be055672/messages",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 202,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "queued": false,
+     "steered": false,
+     "userMessageId": "4fd6eb80-fc0c-4a33-a153-508c602f65ae"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-wFo9vD"
+   }
+  },
+  {
+   "id": "cd-turn-while-running-followUp",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/messages",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/f675880b-ea89-4a24-87b9-42bd798dbf4b/messages",
+    "headers": {},
+    "body": "{\"content\":\"And another thing\",\"kind\":\"followUp\"}"
+   },
+   "answer": {
+    "status": 202,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "queued": true,
+     "steered": false,
+     "userMessageId": "6474c9b4-ff5e-45a6-8b8f-f0fa3965d4b2"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-tl8tra"
+   }
+  },
+  {
+   "id": "cd-turn-while-running-steer",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/messages",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/09ee68d1-4eac-4415-b75b-48b47fffe0c1/messages",
+    "headers": {},
+    "body": "{\"content\":\"And another thing\",\"kind\":\"steer\"}"
+   },
+   "answer": {
+    "status": 202,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "queued": true,
+     "steered": false,
+     "userMessageId": "34dc7d98-db1a-43d9-8b9f-9ebfe701fa9a"
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-HicOc5"
+   }
+  },
+  {
+   "id": "cd-turn-no-task",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/messages",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/aec8e895-bcd7-4060-9ab9-19d971e9b0f4/messages",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "no_task",
+      "message": "No task to run."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-217mkL"
+   }
+  },
+  {
+   "id": "cd-turn-404",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/messages",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/rtmd-unknown-session/messages",
+    "headers": {},
+    "body": "{}"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "Session not found."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-217mkL"
+   }
+  },
+  {
+   "id": "cd-turn-malformed",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-011.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/messages",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/92a2fac0-de32-4a3f-8864-1317c4bcdc32/messages",
+    "headers": {},
+    "body": "{\"content\":"
+   },
+   "answer": {
+    "status": 202,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "queued": false,
+     "steered": false,
+     "userMessageId": "b1df3ace-065e-4236-bc84-3d4370e4a9ca"
+    }
+   },
+   "changedBy": [
+    "RTMD-C-011"
+   ],
+   "malformed": "code",
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-Nt718v"
+   }
+  },
+  {
+   "id": "cd-stop-idle",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/stop",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/6bd507e1-d551-44f1-9391-9527e7ec7b55/stop",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-npM8sw"
+   }
+  },
+  {
+   "id": "cd-send-now-unknown",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-003.5"
+   ],
+   "route": "POST /api/v1/code/sessions/:id/queue/:userMsgId/send-now",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/a737bd95-9c19-4563-a021-bb97b6c994a0/queue/rtmd-unknown-message/send-now",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": false
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-lpSWlt"
+   }
+  },
+  {
+   "id": "cd-presence-sessions-host",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "sessions": [
+      {
+       "shell": "auto",
+       "shellLabel": "Automatic",
+       "id": "dc0e6d96-fdd5-496a-9732-099be61ebbf9",
+       "convId": "e3a3046f-c9e7-486a-99b2-f3e3a29f7e21",
+       "title": "A Code task",
+       "status": "review",
+       "branch": "",
+       "when": "just now",
+       "add": 0,
+       "del": 0,
+       "mode": "auto",
+       "running": false,
+       "createdAt": "2026-12-23T16:36:38.279Z",
+       "repoRoot": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-ZQpBBC",
+       "worktreePath": "",
+       "codeAgent": "turbollm"
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50986",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50986",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-ZQpBBC"
+   }
+  },
+  {
+   "id": "cd-presence-sessions-open-lan",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions",
+   "caller": {
+    "from": "lan",
+    "open": true
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unauthorized",
+      "message": "A valid API key is required to access Code from a non-host device."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-S76Iuz"
+   }
+  },
+  {
+   "id": "cd-presence-sessions-keyed",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions",
+   "caller": {
+    "from": "lan",
+    "key": "K"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "sessions": [
+      {
+       "shell": "auto",
+       "shellLabel": "Automatic",
+       "id": "64b8260e-8759-4adc-abfc-485666cffb7d",
+       "convId": "97ac5d47-e62e-4d77-b84e-5ab9d14f0a33",
+       "title": "A Code task",
+       "status": "review",
+       "branch": "",
+       "when": "just now",
+       "add": 0,
+       "del": 0,
+       "mode": "auto",
+       "running": false,
+       "createdAt": "2026-12-23T16:36:38.486Z",
+       "repoRoot": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-YUfyZd",
+       "worktreePath": "",
+       "codeAgent": "turbollm"
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50988",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50988",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-YUfyZd"
+   }
+  },
+  {
+   "id": "cd-presence-sessions-remote",
+   "group": "sessions",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions",
+   "caller": {
+    "from": "remote"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "forbidden",
+      "message": "This access token is not allowed to do that.",
+      "capability": null
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-yNuikl"
+   }
+  },
+  {
+   "id": "cd-presence-session-history-host",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/resume",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/7b511aed-89b0-45e4-99fa-92664cc52d6e/resume",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_cleared",
+      "message": "This session has not been cleared."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50990",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50990",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-Gy8MRa"
+   }
+  },
+  {
+   "id": "cd-presence-session-history-open-lan",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/resume",
+   "caller": {
+    "from": "lan",
+    "open": true
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/6d0d5daa-9c62-4222-9c95-c146cf13be04/resume",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unauthorized",
+      "message": "A valid API key is required to access Code from a non-host device."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-WqqmYv"
+   }
+  },
+  {
+   "id": "cd-presence-session-history-keyed",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/resume",
+   "caller": {
+    "from": "lan",
+    "key": "K"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/98182c64-85fa-4936-80b7-5a1362b19a88/resume",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "not_cleared",
+      "message": "This session has not been cleared."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50992",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50992",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-RUa1QE"
+   }
+  },
+  {
+   "id": "cd-presence-session-history-remote",
+   "group": "session history",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/resume",
+   "caller": {
+    "from": "remote"
+   },
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/code/sessions/e558e607-226b-46b2-9b50-8673e3dbbcbd/resume",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "forbidden",
+      "message": "This access token is not allowed to do that.",
+      "capability": null
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-yCWzKh"
+   }
+  },
+  {
+   "id": "cd-presence-git-and-commands-host",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/git/status",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/d188f069-e33a-4ee8-82c1-8148fd2c6bc8/git/status",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "status": {
+      "isRepo": true,
+      "branch": "main",
+      "detached": false,
+      "files": [],
+      "hasRemote": false,
+      "hasUpstream": false,
+      "ahead": 0,
+      "behind": 0
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50994",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50994",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-6ssI2o"
+   }
+  },
+  {
+   "id": "cd-presence-git-and-commands-open-lan",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/git/status",
+   "caller": {
+    "from": "lan",
+    "open": true
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/6b6f4320-f01d-458a-bacc-332198586aa7/git/status",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unauthorized",
+      "message": "A valid API key is required to access Code from a non-host device."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-gC1qI1"
+   }
+  },
+  {
+   "id": "cd-presence-git-and-commands-keyed",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/git/status",
+   "caller": {
+    "from": "lan",
+    "key": "K"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/a79be279-1a50-4d24-b6be-8e3a59da306b/git/status",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "ok": true,
+     "status": {
+      "isRepo": true,
+      "branch": "main",
+      "detached": false,
+      "files": [],
+      "hasRemote": false,
+      "hasUpstream": false,
+      "ahead": 0,
+      "behind": 0
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50997",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50997",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-nHpxcp"
+   }
+  },
+  {
+   "id": "cd-presence-git-and-commands-remote",
+   "group": "git and commands",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/git/status",
+   "caller": {
+    "from": "remote"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/e37e1289-2c9f-4014-b897-0d09701646ec/git/status",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "forbidden",
+      "message": "This access token is not allowed to do that.",
+      "capability": null
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-UUQFrw"
+   }
+  },
+  {
+   "id": "cd-presence-environment-host",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/stats",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/stats",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "range": "all",
+     "sessions": 1,
+     "tasksShipped": 0,
+     "filesTouched": 0,
+     "diffAdded": 0,
+     "diffRemoved": 0,
+     "activeDays": 1,
+     "currentStreak": 1,
+     "longestStreak": 1,
+     "favoriteModel": null,
+     "heatmap": [
+      {
+       "date": "2026-06-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-23",
+       "sessions": 1
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50999",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50999",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-BmhBdr"
+   }
+  },
+  {
+   "id": "cd-presence-environment-open-lan",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/stats",
+   "caller": {
+    "from": "lan",
+    "open": true
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/stats",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unauthorized",
+      "message": "A valid API key is required to access Code from a non-host device."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-sBGKyC"
+   }
+  },
+  {
+   "id": "cd-presence-environment-keyed",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/stats",
+   "caller": {
+    "from": "lan",
+    "key": "K"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/stats",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "range": "all",
+     "sessions": 1,
+     "tasksShipped": 0,
+     "filesTouched": 0,
+     "diffAdded": 0,
+     "diffRemoved": 0,
+     "activeDays": 1,
+     "currentStreak": 1,
+     "longestStreak": 1,
+     "favoriteModel": null,
+     "heatmap": [
+      {
+       "date": "2026-06-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-06-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-07-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-08-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-09-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-10-31",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-23",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-24",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-25",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-26",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-27",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-28",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-29",
+       "sessions": 0
+      },
+      {
+       "date": "2026-11-30",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-01",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-02",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-03",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-04",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-05",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-06",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-07",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-08",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-09",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-10",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-11",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-12",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-13",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-14",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-15",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-16",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-17",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-18",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-19",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-20",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-21",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-22",
+       "sessions": 0
+      },
+      {
+       "date": "2026-12-23",
+       "sessions": 1
+      }
+     ]
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51001",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51001",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-wqmKCC"
+   }
+  },
+  {
+   "id": "cd-presence-environment-remote",
+   "group": "environment",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/stats",
+   "caller": {
+    "from": "remote"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/stats",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "forbidden",
+      "message": "This access token is not allowed to do that.",
+      "capability": null
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-EsJ5oI"
+   }
+  },
+  {
+   "id": "cd-presence-turns-host",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/stream",
+   "caller": {
+    "from": "host"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/ce1fe0f6-ea19-4fa2-a346-1e6d37b94d44/stream",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "text/event-stream"
+    },
+    "frames": [
+     {
+      "event": "queue",
+      "id": null,
+      "data": {
+       "queued": []
+      }
+     }
+    ]
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51003",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51003",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-lfAkSL"
+   }
+  },
+  {
+   "id": "cd-presence-turns-open-lan",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/stream",
+   "caller": {
+    "from": "lan",
+    "open": true
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/5972cf2a-a7b3-44e2-a3a0-736829c3a768/stream",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "unauthorized",
+      "message": "A valid API key is required to access Code from a non-host device."
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-h7PLPX"
+   }
+  },
+  {
+   "id": "cd-presence-turns-keyed",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/stream",
+   "caller": {
+    "from": "lan",
+    "key": "K"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/af888b52-717d-4088-a8e8-0694a508eb52/stream",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "text/event-stream"
+    },
+    "frames": [
+     {
+      "event": "queue",
+      "id": null,
+      "data": {
+       "queued": []
+      }
+     }
+    ]
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:51005",
+    "<share-host>": "192.168.1.33",
+    "<port>": "51005",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-q1OFLn"
+   }
+  },
+  {
+   "id": "cd-presence-turns-remote",
+   "group": "turns",
+   "criteria": [
+    "RTMD-C-001.7"
+   ],
+   "route": "GET /api/v1/code/sessions/:id/stream",
+   "caller": {
+    "from": "remote"
+   },
+   "request": {
+    "method": "GET",
+    "path": "/api/v1/code/sessions/261fbe46-bf1d-4984-aa0d-7b30a91b1528/stream",
+    "headers": {},
+    "body": null
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "error": {
+      "code": "forbidden",
+      "message": "This access token is not allowed to do that.",
+      "capability": null
+     }
+    }
+   },
+   "changedBy": [],
+   "malformed": null,
+   "environment": {
+    "<origin>": "http://127.0.0.1:50976",
+    "<share-host>": "192.168.1.33",
+    "<port>": "50976",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-CnwKgB"
+   }
+  }
+ ]
+}
