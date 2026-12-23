@@ -36,6 +36,8 @@ export interface ParseState {
   windowRead: number
   /** The tag of the reasoning block being read, or whose closer was the last read. */
   reasoningTag: ReasoningTag | null
+  /** Whether text other than whitespace has been read since the channel closer (phase `skipFinal`). */
+  readAfterCloser: boolean
 }
 
 export interface ParseEvent {
@@ -44,7 +46,7 @@ export interface ParseEvent {
 }
 
 export function initParseState(tags: readonly ReasoningTag[] = REPLY_TAGS): ParseState {
-  return { phase: 'initial', isChannel: false, buf: '', opening: UNREAD_OPENING, tags, windowRead: 0, reasoningTag: null }
+  return { phase: 'initial', isChannel: false, buf: '', opening: UNREAD_OPENING, tags, windowRead: 0, reasoningTag: null, readAfterCloser: false }
 }
 
 /** Feed one raw-content chunk into the streaming parser. Returns the updated state
@@ -108,16 +110,19 @@ function readReasoning(state: ParseState): Step {
   return { state: { ...state, phase, buf: state.buf.slice(closeAt + tag.close.length) }, events, waits: false }
 }
 
-/** After a channel closer: the final marker is skipped. */
+/** After a channel closer (CHEF-C-032): whitespace directly after the closer is dropped, the first whole final marker
+ *  is removed wherever it comes, and every other character is content; only an end that could start the marker is
+ *  held. A later marker is content. */
 function skipFinalMarker(state: ParseState): Step {
   const marker = state.reasoningTag?.final ?? ''
-  const { buf } = state
-  if (buf.startsWith(marker)) return { state: { ...state, phase: 'content', buf: buf.slice(marker.length) }, events: [], waits: false }
-  if (marker.startsWith(buf)) return { state, events: [], waits: true }
-  // Unexpected prefix (e.g. whitespace between <|end|> and <|start|>assistant…).
-  // Find the token anywhere in the buffer so content after it isn't discarded.
+  const buf = state.readAfterCloser ? state.buf : state.buf.trimStart()
   const markerAt = buf.indexOf(marker)
-  return { state: { ...state, phase: 'content', buf: markerAt >= 0 ? buf.slice(markerAt + marker.length) : '' }, events: [], waits: false }
+  if (markerAt >= 0) {
+    const before: ParseEvent[] = markerAt > 0 ? [{ type: 'delta', text: buf.slice(0, markerAt) }] : []
+    return { state: { ...state, phase: 'content', buf: buf.slice(markerAt + marker.length) }, events: before, waits: false }
+  }
+  const step = release({ ...state, buf }, 'delta', heldTailLength(buf, [marker]))
+  return { ...step, state: { ...step.state, readAfterCloser: state.readAfterCloser || step.events.length > 0 } }
 }
 
 /** Releases all of the unread text as `type` but its last `held` characters, and waits for the next chunk. */
