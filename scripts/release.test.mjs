@@ -38,6 +38,9 @@ import {
   gateChecksState,
   POST_MERGE_GATE_TIMEOUT_MS,
   prChecksBlockers,
+  prChecksVerdict,
+  readPrVerdict,
+  MAC_RUNNER_GRACE_MS,
 } from './release.mjs';
 
 const RELEASE_URL = new URL('./release.mjs', import.meta.url).href;
@@ -1224,4 +1227,161 @@ test('PR checks verdict ignores Android app and publish checks but not the rest'
   const c = (name, bucket) => ({ name, bucket });
   assert.deepEqual(prChecksBlockers([c('Unit', 'pass'), c('Android app (build + launch smoke) / build', 'pending'), c('Android publish (alpha/beta) / x', 'fail')]), []);
   assert.deepEqual(prChecksBlockers([c('Unit', 'fail'), c('Docs', 'pending'), c('Lint', 'skipping')]), ['Unit', 'Docs']);
+});
+
+// GitHub-hosted macOS runners run out (v1.16.6, 2026-12-23): a macOS job that never got one must not hold a release.
+const LONG_AGO = '2020-01-01T00:00:00Z';
+const neverStarted = (name, status = 'completed', conclusion = 'cancelled') =>
+  ({ name, status, conclusion, steps: [], created_at: LONG_AGO });
+const ran = (name, conclusion) => ({ name, status: 'completed', conclusion, steps: [{ name: 'Set up job' }] });
+const requiredDone = () => [...dependents(), job('Core / Core (Rust checks)', 'completed', 'success')];
+
+test('gate jobs skip a macOS job that never got a runner, queued or cancelled, and name it', () => {
+  const jobs = [
+    ...requiredDone(),
+    neverStarted('Process tether (macos-latest)'),
+    neverStarted('Core / Core (Node addon darwin-x64)', 'queued', ''),
+  ];
+  assert.deepEqual(gateChecksState(jobs), {
+    done: true,
+    conclusion: 'success',
+    skipped: ['Process tether (macos-latest)', 'Core / Core (Node addon darwin-x64)'],
+  });
+});
+
+test('gate jobs still fail on a macOS job that ran and failed, and wait for one that is running', () => {
+  assert.equal(gateChecksState([...requiredDone(), ran('Process tether (macos-latest)', 'failure')]).conclusion, 'failure');
+  const running = { name: 'Process tether (macos-latest)', status: 'in_progress', conclusion: '', steps: [{}] };
+  assert.equal(gateChecksState([...requiredDone(), running]).done, false);
+});
+
+test('gate jobs never skip a job that did not get a runner on another system', () => {
+  assert.equal(gateChecksState([...requiredDone(), neverStarted('Unit tests (Windows smoke)')]).conclusion, 'cancelled');
+});
+
+test('a missing macOS job does not excuse required jobs that were skipped because of it', () => {
+  const jobs = [
+    neverStarted('Core / Core (Node addon darwin-arm64)'),
+    job('Core / Core (plan)', 'completed', 'success'),
+    job('Unit tests (${{ matrix.shard }})', 'completed', 'skipped'),
+  ];
+  assert.equal(gateChecksState(jobs, undefined, 'completed').conclusion, 'required_jobs_not_run');
+  assert.equal(gateChecksState(jobs).done, false);
+});
+
+const check = (name, bucket) => ({ name, bucket });
+const passingRequired = () => requiredDone().map((j) => check(j.name, 'pass'));
+const jobsByName = (...jobs) => (c) => jobs.find((j) => j.name === c.name) ?? { name: c.name, status: 'unknown' };
+
+test('PR checks verdict skips macOS checks that never got a runner and blocks on the rest', () => {
+  const macCheck = check('Process tether (macos-latest)', 'cancel');
+  const jobFor = jobsByName(neverStarted(macCheck.name));
+  assert.deepEqual(prChecksVerdict([...passingRequired(), macCheck], jobFor), { blockers: [], skipped: [macCheck.name], unproven: [], ignored: [] });
+  assert.deepEqual(
+    prChecksVerdict([...passingRequired(), macCheck, check('Typecheck & Lint', 'fail')], jobFor).blockers,
+    ['Typecheck & Lint'],
+  );
+});
+
+test('PR checks verdict blocks a macOS check that failed, or whose job cannot be read', () => {
+  const macCheck = check('Process tether (macos-latest)', 'fail');
+  const checks = [...passingRequired(), macCheck];
+  assert.deepEqual(prChecksVerdict(checks, jobsByName(ran(macCheck.name, 'failure'))).blockers, [macCheck.name]);
+  assert.deepEqual(prChecksVerdict(checks, jobsByName()).blockers, [macCheck.name]);
+});
+
+test('PR checks verdict blocks when a required check never passed, even with only macOS checks red', () => {
+  const macCheck = check('Core / Core (Node addon darwin-arm64)', 'cancel');
+  const checks = [macCheck, check('Core / Core (plan)', 'pass'), check('Unit tests (${{ matrix.shard }})', 'skipping')];
+  assert.ok(prChecksVerdict(checks, jobsByName(neverStarted(macCheck.name))).blockers.length > 0);
+});
+
+test('a macOS job that is only waiting its turn is not skipped before the grace period ends', () => {
+  const waiting = (created_at) => ({ ...neverStarted('Process tether (macos-latest)', 'queued', ''), created_at });
+  const justNow = new Date(Date.now() - 60_000).toISOString();
+  const overdue = new Date(Date.now() - MAC_RUNNER_GRACE_MS - 1000).toISOString();
+  assert.equal(gateChecksState([...requiredDone(), waiting(justNow)]).done, false);
+  assert.equal(gateChecksState([...requiredDone(), waiting(undefined)]).done, false);
+  assert.equal(gateChecksState([...requiredDone(), waiting(overdue)]).conclusion, 'success');
+});
+
+test('a skipped check is told apart from a failed one with the same name', () => {
+  const name = 'Core / Core (Node addon darwin-arm64)';
+  const starved = { name, bucket: 'cancel', link: 'a' };
+  const broken = { name, bucket: 'fail', link: 'b' };
+  const jobFor = (c) => (c.link === 'a' ? neverStarted(name) : ran(name, 'failure'));
+  assert.deepEqual(prChecksVerdict([...passingRequired(), starved, broken], jobFor).blockers, [name]);
+});
+
+// gh answers for one PR whose checks all report on run 7.
+const ghFor = ({ checks, job: latest, history = [latest] }) => (...args) => {
+  const reply = (body) => ({ code: 0, stdout: JSON.stringify(body), out: '' });
+  if (args[0] === 'pr') return reply(checks);
+  if (args[1].includes('/actions/jobs/')) return reply(latest);
+  return reply([{ jobs: history }]);
+};
+const macTether = 'Process tether (macos-latest)';
+const macTetherCheck = (bucket) => ({ name: macTether, bucket, link: 'https://github.com/o/r/actions/runs/7/job/9' });
+
+test('the PR verdict blocks a cancelled check even though gh exits 0 for it', () => {
+  const checks = [check('Typecheck & Lint', 'cancel'), check('Unit tests (${{ matrix.shard }})', 'skipping')];
+  assert.deepEqual(readPrVerdict(1, ghFor({ checks })).blockers, ['Typecheck & Lint']);
+});
+
+test('the PR verdict is not green when gh gives no checks to read', () => {
+  assert.ok(readPrVerdict(1, ghFor({ checks: [] })).blockers.length > 0);
+});
+
+test('a rerun that is still waiting does not hide that the macOS job ran and failed before', async () => {
+  const requeued = { ...neverStarted(macTether, 'queued', ''), run_id: 7 };
+  const history = [ran(macTether, 'failure'), requeued];
+  const checks = [...passingRequired(), macTetherCheck('pending')];
+  assert.deepEqual(readPrVerdict(1, ghFor({ checks, job: requeued, history })).blockers, [macTether]);
+
+  const gh = (...args) => (args[0] === 'run'
+    ? { code: 0, stdout: JSON.stringify({ jobs: [...requiredDone(), requeued], status: 'in_progress' }), out: '' }
+    : { code: 0, stdout: JSON.stringify([{ jobs: history }]), out: '' });
+  assert.equal(await waitForGateJobs(7, 60_000, gh, 1), 'failure');
+});
+
+test('the PR verdict skips a starved macOS job whose history shows no real run', () => {
+  const starved = { ...neverStarted(macTether), run_id: 7 };
+  const checks = [...passingRequired(), macTetherCheck('cancel')];
+  assert.deepEqual(readPrVerdict(1, ghFor({ checks, job: starved })).skipped, [macTether]);
+});
+
+const gateGh = (latest, historyReply) => (...args) => (args[0] === 'run'
+  ? { code: 0, stdout: JSON.stringify({ jobs: [...requiredDone(), latest], status: 'in_progress' }), out: '' }
+  : historyReply);
+
+test('a history GitHub could not give never clears a starved macOS job', async () => {
+  const starved = { ...neverStarted(macTether), run_id: 7 };
+  const checks = [...passingRequired(), macTetherCheck('cancel')];
+  const unreadable = [
+    { code: 1, stdout: '[{"message":"Not Found","status":"404"}]', out: '' },
+    { code: 0, stdout: '{"message":"rate limited"}', out: '' },
+    { code: 0, stdout: '[{"jobs":[]}]', out: '' },
+  ];
+  for (const historyReply of unreadable) {
+    const gh = (...args) => (args.at(-1).includes('/runs/') ? historyReply : ghFor({ checks, job: starved })(...args));
+    assert.deepEqual(readPrVerdict(1, gh).blockers, [macTether]);
+    assert.equal(await waitForGateJobs(7, 0, gateGh(starved, historyReply), 1), 'timed_out');
+  }
+});
+
+test('the merge gate waits for a fresh rerun of a failed macOS job instead of repeating the old failure', async () => {
+  const fresh = { ...neverStarted(macTether, 'queued', ''), created_at: new Date().toISOString() };
+  const history = [ran(macTether, 'failure'), fresh];
+  const reply = { code: 0, stdout: JSON.stringify([{ jobs: history }]), out: '' };
+  assert.equal(await waitForGateJobs(7, 0, gateGh(fresh, reply), 1), 'timed_out');
+});
+
+test('the PR verdict names the Android checks it ignored', () => {
+  const android = check('Android app (build + launch smoke) / build', 'fail');
+  assert.deepEqual(prChecksVerdict([...passingRequired(), android], jobsByName()).ignored, [android.name]);
+});
+
+test('the infra rerun leaves cancelled runs alone, since they are usually superseded ones', () => {
+  const run = (databaseId, conclusion) => ({ databaseId, headSha: 'new', conclusion });
+  assert.deepEqual(failedRunIdsAtHead([run(2, 'cancelled'), run(1, 'failure')]), [1]);
 });
