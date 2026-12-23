@@ -6,7 +6,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ConfigStore } from '../config/config'
-import { ComfyGuard } from './comfy-guard'
+import { buildQuietGuard } from './test/test-support/comfy-guard-builder'
 import { Manager, type StartOpts } from './manager'
 import { freePort } from '../test-support/stand-in-engine'
 import { tmpDir } from '../test-support/tmp'
@@ -59,7 +59,7 @@ test('a render that starts while a swap is stopping the old model kills it, and 
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [opts('A').engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   await manager.load(opts('A'))
   assert.equal(manager.status().state, 'running')
@@ -105,7 +105,7 @@ test('a paused load the release resumes is refused again by an acquire that land
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [opts('A').engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   await guard.acquire()
   // A load of B reaches its start during the render: refused, and resumed when the queue finishes.
@@ -167,7 +167,7 @@ test('an acquire during the reload\'s engine preflight: the model does not come 
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [vllmOpts(bin, dir, 'A', port).engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   await manager.load(vllmOpts(bin, dir, 'A', port))
   assert.equal(manager.status().state, 'running')
@@ -198,7 +198,7 @@ test('a paused load the release resumes is refused right before its spawn by an 
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [vllmOpts(bin, dir, 'A', port).engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   await guard.acquire()
   await assert.rejects(
@@ -234,7 +234,7 @@ test('a load a render paused, in its pre-start hook or right before its spawn, i
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [vllmOpts(bin, dir, 'A', port).engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   const reports: { ok: boolean; key: string }[] = []
   manager.onLoadSettled = (ok, _err, o) => reports.push({ ok, key: o.model.key })
@@ -294,7 +294,7 @@ test('a load a render stops while it starts is not reported as a failed load; th
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [opts('A').engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   const reports: { ok: boolean; key: string }[] = []
   manager.onLoadSettled = (ok, _err, o) => reports.push({ ok, key: o.model.key })
@@ -337,7 +337,7 @@ test('MGEN-C-034.4 a release landing while the render kills a starting load leav
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  const guard = buildQuietGuard(store, manager, [opts('A').engine], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }) })
   t.after(() => guard.stop())
   const reports: { ok: boolean; key: string }[] = []
   manager.onLoadSettled = (ok, _err, o) => reports.push({ ok, key: o.model.key })
@@ -411,8 +411,7 @@ test('an engine purged during a render: release does not start its missing binar
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
-  guard.setEngineLookup((id) => e.registered.get(id))
+  const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
   await manager.load(e.opts('A'))
 
@@ -441,8 +440,7 @@ test('a paused load whose engine was purged during the render is not started, an
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
-  guard.setEngineLookup((id) => e.registered.get(id))
+  const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
   await guard.acquire()
   await assert.rejects(manager.load(e.opts('B'), { beforeStart: () => guard.freeComfyUIBeforeLoad() }), /ComfyUI is rendering/)
@@ -468,8 +466,7 @@ test('an engine updated to a binary at a new path during a render: release reloa
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
-  guard.setEngineLookup((id) => e.registered.get(id))
+  const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
   await manager.load(e.opts('A'))
 
@@ -494,8 +491,7 @@ test('a paused load whose engine moved to a new path during the render is starte
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
-  guard.setEngineLookup((id) => e.registered.get(id))
+  const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
   await guard.acquire()
   await assert.rejects(manager.load(e.opts('B'), { beforeStart: () => guard.freeComfyUIBeforeLoad() }), /ComfyUI is rendering/)
@@ -517,8 +513,7 @@ test('an engine moved to a binary that is missing during a render: release does 
   const store = comfyStore(dir)
   const manager = new Manager(store)
   t.after(() => manager.stopAndWait({ force: true }))
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
-  guard.setEngineLookup((id) => e.registered.get(id))
+  const guard = buildQuietGuard(store, manager, [], { leaseMinutes: 30, http: async () => ({ ok: true, status: 200 }), engineLookup: (id) => e.registered.get(id) })
   t.after(() => guard.stop())
   await manager.load(e.opts('A'))
 

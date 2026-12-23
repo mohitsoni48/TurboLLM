@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { Hono } from 'hono'
 import { registerApi } from './routes'
 import { hashKey } from '../auth'
-import { ComfyGuard } from '../engines/comfy-guard'
+import { buildQuietGuard } from '../engines/test/test-support/comfy-guard-builder'
 import type { Deps } from '../deps'
 import type { ModelEntry } from '../models/scanner'
 import type { JevInfo } from '../models/jev'
@@ -571,7 +571,7 @@ test('POST /api/v1/comfyui/release answers once loads are unblocked, before the 
     snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn', url: '', reverseGate: false, cachePersist: false }, activeEngineId: 'e' }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn', url: '', reverseGate: false, cachePersist: false }, activeEngineId: 'e' }),
     dir: () => '/tmp',
   }
-  const comfy = new ComfyGuard(comfyStore as never, manager as never)
+  const comfy = buildQuietGuard(comfyStore as never, manager as never, [{ id: 'e' } as never])
   await comfy.acquire()
   const app = new Hono()
   registerApi(app, { store: { snapshot: () => ({}), read: () => ({}) }, comfy } as unknown as Deps)

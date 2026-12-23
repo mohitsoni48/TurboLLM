@@ -15,7 +15,7 @@ import {
 } from './config/config'
 import { restoreInterruptedTurboquantUpdate, setGithubTokenProvider } from './engines/download'
 import { Manager, reapStaleEngines } from './engines/manager'
-import { ComfyGuard } from './engines/comfy-guard'
+import { bindableGateway, ComfyGuard, systemGuardClock } from './engines/comfy-guard'
 import { Registry } from './engines/registry'
 import { ProvisionState } from './engines/provision-state'
 import { BuildState } from './engines/build-state'
@@ -295,9 +295,20 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // ComfyUI GPU coordinator (push): the installed ComfyUI gate node calls
   // /api/v1/comfyui/acquire|release to unload/reload the model around renders. Event-
   // driven — no polling. No-op until enabled in Settings + the node is installed.
-  const comfy = new ComfyGuard(store, manager)
-  // Auto-tune's probes bypass the pre-start hook, so a render cancels a running auto-tune.
-  comfy.setAutoTune(bench)
+  // Every collaborator is given here. Auto-tune's probes bypass the pre-start hook, so a render cancels a running
+  // auto-tune. The reload when a render ends checks its engine against the registry: an update or purge during the
+  // render can remove it and its files, or move it to a new build folder. The gateway is built after the guard (it
+  // takes the guard), so its ports are bound once it exists, below.
+  const comfyGateway = bindableGateway()
+  const comfy = new ComfyGuard({
+    store,
+    manager,
+    http: globalThis.fetch,
+    clock: systemGuardClock,
+    autoTune: bench,
+    engineLookup: (id) => registry.get(id),
+    ...comfyGateway.ports,
+  })
   // Gateway intelligence (v0.6.0): auto model-swap router. Resolves the `model`
   // field in /v1/* requests and loads the matching model if not already running.
   // Turbo Link (ADR-376): the peer's cache of what each linked host currently has. Handed to
@@ -321,20 +332,11 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     { isEnabled: () => isTurboLinkEnabled(deps) },
   )
   const modelRouter = new ModelRouter(store, registry, manager, scanner, comfy, remoteCatalog)
-  // A render frees the gateway's extra pool slots too (keep-N chat models, embedding / Laya side
-  // models), not just the primary: they hold VRAM of their own. Force-stopped, like the primary.
-  comfy.setPoolStopper(async () => {
-    await Promise.all([...modelRouter.poolEngineIds()].map((id) => modelRouter.stopPoolSlotsOnEngine(id, { force: true })))
-  })
-  // The reload when a render ends runs under the gateway's swap lock, so a gateway request for that model waits for it
-  // instead of evicting it or loading a second copy.
-  comfy.setSwapLock((fn) => modelRouter.withSwapLock(fn))
-  // That reload checks its engine is still registered: an update or purge during the render can remove it and its files,
-  // or move it to a new build folder (the reload then starts the binary registered there).
-  comfy.setEngineLookup((id) => registry.get(id))
-  // That reload loads on the Manager, which records nothing: a gateway load the render refused or killed is recorded as
-  // the model last loaded by the router once it runs.
-  comfy.setOnReloaded((modelKey, engineId) => modelRouter.reloadedAfterRender(modelKey, engineId))
+  // The guard reaches the router for three things: a render force-stops the gateway's extra pool slots too (keep-N
+  // chat models, embedding / Laya side models, which hold VRAM of their own); the reload when a render ends runs under
+  // the gateway's swap lock, so a gateway request for that model waits for it instead of evicting it or loading a
+  // second copy; and that reload is recorded by the router as the model last loaded (the Manager records nothing).
+  comfyGateway.bind(modelRouter)
   // Requests held while the GPU is held (the generation queue or the gate node) look again whenever the hold changes.
   comfy.onChange(() => modelRouter.gpuHoldChanged())
   // Auto-tune and the pool keep out of each other's way (scalability review 1.7): a tune does not start beside a pool

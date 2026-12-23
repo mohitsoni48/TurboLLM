@@ -2,7 +2,9 @@
 // (checks.md, Harness: "can delay an unload ... so a release can arrive while an acquire is still unloading"). Used by
 // flow:mgen-release-during-unload at the guard level (plan section 7.1). The counted-holder API is the plan's:
 // `acquire(holder)`, `release(holder)` and `snapshot().holders`.
-import { ComfyGuard, type FetchImpl } from '../../../engines/comfy-guard'
+import type { ConfigStore } from '../../../config/config'
+import type { FetchImpl } from '../../../engines/comfy-guard'
+import { buildQuietGuard } from '../../../engines/test/test-support/comfy-guard-builder'
 import type { Manager, StartOpts, Status } from '../../../engines/manager'
 import { tmpDir } from '../../../test-support/tmp'
 import { Signal } from './deadline'
@@ -58,6 +60,7 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
     currentOpts: () => (state === 'running' || state === 'starting' ? opts : null),
     restartOpts: () => opts,
     clearError: () => {},
+    onStateChange: () => () => {},
     stopAndWait: async () => {
       begin()
       await unloadEnds.wait()
@@ -73,8 +76,8 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
     snapshot: () => ({ comfyui, activeEngineId: 'e' }),
     read: () => ({ comfyui, activeEngineId: 'e' }),
     dir: () => dir,
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
+  } as unknown as ConfigStore
   const noNetwork: FetchImpl = async () => ({ ok: true, status: 200 })
-  const guard = new ComfyGuard(store, manager, 30, noNetwork) as unknown as CountedGuard
+  const guard = buildQuietGuard(store, manager, [MODEL_M.engine], { leaseMinutes: 30, http: noNetwork }) as unknown as CountedGuard
   return { guard, unloadBegun: (deadlineMs) => unloadBegins.wait(deadlineMs), finishUnload: () => unloadEnds.fire(), starts }
 }

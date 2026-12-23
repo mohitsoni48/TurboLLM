@@ -1,0 +1,314 @@
+{
+  "GPGS-C-001.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.1"
+  },
+  "GPGS-C-001.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.2"
+  },
+  "GPGS-C-001.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.3"
+  },
+  "GPGS-C-001.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.4"
+  },
+  "GPGS-C-001.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.5"
+  },
+  "GPGS-C-001.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.6"
+  },
+  "GPGS-C-001.7": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.7"
+  },
+  "GPGS-C-001.8": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.8"
+  },
+  "GPGS-C-001.9": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-001.9"
+  },
+  "GPGS-C-002.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.1"
+  },
+  "GPGS-C-002.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.2"
+  },
+  "GPGS-C-002.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.3"
+  },
+  "GPGS-C-002.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.4"
+  },
+  "GPGS-C-002.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.5"
+  },
+  "GPGS-C-002.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.6"
+  },
+  "GPGS-C-002.7": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-002.7"
+  },
+  "GPGS-C-003.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.1"
+  },
+  "GPGS-C-003.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.2"
+  },
+  "GPGS-C-003.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.3"
+  },
+  "GPGS-C-003.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.4"
+  },
+  "GPGS-C-003.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.5"
+  },
+  "GPGS-C-003.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.6"
+  },
+  "GPGS-C-003.7": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.7"
+  },
+  "GPGS-C-003.8": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.8"
+  },
+  "GPGS-C-003.9": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-003.9"
+  },
+  "GPGS-C-004.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-004.1"
+  },
+  "GPGS-C-004.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-004.2"
+  },
+  "GPGS-C-004.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-004.3"
+  },
+  "GPGS-C-004.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-004.4"
+  },
+  "GPGS-C-004.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-004.5"
+  },
+  "GPGS-C-004.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-004.6"
+  },
+  "GPGS-C-005.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.1"
+  },
+  "GPGS-C-005.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.2"
+  },
+  "GPGS-C-005.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.3"
+  },
+  "GPGS-C-005.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.4"
+  },
+  "GPGS-C-005.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.5"
+  },
+  "GPGS-C-005.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.6"
+  },
+  "GPGS-C-005.7": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.7"
+  },
+  "GPGS-C-005.8": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.8"
+  },
+  "GPGS-C-005.9": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.9"
+  },
+  "GPGS-C-005.10": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.10"
+  },
+  "GPGS-C-005.11": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.11"
+  },
+  "GPGS-C-005.12": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.12"
+  },
+  "GPGS-C-005.13": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-005.13"
+  },
+  "GPGS-C-006.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-006.1"
+  },
+  "GPGS-C-006.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-006.2"
+  },
+  "GPGS-C-006.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-006.3"
+  },
+  "GPGS-C-006.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-006.4"
+  },
+  "GPGS-C-006.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-006.5"
+  },
+  "GPGS-C-006.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-006.6"
+  },
+  "GPGS-C-007.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-007.1"
+  },
+  "GPGS-C-007.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-007.2"
+  },
+  "GPGS-C-007.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-007.3"
+  },
+  "GPGS-C-007.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-007.4"
+  },
+  "GPGS-C-007.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-007.5"
+  },
+  "GPGS-C-007.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-007.6"
+  },
+  "GPGS-C-008.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-008.1"
+  },
+  "GPGS-C-008.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-008.2"
+  },
+  "GPGS-C-008.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-008.3"
+  },
+  "GPGS-C-008.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-008.4"
+  },
+  "GPGS-C-009.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-009.1"
+  },
+  "GPGS-C-009.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-009.2"
+  },
+  "GPGS-C-101.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-101.1"
+  },
+  "GPGS-C-101.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-101.2"
+  },
+  "GPGS-C-101.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-101.3"
+  },
+  "GPGS-C-101.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-101.4"
+  },
+  "GPGS-C-101.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-101.5"
+  },
+  "GPGS-C-102.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-102.1"
+  },
+  "GPGS-C-102.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-102.2"
+  },
+  "GPGS-C-102.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-102.3"
+  },
+  "GPGS-C-102.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-102.4"
+  },
+  "GPGS-C-102.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-102.5"
+  },
+  "GPGS-C-102.6": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-102.6"
+  },
+  "GPGS-C-103.1": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-103.1"
+  },
+  "GPGS-C-103.2": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-103.2"
+  },
+  "GPGS-C-103.3": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-103.3"
+  },
+  "GPGS-C-103.4": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-103.4"
+  },
+  "GPGS-C-103.5": {
+    "result": "pass",
+    "report": "dexter-reports/gpu-guard-split/web-typescript/a72a5d4555958caa67dc3682f2da8bc01e9f832b.md#GPGS-C-103.5"
+  }
+}

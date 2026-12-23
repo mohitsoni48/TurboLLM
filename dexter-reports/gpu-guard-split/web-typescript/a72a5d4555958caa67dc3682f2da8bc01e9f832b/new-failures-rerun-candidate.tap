@@ -1,0 +1,310 @@
+TAP version 13
+# Subtest: a model the engine says answers aloud is reported as audioOut
+ok 1 - a model the engine says answers aloud is reported as audioOut
+  ---
+  duration_ms: 1222.172
+  type: 'test'
+  ...
+# Subtest: "no" and "does not say" both leave the flag absent: there is no model-file fallback for output
+ok 2 - "no" and "does not say" both leave the flag absent: there is no model-file fallback for output
+  ---
+  duration_ms: 2437.511417
+  type: 'test'
+  ...
+# Subtest: the answer is forgotten when the engine stops, and a second load learns its own
+ok 3 - the answer is forgotten when the engine stops, and a second load learns its own
+  ---
+  duration_ms: 1230.941292
+  type: 'test'
+  ...
+# Subtest: whenModalitiesKnown waits for a probe that is still in flight, so a request that just routed a model in reads its answer
+ok 4 - whenModalitiesKnown waits for a probe that is still in flight, so a request that just routed a model in reads its answer
+  ---
+  duration_ms: 675.497583
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60524
+#   API:     http://127.0.0.1:60524/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60524
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 8d7dbb1c-26b8-4e4b-985d-a0ac5e2712c7 queued origin=api mode=text_to_image
+# [media] job 8d7dbb1c-26b8-4e4b-985d-a0ac5e2712c7 starting origin=api mode=text_to_image after=0ms
+# [media] job 8d7dbb1c-26b8-4e4b-985d-a0ac5e2712c7 freeing_gpu origin=api mode=text_to_image after=0ms
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [media] job 8d7dbb1c-26b8-4e4b-985d-a0ac5e2712c7 rendering origin=api mode=text_to_image after=4ms
+# [media] job 8d7dbb1c-26b8-4e4b-985d-a0ac5e2712c7 saving origin=api mode=text_to_image after=35006ms
+# [media] job 8d7dbb1c-26b8-4e4b-985d-a0ac5e2712c7 done origin=api mode=text_to_image after=3ms
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: contract:mgap-held-streams queue swap: streams held for 35 s
+    # Subtest: MGAP-C-081.1 a streaming chat completion held during a queue swap receives 200 and event-stream headers within one second
+    ok 1 - MGAP-C-081.1 a streaming chat completion held during a queue swap receives 200 and event-stream headers within one second
+      ---
+      duration_ms: 0.251958
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-080.2 a streaming chat completion held during a queue swap receives a keep-alive at least every value:mgap.keepalive_s seconds
+    ok 2 - MGAP-C-080.2 a streaming chat completion held during a queue swap receives a keep-alive at least every value:mgap.keepalive_s seconds
+      ---
+      duration_ms: 0.107084
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-081.2 the keep-alives of a held streaming chat completion (queue swap) are comment lines, then the same stream carries the engine's chunks ending with [DONE]
+    ok 3 - MGAP-C-081.2 the keep-alives of a held streaming chat completion (queue swap) are comment lines, then the same stream carries the engine's chunks ending with [DONE]
+      ---
+      duration_ms: 0.095958
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-081.3 a streaming POST /v1/messages held during a queue swap receives message_start within one second, pings while held, then the reply
+    ok 4 - MGAP-C-081.3 a streaming POST /v1/messages held during a queue swap receives message_start within one second, pings while held, then the reply
+      ---
+      duration_ms: 0.1145
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-081.4 a held stream whose client disconnects during a queue swap leaves the wait, and the swap and M's reload run as without it
+    ok 5 - MGAP-C-081.4 a held stream whose client disconnects during a queue swap leaves the wait, and the swap and M's reload run as without it
+      ---
+      duration_ms: 4.719792
+      type: 'test'
+      ...
+    1..5
+ok 5 - contract:mgap-held-streams queue swap: streams held for 35 s
+  ---
+  duration_ms: 37032.168416
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60674
+#   API:     http://127.0.0.1:60674/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60674
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: contract:mgap-held-streams gate swap: streams held for 35 s
+    # Subtest: MGAP-C-081.1 a streaming chat completion held during a gate swap receives 200 and event-stream headers within one second
+    ok 1 - MGAP-C-081.1 a streaming chat completion held during a gate swap receives 200 and event-stream headers within one second
+      ---
+      duration_ms: 0.091458
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-080.2 a streaming chat completion held during a gate swap receives a keep-alive at least every value:mgap.keepalive_s seconds
+    ok 2 - MGAP-C-080.2 a streaming chat completion held during a gate swap receives a keep-alive at least every value:mgap.keepalive_s seconds
+      ---
+      duration_ms: 0.049333
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-081.2 the keep-alives of a held streaming chat completion (gate swap) are comment lines, then the same stream carries the engine's chunks ending with [DONE]
+    ok 3 - MGAP-C-081.2 the keep-alives of a held streaming chat completion (gate swap) are comment lines, then the same stream carries the engine's chunks ending with [DONE]
+      ---
+      duration_ms: 0.056208
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-081.3 a streaming POST /v1/messages held during a gate swap receives message_start within one second, pings while held, then the reply
+    ok 4 - MGAP-C-081.3 a streaming POST /v1/messages held during a gate swap receives message_start within one second, pings while held, then the reply
+      ---
+      duration_ms: 0.05975
+      type: 'test'
+      ...
+    # Subtest: MGAP-C-081.4 a held stream whose client disconnects during a gate swap leaves the wait, and the swap and M's reload run as without it
+    ok 5 - MGAP-C-081.4 a held stream whose client disconnects during a gate swap leaves the wait, and the swap and M's reload run as without it
+      ---
+      duration_ms: 5.41225
+      type: 'test'
+      ...
+    1..5
+ok 6 - contract:mgap-held-streams gate swap: streams held for 35 s
+  ---
+  duration_ms: 36195.613291
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60825
+#   API:     http://127.0.0.1:60825/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60825
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# Subtest: MGAP-C-081.5 a streaming chat completion made with no swap in progress gets no keep-alive before its first chunk and behaves as today
+ok 7 - MGAP-C-081.5 a streaming chat completion made with no swap in progress gets no keep-alive before its first chunk and behaves as today
+  ---
+  duration_ms: 1077.919083
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60837
+#   API:     http://127.0.0.1:60837/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60837
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job defdf504-3a6d-47e8-9472-5e17f730e25d queued origin=api mode=text_to_image
+# [media] job defdf504-3a6d-47e8-9472-5e17f730e25d starting origin=api mode=text_to_image after=0ms
+# [media] job defdf504-3a6d-47e8-9472-5e17f730e25d freeing_gpu origin=api mode=text_to_image after=1ms
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [media] job defdf504-3a6d-47e8-9472-5e17f730e25d rendering origin=api mode=text_to_image after=3ms
+# [media] job defdf504-3a6d-47e8-9472-5e17f730e25d saving origin=api mode=text_to_image after=5ms
+# [media] job defdf504-3a6d-47e8-9472-5e17f730e25d done origin=api mode=text_to_image after=3ms
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [gate] acquire('bg') timed out after 2000ms still queued — the current holder likely leaked its release without calling it. Rejecting instead of silently granting access, to avoid two concurrent requests hitting the same engine.
+# Subtest: contract:mgap-held-streams slot-wait run (MGAP-C-081, MGAP-C-110): a held stream (queue swap) whose engine-slot wait times out after the reload ends with one in-stream error and no [DONE]
+ok 8 - contract:mgap-held-streams slot-wait run (MGAP-C-081, MGAP-C-110): a held stream (queue swap) whose engine-slot wait times out after the reload ends with one in-stream error and no [DONE]
+  ---
+  duration_ms: 3401.863042
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60884
+#   API:     http://127.0.0.1:60884/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60884
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [gate] acquire('bg') timed out after 2000ms still queued — the current holder likely leaked its release without calling it. Rejecting instead of silently granting access, to avoid two concurrent requests hitting the same engine.
+# Subtest: contract:mgap-held-streams slot-wait run (MGAP-C-081, MGAP-C-110): a held stream (gate swap) whose engine-slot wait times out after the reload ends with one in-stream error and no [DONE]
+ok 9 - contract:mgap-held-streams slot-wait run (MGAP-C-081, MGAP-C-110): a held stream (gate swap) whose engine-slot wait times out after the reload ends with one in-stream error and no [DONE]
+  ---
+  duration_ms: 3279.421625
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60899
+#   API:     http://127.0.0.1:60899/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60899
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 011cddb2-79d3-47cd-9539-0069a1882e5b queued origin=chat mode=text_to_image
+# [media] job 011cddb2-79d3-47cd-9539-0069a1882e5b starting origin=chat mode=text_to_image after=0ms
+# [media] job 011cddb2-79d3-47cd-9539-0069a1882e5b rendering origin=chat mode=text_to_image after=0ms
+# [media] job 5f03b74d-70f4-41b5-bfa3-797f89c816b2 queued origin=api mode=text_to_image
+# [media] job 0f0c960b-5133-4d80-b5bc-911ff6a04306 queued origin=chat mode=text_to_image
+# [media] job 6e54c3d3-e7b0-4570-89b4-bf957fb46078 queued origin=chat mode=text_to_image
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=5f03b74d-70f4-41b5-bfa3-797f89c816b2 9ms
+# [media] job 5f03b74d-70f4-41b5-bfa3-797f89c816b2 cancelled origin=api mode=text_to_image after=60000ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60905
+#   API:     http://127.0.0.1:60905/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60905
+# Subtest: MGAP-C-031.1 a queued image request closed with no retry stays queued for the period, then ends cancelled and later jobs move up by one
+ok 10 - MGAP-C-031.1 a queued image request closed with no retry stays queued for the period, then ends cancelled and later jobs move up by one
+  ---
+  duration_ms: 1811.858208
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 0c691ca9-519f-44a8-8cab-14d1cd73b2b7 queued origin=api mode=text_to_image
+# [media] job 0c691ca9-519f-44a8-8cab-14d1cd73b2b7 starting origin=api mode=text_to_image after=0ms
+# [media] job 0c691ca9-519f-44a8-8cab-14d1cd73b2b7 rendering origin=api mode=text_to_image after=0ms
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=0c691ca9-519f-44a8-8cab-14d1cd73b2b7 3ms
+# [media] job 0c691ca9-519f-44a8-8cab-14d1cd73b2b7 cancelled origin=api mode=text_to_image after=60000ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60912
+#   API:     http://127.0.0.1:60912/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60912
+# Subtest: MGAP-C-031.2 a rendering image request closed with no retry keeps rendering through the period, then is interrupted and keeps no media
+ok 11 - MGAP-C-031.2 a rendering image request closed with no retry keeps rendering through the period, then is interrupted and keeps no media
+  ---
+  duration_ms: 42.538167
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 283df610-18ca-475d-bd48-1aff0d5d8026 queued origin=api mode=text_to_image
+# [media] job 283df610-18ca-475d-bd48-1aff0d5d8026 starting origin=api mode=text_to_image after=0ms
+# [media] job 283df610-18ca-475d-bd48-1aff0d5d8026 rendering origin=api mode=text_to_image after=0ms
+# [media] job 283df610-18ca-475d-bd48-1aff0d5d8026 saving origin=api mode=text_to_image after=0ms
+# [media] job 283df610-18ca-475d-bd48-1aff0d5d8026 done origin=api mode=text_to_image after=0ms
+# [media-api] POST /v1/images/generations 200 ok caller=loopback job=283df610-18ca-475d-bd48-1aff0d5d8026 5ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60918
+#   API:     http://127.0.0.1:60918/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60918
+# Subtest: MGAP-C-031.3 closing the connection after the job is done keeps its media item with origin api
+ok 12 - MGAP-C-031.3 closing the connection after the job is done keeps its media item with origin api
+  ---
+  duration_ms: 1050.21675
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 1a9e936e-8acb-4b82-b43f-6af71285d283 queued origin=api mode=text_to_image
+# [media] job 1a9e936e-8acb-4b82-b43f-6af71285d283 starting origin=api mode=text_to_image after=0ms
+# [media] job 1a9e936e-8acb-4b82-b43f-6af71285d283 rendering origin=api mode=text_to_image after=0ms
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=1a9e936e-8acb-4b82-b43f-6af71285d283 1004ms
+# [media] job 1a9e936e-8acb-4b82-b43f-6af71285d283 saving origin=api mode=text_to_image after=120000ms
+# [media] job 1a9e936e-8acb-4b82-b43f-6af71285d283 done origin=api mode=text_to_image after=0ms
+# [media-api] POST /v1/images/generations 200 ok caller=loopback job=1a9e936e-8acb-4b82-b43f-6af71285d283 3012ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60928
+#   API:     http://127.0.0.1:60928/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60928
+# Subtest: MGAP-C-031.4 two open requests on one Idempotency-Key: one closing starts no period, and the other receives the images
+ok 13 - MGAP-C-031.4 two open requests on one Idempotency-Key: one closing starts no period, and the other receives the images
+  ---
+  duration_ms: 3053.754583
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 3350edc2-cb8b-43ee-a685-a27132ef44f1 queued origin=api mode=text_to_image
+# [media] job 3350edc2-cb8b-43ee-a685-a27132ef44f1 starting origin=api mode=text_to_image after=0ms
+# [media] job 3350edc2-cb8b-43ee-a685-a27132ef44f1 rendering origin=api mode=text_to_image after=0ms
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=3350edc2-cb8b-43ee-a685-a27132ef44f1 2ms
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=3350edc2-cb8b-43ee-a685-a27132ef44f1 1ms
+# [media] job 3350edc2-cb8b-43ee-a685-a27132ef44f1 cancelled origin=api mode=text_to_image after=115000ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60948
+#   API:     http://127.0.0.1:60948/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60948
+# Subtest: MGAP-C-031.11 a request that reattached and then closes starts a new full period
+ok 14 - MGAP-C-031.11 a request that reattached and then closes starts a new full period
+  ---
+  duration_ms: 1053.197
+  type: 'test'
+  ...
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 599d62b0-17b8-45db-91a9-d38eba05e989 queued origin=chat mode=text_to_image
+# [media] job 599d62b0-17b8-45db-91a9-d38eba05e989 starting origin=chat mode=text_to_image after=0ms
+# [media] job 599d62b0-17b8-45db-91a9-d38eba05e989 rendering origin=chat mode=text_to_image after=0ms
+# [media] job 65a72e29-7b25-438a-85bd-ba287147d5ee queued origin=api mode=text_to_image
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=65a72e29-7b25-438a-85bd-ba287147d5ee 2ms
+# [media] job af1f412c-eb27-411c-8fd9-1abc066e73bf queued origin=api mode=text_to_image
+# [media] job 65a72e29-7b25-438a-85bd-ba287147d5ee cancelled origin=api mode=text_to_image after=60000ms
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:60955
+#   API:     http://127.0.0.1:60955/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:60955
+# Subtest: MGAP-C-031.12 a different prompt from the same caller during the period makes a new job, and the first is still cancelled
+ok 15 - MGAP-C-031.12 a different prompt from the same caller during the period makes a new job, and the first is still cancelled
+  ---
+  duration_ms: 65.902041
+  type: 'test'
+  ...
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=af1f412c-eb27-411c-8fd9-1abc066e73bf 25ms
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [media] job 0c033700-0a62-40ba-a61f-6218ef03dcf9 queued origin=chat mode=text_to_image
+# [media] job 0c033700-0a62-40ba-a61f-6218ef03dcf9 starting origin=chat mode=text_to_image after=0ms
+# [media] job 0c033700-0a62-40ba-a61f-6218ef03dcf9 rendering origin=chat mode=text_to_image after=0ms
+# [media] job e4592b6d-d9b3-4ab6-9dde-a92cdab1d9e8 queued origin=api mode=text_to_image
+# [media-api] POST /v1/images/generations 499 client_closed caller=loopback job=e4592b6d-d9b3-4ab6-9dde-a92cdab1d9e8 1ms
+# [media] job e4592b6d-d9b3-4ab6-9dde-a92cdab1d9e8 cancelled origin=api mode=text_to_image after=60000ms
+# [media-api] POST /v1/images/generations 409 cancelled caller=loopback job=e4592b6d-d9b3-4ab6-9dde-a92cdab1d9e8 0ms
+# Subtest: MGAP-C-109 the Idempotency-Key of a job its grace period cancelled answers 409 cancelled and makes no job
+ok 16 - MGAP-C-109 the Idempotency-Key of a job its grace period cancelled answers 409 cancelled and makes no job
+  ---
+  duration_ms: 43.168666
+  type: 'test'
+  ...
+1..16
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 94959.84475
+exit=0

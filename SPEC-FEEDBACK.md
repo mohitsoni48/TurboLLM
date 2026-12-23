@@ -1459,3 +1459,77 @@ Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None 
   3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
 - **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
 - **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.
+## gpu-guard-split · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/gpu-guard-split-web-typescript-plan.md`). Numbering is local to this feature (GPGS-SF-n). None blocks the plan; each needs the owner's or the test author's decision before the matching step.
+
+### GPGS-SF-1: Existing tests that build or inspect the guard outside the GPGS-C-102.6 list (GPGS-C-102.3, GPGS-C-102.6)
+
+The split removes the five setters and the two-argument constructor. Besides the suites GPGS-C-102.6 names, the guard is built in `src/gateway/gateway.errors.test.ts:911`, `:968`, `src/api/routes.test.ts:574`, `src/bench/bench.runner.test.ts:157-158`, `src/test-support/stand-in-engine.ts:83-105` and `src/media/test/test-support/gpu-guard-double.ts:82`. `src/boot.services-wiring.test.ts:24-52` goes further: it reads the guard's private fields `swapLock`, `engineLookup` and `onReloaded`, which no longer exist after the split. Test files are read-only to the implementer, and the characterisation order needs the existing suites green on today's guard first.
+
+**Recommendation:** the test author adds one helper, `src/test-support/comfy-guard-builder.ts` (`buildComfyGuard(parts)`), which builds today's guard (constructor plus setters) while `ComfyGuard.prototype.setSwapLock` exists and the split guard (every port at construction) otherwise, and moves every construction site onto it in the test commit. `boot.services-wiring.test.ts`'s ComfyUI test is rewritten to observe behaviour (call the guard's acquire and release on the booted daemon and watch the router's `withSwapLock`, `registry.get` and `reloadedAfterRender`), or retired in favour of flow:gpgs-booted-reload, which proves the same wiring end to end.
+
+### GPGS-SF-2: GPGS-C-005.12 pins a key rule that differs from the reload rule (GPGS-SB-3)
+
+GPGS-C-005.12 says the model loaded on release is reported "by the same rule as the reload (paused load, else suspended model ...)", but the reload's rule (GPGS-C-005.1) puts a deferred load first. Today `modelKeyLoadedOnRelease()` and `reloadOnReleaseInstead()` ignore a deferred load (`comfy-guard.ts:578-582`, `:537-553`), so a held gateway request and a routine restore are told the wrong model.
+
+**Options:** (a) keep GPGS-C-005.12 as written for this refactor and fix it in the next revision with a new criterion (the deferred load is the model loaded on release; the routine restore returns false while a deferred load exists); (b) change it now, which breaks the characterisation rule of this feature (behaviour unchanged).
+
+**Recommendation:** (a).
+
+### GPGS-SF-3: The lease environment cases on today's guard (gg-016 to gg-021)
+
+Today `TURBOLLM_COMFY_LEASE_MIN` is read once at module load (`comfy-guard.ts:57-60`), so a test that sets it per case after the module was imported sees no change. The split reads it when the guard is built (RP-12), which the daemon cannot observe (the environment does not change at run time).
+
+**Recommendation:** the characterisation test imports a fresh copy of the module per environment case (for example a query-suffixed dynamic import) so the same assertions hold on today's guard and on the split.
+
+### GPGS-SF-4: How the `/free` deadline is observed (GPGS-C-007.1, rg-001)
+
+The vectors expect `timeout_ms: 10000` on the request. Today's guard passes `AbortSignal.timeout(10_000)`, from which the duration cannot be read back.
+
+**Recommendation:** the rig records the deadline by spying `AbortSignal.timeout` during the call; the split keeps exactly that call (it also satisfies the project rule `dexter-fetch-deadline`). No spec change.
+
+### GPGS-SF-5: Does the guard's stop end the restore wait? (GPGS-C-103, GPGS-C-002.6)
+
+GPGS-C-103 ends the restore wait on running, error, a new acquire or the deadline. An engine that goes to `stopped` (shutdown, eject) and the guard's `stop()` are not listed, so the wait runs to the 130 000 ms deadline (today the poll also keeps the process alive meanwhile, GPGS-SB-7).
+
+**Options:** (a) also end the wait, with no restore request, when the guard is stopped; (b) leave it to the deadline (the clock timer is `unref`'d, so the process can exit).
+
+**Recommendation:** (a), observable only as "no restore request after stop" and no pending timer.
+
+### GPGS-SF-6: "Five separate files" (GPGS-C-102.1)
+
+inspect:gpgs-unit-files lists exactly five files. The composing guard also holds the port types, the construction check, the late-bound gateway and the system clock; with their doc comments it may pass 300 non-blank lines.
+
+**Recommendation:** allow a sixth, types-only file (`comfy-guard-ports.ts`) under the same limits if needed. The plan aims for five.
+
+## gpu-guard-split · web-typescript (implementation, contract revision 5)
+
+Raised while building on `a3427525`. Numbering continues the planning entries above.
+
+### GPGS-SF-7: Test defect: the holder-unit test awaits an acquire whose unload it never finishes (GPGS-C-102.4)
+
+- **Where:** `turbollm/src/engines/comfy-guard-holders.test.ts`, test "GPGS-C-102.4 the holder unit: the gate toggle, the wait for a free GPU and change notices", last lines (`await r.holders.acquire('queue')`).
+- **What happens:** the release just before it ended the hold, so this acquire is the first holder again and calls the rig's `unload()`, which returns a promise only `finishUnload()` resolves. The test never calls it, so the awaited acquire never settles and the test is cancelled at the runner's timeout (120 000 ms with `--test-timeout=120000`).
+- **Why the test is wrong, not the unit:** an acquire resolves only once the GPU is free (GPGS-C-001.1, today's guard does the same: `acquire` awaits `unloadForHolders`). The assertion it guards ("an unsubscribed listener is told nothing") is already decided before the await.
+- **Fix (test author):** call `r.finishUnload()` right after starting that acquire and then await it, or fire it without awaiting (`void r.holders.acquire('queue')` then `await settle()`).
+
+### GPGS-SF-8: Test defect: an existing cache test changes the engine state without announcing it (GPGS-C-102.6, GPGS-C-103)
+
+- **Where:** `turbollm/src/engines/comfy-guard.test.ts:773-793`, "cachePersist: the saved cache is restored only into the model it was saved from".
+- **What happens:** the test replaces the fake manager's `status`, `currentOpts` and `target` with closures over a local `running`, and sets `running = OPTS('b')` after 100 ms without calling the double's `announce()`. The restore wait now follows `Manager.onStateChange` (GPGS-C-103.1, no polling), so it never sees `running`; the release settles only at the restore deadline, 130 000 ms of real time (the suite builds the guard on the process clock). With `--test-timeout=120000` the test is cancelled; with no timeout it passes after about 130 s. Its assertion (no restore into B) holds either way.
+- **Why the test is wrong, not the code:** the real Manager announces every state change (`manager.ts:294`); the double the test author added for GPGS-C-103 has `announce()`, but this test bypasses it. Making the guard see an unannounced change needs a poll, which GPGS-C-103.1 removes.
+- **Fix (test author):** announce the change (for example keep the double's listeners and call them after `running = OPTS('b')`), or give this test the manual clock. The assertion line stays as it is, so GPGS-C-102.6 still holds.
+
+### GPGS-SF-9: The last release now also resumes a paused load when nothing is held (GPGS-C-102.4, GPGS-C-008)
+
+- **Where:** `turbollm/src/engines/comfy-guard-holders.ts` (`release`, `acquire`), `comfy-guard-reload.ts` (`hasSomethingToLoad`).
+- **Before the split:** `release()` started the reload when `held || suspended || pendingLoad` (`comfy-guard.ts:351` at `884a1127`), while the end of an acquire whose holders all left during the unload also looked at a paused load (`:274`).
+- **Now:** the holder unit has one collaborator, `hasSomethingToLoad()` (suspended, deferred or paused), as plan section 2 and the holder-unit test define it, so both places consult the paused load.
+- **Observable only when:** a release arrives with nothing held, no unload running and no suspended or deferred model, while the engine still carries the paused text. That needs a release for a holder that does not hold (a stray route call) after a paused load's reload was refused by a render that had already released (the paused twin of GPGS-SB-2). Today that paused load waits for the next render's release; after the split such a stray release resumes it. No vector or existing test covers it, and every suite listed in GPGS-C-102.6 passes.
+- **Options:** (a) accept (the paused load comes back sooner; this is what GPGS-SB-2's fix would want anyway); (b) restore the asymmetry by giving the holder unit a second collaborator for the release case, which the holder-unit test would then have to pass.
+- **Recommendation:** (a). Not built around: the code follows the plan and the test's collaborator set; the owner decides.
+
+### GPGS-SF-10: How a new acquire ends the restore wait (plan section 2, point 4; GPGS-C-006.6, GPGS-C-103.4)
+
+The plan gave the prompt-cache unit an `onAcquire(listener)` notice. The build ends the wait from the first holder's unload instead (`PromptCacheKeeper.beginUnload()`, called by the reload unit's `unload()` before anything is stopped), because a render's acquire that finds the GPU not held always runs that unload, and the carry decision needs the suspended model the unload sets. An acquire that arrives before the wait begins is seen by comparing the acquire count, as today. Internal; no test or user can tell the two apart. Recorded so the plan and the code read the same.

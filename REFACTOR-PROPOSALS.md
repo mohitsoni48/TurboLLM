@@ -1712,4 +1712,22 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Proposal:** a boot seam on the daemon that defers background start until a call (`BootOptions.holdBackground` released by the test), or event replay from a cursor on the event channel; then drop `JudgingHold`.
 - **Safety net:** `persistence.test.ts`, `progress-restart.test.ts`, `forward-restart-seams.test.ts`, `api-card-retry.test.ts`, run 10 times each.
 - **Size and risk:** daemon boot (`boot.ts`, `media-boot.ts`) and the restart helpers; every restart test depends on them.
+## GPGS-RP-1: The slot-cache save and restore turn every failure into `false`, and the restore's file cleanup swallows its error
+
+- **Where:** `turbollm/src/engines/slot-cache.ts:132-197` (`saveSlot`, `restoreSlot`), the comment-only `catch` around `rmSync` at `:190-193`.
+- **Problem:** errors are flattened to a boolean, and one failure is swallowed with no log (code-quality: errors).
+- **Evidence:** the guard's failed-restore warning (GPGS-C-103.5) can name the model but not the reason, which `restoreSlot` logs separately under `[slot-cache]` without the model; a cleanup failure that keeps stale cache files on disk leaves no trace until the TTL sweep.
+- **Proposal:** return a result (`{ ok: true } | { ok: false, reason }`) so the caller logs one line with the model and the reason; log the cleanup failure at warn.
+- **Safety net:** `slot-cache.test.ts`, `comfy-guard.stand-in.test.ts` (GPGS-C-006, GPGS-C-103.5), `comfy-guard.restore-wait.test.ts`.
+- **Size and risk:** two files (`slot-cache.ts`, `comfy-guard-prompt-cache.ts`), small. Error-surfacing is the planned feature for it.
+- **Blocks this feature?** No.
+
+## GPGS-RP-2: What remains in the split ComfyUI guard
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`leaseMinutesFromEnvironment`, `emitInvalidation('status')`, `snapshot()` `held` and `blocked`), `comfy-guard-holders.ts` (`whenFree`).
+- **Problem:** (1) the lease length still falls back to `TURBOLLM_COMFY_LEASE_MIN`, now read when the guard is built instead of at module load (RP-12 is only half done: boot could pass it as `leaseMinutes`); (2) the held change is announced on the process-wide bus (RP-6); (3) `held` and `blocked` are the same value (RP-11); (4) `whenFree` with an already aborted signal waits for the GPU (GPGS-SB-4).
+- **Evidence:** see RP-6, RP-11, RP-12 and the plan's GPGS-SB-4.
+- **Proposal:** boot reads the environment and passes `leaseMinutes`; the rest as their own entries say (GPGS-SB-4 is the owner's "fix later").
+- **Safety net:** the GPGS characterisation suites (`comfy-guard.characterisation.test.ts`, `comfy-guard.stand-in.test.ts`, `comfy-guard.construction.test.ts`).
+- **Size and risk:** small, inside the five guard files and `boot.ts`.
 - **Blocks this feature?** No.
