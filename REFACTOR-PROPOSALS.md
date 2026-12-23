@@ -1666,3 +1666,54 @@ Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/de
 - **Safety net:** the remote access tests.
 - **Size and risk:** two files; low.
 - **Blocks this feature?** No.
+
+## DLSF-RP-24: Download manager state named for the tests that reach it
+
+- **Where:** `turbollm/src/downloads/download-manager.ts` (`records`, `controllers`, `runs`, `prefixHashes`,
+  `provenanceList`, `saveProvenance`, `assertDisk`), shared with `download-rows.ts`, `row-runs.ts`, `prefix-hashes.ts`.
+- **Problem:** the manager owns maps its collaborators work on, under the names older tests read or replace through
+  casts (DLSF-SF-16). The tests pin private internals; the split cannot give each collaborator its own state.
+- **Proposal:** once the tests use the seams, each collaborator owns its own map and the manager names none.
+- **Safety net:** the download suites and the downloads-safety contracts.
+- **Size and risk:** four files plus the tests; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-25: The sync Buffer zip API is kept only for the older unit tests
+
+- **Where:** `turbollm/src/engines/zip-install.ts` (`extractZipFiles`, sync, writes with `writeFileSync`),
+  `turbollm/src/engines/zip-reader.ts` (`inflateEntry`, `readZipEntries(Buffer)`), driven by `zip-install.test.ts`,
+  `zip-reader.test.ts`, `zip-install.walk.test.ts`.
+- **Problem:** production installs through `unpackZipFiles` and `extractZipAll` on the file; the sync Buffer path is a
+  second implementation of the same writes, kept so those tests keep passing, and it carries two inherited
+  `atomic-file-write` findings.
+- **Proposal:** move the tests onto `unpackZipFiles`/`installZipEngine` with an archive path, then delete
+  `extractZipFiles` and `inflateEntry`.
+- **Safety net:** the archive contracts (`src/engines/test/dlsf-*.test.ts`) on Linux.
+- **Size and risk:** two source files, three test files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-26: Total deadlines left on other forwarded reads
+
+- **Where:** `turbollm/src/media/gallery/export/chat-exports.ts:86` and `chat-file.ts:91`
+  (`AbortSignal.timeout(30 * 60_000)` around `forwarded.file`), `turbollm/src/media/backend/forwarding/link-media-client.ts`
+  (`register`, `TRANSFER_DEADLINE_MS`).
+- **Problem:** the same class as DLSF-SB-9: a slow but moving export or registration is cut at 30 minutes. The media
+  file read itself now has only the stall timer, so the exports' own deadline is the one that cuts.
+- **Proposal:** drop the exports' total deadline (the read's stall timer covers a dead host); give the register
+  upload a stall rule too.
+- **Safety net:** the gallery export tests, the forwarded register tests.
+- **Size and risk:** three files; low. Needs an owner decision for the upload.
+- **Blocks this feature?** No.
+
+## DLSF-RP-27: One stored-file answer once media-store-integrity lands
+
+- **Where:** `turbollm/src/media/http/ranged-answer.ts` (this feature: `answerStoredFile`, `storedFileHeaders`,
+  `spanAsked`, `onLastByte`), and media-store-integrity's planned `media/http/stored-file-answer.ts`.
+- **Problem:** both features move the local serve branches of `media-routes.ts` `/:id/file` and the transfer route into
+  a shared answer; built in parallel they would leave two.
+- **Proposal:** when the two branches meet, keep one module (MSTI's name, this module's header builder and range rules,
+  DLSF-C-108 over MSTI-C-004.2 as the owner decided).
+- **Safety net:** the MSTI serve tests, `dlsf-host-media-file-ranges.test.ts`, `dlsf-forwarded-ranges.test.ts`,
+  the gallery transfer tests.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No.

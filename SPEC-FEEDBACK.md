@@ -1502,3 +1502,62 @@ DLSF-C-050 says every forwarded answer carries `accept-ranges` and the ETag; DLS
 - **Option A:** the forwarding device always builds the ETag from the item ID (`"<media id>"`), as the local branch does, whatever the host sent. A browser that then sends `If-Range: "<id>"` to an older host gets 200 with the whole file, which is correct.
 - **Option B:** relay the host's ETag only, none from an older host; DLSF-C-050's "on every answer" does not hold behind an older host.
 - **Recommendation:** A; the plan's one header builder does this.
+
+## downloads-safety · web-typescript (implementation)
+
+Raised while building `dexter/downloads-safety-web-typescript` on top of the test author's `4a307489`.
+
+### DLSF-SF-14: DLSF-W-001.1 cannot see the browser's download request (test defect, blocks that one test)
+
+`web/e2e/dlsf/dlsf-run-log.spec.ts` (DLSF-W-001.1) asserts that the address's path is among the requests seen by
+`page.on('request')` and the page's CDP `Network.requestWillBeSent`. In Chrome a link with a `download` attribute is
+fetched by the browser's download manager and reported to neither: a probe of the same flow (built page, real daemon)
+saw the page's one `POST /api/v1/bench/log/address`, the download event with the address's URL, and no request event,
+page or context, for the address. So the test fails on any build that hands the address to the download manager, which
+is what DLSF-W-001 asks for. DLSF-C-030.1, DLSF-W-001.2, DLSF-C-030.2 and DLSF-C-030.6 pass on the same build.
+
+- **Option A:** the test sees the download's fetch where it happens: the download event's URL (already checked), a
+  browser-level CDP session (`Browser.setDownloadBehavior` with `eventsEnabled`, `Browser.downloadWillBegin`), or the
+  daemon side (the transfer route hit once, with no credential).
+- **Option B:** the page saves through a hidden iframe navigation, which Chrome reports as a page `document` request.
+  That changes the gallery's saving too (MGGL-W-002 shares `saveFromAddress`) and an error answer would render in the
+  hidden frame with nothing shown.
+- **Recommendation:** A. No production change.
+
+### DLSF-SF-15: An older web unit test pins the run log path DLSF-W-001 removes (test defect)
+
+`web/src/lib/api.downloads.test.ts` "fetches the log with the API key and saves it under the daemon's filename" expects
+`downloadBenchLog()` to fetch `/api/v1/bench/log` with the key and save it through an object URL. DLSF-W-001 forbids
+both. It fails on this build; its sibling ("rejects with the daemon's error") passes.
+
+- **Recommendation:** the test author replaces it with a case for the address request (POST, then the address handed
+  to a link with `download`), or removes it as superseded by the page flow.
+
+### DLSF-SF-16: Older download tests reach private manager state (test defect, kept passing)
+
+`downloads.enqueue.test.ts`, `downloads.resume.test.ts`, `downloads.pause.test.ts` and `downloads.scale.test.ts` read
+or replace private members of `DownloadManager`: `records` (and its `values`), `controllers`, `runs`, `prefixHashes`,
+`provenanceList`, `saveProvenance()` and a monkeypatched `assertDisk`. The split (DLSF-RP-1) keeps these names on the
+manager as the state it owns and shares with its collaborators, so the tests pass, but they pin internals the seams
+of DLSF-C-103 now cover.
+
+- **Recommendation:** the test author moves them to the seams (free space, clock, source) or the public API; then the
+  names can become private to the collaborators (DLSF-RP-24). Not blocking.
+
+### DLSF-SF-17: Two archive edge cases the criteria leave open (decided provisionally)
+
+- A link member whose declared text is within `value:dlsf.zip.max_link_bytes` but whose compressed data is over 64 KiB
+  is dropped as dangling without reading it (deflate needs only a few bytes over 4096 for 4096 bytes of text, so the
+  rest can only be padding). DLSF-C-043 names declared and produced length only.
+- A link whose deflated text is longer than its declared size but within the cap is refused 413 `zip_too_large`, as
+  any deflated member that expands past its declared size (DLSF-C-040); one that produces more than the cap is dropped
+  (DLSF-C-043.3).
+- **Recommendation:** confirm both, or name the compressed-size rule in DLSF-C-043.
+
+### DLSF-SF-18: A media host's 206 whose `content-range` does not fit the item
+
+The forwarding device relays a host's 206 with its own headers built from the span the host names. A 206 whose
+`content-range` is missing, malformed or names another size is answered 502 with no body (the host read is cancelled),
+and the address is not spent. No criterion names this answer.
+
+- **Recommendation:** confirm 502, or name the answer in DLSF-C-050.
