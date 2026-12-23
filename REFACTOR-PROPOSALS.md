@@ -1443,3 +1443,87 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `DownloadsPanel.test.tsx`.
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
+
+# Raised by test-support (planning, web-typescript)
+
+Seen while planning `docs/dexter/test-support-web-typescript-plan.md`. None blocks the feature.
+
+## TSUP-RP-1: Telemetry switch saved and restored separately by six boot helpers
+
+- **Where:** `turbollm/src/test-support/test-daemon.ts:21-72`, `src/media/test/test-support/forward-restart.ts:34-67`, `progress-restart.ts:48-53`, `gpu-rig.ts:378-398`, `store-access.ts:247-266`, `src/media/workflows/test/test-support/workflow-world.ts:173-174`.
+- **Problem:** hidden global state (`process.env.TURBOLLM_TELEMETRY`) is changed in six places, with two policies: a running count, and "restore what I saw".
+- **Evidence:** TSUP-SB-3: a second `stop()` restores the variable while another daemon runs.
+- **Proposal:** one owner of the switch (count-based, idempotent per daemon) used by the one boot builder of TSUP-C-020. Section 4.2 of the plan removes five of the six. `test-daemon.ts` keeps the owner.
+- **Safety net:** the daemon suites. A test that two daemons and a double stop leave the variable `off` until the last stops.
+- **Size and risk:** test support only.
+- **Blocks this feature?** No.
+
+## TSUP-RP-2: Four condition-wait helpers
+
+- **Where:** `gpu-rig.ts eventually`, `jobs-capture.ts:136-143 waitUntil`, `progress-jobs.ts:105-118`, `forward-wait.ts:1-20`.
+- **Problem:** one concept with four shapes and messages; `waitUntil` measures with `Date.now()` (wall clock).
+- **Evidence:** TSUP-C-010.4 has to inspect each separately.
+- **Proposal:** all delegate to `test-support/deadline.ts` (plan 4.1), keeping their names.
+- **Safety net:** the suites that use them.
+- **Size and risk:** four small files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-3: `TestBackend.accept` starts the render fire-and-forget
+
+- **Where:** `turbollm/src/media/test/test-support/test-backend.ts:124` (`void this.render(run)`).
+- **Problem:** fire and forget. An exception in `render` (for example a listener throwing) becomes an unhandled rejection with no job context.
+- **Evidence:** not seen failing; a listener error would surface far from the job.
+- **Proposal:** keep the render promise per running job. On rejection, emit a `failure` event naming the job.
+- **Safety net:** the parent's job lifecycle suites.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-4: `writeFileAtomicSync` swallows the temp-file clean-up failure
+
+- **Where:** `turbollm/src/util/atomic-write.ts:19` (`catch { /* best-effort */ }`).
+- **Problem:** a swallowed error. When both the write and the clean-up fail, the clean-up's cause is lost.
+- **Evidence:** no failure seen; the quality rule names empty catches.
+- **Proposal:** attach the clean-up error to the thrown one (`AggregateError` or `cause`).
+- **Safety net:** `atomic-write.test.ts` and the TSUP characterisation.
+- **Size and risk:** one production file. TSUP-C-001.6 allows only the input type change, so this is not done now.
+- **Blocks this feature?** No.
+
+## TSUP-RP-5: The daemon teardown swallows three failures
+
+- **Where:** `turbollm/src/boot.ts:1306-1318` (`db.close`, `closeAllConnections`, `closeTerminalSockets` in `catch { /* best-effort */ }`).
+- **Problem:** swallowed errors in the one teardown; a store that fails to close is invisible.
+- **Evidence:** TSUP-SB-1 shows work continuing after close. A close failure would be just as silent.
+- **Proposal:** log each failure with its step, then continue.
+- **Safety net:** the boot and restart suites.
+- **Size and risk:** `boot.ts`, shared by every daemon path.
+- **Blocks this feature?** No.
+
+## TSUP-RP-6: The chat session uses fixed timers for follow-up work
+
+- **Where:** `turbollm/web/src/lib/chat-session.ts:167` (notify burst `setTimeout(…, 0)`), `:383` (`onActiveReplyDone` after 80 ms), `:538` (invalidate after 400 ms).
+- **Problem:** time read and scheduled directly (no injected clock), so tests must either wait on real time or fake the global timers.
+- **Evidence:** the three fixed delays of `use-chat-session.test.tsx` (TSUP-C-011.2).
+- **Proposal:** give `ChatSession` an injected scheduler, with the real timers by default.
+- **Safety net:** `use-chat-session.test.tsx`, the chat session suites.
+- **Size and risk:** one web file. Production, so out of TSUP scope.
+- **Blocks this feature?** No.
+
+## TSUP-RP-7: `runOrphanSweep` builds the janitor through a cast
+
+- **Where:** `turbollm/src/media/test/test-support/store-fixture.ts:220-226`.
+- **Problem:** `daemon.deps as unknown as {...}` and `deps as unknown as AttachmentJanitorDeps` hide a dependency mismatch from the type checker.
+- **Evidence:** a renamed `sweepOrphans` fails only at runtime, through the assertion.
+- **Proposal:** type `deps.media.store` as the public `MediaStore` and pass exactly the janitor's declared deps.
+- **Safety net:** the store sweep suites.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-8: An archive import cannot be stopped
+
+- **Where:** `turbollm/src/media/gallery/import/archive-import.ts:51-109`, `turbollm/src/boot.ts:1284-1320`.
+- **Problem:** long work with no cancellation tied to the daemon's lifetime (concurrency: cancel on scope end).
+- **Evidence:** TSUP-SB-1.
+- **Proposal:** `ArchiveImports` takes an abort signal from the media module's stop. `close()` waits for running imports to end before the store closes.
+- **Safety net:** MGGL-C-043.2 made deterministic, and the TSUP import characterisation.
+- **Size and risk:** two production files, shared with media-store-integrity.
+- **Blocks this feature?** No.
