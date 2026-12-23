@@ -1,0 +1,17 @@
+{
+  "function": "errs_config_reset",
+  "description": "Expected start on one config file's text: a file that is not valid JSON or whose JSON value is not an object is backed up and reset to the defaults, an object is loaded, and the daemon starts in every case. Proves ERRS-C-017 as judged on flow:errs-config-not-object.",
+  "cases": [
+    {"id": "cr-001", "note": "ERRS-C-017.1 and ERRS-C-017.2 the JSON value null is backed up and reset", "input": {"text": "null"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-002", "note": "ERRS-C-017.1 null with surrounding white space is still null", "input": {"text": " null\n"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-003", "note": "ERRS-C-017.4 a number", "input": {"text": "5"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-004", "note": "ERRS-C-017.4 text", "input": {"text": "\"errs config\""}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-005", "note": "ERRS-C-017.4 true", "input": {"text": "true"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-006", "note": "ERRS-C-017.4 false", "input": {"text": "false"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-007", "note": "ERRS-C-017.4 an empty list", "input": {"text": "[]"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-008", "note": "ERRS-C-017.4 a list holding an object", "input": {"text": "[{\"version\": 3}]"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-009", "note": "ERRS-C-017.3 characterisation: text that is not valid JSON is reset as today", "input": {"text": "{\"version\": 3,"}, "expect": {"outcome": "reset", "backup_written": true, "starts": true}},
+    {"id": "cr-010", "note": "ERRS-C-017 control: an empty object is loaded, not reset", "input": {"text": "{}"}, "expect": {"outcome": "loaded", "backup_written": false, "starts": true}},
+    {"id": "cr-011", "note": "ERRS-C-017 control: a config object is loaded", "input": {"text": "{\"version\": 3, \"daemon\": {\"port\": 4100}}"}, "expect": {"outcome": "loaded", "backup_written": false, "starts": true}}
+  ]
+}

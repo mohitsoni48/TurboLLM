@@ -10,9 +10,11 @@ Reused by name from the parent and media-generation/chat: **comfy-stub**, **test
 
 - **base and final builds**: the daemon and the web UI built from the base commit and from the final commit of the branch, run the same way, so a characterisation step runs twice.
 - **repository inspector**: reads the branch history (commits, their changed files and messages), runs the daemon and web test suites, the type check and the lint at a chosen commit, and searches the source of the daemon and the web UI at a chosen commit (text search and the type checker's symbol and import listing).
-- **engine-stub scripts**: comfy-stub scripted per endpoint: answer nothing (connection refused), accept and never answer (past the client's deadline), answer a status (`400`, `500`) with a body, answer `/prompt` with no prompt ID, or answer `/prompt` with an error type and node errors whose inputs echo the request's values. It records every upload, prompt and delete request with its body.
-- **fault injection**: a test-only seam per daemon boundary the criteria name, present in test builds only, that makes one call throw a given value: the telemetry uploader's transport and queue file access, the skill task's model answer read, the learn-folder file read, the image engine client call, and a delay before the chat slot claim (`delay_before_claim_ms`). A thrown value is either an error object with a message or a plain text value.
+- **engine-stub scripts**: comfy-stub scripted per endpoint: answer nothing (connection refused), accept and never answer (past the client's deadline), answer a status (`400`, `500`) with a body, answer `/prompt` with no prompt ID, answer `/prompt` with an error type and node errors whose inputs echo the request's values, or hold one health request's answer for a given time and then answer it with the state the stub had when the request arrived. It records every upload, prompt, delete and health request with its body and arrival time.
+- **fault injection**: a test-only seam per daemon boundary the criteria name, present in test builds only, that makes one call throw a given value: the telemetry uploader's transport and queue file access, the skill task's model answer read, the learn-folder file read, the skill library import's read of a skill file and its listing of a sub-folder, the image engine client call, a generation part's settle write, a delay before the chat slot claim (`delay_before_claim_ms`) and a delay in the parent's intake of a submission (`delay_intake_ms`). A thrown value is either an error object with a message or a plain text value.
 - **folder fixture**: a temporary folder holding text files the learn-folder task reads, one of them made unreadable for the daemon's user (permissions removed), written at test time.
+- **skill library fixture**: a temporary folder holding three sub-folders, each with one skill file in the skill library format (`SKILL.md`), one of the skill files made unreadable for the daemon's user, written at test time.
+- **unhandled rejection probe**: the daemon test process records every unhandled promise rejection and every uncaught exception with its stack from boot to the end of the test; a test passes it only when nothing is recorded.
 - **two daemons in one process**: two daemon instances booted in one test process with separate data folders, the test-support way the parent's boot tests use.
 
 Unless a method says otherwise: desktop daemon D with comfy-stub ready, model-script loaded as the chat model, the owner's local browser tab B1 on chat C1, and media generation set up with the shipped text to image workflow.
@@ -31,6 +33,18 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 - `mgen.availability` is published by `src/media/media-jobs.ts` and `src/media/backend/forwarding/forwarded-jobs.ts`; `src/media/media-status.ts` keeps its own copy; `src/media/workflows/availability-watch.ts` is the watch. CHEF-C-081.4 fails on the base commit.
 - No `GET /api/v1/auth/whoami` route exists; `src/auth.ts` `requiredCapability` gives `/api/v1/settings` reads `config:read`, and remote-access tokens carry capability grants (`provisionRemoteApiKey`). `web/src/lib/config-access.ts` reads write access from the settings read's success, used by `media/workflows/use-workflow-access.ts` and `screens/models/DownloadsPanel.tsx` (`locked` media model rows), so CHEF-C-091.1 fails on the base commit with a `config:read` token.
 - `turbollm/src/chat/media/chat-media-port.ts` holds a `SELECT ... FROM media_refs ... JOIN messages` query; `src/chat/media/generate-tools.ts` declares `TurnToolCall` and `TurnToolOutcome` between its imports. CHEF-C-095.3 and CHEF-C-002.2 fail on the base commit.
+- Revision 10 additions, checked on the same base (`dexter/refactor-base`, which descends from the nsfw-blur branch head):
+  - `turbollm/src/chat/media/chat-media-routes.ts` `retry`: `void follower.follow(...).then(settlePart).finally(close)` has no rejection handler, so a throwing settle write or a follower failing at stop is an unhandled rejection; CHEF-C-012.1 to CHEF-C-012.3 fail on the base commit. The route answers `{jobId, state}` (CHEF-C-012.4).
+  - `turbollm/src/chat/parser.ts` (the phase after `CHAN_CLOSE`, lines 95 to 104): text after the closer that does not start with the final marker is dropped up to the marker, or wholly when it is absent; CHEF-C-032.1, CHEF-C-032.2, CHEF-C-032.4 and CHEF-C-032.6 fail on the base commit. The reference keeps this phase as its base parser for CHEF-C-030.7.
+  - `turbollm/src/telemetry/ingest.ts` `handleIngest` (catches around `store`, `forward` and `quarantine`, always 202) is the worker's logic; `telemetry-worker/src/index.ts` is its shell and supplies the dependencies. CHEF-C-040.4 is observed by a characterisation of `handleIngest` and a source diff of both files.
+  - `turbollm/src/agents/skills.ts` `importSkillsFromFolder` (`readdirSync` and `readFileSync` each in a bare `catch`) runs first in the learn-folder task (`src/agents/agent-routes.ts`); an injected unexpected error is skipped on the base commit, so CHEF-C-044.4 fails there.
+  - `turbollm/src/chat/media/forced-routes.ts` `forcedFromContinue` and `forcedEdit`: a `held` read, then `await referenceBytes` or `sentImageBytes` and the parent's intake, with no claim of the slot; CHEF-C-054.1 can fail on the base commit with the intake delayed. `src/chat/chat-routes.ts` `/regenerate` deactivates the last reply after `inflightRefusal` and starts no turn (CHEF-C-054.5).
+  - `turbollm/src/chat/media/forced-send.ts` `REFUSAL_STATUS` (400, 403, 429, 422, else 503). On a desktop the parent's intake does not refuse an unreachable local engine (the job fails later, `src/media/queue/backend-starter.ts`); on a forwarding device it refuses `forward_unreachable` at intake (`src/media/backend/forwarding/forwarded-jobs.ts`), which is how CHEF-C-011.9 reaches 503. For the same reason flow:chef-forced-key-overlap refuses its first send with a full queue.
+  - `turbollm/src/media/media-status.ts` and the publishers above hold no probe start time, so an older health answer arriving last is recorded; CHEF-C-082.1 can fail on the base commit.
+  - `turbollm/src/auth.ts`: admission by an identity login (`src/remote/identity.ts`), by an ungranted stored key over the LAN, and with no key on an open LAN (`isLanExposed`) exists today, and remote-access tokens carry grants (`grantKind` `remote`); `src/link/capabilities.ts` `LINK_PRESETS.full` lists the nine capabilities the daemon defines (vector `chef_config_access` ca-009 to ca-017).
+  - The parent tests on the boot-time workflow override: `turbollm/src/media/test/jobs-lifecycle.test.ts` (two `MGEN-C-013.4` tests) and `turbollm/src/chat/media/test/api-details.test.ts` (`MGCH-C-038.2`), both booted with `workflows: [...]`.
+  - The shipped workflow manifest data `turbollm/src/media/workflows/manifest/default-workflows.json` names a checkpoint file; `src/media/backend/comfyui/comfyui-graph.ts` builds the built-in graph with `v1-5-pruned-emaonly.safetensors`.
+  - The web tests of the Workflows section and the Downloads panel (`web/src/screens/SettingsScreen.media-generation.test.tsx`, `web/src/screens/models/DownloadsPanel.test.tsx`) fake the daemon by request path and answer `/api/v1/settings`; no web source reads `/api/v1/auth/whoami` (the only `whoami` in `web/src/lib/api.ts` is the Hugging Face token check).
 - Test IDs: every ID in `test-ids.json` exists in the web UI on the base commit (`chat.composer.*`, `chat.reply.*`, `chat.tool_call.failed` and `chat.message.*` in `screens/`, `mgch.*` in `media/chat/`, `mgwf.*` in `media/workflows/`, `downloads.*` in `screens/models/DownloadsPanel.tsx`, `mgen.status.*` in `media/`). Toasts have no test ID; they are read from the live region log.
 
 ## Methods
@@ -38,14 +52,20 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 ### inspect:chef-characterisation-commits
 **Criteria:** CHEF-C-001.1, CHEF-C-001.2
 **Preconditions:** the branch as handed over; the repository inspector.
-**Procedure:** list the branch's commits since the base. For each of the listed changes in CHEF-C-100's order (RP-56, RP-54, RP-38 with RP-36, chat RP-33, RP-34, RP-32, RP-35 as telemetry, skills and distiller, workflows RP-33, RP-34, RP-35, RP-46), find its change commit and the test-only commit before it (only test files and test support changed). Check out the base commit with each test-only commit's test files applied alone and run those tests. Then list every test file line a change commit alters that a test-only commit added, and read the change's notes.
-**Observed:** every listed change has a test-only commit before it, and its new tests pass on the base commit (CHEF-C-001.1). Every characterisation test a change alters is listed in that change's notes with a CHEF fix criterion ID, and the altered assertion is the outcome that criterion names (CHEF-C-001.2). Negative control: a change commit that also adds or changes non-test source counts as not test-only; a test that passes only with the change applied does not count as characterisation.
+**Procedure:** list the branch's commits since the base. For each of the listed changes in CHEF-C-100's order (RP-56, RP-54, RP-38 with RP-36, chat RP-33, RP-34 followed by the CHEF-PLAN-SB-1 fix of CHEF-C-112, RP-32 followed by the CHEF-PLAN-SB-4 fix of CHEF-C-113, RP-35 as telemetry, skills and distiller, workflows RP-33, RP-34, RP-35, RP-46), find its change commit and the test-only commit before it (only test files and test support changed). Check out the base commit with each test-only commit's test files applied alone and run those tests. Then list every test file line a change commit alters that a test-only commit added, and read the change's notes.
+**Observed:** every listed change, the two bug fixes included, has a test-only commit before it, and its new tests pass on the base commit (CHEF-C-001.1); a bug fix's test-only commit holds characterisation tests of the behaviour it keeps (for CHEF-C-113, CHEF-C-012.4; for CHEF-C-112, the reasoning of every fixture output and the content of the outputs CHEF-C-030.7 keeps), while its failing tests of the fix itself arrive with the fix. Every characterisation test a change alters is listed in that change's notes with a CHEF fix criterion ID, and the altered assertion is the outcome that criterion names (CHEF-C-001.2). Negative control: a change commit that also adds or changes non-test source counts as not test-only; a test that passes only with the change applied does not count as characterisation.
 
 ### inspect:chef-suites-and-branch
 **Criteria:** CHEF-C-002.1, CHEF-C-002.3
 **Preconditions:** the repository inspector at the branch head.
 **Procedure:** run the daemon and web test suites at the final commit. Diff every test file between the base and the final commit. List the branch's ancestry and the main branch's.
-**Observed:** both suites pass with no skipped test that was not skipped on the base. Every existing test file altered is either listed under CHEF-C-001.2 or is one of the parent tests moved to the manifest seam by CHEF-C-107 (MGEN-C-013.4, MGCH-C-038.2 and the image URL test), with its assertions unchanged (CHEF-C-002.1). The branch descends from the media-generation nsfw-blur branch of the web target, and no commit of it is reachable from main (CHEF-C-002.3).
+**Observed:** both suites pass with no skipped test that was not skipped on the base. Every existing test file altered is listed under CHEF-C-001.2, is one of the two parent tests moved to the manifest seam by CHEF-C-107 (those of MGEN-C-013.4 and MGCH-C-038.2, judged by inspect:chef-moved-parent-tests), or is a web fake daemon given the credential read as test support (judged by inspect:chef-web-fake-daemons); any other altered existing test file fails (CHEF-C-002.1). A test removed between the base and the final commit counts as altered. The branch descends from the media-generation nsfw-blur branch of the web target, and no commit of it is reachable from main (CHEF-C-002.3).
+
+### inspect:chef-web-fake-daemons
+**Criteria:** CHEF-C-002.4
+**Preconditions:** the repository inspector at the base commit, at RP-46's test-only commit and at the final commit.
+**Procedure:** diff every web test file between the base and the final commit. For each changed file, split the changes into fake daemon request handlers (code answering a request path) and everything else. Run the Workflows section tests and the Downloads panel tests at RP-46's test-only commit and at the final commit.
+**Observed:** every fake daemon that answers web requests answers `GET /api/v1/auth/whoami` for the credential its tests use with `{capabilities: [...]}` (the full list for the host's own page, the grant for a remote token), added in RP-46's test-only commit, and that commit changes no test assertion (CHEF-C-109). In the Workflows section and Downloads panel test files every assertion line and every write action step (import, edit, delete, choose active, model download, remove, row actions) of the base is present byte-equal at the final commit; only fake daemon handlers changed (CHEF-C-002.4). Negative control: a test whose assertion was changed to expect a read-only page, or whose write action step was removed, fails this check. With the whoami handler removed from a fake daemon, the tests of that file that press a write action fail at the final commit (the handler is needed, so it is not dead support).
 
 ### inspect:chef-types-imported
 **Criteria:** CHEF-C-002.2
@@ -88,6 +108,20 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 - api: {call: submit, as: owner, body: {mode: text_to_image, prompt: "a fox"}, save: full}
 ```
 **Observed:** each body is byte-equal between the base and final builds, and none carries `message` or `reason_key` (vector rb-009 fixes the shape).
+
+### contract:chef-media-refusal-status
+**Criteria:** CHEF-C-011.9
+**Preconditions:** base and final builds; link-pair with forwarding device F, whose media host H is reachable, and a chat C5 on F; chat client as owner on F; net-capture on F's link.
+**Steps:**
+```yaml
+- link: {cut: proxy}
+- waitForEvent: {subscriber: F, name: mgen.availability, state: forward_unreachable}
+- api: {call: send, daemon: F, as: owner, conversation: C5, body: {content: "/image a fox", requestKey: u1}, save: unreachable}
+- api: {call: send, daemon: F, as: owner, conversation: C5, body: {content: "a fox", output: image, requestKey: u2}, save: unreachable_output}
+- link: {restore: proxy}
+- api: {call: send, daemon: F, as: owner, conversation: C5, body: {content: "/image ", requestKey: u3}, save: in_table}
+```
+**Observed:** `unreachable` and `unreachable_output` answer 503 on both builds (CHEF-C-011.9, as today); on the final build each `error` holds `code` and `category` both `forward_unreachable`, `message` equal to `reason` and to `${string:mgen.error.forward_unreachable}` with H's name, `reason_key` `mgen.error.forward_unreachable`, and `machine` naming H, exactly vector `chef_refusal_body` rb-011 with its status. `in_table` answers 400 on both builds (rb-015), so a category in the table keeps its own status. C5 gains no message from any of them. Vectors rb-011 to rb-015 fix the status table for categories in and out of it.
 
 ### flow:chef-web-refusal-readers
 **Criteria:** CHEF-C-011.7, CHEF-C-011.4, CHEF-C-010.2
@@ -139,6 +173,39 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 ```
 **Observed:** in the final run the Regenerate of the forced `/video` reply (refused 429 `queue_full`) adds one toast to the live region log reading `${string:mgen.error.queue_full}`; the Save & Resend of the `/image` question (refused 429) adds one toast reading `${string:mgen.error.queue_full}`, and the edit stays open with the typed text; in B2 the Save & Resend of the `/video` question (refused 403 `permission_denied`) adds one toast equal to the captured answer's `error.message`, the parent's reason naming `media:generate` (CHEF-C-011.8, vector `chef_refusal_reading` rr-013 and rr-014). Negative: no toast of the final run reads "Request failed with status 429." or "Request failed with status 403."; the base run of the same steps toasts exactly those texts at the same points (rr-012, rr-015), so the check fails on the base commit. Every other observation is equal between the runs: one toast per refusal, no new message or version in either chat (the conversation read is unchanged), and the edit stays open. Concurrent: the Regenerate pressed while a chat reply streams is refused as a chat refusal and toasts the same `generation_in_flight` message in both runs (rr-008), so the change touches media refusals only. The `stale_message` Save & Resend keeps its base behaviour (flow:chef-web-refusal-readers).
 
+### flow:chef-retry-follow-handled
+**Criteria:** CHEF-C-012.1, CHEF-C-012.2, CHEF-C-012.3
+**Preconditions:** final build (base for the negative control); chat client as owner; comfy-stub holding renders until released; a finished forced reply in C1 with one generation part P1, and the same in chats C6 and C7 (parts P6, P7); the unhandled rejection probe; the log probe; fault injection on the part settle write.
+**Steps:**
+```yaml
+- inject: {at: part_settle_write, part: P1, throw: {error: "injected settle failure"}}
+- api: {call: part_retry, as: owner, conversation: C1, part: P1, save: retry_one}
+- stub: {comfy: {release: $retry_one.jobId}}
+- waitForEvent: {job: $retry_one.jobId, end: true}
+- wait: {ms: 500}
+- api: {call: part_retry, as: owner, conversation: C6, part: P6, save: retry_stop}
+- daemon: {stop: real_stop, save: stopped}
+- daemon: {start: true}
+- api: {call: part_retry, as: owner, conversation: C7, part: P7, save: retry_delete}
+- api: {call: delete_conversation, as: owner, conversation: C7}
+- stub: {comfy: {release: $retry_delete.jobId}}
+- waitForEvent: {job: $retry_delete.jobId, end: true}
+- wait: {ms: 500}
+```
+**Observed:** `retry_one` answers the job ID and state as without the fault; when its job ends the daemon log gets exactly one line naming the conversation, message, part P1 and the job ID with the error's stack and "injected settle failure", and the unhandled rejection probe records nothing (CHEF-C-012.1). `stopped` completes within the daemon's normal stop time with the Retried job still running, and the probe records nothing through the stop (CHEF-C-012.2). After C7 is deleted and its job ends, the probe records nothing (CHEF-C-012.3). Vectors `chef_failure_outcome` fo-027 to fo-029. Negative control: the base build records an unhandled rejection for the first step.
+
+### flow:chef-retry-characterisation
+**Criteria:** CHEF-C-012.4
+**Preconditions:** base and final builds; chat client as owner; comfy-stub rendering 5 steps at 100 ms; a forced reply in C1 whose generation part P failed `backend_failed`; tab B1 on C1.
+**Steps:**
+```yaml
+- api: {call: part_retry, as: owner, conversation: C1, part: P, save: retry}
+- waitForEvent: {job: $retry.jobId, end: true}
+- api: {call: conversation_read, as: owner, conversation: C1, save: after}
+- ui: {press: {id: mgch.card.retry}}
+```
+**Observed:** `retry` answers 200 with exactly the keys `jobId` and `state`, the state `queued` or `running` as on the base build; when the job ends, P in `after` names the new job, holds the job's end state `done` and the job's media items, with no refusal (CHEF-C-012.4, MGCH-C-034). The page's card shows the result as on the base build. The answers, the stored part and the card are equal between the base and final builds, apart from IDs.
+
 ### flow:chef-tool-args-parsed
 **Criteria:** CHEF-C-020.1, CHEF-C-020.2
 **Preconditions:** base and final builds; model-script with tool calls; tool policy for `generate_image` set to ask; a test tool with no parameters offered to the chat (the parent's tool fixtures), whose calls the log probe records.
@@ -165,16 +232,16 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 **Observed:** for the first call no approval bar is shown and no job is created by it (job list before and after, CHEF-C-021.1); model-script's next request holds a tool result for that call starting "Error: the arguments of generate_image are not valid JSON" and quoting `{"prompt": "a cat"` (CHEF-C-021.2); the reply's tool call for it is shown failed (`chat.tool_call.failed`) with the same text (CHEF-C-021.4); the second call in the round reaches approval and, allowed, creates its job (CHEF-C-021.5); model-script receives a second round and the reply ends with "Done." (CHEF-C-021.7). The long call's quoted text is cut to `value:chef.tool_args.excerpt_chars` characters (CHEF-C-021.3). The search stub records no query (CHEF-C-021.6). With prompt logging off no daemon log line written during the steps holds the argument text; with it on, only the existing prompt log holds it. Interruption: a Stop pressed while the round's first call runs means the unparseable call after it is neither answered nor shown failed (the stop check comes first). Concurrency: two unparseable calls in one round are each answered with their own text. Vectors `chef_tool_args` ta-003 to ta-008 and ta-010.
 
 ### inspect:chef-parser-fixture-equivalence
-**Criteria:** CHEF-C-030.6, CHEF-C-030.4, CHEF-C-030.5
+**Criteria:** CHEF-C-030.7, CHEF-C-030.4, CHEF-C-030.5
 **Preconditions:** the repository inspector; the parser module of the base commit and of the final commit loaded side by side in one test process; the parser's fixture set (every model output string in the base commit's parser tests and the `chef_reply_hold` vector inputs, joined).
-**Procedure:** feed each output to both parsers whole, one character per chunk and in chunks of 7, then end the stream; join each parser's reasoning and content.
-**Observed:** for every output and split the joined reasoning and content of the final parser equal the base parser's (CHEF-C-030.6), including outputs with a `<think>` after the opening window (CHEF-C-030.4) and outputs ending mid-tag (CHEF-C-030.5). A difference names the output, split and both results.
+**Procedure:** feed each output to both parsers whole, one character per chunk and in chunks of 7, then end the stream; join each parser's reasoning and content. Classify each output: it must keep its content when it has no channel closer, or when its first channel closer after the channel opener is followed directly by the whole final marker or by nothing (the vector reference's `content_must_equal`).
+**Observed:** for every output and split the joined reasoning of the final parser equals the base parser's; for every output that must keep its content, the joined content equals the base's too (CHEF-C-030.7), including outputs with a `<think>` after the opening window (CHEF-C-030.4) and outputs ending mid-tag (CHEF-C-030.5). The classification of each output equals the reference's, and the exempt outputs are exactly those whose closer is followed by something other than the whole marker (rh-020 to rh-030, rh-035, rh-036); their content is judged by inspect:chef-parser-after-closer, not here. Vector cases rh-032 to rh-036 fix both sides: rh-032 to rh-034 must and do equal the base, rh-035 and rh-036 differ in content only. A difference names the output, split and both results. Negative control: the base parser with its after-closer phase replaced by the reference's new one passes; a final parser that also changes a `<think>` reply's content fails.
 
 ### inspect:chef-parser-hold-from-tags
-**Criteria:** CHEF-C-031.4, CHEF-C-031.1, CHEF-C-031.3
-**Preconditions:** the repository inspector at the final commit; the parser built with its tag list plus one extra 40-character opener (vector rh-013's tags), the only change.
+**Criteria:** CHEF-C-031.4, CHEF-C-031.1, CHEF-C-031.3, CHEF-C-030.1, CHEF-C-030.2, CHEF-C-030.3
+**Preconditions:** the repository inspector at the base and final commits; the parser built with its own tag list, and once with its tag list plus one extra 40-character opener (vector rh-013's tags), the only change.
 **Procedure:** read the parser source for hold lengths; feed the vector `chef_reply_hold` inputs to the parser read by read and compare each read's releases.
-**Observed:** no hold or window length is written as a number; each is computed from the tag list of its phase (CHEF-C-103). Every read releases exactly the vector's `reads` and `end` (rh-001 to rh-018); with the extra opener split at character 35 the opener is recognised (CHEF-C-031.4). Negative control: the base parser releases nothing for rh-010 (`Hello`) and rh-012 (`abc`) in that read.
+**Observed:** no hold or window length is written as a number; each is computed from the tag list of its phase (CHEF-C-103). Every read releases exactly the vector's `reads` and `end` (rh-001 to rh-018); `<think>a</think>b` one character per chunk gives reasoning "a" and content "b" on both commits (rh-001, CHEF-C-030.1); the channel opener, closer and final marker one character per chunk give reasoning "R" and content "F" on both commits (rh-002, CHEF-C-030.2); `Hi <think>a</think>b` in one chunk gives content "Hi ", reasoning "a" and content "b" on both commits (rh-003, CHEF-C-030.3); with the extra opener split at character 35 the opener is recognised (CHEF-C-031.4). Negative control: the base parser releases nothing for rh-010 (`Hello`) and rh-012 (`abc`) in that read.
 
 ### flow:chef-reply-text-early
 **Criteria:** CHEF-C-031.1, CHEF-C-031.2, CHEF-C-031.3
@@ -189,6 +256,28 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 ```
 **Observed:** while model-script holds after `Hello`, the reply shows "Hello" (CHEF-C-031.1; the base build shows nothing until more than 29 characters). With the second script, "Hi " is shown while held and `<thi` is not; after release the reasoning shows "x" and the reply "Hi y" (CHEF-C-031.2). With the third, the reasoning shows "abc" while held (CHEF-C-031.3). The same is read on the turn stream by the chat client (delta frames before the release).
 
+### inspect:chef-parser-after-closer
+**Criteria:** CHEF-C-032.1, CHEF-C-032.2, CHEF-C-032.3, CHEF-C-032.4, CHEF-C-032.5, CHEF-C-032.6, CHEF-C-032.7
+**Preconditions:** the repository inspector at the final commit (and the base for the negative control); the parser built with its own tag list.
+**Procedure:** feed each `chef_reply_hold` case rh-019 to rh-031 to the parser in its chunks (or its `text` split as given), read by read, then end the stream; record each read's releases, the end's releases and the joined reasoning and content. Read the parser source for the after-closer hold.
+**Observed:** every read and the end release exactly the vector's `reads` and `end`, and the joined text equals its `reasoning` and `content`: two chunks give reasoning "R" and content "Hello there" (rh-019, CHEF-C-032.1); a newline then the marker split as `<|start|>assi` and `stant<|channel|>final<|message|>F` give content "F", the middle read releasing nothing (rh-020, CHEF-C-032.2); the same output whole, per character and in chunks of 7 gives content "F" each time (rh-021 to rh-023, CHEF-C-032.3); text before the marker in one chunk gives "Note F" (rh-024, CHEF-C-032.4); a chunk `Hello` after the closer is released by its own read (rh-025, CHEF-C-032.5); `Hi <|sta` releases "Hi " in its read and `<|sta` at the end (rh-026, CHEF-C-032.6). No content of rh-019 to rh-026 holds `<|start|>`, `<|channel|>` or `<|message|>` (CHEF-C-032.7). Boundaries: whitespace directly after the closer is dropped across chunks and nowhere else (rh-027 to rh-029); a held marker start that does not become the marker is released as content (rh-030); a second marker after the first is content (rh-031). The hold after the closer is computed from the final marker, with no length written as a number (CHEF-C-112). Negative control: the base parser gives no content for rh-019 and rh-025, `stant<|channel|>final<|message|>F` for rh-020 and "F" for rh-024.
+
+### flow:chef-channel-reply-after-closer
+**Criteria:** CHEF-C-032.1, CHEF-C-032.4, CHEF-C-032.5, CHEF-C-032.7
+**Preconditions:** final and base builds; model-script scripted `[{text: "<|channel|>analysis<|message|>R<|end|>"}, {text: "Hello", hold: true}, {text: " there"}]`; a second script `[{text: "<|channel|>analysis<|message|>R<|end|>Note <|start|>assistant<|channel|>final<|message|>F"}]`; tab B1 on C1; the chat client reading the turn stream.
+**Steps:**
+```yaml
+- ui: {type: "hello", into: {id: chat.composer.input}}
+- ui: {press: {id: chat.composer.send}}
+- assertText: {id: chat.reply.text, text: "Hello", whileHeld: true}
+- stub: {release: model_script}
+- assertText: {id: chat.reply.text, text: "Hello there"}
+- ui: {type: "again", into: {id: chat.composer.input}}
+- ui: {press: {id: chat.composer.send}}
+- assertText: {id: chat.reply.text, last: true, text: "Note F"}
+```
+**Observed:** while model-script holds after `Hello`, the reply shows "Hello" (CHEF-C-032.5), then "Hello there" with reasoning "R" (CHEF-C-032.1); the second reply shows "Note F" (CHEF-C-032.4). The turn stream's content deltas and the stored reply text equal the shown text, and neither the page nor the stored text holds `<|start|>`, `<|channel|>` or `<|message|>` (CHEF-C-032.7). After a reload of B1 both replies show the same text. The base build shows an empty reply and "F" at the same points.
+
 ### flow:chef-telemetry-best-effort
 **Criteria:** CHEF-C-040.1, CHEF-C-040.2, CHEF-C-040.3
 **Preconditions:** base and final builds; telemetry consent on with telemetry capture; the log probe.
@@ -202,6 +291,12 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 - run: {ingest: {storage: failing}, save: ingest_answer}
 ```
 **Observed:** the turn completes with its reply and no error frame, toast or failed status (CHEF-C-040.1); the corrupt queued file is gone and both valid events reach telemetry capture (CHEF-C-040.2); the ingest answers its client with the base build's status and body (CHEF-C-040.3). No log line is written for any of these expected failures. Vectors `chef_failure_outcome` fo-001 to fo-005.
+
+### inspect:chef-worker-ingest-unchanged
+**Criteria:** CHEF-C-040.4
+**Preconditions:** the repository inspector at the base and final commits; the ingest logic the worker runs (`handleIngest` of the daemon tree's telemetry ingest module) loaded from each commit with test dependencies whose `store`, `forward` and `quarantine` can each be made to throw an error object or a plain value; a console capture.
+**Procedure:** diff the worker's source folder and the ingest module between the base and the final commit. For each commit, post a valid batch holding one event that is quarantined, with each of store, forward and quarantine made to fail in turn, then all three together, and once with none failing; record each answer's status and body and the console lines.
+**Observed:** the worker's source and the ingest module are byte-equal between the commits (CHEF-C-040.4: the ingest's source is unchanged by this feature). Every answer of the final commit equals the base commit's (202 with an empty body in each case on the base), and the console lines are equal (no new logging). Vectors `chef_failure_outcome` fo-023 to fo-026. Negative control: an ingest whose failing store answers 500 fails this check.
 
 ### flow:chef-telemetry-unexpected-logged
 **Criteria:** CHEF-C-041.1, CHEF-C-041.2, CHEF-C-041.3, CHEF-C-041.4
@@ -244,19 +339,24 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 **Observed:** `thrown_error` fails with a line holding "injected read failure" (CHEF-C-043.1); `thrown_value` fails with a line holding "plain thrown text", not "skill save failed" (CHEF-C-043.2); neither says "No clear reusable skill found". The daemon log holds a line for each failure naming the skill task, with the error's stack for the error object (CHEF-C-043.3). Vectors fo-012 to fo-015.
 
 ### flow:chef-learn-folder-errors
-**Criteria:** CHEF-C-044.1, CHEF-C-044.2
-**Preconditions:** base and final builds; folder fixture with three skill text files, one unreadable; model-script answering a valid skill for each file; skill driver.
+**Criteria:** CHEF-C-044.1, CHEF-C-044.2, CHEF-C-044.3, CHEF-C-044.4
+**Preconditions:** base and final builds; folder fixture with three skill text files, one unreadable; skill library fixture; model-script answering a valid skill for each file; skill driver; log probe. The skill library is emptied of user skills between steps.
 **Steps:**
 ```yaml
 - api: {call: learn_folder, folder: $folder_fixture, save: partial}
 - inject: {at: learn_folder_file_read, file: "second.md", throw: {error: "injected file failure"}}
 - api: {call: learn_folder, folder: $folder_fixture, save: failed}
+- api: {call: learn_folder, folder: $skill_library_fixture, save: library_partial}
+- inject: {at: skill_library_file_read, file: "beta/SKILL.md", throw: {error: "injected skill file failure"}}
+- api: {call: learn_folder, folder: $skill_library_fixture, save: library_file_failed}
+- inject: {at: skill_library_folder_list, folder: "gamma", throw: {value: "injected folder failure"}}
+- api: {call: learn_folder, folder: $skill_library_fixture, save: library_folder_failed}
 ```
-**Observed:** `partial` learns skills from the two readable files and ends as on the base build (CHEF-C-044.1); `failed` fails the learn-folder task with a line holding "injected file failure" (CHEF-C-044.2) and the daemon log records it. Vectors fo-016 to fo-018.
+**Observed:** `partial` learns skills from the two readable files and ends as on the base build (CHEF-C-044.1); `failed` fails the learn-folder task with a line holding "injected file failure" (CHEF-C-044.2) and the daemon log records it. `library_partial` imports the two readable skills with their names, ends done with the same closing line as on the base build, and does not fall back to distilling (model-script receives no request) (CHEF-C-044.3). `library_file_failed` fails the task with a line holding "injected skill file failure", and `library_folder_failed` with a line holding "injected folder failure", neither ending done nor distilling; the daemon log holds each failure naming the learn-folder task (CHEF-C-044.4). Negative control: the base build ends `library_file_failed` done with the other skills imported. Vectors fo-016 to fo-022.
 
 ### contract:chef-held-chat-refusals
-**Criteria:** CHEF-C-050.1, CHEF-C-050.2
-**Preconditions:** base and final builds; chat client; model-script holding its first chunk; a chat C2 with enough history for manual compaction, its compaction held by a slow chat model load.
+**Criteria:** CHEF-C-050.1, CHEF-C-050.2, CHEF-C-050.3
+**Preconditions:** base and final builds; chat client; model-script holding its first chunk; a chat C2 with enough history for manual compaction, its compaction held by a slow chat model load; storage probe on the attachment store; the existing attachment janitor run on demand with its age limit passed by the test clock.
 **Steps:**
 ```yaml
 - api: {call: send, as: owner, conversation: C1, body: {content: "first"}, keepOpen: true}
@@ -264,8 +364,10 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 - api: {call: continue, as: owner, conversation: C1, body: {regenerate: true}, save: regenerate_during_reply}
 - api: {call: compact, as: owner, conversation: C2, keepOpen: true}
 - api: {call: send, as: owner, conversation: C2, body: {content: "third"}, save: during_compaction}
+- api: {call: send, as: owner, conversation: C1, body: {content: "with a picture", images: [img1]}, save: image_during_reply}
+- run: {attachment_janitor: once, clock_advanced_past_age_limit: true}
 ```
-**Observed:** `during_reply` and `regenerate_during_reply` answer 409 `generation_in_flight`, and C1 gains no message (message count before and after, CHEF-C-050.1); `during_compaction` answers 409 `compaction_in_progress` and C2 gains no message (CHEF-C-050.2). Equal to the base build. Vectors `chef_claims` cl-001 and cl-002.
+**Observed:** `during_reply` and `regenerate_during_reply` answer 409 `generation_in_flight`, and C1 gains no message (message count before and after, CHEF-C-050.1); `during_compaction` answers 409 `compaction_in_progress` and C2 gains no message (CHEF-C-050.2). `image_during_reply` answers 409 `generation_in_flight`, C1 gains no message, and the storage probe shows the image file it wrote still present after the answer, as on the base build; after the janitor run that file is gone (CHEF-C-050.3). No other check of this feature expects the attachment store unchanged after this busy refusal. Equal to the base build. Vectors `chef_claims` cl-001 and cl-002.
 
 ### flow:chef-slot-race
 **Criteria:** CHEF-C-051.1, CHEF-C-051.2, CHEF-C-051.3
@@ -298,7 +400,7 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 
 ### flow:chef-forced-key-overlap
 **Criteria:** CHEF-C-053.1
-**Preconditions:** final build; chat client; the first send of key r3 refused after it started (comfy-stub stopped so the first submit is refused `backend_unreachable` at accept, then started again); comfy-stub holding renders.
+**Preconditions:** final build; chat client; comfy-stub holding renders; the queue filled to `value:mgen.queue.max_jobs` so the first send of key r3 is refused `queue_full` at intake, with one filler job cancelled as soon as `s1`'s refusal is answered so a later send can be accepted (on a desktop the intake does not refuse an unreachable engine, see Feasibility).
 **Steps:**
 ```yaml
 - parallel:
@@ -328,6 +430,30 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
     - api: {call: send, daemon: D2, as: owner, body: {content: "/image a fox", requestKey: r5}, save: two}
 ```
 **Observed:** each daemon stores its own reply and makes its own job; neither answer waits for the other (both answer while the other's render is still held). Vector cl-010.
+
+### flow:chef-forced-regenerate-holds-chat
+**Criteria:** CHEF-C-054.1, CHEF-C-054.2, CHEF-C-054.3, CHEF-C-054.4, CHEF-C-054.5
+**Preconditions:** base and final builds; chat client as owner; comfy-stub holding renders until released; in C8 a finished forced reply to `/image a red fox` (its last message); fault injection `delay_intake_ms` 300 for the next intake only; model-script answering "ok." and able to hold its first chunk; tab B1 on C8 for the page step.
+**Steps:**
+```yaml
+- inject: {at: parent_intake, delay_ms: 300, times: 1}
+- parallel:
+    - api: {call: continue, as: owner, conversation: C8, body: {regenerate: true}, save: regen}
+    - api: {call: send, as: owner, conversation: C8, body: {content: "hello"}, startAfterMs: 50, save: text}
+- api: {call: conversation_read, as: owner, conversation: C8, save: shown}
+- api: {call: send, as: owner, conversation: C8, body: {content: "while the job runs"}, save: during_job}
+- api: {call: fill_queue, as: owner, jobs: "value:mgen.queue.max_jobs"}
+- api: {call: continue, as: owner, conversation: C8, body: {regenerate: true}, save: refused_regen}
+- api: {call: send, as: owner, conversation: C8, body: {content: "right after"}, save: after_refusal}
+- api: {call: continue, as: owner, conversation: C8, body: {edit: {messageId: $shown.question_of_last_reply, content: "/image a grey wolf"}}, save: refused_edit}
+- api: {call: send, as: owner, conversation: C8, body: {content: "right after the edit"}, save: after_edit_refusal}
+- api: {call: send, as: owner, conversation: C8, body: {content: "hold the chat"}, keepOpen: true}
+- api: {call: continue, as: owner, conversation: C8, body: {regenerate: true}, save: regen_while_streaming}
+- api: {call: regenerate_route, as: owner, conversation: C8, save: deactivate_held}
+- stub: {release: model_script}
+- api: {call: regenerate_route, as: owner, conversation: C8, save: deactivate_idle}
+```
+**Observed:** of `regen` and `text`, started together while the intake is delayed, one is accepted and the other answers 409 `generation_in_flight`; C8's shown branch holds exactly one reply to the question (one forced reply or one text reply, never both) (CHEF-C-054.1). Repeated 20 times on the final build; on the base build the same steps can end with both accepted. When `text` was the one accepted, a forced Regenerate is sent once its reply ends, so the next step always starts with a forced reply whose job is rendering. `during_job`, sent after the forced reply's run started while its job is still rendering, is accepted and gets its reply (CHEF-C-054.2). `refused_regen` and `refused_edit` are refused `queue_full` and `after_refusal` and `after_edit_refusal` are each accepted, not 409 (CHEF-C-054.3). `regen_while_streaming` answers 409 `generation_in_flight` with the base build's message (CHEF-C-054.4). `deactivate_held` answers the base build's 409 body and deactivates nothing; `deactivate_idle` answers `{ok: true}` and deactivates the last reply, both equal to the base build, and neither takes the slot: a send right after each is answered as on the base build (CHEF-C-054.5). In B1, the page's Regenerate of the forced reply pressed while a reply streams toasts the same `generation_in_flight` text on both builds. Vectors `chef_claims` cl-011 to cl-017.
 
 ### inspect:chef-registry-in-wiring
 **Criteria:** CHEF-C-053.4
@@ -400,6 +526,12 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 ```
 **Observed:** the job ends `done`; its record lists `negative_prompt` as ignored and names workflow `no-negative` and version 1 (CHEF-C-070.1); Details of the generation part lists the ignored field and the workflow as MGCH-C-038.2 requires (CHEF-C-070.2). Equal to the base build run through the same manifest seam.
 
+### inspect:chef-moved-parent-tests
+**Criteria:** CHEF-C-070.3
+**Preconditions:** the repository inspector at the base commit and at the commit of CHEF-C-107's move (and at the final commit).
+**Procedure:** take the base tests of MGEN-C-013.4 (the two in the media job lifecycle tests) and of MGCH-C-038.2 (the Details route test). Find each at the move commit and at the final commit by its test name. Split each test's lines into assertion lines (every line that asserts: assertion calls and the expected values they name) and fixture lines (boot options, the workflow fixture and its readiness on the engine stub). Run each moved test at the move commit with the boot-time workflow option already unusable.
+**Observed:** for each of the three tests every base assertion line is present byte-equal and in order, and no assertion line was added or removed; only fixture lines changed, from the boot-time workflow list to a manifest workflow given through the workflows manifest seam with its own ID, name and version, made ready on the engine stub (CHEF-C-070.3, CHEF-C-107). Each passes at the move commit and at the final commit and names that manifest workflow's name and version in what it asserts. Negative control: a moved test whose expected workflow name or ignored field list was edited, or which still boots with the workflow list, fails.
+
 ### contract:chef-engine-graph-from-workflow
 **Criteria:** CHEF-C-071.1
 **Preconditions:** final build; the shipped text to image workflow's graph (its manifest file) and mapping; comfy-stub recording prompts.
@@ -413,8 +545,8 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 ### inspect:chef-no-builtin-graph
 **Criteria:** CHEF-C-071.2
 **Preconditions:** the repository inspector at the final commit.
-**Procedure:** read the media boot options type; search the daemon source (tests excluded) for a graph built in code and for checkpoint file names (`.safetensors`, `.ckpt`) in graph-building code; search for the field-list resolution of the old override.
-**Observed:** the media boot options offer no workflow list; no daemon source builds a graph naming a fixed checkpoint file; the field-list resolution is gone. The base commit fails (`comfyui-graph.ts`, `MediaBootOptions.workflows`).
+**Procedure:** read the media boot options type; search the daemon program code (source files of the daemon's language, tests excluded) for a graph built in code and for checkpoint file names (`.safetensors`, `.ckpt`); search for the field-list resolution of the old override. The shipped workflow manifest data (`src/media/workflows/manifest/default-workflows.json`) and any other data file are not searched, since they name their checkpoints as data (CHEF-C-107).
+**Observed:** the media boot options offer no workflow list; no daemon program code builds a graph naming a fixed checkpoint file or holds a checkpoint file name; the field-list resolution is gone (CHEF-C-071.2). The shipped manifest data still names its checkpoint and is not a finding. The base commit fails (`comfyui-graph.ts`, `MediaBootOptions.workflows`).
 
 ### flow:chef-job-without-graph
 **Criteria:** CHEF-C-071.3
@@ -454,6 +586,21 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 ```
 **Observed:** S1 receives exactly one `mgen.availability` for the start (CHEF-C-081.1); `after`'s availability equals that event's state (CHEF-C-081.2). Repeated 20 times; the base build can publish twice. Vectors ao-002, ao-003, ao-005 to ao-007.
 
+### flow:chef-availability-late-answer
+**Criteria:** CHEF-C-082.1, CHEF-C-082.2
+**Preconditions:** final build (base for the negative control); comfy-stub stopped, scripted to hold the answer of the next health request for 2 seconds; subscriber S1 recording to the event log; contract client.
+**Steps:**
+```yaml
+- subscribe: {as: owner, save: S1}
+- api: {call: status_read, as: owner, noWait: true, save: early_status}
+- stub: {comfy: start}
+- api: {call: availability_read, as: owner, save: availability}
+- waitFor: {request: $early_status, answered: true}
+- wait: {ms: 500}
+- api: {call: status_read, as: owner, save: after}
+```
+**Observed:** `availability` answers `ready`; S1 receives `mgen.availability` `ready` and no `unreachable` event after it, including when the held health answer (`unreachable`, from before the start) arrives (CHEF-C-082.1); `after` answers `ready` (CHEF-C-082.2). The event log and comfy-stub's request log show the held request started before the availability read's. Repeated 10 times. Negative control: on the base build the late answer can publish `unreachable` after `ready`. Vectors `chef_availability_owner` ao-008 to ao-012.
+
 ### flow:chef-availability-forwarding
 **Criteria:** CHEF-C-081.3
 **Preconditions:** final build; link-pair, F subscribed (S2) and the link proxy open.
@@ -489,8 +636,8 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 **Observed:** after one event, the chip, the status panel's backend state and the generation panel's setup card all show the event's state with no page read between (net-capture shows no status request), and they agree after the stop too.
 
 ### contract:chef-whoami
-**Criteria:** CHEF-C-090.1, CHEF-C-090.2, CHEF-C-090.3, CHEF-C-090.4
-**Preconditions:** final build with LAN access on; the host's own page credential (local browser); a remote-access token granted `config:read` only; a remote caller with no credential and one with a revoked token.
+**Criteria:** CHEF-C-090.1, CHEF-C-090.2, CHEF-C-090.3, CHEF-C-090.4, CHEF-C-090.5, CHEF-C-090.6, CHEF-C-090.7, CHEF-C-090.8
+**Preconditions:** final build; the host's own page credential (local browser); remote access on through the ingress with a remote-access token granted `config:read` only, one granted `models:use` only and one revoked; a remote caller with no credential; an identity login of remote access (the remote access identity header the ingress sets, as the parent's remote tests send it); LAN access on with a stored API key carrying no capability grant, used from a LAN address; then LAN access switched to open (no key required) and a LAN peer with no key.
 **Steps:**
 ```yaml
 - api: {call: whoami, as: host_page, save: host}
@@ -498,8 +645,14 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 - api: {call: whoami, as: remote_no_credential, save: anonymous}
 - api: {call: whoami, as: remote_revoked, save: revoked}
 - api: {call: settings_read, as: remote_no_credential, save: settings_anonymous}
+- api: {call: whoami, as: remote_identity_login, save: identity}
+- api: {call: whoami, as: lan_key_without_grant, save: lan_key}
+- api: {call: settings_read, as: remote_models_use, save: models_use_settings}
+- api: {call: whoami, as: remote_models_use, save: models_use}
+- settings: {lan_access: open}
+- api: {call: whoami, as: open_lan_peer, save: open_lan}
 ```
-**Observed:** `host` answers `{capabilities: [...]}` holding `config:write` (CHEF-C-090.1); `reader` holds `config:read` and not `config:write` (CHEF-C-090.2); `anonymous` and `revoked` are refused with the status and body `settings_anonymous` gets on another `/api/v1/` route (CHEF-C-090.3). No answer holds a token, key, key prefix, hash, app secret or any value of the daemon's key store: every answer's keys are only `capabilities`, and every list entry is a capability name the daemon's capability check knows (CHEF-C-090.4). Each list equals the capabilities the daemon's own check grants that caller (vector ca-008 for the host page).
+**Observed:** `host` answers `{capabilities: [...]}` holding `config:write` (CHEF-C-090.1); `reader` holds `config:read` and not `config:write` (CHEF-C-090.2); `anonymous` and `revoked` are refused with the status and body `settings_anonymous` gets on another `/api/v1/` route (CHEF-C-090.3). `identity` (CHEF-C-090.5), `lan_key` (CHEF-C-090.6) and `open_lan` (CHEF-C-090.7) each answer 200 with exactly every capability the daemon defines (its full capability set read from the daemon's capability definitions, nine on the base commit). `models_use_settings` is refused for a missing capability while `models_use` answers 200 with `{capabilities: ["models:use"]}`, not a capability refusal (CHEF-C-090.8). No answer holds a token, key, key prefix, hash, app secret or any value of the daemon's key store: every answer's keys are only `capabilities`, and every list entry is a capability name the daemon's capability check knows (CHEF-C-090.4). Each list equals the capabilities the daemon's own check grants that caller. Vectors `chef_config_access` ca-008 to ca-017.
 
 ### flow:chef-config-access-page
 **Criteria:** CHEF-C-091.1, CHEF-C-091.2, CHEF-C-091.3, CHEF-C-091.4
