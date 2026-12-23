@@ -893,7 +893,7 @@ export function defaultConfig(): Config {
       theme: 'system',
       autoGenerateTitles: true,
       autoMemoryEnabled: false,
-      experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false, computer: false },
+      experimental: { memory: false, cloudDeploy: false, routines: false, turboLink: false, remoteAccess: false, sandbox: false },
     },
     telemetry: { level: 'full', machineId: '' },
     apiKeys: [],
@@ -1704,7 +1704,8 @@ function normalize(c: Config): void {
     remoteAccess: ex.remoteAccess === true,
     // `sandbox` (2026-11-10, GitHub #52): new, so there is no earlier opt-in to carry forward.
     sandbox: ex.sandbox === true,
-    computer: ex.computer === true,
+    // `computer` is off when absent: written only once switched on.
+    ...(ex.computer === true ? { computer: true } : {}),
   }
   // Telemetry level (spec 09 §3): the UI exposes 'off' | 'anon' | 'full'. Migrate
   // legacy/unknown values safely → 'off' (the conservative, opt-in default).
