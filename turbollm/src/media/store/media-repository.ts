@@ -194,6 +194,14 @@ export class MediaRepository {
   messageExists(messageId: string, conversationId: string): boolean {
     return this.db.prepare('SELECT 1 FROM messages WHERE id = ? AND conv_id = ?').get(messageId, conversationId) !== undefined
   }
+
+  /** Whether a message of `conversationId` references media item `mediaId` (generated there, or copied in by a fork). */
+  chatReferencesMedia(conversationId: string, mediaId: string): boolean {
+    const row = this.db
+      .prepare(`SELECT 1 FROM media_refs r JOIN messages m ON m.id = r.message_id WHERE r.kind = 'media' AND r.target_id = ? AND m.conv_id = ?`)
+      .get(mediaId, conversationId)
+    return row !== undefined
+  }
 }
 
 function json(value: unknown): string | null {
