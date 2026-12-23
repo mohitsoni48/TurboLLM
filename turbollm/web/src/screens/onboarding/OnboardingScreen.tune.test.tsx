@@ -31,6 +31,8 @@ const { daemon, library, trackSpy } = vi.hoisted(() => {
     loads: [] as string[],
     sweeps: [] as string[],
     loadError: null as Error | null,
+    /** Resolves once the sweep a load cancelled is torn down; the daemon answers the load only then. */
+    sweepTornDown: Promise.resolve(),
     status: () => toStatus(daemon.now),
     /** What the page sees: its next status poll. */
     poll: () => { daemon.polled = daemon.status(); for (const l of listeners) l() },
@@ -67,6 +69,7 @@ vi.mock('../../lib/api', () => ({
   loadModel: async (key: string) => {
     daemon.loads.push(key)
     if (daemon.loadError) throw daemon.loadError
+    await daemon.sweepTornDown
     daemon.set({ engineState: 'starting', modelKey: key, lastLoaded: key, bench: { ...daemon.now.bench, running: false } })
     return { ok: true }
   },
@@ -140,6 +143,7 @@ beforeEach(() => {
   daemon.loads.length = 0
   daemon.sweeps.length = 0
   daemon.loadError = null
+  daemon.sweepTornDown = Promise.resolve()
   trackSpy.mockClear()
 })
 
@@ -165,6 +169,23 @@ describe.each([
     await press(exit)
     await settle()
     await poll()
+    await settle()
+    expect(daemon.loads).toEqual(['model-a'])
+  })
+
+  it.each([
+    ['Continue', 'Skip onboarding'],
+    ['← Back', 'Skip onboarding'],
+    ['Continue', '← Back'],
+  ])('%s and then %s, while the sweep is still being torn down, load the model once', async (firstExit, secondExit) => {
+    let finishTeardown = () => {}
+    daemon.sweepTornDown = new Promise((done) => { finishTeardown = done })
+    await startSweeping()
+    await press(firstExit)
+    await settle()
+    await press(secondExit)
+    await settle()
+    finishTeardown()
     await settle()
     expect(daemon.loads).toEqual(['model-a'])
   })
@@ -225,6 +246,7 @@ describe('leaving the auto-tune step after another model was chosen', () => {
     // The daemon names no model while the old one stops and the new one waits its turn.
     ['is about to load', { engineState: 'stopping', modelKey: null, lastLoaded: 'model-b' }],
     ['failed to load', { engineState: 'error', modelKey: null, lastLoaded: 'model-b' }],
+    ['is being auto-tuned, between two candidates', { engineState: 'stopped', modelKey: null, bench: { running: true, modelKey: 'model-b' } }],
   ])('never loads the tuned one over it: it %s', async (_when, view) => {
     await startSweeping()
     await finishSweep()
