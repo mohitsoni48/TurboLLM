@@ -79,10 +79,12 @@ const sessions: CodeCase[] = [
   onSession('cd-delete', [S], 'sessions', 'DELETE /api/v1/code/sessions/:id', (id) => ({ path: session(id), method: 'DELETE' })),
   whileRunning('cd-delete-run-active', [S], 'sessions', 'DELETE /api/v1/code/sessions/:id', (id) => ({ path: session(id), method: 'DELETE' })),
   { id: 'cd-delete-404', criteria: [S], group: 'sessions', route: 'DELETE /api/v1/code/sessions/:id', prepare: async () => ({ caller: HOST, path: session(UNKNOWN_SESSION), method: 'DELETE' }) },
+  // The file name carries the session's creation day: the day is fixed from the session to the answer.
   { id: 'cd-export-markdown', criteria: [S], group: 'sessions', route: 'GET /api/v1/code/sessions/:id/export', headers: ['content-disposition'], prepare: async (w) => {
+    w.fx.fixedDayUntilSettled()
     const { sessionId } = await w.fx.codeSessionWithTurn(w.code)
     return { caller: HOST, path: session(sessionId, '/export?format=markdown') }
-  } },
+  }, settle: (w) => w.fx.settleLater() },
   onSession('cd-export-html', [S], 'sessions', 'GET /api/v1/code/sessions/:id/export', (id) => ({ path: session(id, '/export?format=html') })),
 ]
 
@@ -174,10 +176,13 @@ const environment: CodeCase[] = [
   { id: 'cd-shell-validate-malformed', criteria: ['RTMD-C-011.5'], group: 'environment', route: 'POST /api/v1/code/shells/validate', changedBy: FIX, malformed: 'code', prepare: async () => ({ caller: HOST, path: '/api/v1/code/shells/validate', ...post(MALFORMED_BODY) }) },
   { id: 'cd-agents', criteria: [E], group: 'environment', route: 'GET /api/v1/code/agents', prepare: async () => ({ caller: HOST, path: '/api/v1/code/agents' }) },
   { id: 'cd-agent-install-not-json', criteria: [E], group: 'environment', route: 'POST /api/v1/code/agents/:id/install', prepare: async () => ({ caller: HOST, path: '/api/v1/code/agents/claude-code/install', method: 'POST', body: 'PK\u0003\u0004', headers: { 'content-type': 'application/zip' } }) },
+  // The stats read the clock and the local zone (the heatmap's 180 days end today): both are fixed from the turn to the
+  // answer, so the case answers alike on any day and in any place.
   { id: 'cd-stats', criteria: [E], group: 'environment', route: 'GET /api/v1/code/stats', fresh: true, prepare: async (w) => {
+    w.fx.fixedDayUntilSettled()
     await w.fx.codeSessionWithTurn(w.code)
     return { caller: HOST, path: '/api/v1/code/stats' }
-  } },
+  }, settle: (w) => w.fx.settleLater() },
 ]
 
 const T = 'RTMD-C-003.5'
@@ -214,15 +219,16 @@ const turns: CodeCase[] = [
   onSession('cd-send-now-unknown', [T], 'turns', 'POST /api/v1/code/sessions/:id/queue/:userMsgId/send-now', (id) => ({ path: session(id, '/queue/rtmd-unknown-message/send-now'), ...post() })),
 ]
 
-/** The Code key check (RTMD-C-001.7): one route of each group as each caller. */
-export const PRESENCE_ROUTES: { group: string; path: (sessionId: string) => string }[] = [
+/** The Code key check (RTMD-C-001.7): one route of each group as each caller. A route whose answer names a day
+ *  (`readsTheDay`) runs on the fixed day, as cd-stats does. */
+export const PRESENCE_ROUTES: { group: string; path: (sessionId: string) => string; readsTheDay?: boolean }[] = [
   { group: 'sessions', path: () => '/api/v1/code/sessions' },
   { group: 'session history', path: (id) => session(id, '/resume') },
   { group: 'git and commands', path: (id) => session(id, '/git/status') },
-  { group: 'environment', path: () => '/api/v1/code/stats' },
+  { group: 'environment', path: () => '/api/v1/code/stats', readsTheDay: true },
   { group: 'turns', path: (id) => session(id, '/stream') },
 ]
-const presence: CodeCase[] = PRESENCE_ROUTES.flatMap(({ group, path }) =>
+const presence: CodeCase[] = PRESENCE_ROUTES.flatMap(({ group, path, readsTheDay }) =>
   ([['host', HOST], ['open-lan', OPEN_LAN], ['keyed', LAN_K], ['remote', REMOTE]] as const).map(
     ([who, caller]): CodeCase => ({
       id: `cd-presence-${group.replaceAll(' ', '-')}-${who}`,
@@ -231,10 +237,12 @@ const presence: CodeCase[] = PRESENCE_ROUTES.flatMap(({ group, path }) =>
       route: `GET ${path(':id')}`,
       fresh: who === 'host' || who === 'keyed',
       prepare: async (w) => {
+        if (readsTheDay) w.fx.fixedDayUntilSettled()
         const { sessionId } = await w.fx.codeSession()
         const target = path(sessionId)
         return { caller, path: target, ...(target.endsWith('/resume') ? post() : {}) }
       },
+      settle: (w) => w.fx.settleLater(),
     }),
   ),
 )

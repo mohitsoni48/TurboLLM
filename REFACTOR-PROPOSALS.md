@@ -2721,3 +2721,33 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Blocks this feature?** No.
 
 Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ext (`readExtBody`) and chat (`readChatBody`) readers now each map one `readJsonRequest` reading (`api/request-body.ts`) to their own envelope; the body rule lives once. Still open from that entry: `api/http.ts` `jsonBody` catching every error, not only a `SyntaxError`.
+
+## RTMD-TEST-RP-3: the Code stats and the Code session export name a day from the wall clock and the process zone
+
+- **Where:** `turbollm/src/chat/usage-stats.ts:747` (`todayKey` from `new Date()`, `dayKey` with `getDate()` in the process zone) and `turbollm/src/code/session-export.ts:143` (the file name's day from `run.createdAt`, else `new Date()`).
+- **Problem:** the clock and the local zone are hidden dependencies, not an injected boundary (code-quality standard, Structure). Same family as RTMD-TEST-RP-1, which covers the chat token usage.
+- **Evidence:** the route-modules corpus cases `cd-stats`, `cd-presence-environment-host` and `cd-presence-environment-keyed` (a 180-day heatmap ending the recording day) failed their replay the day after they were recorded (route-modules QA part A, RTMD-C-011.8 and RTMD-C-002.8); `cd-export-markdown` (file name `A-Code-task-<UTC day>.md`) would have failed after the next UTC midnight. The cases now freeze `Date` and set `process.env.TZ` for the whole process to pin them.
+- **Proposal:** `codeStats(range, now, zone)` and `codeSessionExportFilename(title, createdAt, now)` with the route passing the daemon's clock and the configured or system zone.
+- **Safety net:** the four corpus cases above (fixed day), the existing usage-stats and session-export suites.
+- **Size and risk:** `usage-stats.ts`, `db.ts` (its facade), `code/routes/environment-routes.ts`, `code/session-export.ts`, `code/routes/session-routes.ts`: low.
+- **Blocks this feature?** No.
+
+## RTMD-TEST-RP-4: the light-imports walker cannot resolve a JSON import, and route-modules keeps a second copy of it
+
+- **Where:** `turbollm/src/code/shells/light-imports.test.ts` (`resolveRelative`, `HEAVY_SOURCES`) and `turbollm/src/rtmd/test/test-support/static-imports.ts`.
+- **Problem:** the suite's resolver tries only `.ts`, `.tsx` and `index.ts`, so `boot.ts`'s chain fails with "cannot resolve ./manifest/default-workflows.json from media/workflows/shipped-manifest.ts" on the base commit and the candidate (a guard that errors checks nothing). Its `HEAVY_SOURCES` names `code/code-routes.ts` but not `code/routes/`. The route-modules tests may not change that suite (RTMD-C-002.10 to 002.14), so the walker is copied into `static-imports.ts`, which resolves a data import to itself (duplication, one rule in one place).
+- **Evidence:** QA part A, RTMD-C-002.10 note on `code/shells/light-imports.test.ts`.
+- **Proposal:** after route-modules lands, make the suite import `firstForbiddenChain` from one shared test-support module, add `/^code\/routes\//` to `HEAVY_SOURCES`, and delete `rtmd/test/code-routes-light-imports.test.ts`.
+- **Safety net:** both suites' positive controls.
+- **Size and risk:** two test files and one support module: none to production.
+- **Blocks this feature?** No.
+
+## RTMD-TEST-RP-5: the worktree guard reads one file of a route group that spans eight
+
+- **Where:** `turbollm/src/code/worktree-wiring.test.ts:22` (`routes/turn-routes.ts`) and `turbollm/src/rtmd/test/code-worktree-wiring.test.ts`.
+- **Problem:** the suite reads only `code/routes/turn-routes.ts`, which holds none of the seven operational calls, so two of its three guards check nothing (QA part A, RTMD-C-002.13). RTMD-C-002.13 lets the suite change one path literal only, so the same three predicates run again over the source probe's Code modules in a route-modules test (duplication).
+- **Evidence:** QA part A RTMD-C-002.13.
+- **Proposal:** after route-modules lands, have the suite read the Code entry point and every `code/routes/*.ts`, assert each operational call is seen at least once, and delete the route-modules copy.
+- **Safety net:** the route-modules copy, which fails on a direct `run.repoRoot` at any call site.
+- **Size and risk:** two test files: none to production.
+- **Blocks this feature?** No.

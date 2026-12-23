@@ -53,6 +53,17 @@ export class Fixtures {
     for (const step of this.pending.splice(0)) await step()
   }
 
+  /** Date reads the fixed clock and the process the fixed zone until the next settleLater: what keeps an answer that
+   *  names a day (the Code heatmap ending today, an export's dated file name) the same on every day it replays. */
+  fixedDayUntilSettled(): void {
+    const resetClock = this.rtmd.fixedClock()
+    const resetZone = this.rtmd.fixedZone()
+    this.later(async () => {
+      resetClock()
+      resetZone()
+    })
+  }
+
   /** One send with these body fields, read to its end. */
   async sendWith(convId: string, body: Record<string, unknown>): Promise<void> {
     const res = await this.rtmd.call(HOST, `/api/v1/conversations/${convId}/messages`, { method: 'POST', body })

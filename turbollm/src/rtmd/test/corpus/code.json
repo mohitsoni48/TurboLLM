@@ -1138,7 +1138,7 @@
    },
    "request": {
     "method": "GET",
-    "path": "/api/v1/code/sessions/8384a111-696b-4507-bdab-e4edf2c17fbc/export?format=markdown",
+    "path": "/api/v1/code/sessions/bd7fb26b-429c-4b8d-a091-e92e39f0d05a/export?format=markdown",
     "headers": {},
     "body": null
    },
@@ -1146,19 +1146,19 @@
     "status": 200,
     "headers": {
      "content-type": "text/markdown; charset=utf-8",
-     "content-disposition": "attachment; filename=\"A-Code-task-2026-12-23.md\""
+     "content-disposition": "attachment; filename=\"A-Code-task-2026-03-04.md\""
     },
     "body": {
-     "text": "# A Code task\n\n- **Session ID:** 8384a111-696b-4507-bdab-e4edf2c17fbc\n- **Repo:** /var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-cY4G0P\n- **Mode:** auto\n- **Status:** done\n- **Created:** 2026-12-23T16:36:33.989Z\n- **Exported:** 2026-12-23T16:36:33.991Z\n\n---\n\n## You\n\nA Code task\n\n---\n\n## Assistant\n\nWorking on it.\n"
+     "text": "# A Code task\n\n- **Session ID:** bd7fb26b-429c-4b8d-a091-e92e39f0d05a\n- **Repo:** /var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/28778-1798051837124-quQrWH/tllm-rtmd-repo-CbCNrR\n- **Mode:** auto\n- **Status:** done\n- **Created:** 2026-03-04T05:06:07.000Z\n- **Exported:** 2026-03-04T05:06:07.000Z\n\n---\n\n## You\n\nA Code task\n\n---\n\n## Assistant\n\nWorking on it.\n"
     }
    },
    "changedBy": [],
    "malformed": null,
    "environment": {
-    "<origin>": "http://127.0.0.1:50976",
+    "<origin>": "http://127.0.0.1:49398",
     "<share-host>": "192.168.1.33",
-    "<port>": "50976",
-    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-cY4G0P"
+    "<port>": "49398",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/28778-1798051837124-quQrWH/tllm-rtmd-repo-CbCNrR"
    }
   },
   {
@@ -2751,723 +2751,723 @@
      "favoriteModel": null,
      "heatmap": [
       {
-       "date": "2026-06-27",
+       "date": "2025-09-06",
        "sessions": 0
       },
       {
-       "date": "2026-06-28",
+       "date": "2025-09-07",
        "sessions": 0
       },
       {
-       "date": "2026-06-29",
+       "date": "2025-09-08",
        "sessions": 0
       },
       {
-       "date": "2026-06-30",
+       "date": "2025-09-09",
        "sessions": 0
       },
       {
-       "date": "2026-07-01",
+       "date": "2025-09-10",
        "sessions": 0
       },
       {
-       "date": "2026-07-02",
+       "date": "2025-09-11",
        "sessions": 0
       },
       {
-       "date": "2026-07-03",
+       "date": "2025-09-12",
        "sessions": 0
       },
       {
-       "date": "2026-07-04",
+       "date": "2025-09-13",
        "sessions": 0
       },
       {
-       "date": "2026-07-05",
+       "date": "2025-09-14",
        "sessions": 0
       },
       {
-       "date": "2026-07-06",
+       "date": "2025-09-15",
        "sessions": 0
       },
       {
-       "date": "2026-07-07",
+       "date": "2025-09-16",
        "sessions": 0
       },
       {
-       "date": "2026-07-08",
+       "date": "2025-09-17",
        "sessions": 0
       },
       {
-       "date": "2026-07-09",
+       "date": "2025-09-18",
        "sessions": 0
       },
       {
-       "date": "2026-07-10",
+       "date": "2025-09-19",
        "sessions": 0
       },
       {
-       "date": "2026-07-11",
+       "date": "2025-09-20",
        "sessions": 0
       },
       {
-       "date": "2026-07-12",
+       "date": "2025-09-21",
        "sessions": 0
       },
       {
-       "date": "2026-07-13",
+       "date": "2025-09-22",
        "sessions": 0
       },
       {
-       "date": "2026-07-14",
+       "date": "2025-09-23",
        "sessions": 0
       },
       {
-       "date": "2026-07-15",
+       "date": "2025-09-24",
        "sessions": 0
       },
       {
-       "date": "2026-07-16",
+       "date": "2025-09-25",
        "sessions": 0
       },
       {
-       "date": "2026-07-17",
+       "date": "2025-09-26",
        "sessions": 0
       },
       {
-       "date": "2026-07-18",
+       "date": "2025-09-27",
        "sessions": 0
       },
       {
-       "date": "2026-07-19",
+       "date": "2025-09-28",
        "sessions": 0
       },
       {
-       "date": "2026-07-20",
+       "date": "2025-09-29",
        "sessions": 0
       },
       {
-       "date": "2026-07-21",
+       "date": "2025-09-30",
        "sessions": 0
       },
       {
-       "date": "2026-07-22",
+       "date": "2025-10-01",
        "sessions": 0
       },
       {
-       "date": "2026-07-23",
+       "date": "2025-10-02",
        "sessions": 0
       },
       {
-       "date": "2026-07-24",
+       "date": "2025-10-03",
        "sessions": 0
       },
       {
-       "date": "2026-07-25",
+       "date": "2025-10-04",
        "sessions": 0
       },
       {
-       "date": "2026-07-26",
+       "date": "2025-10-05",
        "sessions": 0
       },
       {
-       "date": "2026-07-27",
+       "date": "2025-10-06",
        "sessions": 0
       },
       {
-       "date": "2026-07-28",
+       "date": "2025-10-07",
        "sessions": 0
       },
       {
-       "date": "2026-07-29",
+       "date": "2025-10-08",
        "sessions": 0
       },
       {
-       "date": "2026-07-30",
+       "date": "2025-10-09",
        "sessions": 0
       },
       {
-       "date": "2026-07-31",
+       "date": "2025-10-10",
        "sessions": 0
       },
       {
-       "date": "2026-08-01",
+       "date": "2025-10-11",
        "sessions": 0
       },
       {
-       "date": "2026-08-02",
+       "date": "2025-10-12",
        "sessions": 0
       },
       {
-       "date": "2026-08-03",
+       "date": "2025-10-13",
        "sessions": 0
       },
       {
-       "date": "2026-08-04",
+       "date": "2025-10-14",
        "sessions": 0
       },
       {
-       "date": "2026-08-05",
+       "date": "2025-10-15",
        "sessions": 0
       },
       {
-       "date": "2026-08-06",
+       "date": "2025-10-16",
        "sessions": 0
       },
       {
-       "date": "2026-08-07",
+       "date": "2025-10-17",
        "sessions": 0
       },
       {
-       "date": "2026-08-08",
+       "date": "2025-10-18",
        "sessions": 0
       },
       {
-       "date": "2026-08-09",
+       "date": "2025-10-19",
        "sessions": 0
       },
       {
-       "date": "2026-08-10",
+       "date": "2025-10-20",
        "sessions": 0
       },
       {
-       "date": "2026-08-11",
+       "date": "2025-10-21",
        "sessions": 0
       },
       {
-       "date": "2026-08-12",
+       "date": "2025-10-22",
        "sessions": 0
       },
       {
-       "date": "2026-08-13",
+       "date": "2025-10-23",
        "sessions": 0
       },
       {
-       "date": "2026-08-14",
+       "date": "2025-10-24",
        "sessions": 0
       },
       {
-       "date": "2026-08-15",
+       "date": "2025-10-25",
        "sessions": 0
       },
       {
-       "date": "2026-08-16",
+       "date": "2025-10-26",
        "sessions": 0
       },
       {
-       "date": "2026-08-17",
+       "date": "2025-10-27",
        "sessions": 0
       },
       {
-       "date": "2026-08-18",
+       "date": "2025-10-28",
        "sessions": 0
       },
       {
-       "date": "2026-08-19",
+       "date": "2025-10-29",
        "sessions": 0
       },
       {
-       "date": "2026-08-20",
+       "date": "2025-10-30",
        "sessions": 0
       },
       {
-       "date": "2026-08-21",
+       "date": "2025-10-31",
        "sessions": 0
       },
       {
-       "date": "2026-08-22",
+       "date": "2025-11-01",
        "sessions": 0
       },
       {
-       "date": "2026-08-23",
+       "date": "2025-11-02",
        "sessions": 0
       },
       {
-       "date": "2026-08-24",
+       "date": "2025-11-03",
        "sessions": 0
       },
       {
-       "date": "2026-08-25",
+       "date": "2025-11-04",
        "sessions": 0
       },
       {
-       "date": "2026-08-26",
+       "date": "2025-11-05",
        "sessions": 0
       },
       {
-       "date": "2026-08-27",
+       "date": "2025-11-06",
        "sessions": 0
       },
       {
-       "date": "2026-08-28",
+       "date": "2025-11-07",
        "sessions": 0
       },
       {
-       "date": "2026-08-29",
+       "date": "2025-11-08",
        "sessions": 0
       },
       {
-       "date": "2026-08-30",
+       "date": "2025-11-09",
        "sessions": 0
       },
       {
-       "date": "2026-08-31",
+       "date": "2025-11-10",
        "sessions": 0
       },
       {
-       "date": "2026-09-01",
+       "date": "2025-11-11",
        "sessions": 0
       },
       {
-       "date": "2026-09-02",
+       "date": "2025-11-12",
        "sessions": 0
       },
       {
-       "date": "2026-09-03",
+       "date": "2025-11-13",
        "sessions": 0
       },
       {
-       "date": "2026-09-04",
+       "date": "2025-11-14",
        "sessions": 0
       },
       {
-       "date": "2026-09-05",
+       "date": "2025-11-15",
        "sessions": 0
       },
       {
-       "date": "2026-09-06",
+       "date": "2025-11-16",
        "sessions": 0
       },
       {
-       "date": "2026-09-07",
+       "date": "2025-11-17",
        "sessions": 0
       },
       {
-       "date": "2026-09-08",
+       "date": "2025-11-18",
        "sessions": 0
       },
       {
-       "date": "2026-09-09",
+       "date": "2025-11-19",
        "sessions": 0
       },
       {
-       "date": "2026-09-10",
+       "date": "2025-11-20",
        "sessions": 0
       },
       {
-       "date": "2026-09-11",
+       "date": "2025-11-21",
        "sessions": 0
       },
       {
-       "date": "2026-09-12",
+       "date": "2025-11-22",
        "sessions": 0
       },
       {
-       "date": "2026-09-13",
+       "date": "2025-11-23",
        "sessions": 0
       },
       {
-       "date": "2026-09-14",
+       "date": "2025-11-24",
        "sessions": 0
       },
       {
-       "date": "2026-09-15",
+       "date": "2025-11-25",
        "sessions": 0
       },
       {
-       "date": "2026-09-16",
+       "date": "2025-11-26",
        "sessions": 0
       },
       {
-       "date": "2026-09-17",
+       "date": "2025-11-27",
        "sessions": 0
       },
       {
-       "date": "2026-09-18",
+       "date": "2025-11-28",
        "sessions": 0
       },
       {
-       "date": "2026-09-19",
+       "date": "2025-11-29",
        "sessions": 0
       },
       {
-       "date": "2026-09-20",
+       "date": "2025-11-30",
        "sessions": 0
       },
       {
-       "date": "2026-09-21",
+       "date": "2025-12-01",
        "sessions": 0
       },
       {
-       "date": "2026-09-22",
+       "date": "2025-12-02",
        "sessions": 0
       },
       {
-       "date": "2026-09-23",
+       "date": "2025-12-03",
        "sessions": 0
       },
       {
-       "date": "2026-09-24",
+       "date": "2025-12-04",
        "sessions": 0
       },
       {
-       "date": "2026-09-25",
+       "date": "2025-12-05",
        "sessions": 0
       },
       {
-       "date": "2026-09-26",
+       "date": "2025-12-06",
        "sessions": 0
       },
       {
-       "date": "2026-09-27",
+       "date": "2025-12-07",
        "sessions": 0
       },
       {
-       "date": "2026-09-28",
+       "date": "2025-12-08",
        "sessions": 0
       },
       {
-       "date": "2026-09-29",
+       "date": "2025-12-09",
        "sessions": 0
       },
       {
-       "date": "2026-09-30",
+       "date": "2025-12-10",
        "sessions": 0
       },
       {
-       "date": "2026-10-01",
+       "date": "2025-12-11",
        "sessions": 0
       },
       {
-       "date": "2026-10-02",
+       "date": "2025-12-12",
        "sessions": 0
       },
       {
-       "date": "2026-10-03",
+       "date": "2025-12-13",
        "sessions": 0
       },
       {
-       "date": "2026-10-04",
+       "date": "2025-12-14",
        "sessions": 0
       },
       {
-       "date": "2026-10-05",
+       "date": "2025-12-15",
        "sessions": 0
       },
       {
-       "date": "2026-10-06",
+       "date": "2025-12-16",
        "sessions": 0
       },
       {
-       "date": "2026-10-07",
+       "date": "2025-12-17",
        "sessions": 0
       },
       {
-       "date": "2026-10-08",
+       "date": "2025-12-18",
        "sessions": 0
       },
       {
-       "date": "2026-10-09",
+       "date": "2025-12-19",
        "sessions": 0
       },
       {
-       "date": "2026-10-10",
+       "date": "2025-12-20",
        "sessions": 0
       },
       {
-       "date": "2026-10-11",
+       "date": "2025-12-21",
        "sessions": 0
       },
       {
-       "date": "2026-10-12",
+       "date": "2025-12-22",
        "sessions": 0
       },
       {
-       "date": "2026-10-13",
+       "date": "2025-12-23",
        "sessions": 0
       },
       {
-       "date": "2026-10-14",
+       "date": "2025-12-24",
        "sessions": 0
       },
       {
-       "date": "2026-10-15",
+       "date": "2025-12-25",
        "sessions": 0
       },
       {
-       "date": "2026-10-16",
+       "date": "2025-12-26",
        "sessions": 0
       },
       {
-       "date": "2026-10-17",
+       "date": "2025-12-27",
        "sessions": 0
       },
       {
-       "date": "2026-10-18",
+       "date": "2025-12-28",
        "sessions": 0
       },
       {
-       "date": "2026-10-19",
+       "date": "2025-12-29",
        "sessions": 0
       },
       {
-       "date": "2026-10-20",
+       "date": "2025-12-30",
        "sessions": 0
       },
       {
-       "date": "2026-10-21",
+       "date": "2025-12-31",
        "sessions": 0
       },
       {
-       "date": "2026-10-22",
+       "date": "2026-01-01",
        "sessions": 0
       },
       {
-       "date": "2026-10-23",
+       "date": "2026-01-02",
        "sessions": 0
       },
       {
-       "date": "2026-10-24",
+       "date": "2026-01-03",
        "sessions": 0
       },
       {
-       "date": "2026-10-25",
+       "date": "2026-01-04",
        "sessions": 0
       },
       {
-       "date": "2026-10-26",
+       "date": "2026-01-05",
        "sessions": 0
       },
       {
-       "date": "2026-10-27",
+       "date": "2026-01-06",
        "sessions": 0
       },
       {
-       "date": "2026-10-28",
+       "date": "2026-01-07",
        "sessions": 0
       },
       {
-       "date": "2026-10-29",
+       "date": "2026-01-08",
        "sessions": 0
       },
       {
-       "date": "2026-10-30",
+       "date": "2026-01-09",
        "sessions": 0
       },
       {
-       "date": "2026-10-31",
+       "date": "2026-01-10",
        "sessions": 0
       },
       {
-       "date": "2026-11-01",
+       "date": "2026-01-11",
        "sessions": 0
       },
       {
-       "date": "2026-11-02",
+       "date": "2026-01-12",
        "sessions": 0
       },
       {
-       "date": "2026-11-03",
+       "date": "2026-01-13",
        "sessions": 0
       },
       {
-       "date": "2026-11-04",
+       "date": "2026-01-14",
        "sessions": 0
       },
       {
-       "date": "2026-11-05",
+       "date": "2026-01-15",
        "sessions": 0
       },
       {
-       "date": "2026-11-06",
+       "date": "2026-01-16",
        "sessions": 0
       },
       {
-       "date": "2026-11-07",
+       "date": "2026-01-17",
        "sessions": 0
       },
       {
-       "date": "2026-11-08",
+       "date": "2026-01-18",
        "sessions": 0
       },
       {
-       "date": "2026-11-09",
+       "date": "2026-01-19",
        "sessions": 0
       },
       {
-       "date": "2026-11-10",
+       "date": "2026-01-20",
        "sessions": 0
       },
       {
-       "date": "2026-11-11",
+       "date": "2026-01-21",
        "sessions": 0
       },
       {
-       "date": "2026-11-12",
+       "date": "2026-01-22",
        "sessions": 0
       },
       {
-       "date": "2026-11-13",
+       "date": "2026-01-23",
        "sessions": 0
       },
       {
-       "date": "2026-11-14",
+       "date": "2026-01-24",
        "sessions": 0
       },
       {
-       "date": "2026-11-15",
+       "date": "2026-01-25",
        "sessions": 0
       },
       {
-       "date": "2026-11-16",
+       "date": "2026-01-26",
        "sessions": 0
       },
       {
-       "date": "2026-11-17",
+       "date": "2026-01-27",
        "sessions": 0
       },
       {
-       "date": "2026-11-18",
+       "date": "2026-01-28",
        "sessions": 0
       },
       {
-       "date": "2026-11-19",
+       "date": "2026-01-29",
        "sessions": 0
       },
       {
-       "date": "2026-11-20",
+       "date": "2026-01-30",
        "sessions": 0
       },
       {
-       "date": "2026-11-21",
+       "date": "2026-01-31",
        "sessions": 0
       },
       {
-       "date": "2026-11-22",
+       "date": "2026-02-01",
        "sessions": 0
       },
       {
-       "date": "2026-11-23",
+       "date": "2026-02-02",
        "sessions": 0
       },
       {
-       "date": "2026-11-24",
+       "date": "2026-02-03",
        "sessions": 0
       },
       {
-       "date": "2026-11-25",
+       "date": "2026-02-04",
        "sessions": 0
       },
       {
-       "date": "2026-11-26",
+       "date": "2026-02-05",
        "sessions": 0
       },
       {
-       "date": "2026-11-27",
+       "date": "2026-02-06",
        "sessions": 0
       },
       {
-       "date": "2026-11-28",
+       "date": "2026-02-07",
        "sessions": 0
       },
       {
-       "date": "2026-11-29",
+       "date": "2026-02-08",
        "sessions": 0
       },
       {
-       "date": "2026-11-30",
+       "date": "2026-02-09",
        "sessions": 0
       },
       {
-       "date": "2026-12-01",
+       "date": "2026-02-10",
        "sessions": 0
       },
       {
-       "date": "2026-12-02",
+       "date": "2026-02-11",
        "sessions": 0
       },
       {
-       "date": "2026-12-03",
+       "date": "2026-02-12",
        "sessions": 0
       },
       {
-       "date": "2026-12-04",
+       "date": "2026-02-13",
        "sessions": 0
       },
       {
-       "date": "2026-12-05",
+       "date": "2026-02-14",
        "sessions": 0
       },
       {
-       "date": "2026-12-06",
+       "date": "2026-02-15",
        "sessions": 0
       },
       {
-       "date": "2026-12-07",
+       "date": "2026-02-16",
        "sessions": 0
       },
       {
-       "date": "2026-12-08",
+       "date": "2026-02-17",
        "sessions": 0
       },
       {
-       "date": "2026-12-09",
+       "date": "2026-02-18",
        "sessions": 0
       },
       {
-       "date": "2026-12-10",
+       "date": "2026-02-19",
        "sessions": 0
       },
       {
-       "date": "2026-12-11",
+       "date": "2026-02-20",
        "sessions": 0
       },
       {
-       "date": "2026-12-12",
+       "date": "2026-02-21",
        "sessions": 0
       },
       {
-       "date": "2026-12-13",
+       "date": "2026-02-22",
        "sessions": 0
       },
       {
-       "date": "2026-12-14",
+       "date": "2026-02-23",
        "sessions": 0
       },
       {
-       "date": "2026-12-15",
+       "date": "2026-02-24",
        "sessions": 0
       },
       {
-       "date": "2026-12-16",
+       "date": "2026-02-25",
        "sessions": 0
       },
       {
-       "date": "2026-12-17",
+       "date": "2026-02-26",
        "sessions": 0
       },
       {
-       "date": "2026-12-18",
+       "date": "2026-02-27",
        "sessions": 0
       },
       {
-       "date": "2026-12-19",
+       "date": "2026-02-28",
        "sessions": 0
       },
       {
-       "date": "2026-12-20",
+       "date": "2026-03-01",
        "sessions": 0
       },
       {
-       "date": "2026-12-21",
+       "date": "2026-03-02",
        "sessions": 0
       },
       {
-       "date": "2026-12-22",
+       "date": "2026-03-03",
        "sessions": 0
       },
       {
-       "date": "2026-12-23",
+       "date": "2026-03-04",
        "sessions": 1
       }
      ]
@@ -3476,10 +3476,10 @@
    "changedBy": [],
    "malformed": null,
    "environment": {
-    "<origin>": "http://127.0.0.1:50984",
+    "<origin>": "http://127.0.0.1:49404",
     "<share-host>": "192.168.1.33",
-    "<port>": "50984",
-    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-ZEUPEw"
+    "<port>": "49404",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/28778-1798051837124-quQrWH/tllm-rtmd-repo-KYc1YO"
    }
   },
   {
@@ -4307,723 +4307,723 @@
      "favoriteModel": null,
      "heatmap": [
       {
-       "date": "2026-06-27",
+       "date": "2025-09-06",
        "sessions": 0
       },
       {
-       "date": "2026-06-28",
+       "date": "2025-09-07",
        "sessions": 0
       },
       {
-       "date": "2026-06-29",
+       "date": "2025-09-08",
        "sessions": 0
       },
       {
-       "date": "2026-06-30",
+       "date": "2025-09-09",
        "sessions": 0
       },
       {
-       "date": "2026-07-01",
+       "date": "2025-09-10",
        "sessions": 0
       },
       {
-       "date": "2026-07-02",
+       "date": "2025-09-11",
        "sessions": 0
       },
       {
-       "date": "2026-07-03",
+       "date": "2025-09-12",
        "sessions": 0
       },
       {
-       "date": "2026-07-04",
+       "date": "2025-09-13",
        "sessions": 0
       },
       {
-       "date": "2026-07-05",
+       "date": "2025-09-14",
        "sessions": 0
       },
       {
-       "date": "2026-07-06",
+       "date": "2025-09-15",
        "sessions": 0
       },
       {
-       "date": "2026-07-07",
+       "date": "2025-09-16",
        "sessions": 0
       },
       {
-       "date": "2026-07-08",
+       "date": "2025-09-17",
        "sessions": 0
       },
       {
-       "date": "2026-07-09",
+       "date": "2025-09-18",
        "sessions": 0
       },
       {
-       "date": "2026-07-10",
+       "date": "2025-09-19",
        "sessions": 0
       },
       {
-       "date": "2026-07-11",
+       "date": "2025-09-20",
        "sessions": 0
       },
       {
-       "date": "2026-07-12",
+       "date": "2025-09-21",
        "sessions": 0
       },
       {
-       "date": "2026-07-13",
+       "date": "2025-09-22",
        "sessions": 0
       },
       {
-       "date": "2026-07-14",
+       "date": "2025-09-23",
        "sessions": 0
       },
       {
-       "date": "2026-07-15",
+       "date": "2025-09-24",
        "sessions": 0
       },
       {
-       "date": "2026-07-16",
+       "date": "2025-09-25",
        "sessions": 0
       },
       {
-       "date": "2026-07-17",
+       "date": "2025-09-26",
        "sessions": 0
       },
       {
-       "date": "2026-07-18",
+       "date": "2025-09-27",
        "sessions": 0
       },
       {
-       "date": "2026-07-19",
+       "date": "2025-09-28",
        "sessions": 0
       },
       {
-       "date": "2026-07-20",
+       "date": "2025-09-29",
        "sessions": 0
       },
       {
-       "date": "2026-07-21",
+       "date": "2025-09-30",
        "sessions": 0
       },
       {
-       "date": "2026-07-22",
+       "date": "2025-10-01",
        "sessions": 0
       },
       {
-       "date": "2026-07-23",
+       "date": "2025-10-02",
        "sessions": 0
       },
       {
-       "date": "2026-07-24",
+       "date": "2025-10-03",
        "sessions": 0
       },
       {
-       "date": "2026-07-25",
+       "date": "2025-10-04",
        "sessions": 0
       },
       {
-       "date": "2026-07-26",
+       "date": "2025-10-05",
        "sessions": 0
       },
       {
-       "date": "2026-07-27",
+       "date": "2025-10-06",
        "sessions": 0
       },
       {
-       "date": "2026-07-28",
+       "date": "2025-10-07",
        "sessions": 0
       },
       {
-       "date": "2026-07-29",
+       "date": "2025-10-08",
        "sessions": 0
       },
       {
-       "date": "2026-07-30",
+       "date": "2025-10-09",
        "sessions": 0
       },
       {
-       "date": "2026-07-31",
+       "date": "2025-10-10",
        "sessions": 0
       },
       {
-       "date": "2026-08-01",
+       "date": "2025-10-11",
        "sessions": 0
       },
       {
-       "date": "2026-08-02",
+       "date": "2025-10-12",
        "sessions": 0
       },
       {
-       "date": "2026-08-03",
+       "date": "2025-10-13",
        "sessions": 0
       },
       {
-       "date": "2026-08-04",
+       "date": "2025-10-14",
        "sessions": 0
       },
       {
-       "date": "2026-08-05",
+       "date": "2025-10-15",
        "sessions": 0
       },
       {
-       "date": "2026-08-06",
+       "date": "2025-10-16",
        "sessions": 0
       },
       {
-       "date": "2026-08-07",
+       "date": "2025-10-17",
        "sessions": 0
       },
       {
-       "date": "2026-08-08",
+       "date": "2025-10-18",
        "sessions": 0
       },
       {
-       "date": "2026-08-09",
+       "date": "2025-10-19",
        "sessions": 0
       },
       {
-       "date": "2026-08-10",
+       "date": "2025-10-20",
        "sessions": 0
       },
       {
-       "date": "2026-08-11",
+       "date": "2025-10-21",
        "sessions": 0
       },
       {
-       "date": "2026-08-12",
+       "date": "2025-10-22",
        "sessions": 0
       },
       {
-       "date": "2026-08-13",
+       "date": "2025-10-23",
        "sessions": 0
       },
       {
-       "date": "2026-08-14",
+       "date": "2025-10-24",
        "sessions": 0
       },
       {
-       "date": "2026-08-15",
+       "date": "2025-10-25",
        "sessions": 0
       },
       {
-       "date": "2026-08-16",
+       "date": "2025-10-26",
        "sessions": 0
       },
       {
-       "date": "2026-08-17",
+       "date": "2025-10-27",
        "sessions": 0
       },
       {
-       "date": "2026-08-18",
+       "date": "2025-10-28",
        "sessions": 0
       },
       {
-       "date": "2026-08-19",
+       "date": "2025-10-29",
        "sessions": 0
       },
       {
-       "date": "2026-08-20",
+       "date": "2025-10-30",
        "sessions": 0
       },
       {
-       "date": "2026-08-21",
+       "date": "2025-10-31",
        "sessions": 0
       },
       {
-       "date": "2026-08-22",
+       "date": "2025-11-01",
        "sessions": 0
       },
       {
-       "date": "2026-08-23",
+       "date": "2025-11-02",
        "sessions": 0
       },
       {
-       "date": "2026-08-24",
+       "date": "2025-11-03",
        "sessions": 0
       },
       {
-       "date": "2026-08-25",
+       "date": "2025-11-04",
        "sessions": 0
       },
       {
-       "date": "2026-08-26",
+       "date": "2025-11-05",
        "sessions": 0
       },
       {
-       "date": "2026-08-27",
+       "date": "2025-11-06",
        "sessions": 0
       },
       {
-       "date": "2026-08-28",
+       "date": "2025-11-07",
        "sessions": 0
       },
       {
-       "date": "2026-08-29",
+       "date": "2025-11-08",
        "sessions": 0
       },
       {
-       "date": "2026-08-30",
+       "date": "2025-11-09",
        "sessions": 0
       },
       {
-       "date": "2026-08-31",
+       "date": "2025-11-10",
        "sessions": 0
       },
       {
-       "date": "2026-09-01",
+       "date": "2025-11-11",
        "sessions": 0
       },
       {
-       "date": "2026-09-02",
+       "date": "2025-11-12",
        "sessions": 0
       },
       {
-       "date": "2026-09-03",
+       "date": "2025-11-13",
        "sessions": 0
       },
       {
-       "date": "2026-09-04",
+       "date": "2025-11-14",
        "sessions": 0
       },
       {
-       "date": "2026-09-05",
+       "date": "2025-11-15",
        "sessions": 0
       },
       {
-       "date": "2026-09-06",
+       "date": "2025-11-16",
        "sessions": 0
       },
       {
-       "date": "2026-09-07",
+       "date": "2025-11-17",
        "sessions": 0
       },
       {
-       "date": "2026-09-08",
+       "date": "2025-11-18",
        "sessions": 0
       },
       {
-       "date": "2026-09-09",
+       "date": "2025-11-19",
        "sessions": 0
       },
       {
-       "date": "2026-09-10",
+       "date": "2025-11-20",
        "sessions": 0
       },
       {
-       "date": "2026-09-11",
+       "date": "2025-11-21",
        "sessions": 0
       },
       {
-       "date": "2026-09-12",
+       "date": "2025-11-22",
        "sessions": 0
       },
       {
-       "date": "2026-09-13",
+       "date": "2025-11-23",
        "sessions": 0
       },
       {
-       "date": "2026-09-14",
+       "date": "2025-11-24",
        "sessions": 0
       },
       {
-       "date": "2026-09-15",
+       "date": "2025-11-25",
        "sessions": 0
       },
       {
-       "date": "2026-09-16",
+       "date": "2025-11-26",
        "sessions": 0
       },
       {
-       "date": "2026-09-17",
+       "date": "2025-11-27",
        "sessions": 0
       },
       {
-       "date": "2026-09-18",
+       "date": "2025-11-28",
        "sessions": 0
       },
       {
-       "date": "2026-09-19",
+       "date": "2025-11-29",
        "sessions": 0
       },
       {
-       "date": "2026-09-20",
+       "date": "2025-11-30",
        "sessions": 0
       },
       {
-       "date": "2026-09-21",
+       "date": "2025-12-01",
        "sessions": 0
       },
       {
-       "date": "2026-09-22",
+       "date": "2025-12-02",
        "sessions": 0
       },
       {
-       "date": "2026-09-23",
+       "date": "2025-12-03",
        "sessions": 0
       },
       {
-       "date": "2026-09-24",
+       "date": "2025-12-04",
        "sessions": 0
       },
       {
-       "date": "2026-09-25",
+       "date": "2025-12-05",
        "sessions": 0
       },
       {
-       "date": "2026-09-26",
+       "date": "2025-12-06",
        "sessions": 0
       },
       {
-       "date": "2026-09-27",
+       "date": "2025-12-07",
        "sessions": 0
       },
       {
-       "date": "2026-09-28",
+       "date": "2025-12-08",
        "sessions": 0
       },
       {
-       "date": "2026-09-29",
+       "date": "2025-12-09",
        "sessions": 0
       },
       {
-       "date": "2026-09-30",
+       "date": "2025-12-10",
        "sessions": 0
       },
       {
-       "date": "2026-10-01",
+       "date": "2025-12-11",
        "sessions": 0
       },
       {
-       "date": "2026-10-02",
+       "date": "2025-12-12",
        "sessions": 0
       },
       {
-       "date": "2026-10-03",
+       "date": "2025-12-13",
        "sessions": 0
       },
       {
-       "date": "2026-10-04",
+       "date": "2025-12-14",
        "sessions": 0
       },
       {
-       "date": "2026-10-05",
+       "date": "2025-12-15",
        "sessions": 0
       },
       {
-       "date": "2026-10-06",
+       "date": "2025-12-16",
        "sessions": 0
       },
       {
-       "date": "2026-10-07",
+       "date": "2025-12-17",
        "sessions": 0
       },
       {
-       "date": "2026-10-08",
+       "date": "2025-12-18",
        "sessions": 0
       },
       {
-       "date": "2026-10-09",
+       "date": "2025-12-19",
        "sessions": 0
       },
       {
-       "date": "2026-10-10",
+       "date": "2025-12-20",
        "sessions": 0
       },
       {
-       "date": "2026-10-11",
+       "date": "2025-12-21",
        "sessions": 0
       },
       {
-       "date": "2026-10-12",
+       "date": "2025-12-22",
        "sessions": 0
       },
       {
-       "date": "2026-10-13",
+       "date": "2025-12-23",
        "sessions": 0
       },
       {
-       "date": "2026-10-14",
+       "date": "2025-12-24",
        "sessions": 0
       },
       {
-       "date": "2026-10-15",
+       "date": "2025-12-25",
        "sessions": 0
       },
       {
-       "date": "2026-10-16",
+       "date": "2025-12-26",
        "sessions": 0
       },
       {
-       "date": "2026-10-17",
+       "date": "2025-12-27",
        "sessions": 0
       },
       {
-       "date": "2026-10-18",
+       "date": "2025-12-28",
        "sessions": 0
       },
       {
-       "date": "2026-10-19",
+       "date": "2025-12-29",
        "sessions": 0
       },
       {
-       "date": "2026-10-20",
+       "date": "2025-12-30",
        "sessions": 0
       },
       {
-       "date": "2026-10-21",
+       "date": "2025-12-31",
        "sessions": 0
       },
       {
-       "date": "2026-10-22",
+       "date": "2026-01-01",
        "sessions": 0
       },
       {
-       "date": "2026-10-23",
+       "date": "2026-01-02",
        "sessions": 0
       },
       {
-       "date": "2026-10-24",
+       "date": "2026-01-03",
        "sessions": 0
       },
       {
-       "date": "2026-10-25",
+       "date": "2026-01-04",
        "sessions": 0
       },
       {
-       "date": "2026-10-26",
+       "date": "2026-01-05",
        "sessions": 0
       },
       {
-       "date": "2026-10-27",
+       "date": "2026-01-06",
        "sessions": 0
       },
       {
-       "date": "2026-10-28",
+       "date": "2026-01-07",
        "sessions": 0
       },
       {
-       "date": "2026-10-29",
+       "date": "2026-01-08",
        "sessions": 0
       },
       {
-       "date": "2026-10-30",
+       "date": "2026-01-09",
        "sessions": 0
       },
       {
-       "date": "2026-10-31",
+       "date": "2026-01-10",
        "sessions": 0
       },
       {
-       "date": "2026-11-01",
+       "date": "2026-01-11",
        "sessions": 0
       },
       {
-       "date": "2026-11-02",
+       "date": "2026-01-12",
        "sessions": 0
       },
       {
-       "date": "2026-11-03",
+       "date": "2026-01-13",
        "sessions": 0
       },
       {
-       "date": "2026-11-04",
+       "date": "2026-01-14",
        "sessions": 0
       },
       {
-       "date": "2026-11-05",
+       "date": "2026-01-15",
        "sessions": 0
       },
       {
-       "date": "2026-11-06",
+       "date": "2026-01-16",
        "sessions": 0
       },
       {
-       "date": "2026-11-07",
+       "date": "2026-01-17",
        "sessions": 0
       },
       {
-       "date": "2026-11-08",
+       "date": "2026-01-18",
        "sessions": 0
       },
       {
-       "date": "2026-11-09",
+       "date": "2026-01-19",
        "sessions": 0
       },
       {
-       "date": "2026-11-10",
+       "date": "2026-01-20",
        "sessions": 0
       },
       {
-       "date": "2026-11-11",
+       "date": "2026-01-21",
        "sessions": 0
       },
       {
-       "date": "2026-11-12",
+       "date": "2026-01-22",
        "sessions": 0
       },
       {
-       "date": "2026-11-13",
+       "date": "2026-01-23",
        "sessions": 0
       },
       {
-       "date": "2026-11-14",
+       "date": "2026-01-24",
        "sessions": 0
       },
       {
-       "date": "2026-11-15",
+       "date": "2026-01-25",
        "sessions": 0
       },
       {
-       "date": "2026-11-16",
+       "date": "2026-01-26",
        "sessions": 0
       },
       {
-       "date": "2026-11-17",
+       "date": "2026-01-27",
        "sessions": 0
       },
       {
-       "date": "2026-11-18",
+       "date": "2026-01-28",
        "sessions": 0
       },
       {
-       "date": "2026-11-19",
+       "date": "2026-01-29",
        "sessions": 0
       },
       {
-       "date": "2026-11-20",
+       "date": "2026-01-30",
        "sessions": 0
       },
       {
-       "date": "2026-11-21",
+       "date": "2026-01-31",
        "sessions": 0
       },
       {
-       "date": "2026-11-22",
+       "date": "2026-02-01",
        "sessions": 0
       },
       {
-       "date": "2026-11-23",
+       "date": "2026-02-02",
        "sessions": 0
       },
       {
-       "date": "2026-11-24",
+       "date": "2026-02-03",
        "sessions": 0
       },
       {
-       "date": "2026-11-25",
+       "date": "2026-02-04",
        "sessions": 0
       },
       {
-       "date": "2026-11-26",
+       "date": "2026-02-05",
        "sessions": 0
       },
       {
-       "date": "2026-11-27",
+       "date": "2026-02-06",
        "sessions": 0
       },
       {
-       "date": "2026-11-28",
+       "date": "2026-02-07",
        "sessions": 0
       },
       {
-       "date": "2026-11-29",
+       "date": "2026-02-08",
        "sessions": 0
       },
       {
-       "date": "2026-11-30",
+       "date": "2026-02-09",
        "sessions": 0
       },
       {
-       "date": "2026-12-01",
+       "date": "2026-02-10",
        "sessions": 0
       },
       {
-       "date": "2026-12-02",
+       "date": "2026-02-11",
        "sessions": 0
       },
       {
-       "date": "2026-12-03",
+       "date": "2026-02-12",
        "sessions": 0
       },
       {
-       "date": "2026-12-04",
+       "date": "2026-02-13",
        "sessions": 0
       },
       {
-       "date": "2026-12-05",
+       "date": "2026-02-14",
        "sessions": 0
       },
       {
-       "date": "2026-12-06",
+       "date": "2026-02-15",
        "sessions": 0
       },
       {
-       "date": "2026-12-07",
+       "date": "2026-02-16",
        "sessions": 0
       },
       {
-       "date": "2026-12-08",
+       "date": "2026-02-17",
        "sessions": 0
       },
       {
-       "date": "2026-12-09",
+       "date": "2026-02-18",
        "sessions": 0
       },
       {
-       "date": "2026-12-10",
+       "date": "2026-02-19",
        "sessions": 0
       },
       {
-       "date": "2026-12-11",
+       "date": "2026-02-20",
        "sessions": 0
       },
       {
-       "date": "2026-12-12",
+       "date": "2026-02-21",
        "sessions": 0
       },
       {
-       "date": "2026-12-13",
+       "date": "2026-02-22",
        "sessions": 0
       },
       {
-       "date": "2026-12-14",
+       "date": "2026-02-23",
        "sessions": 0
       },
       {
-       "date": "2026-12-15",
+       "date": "2026-02-24",
        "sessions": 0
       },
       {
-       "date": "2026-12-16",
+       "date": "2026-02-25",
        "sessions": 0
       },
       {
-       "date": "2026-12-17",
+       "date": "2026-02-26",
        "sessions": 0
       },
       {
-       "date": "2026-12-18",
+       "date": "2026-02-27",
        "sessions": 0
       },
       {
-       "date": "2026-12-19",
+       "date": "2026-02-28",
        "sessions": 0
       },
       {
-       "date": "2026-12-20",
+       "date": "2026-03-01",
        "sessions": 0
       },
       {
-       "date": "2026-12-21",
+       "date": "2026-03-02",
        "sessions": 0
       },
       {
-       "date": "2026-12-22",
+       "date": "2026-03-03",
        "sessions": 0
       },
       {
-       "date": "2026-12-23",
+       "date": "2026-03-04",
        "sessions": 1
       }
      ]
@@ -5032,10 +5032,10 @@
    "changedBy": [],
    "malformed": null,
    "environment": {
-    "<origin>": "http://127.0.0.1:50999",
+    "<origin>": "http://127.0.0.1:49419",
     "<share-host>": "192.168.1.33",
-    "<port>": "50999",
-    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-BmhBdr"
+    "<port>": "49419",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/28778-1798051837124-quQrWH/tllm-rtmd-repo-FaBH5G"
    }
   },
   {
@@ -5111,723 +5111,723 @@
      "favoriteModel": null,
      "heatmap": [
       {
-       "date": "2026-06-27",
+       "date": "2025-09-06",
        "sessions": 0
       },
       {
-       "date": "2026-06-28",
+       "date": "2025-09-07",
        "sessions": 0
       },
       {
-       "date": "2026-06-29",
+       "date": "2025-09-08",
        "sessions": 0
       },
       {
-       "date": "2026-06-30",
+       "date": "2025-09-09",
        "sessions": 0
       },
       {
-       "date": "2026-07-01",
+       "date": "2025-09-10",
        "sessions": 0
       },
       {
-       "date": "2026-07-02",
+       "date": "2025-09-11",
        "sessions": 0
       },
       {
-       "date": "2026-07-03",
+       "date": "2025-09-12",
        "sessions": 0
       },
       {
-       "date": "2026-07-04",
+       "date": "2025-09-13",
        "sessions": 0
       },
       {
-       "date": "2026-07-05",
+       "date": "2025-09-14",
        "sessions": 0
       },
       {
-       "date": "2026-07-06",
+       "date": "2025-09-15",
        "sessions": 0
       },
       {
-       "date": "2026-07-07",
+       "date": "2025-09-16",
        "sessions": 0
       },
       {
-       "date": "2026-07-08",
+       "date": "2025-09-17",
        "sessions": 0
       },
       {
-       "date": "2026-07-09",
+       "date": "2025-09-18",
        "sessions": 0
       },
       {
-       "date": "2026-07-10",
+       "date": "2025-09-19",
        "sessions": 0
       },
       {
-       "date": "2026-07-11",
+       "date": "2025-09-20",
        "sessions": 0
       },
       {
-       "date": "2026-07-12",
+       "date": "2025-09-21",
        "sessions": 0
       },
       {
-       "date": "2026-07-13",
+       "date": "2025-09-22",
        "sessions": 0
       },
       {
-       "date": "2026-07-14",
+       "date": "2025-09-23",
        "sessions": 0
       },
       {
-       "date": "2026-07-15",
+       "date": "2025-09-24",
        "sessions": 0
       },
       {
-       "date": "2026-07-16",
+       "date": "2025-09-25",
        "sessions": 0
       },
       {
-       "date": "2026-07-17",
+       "date": "2025-09-26",
        "sessions": 0
       },
       {
-       "date": "2026-07-18",
+       "date": "2025-09-27",
        "sessions": 0
       },
       {
-       "date": "2026-07-19",
+       "date": "2025-09-28",
        "sessions": 0
       },
       {
-       "date": "2026-07-20",
+       "date": "2025-09-29",
        "sessions": 0
       },
       {
-       "date": "2026-07-21",
+       "date": "2025-09-30",
        "sessions": 0
       },
       {
-       "date": "2026-07-22",
+       "date": "2025-10-01",
        "sessions": 0
       },
       {
-       "date": "2026-07-23",
+       "date": "2025-10-02",
        "sessions": 0
       },
       {
-       "date": "2026-07-24",
+       "date": "2025-10-03",
        "sessions": 0
       },
       {
-       "date": "2026-07-25",
+       "date": "2025-10-04",
        "sessions": 0
       },
       {
-       "date": "2026-07-26",
+       "date": "2025-10-05",
        "sessions": 0
       },
       {
-       "date": "2026-07-27",
+       "date": "2025-10-06",
        "sessions": 0
       },
       {
-       "date": "2026-07-28",
+       "date": "2025-10-07",
        "sessions": 0
       },
       {
-       "date": "2026-07-29",
+       "date": "2025-10-08",
        "sessions": 0
       },
       {
-       "date": "2026-07-30",
+       "date": "2025-10-09",
        "sessions": 0
       },
       {
-       "date": "2026-07-31",
+       "date": "2025-10-10",
        "sessions": 0
       },
       {
-       "date": "2026-08-01",
+       "date": "2025-10-11",
        "sessions": 0
       },
       {
-       "date": "2026-08-02",
+       "date": "2025-10-12",
        "sessions": 0
       },
       {
-       "date": "2026-08-03",
+       "date": "2025-10-13",
        "sessions": 0
       },
       {
-       "date": "2026-08-04",
+       "date": "2025-10-14",
        "sessions": 0
       },
       {
-       "date": "2026-08-05",
+       "date": "2025-10-15",
        "sessions": 0
       },
       {
-       "date": "2026-08-06",
+       "date": "2025-10-16",
        "sessions": 0
       },
       {
-       "date": "2026-08-07",
+       "date": "2025-10-17",
        "sessions": 0
       },
       {
-       "date": "2026-08-08",
+       "date": "2025-10-18",
        "sessions": 0
       },
       {
-       "date": "2026-08-09",
+       "date": "2025-10-19",
        "sessions": 0
       },
       {
-       "date": "2026-08-10",
+       "date": "2025-10-20",
        "sessions": 0
       },
       {
-       "date": "2026-08-11",
+       "date": "2025-10-21",
        "sessions": 0
       },
       {
-       "date": "2026-08-12",
+       "date": "2025-10-22",
        "sessions": 0
       },
       {
-       "date": "2026-08-13",
+       "date": "2025-10-23",
        "sessions": 0
       },
       {
-       "date": "2026-08-14",
+       "date": "2025-10-24",
        "sessions": 0
       },
       {
-       "date": "2026-08-15",
+       "date": "2025-10-25",
        "sessions": 0
       },
       {
-       "date": "2026-08-16",
+       "date": "2025-10-26",
        "sessions": 0
       },
       {
-       "date": "2026-08-17",
+       "date": "2025-10-27",
        "sessions": 0
       },
       {
-       "date": "2026-08-18",
+       "date": "2025-10-28",
        "sessions": 0
       },
       {
-       "date": "2026-08-19",
+       "date": "2025-10-29",
        "sessions": 0
       },
       {
-       "date": "2026-08-20",
+       "date": "2025-10-30",
        "sessions": 0
       },
       {
-       "date": "2026-08-21",
+       "date": "2025-10-31",
        "sessions": 0
       },
       {
-       "date": "2026-08-22",
+       "date": "2025-11-01",
        "sessions": 0
       },
       {
-       "date": "2026-08-23",
+       "date": "2025-11-02",
        "sessions": 0
       },
       {
-       "date": "2026-08-24",
+       "date": "2025-11-03",
        "sessions": 0
       },
       {
-       "date": "2026-08-25",
+       "date": "2025-11-04",
        "sessions": 0
       },
       {
-       "date": "2026-08-26",
+       "date": "2025-11-05",
        "sessions": 0
       },
       {
-       "date": "2026-08-27",
+       "date": "2025-11-06",
        "sessions": 0
       },
       {
-       "date": "2026-08-28",
+       "date": "2025-11-07",
        "sessions": 0
       },
       {
-       "date": "2026-08-29",
+       "date": "2025-11-08",
        "sessions": 0
       },
       {
-       "date": "2026-08-30",
+       "date": "2025-11-09",
        "sessions": 0
       },
       {
-       "date": "2026-08-31",
+       "date": "2025-11-10",
        "sessions": 0
       },
       {
-       "date": "2026-09-01",
+       "date": "2025-11-11",
        "sessions": 0
       },
       {
-       "date": "2026-09-02",
+       "date": "2025-11-12",
        "sessions": 0
       },
       {
-       "date": "2026-09-03",
+       "date": "2025-11-13",
        "sessions": 0
       },
       {
-       "date": "2026-09-04",
+       "date": "2025-11-14",
        "sessions": 0
       },
       {
-       "date": "2026-09-05",
+       "date": "2025-11-15",
        "sessions": 0
       },
       {
-       "date": "2026-09-06",
+       "date": "2025-11-16",
        "sessions": 0
       },
       {
-       "date": "2026-09-07",
+       "date": "2025-11-17",
        "sessions": 0
       },
       {
-       "date": "2026-09-08",
+       "date": "2025-11-18",
        "sessions": 0
       },
       {
-       "date": "2026-09-09",
+       "date": "2025-11-19",
        "sessions": 0
       },
       {
-       "date": "2026-09-10",
+       "date": "2025-11-20",
        "sessions": 0
       },
       {
-       "date": "2026-09-11",
+       "date": "2025-11-21",
        "sessions": 0
       },
       {
-       "date": "2026-09-12",
+       "date": "2025-11-22",
        "sessions": 0
       },
       {
-       "date": "2026-09-13",
+       "date": "2025-11-23",
        "sessions": 0
       },
       {
-       "date": "2026-09-14",
+       "date": "2025-11-24",
        "sessions": 0
       },
       {
-       "date": "2026-09-15",
+       "date": "2025-11-25",
        "sessions": 0
       },
       {
-       "date": "2026-09-16",
+       "date": "2025-11-26",
        "sessions": 0
       },
       {
-       "date": "2026-09-17",
+       "date": "2025-11-27",
        "sessions": 0
       },
       {
-       "date": "2026-09-18",
+       "date": "2025-11-28",
        "sessions": 0
       },
       {
-       "date": "2026-09-19",
+       "date": "2025-11-29",
        "sessions": 0
       },
       {
-       "date": "2026-09-20",
+       "date": "2025-11-30",
        "sessions": 0
       },
       {
-       "date": "2026-09-21",
+       "date": "2025-12-01",
        "sessions": 0
       },
       {
-       "date": "2026-09-22",
+       "date": "2025-12-02",
        "sessions": 0
       },
       {
-       "date": "2026-09-23",
+       "date": "2025-12-03",
        "sessions": 0
       },
       {
-       "date": "2026-09-24",
+       "date": "2025-12-04",
        "sessions": 0
       },
       {
-       "date": "2026-09-25",
+       "date": "2025-12-05",
        "sessions": 0
       },
       {
-       "date": "2026-09-26",
+       "date": "2025-12-06",
        "sessions": 0
       },
       {
-       "date": "2026-09-27",
+       "date": "2025-12-07",
        "sessions": 0
       },
       {
-       "date": "2026-09-28",
+       "date": "2025-12-08",
        "sessions": 0
       },
       {
-       "date": "2026-09-29",
+       "date": "2025-12-09",
        "sessions": 0
       },
       {
-       "date": "2026-09-30",
+       "date": "2025-12-10",
        "sessions": 0
       },
       {
-       "date": "2026-10-01",
+       "date": "2025-12-11",
        "sessions": 0
       },
       {
-       "date": "2026-10-02",
+       "date": "2025-12-12",
        "sessions": 0
       },
       {
-       "date": "2026-10-03",
+       "date": "2025-12-13",
        "sessions": 0
       },
       {
-       "date": "2026-10-04",
+       "date": "2025-12-14",
        "sessions": 0
       },
       {
-       "date": "2026-10-05",
+       "date": "2025-12-15",
        "sessions": 0
       },
       {
-       "date": "2026-10-06",
+       "date": "2025-12-16",
        "sessions": 0
       },
       {
-       "date": "2026-10-07",
+       "date": "2025-12-17",
        "sessions": 0
       },
       {
-       "date": "2026-10-08",
+       "date": "2025-12-18",
        "sessions": 0
       },
       {
-       "date": "2026-10-09",
+       "date": "2025-12-19",
        "sessions": 0
       },
       {
-       "date": "2026-10-10",
+       "date": "2025-12-20",
        "sessions": 0
       },
       {
-       "date": "2026-10-11",
+       "date": "2025-12-21",
        "sessions": 0
       },
       {
-       "date": "2026-10-12",
+       "date": "2025-12-22",
        "sessions": 0
       },
       {
-       "date": "2026-10-13",
+       "date": "2025-12-23",
        "sessions": 0
       },
       {
-       "date": "2026-10-14",
+       "date": "2025-12-24",
        "sessions": 0
       },
       {
-       "date": "2026-10-15",
+       "date": "2025-12-25",
        "sessions": 0
       },
       {
-       "date": "2026-10-16",
+       "date": "2025-12-26",
        "sessions": 0
       },
       {
-       "date": "2026-10-17",
+       "date": "2025-12-27",
        "sessions": 0
       },
       {
-       "date": "2026-10-18",
+       "date": "2025-12-28",
        "sessions": 0
       },
       {
-       "date": "2026-10-19",
+       "date": "2025-12-29",
        "sessions": 0
       },
       {
-       "date": "2026-10-20",
+       "date": "2025-12-30",
        "sessions": 0
       },
       {
-       "date": "2026-10-21",
+       "date": "2025-12-31",
        "sessions": 0
       },
       {
-       "date": "2026-10-22",
+       "date": "2026-01-01",
        "sessions": 0
       },
       {
-       "date": "2026-10-23",
+       "date": "2026-01-02",
        "sessions": 0
       },
       {
-       "date": "2026-10-24",
+       "date": "2026-01-03",
        "sessions": 0
       },
       {
-       "date": "2026-10-25",
+       "date": "2026-01-04",
        "sessions": 0
       },
       {
-       "date": "2026-10-26",
+       "date": "2026-01-05",
        "sessions": 0
       },
       {
-       "date": "2026-10-27",
+       "date": "2026-01-06",
        "sessions": 0
       },
       {
-       "date": "2026-10-28",
+       "date": "2026-01-07",
        "sessions": 0
       },
       {
-       "date": "2026-10-29",
+       "date": "2026-01-08",
        "sessions": 0
       },
       {
-       "date": "2026-10-30",
+       "date": "2026-01-09",
        "sessions": 0
       },
       {
-       "date": "2026-10-31",
+       "date": "2026-01-10",
        "sessions": 0
       },
       {
-       "date": "2026-11-01",
+       "date": "2026-01-11",
        "sessions": 0
       },
       {
-       "date": "2026-11-02",
+       "date": "2026-01-12",
        "sessions": 0
       },
       {
-       "date": "2026-11-03",
+       "date": "2026-01-13",
        "sessions": 0
       },
       {
-       "date": "2026-11-04",
+       "date": "2026-01-14",
        "sessions": 0
       },
       {
-       "date": "2026-11-05",
+       "date": "2026-01-15",
        "sessions": 0
       },
       {
-       "date": "2026-11-06",
+       "date": "2026-01-16",
        "sessions": 0
       },
       {
-       "date": "2026-11-07",
+       "date": "2026-01-17",
        "sessions": 0
       },
       {
-       "date": "2026-11-08",
+       "date": "2026-01-18",
        "sessions": 0
       },
       {
-       "date": "2026-11-09",
+       "date": "2026-01-19",
        "sessions": 0
       },
       {
-       "date": "2026-11-10",
+       "date": "2026-01-20",
        "sessions": 0
       },
       {
-       "date": "2026-11-11",
+       "date": "2026-01-21",
        "sessions": 0
       },
       {
-       "date": "2026-11-12",
+       "date": "2026-01-22",
        "sessions": 0
       },
       {
-       "date": "2026-11-13",
+       "date": "2026-01-23",
        "sessions": 0
       },
       {
-       "date": "2026-11-14",
+       "date": "2026-01-24",
        "sessions": 0
       },
       {
-       "date": "2026-11-15",
+       "date": "2026-01-25",
        "sessions": 0
       },
       {
-       "date": "2026-11-16",
+       "date": "2026-01-26",
        "sessions": 0
       },
       {
-       "date": "2026-11-17",
+       "date": "2026-01-27",
        "sessions": 0
       },
       {
-       "date": "2026-11-18",
+       "date": "2026-01-28",
        "sessions": 0
       },
       {
-       "date": "2026-11-19",
+       "date": "2026-01-29",
        "sessions": 0
       },
       {
-       "date": "2026-11-20",
+       "date": "2026-01-30",
        "sessions": 0
       },
       {
-       "date": "2026-11-21",
+       "date": "2026-01-31",
        "sessions": 0
       },
       {
-       "date": "2026-11-22",
+       "date": "2026-02-01",
        "sessions": 0
       },
       {
-       "date": "2026-11-23",
+       "date": "2026-02-02",
        "sessions": 0
       },
       {
-       "date": "2026-11-24",
+       "date": "2026-02-03",
        "sessions": 0
       },
       {
-       "date": "2026-11-25",
+       "date": "2026-02-04",
        "sessions": 0
       },
       {
-       "date": "2026-11-26",
+       "date": "2026-02-05",
        "sessions": 0
       },
       {
-       "date": "2026-11-27",
+       "date": "2026-02-06",
        "sessions": 0
       },
       {
-       "date": "2026-11-28",
+       "date": "2026-02-07",
        "sessions": 0
       },
       {
-       "date": "2026-11-29",
+       "date": "2026-02-08",
        "sessions": 0
       },
       {
-       "date": "2026-11-30",
+       "date": "2026-02-09",
        "sessions": 0
       },
       {
-       "date": "2026-12-01",
+       "date": "2026-02-10",
        "sessions": 0
       },
       {
-       "date": "2026-12-02",
+       "date": "2026-02-11",
        "sessions": 0
       },
       {
-       "date": "2026-12-03",
+       "date": "2026-02-12",
        "sessions": 0
       },
       {
-       "date": "2026-12-04",
+       "date": "2026-02-13",
        "sessions": 0
       },
       {
-       "date": "2026-12-05",
+       "date": "2026-02-14",
        "sessions": 0
       },
       {
-       "date": "2026-12-06",
+       "date": "2026-02-15",
        "sessions": 0
       },
       {
-       "date": "2026-12-07",
+       "date": "2026-02-16",
        "sessions": 0
       },
       {
-       "date": "2026-12-08",
+       "date": "2026-02-17",
        "sessions": 0
       },
       {
-       "date": "2026-12-09",
+       "date": "2026-02-18",
        "sessions": 0
       },
       {
-       "date": "2026-12-10",
+       "date": "2026-02-19",
        "sessions": 0
       },
       {
-       "date": "2026-12-11",
+       "date": "2026-02-20",
        "sessions": 0
       },
       {
-       "date": "2026-12-12",
+       "date": "2026-02-21",
        "sessions": 0
       },
       {
-       "date": "2026-12-13",
+       "date": "2026-02-22",
        "sessions": 0
       },
       {
-       "date": "2026-12-14",
+       "date": "2026-02-23",
        "sessions": 0
       },
       {
-       "date": "2026-12-15",
+       "date": "2026-02-24",
        "sessions": 0
       },
       {
-       "date": "2026-12-16",
+       "date": "2026-02-25",
        "sessions": 0
       },
       {
-       "date": "2026-12-17",
+       "date": "2026-02-26",
        "sessions": 0
       },
       {
-       "date": "2026-12-18",
+       "date": "2026-02-27",
        "sessions": 0
       },
       {
-       "date": "2026-12-19",
+       "date": "2026-02-28",
        "sessions": 0
       },
       {
-       "date": "2026-12-20",
+       "date": "2026-03-01",
        "sessions": 0
       },
       {
-       "date": "2026-12-21",
+       "date": "2026-03-02",
        "sessions": 0
       },
       {
-       "date": "2026-12-22",
+       "date": "2026-03-03",
        "sessions": 0
       },
       {
-       "date": "2026-12-23",
+       "date": "2026-03-04",
        "sessions": 1
       }
      ]
@@ -5836,10 +5836,10 @@
    "changedBy": [],
    "malformed": null,
    "environment": {
-    "<origin>": "http://127.0.0.1:51001",
+    "<origin>": "http://127.0.0.1:49421",
     "<share-host>": "192.168.1.33",
-    "<port>": "51001",
-    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/59569-1798043791425-nonGMC/tllm-rtmd-repo-wqmKCC"
+    "<port>": "49421",
+    "<repo>": "/var/folders/nz/09qv6gg978dc4qwpwbj6w03c0000gn/T/turbollm-tests/28778-1798051837124-quQrWH/tllm-rtmd-repo-SWza65"
    }
   },
   {
