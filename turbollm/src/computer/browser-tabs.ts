@@ -21,7 +21,7 @@ export interface TabEvents {
 }
 
 /** The id the protocol's events carry for a frame. The library has no public name for it. */
-const frameIdOf = (frame: Frame): string => (frame as unknown as { _id: string })._id
+export const frameIdOf = (frame: Frame): string => (frame as unknown as { _id: string })._id
 
 export class Tabs {
   /** Oldest first. */
