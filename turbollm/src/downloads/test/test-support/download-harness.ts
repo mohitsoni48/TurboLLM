@@ -110,6 +110,8 @@ export class DownloadRig {
   readonly warnings: string[] = []
   readonly settled: Array<'ok' | 'fail' | 'cancelled'> = []
   rescans = 0
+  /** When set, every log write throws after it was captured (DLSF-C-105: a failing log write is ignored). */
+  logFailure: Error | null = null
   rescanFailure: Error | null = null
   settledFailure: Error | null = null
   manager!: downloads.DownloadManager
@@ -152,7 +154,7 @@ export class DownloadRig {
       get,
       freeSpace: (dir: string) => this.freeAt(dir),
       clock: this.clock,
-      warn: (line: string) => this.warnings.push(line),
+      warn: (line: string) => this.log(line),
     }
   }
 
@@ -172,7 +174,17 @@ export class DownloadRig {
       await this.manager.stop()
       return this.start()
     }
-    const image = crashImage(this.root, [this.modelDir, this.dataDir])
+    return this.restartFromImage(crashImage(this.root, [this.modelDir, this.dataDir]))
+  }
+
+  /** A crash image of the model and data folders as they are at this instant (call it from an fs-intercept
+   *  action to stand for the daemon being killed between two calls). */
+  crashImageNow(): { restore(): void } {
+    return crashImage(this.root, [this.modelDir, this.dataDir])
+  }
+
+  /** Abandons the running manager (stopped only so it no longer writes), puts `image` back, and starts anew. */
+  async restartFromImage(image: { restore(): void }): Promise<downloads.DownloadManager> {
     await this.manager.stop()
     image.restore()
     return this.start()
@@ -218,8 +230,14 @@ export class DownloadRig {
   }
 
   close(): void {
+    if (this.manager) void this.manager.stop()
     for (const restore of this.restoreProbes.splice(0).reverse()) restore()
     this.fs.disarm()
+  }
+
+  private log(line: string): void {
+    this.warnings.push(line)
+    if (this.logFailure) throw this.logFailure
   }
 
   private store(): unknown {
@@ -287,9 +305,7 @@ export class DownloadRig {
 
   private captureConsoleWarnings(): void {
     const original = console.warn
-    console.warn = (...args: unknown[]) => {
-      this.warnings.push(args.map(String).join(' '))
-    }
+    console.warn = (...args: unknown[]) => this.log(args.map(String).join(' '))
     this.restoreProbes.push(() => {
       console.warn = original
     })

@@ -1552,3 +1552,117 @@ Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/de
 - **Safety net:** `http-get.test.ts`.
 - **Size and risk:** one file; low.
 - **Blocks this feature?** Yes (DLSF-C-101 (4), DLSF-C-011).
+
+## DLSF-RP-12: Swallowed errors in the download manager outside the warned failures
+
+- **Where:** `turbollm/src/downloads/downloads.ts:257-263`, `:807-813`, `:1269-1277`, `:1300-1315`, `:1340-1344`, `:1358-1364` (empty or comment-only `catch` blocks).
+- **Problem:** failures vanish with no trace (no swallowed errors). DLSF-C-021 and DLSF-C-023 cover the rescan, observer, removal, list, provenance and restore cases; any catch left after the split has no outcome named for it.
+- **Evidence:** the downloads-safety failure-warning tests (`dlsf-failure-warnings.test.ts`, `dlsf-unreadable-list.test.ts`) see zero warnings for every one of those failures on the baseline.
+- **Proposal:** while doing DLSF-RP-1, route every remaining catch through `download-warnings.ts`, or let it propagate; none stays empty.
+- **Safety net:** the downloads-safety characterisation suite (`src/downloads/test/dlsf-char-*.test.ts`).
+- **Size and risk:** the split files of DLSF-RP-1; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-13: Media model download pacing deps are wider than what pacing uses, and it stats files on every row change
+
+- **Where:** `turbollm/src/media/workflows/model-downloads.ts:23-33` (deps take the whole `WorkflowCatalog` and `DownloadedFiles`), `:228-230` (sync `existsSync`/`statSync` on each row change).
+- **Problem:** hidden, wide dependencies (interface segregation); sync file-system work on a hot path.
+- **Evidence:** the pacing test doubles need casts to satisfy the deps (`src/media/workflows/test/test-support/dlsf-pacing-rig.ts`); a burst of row changes makes one sync stat each.
+- **Proposal:** narrow deps to `{ publish, recheck, clock }`; check the file only when a row ends.
+- **Safety net:** `dlsf-char-pacing.test.ts`, `dlsf-pacing-clock.test.ts`.
+- **Size and risk:** one file and the media module wiring; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-14: Media file answer headers are built in three places
+
+- **Where:** `turbollm/src/media/http/media-routes.ts:62-65`, `turbollm/src/media/http/host-media.ts:24-25`, `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:139-146` (`localFile`), and `:127-130` (`hostStream` hard-codes 200; `:80` takes `content-length` from the local record, not the host).
+- **Problem:** one rule (status, length, range, ETag) copied three times (one source of truth). DLSF-C-050 and DLSF-C-108 change that rule.
+- **Evidence:** the forwarded and host file range tests (`dlsf-forwarded-ranges.test.ts`, `dlsf-host-media-file-ranges.test.ts`) fail on missing `accept-ranges`/`etag` in each of the three places.
+- **Proposal:** one `mediaFileAnswer(request, file)` used by the three routes; the forwarded branch relays the host's status and headers instead.
+- **Safety net:** the two range test files and the existing media route tests.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No, but doing it first avoids three copies of the new range rule.
+
+## DLSF-RP-15: The transfer route swallows a body that does not parse
+
+- **Where:** `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:104` (`c.req.json().catch(() => null)`).
+- **Problem:** swallowed error; a malformed request is indistinguishable from an empty one.
+- **Proposal:** answer 400 with the parse reason.
+- **Safety net:** the gallery transfer route tests.
+- **Size and risk:** one line; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-16: Download address tokens share the media clock, and live shorter than the stall time
+
+- **Where:** `turbollm/src/media/gallery/gallery-module.ts:55` (tokens on `boot.clock ?? options.clock`), `turbollm/src/media/gallery/transfer/transfer-tokens.ts:40` (60 s lifetime).
+- **Problem:** a forwarded download cut by a 300 s stall (DLSF-C-051.2) cannot be resumed on the same address (DLSF-C-051.4): the address expired. The tests give the forwarder's tokens their own frozen clock to observe C-051.4 at all.
+- **Evidence:** `src/media/test/dlsf-forwarded-stall.test.ts` (the `forwarderGallery` option in `forward-pair.ts`).
+- **Proposal:** an owner decision on the address lifetime against the stall time (spec feedback), then tokens on their own injected clock.
+- **Safety net:** the stall tests.
+- **Size and risk:** two files; low code risk, spec decision needed.
+- **Blocks this feature?** Yes for DLSF-C-051.4 as written; reported to the owner.
+
+## DLSF-RP-17: Engine zip install keeps process-wide state and writes non-atomically
+
+- **Where:** `turbollm/src/engines/zip-reader.ts:173` (`let crcTable`); `turbollm/src/api/engine-registry-routes.ts:139` (`engineWork.zipUploadInFlight` flag used as a lock), `:155-162` (`catch {}` turns any `parseBody` failure into 400 and loses the cause); `turbollm/src/engines/zip-install.ts:87` (a `biome-ignore`), `:228-234` (chmod error swallowed), `:229`, `:231`, `:446` (`writeFileSync` without the atomic writer), `:300` (`Date.now`), `:41-44` (comment says the cap is "enforced three times", one being the buffer check staging removes); `turbollm/src/engines/release-install.ts:178-188`, `:249-250` (clean-up `rmSync` failures swallowed; DLSF-RP-5 covers `zip-install.ts` only).
+- **Problem:** global mutable state, swallowed errors, a lint suppression, direct clock, and a non-atomic marker write (a crash leaves a half-written marker).
+- **Evidence:** the profile's rule scan; the archive characterisation suite needed fs-intercept to see the clean-up at all.
+- **Proposal:** compute the CRC table as a module constant; an injected upload lock owned by the engine work queue; the atomic writer for markers; one `[engines]` warning per failed clean-up; the clock from deps; fix the comment.
+- **Safety net:** `src/engines/test/dlsf-char-zip-upload.test.ts`, `dlsf-char-release-zip.test.ts` (Linux), `zip-install*.test.ts`.
+- **Size and risk:** four files; low to medium.
+- **Blocks this feature?** No.
+
+## DLSF-RP-18: Test fakes for the engine routes and GitHub are built inline and duplicated
+
+- **Where:** `turbollm/src/api/engines-zip-upload.test.ts:37-66`, `turbollm/src/engines/release-install.test.ts:91-117`, duplicated again in `turbollm/src/engines/test/test-support/archive-rig.ts`.
+- **Problem:** copy-paste test doubles drift.
+- **Proposal:** shared `src/engines/test/test-support/fake-engine-deps.ts` and `fake-github.ts`; the three files use them.
+- **Safety net:** the three test files themselves.
+- **Size and risk:** test files only; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-19: The temp-folder test helper starts a test harness on import
+
+- **Where:** `turbollm/src/test-support/tmp.ts:14`, `:38` (module `let ownRoot`; calls `node:test`'s `after()` at import time).
+- **Problem:** hidden side effect on import and global state; any non-test process that imports it (the archive memory measure's child run) starts a `node:test` run.
+- **Proposal:** export `createTmpRoot(t)` that registers clean-up on the given test context; no import-time effect.
+- **Safety net:** every test that uses `tmpDir`.
+- **Size and risk:** one helper, many callers (mechanical); low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-20: Media test helpers buffer whole bodies and read real time
+
+- **Where:** `turbollm/src/media/test/test-support/forward-proxy.ts:128`, `:202` (LinkProxy buffers and stringifies each whole request body: `ERR_STRING_TOO_LONG` at 1 GiB), `:133` (`Date.now()`); `turbollm/src/media/test/test-support/forward-wait.ts:24-31` (`until()` busy-polls with `setImmediate`); `turbollm/src/media/test/test-support/media-daemon.ts:44` (`ManualClock.advance` re-sorts every timer per step); `turbollm/src/media/gallery/test/test-support/gallery-client.ts:155-159` (`transfer()` always reads the whole body).
+- **Problem:** test setup that cannot drive large or timed transfers (weak fakes, real clock).
+- **Evidence:** the forwarded memory measure had to raise caps and bypass these helpers.
+- **Proposal:** stream bodies in LinkProxy and the gallery client; wait on events, not polling; a timer heap in the manual clock.
+- **Safety net:** `forwarding.test.ts` and the gallery tests.
+- **Size and risk:** test-support only; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-21: The auto-tune run log is private mutable state with no test seam
+
+- **Where:** `turbollm/src/bench/bench.ts:235-237`, `:623` (run log filled only inside `run()`), `:563`, `:623` (`new Date()`), `:403-414` (`restoreHeld` swallows every error, so a corrupt held file reads as no file), `~:400` (`dropHeld` empty `catch`); `turbollm/src/bench/bench.keep-result.test.ts:37-40`, `:75-76` (stubs private methods).
+- **Problem:** hidden mutable state, direct clock, swallowed errors; tests must reach into private fields (`src/api/test/test-support/run-log-fixture.ts`).
+- **Proposal:** `BenchRunner.restoreRunLog(log)` (or a constructor option, like `restoreHeld`), the clock from deps, one warning when the held file cannot be read.
+- **Safety net:** `dlsf-char-run-log-read.test.ts`, the bench tests.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-22: Web dev and e2e setup is fixed to the user's daemon port, and the settings dialog has no hook
+
+- **Where:** `turbollm/web/vite.config.ts:17-19` (proxy target fixed at `:6996`), `turbollm/web/playwright.config.ts:26-31` (the e2e suite talks to whatever daemon listens there, possibly the user's own), `turbollm/web/src/screens/ModelsScreen.tsx:1065-1070` ("Load settings" button, the only way into the detail dialog, has no test ID).
+- **Problem:** tests can reach a real daemon (offline and deterministic tests); UI tests must select by visible label.
+- **Proposal:** a proxy-target environment variable; e2e launches its own daemon; a `models.row.settings` test ID.
+- **Safety net:** the web e2e suites.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-23: Remote ingress test helper mutates shared config in place
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:43-56` (`IngressCaller` changes `deps.remote` and the stored config, restores only last-in-first-out), `:23` (fixed port 46997); `turbollm/src/auth.ts:80-92` (`provisionTunnelApiKey` returns no key ID, so callers find it by name prefix).
+- **Problem:** shared mutable test state; closing callers out of order corrupts it; a fixed port can collide.
+- **Proposal:** each caller restores its own snapshot; port 0; return the key ID.
+- **Safety net:** the remote access tests.
+- **Size and risk:** two files; low.
+- **Blocks this feature?** No.
