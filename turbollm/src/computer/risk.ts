@@ -1,0 +1,92 @@
+// Whether an action waits for approval. TurboLLM decides from the action and the real element; a model can only add
+// a signal, never remove one, and nothing turns asking off.
+import type { RiskSignal } from '../contract/computer'
+
+export interface FieldMarks {
+  type?: string
+  autocomplete?: string
+  label?: string
+}
+
+export interface RiskInput {
+  action: string
+  control?: { kind: string; name: string; accessibleName?: string }
+  field?: FieldMarks
+  /** Set when this action submits a form. */
+  submitsForm?: { method: string; searchRole?: boolean; singleSearchBox?: boolean }
+  dialog?: { kind: string; accept: boolean }
+  modelMarks?: string
+  autoAllow?: boolean
+  pageText?: string
+}
+
+/** Each risky word with its other forms. */
+const WORD_FORMS: Record<string, string> = {
+  send: 'sends sent sending', publish: 'publishes published publishing publication',
+  delete: 'deletes deleted deleting deletion', remove: 'removes removed removing removal',
+  buy: 'buys bought buying', pay: 'pays paid paying payment payments', order: 'orders ordered ordering',
+  subscribe: 'subscribes subscribed subscribing subscription subscriptions',
+  install: 'installs installed installing installation', post: 'posts posted posting',
+  reply: 'replies replied replying', share: 'shares shared sharing', tweet: 'tweets tweeted tweeting',
+  checkout: 'checkouts', purchase: 'purchases purchased purchasing',
+  donate: 'donates donated donating donation donations', book: 'books booked booking bookings',
+  confirm: 'confirms confirmed confirming confirmation', erase: 'erases erased erasing erasure',
+  trash: 'trashes trashed trashing', discard: 'discards discarded discarding',
+  unsubscribe: 'unsubscribes unsubscribed unsubscribing',
+}
+
+const RISKY_NAMES = [
+  ...Object.keys(WORD_FORMS), 'submit order', 'place order', 'cancel subscription', 'add to system', 'add to browser',
+]
+
+const PHRASE_FORMS: Record<string, string> = {
+  submit: 'submits submitted submitting', place: 'places placed placing', cancel: 'cancels canceled cancelled cancelling canceling',
+  subscription: 'subscriptions', add: 'adds added adding',
+}
+
+const formsOf = (word: string) => [word, ...(WORD_FORMS[word] ?? PHRASE_FORMS[word] ?? '').split(' ')]
+
+/** Characters that change nothing a reader sees, so cannot split a word to hide it. */
+const INVISIBLE = /[\p{Cf}\u034F]/gu
+
+export function readable(name: string): string {
+  return name.replace(INVISIBLE, '').trim()
+}
+
+function namesRisk(name: string): boolean {
+  const words = readable(name).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  return RISKY_NAMES.some((entry) => {
+    const phrase = entry.split(' ').map(formsOf)
+    return words.some((_, at) => phrase.every((forms, i) => forms.includes(words[at + i])))
+  })
+}
+
+const SENSITIVE_AUTOCOMPLETE = /(^|\s)(cc-[a-z-]+|one-time-code|current-password|new-password)(\s|$)/i
+const SENSITIVE_LABEL = /\b(password|passcode|passphrase|pin|card number|credit card|debit card|cvv|cvc|security code|one[- ]?time (code|password|passcode)|otp|verification code|passport|social security|ssn|national insurance|national id|identity (card|number)|tax id|aadhaar|driver'?s licen[cs]e|iban)\b/i
+
+export function isSensitiveField(field: FieldMarks): boolean {
+  if (field.type?.toLowerCase() === 'password') return true
+  if (SENSITIVE_AUTOCOMPLETE.test(field.autocomplete ?? '')) return true
+  return SENSITIVE_LABEL.test(readable(field.label ?? ''))
+}
+
+function activationSignals({ control, submitsForm }: RiskInput): RiskSignal[] {
+  const signals: RiskSignal[] = []
+  if (control && control.kind !== 'field') {
+    const names = [control.name, control.accessibleName ?? '']
+    if (names.some(namesRisk)) signals.push('name')
+    if (control.kind === 'button' && !names.some(readable)) signals.push('unnamed-button')
+  }
+  const searches = submitsForm?.method === 'get' && (submitsForm.searchRole || submitsForm.singleSearchBox)
+  if (submitsForm && !searches) signals.push('form')
+  return signals
+}
+
+export function assessRisk(input: RiskInput): { asks: boolean; signals: RiskSignal[] } {
+  const { action, field, dialog } = input
+  const signals = action === 'click' || action === 'key' ? activationSignals(input) : []
+  if ((action === 'type' || action === 'select') && field && isSensitiveField(field)) signals.push('sensitive-field')
+  if (action === 'dialog' && dialog?.kind === 'confirm' && dialog.accept) signals.push('confirm-dialog')
+  if (input.modelMarks === 'risky') signals.push('model-marked')
+  return { asks: signals.length > 0, signals }
+}
