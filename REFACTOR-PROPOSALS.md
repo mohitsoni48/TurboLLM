@@ -1777,3 +1777,23 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the downloads suite.
 - **Size and risk:** one helper, two call sites.
 - **Blocks this feature?** No.
+
+## CHEF-TA-RP-1: Test-support reaches production state by patching instance methods
+
+- **Where:** `turbollm/src/chat/test/test-support/intake-hold.ts` (wraps `deps.media.module.intake.accept`), `chef-retry-follow.test.ts` (wraps `deps.db.updateMessage`), `chef-claims.test.ts` CHEF-C-051.2 (replaces `deps.chatTurns` after boot to pass the planned `beforeClaim` option).
+- **Problem:** the chat-engine-fixes checks need a held or refused parent intake, a throwing settle write and a delay before the slot claim, and the daemon offers no boot seam for any of them, so the tests patch live objects through casts.
+- **Evidence:** each patch is undone in `t.after`, but a rename of the patched member fails at run time, not at type check; swapping `deps.chatTurns` after boot leaves the boot wiring holding the first instance.
+- **Proposal:** offer the three as boot seams beside `MediaBootOptions.backends`: an intake decorator, a store fault hook and `ChatTurns` options in `BootOptions`, and move these tests to them.
+- **Safety net:** the claims, Retry follow-up and forced send suites.
+- **Size and risk:** boot seam plus three test-support helpers; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-2: The comfy-stub has no fault script, so a front proxies it
+
+- **Where:** `turbollm/src/media/test/test-support/comfy-fault-front.ts`, used by `engine-failure*.test.ts`.
+- **Problem:** the stub can refuse a prompt but not an upload, cannot hold a prompt unanswered, answer one with no prompt ID or fail a delete, so a second HTTP server sits in front of it and pipes its event socket by hand.
+- **Evidence:** the first version deadlocked teardown: the server's close waited on piped event sockets, and the daemon's stop waited on the held prompt.
+- **Proposal:** add these faults to `ComfyStub` (`next({ upload: { status } })`, `holdPrompt`, `refuseDelete`) and drop the front.
+- **Safety net:** the engine failure suites and the comfy-stub's own tests.
+- **Size and risk:** one test-support class; low.
+- **Blocks this feature?** No.
