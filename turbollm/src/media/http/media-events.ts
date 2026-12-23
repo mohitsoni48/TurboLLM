@@ -13,6 +13,8 @@ import { denied, type MediaMount } from './route-access'
 export interface MediaFeed {
   /** Writes the snapshot; resolves once it is out. */
   start(): Promise<void>
+  /** Settles once the relay has closed (ERRS-C-014). */
+  readonly ended: Promise<void>
   close(): void
 }
 
@@ -28,6 +30,7 @@ export function mediaFeed(media: MediaModule, clock: MediaClock, sink: MediaSink
   const leaveWatch = media.availabilityWatch.join()
   return {
     start: () => relay.start(),
+    ended: relay.ended,
     close: () => {
       leaveWatch()
       unsubscribe()

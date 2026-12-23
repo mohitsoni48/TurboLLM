@@ -24,6 +24,7 @@ import { UpdateScheduler } from './engines/update-scheduler'
 import { RoutineScheduler } from './routines/scheduler'
 import { RetentionSweeper } from './chat/retention'
 import { AttachmentJanitor } from './chat/attachment-janitor'
+import { stderrWarn } from './observability/warn-line'
 import { FolderFileBlobs } from './chat/folder-files/folder-file-blobs'
 import { FolderFileService } from './chat/folder-files/folder-file-service'
 import { SearchIndexBackfill } from './chat/search-index-backfill'
@@ -845,6 +846,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     media: deps.media.store,
     thumbnails: deps.media.gallery?.thumbnails,
     log: (line) => console.log(line),
+    warn: stderrWarn,
   })
   attachmentJanitor.start()
   // Chat search's full-text index (scalability review 2.2, chat/search-index-backfill.ts): the rows written before it
@@ -1301,6 +1303,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     comfy.stop()
     toolRegistry.disconnectAll()
     const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
+    // A forwarding device's delete under way is answered and recorded before the database closes (ERRS-C-006.6).
+    if (deps.media) stopping.push(deps.media.module.settled())
     if (forRestart) stopping.push(downloads.pauseAll())
     stopping.push(downloads.stop())
     stopping.push(alsoWaitFor())

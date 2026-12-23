@@ -146,6 +146,11 @@ export class MediaModule {
     this.backend.close()
   }
 
+  /** Resolves once work the stop let finish has ended: a forwarding device's delete under way (ERRS-C-006.6). */
+  settled(): Promise<void> {
+    return this.forwarding?.settled() ?? Promise.resolve()
+  }
+
   private localWorkflows(options: MediaModuleOptions): { workflows: WorkflowsModule; capabilities: CapabilitiesSource } {
     const workflows = this.workflowsFor(options)
     return { workflows, capabilities: localCapabilities(workflows.catalog) }

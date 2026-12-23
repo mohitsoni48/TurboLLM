@@ -12,6 +12,7 @@
 // GPGS-C-101); the gateway, built after the guard, is reached through bindableGateway().
 import { existsSync } from 'node:fs'
 import { emitInvalidation } from '../events/bus'
+import { stderrWarn } from '../observability/warn-line'
 import { GpuHolders } from './comfy-guard-holders'
 import type { ComfyGuardPorts, ComfyStatus, GpuHolder, GuardClock, GuardGateway } from './comfy-guard-ports'
 import { PromptCacheKeeper } from './comfy-guard-prompt-cache'
@@ -86,6 +87,7 @@ export class ComfyGuard {
       clock,
       acquireCount: () => this.holders.acquireCount(),
       suspendedModel: () => this.modelReload.suspendedModel(),
+      warn: stderrWarn,
     })
     this.modelReload = new ModelReload({
       store,

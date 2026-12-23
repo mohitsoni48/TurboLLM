@@ -113,6 +113,8 @@ export interface FakeDaemon {
   /** Cuts the page's connection: open streams fail and every request fails as a network error until restored. */
   dropConnection(): void
   restoreConnection(): void
+  /** The daemon side ends every open stream normally (a clean end, not a network failure); new opens are answered. */
+  endStreams(): void
   openStreams(): number
   uninstall(): void
 }
@@ -347,6 +349,10 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     },
     restoreConnection() {
       offline = false
+    },
+    endStreams() {
+      for (const controller of streams) controller.close()
+      streams.clear()
     },
     openStreams: () => streams.size,
     uninstall() {

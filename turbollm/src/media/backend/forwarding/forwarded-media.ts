@@ -1,8 +1,9 @@
 // Media on a forwarding device (MGEN-C-005.5, MGEN-C-008, MGEN-C-053.5, MGEN-C-053.9, MGEN-C-055.4-.7, MGEN-C-057.7,
 // MGEN-C-058.4, MGEN-C-107): the files live on the media host and this device keeps a record that references them,
-// no copy. Reads and the storage summary go to the host and name it while it cannot be reached; a registration is
-// uploaded to the host with a request key and refused while it cannot be reached; a delete, made directly or once no
-// message here references the item, is queued and sent when the host can be reached.
+// no copy. Reads and the storage summary go to the host and name it while it cannot be reached; a read the host
+// answers with the item deleted deletes it here too (error surfacing ERRS-C-010); a registration is uploaded to the
+// host with a request key and refused while it cannot be reached; a delete, made directly or once no message here
+// references the item, is queued and sent by the one delete task (delete-flush.ts) when the host can be reached.
 import { randomUUID } from 'node:crypto'
 import type { Readable } from 'node:stream'
 import type { MediaClock } from '../../clock'
@@ -14,6 +15,9 @@ import type { RegistrationDetails } from '../../http/registration-body'
 import type { ForwardedRecord, ForwardedRepository } from './forwarded-repository'
 import type { ChosenLink, ForwardLink } from './forward-link'
 import type { FileAsk, HostAnswer, HostFile, HostStream } from './link-media-client'
+import { DeleteFlush } from './delete-flush'
+import { readHostRecord } from './host-record'
+import type { WarnLine } from '../../../observability/warn-line'
 
 /** A registration the forwarding device could not complete, with the category it is refused with. */
 export class ForwardRefusal extends Error {
@@ -25,12 +29,13 @@ export class ForwardRefusal extends Error {
   }
 }
 
-/** A read of the media host: the value, the host out of reach, the host refusing this device's token (SB-18), or the
- *  item not there. */
+/** A read of the media host: the value, the host out of reach, the host refusing this device's token (SB-18), the
+ *  item deleted on the host (and so now here, ERRS-C-010.2), or the item not there. */
 export type HostRead<T> =
   | { kind: 'ok'; value: T }
   | { kind: 'host_unreachable'; machine: string }
   | { kind: 'forward_forbidden'; machine: string }
+  | { kind: 'deleted' }
   | { kind: 'not_found' }
 
 /** A registration as this device sends it on: the caller's details and whether the chat message exists yet. */
@@ -39,14 +44,21 @@ export interface ForwardedRegistration extends RegistrationDetails {
   refs?: 'now' | 'deferred'
 }
 
-export class ForwardedMedia {
-  private flushing = false
-  /** Set at daemon stop: the database closes, and queued deletes stay queued for the next start. */
-  private stopped = false
+export interface ForwardedMediaDeps {
+  store: MediaStore
+  repo: ForwardedRepository
+  link: ForwardLink
+  clock: MediaClock
+  warn: WarnLine
+}
 
-  constructor(
-    private readonly deps: { store: MediaStore; repo: ForwardedRepository; link: ForwardLink; clock: MediaClock },
-  ) {}
+export class ForwardedMedia {
+  /** The one task sending queued deletes; at daemon stop it ends and queued deletes stay queued for the next start. */
+  private readonly deletes: DeleteFlush
+
+  constructor(private readonly deps: ForwardedMediaDeps) {
+    this.deletes = new DeleteFlush({ repo: deps.repo, link: deps.link, warn: deps.warn })
+  }
 
   isOnHost(mediaId: string): boolean {
     return this.deps.repo.hostLinkOf(mediaId) !== null
@@ -69,12 +81,7 @@ export class ForwardedMedia {
 
   /** The item's record, once the host confirms it still has it. */
   async read(item: MediaItem): Promise<HostRead<MediaItem>> {
-    const link = this.hostOf(item.id)
-    if (!link) return { kind: 'not_found' }
-    const answer = await link.client.mediaRecord(item.id)
-    if (answer.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
-    if (answer.status === 403) return { kind: 'forward_forbidden', machine: link.machine }
-    return answer.status < 300 ? { kind: 'ok', value: item } : { kind: 'not_found' }
+    return this.readRecord(item.id, item)
   }
 
   async file(mediaId: string, signal: AbortSignal): Promise<HostRead<ReadableStream<Uint8Array>>> {
@@ -101,12 +108,7 @@ export class ForwardedMedia {
 
   /** Whether the host of the item can be reached now, for an address that streams from it later (MGGL-C-050.4). */
   async reachable(mediaId: string): Promise<HostRead<true>> {
-    const link = this.hostOf(mediaId)
-    if (!link) return { kind: 'not_found' }
-    const answer = await link.client.mediaRecord(mediaId)
-    if (answer.kind === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
-    if (answer.status === 403) return { kind: 'forward_forbidden', machine: link.machine }
-    return answer.status < 300 ? { kind: 'ok', value: true } : { kind: 'not_found' }
+    return this.readRecord(mediaId, true)
   }
 
   /** Whether the chosen link's host can store media now (an import checks before it creates anything, MGGL-C-053). */
@@ -162,7 +164,7 @@ export class ForwardedMedia {
       const linkId = this.deps.repo.hostLinkOf(item.id)
       if (linkId) this.deps.repo.queueDelete(item.id, linkId, this.deps.clock.now())
     }
-    if (items.length > 0) this.flushDeletes().catch((error: unknown) => console.warn(`[media] sending queued deletes failed: ${String(error)}`))
+    if (items.length > 0) void this.deletes.request()
   }
 
   /** The host deleted one of this device's items: it is deleted here too and announced once (MGEN-C-057.7). */
@@ -170,28 +172,33 @@ export class ForwardedMedia {
     if (this.isOnHost(mediaId)) this.deps.store.delete(mediaId, 'by_sweep')
   }
 
+  /** No delete is sent from now on; the one under way finishes and records its answer. */
   stop(): void {
-    this.stopped = true
+    void this.deletes.stop()
+  }
+
+  /** Resolves once the delete task under way, if any, has ended (the daemon's stop waits for it, ERRS-C-006.6). */
+  settled(): Promise<void> {
+    return this.deletes.settled()
   }
 
   /** Sends every queued delete of the chosen link's host, in order, stopping while the host cannot be reached. */
-  async flushDeletes(): Promise<void> {
-    const link = this.deps.link.chosen()
-    if (!link || this.flushing || this.stopped) return
-    this.flushing = true
-    try {
-      for (let next = this.nextDelete(link.id); next; next = this.nextDelete(link.id)) {
-        const answer = await link.client.deleteMedia(next)
-        if (answer.kind === 'unreachable' || this.stopped) return
-        this.deps.repo.deleteSent(next)
-      }
-    } finally {
-      this.flushing = false
-    }
+  flushDeletes(): Promise<void> {
+    return this.deletes.request()
   }
 
-  private nextDelete(linkId: string): string | undefined {
-    return this.stopped ? undefined : this.deps.repo.queuedDeletes(linkId)[0]
+  /** The host's record of the item: `value` when it is live there; deleted there, it is deleted here too. */
+  private async readRecord<T>(mediaId: string, value: T): Promise<HostRead<T>> {
+    const link = this.hostOf(mediaId)
+    if (!link) return { kind: 'not_found' }
+    const record = await readHostRecord(link.client, mediaId)
+    if (record === 'unreachable') return { kind: 'host_unreachable', machine: link.machine }
+    if (record === 'forbidden') return { kind: 'forward_forbidden', machine: link.machine }
+    if (record === 'deleted') {
+      this.hostDeleted(mediaId)
+      return { kind: 'deleted' }
+    }
+    return record === 'live' ? { kind: 'ok', value } : { kind: 'not_found' }
   }
 
   private adopt(item: MediaItem, linkId: string, requestKey: string | null = null, refs: 'now' | 'deferred' = 'now'): void {

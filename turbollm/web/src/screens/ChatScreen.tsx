@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowDown, AudioLines, Copy, Download, ImagePlus, Loader2, Mic, PanelLeft, Paperclip, Search, SendHorizontal, Share2, Shrink, SlidersHorizontal, Square, X } from 'lucide-react'
 import { fetchSysInfo, forkConversation, getConversation, listMemoryFacts, reportHeard } from '../lib/chat-api'
@@ -9,7 +9,8 @@ import { isAndroidOs } from '../lib/platform'
 import { copyToClipboard } from '../lib/clipboard'
 import type { Conversation, Message } from '../lib/chat-types'
 import { useChatSession } from '../lib/use-chat-session'
-import { ApiError, authHeaders, getDebugSnapshot, getShareUrl, track } from '../lib/api'
+import { ApiError, getDebugSnapshot, getShareUrl, track } from '../lib/api'
+import { fetchReplyClip } from '../lib/reply-clip-api'
 import { classifyStatusError } from '../lib/connection-state'
 import { useWorkspaceSidebarOpen } from '../lib/workspace-sidebar'
 import { useBackableOverlay } from '../lib/use-backable-overlay'
@@ -110,13 +111,6 @@ const onMac = () => /Mac/i.test(navigator.platform)
 /** The daemon's own text for its 409 compaction_in_progress (chat-routes.ts), for a Save refused
  *  here before it is sent. */
 const COMPACTING_MESSAGE = 'This chat is being compacted. Try again when it finishes.'
-
-/** A spoken reply's saved clip, as the player plays it when the live audio did not all arrive: a stored reference is
- *  read from the attachment route (as AttachmentImage does), an inline one from itself. */
-function fetchReplyClip(attachment: string): Promise<ArrayBuffer> {
-  const url = attachment.startsWith('attachment:') ? `/api/v1/attachments/${encodeURIComponent(attachment.slice('attachment:'.length))}` : attachment
-  return fetch(url, { headers: authHeaders() }).then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`status ${res.status}`))))
-}
 
 // Ctrl+F is "forward one character" in a Mac text field, so on a Mac only Cmd+F opens find.
 function isFindShortcut(e: KeyboardEvent): boolean {
@@ -288,10 +282,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   }
   // isAndroid is unknown (false) on first render — useSysInfo() hasn't answered yet — so correct a
   // still-untouched, still-fresh chat once it is known, never overriding an explicit choice.
-  useEffect(() => {
-    if (!isAndroid || activeId || userTouchedPersonaRef.current || hasExplicitDefaultAgent()) return
+  const correctFreshChatAgent = useEffectEvent(() => {
+    if (activeId || userTouchedPersonaRef.current || hasExplicitDefaultAgent()) return
     setSelectedPersonaId((prev) => (prev === 'default' ? 'blank' : prev))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (isAndroid) correctFreshChatAgent()
   }, [isAndroid])
   const customAgentsQ = useChatAgents()
   const builtinOverridesQ = useBuiltinAgentOverrides()
@@ -456,11 +452,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // Open a conversation another screen handed off (e.g. Launch Expert in Settings).
   const pendingConversationId = useUiStore((s) => s.pendingConversationId)
   const setPendingConversationId = useUiStore((s) => s.setPendingConversationId)
-  useEffect(() => {
-    if (!pendingConversationId) return
-    handleSelect(pendingConversationId)
+  const openHandedOffConversation = useEffectEvent((id: string) => {
+    handleSelect(id)
     setPendingConversationId(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (pendingConversationId) openHandedOffConversation(pendingConversationId)
   }, [pendingConversationId])
 
   // Only offer models the active engine can actually load (ADR-044) — GGUFs under
@@ -606,6 +603,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // later on a cold cache), restore its saved offset — or land at the bottom when
   // none was saved. Instant jumps, not smooth: the content just appeared, and a
   // smooth scroll would race the save-on-scroll handler above.
+  const isReplyLiveIn = useEffectEvent((convId: string) => !!liveByConv[convId])
   useEffect(() => {
     const el = scrollerRef.current
     const pending = pendingScrollRestore.current
@@ -622,9 +620,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       // this conversation shows the jump-to-latest pill instead of yanking to bottom.
       const atBottom = el.scrollHeight - pending.top - el.clientHeight < 80
       userScrolledUp.current = !atBottom
-      setShowScrollBtn(!atBottom && !!liveByConv[activeId])
+      setShowScrollBtn(!atBottom && isReplyLiveIn(activeId))
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, conv?.id])
 
   // Ctrl+N new chat, Ctrl+F find in chat, Esc stop. Whitelist ONLY these exact combos and
@@ -658,10 +655,12 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   })
 
   // Sync thinking budget / reasoning effort when conversation changes.
+  const syncReasoningControls = useEffectEvent((convId: string | null) => {
+    setThinkingBudgetState(readThinkingBudget(convId))
+    setReasoningEffortState(readReasoningEffort(convId))
+  })
   useEffect(() => {
-    setThinkingBudgetState(readThinkingBudget(activeId))
-    setReasoningEffortState(readReasoningEffort(activeId))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    syncReasoningControls(activeId)
   }, [activeId])
 
   // ── Share handlers (F-023) ────────────────────────────────────────────────
@@ -916,7 +915,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   // reads it the same way), so a blank chat left while the previous chat's reply runs comes back as
   // that chat, for as long as the reply runs. Not once the user has picked a chat or New chat while
   // the read was on its way: its late answer took the page back to the chat it named.
-  useEffect(() => {
+  const reopenRunningLastChat = useEffectEvent(() => {
     if (embedded || convIdOverride || routeConvId || activeIdRef.current) return
     const last = readLastChatConvId()
     if (!last) return
@@ -928,8 +927,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
       handleSelect(c.id)
     }, () => { /* gone, or unreadable: stay on a blank chat */ })
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
+  useEffect(() => reopenRunningLastChat(), [])
 
   // `overrideAttachments`: what a voice message sends when it goes out the moment it is recorded, before the
   // attachment state it was added to has rendered. `spokenText`: the text is what the hands-free loop transcribed.
@@ -1492,6 +1491,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
   const liveCalls = live?.timeline.flatMap((b) => (b.kind === 'tool' ? [b.call] : [])) ?? []
   const liveToolCount = liveCalls.length
   const liveToolOpen = isOpenToolCall(liveCalls.at(-1))
+  const savedReplyContent = useEffectEvent((assistantId: string) => messages.find((m) => m.id === assistantId)?.content)
   useEffect(() => {
     const speech = replySpeech.current
     if (liveReplyId !== undefined && liveContent !== undefined) {
@@ -1506,9 +1506,8 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
     }
     if (speech) {
       replySpeech.current = null
-      speech.end(messages.find((m) => m.id === speech.assistantId)?.content)
+      speech.end(savedReplyContent(speech.assistantId))
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveReplyId, liveContent, liveToolCount, liveToolOpen, activeId])
   // Another chat, or leaving the screen: its reply is not read out over this one. A reply still awaited in the chat
   // now open keeps its claim: a first message creates its chat (and so changes the open one) just before it is sent.
@@ -1781,7 +1780,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               {/* Model mismatch banner (F-024): shown after a successful import when the
                   exported model isn't available on this machine. Inline, not a toast. */}
               {importModelMismatch && (
-                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
+                <div data-testid="chat.import.model_mismatch" className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
                   <span className="flex-1">
                     <span className="font-medium">Model not found:</span>{' '}
                     <span className="font-mono">{importModelMismatch}</span> is not available on this machine.

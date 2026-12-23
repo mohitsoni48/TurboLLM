@@ -3,12 +3,20 @@
 // capped request that never delays ComfyUI past the cap), and the reload restores it once the model runs again,
 // turning the slow re-prefill of a long prefix into a cheap copy. See ./slot-cache.
 import type { ConfigStore } from '../config/config'
+import type { WarnLine } from '../observability/warn-line'
 import type { FetchImpl, GuardClock, TimerHandle } from './comfy-guard-ports'
 import type { Manager, StartOpts } from './manager'
 import { cacheEligible, restoreSlot, SAVE_CAP_MS, saveSlot, slotCacheDir, slotCacheKey, TTL_MS } from './slot-cache'
 
-/** Just over the manager's 120 s readiness window. */
+/** Just over the manager's 120 s readiness window. A model running when it fires is still restored (error surfacing
+ *  ERRS-C-001.8). */
 const RESTORE_DEADLINE_MS = 130_000
+
+/** Why a saved prompt cache is not restored: written as one warn line, never naming the model (ERRS-C-001.11). */
+type SkipReason = 'the engine failed' | 'the model was not ready in time' | 'a different model is running' | 'the engine address is unknown'
+
+/** How the wait for the reloaded engine ended. */
+type WaitEnd = 'running' | 'error' | 'deadline' | 'new render'
 
 export interface PromptCacheCollaborators {
   store: ConfigStore
@@ -19,6 +27,8 @@ export interface PromptCacheCollaborators {
   acquireCount(): number
   /** The model the next release reloads, as the reload unit has it now. */
   suspendedModel(): StartOpts | null
+  /** Where a skipped restore is reported. */
+  warn: WarnLine
 }
 
 /** A saved file whose restore a new render interrupted, with the reload it belonged to. */
@@ -99,7 +109,8 @@ export class PromptCacheKeeper {
   }
 
   /** After the reload of `start`: restores `file` once the engine reports running. An error state, a new render
-   *  (`render` is no longer the latest acquire) or the deadline ends the wait with no restore. Never rejects. */
+   *  (`render` is no longer the latest acquire) or the deadline ends the wait with no restore; every ending but a new
+   *  render's writes one warn line saying why (ERRS-C-001). Never rejects. */
   async restoreWhenRunning(start: StartOpts, file: string, render: number): Promise<void> {
     if (this.collaborators.acquireCount() !== render) {
       this.carried = { file, opts: start }
@@ -107,36 +118,43 @@ export class PromptCacheKeeper {
       return
     }
     const state = this.collaborators.manager.status().state
-    if (state === 'error') return
-    if (state === 'running' || (await this.becomesRunning(start, file))) await this.restoreInto(file)
+    const end: WaitEnd = state === 'running' || state === 'error' ? state : await this.waitForReadiness(start, file)
+    if (end === 'running') return this.restoreInto(start, file)
+    if (end === 'error') return this.skipRestore('the engine failed')
+    if (end === 'deadline') return this.skipRestore('the model was not ready in time')
   }
 
-  private becomesRunning(start: StartOpts, file: string): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      const end = (isRunning: boolean) => {
+  private waitForReadiness(start: StartOpts, file: string): Promise<WaitEnd> {
+    return new Promise<WaitEnd>((resolve) => {
+      const end = (how: WaitEnd) => {
         stopListening()
         this.collaborators.clock.clearTimeout(deadline)
         this.wait = null
-        resolve(isRunning)
+        resolve(how)
       }
-      const deadline: TimerHandle = this.collaborators.clock.setTimeout(() => end(false), RESTORE_DEADLINE_MS)
+      const atDeadline = () => end(this.collaborators.manager.status().state === 'running' ? 'running' : 'deadline')
+      const deadline: TimerHandle = this.collaborators.clock.setTimeout(atDeadline, RESTORE_DEADLINE_MS)
       deadline.unref?.()
       const stopListening = this.collaborators.manager.onStateChange((state) => {
-        if (state === 'running') end(true)
-        else if (state === 'error') end(false)
+        if (state === 'running' || state === 'error') end(state)
       })
-      this.wait = { file, opts: start, endWithoutRestore: () => end(false) }
+      this.wait = { file, opts: start, endWithoutRestore: () => end('new render') }
     })
   }
 
   /** Only into the model it was saved from (the file is named by slotCacheKey: model path, launch args, engine
-   *  version): the reload's start can end with another model running (ejected while it loaded, or a swap). */
-  private async restoreInto(file: string): Promise<void> {
+   *  version): the reload's start can end with another model running (ejected while it loaded, or a swap). A failed
+   *  restore request is reported by restoreSlot, naming the model the cache was saved from (ERRS-C-001.7). */
+  private async restoreInto(start: StartOpts, file: string): Promise<void> {
     const running = this.collaborators.manager.currentOpts()
+    if (!running || slotCacheKey(running) !== file) return this.skipRestore('a different model is running')
     const base = this.collaborators.manager.target()
-    if (!running || slotCacheKey(running) !== file || !base) return
-    const isRestored = await restoreSlot({ http: this.collaborators.http, base, dir: this.cacheDir(), filename: file })
-    if (!isRestored) console.warn(`[comfy-guard] the prompt cache of ${running.model.name} was not restored — its prompt is re-prefilled.`)
+    if (!base) return this.skipRestore('the engine address is unknown')
+    await restoreSlot({ http: this.collaborators.http, base, dir: this.cacheDir(), filename: file, model: start.model.name })
+  }
+
+  private skipRestore(reason: SkipReason): void {
+    this.collaborators.warn(`[comfy-guard] prompt-cache restore skipped: ${reason}`)
   }
 
   private cacheDir(): string {

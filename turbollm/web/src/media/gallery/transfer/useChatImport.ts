@@ -106,9 +106,13 @@ export function useChatImport(callbacks: ChatImportCallbacks): ChatImport {
     state,
     pick(file) {
       picked.current = file
-      void namedModel(file).then((model) => {
-        if (model && !callbacks.hasModel(model)) callbacks.onModelMissing(model)
-      })
+      // The model read only adds the banner: its unexpected failure is one console line, and the upload goes on
+      // (error surfacing ERRS-C-008.4).
+      namedModel(file)
+        .then((model) => {
+          if (model && !callbacks.hasModel(model)) callbacks.onModelMissing(model)
+        })
+        .catch((error: unknown) => console.warn(`[chat import] reading the file for its model failed: ${String(error)}`))
       void send(file, false)
     },
     sendAgain(withoutMedia) {

@@ -1444,6 +1444,79 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Size and risk:** one file, small.
 - **Blocks this feature?** No.
 
+# Raised while planning error-surfacing · web-typescript
+
+Numbering is local to this feature (ERRS-RP-n). None blocks the plan (`docs/dexter/error-surfacing-web-typescript-plan.md`).
+
+## ERRS-RP-1: No daemon warn boundary; failure lines go straight to `console`
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts:502`, `:686-691`, `:724-725`; `turbollm/src/engines/slot-cache.ts:155-163`, `:182-197`; `turbollm/src/media/backend/forwarding/forwarding.ts:120`, `host-connection.ts:72`, `forwarded-media.ts:152`; `turbollm/src/services/engine-lifecycle.ts:233`; against `ForwardedVerdictsDeps.warn` (`media/nsfw/forwarded-verdicts.ts:27`) and `AttachmentJanitorDeps.log`, which take a sink.
+- **Problem:** hidden dependency on a global output (code-quality: every outbound effect behind an injected boundary); two styles side by side.
+- **Evidence:** tests must patch `console` to see these lines (the shared capture records each twice today, RP-10); four features (error-surfacing, route-modules RTMD-C-013, chat-engine-fixes CHEF-C-104, downloads-safety) each add failure lines.
+- **Proposal:** the `WarnLine` type and `stderrWarn` this plan adds in `src/observability/warn-line.ts`, taken at construction by every unit that writes a failure line; composition roots pass `stderrWarn`.
+- **Safety net:** each site's existing suite with an injected recorder; the shared capture for the stderr route.
+- **Size and risk:** about ten files, mechanical; other features' new lines should use it.
+- **Blocks this feature?** No (this plan introduces the boundary for its own sites only).
+
+## ERRS-RP-2: The attachment janitor sends failures and progress through one stdout sink
+
+- **Where:** `turbollm/src/chat/attachment-janitor.ts:96-139` (`attachment cleanup failed`, `orphan sweep failed`, `thumbnail sweep failed` and the progress lines all via `log`); `turbollm/src/boot.ts:845` (`log: console.log`); `turbollm/src/chat/attachments.ts:326-330`, `:343-350` (`readdir`, `stat`, `unlink` failures swallowed).
+- **Problem:** failures written at info level to standard output, and file-system failures swallowed (code-quality: errors).
+- **Evidence:** an attachment folder that cannot be read collects nothing, silently, every day.
+- **Proposal:** failures through the janitor's `warn` sink (added by this plan for unreadable rows only); `collectGarbage` reports read and removal failures.
+- **Safety net:** the janitor and attachment store suites with a failing folder.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## ERRS-RP-3: The event channel connection is assembled inline, and its sinks hide stream state
+
+- **Where:** `turbollm/src/events/events-routes.ts:49-74` (`serveEventChannel`, `untilClientLeaves`), `:21-24` (`InvalidationSink`); `turbollm/src/media/events/media-relay.ts:15-17` (`MediaSink`), `:73-78` (`close`).
+- **Problem:** one closure owns the subscription, heartbeat, feed and abort wait with no object to end it (code-quality: explicit concurrency, cancel on scope end); a relay cannot end its connection.
+- **Evidence:** ERRS-SB-1 (a closed relay leaves the stream open) and ERRS-SB-2 (late abort registration leaks a connection).
+- **Proposal:** an `EventChannelConnection` that registers its abort first, owns the heartbeat, subscription and feed, and exposes `end()` to the relay; sinks expose `aborted` and `closed`.
+- **Safety net:** the events-routes suite, the parent's progress and store-notice suites, ERRS-C-007 suites.
+- **Size and risk:** three files; the Turbo Link façade's media stream uses the same function.
+- **Blocks this feature?** No.
+
+## ERRS-RP-4: `ConfigStore.load` does file-system work with no boundary in a 2 275-line module
+
+- **Where:** `turbollm/src/config/config.ts:1055-1086` (`sweepDeadSaveTmps`, over the complexity limit), `:1115-1163` (`load`: `readFileSync`, `statSync`, `writeFileSync`, `chmodSync` inline); the file size (Biome `noExcessiveLinesPerFile`), and `:889`, `:1139` (`dexter-atomic-file-write`).
+- **Problem:** untestable side effects and a god module (code-quality: structure, boundaries).
+- **Evidence:** the config-load failures of ERRS-C-012 can only be forced through a seam this plan has to add; ERRS-SB-9 (`null` config) sits in the same function.
+- **Proposal:** split `config.ts` into schema and defaults, migration, validation and the store; the store takes a `ConfigFiles` boundary for every file operation (this plan adds it for two).
+- **Safety net:** the eleven config suites plus a load characterisation over a temp dir.
+- **Size and risk:** large; imported across the daemon.
+- **Blocks this feature?** No.
+
+## ERRS-RP-5: `slot-cache.ts` keeps a module-level map and a comment-only catch
+
+- **Where:** `turbollm/src/engines/slot-cache.ts:125` (`savesStarted`), `:190-192` (`catch { /* best-effort cleanup */ }`).
+- **Problem:** module-level mutable state shared by every guard in the process; swallowed removal failure.
+- **Evidence:** two guards in one test process share save counts; a restore file that cannot be removed leaves no trace.
+- **Proposal:** move the save counter into the prompt-cache unit gpu-guard-split creates; log the removal failure with the path and code.
+- **Safety net:** gpu-guard-split's prompt-cache suites.
+- **Size and risk:** small, after gpu-guard-split.
+- **Blocks this feature?** No.
+
+## ERRS-RP-6: The delete queue is re-read in full for every delete sent
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:180-182` (`nextDelete` reads `queuedDeletes(linkId)[0]`), `forwarded-repository.ts:74-77`.
+- **Problem:** quadratic work for a long queue (code-quality: performance), next to the order defect ERRS-SB-4.
+- **Evidence:** a device that comes back after deleting many items reads the whole queue once per item.
+- **Proposal:** `nextQueuedDelete(linkId)` with `ORDER BY rowid LIMIT 1`.
+- **Safety net:** ERRS-C-006 suites.
+- **Size and risk:** one query; small.
+- **Blocks this feature?** No.
+
+## ERRS-RP-7: Two full host listings on every link return
+
+- **Where:** `turbollm/src/media/nsfw/forwarded-verdicts.ts:126-136` (`catchUp`) and the reconciliation this plan adds (ERRS-C-104).
+- **Problem:** the same pages are read twice per reconnect (code-quality: performance, one source of truth).
+- **Evidence:** a device with thousands of items pages the host's list twice on every link return.
+- **Proposal:** one listing pass in `Forwarding`'s `opened` step that hands each page to both the verdict catch-up and the reconciliation.
+- **Safety net:** the MGNB forwarding suites and ERRS-C-010.7 to .10.
+- **Size and risk:** two files; touches the nsfw-blur observer contract.
+
 # Raised by test-support (planning, web-typescript)
 
 Seen while planning `docs/dexter/test-support-web-typescript-plan.md`. None blocks the feature.
@@ -2158,4 +2231,95 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Proposal:** with MSTI-RP-2, make `delete` async for its one `now` caller (the API delete awaits it already) and keep the rollback awaited before the store rejects, using `fs/promises.rm`.
 - **Safety net:** the integrity API delete, store fault, cancel-while-saving and delete vector checks.
 - **Size and risk:** two files, small.
+
+## ERRS-RP-8: The prompt-cache restore wait reads the wall clock and a fixed 500 ms poll
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`restoreAfterReady`: `Date.now() + 130_000`, `this.sleep(500)`).
+- **Problem:** the deadline is checked only at the next poll, so the wait ends up to 500 ms late, and the time cannot be injected.
+- **Evidence:** `comfy-guard.errs-restore.test.ts` drives it with node's mock timers; ERRS-C-001.9 fails today because no line is written at 130 001 ms.
+- **Proposal:** take a clock (setTimeout and now) through the constructor or a setter, as `HostConnection` does, and wait on the engine's state change with one deadline timer instead of polling.
+- **Safety net:** the restore suites of error-surfacing and the GPU guard suites.
+- **Size and risk:** one method plus its wiring; medium, because gpu-guard-split is splitting this file.
+- **Blocks this feature?** No (the tests use mock timers).
+
+## ERRS-RP-9: `Manager.load` never rejects on a model that fails to start, so a caller's catch cannot report it
+
+- **Where:** `turbollm/src/engines/manager.ts` (`load`, documented "Never throws on a model that simply fails to load"), `turbollm/src/services/engine-lifecycle.ts` (`restartEngine`'s `.catch` writing `engine restart failed`).
+- **Problem:** the restart's catch is reached only for a thrown error (no model, busy), not for the start failure the Engines card's Restart usually meets; so the line checks.md treats as characterisation is not written.
+- **Evidence:** `services/engine-lifecycle.errs.test.ts` (ERRS-C-004.3) fails today with no line, while the engine is in its error state.
+- **Proposal:** `restartEngine` reads the outcome (`status()` after the load) and writes the line on `error`; or `load` returns the outcome.
+- **Safety net:** `engine-lifecycle.restart.test.ts`, the restart suites of error-surfacing.
+- **Size and risk:** small.
+- **Blocks this feature?** Yes for ERRS-C-004.3 as written; the owner should confirm whether it is characterisation.
+
+## ERRS-RP-10: The event channel registers its abort listener after the snapshot is written
+
+- **Where:** `turbollm/src/events/events-routes.ts` (`serveEventChannel`: `onAbort` registered after `feed.start()` resolves).
+- **Problem:** a page that leaves while the snapshot is written, or while events keep the pump busy, leaves its bus subscription, hub listener and keep-alive interval behind; `start()` may never resolve while events arrive.
+- **Evidence:** `events-channel.errs.test.ts` (ERRS-C-015.1 to ERRS-C-015.3) and the 300 ms read ERRS-C-110.1 needs so `start()` settles first.
+- **Proposal:** one ending path registered before the first write (ERRS-C-110); see also ERRS-RP-3.
+- **Safety net:** the channel suites.
+- **Size and risk:** medium; the channel is shared by every page.
+- **Blocks this feature?** It is this feature (ERRS-SB-2).
+
+## ERRS-RP-11: The link proxy and the error-surfacing tests reach the forwarding device's queue through its repository
+
+- **Where:** `turbollm/src/test/test-support/errs/forward-driver.ts` (`queuedDeletes` builds a `ForwardedRepository` over F's database handle), `media/test/errs-forward-host-record.test.ts` (re-marks an item's link with SQL for the second-link case).
+- **Problem:** no public read of the queued deletes or of an item's link exists, so tests reach the table through the repository class and a row update.
+- **Evidence:** the two helpers above.
+- **Proposal:** a read-only `queuedDeletes()` on `ForwardedMedia`, and a second link fixture in `forward-pair.ts`.
+- **Safety net:** the forwarding suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+# Raised while building error-surfacing · web-typescript
+
+## ERRS-RP-12: The stream sinks' `aborted` and `closed` are optional because older tests' sinks lack them
+
+- **Where:** `turbollm/src/events/events-routes.ts` (`InvalidationSink`), `turbollm/src/media/events/media-relay.ts` (`MediaSink`); the sinks of `src/events/events-routes.test.ts` and `src/media/gallery/test/relay-backlog.test.ts`.
+- **Problem:** a sink that does not say whether its page has gone is treated as open, so a write failing on it is always logged; the type cannot require the flags because the two older test sinks (read-only for the implementer) do not have them.
+- **Evidence:** typecheck failed on those two test files with the flags required.
+- **Proposal:** the test author adds `aborted` and `closed` to those two sinks; the flags then become required on both interfaces.
+- **Safety net:** the two suites above and `events-routes.errs.test.ts`, `errs-media-relay.test.ts`.
+- **Size and risk:** two test files and two interface lines.
+- **Blocks this feature?** No.
+
+## ERRS-RP-13: `MediaRelay` takes six positional constructor parameters
+
+- **Where:** `turbollm/src/media/events/media-relay.ts` (constructor: sink, viewer, clock, snapshot, afterSnapshot, warn).
+- **Problem:** "few parameters" in the code-quality standard; the optional `afterSnapshot` and `warn` can only be given in order, so a caller wanting the warn line must pass the default snapshot follow-up.
+- **Evidence:** `src/test/test-support/errs/relay-driver.ts` and `media-events.ts` construct it positionally.
+- **Proposal:** `new MediaRelay(sink, { viewer, clock, snapshot, afterSnapshot?, warn? })`.
+- **Safety net:** `errs-media-relay*.test.ts`, `relay-backlog.test.ts`, the event channel suites.
+- **Size and risk:** one class, its two callers and one test driver (test author).
+- **Blocks this feature?** No.
+
+## ERRS-RP-14: The attachment janitor's `warn` falls back to standard error when a caller omits it
+
+- **Where:** `turbollm/src/chat/attachment-janitor.ts` (`AttachmentJanitorDeps.warn?`), `src/chat/attachment-janitor.test.ts`, `src/chat/audio-reply-storage.test.ts`.
+- **Problem:** the dependency is optional only because the older janitor tests build the janitor without it; a hidden default makes the boot wiring line removable without a failing test in those suites (the stderr process test still catches it).
+- **Evidence:** typecheck failed on those tests with `warn` required.
+- **Proposal:** the test author passes `warn` in the older janitor tests; `warn` becomes required.
+- **Safety net:** the janitor suites and `src/test/errs/daemon-stderr.test.ts`.
+- **Size and risk:** two test files, one interface line.
+- **Blocks this feature?** No.
+
+## ERRS-RP-15: The forwarding device's ordered-work failures still write through `console.warn`
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarding.ts` (`takeInOrder`), `turbollm/src/engines/comfy-guard.ts` (every `console.warn`), `turbollm/src/engines/slot-cache.ts` (`restoreSlot`), `turbollm/src/services/engine-lifecycle.ts` (`engine load failed`).
+- **Problem:** these sites are outside or beside this feature's warn boundary (ERRS-RP-1): their lines go to standard error but cannot be read through an injected `WarnLine`.
+- **Evidence:** the restore failure line is asserted through the process-wide console capture only.
+- **Proposal:** take `WarnLine` at construction as the new sites do; `ComfyGuard`'s after gpu-guard-split lands.
+- **Safety net:** the comfy-guard, slot-cache and forwarding suites.
+- **Size and risk:** small per site; `comfy-guard.ts` is being split by gpu-guard-split.
+- **Blocks this feature?** No.
+
+## ERRS-RP-16: Hook findings left in ChatScreen and App after their suppressions were removed
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (refs assigned during render at `:163`, `:393`, `:1286` `sidebarHandlersRef.current = ...`, `:1433` `conversationRef.current = conversation`; synchronous setState in effects at `:140`, `:176`, `:362`, `:663`; `handleSelect`, `pressStop` and others used above their declarations at `:456`, `:637`, `:651`; `draftOnChange` missing `setPendingSkillIds` at `:411`; Biome `useExhaustiveDependencies` at `:176` (`activeId` listed but unread) and `:401`); `turbollm/web/src/App.tsx` (synchronous setState in effects at `:207`, `:238`, `:353`; Biome extra dependencies `pathname` at `:207` and `statusQ.dataUpdatedAt` at `:351`); `turbollm/src/config/config.ts` (`migrateDataDir`'s binPath rewrite failure is swallowed by a comment-only catch, `:891`).
+- **Problem:** the error-surfacing pass removed all eight hook suppressions (six in ChatScreen, one in App) by moving the "read the latest value without re-running" parts into `useEffectEvent` handlers, and moved the reply-clip fetch to `web/src/lib/reply-clip-api.ts`. The listed findings were already there and remain: refs written during render and setState-in-effect break the React rules the profile enforces (eslint-plugin-react-hooks), and the swallowed catch hides a failed binPath repoint.
+- **Evidence:** a ref written during render can be read by an event handler from a render React discarded; effects that only copy derived values into state cost an extra render per change; a failed binPath rewrite leaves engines pointing into the old data dir with no line saying so.
+- **Proposal:** for the ref-latching patterns use `useEffectEvent` handlers as this pass did; derive the effect-copied state during render (or key the state by conversation id); declare handlers before the effects that use them; in `migrateDataDir` write a warn line through the config's `WarnLine` boundary in the catch.
+- **Safety net:** `ChatScreen*.test.tsx`, `App*.test.tsx`, `config.*.test.ts`; add a characterisation test for the data-dir migration's binPath repoint failure first.
+- **Size and risk:** two web files that chat-engine-fixes also edits (coordinate the order), one daemon function.
 - **Blocks this feature?** No.
