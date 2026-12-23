@@ -23,17 +23,27 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [1.16.7] - 2026-12-23
+
 ### Changed
-- On Windows and Linux with a separate NVIDIA or AMD GPU, a model you haven't tuned or saved settings for now
-  lets llama.cpp decide how much of it goes on the GPU, on engines that support llama.cpp's auto-fit. It keeps
-  the VRAM headroom from Settings free. Saved and auto-tuned settings load exactly as before, and other machines
-  (Macs, Android, AMD APUs) keep today's defaults.
-- Auto-tune also measures llama.cpp's own placement and keeps whichever is faster, unless you turned Auto-fit off
-  for that model.
+- On Windows and Linux with a separate NVIDIA or AMD GPU, a model you haven't tuned or set GPU layers or MoE
+  offload for now lets llama.cpp decide how much of it goes on the GPU, on engines that support llama.cpp's
+  auto-fit. It keeps the VRAM headroom from Settings free. On our RTX 5070 Ti, an untuned Qwen3.6-35B-A3B went
+  from 98.6 to 136.3 tokens per second. Settings with their own GPU layers or MoE offload, including auto-tuned
+  ones, keep that placement, and other machines (Macs, Android, AMD APUs) keep today's defaults.
+- With those GPUs and engines, auto-tune also measures llama.cpp's own placement and keeps whichever is faster,
+  unless you turned Auto-fit off for that model.
 - The model settings show an estimate for the whole model on the GPU when auto-fit is on.
 
 ### Fixed
 - Turning on Auto-fit on an engine that doesn't support it no longer risks loading the model on the CPU.
+
+### Discord
+- Models you haven't tuned can now run faster on Windows and Linux PCs with an NVIDIA or AMD graphics card. On our RTX 5070 Ti, Qwen3.6-35B-A3B went from 98.6 to 136.3 tokens per second with no tuning.
+- Auto-tune now also tries llama.cpp's own setup and keeps whichever is faster.
+- If you tuned a model or set its GPU layers yourself, that setup stays. Macs, Android and AMD chips with shared memory are unchanged.
 
 ## [1.16.6] - 2026-12-23
 

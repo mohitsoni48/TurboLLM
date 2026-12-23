@@ -21,6 +21,7 @@ interface PlanCase {
 
 const FIT_FLAGS = ['--fit', '--fit-target', '--parallel', '--n-cpu-moe']
 const PROBED_WITHOUT_FIT = ['--parallel', '--n-cpu-moe']
+const IK_LLAMA_FLAGS = ['--fit', '--fit-margin', '--parallel', '--n-cpu-moe']
 const MOE_FIT = { nCpuMoeFit: true }
 const DENSE_FIT = { nglFit: true }
 const layerSplit = (tensorSplit: number[]): GpuProfile => ({ splitMode: 'layer', tensorSplit, mainGpu: -1, tensorParallelSize: 1 })
@@ -34,6 +35,8 @@ const PLAN_CASES: PlanCase[] = [
   { name: 'dense fit on an unprobed engine', overrides: DENSE_FIT, moe: false, flags: [], gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: null } },
   { name: 'MoE fit on a probed engine without --fit', overrides: MOE_FIT, moe: true, flags: PROBED_WITHOUT_FIT, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: 10 } },
   { name: 'dense fit on a probed engine without --fit', overrides: DENSE_FIT, moe: false, flags: PROBED_WITHOUT_FIT, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: null } },
+  { name: 'MoE fit on ik_llama.cpp, whose --fit is off unless asked for', overrides: MOE_FIT, moe: true, flags: IK_LLAMA_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: 10 } },
+  { name: 'dense fit on ik_llama.cpp', overrides: DENSE_FIT, moe: false, flags: IK_LLAMA_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: null } },
   { name: 'headroom 0 (spill sentinel) sends no fit target', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 0, expected: { kind: 'fit', fitTargetMb: null } },
   { name: 'no headroom sends no fit target', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: undefined, expected: { kind: 'fit', fitTargetMb: null } },
   { name: 'extra args -ot block the fit', overrides: { ...MOE_FIT, extraArgs: ['-ot', 'x'] }, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: 10 } },
@@ -74,8 +77,9 @@ describe('the rest of the mirror', () => {
     ].sort())
   })
 
-  it('engineSupportsFit: only a probed --fit counts', () => {
-    expect(engineSupportsFit(['--fit'])).toBe(true)
+  it('engineSupportsFit: needs --fit and --fit-target', () => {
+    expect(engineSupportsFit(['--fit', '--fit-target'])).toBe(true)
+    expect(engineSupportsFit(['--fit'])).toBe(false)
     expect(engineSupportsFit([])).toBe(false)
     expect(engineSupportsFit(['--fit-target'])).toBe(false)
   })
