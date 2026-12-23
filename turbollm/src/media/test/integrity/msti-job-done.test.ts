@@ -60,33 +60,58 @@ test('MSTI-C-007.1 MSTI-C-007.2 flow:msti-job-done-write-fails a job whose done 
   })
 })
 
-/** One job polled every 5 ms while it saves with slow moves; answers the polls that broke the two allowed shapes. */
-async function pollWhileSaving(w: MstiWorld): Promise<string[]> {
+/** One poll: the listing, then the job's state read after it. The job's done state and its items' visibility commit
+ *  together, so an output listed while the later status read still says not done was listed before the job was done. */
+interface Poll {
+  listed: string[]
+  state: string
+  doneMediaIds: string[]
+}
+
+/** One job polled every 5 ms while it saves with slow moves; answers the polls that broke the two allowed shapes.
+ *  `othersStored` answers the media IDs of stores other than the job that ran meanwhile; their moves are not the job's
+ *  outputs. */
+async function pollWhileSaving(w: MstiWorld, othersStored: () => Promise<string[]> = async () => []): Promise<string[]> {
   const since = w.faults.log.length
   const job = await submitTwo(w)
   const onDone = w.events.waitFor((e) => e.event === 'mgen.job' && e.data.id === job && e.data.state === 'done', `done of ${job}`, 60_000).then(async (event) => {
     const reads = await Promise.all(namedMedia(event).map(async (id) => ({ id, file: await w.daemon.client.mediaFile(id) })))
     return reads.flatMap(({ id, file }) => (file.status === 200 && OUTPUT_SHA256.includes(sha256Hex(file.bytes)) ? [] : [`the read of ${id} on the done event answered ${file.status}`]))
   })
+  const polls: Poll[] = []
   const broken: string[] = []
   for (;;) {
-    const status = (await w.daemon.client.status(job)).body
     const listed = (await w.daemon.client.listAllPages()).flat()
-    const outputs = w.faults.movedIds(since)
-    if (status.state !== 'done') {
-      const shown = outputs.filter((id) => listed.includes(id))
-      if (shown.length > 0) broken.push(`${status.state} with ${shown.join(', ')} listed`)
-    } else {
-      if ([...status.media_ids].sort().join() !== [...outputs].sort().join()) broken.push(`done naming ${status.media_ids.join(', ')}, outputs ${outputs.join(', ')}`)
-      for (const [index, id] of status.media_ids.entries()) {
-        const file = await w.daemon.client.mediaFile(id)
-        if (file.status !== 200 || sha256Hex(file.bytes) !== OUTPUT_SHA256[index]) broken.push(`done but ${id} read ${file.status}`)
-      }
-    }
+    const status = (await w.daemon.client.status(job)).body
+    polls.push({ listed, state: status.state, doneMediaIds: status.state === 'done' ? [...status.media_ids] : [] })
+    if (status.state === 'done') broken.push(...(await unreadableOutputs(w, status.media_ids)))
     if (status.state === 'done' || status.state === 'failed' || status.state === 'cancelled' || status.state === 'interrupted') break
     await delay(POLL_MS)
   }
-  return [...broken, ...(await onDone)]
+  const others = new Set(await othersStored())
+  const outputs = w.faults.movedIds(since).filter((id) => !others.has(id))
+  return [...broken, ...pollsOutsideAllowedShapes(polls, outputs), ...(await onDone)]
+}
+
+/** The done job's media IDs whose file read fails or differs from the scripted output at its position. */
+async function unreadableOutputs(w: MstiWorld, mediaIds: string[]): Promise<string[]> {
+  const broken: string[] = []
+  for (const [index, id] of mediaIds.entries()) {
+    const file = await w.daemon.client.mediaFile(id)
+    if (file.status !== 200 || sha256Hex(file.bytes) !== OUTPUT_SHA256[index]) broken.push(`done but ${id} read ${file.status}`)
+  }
+  return broken
+}
+
+/** Each poll must either be not done and list none of the job's `outputs`, or be done naming exactly `outputs`. */
+function pollsOutsideAllowedShapes(polls: Poll[], outputs: string[]): string[] {
+  return polls.flatMap((poll) => {
+    if (poll.state !== 'done') {
+      const shown = outputs.filter((id) => poll.listed.includes(id))
+      return shown.length > 0 ? [`${poll.state} with ${shown.join(', ')} listed`] : []
+    }
+    return [...poll.doneMediaIds].sort().join() === [...outputs].sort().join() ? [] : [`done naming ${poll.doneMediaIds.join(', ')}, outputs ${outputs.join(', ')}`]
+  })
 }
 
 test('MSTI-C-007.4 flow:msti-job-read-while-saving in every poll while a job saves, either it is not done and lists no output, or it is done with both outputs readable whole; a read on the done event succeeds', LONG, async (t) => {
@@ -101,8 +126,11 @@ test('MSTI-C-007.4 flow:msti-job-read-while-saving concurrency: the same while t
   const w = await bootMstiWorld(t, 'MSTI-C-007.4')
   w.faults.arm({ delayMovesMs: MOVE_DELAY_MS })
   const registrations = Promise.all([w.register(largeImage(1)), w.register(largeImage(2))])
-  const broken = await pollWhileSaving(w)
-  for (const answer of await registrations) assert.equal(answer.status, 201, `a registration answered ${answer.status}`)
+  const broken = await pollWhileSaving(w, async () => {
+    const answers = await registrations
+    for (const answer of answers) assert.equal(answer.status, 201, `a registration answered ${answer.status}`)
+    return answers.map((answer) => answer.body.id)
+  })
   assert.deepEqual(broken, [], 'no poll outside the two allowed shapes')
 })
 
