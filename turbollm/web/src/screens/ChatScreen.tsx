@@ -1781,7 +1781,7 @@ export function ChatScreen({ embedded, convIdOverride }: { embedded?: boolean; c
               {/* Model mismatch banner (F-024): shown after a successful import when the
                   exported model isn't available on this machine. Inline, not a toast. */}
               {importModelMismatch && (
-                <div className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
+                <div data-testid="chat.import.model_mismatch" className="mb-2 flex items-start gap-2 rounded-md border border-[color:var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] px-3 py-2 text-[13px]">
                   <span className="flex-1">
                     <span className="font-medium">Model not found:</span>{' '}
                     <span className="font-mono">{importModelMismatch}</span> is not available on this machine.
