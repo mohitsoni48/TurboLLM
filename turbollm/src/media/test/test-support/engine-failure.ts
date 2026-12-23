@@ -23,8 +23,7 @@ export interface EngineRig {
 export async function engineRig(t: TestContext): Promise<EngineRig> {
   const stub = await new ComfyStub().start()
   const front = await new ComfyFaultFront(stub).start()
-  const options = { backend: 'comfyui', comfyui: { url: front.url }, comfyDeadlines: { callDeadlineMs: TEST_CALL_DEADLINE_MS } }
-  const daemon = await bootMediaDaemon(options as Parameters<typeof bootMediaDaemon>[0])
+  const daemon = await bootMediaDaemon({ backend: 'comfyui', comfyui: { url: front.url }, comfyDeadlines: { callDeadlineMs: TEST_CALL_DEADLINE_MS } })
   // The front first: it lets go of a prompt it holds unanswered, which a stopping daemon would otherwise wait on.
   t.after(async () => {
     await front.stop()

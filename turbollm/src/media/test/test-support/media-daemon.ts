@@ -72,6 +72,8 @@ export interface MediaBootOptions {
   platform?: 'desktop' | 'android'
   /** Test builds only: the workflow manifest file read in place of the bundled one (MGWF-C-102). */
   workflowManifest?: string
+  /** Test builds only: shortened deadlines of the image engine's calls (chat-engine-fixes plan section 3.8). */
+  comfyDeadlines?: MediaSeam['comfyDeadlines']
   /** ComfyUI settings (address, gate toggle, start command and working folder). */
   comfyui?: Partial<{ url: string; enabled: boolean; startCommand: string; workingFolder: string; gatePath: string }>
   sharesGpu?: boolean | null
@@ -101,6 +103,7 @@ export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<Medi
     clock: opts.clock,
     platform: opts.platform ?? 'desktop',
     workflowManifest: opts.workflowManifest,
+    comfyDeadlines: opts.comfyDeadlines,
     gallery: opts.gallery,
     nsfw: opts.nsfw,
   }

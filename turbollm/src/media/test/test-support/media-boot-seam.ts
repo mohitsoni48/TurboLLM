@@ -15,7 +15,7 @@ import { ContractClient } from './contract-client'
 import { untilDeadline } from './deadline'
 import { EventLog } from './event-log'
 
-/** The media seam: backends, clock, platform, workflowManifest, random, gallery, nsfw. */
+/** The media seam: backends, clock, platform, workflowManifest, comfyDeadlines, random, gallery, nsfw. */
 export type MediaSeam = DaemonMediaSeam
 /** Every other daemon boot option a test may set (gateway, autoLoad, ...). Leaving out `media` makes a media key
  *  placed here an excess-property error. */
