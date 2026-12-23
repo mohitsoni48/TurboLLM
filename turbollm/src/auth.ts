@@ -26,7 +26,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { getConnInfo } from '@hono/node-server/conninfo'
-import type { Context, MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler, Next } from 'hono'
 import { requestId as requestIdMiddleware } from 'hono/request-id'
 import type { ApiKey, DeepReadonly } from './config/config'
 import type { Deps } from './deps'
@@ -1008,7 +1008,6 @@ export function lanAuth(d: Deps): MiddlewareHandler {
       return c.json({ error: { code: 'forbidden', message } }, 403)
     }
 
-    const daemon = d.store.read().daemon
     const tunneled = isTunneled(c, d)
     // A loopback connection whose Host names some other machine (DNS rebinding — see
     // hostNamesThisMachine) gets no loopback trust: it is judged exactly like a LAN request on
@@ -1021,7 +1020,7 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     const foreignApp = !tunneled && !foreignHost && !hasAppSecret(c)
     const basis = {
       lanBind: isLanExposed(d) || foreignHost || foreignApp,
-      requireApiKey: daemon.requireApiKey || ((foreignHost || foreignApp) && !isLanExposed(d)),
+      requireApiKey: d.store.read().daemon.requireApiKey || ((foreignHost || foreignApp) && !isLanExposed(d)),
       tunneled,
       loopback: foreignHost || foreignApp ? false : isLoopback(c),
       exempt: isExempt(c),
@@ -1139,32 +1138,34 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     // A scoped remote token is additionally held to its capability set. An ordinary
     // (ungranted) key skips this entirely and behaves exactly as it always has.
     const resolved = ingress ? resolveKey(c, d) : undefined
-    if (resolved && grantKind(resolved) === 'remote') {
-      // The credential read answers any admitted token what its grant holds; it needs no capability (CHEF-C-090.8).
-      if (c.req.path === WHOAMI_PATH) return remoteGrant.run(true, next)
-      const need = requiredCapability(c.req.method, c.req.path)
-      // The event channel also carries media events (MGEN-C-105): `media:generate` admits a caller to it as well.
-      const forMedia = c.req.path === '/api/v1/events' && hasCapability(resolved, 'media:generate')
-      // The /v1 media endpoints keep the gateway's own refusal body below (MGAP-C-070.2).
-      const mediaBody = (need === 'media:generate' && !isMediaApiPath(c.req.path)) || c.req.path === '/api/v1/events'
-      if (!forMedia && mediaBody && !(need && hasCapability(resolved, need))) {
-        return c.json(failureBody('permission_denied', { capability: 'media:generate' }), 403)
-      }
-      if (!forMedia && (!need || !hasCapability(resolved, need))) {
-        return c.json(
-          { error: { code: 'forbidden', message: 'This access token is not allowed to do that.', capability: need } },
-          403,
-        )
-      }
-      // `/v1/*` only needs models:use, but its auto-swap path LOADS whatever model the body
-      // names, evicting the owner's — the exact ADR-376 defect (see isFacadeOnlyKey) that
-      // made "models:load" advice for link tokens. Without models:load, this request may use
-      // only what is already loaded; ModelRouter refuses the load (see modelLoadsRefused).
-      if (!hasCapability(resolved, 'models:load')) return remoteGrant.run(true, () => noModelLoads.run(true, next))
-      return remoteGrant.run(true, next)
-    }
+    if (resolved && grantKind(resolved) === 'remote') return holdToRemoteGrant(c, resolved, next)
     return next()
   }
+}
+
+/** Holds a request made with a scoped remote token (lanAuth, after the key check) to the
+ *  capabilities its grant names, and marks its async context as remote (remoteGrant). */
+function holdToRemoteGrant(c: Context, resolved: DeepReadonly<ApiKey>, next: Next): Promise<void> | Response {
+  // The credential read answers any admitted token what its grant holds; it needs no capability (CHEF-C-090.8).
+  if (c.req.path === WHOAMI_PATH) return remoteGrant.run(true, next)
+  const need = requiredCapability(c.req.method, c.req.path)
+  // The event channel also carries media events (MGEN-C-105): `media:generate` admits a caller to it as well.
+  const forMedia = c.req.path === '/api/v1/events' && hasCapability(resolved, 'media:generate')
+  // The /v1 media endpoints keep the gateway's own refusal body below (MGAP-C-070.2).
+  const mediaBody = (need === 'media:generate' && !isMediaApiPath(c.req.path)) || c.req.path === '/api/v1/events'
+  if (!forMedia && mediaBody && !(need && hasCapability(resolved, need))) {
+    return c.json(failureBody('permission_denied', { capability: 'media:generate' }), 403)
+  }
+  if (!forMedia && (!need || !hasCapability(resolved, need))) {
+    const refusal = { code: 'forbidden', message: 'This access token is not allowed to do that.', capability: need }
+    return c.json({ error: refusal }, 403)
+  }
+  // `/v1/*` only needs models:use, but its auto-swap path LOADS whatever model the body
+  // names, evicting the owner's — the exact ADR-376 defect (see isFacadeOnlyKey) that
+  // made "models:load" advice for link tokens. Without models:load, this request may use
+  // only what is already loaded; ModelRouter refuses the load (see modelLoadsRefused).
+  if (!hasCapability(resolved, 'models:load')) return remoteGrant.run(true, () => noModelLoads.run(true, next))
+  return remoteGrant.run(true, next)
 }
 
 /** The credential read (src/api/auth-routes.ts): admitted callers only, no capability needed. */

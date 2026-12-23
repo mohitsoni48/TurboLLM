@@ -1270,7 +1270,7 @@ These were recorded while planning `docs/dexter/media-generation-api-web-typescr
 
 ## MGAP-RP-7: `lanAuth` chooses the refusal shape with inline path tests
 
-- **Where:** `turbollm/src/auth.ts:1140-1150` (the remote-grant branch: the media failure body for `need === 'media:generate' || path === '/api/v1/events'`, otherwise the generic `forbidden` body).
+- **Where:** `turbollm/src/auth.ts` `holdToRemoteGrant` (moved out of `lanAuth` for RTMD-SF-INT-11; the remote-grant branch: the media failure body for `need === 'media:generate' || path === '/api/v1/events'`, otherwise the generic `forbidden` body).
 - **Problem:** the refusal policy is spread between `requiredCapability` and ad-hoc conditions in the middleware (One reason to change). The plan must add one more condition (`/v1` media paths keep the generic body).
 - **Evidence:** the `/v1` media paths map to `media:generate` but must answer the existing body (`common.md` Errors table, em-010). Without care they would take the media route body, which a test of either shape would catch only by chance.
 - **Proposal:** the capability table (RP-8) carries the refusal shape per route group, and `lanAuth` only looks it up.
@@ -2583,3 +2583,23 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Proposal:** delete both with the override once CHEF-C-070.3 is decided.
 - **Size and risk:** small. **Blocks this feature?** No.
 - **Status:** done in the CHEF-C-107 completion commit (58a5f3c1): `legacyIntake`, `queue/workflows.ts` and `comfyui-graph.ts` are deleted.
+
+## RTMD-RP-INT-11: `lanAuth` is still one 63-line middleware of cognitive complexity 57
+
+- **Where:** `turbollm/src/auth.ts` `lanAuth` (about lines 974-1144); the file is 598 counted lines against a 300 limit.
+- **Problem:** one function decides cross-site refusal, the connect UI header, loopback trust, the Tailscale Serve identity, Cloudflare Access and the key check in sequence (one thing per function, short enough to read at a glance). Biome reports complexity 57 (max 15) and 63 lines (max 50).
+- **Evidence:** every new admission rule lands inside it and raises the baselined finding: the CHEF-C-090.8 whoami early return took it from 73 to 76 and blocked the route-modules submit (RTMD-SF-INT-11) until the remote-grant branch was moved to `holdToRemoteGrant`.
+- **Proposal:** a small pipeline of named admission steps (`refuseCrossSiteWrite`, `admitLocalCaller`, `admitServeIdentity`, `admitAccessLogin`, `admitByKey`), each returning a refusal, an admission or "not decided", with `lanAuth` running them in order; move them to an `auth/` module so `auth.ts` drops below the file limit.
+- **Safety net:** `src/auth*.test.ts`, `src/link/link-auth.test.ts`, `src/server.ext-remote.test.ts`, `src/server.connect-ui-header.test.ts`, `src/server.api-cors.test.ts`, `src/server.app-proof.test.ts`, the media access tests and `src/chat/test/chef-whoami.test.ts`.
+- **Size and risk:** one file split into a few; high (every request passes through it).
+- **Blocks this feature?** No.
+
+## RTMD-INT-RP-1: The ComfyUI guard units and the download manager log through the global console, so their test rigs patch it
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts:80` (holders `warn: console.warn`), `comfy-guard-reload.ts:150,184,197,211,270` and `comfy-guard-reverse-gate.ts:64-69` (direct `console.log`/`console.warn`); their rigs `turbollm/src/engines/test/test-support/guard-rig.ts` (`installCaptures` replaces `console.log/warn/error`) and `turbollm/src/downloads/test/test-support/download-harness.ts:306-311` (`captureConsoleWarnings` replaces `console.warn`).
+- **Problem:** an outbound effect (the log) not behind an injected boundary; tests reach it by patching process-wide mutable state (code-quality: Structure, every outbound effect through an injected boundary).
+- **Evidence:** the test-support inspection TSUP-C-034.6 had to list these two rigs by name (RTMD-SF-INT-7); a rig that patches the console hides every other line written during its tests, and two rigs active together would capture each other's lines.
+- **Proposal:** give the guard units and the download manager one `WarnLine`/log port (the prompt-cache unit already takes `warn: WarnLine`), wired to `stderrWarn` at the composition root; the rigs pass a recording port and stop touching the console.
+- **Safety net:** the gpgs_guard vector replay (comfy-guard.characterisation.test.ts) and the dlsf failure-warning tests, which already assert the exact lines.
+- **Size and risk:** 4 production files of gpu-guard-split, 1 of downloads-safety, the two rigs; the guard's public surface (GPGS-C-102.3) is unchanged since ports are construction-time.
+- **Blocks this feature?** no.

@@ -1,19 +1,17 @@
 // The storage probe of media-store-integrity checks.md (Harness): every read of the media storage folder and of the
-// media record table that these checks make goes through this module. It opens `<data>/turbollm.db` read-only on its own connection, so it never
-// touches the daemon's handle and never writes; a crash image is read through a copy, because even a read-only
-// connection may change a database left mid-write. When test-support's shared probe lands
-// (`media/test/test-support/storage-probe.ts`, TSUP-C-030: `StorageProbe.mediaRecords()`), this module delegates to it
-// and its callers stay as they are.
+// media record table that these checks make goes through this module. It reads the store through test-support's shared
+// read-only storage probe (`media/test/test-support/storage-probe.ts`, TSUP-C-030), so it never touches the daemon's
+// handle and never writes; a crash image is read through a copy, because even a read-only connection may change a
+// database left mid-write.
 //
 // It also holds the hold probe of checks.md: the item IDs the media store holds in memory waiting for a chat reference
 // (an import's deferred registration, MSTI-C-108), read from the store and never changed.
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { tmpDir } from '../../../../test-support/tmp'
+import { StorageProbe } from '../../test-support/storage-probe'
 
-const DATABASE_FILE = 'turbollm.db'
 const TEMP_FOLDER = '.tmp'
 /** Folders under the media storage that hold no media file (the workflow records of media-generation/workflows). */
 const NOT_MEDIA_FILES = new Set([TEMP_FOLDER, 'workflows', 'swap-record.json'])
@@ -52,19 +50,15 @@ export interface MediaRecordRow {
 
 /** Every record of the media record table of the daemon (running or stopped) whose data folder is `dataDir`. */
 export function mediaRecords(dataDir: string): MediaRecordRow[] {
-  const db = new DatabaseSync(join(dataDir, DATABASE_FILE), { readOnly: true })
+  const probe = StorageProbe.open(dataDir)
   try {
-    const columns = new Set((db.prepare('PRAGMA table_info(media_items)').all() as { name: string }[]).map((column) => column.name))
-    const visible = columns.has('visible') ? 'visible' : '1'
-    const rows = db.prepare(`SELECT id, deleted_at, ${visible} AS visible, file_gone FROM media_items`).all() as {
-      id: string
-      deleted_at: number | null
-      visible: number
-      file_gone: number
-    }[]
+    const visible = probe.columns('media_items').includes('visible') ? 'visible' : '1'
+    const rows = probe.rows<{ id: string; deleted_at: number | null; visible: number; file_gone: number }>(
+      `SELECT id, deleted_at, ${visible} AS visible, file_gone FROM media_items`,
+    )
     return rows.map((row) => ({ id: row.id, deletedAt: row.deleted_at, visible: row.visible !== 0, fileGone: row.file_gone !== 0 }))
   } finally {
-    db.close()
+    probe.close()
   }
 }
 
@@ -82,13 +76,13 @@ function probeCopy(image: string): string {
 
 /** When the API video `videoId` was marked deleted (null when it was not), read from the API's video table. */
 export function apiVideoDeletedAt(dataDir: string, videoId: string): number | null {
-  const db = new DatabaseSync(join(dataDir, DATABASE_FILE), { readOnly: true })
+  const probe = StorageProbe.open(dataDir)
   try {
-    const row = db.prepare('SELECT deleted_at FROM api_videos WHERE id = ?').get(videoId) as { deleted_at: number | null } | undefined
+    const row = probe.row<{ deleted_at: number | null }>('SELECT deleted_at FROM api_videos WHERE id = ?', videoId)
     if (!row) throw new Error(`the API video table holds no row ${videoId}`)
     return row.deleted_at
   } finally {
-    db.close()
+    probe.close()
   }
 }
 

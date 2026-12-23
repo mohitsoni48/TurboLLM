@@ -91,11 +91,13 @@ for (const id of ['ro-004', 'ro-016']) {
 }
 
 for (const id of ['ro-005', 'ro-003']) {
-  test(`ERRS-C-001.9 with the engine ${id === 'ro-005' ? 'turning running at 130001 ms' : 'never running'}, the wait ends at 130001 ms with the not-ready skip line and no restore request (vector:errs_restore_outcome/${id})`, async () => {
+  test(`ERRS-C-001.9 with the engine ${id === 'ro-005' ? 'turning running at 130001 ms' : 'never running'}, the wait ends at the 130000 ms deadline with the not-ready skip line and no restore request (vector:errs_restore_outcome/${id})`, async () => {
     const { at } = await deadlineRun(id)
-    assert.deepEqual(at.at_130000, { restores: 0, skips: [] }, 'at 130000 ms: no line and no request yet')
-    assert.equal(at.at_130001.skips.length, 1, `at 130001 ms: exactly the not-ready skip line; ${JSON.stringify(at)}`)
-    assert.match(at.at_130001.skips[0], REASON.not_ready_in_time)
+    assert.deepEqual(at.at_129999, { restores: 0, skips: [] }, 'at 129999 ms: no line and no request yet')
+    assert.equal(at.at_130000.restores, 0, 'at 130000 ms: no restore request')
+    assert.equal(at.at_130000.skips.length, 1, `at 130000 ms: exactly the not-ready skip line; ${JSON.stringify(at)}`)
+    assert.match(at.at_130000.skips[0], REASON.not_ready_in_time)
+    assert.equal(at.at_end.skips.length, 1, 'no further skip line by the end')
     assert.equal(at.at_end.restores, 0, 'no restore request by the end, the late running state included')
   })
 }
