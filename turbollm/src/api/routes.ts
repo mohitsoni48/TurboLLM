@@ -6,6 +6,7 @@ import type { Hono } from 'hono'
 import type { Deps } from '../deps'
 import { registerActivityRoutes } from './active-work'
 import { registerAppUpdateRoutes } from './app-update-routes'
+import { registerAuthRoutes } from './auth-routes'
 import { registerArtifactRoutes } from './artifact-routes'
 import { registerBuildRoutes } from './build-routes'
 import { registerDiagnosticsRoutes } from './diagnostics-routes'
@@ -58,6 +59,7 @@ export function registerApi(app: Hono, d: Deps): void {
   registerMcpRoutes(app, d)
   registerTelemetryRoutes(app, d)
   registerNetworkInfoRoutes(app, d)
+  registerAuthRoutes(app, d)
   registerDownloadsHfRoutes(app, d)
   registerKeysConnectRoutes(app, d)
 

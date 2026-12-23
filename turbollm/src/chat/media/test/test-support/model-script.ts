@@ -3,15 +3,28 @@
 // server; the stand-in llama-server the daemon's real Manager spawns (script-engine.ts) forwards every chat request
 // here, so the daemon's swap unloads and reloads the model as it would a real one. It records every request with its
 // arrival time: the messages, the tool definitions offered and the image bytes. A text chunk marked `hold` is streamed
-// and then held, with the reply still open, until the test releases it.
+// and then held, with the reply still open, until the test releases it; a whole (non-streamed) answer holding such a
+// chunk is sent only once released.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-/** One step of a scripted engine reply. The daemon's stream parser withholds up to 29 characters as <think> lookahead
- *  (generation-core.ts), so text before a `hold` must be longer than that to reach the turn stream while held. */
+/** One step of a scripted engine reply. The daemon's stream parser holds back only an end that could start a tag
+ *  (parser.ts, chat-engine-fixes CHEF-C-031), so text before a `hold` reaches the turn stream while held unless its
+ *  end could start one. */
 export type ScriptStep =
   | { text: string; hold?: boolean }
   | { call: string; args: Record<string, unknown>; id?: string }
+  /** A call whose argument text is sent exactly as written, parseable or not (chat-engine-fixes CHEF-C-021). */
+  | { call: string; argsText: string; id?: string }
+  /** A whole (non-streamed) answer whose message `content` is sent as given, not as text, so reading the answer
+   *  fails inside the daemon (chat-engine-fixes CHEF-C-043.1). Streamed answers never use it. */
+  | { content: unknown }
+  /** The final usage chunk a real engine streams when asked (`stream_options.include_usage`): the request's prompt
+   *  size and the reply's length, counted at CHARS_PER_TOKEN characters a token (chat-engine-fixes CHEF-C-050.2). */
+  | { usage: 'counted' }
+
+/** The stand-in tokenizer of a `usage` step: about four characters of English text a token. */
+const CHARS_PER_TOKEN = 4
 
 export interface OfferedTool {
   name: string
@@ -147,11 +160,11 @@ export class ModelScript {
       waiter.resolve()
     }
     const steps = this.scripts.shift() ?? [{ text: UNSCRIPTED_REPLY }]
-    if (body.stream === false) return this.answerWhole(res, steps)
-    await this.answerStreamed(req, res, steps)
+    if (body.stream === false) return this.answerWhole(req, res, steps)
+    await this.answerStreamed(req, res, steps, messages)
   }
 
-  private async answerStreamed(req: IncomingMessage, res: ServerResponse, steps: ScriptStep[]): Promise<void> {
+  private async answerStreamed(req: IncomingMessage, res: ServerResponse, steps: ScriptStep[], messages: EngineMessage[]): Promise<void> {
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     let closed = false
     req.on('close', () => {
@@ -165,17 +178,27 @@ export class ModelScript {
         if (step.hold) await this.holdUntilReleased(() => closed)
         continue
       }
-      calls.push({ id: step.id ?? this.nextCallId(), name: step.call, args: JSON.stringify(step.args) })
+      if ('content' in step || 'usage' in step) continue
+      calls.push({ id: step.id ?? this.nextCallId(), name: step.call, args: 'argsText' in step ? step.argsText : JSON.stringify(step.args) })
     }
     calls.forEach((call, index) => {
       res.write(chunk({ tool_calls: [{ index, id: call.id, type: 'function', function: { name: call.name, arguments: call.args } }] }, null))
     })
     res.write(chunk({}, calls.length > 0 ? 'tool_calls' : 'stop'))
+    if (steps.some((step) => 'usage' in step)) res.write(usageChunk(countedUsage(messages, steps)))
     res.end('data: [DONE]\n\n')
   }
 
-  private answerWhole(res: ServerResponse, steps: ScriptStep[]): void {
-    const text = steps.flatMap((s) => ('text' in s ? [s.text] : [])).join('')
+  /** A whole answer is sent once every `hold` step is released (a summary held while a compaction runs). */
+  private async answerWhole(req: IncomingMessage, res: ServerResponse, steps: ScriptStep[]): Promise<void> {
+    let closed = false
+    req.on('close', () => {
+      closed = true
+    })
+    if (steps.some((s) => 'text' in s && s.hold)) await this.holdUntilReleased(() => closed)
+    if (closed) return
+    const raw = steps.find((s): s is { content: unknown } => 'content' in s)
+    const text = raw ? raw.content : steps.flatMap((s) => ('text' in s ? [s.text] : [])).join('')
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(
       JSON.stringify({
@@ -208,6 +231,26 @@ export class ModelScript {
 
 function chunk(delta: Record<string, unknown>, finish: string | null): string {
   return `data: ${JSON.stringify({ id: 'script', object: 'chat.completion.chunk', created: 1, model: 'script', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+}
+
+/** The usage a `usage` step reports: the prompt's text and the reply's text, each counted at CHARS_PER_TOKEN. */
+function countedUsage(messages: EngineMessage[], steps: ScriptStep[]): { prompt_tokens: number; completion_tokens: number; total_tokens: number } {
+  const promptChars = messages.reduce((sum, message) => sum + textOf(message.content).length, 0)
+  const replyChars = steps.reduce((sum, step) => sum + ('text' in step ? step.text.length : 0), 0)
+  const prompt = Math.ceil(promptChars / CHARS_PER_TOKEN)
+  const completion = Math.max(1, Math.ceil(replyChars / CHARS_PER_TOKEN))
+  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion }
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return (content as { type?: string; text?: string }[]).map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('')
+}
+
+/** The last chunk of a stream that includes usage: no choices, only the usage (OpenAI's `include_usage` form). */
+function usageChunk(usage: Record<string, number>): string {
+  return `data: ${JSON.stringify({ id: 'script', object: 'chat.completion.chunk', created: 1, model: 'script', choices: [], usage })}\n\n`
 }
 
 function readBody(req: IncomingMessage): Promise<string> {

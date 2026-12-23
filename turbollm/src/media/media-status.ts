@@ -4,15 +4,17 @@
 // what the module last heard, for `/api/v1/status`, which answers at once and is polled every few seconds. The `nsfw`
 // block is media-generation/nsfw-blur's (MGNB-C-105).
 import type { MediaGenerationStatus, MediaHoldReason, MediaNsfwStatus, MediaRunningJob, MediaStorageSummary } from '../contract/media-status'
+import type { AvailabilityOwner } from './availability-owner'
 import type { Forwarding } from './backend/forwarding/forwarding'
 import type { MediaCredential } from './domain/access'
 import { OWNER } from './http/credential'
-import type { MediaEvent, MediaEventListener } from './events/media-event-hub'
 import type { AvailabilityView, JobService } from './job-service'
 import type { MediaStore } from './store/media-store'
 
 export interface MediaStatusDeps {
   jobs: JobService
+  /** The availability owner the status composes from; `jobs.availability()` reports to it (CHEF-C-108). */
+  availability: AvailabilityOwner
   store: MediaStore
   forwarding: Forwarding | null
   /** The backend selected in Settings > Media generation. */
@@ -31,8 +33,7 @@ const NSFW_OFF: NsfwBlock = {
   known: () => ({ blur: false, classifier: { state: 'off', count: null, machine: null, forwarded: false } }),
 }
 
-export class MediaStatusBoard implements MediaEventListener {
-  private availability: AvailabilityView | null = null
+export class MediaStatusBoard {
   private hostStorage: MediaStorageSummary | null = null
   private refreshing = false
   private nsfw: NsfwBlock = NSFW_OFF
@@ -44,25 +45,19 @@ export class MediaStatusBoard implements MediaEventListener {
     this.nsfw = block
   }
 
-  event(event: MediaEvent): void {
-    if (event.name === 'mgen.availability') this.availability = availabilityFrom(event.data)
-  }
-
-  preview(): void {
-    // Previews change nothing the status shows.
-  }
-
   /** The status as `viewer` may see it, read from the backend or the media host now. */
   async read(viewer: MediaCredential): Promise<MediaGenerationStatus> {
-    this.availability = await this.deps.jobs.availability()
-    if (this.deps.forwarding && this.availability.state === 'ready') this.hostStorage = await this.hostSummary(this.deps.forwarding)
-    return this.compose(viewer, this.availability, await this.nsfw.read())
+    const probed = await this.deps.jobs.availability()
+    const availability = this.deps.availability.current() ?? probed
+    if (this.deps.forwarding && availability.state === 'ready') this.hostStorage = await this.hostSummary(this.deps.forwarding)
+    return this.compose(viewer, availability, await this.nsfw.read())
   }
 
   /** The owner's status (`/api/v1/status` is for the owner and full-access keys) from what was last heard; the first call also starts a read, so the next one knows more. */
   known(): MediaGenerationStatus {
-    if (!this.availability) this.refresh()
-    return this.compose(OWNER, this.availability ?? { state: 'starting', modes: [] }, this.nsfw.known())
+    const availability = this.deps.availability.current()
+    if (!availability) this.refresh()
+    return this.compose(OWNER, availability ?? { state: 'starting', modes: [] }, this.nsfw.known())
   }
 
   private refresh(): void {
@@ -104,11 +99,6 @@ export class MediaStatusBoard implements MediaEventListener {
     if (!this.deps.forwarding || !machine) return null
     return { machine, state: availability.state === 'forward_unreachable' ? 'unreachable' : 'reachable' }
   }
-}
-
-function availabilityFrom(data: Record<string, unknown>): AvailabilityView {
-  const modes = Array.isArray(data.modes) ? data.modes.filter((mode): mode is string => typeof mode === 'string') : []
-  return { state: String(data.state ?? 'starting'), modes, ...(typeof data.machine === 'string' ? { machine: data.machine } : {}) }
 }
 
 function runningFrom(value: unknown): MediaRunningJob | null {

@@ -25,6 +25,16 @@ import { hostNsfw, NSFW_OFF, type NsfwStatusWire } from './mgnb-wire'
 export type { RecordedRequest } from './fake-daemon-table'
 
 export type Credential = 'owner' | 'remote_with_media' | 'remote_without_media'
+
+/** What the credential read `GET /api/v1/auth/whoami` answers for each credential (chat-engine-fixes CHEF-C-109,
+ *  CHEF-PLAN-SF-11, test support under CHEF-C-002.4): the owner's page every capability the daemon defines, a remote
+ *  token its grant's list. The owner holds `config:write`, the remote credentials do not, as the settings read decides
+ *  today. */
+export const WHOAMI_CAPABILITIES: Readonly<Record<Credential, readonly string[]>> = {
+  owner: ['models:use', 'models:wake', 'models:load', 'models:unload', 'downloads:read', 'downloads:write', 'config:read', 'config:write', 'media:generate'],
+  remote_with_media: ['models:use', 'media:generate'],
+  remote_without_media: ['models:use'],
+}
 export type QueuePhase = 'idle' | 'running' | 'reloading'
 export type HoldReason = 'queue' | 'gate_node' | 'both' | null
 
@@ -286,6 +296,7 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const configAllowed = credential === 'owner'
 
   const route = (method: string, path: string, body: unknown, signal: AbortSignal | null | undefined): Response => {
+    if (path === '/api/v1/auth/whoami') return json(200, { capabilities: WHOAMI_CAPABILITIES[credential] })
     if (path === '/api/v1/events') return mediaAllowed || configAllowed ? openEventStream(signal) : refusal(403, 'forbidden')
     if (path === '/api/v1/status') return configAllowed ? json(200, fullStatus()) : refusal(403, 'forbidden')
     if (path === '/api/v1/settings/network') return configAllowed ? json(200, networkInfo()) : refusal(403, 'forbidden')

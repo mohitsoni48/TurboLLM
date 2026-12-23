@@ -9,7 +9,6 @@ import { type ModelFileDownloads, ModelDownloads } from './model-downloads'
 import { ModelRemoval } from './model-removal'
 import type { MediaClock } from '../clock'
 import type { Mode } from '../domain/values'
-import type { WorkflowDefinition } from '../queue/workflows'
 import { DefaultsInEffect } from './defaults-in-effect'
 import { ImportStaging } from './import-staging'
 import { NodeListingState } from './node-listing'
@@ -23,7 +22,6 @@ export interface WorkflowsModuleDeps {
   dataDir: string
   /** Test builds only: a manifest file in place of the bundled one. */
   manifestPath?: string
-  legacy: ReadonlyMap<Mode, WorkflowDefinition>
   activeChoices: ActiveChoices
   availability(): Promise<{ state: string }>
   nodeListing(signal: AbortSignal): Promise<Record<string, unknown> | null>
@@ -70,7 +68,7 @@ export class WorkflowsModule {
       log: deps.log,
     })
     this.editing = new WorkflowEditing(this.catalog, new ImportStaging(), deps.log)
-    this.resolver = new CatalogResolver(this.catalog, deps.legacy, deps.random)
+    this.resolver = new CatalogResolver(this.catalog, deps.random)
     const location = comfyLocation(deps.comfy)
     const record = new DownloadedFiles(deps.dataDir, deps.log)
     this.removal = new ModelRemoval({

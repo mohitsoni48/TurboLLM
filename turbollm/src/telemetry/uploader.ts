@@ -18,6 +18,7 @@ import { readQueue, remove } from './queue'
 import { recordSent } from './log'
 import { telemetryDisabled } from './disabled'
 import { REGISTRY, type EventName } from './schema'
+import { telemetryFailures } from './failure-log'
 
 /** The ingest endpoint. Public and openly documented — there is nothing secret
  *  about the URL, and pretending otherwise would be security theatre. */
@@ -76,20 +77,33 @@ export async function flush(dataDir: string, level: string, transport: Transport
       recordSent(dataDir, events)
       for (const q of sendable) remove(dataDir, q.file)
     }
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('upload', error)
     // Best-effort by contract: a telemetry failure is never the user's problem.
   }
 }
 
 /** The real transport. Short timeout — a hanging ingest must not keep a handle
- *  open or delay shutdown. */
+ *  open or delay shutdown. A send that fails on the network (no connection, the
+ *  deadline passed) is a failed upload, not an unexpected error: the queue stays
+ *  for a later try and nothing is logged (CHEF-C-040). */
 const httpTransport: Transport = async (events) => {
   const signal = AbortSignal.timeout(10_000)
-  const res = await fetch(INGEST_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(events),
-    signal,
-  })
-  return res.ok
+  try {
+    const res = await fetch(INGEST_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(events),
+      signal,
+    })
+    return res.ok
+  } catch (error) {
+    if (isNetworkFailure(error)) return false
+    throw error
+  }
+}
+
+/** fetch's own failure to reach the ingest (a TypeError), or its deadline or abort. */
+function isNetworkFailure(error: unknown): boolean {
+  return error instanceof TypeError || (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError'))
 }

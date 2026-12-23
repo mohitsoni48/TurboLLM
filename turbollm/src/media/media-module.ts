@@ -1,6 +1,8 @@
 // The media generation module as the daemon wires it (MGEN-C-100-115): its schema and storage, the event hub, the
 // selected backend, the queue and its runner, boot recovery and stop. Routes and the event channel reach it through
 // `jobs` and `store`; the boot passes the platform's backends and, for tests, a clock.
+import type { AvailabilityOwner } from './availability-owner'
+import type { ComfyDeadlines } from './backend/comfyui/comfyui-client'
 import type { MediaBackend } from './backend/contract'
 import type { BackendSwitch } from './backend/backend-switch'
 import type { MediaClock } from './clock'
@@ -14,8 +16,6 @@ import type { QueueStatus } from './queue/queue-status'
 import { AcceptanceLock } from './queue/acceptance-lock'
 import { JobIntake } from './queue/job-intake'
 import type { JobRepository } from './queue/job-repository'
-import type { WorkflowDefinition } from './queue/workflows'
-import type { Mode } from './domain/values'
 import { PASS_THROUGH_RESOLVER } from './workflows/workflow-resolver'
 import { WorkflowsModule } from './workflows/workflows-module'
 import type { ModelFileDownloads } from './workflows/model-downloads'
@@ -40,10 +40,10 @@ export interface MediaModuleOptions {
   gpu: QueueGpuHold
   /** A forwarding device (the Android daemon) hands every job and media item to its linked media host (MGEN-W-001). */
   platform: 'desktop' | 'android'
-  /** Test builds only: a workflow taking its mode's place with the parent's resolution (MGEN-C-013.4). */
-  legacyWorkflows: ReadonlyMap<Mode, WorkflowDefinition>
   /** Test builds only: the manifest file read in place of the bundled one (MGWF-C-102). */
   workflowManifest?: string
+  /** Test builds only: shortened ComfyUI call deadlines (CHEF-C-062). */
+  comfyDeadlines?: ComfyDeadlines
   /** The active workflow per mode, kept in config (MGWF-C-060). */
   activeWorkflows: ActiveChoices
   /** Draws a job's seed when it asks for none. */
@@ -57,6 +57,8 @@ export const NO_GPU_HOLD: QueueGpuHold = { acquire: async () => undefined, relea
 
 export class MediaModule {
   readonly events: MediaEventHub
+  /** The one owner of availability: every probe reports to it, and it alone publishes it (CHEF-C-108). */
+  readonly availability: AvailabilityOwner
   readonly store: MediaStore
   /** The jobs the routes and the event channel reach: the local queue, or the media host's through the link. */
   readonly jobs: JobService
@@ -82,6 +84,7 @@ export class MediaModule {
   constructor(private readonly options: MediaModuleOptions) {
     const parts = buildMediaParts(options)
     this.events = parts.events
+    this.availability = parts.availability
     this.files = parts.files
     this.store = parts.store
     this.repo = parts.jobRecords
@@ -96,8 +99,7 @@ export class MediaModule {
     this.availabilityWatch = new AvailabilityWatch(options.clock, () => this.watchTick(), (line) => console.warn(line))
     const resolver = this.workflows?.resolver ?? PASS_THROUGH_RESOLVER
     this.intake = new JobIntake({ rules: { workflows: resolver }, jobs: this.jobs, lock: this.acceptanceLock })
-    this.statusBoard = new MediaStatusBoard({ jobs: this.jobs, store: this.store, forwarding: this.forwarding, backend: () => options.config().mediaGeneration.backend })
-    this.events.subscribe(this.statusBoard)
+    this.statusBoard = new MediaStatusBoard({ jobs: this.jobs, availability: this.availability, store: this.store, forwarding: this.forwarding, backend: () => options.config().mediaGeneration.backend })
   }
 
   /** The snapshot a subscriber gets first: the jobs' snapshot and the status (MGEN-C-041, MGEN-C-112). */
@@ -160,7 +162,6 @@ export class MediaModule {
     return new WorkflowsModule({
       dataDir: options.dataDir,
       manifestPath: options.workflowManifest,
-      legacy: options.legacyWorkflows,
       activeChoices: options.activeWorkflows,
       availability: () => this.jobs.availability(),
       nodeListing: (signal) => this.backend.nodeListing(signal),
@@ -179,7 +180,7 @@ export class MediaModule {
   }
 
   private forwardingFor(options: MediaModuleOptions): Forwarding {
-    const forwarding = new Forwarding({ db: options.db.handle, config: options.config, clock: options.clock, store: this.store, events: this.events, status: this.status })
+    const forwarding = new Forwarding({ db: options.db.handle, config: options.config, clock: options.clock, store: this.store, events: this.events, availability: this.availability, status: this.status })
     forwarding.start()
     return forwarding
   }

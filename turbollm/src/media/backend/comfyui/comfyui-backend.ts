@@ -9,8 +9,7 @@ import { availabilityOf } from '../../domain/availability'
 import { isAddressOnThisMachine } from '../../domain/shares-gpu-default'
 import { thisMachineAddresses } from '../../shares-gpu'
 import type { ComfyLauncher } from './comfy-launcher'
-import { ComfyClient, ComfyRefusal, type OutputFile, type UploadedInput } from './comfyui-client'
-import { promptGraph } from './comfyui-graph'
+import { ComfyClient, type ComfyDeadlines, ComfyRefusal, ComfyUnreachable, type OutputFile, type UploadedInput } from './comfyui-client'
 import { ComfySocket, type ComfyMessage } from './comfyui-socket'
 
 export interface ComfySettings {
@@ -52,8 +51,9 @@ export class ComfyBackend implements MediaBackend {
   constructor(
     private readonly settings: () => ComfySettings,
     private readonly launcher: ComfyLauncher,
+    deadlines: ComfyDeadlines = {},
   ) {
-    this.client = new ComfyClient(() => settings().url)
+    this.client = new ComfyClient(() => settings().url, deadlines)
     this.socket = new ComfySocket(() => this.client.socketUrl(this.clientId), {
       message: (message) => this.hear(message),
       binary: (bytes) => this.preview(bytes),
@@ -106,10 +106,15 @@ export class ComfyBackend implements MediaBackend {
     return () => this.listeners.delete(listener)
   }
 
+  /** Runs the graph the job's workflow fixed on it; a job with none fails before any upload or prompt (CHEF-C-071.3). */
   async accept(job: BackendJob, inputs: BackendInputs, workflow: unknown): Promise<void> {
+    if (!hasFixedGraph(workflow)) {
+      this.emit({ jobId: job.id, type: 'failure', category: 'backend_failed', detail: 'no workflow graph was fixed on the job' })
+      return
+    }
     await this.socket.open()
     const input = inputs.image ? await this.client.uploadImage(inputs.image.bytes, inputs.image.type) : null
-    const graph = jobGraph(workflow, input) ?? promptGraph(job.mode, job.resolved, input?.name ?? null)
+    const graph = jobGraph(workflow, input)
     const promptId = await this.queue(job, graph, input)
     if (promptId === null) return
     this.prompts.set(promptId, { jobId: job.id, input, outputs: [], nodes: new Set(), nodesTotal: Object.keys(graph).length })
@@ -122,11 +127,13 @@ export class ComfyBackend implements MediaBackend {
     if (preview) this.preview(preview)
   }
 
-  /** Queues the prompt; a prompt ComfyUI refuses ends the job as its failure and removes the upload (SB-11). */
+  /** Queues the prompt; a prompt ComfyUI refuses ends the job as its failure and removes the upload (SB-11). A prompt
+   *  ComfyUI never answered also removes the upload, then throws on as unreachable (CHEF-C-062). */
   private async queue(job: BackendJob, graph: unknown, input: UploadedInput | null): Promise<string | null> {
     try {
       return await this.client.queuePrompt(this.clientId, graph, { turbollm: { job: job.id } })
     } catch (error) {
+      if (error instanceof ComfyUnreachable && input) this.removeInput(input)
       if (!(error instanceof ComfyRefusal)) throw error
       if (input) this.removeInput(input)
       this.emit({ jobId: job.id, type: 'failure', category: 'backend_failed', detail: error.message })
@@ -253,11 +260,21 @@ function declaredType(filename: string): string {
   return types[extension] ?? 'application/octet-stream'
 }
 
+type JobGraph = Record<string, { class_type: string; inputs: Record<string, unknown> }>
+
+interface FixedWorkflow {
+  graph: JobGraph
+  inputImageTargets?: [string, string][]
+}
+
+function hasFixedGraph(workflow: unknown): workflow is FixedWorkflow {
+  const graph = (workflow as { graph?: unknown } | null)?.graph
+  return graph !== null && typeof graph === 'object'
+}
+
 /** The graph fixed on the job at acceptance (MGWF-C-106) with the uploaded image's ComfyUI name written into each
- *  input image target (MGWF-C-065.2); null for a job with no fixed graph (the legacy override). */
-function jobGraph(workflow: unknown, input: UploadedInput | null): Record<string, { class_type: string; inputs: Record<string, unknown> }> | null {
-  const fixed = workflow as { graph?: Record<string, { class_type: string; inputs: Record<string, unknown> }>; inputImageTargets?: [string, string][] } | null
-  if (!fixed?.graph) return null
+ *  input image target (MGWF-C-065.2). */
+function jobGraph(fixed: FixedWorkflow, input: UploadedInput | null): JobGraph {
   const graph = structuredClone(fixed.graph)
   if (input) for (const [node, name] of fixed.inputImageTargets ?? []) if (graph[node]) graph[node].inputs[name] = input.name
   return graph

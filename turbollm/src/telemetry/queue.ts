@@ -22,6 +22,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { validateEvent } from './schema'
+import { telemetryFailures } from './failure-log'
 
 /** Hard cap on queued events. At roughly 400 bytes each this is well under a
  *  megabyte — small enough to never matter, large enough to survive a long
@@ -55,7 +56,8 @@ export function enqueue(dataDir: string, event: unknown): boolean {
     writeFileSync(join(dir, `${Date.now()}-${randomUUID()}.json`), JSON.stringify(result.event))
     trim(dir)
     return true
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('queue_write', error)
     return false
   }
 }
@@ -67,7 +69,8 @@ export function readQueue(dataDir: string): QueuedEvent[] {
   let files: string[]
   try {
     files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('queue_list', error)
     return []
   }
 
@@ -77,7 +80,8 @@ export function readQueue(dataDir: string): QueuedEvent[] {
       const event = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, unknown>
       if (validateEvent(event).ok) out.push({ file, event })
       else remove(dataDir, file)
-    } catch {
+    } catch (error) {
+      telemetryFailures.caught('queue_event_read', error)
       remove(dataDir, file)
     }
   }
@@ -88,7 +92,8 @@ export function readQueue(dataDir: string): QueuedEvent[] {
 export function remove(dataDir: string, file: string): void {
   try {
     rmSync(join(queueDir(dataDir), file), { force: true })
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('queue_remove', error)
     // best-effort
   }
 }
@@ -103,7 +108,8 @@ function trim(dir: string): void {
     for (const stale of files.slice(0, Math.max(0, files.length - MAX_QUEUED_EVENTS))) {
       rmSync(join(dir, stale), { force: true })
     }
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('queue_trim', error)
     // best-effort
   }
 }

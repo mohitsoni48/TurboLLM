@@ -8,7 +8,8 @@
 //   POST   /api/v1/skills/learn-folder  — point at a folder, import/distill skills from it
 import type { Context, Hono } from 'hono'
 import type { Deps } from '../deps'
-import { SkillStore, isBuiltinSkill, isValidSkillId, toSkillId, importSkillsFromFolder, fromSkillMd, reservedSkillIdMessage, reservedSkillIdRefusal, type Skill } from './skills'
+import { SkillStore, isBuiltinSkill, isValidSkillId, toSkillId, importSkillsFromFolder, fromSkillMd, reservedSkillIdMessage, reservedSkillIdRefusal, type Skill, type SkillLibraryFiles } from './skills'
+import { failureText } from './skill-jobs'
 import { isLocalOrAuthenticated } from '../auth'
 import { body } from '../api/http'
 import { nonStringField } from '../util/string-fields'
@@ -39,7 +40,12 @@ function libraryImportSummary(library: { imported: string[]; skipped: string[]; 
   return [summary, ...refused.map(reservedSkillIdMessage)].join(' ')
 }
 
-export function registerAgentRoutes(app: Hono, d: Deps): void {
+/** What the agent routes read through: the skill library import's files (node:fs unless a test hands its own). */
+export interface AgentRoutePorts {
+  skillLibraryFiles?: SkillLibraryFiles
+}
+
+export function registerAgentRoutes(app: Hono, d: Deps, ports: AgentRoutePorts = {}): void {
   const skills = () => new SkillStore(d.store.dir())
   const SKILL_CAP = 200
 
@@ -121,6 +127,7 @@ export function registerAgentRoutes(app: Hono, d: Deps): void {
         const library = importSkillsFromFolder(store, folder, {
           max: room,
           onProgress: (sid) => { if (taskId) d.agentTasks?.step(taskId, `Imported ${sid}`) },
+          files: ports.skillLibraryFiles,
         })
         if (library.imported.length > 0 || library.skipped.length > 0 || library.refused.length > 0) {
           if (taskId) d.agentTasks?.done(taskId, libraryImportSummary(library))
@@ -163,7 +170,8 @@ export function registerAgentRoutes(app: Hono, d: Deps): void {
           }
         }
       } catch (e) {
-        if (taskId) d.agentTasks?.fail(taskId, e instanceof Error ? e.message : 'learn failed')
+        console.error(`[skills] skill_from_folder ${taskId ?? '(untracked)'} failed`, e)
+        if (taskId) d.agentTasks?.fail(taskId, failureText(e))
       }
     })()
     return c.json({ ok: true, learning: true })

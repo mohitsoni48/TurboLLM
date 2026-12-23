@@ -6,7 +6,8 @@
 // is just a filter over this library). Created skills are authored in the background by
 // reading a conversation (see skill-jobs.ts), never hand-typed JSON.
 import { join } from 'node:path'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs'
+import { type Dirent, existsSync, readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs'
+import { skippingExpected } from '../util/expected-file-errors'
 export interface Skill {
   id: string
   name: string
@@ -194,24 +195,27 @@ export function isBuiltinSkill(id: string): boolean {
 export function importSkillsFromFolder(
   store: SkillStore,
   folder: string,
-  opts: { max?: number; onProgress?: (id: string) => void } = {},
+  opts: { max?: number; onProgress?: (id: string) => void; files?: SkillLibraryFiles } = {},
 ): { imported: string[]; skipped: string[]; refused: string[] } {
   const imported: string[] = []
   const skipped: string[] = []
   const refused: string[] = []
   if (!existsSync(folder)) return { imported, skipped, refused }
   const max = opts.max ?? 200
+  const files = opts.files ?? NODE_SKILL_LIBRARY_FILES
   const found: { id: string; text: string }[] = []
   const walk = (dir: string, depth: number): void => {
     if (depth > 5 || found.length >= max) return
-    let entries: import('node:fs').Dirent[]
-    try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return }
+    // A folder missing, gone or not permitted is skipped; any other failure fails the import (CHEF-C-044).
+    const entries = skippingExpected(() => files.readdir(dir))
+    if (!entries) return
     // A SKILL.md in this dir → this dir IS a skill; its folder name is the id. A skill is
     // a leaf — don't descend into it (its references/ may hold example SKILL.md files).
     const skillFile = entries.find((e) => e.isFile() && e.name.toLowerCase() === 'skill.md')
     if (skillFile) {
       const id = toSkillId(dir.split(/[\\/]/).pop() || 'skill')
-      try { found.push({ id, text: readFileSync(join(dir, skillFile.name), 'utf8') }) } catch { /* skip */ }
+      const text = skippingExpected(() => files.readFile(join(dir, skillFile.name)))
+      if (text !== null) found.push({ id, text })
       return
     }
     for (const e of entries) {
@@ -231,6 +235,17 @@ export function importSkillsFromFolder(
     opts.onProgress?.(f.id)
   }
   return { imported, skipped, refused }
+}
+
+/** How the skill library import lists a folder and reads a skill file (UTF-8 text). */
+export interface SkillLibraryFiles {
+  readdir(dir: string): Dirent[]
+  readFile(path: string): string
+}
+
+export const NODE_SKILL_LIBRARY_FILES: SkillLibraryFiles = {
+  readdir: (dir) => readdirSync(dir, { withFileTypes: true }),
+  readFile: (path) => readFileSync(path, 'utf8'),
 }
 
 /** A skill id must be safe to use as a folder name: kebab-case only, no separators,

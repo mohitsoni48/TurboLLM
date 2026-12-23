@@ -23,6 +23,7 @@
 import { readFileSync, mkdirSync } from 'node:fs'
 import { writeFileAtomicSync } from '../util/atomic-write'
 import { join } from 'node:path'
+import { telemetryFailures } from './failure-log'
 
 interface DailyCount {
   day: string
@@ -45,7 +46,8 @@ function readFromDisk(dataDir: string): DailyUsage {
     const parsed: unknown = JSON.parse(readFileSync(usagePath(dataDir), 'utf8'))
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
     return parsed as DailyUsage
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('daily_usage_read', error)
     return {}
   }
 }
@@ -112,7 +114,8 @@ export function recordFeatureUse(
     usage[feature] = { day: today, count: 1 }
     writeToDisk(dataDir, usage)
     return rolled
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('daily_usage_record', error)
     return null
   }
 }
@@ -139,7 +142,8 @@ export function flushStaleDailyUsage(
     }
     if (changed) writeToDisk(dataDir, usage)
     return rolled
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('daily_usage_rollover', error)
     return []
   }
 }
@@ -157,7 +161,8 @@ export function persistDailyUsage(dataDir: string): void {
     const usage = cache.get(dataDir)
     if (usage === undefined) return // nothing recorded this process — nothing to persist
     writeToDisk(dataDir, usage)
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('daily_usage_persist', error)
     // Best-effort by contract (ADR-009).
   }
 }

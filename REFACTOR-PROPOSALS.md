@@ -1517,6 +1517,80 @@ Numbering is local to this feature (ERRS-RP-n). None blocks the plan (`docs/dext
 - **Safety net:** the MGNB forwarding suites and ERRS-C-010.7 to .10.
 - **Size and risk:** two files; touches the nsfw-blur observer contract.
 
+# Raised by chat-engine-fixes (web-typescript planning)
+
+Noticed while writing `docs/dexter/chat-engine-fixes-web-typescript-plan.md`. None is in that feature's diff.
+
+## CHEF-PLAN-RP-1: `ChatTurns` holds every per-chat runtime concern in one 387-line class
+
+- **Where:** `turbollm/src/chat/chat-turns.ts`. It holds the slot, compaction tags, approval waits, generation parks, after-reply side work, reply saves, the heard ledger and turn tracking.
+- **Problem:** one type with many reasons to change. It is over the profile's 300-line cap.
+- **Evidence:**
+  - chat-engine-fixes adds the one-step claim and the request-key registry here;
+  - route-modules (RTMD-C-108) changes its side-work path;
+  - both features edit one file in the same wave.
+- **Proposal:** keep `ChatTurns` as the slot owner (claim, release, stop, slot state). Move the heard ledger, the reply saves and the after-reply side work into their own classes, which the daemon wiring builds beside it.
+- **Safety net:** `chat-turns.test.ts`, `boot.chat-turns-wiring.test.ts`, `active-work.test.ts`, the chat route stop and heard tests.
+- **Size and risk:** one file split into three or four, with every chat route and the active-work probe as callers. Medium.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-2: Telemetry has no injected file system or clock, and keeps a module-level cache
+
+- **Where:** `turbollm/src/telemetry/daily-usage.ts` (module `cache` map), `queue.ts`, `ledger.ts`, `log.ts`, `consent.ts` (direct `node:fs` and `Date`).
+- **Problem:** hidden global state and outbound effects without a boundary.
+- **Evidence:**
+  - Tests must use real temp folders and permissions to force a failure.
+  - The daily-usage cache survives between two daemons in one process.
+  - chat-engine-fixes has to add a file port and a failure-log parameter to each function separately.
+- **Proposal:** one `TelemetryStore` object per daemon, built by the boot wiring over a `TelemetryFiles` port and a clock. The queue, ledger, sent log and daily usage become its methods, and the `Emitter` and the uploader take it.
+- **Safety net:** the existing `telemetry/*.test.ts` suites, plus the chat-engine-fixes telemetry tests.
+- **Size and risk:** about eight files. Telemetry is best-effort, so the risk to users is low, but its privacy invariants (validate on enqueue) must be kept.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-3: Detached work with no owner: part Retry follower, skill writing, learn-folder
+
+- **Where:**
+  - `turbollm/src/chat/media/chat-media-routes.ts:76-79` (`void follower.follow(...)` without a catch);
+  - `turbollm/src/agents/skill-jobs.ts:29-57` (`void (async () => …)()`);
+  - `turbollm/src/agents/agent-routes.ts:115-168` (the same pattern).
+- **Problem:** fire and forget, with no owner to cancel on stop and no single place where a failure is logged.
+- **Evidence:** CHEF-PLAN-SB-4 (an unhandled rejection when a Retry's part cannot be settled), and a daemon stop that cannot wait for these tasks.
+- **Proposal:** one background-task runner, built by the daemon wiring, that starts a named task, reports its failure through `agentTasks` and the log, and is awaited (or aborted) at stop. RP-57 asks the same for agent routes; this extends it to the chat media Retry follower and to skill writing.
+- **Safety net:** the Retry and Details tests (`api-card-retry.test.ts`), the skill task tests, and a stop-during-task test.
+- **Size and risk:** three call sites and one new class. Small.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-4: `Deps.agentTasks` is optional, so every task report is wrapped in `if (taskId)`
+
+- **Where:** `turbollm/src/deps.ts:108`, and the call sites in `skill-jobs.ts` and `agent-routes.ts`.
+- **Problem:** optional members of a service locator (RP-13), and silent branches.
+- **Evidence:** CHEF-PLAN-SB-9: without the registry, a skill or learn-folder failure leaves no trace.
+- **Proposal:** make the task state a required wiring member, with a no-op-free test double. Or have the runner of CHEF-PLAN-RP-3 own it.
+- **Safety net:** the agent route and skill tests.
+- **Size and risk:** `Deps` and its hand-built test copies (about 25 files). Medium, mechanical.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-5: `MediaModule`'s constructor starts the forwarding connection
+
+- **Where:** `turbollm/src/media/media-module.ts:110, 192-196` (`forwardingFor` calls `forwarding.start()`).
+- **Problem:** a hidden side effect in a constructor. Building the module opens a network connection.
+- **Evidence:**
+  - a test that only needs the module's wiring on an android-platform build starts a host connection;
+  - error-surfacing (ERRS-C-105) and chat-engine-fixes (the availability owner) both change this wiring.
+- **Proposal:** the constructor wires the module, and `bootMedia` calls `module.start()` after `recover()`.
+- **Safety net:** the forwarding boot tests (`forward-setup.test.ts`, `forward-link-drop.test.ts`).
+- **Size and risk:** two files. Small.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-6: `MediaStatusBoard.known()` starts a read from inside a getter
+
+- **Where:** `turbollm/src/media/media-status.ts:65-78` (`known()` calls `refresh()`, which runs `read()` in the background).
+- **Problem:** a hidden side effect in a read, plus a fire-and-forget whose failure is only a warn line.
+- **Evidence:** `/api/v1/status` polling every few seconds triggers backend probes as a side effect of composing its answer, which is one source of the concurrent probes behind CHEF-PLAN-SB-2.
+- **Proposal:** with the chat-engine-fixes availability owner in place, `known()` composes from the owner only. The watch, or an explicit boot read, fills the owner the first time.
+- **Safety net:** the status board tests and the `/api/v1/status` media block tests.
+- **Size and risk:** one file. Small.
+
 # Raised by test-support (planning, web-typescript)
 
 Seen while planning `docs/dexter/test-support-web-typescript-plan.md`. None blocks the feature.
@@ -2341,3 +2415,89 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Safety net:** `comfy-guard*.test.ts`, `comfy-guard.errs-restore*.test.ts`, `slot-cache` tests, warn-line-sites.
 - **Size and risk:** four engine files and the guard builder used by tests.
 - **Blocks this feature?** No.
+
+## CHEF-TA-RP-1: Test-support reaches production state by patching instance methods
+
+- **Where:** `turbollm/src/chat/test/test-support/intake-hold.ts` (wraps `deps.media.module.intake.accept`), `chef-retry-follow.test.ts` (wraps `deps.db.updateMessage`), `chef-claims.test.ts` CHEF-C-051.2 (replaces `deps.chatTurns` after boot to pass the planned `beforeClaim` option).
+- **Problem:** the chat-engine-fixes checks need a held or refused parent intake, a throwing settle write and a delay before the slot claim, and the daemon offers no boot seam for any of them, so the tests patch live objects through casts.
+- **Evidence:** each patch is undone in `t.after`, but a rename of the patched member fails at run time, not at type check; swapping `deps.chatTurns` after boot leaves the boot wiring holding the first instance.
+- **Proposal:** offer the three as boot seams beside `MediaBootOptions.backends`: an intake decorator, a store fault hook and `ChatTurns` options in `BootOptions`, and move these tests to them.
+- **Safety net:** the claims, Retry follow-up and forced send suites.
+- **Size and risk:** boot seam plus three test-support helpers; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-2: The comfy-stub has no fault script, so a front proxies it
+
+- **Where:** `turbollm/src/media/test/test-support/comfy-fault-front.ts`, used by `engine-failure*.test.ts`.
+- **Problem:** the stub can refuse a prompt but not an upload, cannot hold a prompt unanswered, answer one with no prompt ID or fail a delete, so a second HTTP server sits in front of it and pipes its event socket by hand.
+- **Evidence:** the first version deadlocked teardown: the server's close waited on piped event sockets, and the daemon's stop waited on the held prompt.
+- **Proposal:** add these faults to `ComfyStub` (`next({ upload: { status } })`, `holdPrompt`, `refuseDelete`) and drop the front.
+- **Safety net:** the engine failure suites and the comfy-stub's own tests.
+- **Size and risk:** one test-support class; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-3: A boot that throws while building the media module leaves the test process running
+
+- **Where:** `turbollm/src/boot.ts` (`bootDaemon`, media boot at line 397), `turbollm/src/media/media-module.ts:112` and `:172` (`MediaModule` builds `WorkflowsModule` in its constructor), `turbollm/src/media/test/test-support/media-boot-seam.ts` (`bootWithSeam`).
+- **Problem:** errors are not cleaned up at the boundary: when `readManifest` throws inside the `MediaModule` constructor, what the boot had already started (listener, ticks, timers) is neither closed nor handed back, and `bootWithSeam` only releases the telemetry and data-folder holds.
+- **Evidence:** a test given a manifest whose entry ID was not `default.<mode>` failed at once, then its process stayed alive until killed (node:test: "Promise resolution is still pending but the event loop has already resolved"), so one wrong fixture hangs a whole run.
+- **Proposal:** `bootDaemon` closes everything it started when a later step throws (one `try`/`catch` around the steps after the bind, calling the same close as `stop`); build the media module's parts before the bind, or in a factory that cannot throw half-way.
+- **Safety net:** a boot test that injects a throwing manifest and asserts the call rejects and no listener or timer is left (`process.getActiveResourcesInfo()` before and after).
+- **Size and risk:** `boot.ts` and `media-module.ts`; every daemon test boots through them, medium.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-4: Test support writes files and proxies streams outside the project's rules
+
+- **Where:** `turbollm/src/chat/test/test-support/skill-tasks.ts:68` (`writeEntry`, `writeFileSync`), `turbollm/src/media/test/test-support/comfy-fault-front.ts:55-56` (`.pipe()` on the event socket) and `:114` (`fetch` with no deadline).
+- **Problem:** the quality profile's rules (`dexter-atomic-file-write`, `dexter-stream-pipeline`, `dexter-fetch-deadline`) flag these lines; test support is held to the same rules as program code.
+- **Evidence:** `ast-grep scan --config .dexter/quality/web/sgconfig.yml` reports the four lines; a stuck stub answer hangs the front's `fetch` with no deadline, which is how its first version deadlocked teardown (CHEF-TA-RP-2).
+- **Proposal:** write fixture files with `writeFileAtomicSync`; join the sockets with `pipeline()` and destroy both on error; give the forwarding `fetch` `AbortSignal.timeout`.
+- **Safety net:** the engine failure, availability and skill task suites that use these helpers.
+- **Size and risk:** two test-support files; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-5: The JSON completion tests patch the global fetch
+
+- **Where:** `turbollm/src/agents/json-completion.test.ts:40-49` (`engine()` replaces `globalThis.fetch`), with `jsonCompletion` (`src/agents/json-completion.ts`) calling the global `fetch`.
+- **Problem:** the engine call is not behind an injected boundary, so the tests change global state to observe it.
+- **Evidence:** any other request made in the same process while a test runs (a daemon, a stub) is answered by the fake; the patch is restored in `t.after` only.
+- **Proposal:** pass the completion call as a port (the `complete` seam of CHEF-C-043.2, plan 3.7), or a `fetchImpl` as `compactConversation` already takes, and drive these tests through it or through model-script.
+- **Safety net:** the four tests of that file, unchanged in their assertions.
+- **Size and risk:** one test file and the distiller and reviewer call sites; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-6: The test boot copies the daemon's media seam field by field
+
+- **Where:** `turbollm/src/media/test/test-support/media-daemon.ts` (`MediaBootOptions` and the `media: MediaSeam = { ... }` list in `bootMediaDaemon`), against `turbollm/src/media/media-boot.ts` (`MediaBootOptions`).
+- **Problem:** the test options restate each daemon seam field and the boot copies them one by one, so a seam field the daemon gains is silently dropped (a hidden dependency kept in step by hand).
+- **Evidence:** CHEF-IMPL-SF-4: `comfyDeadlines` was left out, so CHEF-C-062.1 and CHEF-C-062.2 ran on the 30 s production deadline and timed out; the engine failure rig hid it behind a cast.
+- **Proposal:** type the test options' media part as `Partial<MediaSeam>` (its own fields: backend choice, ComfyUI settings, config) and pass that part through whole, so a new daemon seam field reaches the daemon with no test-support change.
+- **Safety net:** `boot-seam.test.ts` (TSUP-C-020, TSUP-C-021) and `engine-failure.test.ts` CHEF-C-062.1 and CHEF-C-062.2.
+- **Size and risk:** one test-support file and its callers' types; low.
+- **Blocks this feature?** No (the missing field is passed now).
+
+# Raised by chat-engine-fixes (implementation, web-typescript)
+
+## CHEF-IMPL-RP-1: The telemetry failure log is one process-wide instance
+
+- **Where:** `turbollm/src/telemetry/failure-log.ts` (`telemetryFailures`), used by every telemetry module's catch.
+- **Problem:** the plan's seam table names `boot.ts` wiring for the clock and write; the modules are free functions with no deps object, so they share one module-level instance built on `Date.now` and `console.warn`. Two daemons in one test process share its rate limit.
+- **Proposal:** a telemetry context built in `boot.ts` and handed to the queue, uploader, ledger and rollups, holding the log.
+- **Safety net:** `chef-telemetry*.test.ts` and the telemetry suites.
+- **Size and risk:** about a dozen telemetry modules; medium. **Blocks this feature?** No.
+
+## CHEF-IMPL-RP-2: Turn admission is spread across three route modules
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (send, continue, compact), `turbollm/src/chat/media/forced-routes.ts` (`holdingSlot`, `once`), `forced-send.ts`.
+- **Problem:** each route claims the slot, maps the refusal and releases on its own failure paths; `chat-routes.ts` registers all handlers in one long closure with ten existing findings.
+- **Proposal:** one `TurnAdmission` (claim, request key, refusal body, release on throw) that each route calls, and split `chat-routes.ts` per route group.
+- **Safety net:** `chef-claims*.test.ts`, `chef-forced-keys`, the chat-routes and compaction suites.
+- **Size and risk:** three files, medium. **Blocks this feature?** No.
+
+## CHEF-IMPL-RP-3: The workflow resolver imports the ComfyUI graph builder until the override goes
+
+- **Where:** `turbollm/src/media/workflows/workflow-resolver.ts` (`legacyIntake`) importing `backend/comfyui/comfyui-graph.ts`.
+- **Problem:** a workflows module depends on a backend module, only for the test-build override (see CHEF-IMPL-SF-6).
+- **Proposal:** delete both with the override once CHEF-C-070.3 is decided.
+- **Size and risk:** small. **Blocks this feature?** No.
+- **Status:** done in the CHEF-C-107 completion commit (58a5f3c1): `legacyIntake`, `queue/workflows.ts` and `comfyui-graph.ts` are deleted.

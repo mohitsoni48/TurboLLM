@@ -898,6 +898,15 @@ export function uninstallComfyGate(): Promise<{ ok: boolean }> {
  *  PUT, a masked value keeps the stored one. */
 export const MCP_ENV_MASK = '••••••••'
 
+/** The capabilities this page's credential holds (`GET /api/v1/auth/whoami`, CHEF-C-090). */
+export interface Whoami {
+  capabilities: string[]
+}
+
+export function getWhoami(): Promise<Whoami> {
+  return request<Whoami>('/api/v1/auth/whoami')
+}
+
 export function getSettings(): Promise<DaemonSettings> {
   return request<DaemonSettings>('/api/v1/settings')
 }

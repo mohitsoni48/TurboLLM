@@ -22,6 +22,7 @@ import type { JobRecord } from './test-support/contract-client'
 import { restartMediaDaemon } from './test-support/forward-restart'
 import { subscribed } from './test-support/jobs-daemon'
 import { bootMediaDaemon, ManualClock, type MediaBootOptions, type MediaDaemon, textToImage } from './test-support/media-daemon'
+import { noNegativeManifest, TEXT_TO_IMAGE_DEFAULT_ID } from './test-support/no-negative-workflow'
 import { TestBackend } from './test-support/test-backend'
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url))
@@ -36,14 +37,9 @@ const CALL_DEADLINE_MS = 15_000
 /** `value:mggl.download_address_s` in milliseconds: a download address's lifetime on the gallery clock. */
 const DOWNLOAD_ADDRESS_MS = 60_000
 
-/** A text to image workflow that resolves `steps` to 3, a value the built-in workflow does not use. */
-const RESTART_WORKFLOW = {
-  name: 'tsup-restart-workflow',
-  version: '7',
-  mode: 'text_to_image',
-  fields: ['prompt', 'seed'],
-  defaults: { steps: 3, width: 8, height: 8 },
-} as const
+/** A text to image manifest workflow, given through the workflows manifest seam, that resolves `steps` to 3, a value
+ *  the shipped workflow does not use (CHEF-C-107). */
+const RESTART_WORKFLOW = { id: TEXT_TO_IMAGE_DEFAULT_ID, name: 'tsup-restart-workflow', version: '7', defaults: { steps: 3 } } as const
 
 /** The gateway boot option the held-text tests use, counting how often a request reads it: every /v1/* request reads
  *  `clientIdleMs` once (gateway.ts, the /v1/* mount). */
@@ -102,12 +98,13 @@ async function addressStatusAfterExpiry(daemon: MediaDaemon, galleryClock: Manua
 test('TSUP-C-020.2 a restarted media test daemon keeps the gallery clock and the workflows of its first boot', async (t) => {
   const backend = new TestBackend()
   const galleryClock = new ManualClock(Date.UTC(2026, 5, 1, 12))
-  const daemon = await booted(t, { backends: { test: backend }, gallery: { clock: galleryClock }, workflows: [RESTART_WORKFLOW] })
+  const workflowManifest = noNegativeManifest({ name: RESTART_WORKFLOW.name, version: RESTART_WORKFLOW.version, steps: RESTART_WORKFLOW.defaults.steps })
+  const daemon = await booted(t, { backends: { test: backend }, gallery: { clock: galleryClock }, workflowManifest })
 
   daemon.current = await restartMediaDaemon(daemon.current)
   const record = await finishedJob(daemon.current, 'a fox after the restart')
 
-  assert.deepEqual(record.workflow, { name: RESTART_WORKFLOW.name, version: RESTART_WORKFLOW.version }, 'the record names the test workflow (workflows seam)')
+  assert.deepEqual(record.workflow, { id: RESTART_WORKFLOW.id, name: RESTART_WORKFLOW.name, version: RESTART_WORKFLOW.version }, 'the record names the test workflow (workflows seam)')
   assert.equal(record.resolved.steps, RESTART_WORKFLOW.defaults.steps, 'the test workflow resolved steps (workflows seam)')
   assert.equal(record.media_ids.length, 1, `the job made one item: ${JSON.stringify(record.media_ids)}`)
   const startedAt = galleryClock.now()
