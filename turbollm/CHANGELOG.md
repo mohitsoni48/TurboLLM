@@ -31,8 +31,8 @@ _Nothing yet._
 - On Windows and Linux with a separate NVIDIA or AMD GPU, a model you haven't tuned or set GPU layers or MoE
   offload for now lets llama.cpp decide how much of it goes on the GPU, on engines that support llama.cpp's
   auto-fit. It keeps the VRAM headroom from Settings free. On our RTX 5070 Ti, an untuned Qwen3.6-35B-A3B went
-  from 98.6 to 136.3 tokens per second. Settings with their own GPU layers or MoE offload, including auto-tuned ones, keep that
-  placement, and other machines (Macs, Android, AMD APUs) keep today's defaults.
+  from 98.6 to 136.3 tokens per second. Settings with their own GPU layers or MoE offload, including auto-tuned
+  ones, keep that placement, and other machines (Macs, Android, AMD APUs) keep today's defaults.
 - With those GPUs and engines, auto-tune also measures llama.cpp's own placement and keeps whichever is faster,
   unless you turned Auto-fit off for that model.
 - The model settings show an estimate for the whole model on the GPU when auto-fit is on.

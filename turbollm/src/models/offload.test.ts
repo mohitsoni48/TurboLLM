@@ -224,8 +224,6 @@ const FIT_BY_DEFAULT_HOSTS = [
   { name: 'Linux with one discrete AMD card', sys: host('linux/x64', [discreteAmd]) },
   { name: 'Windows with NVIDIA beside an Intel iGPU', sys: host('win32/x64', [nvidia, intelIgpu]) },
   { name: 'Linux with NVIDIA and discrete AMD', sys: host('linux/x64', [nvidia, discreteAmd]) },
-  { name: 'Windows with a discrete RX Vega 56', sys: host('win32/x64', [{ ...discreteAmd, name: 'Radeon RX Vega 56' }]) },
-  { name: 'Linux with a discrete Vega 64 under its chip name', sys: host('linux/x64', [{ ...discreteAmd, name: 'Vega 10 XL/XT [Radeon RX Vega 56/64]' }]) },
   { name: 'Windows with NVIDIA beside a Ryzen Vega iGPU', sys: host('win32/x64', [nvidia, vegaApu('AMD Radeon(TM) Vega 8 Graphics')]) },
 ]
 
@@ -234,8 +232,6 @@ const PINNED_DEFAULT_HOSTS = [
   { name: 'Android with a GPU not marked unified', sys: host('android/arm64', [{ ...mali, unified: undefined }]) },
   { name: 'macOS on Apple Silicon', sys: host('darwin/arm64', [appleSilicon]) },
   { name: 'Linux with only an AMD APU', sys: host('linux/x64', [amdApu]) },
-  { name: 'Windows with only a Ryzen Vega 8 iGPU', sys: host('win32/x64', [vegaApu('AMD Radeon(TM) Vega 8 Graphics')]) },
-  { name: 'Windows with only a Ryzen RX Vega 11 iGPU', sys: host('win32/x64', [vegaApu('AMD Radeon RX Vega 11 Graphics')]) },
   { name: 'Windows with only an Intel iGPU', sys: host('win32/x64', [intelIgpu]) },
   { name: 'Linux with a discrete Intel Arc', sys: host('linux/x64', [intelArc]) },
   { name: 'Windows with NVIDIA and a discrete Intel Arc', sys: host('win32/x64', [nvidia, intelArc]) },
@@ -244,6 +240,40 @@ const PINNED_DEFAULT_HOSTS = [
   { name: 'Linux with no GPU', sys: host('linux/x64', []) },
   { name: 'macOS with no GPU', sys: host('darwin/x64', []) },
 ]
+
+const RYZEN_VEGA_NAMES = [
+  'AMD Radeon(TM) Vega 8 Graphics',
+  'AMD Radeon Vega 8 Mobile Graphics',
+  'AMD Radeon RX Vega 11 Graphics',
+  'Raven Ridge [Radeon Vega Series / Radeon Vega Mobile Series]',
+  'Picasso/Raven 2 [Radeon Vega Series / Radeon Vega Mobile Series]',
+  'Renoir [Radeon Vega Series / Radeon Vega Mobile Series]',
+  'Cezanne [Radeon Vega Series / Radeon Vega Mobile Series]',
+  'Lucienne',
+  'Barcelo',
+]
+
+const SEPARATE_VEGA_NAMES = [
+  'Radeon RX Vega 56',
+  'Vega 10 XL/XT [Radeon RX Vega 56/64]',
+  'Vega 10 XTX [Radeon Vega Frontier Edition]',
+  'Vega 20 [Radeon VII]',
+  'Vega 12 [Radeon Pro Vega 20]',
+  'Polaris 22 XT [Radeon RX Vega M GH]',
+]
+
+for (const os of ['win32/x64', 'linux/x64']) {
+  for (const name of RYZEN_VEGA_NAMES) {
+    test(`fitByDefaultHost: false for the Ryzen GPU ${name} on ${os}`, () => {
+      assert.equal(fitByDefaultHost(host(os, [vegaApu(name)])), false)
+    })
+  }
+  for (const name of SEPARATE_VEGA_NAMES) {
+    test(`fitByDefaultHost: true for the separate card ${name} on ${os}`, () => {
+      assert.equal(fitByDefaultHost(host(os, [{ ...discreteAmd, name }])), true)
+    })
+  }
+}
 
 for (const h of FIT_BY_DEFAULT_HOSTS) {
   test(`fitByDefaultHost: true for ${h.name}`, () => {

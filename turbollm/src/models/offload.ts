@@ -125,10 +125,13 @@ export function fitByDefaultHost(sys: Pick<SysInfo, 'os' | 'gpus'>): boolean {
   return discrete.length > 0 && discrete.every((g) => g.vendor === 'nvidia' || g.vendor === 'amd')
 }
 
-/** "Vega 8 Graphics", "RX Vega 11 Graphics": Ryzen integrated GPUs that sysinfo reports as separate
- *  cards. Separate Vega cards ("RX Vega 56", chip name "Vega 10 XL/XT") never end in "Graphics". */
+/** Ryzen integrated GPUs that sysinfo can report as separate cards. Separate Vega cards ("RX Vega 56",
+ *  chip name "Vega 10 XL/XT") match none of these. */
+const WINDOWS_RYZEN_VEGA = /\bvega\s*\d+\s+(mobile\s+)?graphics\b/i
+const LINUX_RYZEN_VEGA = /\bradeon vega (series|mobile)\b|\b(raven|picasso|renoir|lucienne|cezanne|barcelo)\b/i
+
 function isRyzenVegaGpu(name: string): boolean {
-  return /\bvega\s*\d+\s+graphics\b/i.test(name)
+  return WINDOWS_RYZEN_VEGA.test(name) || LINUX_RYZEN_VEGA.test(name)
 }
 
 /** The Auto-fit choice the user actually wrote for this model kind, read from raw stored or
