@@ -1626,6 +1626,13 @@ Raised while building the plan's changes on `dexter/chat-engine-fixes-web-typesc
 - **What the code does:** the change commits are in CHEF-C-100 order, each naming only its own CHEF-C-1nn ID (the first assertion passes).
 - **Recommendation:** the test author adds a characterisation test for CHEF-C-032 in a test-only commit before the CHEF-C-112 change, or CHEF-C-001.1 exempts a change whose criteria have no characterisation half.
 
+### CHEF-IMPL-SF-10: the CHEF-C-107 completion commit puts CHEF-C-107 after CHEF-C-109 in the history, so CHEF-C-001.1's order assertion fails
+
+- **Test:** `src/chat/test/chef-history.test.ts:67` ("the change commits name CHEF-C-100's changes in its order"). `changes()` joins only consecutive change commits naming the same criterion. The first CHEF-C-107 commit (354582d3) sits before CHEF-C-108 and CHEF-C-109; the completion commit (58a5f3c1), made as its own change commit as the brief asked, comes after CHEF-C-109 because the parent tests moved to a manifest workflow only in ff2413ac. The found list ends `..., CHEF-C-107, CHEF-C-108, CHEF-C-109, CHEF-C-107`.
+- **What was not done:** no history rewrite. The branch was not rebased; the commit was not squashed into 354582d3.
+- **Options:** (a) reorder the branch so ff2413ac and the completion commit follow 354582d3, before the CHEF-C-108 commit (a history rewrite of a shared branch; changes() then joins both CHEF-C-107 commits); (b) the owner accepts the order at verify, as for CHEF-IMPL-SF-9; (c) CHEF-C-001.1 joins every commit of a criterion, wherever it appears.
+- **Recommendation:** the owner decides at verify, together with CHEF-IMPL-SF-9.
+
 ### CHEF-IMPL-SF-7: failures found on the base, unchanged by this work
 
 Run on a worktree of the base (13802852) with the same core stub: `src/media/workflows/test/mgwf-manifest.test.ts` MGWF-C-004.1 to MGWF-C-004.5, `mgwf-comfy-refusal.test.ts` MGWF-C-012.2, `mgwf-privacy.test.ts` MGWF-C-071.1, `src/media/nsfw/test/persistence.test.ts` MGNB-C-010.2, `src/api/routes.route-table.test.ts` (its list already differs on the download routes; the credential read adds `GET /api/v1/auth/whoami` to it), and web `src/media/gallery/gallery-strings.test.tsx` MGGL-C-061.1.

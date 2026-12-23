@@ -1862,3 +1862,4 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Problem:** a workflows module depends on a backend module, only for the test-build override (see CHEF-IMPL-SF-6).
 - **Proposal:** delete both with the override once CHEF-C-070.3 is decided.
 - **Size and risk:** small. **Blocks this feature?** No.
+- **Status:** done in the CHEF-C-107 completion commit (58a5f3c1): `legacyIntake`, `queue/workflows.ts` and `comfyui-graph.ts` are deleted.
