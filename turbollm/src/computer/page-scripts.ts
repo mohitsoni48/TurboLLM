@@ -78,28 +78,32 @@ export function scanPage(next: number): Scan {
     }
   }
   const focused = (el: any) => el.getRootNode().activeElement === el
-  const elements = found.filter(visible).slice(0, 200).map((el) => {
+  const refOf = (el: any): string => {
     let ref = state.refs.get(el)
     if (!ref) {
       ref = `e${next++}`
       state.refs.set(el, ref)
     }
     state.nodes.set(ref, el)
-    const kind = kindOf(el)
+    return ref
+  }
+  const fieldName = (el: any, aria: string) => labelText(el) || aria || clean(el.getAttribute('placeholder') || el.getAttribute('name'))
+  const pressName = (el: any) => buttonText(el) || clean(el.querySelector('img[alt]')?.alt)
+  const fieldOf = (el: any, label: string) =>
+    ({ type: String(el.type ?? ''), autocomplete: String(el.getAttribute('autocomplete') ?? ''), label })
+  const describe = (el: any): ScannedElement => {
+    const kind = kindOf(el) as ScannedElement['kind']
     const aria = ariaName(el)
-    const label = labelText(el) || aria || clean(el.getAttribute('placeholder') || el.getAttribute('name'))
     const named = kind === 'field' || kind === 'select'
-    const name = named ? label : kind === 'link' || kind === 'button' ? buttonText(el) || clean(el.querySelector('img[alt]')?.alt) : ''
-    const field = named
-      ? { type: String(el.type ?? ''), autocomplete: String(el.getAttribute('autocomplete') ?? ''), label }
-      : undefined
+    const scanned: ScannedElement = { ref: refOf(el), kind, name: named ? fieldName(el, aria) : pressName(el) }
+    if (aria) scanned.accessibleName = aria
+    if (named) scanned.field = fieldOf(el, scanned.name)
     const form = formOf(el, kind)
-    return {
-      ref, kind: kind as ScannedElement['kind'], name,
-      ...(aria ? { accessibleName: aria } : {}), ...(field ? { field } : {}), ...(form ? { form } : {}),
-      ...(focused(el) ? { focused: true } : {}),
-    }
-  })
+    if (form) scanned.form = form
+    if (focused(el)) scanned.focused = true
+    return scanned
+  }
+  const elements = found.filter(visible).slice(0, 200).map(describe)
   return { elements, text: String(doc.body?.innerText ?? '').slice(0, 6000), next }
 }
 

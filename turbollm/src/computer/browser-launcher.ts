@@ -1,7 +1,8 @@
 // Starts the controlled browser: a visible window of an installed browser, with its own profile, tied to the daemon's
 // life, driven over a pipe (no debugging port) and with the browser's own protections left on. A start that fails is
 // not tried again with fewer of them (CU-C-025.5).
-import { type ChildProcess } from 'node:child_process'
+import { ignore } from './ignore'
+import type { ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -58,7 +59,7 @@ async function launch(options: LauncherOptions, browser: InstalledBrowser, profi
   let connected: Awaited<ReturnType<typeof puppeteer.connect>> | null = null
   const stop = async (): Promise<void> => {
     access?.close()
-    const closing = connected?.close().catch(() => {})
+    const closing = connected?.close().catch(ignore)
     if (!await exited(child, CLOSE_GRACE_MS)) killTetheredTree(child, 'SIGKILL')
     await exited(child, CLOSE_GRACE_MS)
     await closing

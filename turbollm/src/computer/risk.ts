@@ -47,7 +47,7 @@ const PHRASE_FORMS: Record<string, string> = {
 const formsOf = (word: string) => [word, ...(WORD_FORMS[word] ?? PHRASE_FORMS[word] ?? '').split(' ')]
 
 /** Characters that change nothing a reader sees, so cannot split a word to hide it. */
-const INVISIBLE = /[\p{Cf}\u034F]/gu
+const INVISIBLE = /\p{Cf}|\u034F/gu
 
 export function readable(name: string): string {
   return name.replace(INVISIBLE, '').trim()

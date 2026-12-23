@@ -6,10 +6,12 @@ import { revealHidden } from '../../lib/hidden-chars'
 
 /** Text from a page or a model, as plain text. A hidden character is replaced by its marker: it is never drawn. */
 export function Shown({ text }: { text: string }) {
+  // Each marker is keyed by its place among them.
+  let marker = 0
   return (
     <>
-      {revealHidden(text).pieces.map((piece, i) => 'text' in piece ? piece.text : (
-        <span key={i} role="img" aria-label={`hidden character: ${piece.name}, ${piece.code}`} title={piece.name}
+      {revealHidden(text).pieces.map((piece) => 'text' in piece ? piece.text : (
+        <span key={marker++} role="img" aria-label={`hidden character: ${piece.name}, ${piece.code}`} title={piece.name}
           className="mx-px rounded-sm border border-[color:var(--warn)] px-0.5 text-[0.85em] text-[color:var(--warn)]">
           ⟨{piece.code}⟩
         </span>
@@ -31,7 +33,7 @@ export function Picture({ runId, name, alt, testId }: { runId: string; name: str
     let gone = false
     getPicture(runId, name).then((blob) => {
       if (!gone) setUrl((made = URL.createObjectURL(blob)))
-    }).catch(() => {})
+    }).catch(() => { if (!gone) setUrl(undefined) })
     return () => {
       gone = true
       if (made) URL.revokeObjectURL(made)

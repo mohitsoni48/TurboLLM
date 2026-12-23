@@ -1,4 +1,5 @@
 // The real ControlledBrowser: what the agent sees and does in its tab of a browser this daemon started.
+import { ignore } from './ignore'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Browser, KeyInput } from 'puppeteer-core'
 import { Tabs, type Tab } from './browser-tabs'
@@ -36,7 +37,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
   private refs = new Map<string, number>()
   private nextRef = 1
   private blocked = false
-  private dialogOpened: () => void = () => {}
+  private dialogOpened: () => void = ignore
   private lastSeen: { url: string; title: string } = { url: 'about:blank', title: '' }
   private lastPicture = new Uint8Array()
   private readonly closeListeners: (() => void)[] = []
@@ -46,7 +47,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
     this.tabs = new Tabs(browser, {
       blocked: () => { this.blocked = true },
       dialogOpened: () => this.dialogOpened(),
-      emptied: () => { void this.browser.close().catch(() => {}) },
+      emptied: () => { void this.browser.close().catch(ignore) },
     })
   }
 
@@ -133,7 +134,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
       const opened = new Promise<ActResult>((resolve) => { this.dialogOpened = () => resolve({ ok: true }) })
       const work = this.perform(tab, action)
       // An input that opened a dialog is answered only once the dialog is closed.
-      work.catch(() => {})
+      work.catch(ignore)
       const result = await Promise.race([work, opened])
       await this.settle()
       return this.blocked ? failed('blocked') : result
@@ -141,7 +142,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
       return failed(this.blocked ? 'blocked' : /net::\w+/.exec((e as Error).message)?.[0] ?? 'the action did not work')
     } finally {
       this.tabs.acting = false
-      this.dialogOpened = () => {}
+      this.dialogOpened = ignore
     }
   }
 
@@ -239,7 +240,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
 
   private async loaded(tab: Tab): Promise<void> {
     // A page that never finishes loading is read as it is.
-    await tab.page.waitForFunction('document.readyState === "complete"', { timeout: LOAD_TIMEOUT_MS / 3 }).catch(() => {})
+    await tab.page.waitForFunction('document.readyState === "complete"', { timeout: LOAD_TIMEOUT_MS / 3 }).catch(ignore)
   }
 
   async screenshot(): Promise<Uint8Array> {
@@ -250,7 +251,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
     try {
       this.lastPicture = await this.picture(tab)
     } finally {
-      for (const frame of tab.page.frames()) await frame.evaluate(callOf(showFields)).catch(() => {})
+      for (const frame of tab.page.frames()) await frame.evaluate(callOf(showFields)).catch(ignore)
     }
     return this.lastPicture
   }
@@ -272,7 +273,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
     const asked: Promise<{ data: string }>[] = []
     for (let attempt = 0; attempt < SCREENSHOT_ATTEMPTS; attempt++) {
       const request = tab.session.send('Page.captureScreenshot', { format: 'png' })
-      request.catch(() => {})
+      request.catch(ignore)
       asked.push(request)
       const shot = await Promise.race([...asked, sleep(SCREENSHOT_RETRY_MS, null, { ref: false })])
       if (shot) return new Uint8Array(Buffer.from(shot.data, 'base64'))

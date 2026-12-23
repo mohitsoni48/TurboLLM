@@ -1,5 +1,5 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import type { Config } from '../config/config'
 import { Refusal, hostOnlyChange, parseSettingsPatch, settingsView, type SettingEffect } from '../config/settings-schema'
 import type { RebindInfo, SettingsPatchResponse } from '../contract/settings'
@@ -55,19 +55,8 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
         return c.json({ error: { code: 'api_key_required', message, field: changed.field } }, 403)
       }
     }
-    // ADR-491, G-2: a key is not enough to make a custom shell path the default, since every new Code session would then
-    // run a program the key holder chose. Only the host may. Judged on the outcome, like the block above, so a Save that
-    // echoes the stored custom default unchanged still works.
-    if (setsCustomDefaultShell(stored, parsed) && !isLocalRequest(c, d)) {
-      const message = 'A custom shell path can only be set as the default from the computer running TurboLLM.'
-      return c.json({ error: { code: 'host_only', message, field: 'code.defaultShell' } }, 403)
-    }
-
-    // Computer drives a browser on this machine, so switching it is for this machine alone, a valid key or not.
-    if (changesComputer(stored, parsed) && !isLocalRequest(c, d)) {
-      const message = 'Computer can only be switched from the computer running TurboLLM.'
-      return c.json({ error: { code: 'host_only', message, field: 'experimental.computer' } }, 403)
-    }
+    const refused = refuseFromElsewhere(c, d, stored, parsed)
+    if (refused) return refused
 
     const before = d.store.snapshot()
     d.store.update(parsed.apply)
@@ -86,10 +75,25 @@ function setsCustomDefaultShell(stored: Config, patch: { apply: (cfg: Config) =>
   return next !== stored.code.defaultShell && isCustomShellRef(next)
 }
 
-function changesComputer(stored: Config, patch: { apply: (cfg: Config) => void }): boolean {
+function refuseFromElsewhere(c: Context, d: Deps, stored: Config, patch: { apply: (cfg: Config) => void }) {
+  if (isLocalRequest(c, d)) return null
+  const refused = hostMachineOnly(stored, patch)
+  return refused && c.json({ error: { code: 'host_only', ...refused } }, 403)
+}
+
+/** A change only the computer running TurboLLM may make, a valid key or not: null when `patch` makes none. */
+function hostMachineOnly(stored: Config, patch: { apply: (cfg: Config) => void }): { message: string; field: string } | null {
+  // ADR-491, G-2: a key is not enough to make a custom shell path the default, since every new Code session would
+  // then run a program the key holder chose. Judged on the outcome, like the host gate, so a Save that echoes the
+  // stored custom default unchanged still works.
+  if (setsCustomDefaultShell(stored, patch)) {
+    return { message: 'A custom shell path can only be set as the default from the computer running TurboLLM.', field: 'code.defaultShell' }
+  }
+  // Computer drives a browser on this machine.
   const trial = structuredClone(stored)
   patch.apply(trial)
-  return trial.daemon.experimental.computer !== stored.daemon.experimental.computer
+  if (trial.daemon.experimental.computer === stored.daemon.experimental.computer) return null
+  return { message: 'Computer can only be switched from the computer running TurboLLM.', field: 'experimental.computer' }
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a

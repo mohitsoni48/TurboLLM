@@ -17,7 +17,7 @@ type Server = ReturnType<typeof serve>
 export class IngressListener implements RemoteIngress {
   private _server: Server | null = null
   private port: number | undefined
-  private releasePort: () => void = () => {}
+  private releasePort?: () => void
 
   /** `onStop` runs each time a bound listener is stopped, once its connections are closed: the requests that came
    *  through it can no longer be answered, and work that outlives its request (a chat turn) is stopped there
@@ -70,7 +70,7 @@ export class IngressListener implements RemoteIngress {
     if (!s) return
     this._server = null
     this.port = undefined
-    this.releasePort()
+    this.releasePort?.()
     await new Promise<void>((resolve) => {
       try {
         ;(s as unknown as { closeAllConnections?: () => void }).closeAllConnections?.()

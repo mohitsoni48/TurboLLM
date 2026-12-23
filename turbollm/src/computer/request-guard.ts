@@ -1,6 +1,7 @@
 // Every request the browser makes passes here once, before it is sent: the proxy's sign-in is answered, a page load
 // of the agent's tab is put to the run, and a public page is kept from calling addresses on this machine or network.
 // What the browser may reach at all is decided by browser-gateway.ts, not here.
+import { ignore } from './ignore'
 import type { CDPSession, Protocol } from 'puppeteer-core'
 import type { GatewayAccess } from './browser-gateway'
 import { isLoopbackAddress, isPrivateHost } from './net-address'
@@ -48,7 +49,7 @@ export class RequestGuard {
       this.challenged.add(event.requestId)
     }
     // The request may be gone by now: a closed tab, a cancelled load.
-    await this.session.send('Fetch.continueWithAuth', { requestId: event.requestId, authChallengeResponse: response }).catch(() => {})
+    await this.session.send('Fetch.continueWithAuth', { requestId: event.requestId, authChallengeResponse: response }).catch(ignore)
   }
 
   private async paused(event: Protocol.Fetch.RequestPausedEvent): Promise<void> {
@@ -64,7 +65,7 @@ export class RequestGuard {
     const reply = allowed
       ? this.session.send('Fetch.continueRequest', { requestId })
       : this.session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
-    await reply.catch(() => {})
+    await reply.catch(ignore)
   }
 
   private async allowsDocument(event: Protocol.Fetch.RequestPausedEvent): Promise<boolean> {

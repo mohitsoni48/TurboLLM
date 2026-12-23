@@ -1,4 +1,5 @@
 // HTTP under /api/v1/computer. codeAuth is applied in server.ts, so another device needs a key for every one of these.
+import { ignore } from './ignore'
 import type { Context, Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { holdOpen } from '../auth'
@@ -62,9 +63,9 @@ const answerRequest: Handler = async (c, service) => {
 /** Any event means "read again"; it carries no run content. */
 const events: Handler = (c, service) =>
   streamSSE(c, holdOpen(c, async (stream) => {
-    const tell = (runId: string) => { void stream.writeSSE({ event: 'computer', data: JSON.stringify({ runId }) }).catch(() => {}) }
+    const tell = (runId: string) => { void stream.writeSSE({ event: 'computer', data: JSON.stringify({ runId }) }).catch(ignore) }
     const unsubscribe = service.subscribe(tell)
-    const heartbeat = setInterval(() => { void stream.write(': keep-alive\n\n').catch(() => {}) }, HEARTBEAT_MS)
+    const heartbeat = setInterval(() => { void stream.write(': keep-alive\n\n').catch(ignore) }, HEARTBEAT_MS)
     try {
       await stream.write(': connected\n\n')
       await new Promise<void>((resolve) => stream.onAbort(resolve))

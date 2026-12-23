@@ -1,5 +1,6 @@
 // One run from Start to its end state. It owns the run's record, the pending request, the limits and everything that
 // ends a run; step-performer.ts carries out the actions. Every save passes through redaction.
+import { ignore } from './ignore'
 import { randomUUID } from 'node:crypto'
 import type { PendingRequest, Run, RunEndReason, RunState, RunStep } from '../contract/computer'
 import { parseReply } from './actions'
@@ -109,7 +110,7 @@ export class RunSession {
   /** `work`, or RunOver as soon as the run ends, so nothing that hangs keeps a stopped run going. */
   async live<T>(work: Promise<T>): Promise<T> {
     const { signal } = this.controller
-    let onAbort = () => {}
+    let onAbort: () => void = ignore
     const aborted = new Promise<never>((_, reject) => {
       onAbort = () => reject(new RunOver())
       if (signal.aborted) onAbort()
