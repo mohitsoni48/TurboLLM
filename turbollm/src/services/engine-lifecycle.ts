@@ -13,7 +13,8 @@ import type { Context } from 'hono'
 import { basename } from 'node:path'
 import { isLocalOrAuthenticated } from '../auth'
 import type { Deps } from '../deps'
-import type { ModelInfo, StartOpts } from '../engines/manager'
+import type { Manager, ModelInfo, StartOpts } from '../engines/manager'
+import { errorText, stderrWarn } from '../observability/warn-line'
 import { manualLoadRefusal, readsOnlyLitertlm } from '../engines/compat'
 import { checkStrataModel } from '../engines/strata'
 import { engineForModel } from '../engines/registry'
@@ -229,18 +230,30 @@ export function restartEngine(c: Context, d: Deps): Response {
     void (async () => {
       await d.bench.waitIdle()
       const hooks = { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() }
-      await d.modelRouter.withSwapLock(() => (o ? heldOrLoad(d, o, () => d.manager.restart(hooks)) : d.manager.restart(hooks)))
-    })().catch((e: unknown) => console.warn(`engine restart failed: ${e}`))
+      const restart = () => d.manager.restart(hooks).then(() => warnIfRestartFailed(d.manager))
+      await d.modelRouter.withSwapLock(() => (o ? heldOrLoad(d, o, restart) : restart()))
+    })().catch((e: unknown) => stderrWarn(`engine restart failed: ${errorText(e)}`))
     return c.json({ ok: true }, 202)
   }
   // Under the router's swap lock with the ComfyUI reverse gate, as startEngine's load is (see there).
   void (async () => {
     await d.bench.waitIdle()
-    await d.modelRouter.withSwapLock(() => heldOrLoad(d, opts, () => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() })))
+    const load = () => d.manager.load(opts, { beforeStart: () => d.comfy?.freeComfyUIBeforeLoad() ?? Promise.resolve() }).then(() => warnIfRestartFailed(d.manager))
+    await d.modelRouter.withSwapLock(() => heldOrLoad(d, opts, load))
     d.modelRouter.markPrimaryLoaded()
   })().catch((e) => console.warn(`engine load failed: ${e}`))
   if (entry) d.modelRouter.recordManualLoad(entry.key, opts.engine.id)
   return c.json({ ok: true }, 202)
+}
+
+/** Manager.load never throws on a model that fails to start (it sets the failed-load state), so a restart's failure is
+ *  read from the state it left (error surfacing ERRS-C-004.3): one warn line with the engine's error and the engine's
+ *  own last words, which say why. */
+function warnIfRestartFailed(manager: Manager): void {
+  const { state, err } = manager.status()
+  if (state !== 'error' || !err) return
+  const engineSaid = err.logTail.findLast((line) => line.trim() !== '' && !line.startsWith('[turbollm]'))
+  stderrWarn(`engine restart failed: ${engineSaid ? `${err.message} (${engineSaid})` : err.message}`)
 }
 
 /** What `POST /api/v1/engine/stop` accepts. `modelKey` is optional and BACKWARD
