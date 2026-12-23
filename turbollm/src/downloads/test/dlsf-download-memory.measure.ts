@@ -8,17 +8,15 @@
 // script is the same procedure on the in-process manager, the source on loopback serving model-1gib.gguf by range, the
 // slow volume stood in for by fs-intercept delaying each write of the partial file. It prints one line per run.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { httpGet } from '../http-get'
 import { CALL_KINDS } from '../../test/test-support/fs-intercept'
 import { tmpDir } from '../../test-support/tmp'
-import { DownloadRig, fileSha256 } from './test-support/download-harness'
+import { DownloadRig, fileSha256, largeModelFile } from './test-support/download-harness'
 
 const MAX_EXTRA_MEMORY_BYTES = 268_435_456
 const SAMPLE_MS = 50
@@ -26,14 +24,8 @@ const RUNS = 3
 const URL_OF_FILE = 'https://raw.dlsf.test/model-1gib.gguf'
 
 function largeFile(): { path: string; sha256: string } {
-  const dir = process.env.DLSF_LARGE_DIR ?? tmpDir('dlsf-large-')
-  const path = join(dir, 'model-1gib.gguf')
-  if (!existsSync(path)) execFileSync('python3', ['-B', join(repoRoot(), 'tools', 'reference', 'dlsf_fixtures.py'), '--large', dir], { stdio: 'inherit' })
+  const path = largeModelFile(process.env.DLSF_LARGE_DIR ?? tmpDir('dlsf-large-'))
   return { path, sha256: fileSha256(path) }
-}
-
-function repoRoot(): string {
-  return join(import.meta.dirname, '..', '..', '..', '..')
 }
 
 /** Serves `path` on loopback with single byte ranges, as the source stub's origins do. */
@@ -59,11 +51,15 @@ async function extraMemoryOf(operation: () => Promise<unknown>): Promise<number>
   globalThis.gc?.()
   const before = process.memoryUsage().rss
   let peak = before
-  const timer = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), SAMPLE_MS)
+  const sample = (): void => {
+    peak = Math.max(peak, process.memoryUsage().rss)
+    timer = setTimeout(sample, SAMPLE_MS)
+  }
+  let timer = setTimeout(sample, SAMPLE_MS)
   try {
     await operation()
   } finally {
-    clearInterval(timer)
+    clearTimeout(timer)
   }
   return Math.max(peak, process.memoryUsage().rss) - before
 }

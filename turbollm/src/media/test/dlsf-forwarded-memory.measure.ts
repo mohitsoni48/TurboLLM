@@ -81,14 +81,16 @@ async function registerFromDisk(pair: LinkPair, path: string): Promise<string> {
 async function measured(transfer: () => Promise<{ sha256: string; bytes: number }>): Promise<Run> {
   const before = process.memoryUsage.rss()
   let peak = before
-  const sampler = setInterval(() => {
+  const sample = (): void => {
     peak = Math.max(peak, process.memoryUsage.rss())
-  }, SAMPLE_MS)
+    sampler = setTimeout(sample, SAMPLE_MS)
+  }
+  let sampler = setTimeout(sample, SAMPLE_MS)
   try {
     const result = await transfer()
     return { ...result, extraMemory: Math.max(peak, process.memoryUsage.rss()) - before }
   } finally {
-    clearInterval(sampler)
+    clearTimeout(sampler)
   }
 }
 

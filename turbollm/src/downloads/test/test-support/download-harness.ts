@@ -389,6 +389,19 @@ export function writeBytes(path: string, bytes: Buffer): void {
   renameSync(temporary, path)
 }
 
+/** How long `python3 -B tools/reference/dlsf_fixtures.py --large` may take to write its files. */
+const LARGE_FIXTURES_DEADLINE_MS = 600_000
+
+/** `<dir>/model-1gib.gguf` of `tools/reference/dlsf_fixtures.py --large`, written there when missing. */
+export function largeModelFile(dir: string): string {
+  const path = join(dir, 'model-1gib.gguf')
+  if (existsSync(path)) return path
+  const generator = join(here, '..', '..', '..', '..', '..', 'tools', 'reference', 'dlsf_fixtures.py')
+  const run = spawnSync('python3', ['-B', generator, '--large', dir], { stdio: 'inherit', timeout: LARGE_FIXTURES_DEADLINE_MS })
+  if (run.status !== 0) throw new Error(`dlsf_fixtures.py --large failed: ${run.error?.message ?? `exit ${run.status}`}`)
+  return path
+}
+
 /** Judges a captured warning by the reference rule `tools/reference/dlsf_warning_line.py`. */
 export function judgeWarningLine(line: string, downloadId: string | null, secrets: string[]): { valid: boolean; problems: string[] } {
   const repoRoot = join(here, '..', '..', '..', '..', '..')
