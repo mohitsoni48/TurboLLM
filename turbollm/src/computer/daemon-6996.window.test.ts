@@ -116,15 +116,16 @@ async function visit({ page, publishedHosts = [], afterOpen, probed }: Visit) {
   const resolver = async () => ['127.0.0.1']
   const { d, ended } = await daemon({ model, ownAddresses: () => own, resolver }, 'Test localhost:6997')
   try {
-    assert.equal((await ended()).state, 'finished')
+    const run = await ended()
+    assert.equal(run.state, 'finished')
     await waitFor(() => probed(fixtures, requests.all), 'the page to finish probing')
+    return { requests: requests.all, fixtures, steps: run.steps as { result: string }[] }
   } finally {
     requests.stop()
     await d.stop()
     killBrowsers(d.dataDir)
     await fixtures.close()
   }
-  return { requests: requests.all, fixtures }
 }
 
 const visitProbes = (targets: string[], publishedHosts?: string[]) => visit({
@@ -153,16 +154,19 @@ test('CU-C-021.2 a request from a page in the controlled browser to the app\'s a
 
 test('CU-C-021.3 page requests to an engine port TurboLLM started later are blocked', { skip }, async () => {
   const probes = (requests: Requests) => requests.filter((r) => r.url.includes('/engine'))
-  const { requests, fixtures } = await visit({
+  const { requests, fixtures, steps } = await visit({
     page: probesOnClick(['http://127.0.0.1:6997/engine']),
     // Listed only after the page has loaded, as an engine started after the browser is, and before the page probes.
     afterOpen: (own) => [(input) => {
       own.enginePorts = [6997]
       return click(buttonRef(input, 'Probe'))
     }],
-    // The fetch, the image and the frame. Port 6997 is closed to the page now, so it cannot say that it is done.
-    probed: (_, all) => probes(all).length >= 3 && probes(all).every((r) => r.response.writableEnded),
+    // The fetch and the image: the browser refuses the frame before sending it, and a WebSocket's CONNECT is not a
+    // request here. Port 6997 is closed to the page now, so it cannot say that it is done.
+    probed: (_, all) => probes(all).length >= 2 && probes(all).every((r) => r.response.writableEnded),
   })
+  // The click, whose only page load is the frame's.
+  assert.equal(steps[1].result, 'blocked', JSON.stringify(steps))
   assert.deepEqual(fixtures.hit('/engine').map((s) => s.path), [])
   for (const { url, response } of probes(requests)) {
     assert.ok(response.statusCode >= 400, `${url} was answered ${response.statusCode}`)
@@ -185,16 +189,24 @@ async function serveUntilKilled(): Promise<void> {
   process.stdout.write(`READY ${d.dataDir}\n`)
 }
 
+/** Under the 60 s a test may take, so that a child that never gets ready is ended here and does not keep 6996. */
+const READY_MS = 45_000
+
 /** `turbollm` as Task Manager sees it, ended with End task: that process alone, no tree. */
 async function killedDaemon() {
   await assert6996Free()
+  // With the test runner's NODE_TEST_CONTEXT the child reports its tests on stdout in binary, ahead of READY on the
+  // same line.
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env
   const child = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url)], {
-    env: { ...process.env, [CHILD]: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...env, [CHILD]: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
   })
+  const tooLate = setTimeout(() => child.kill(), READY_MS)
   let dataDir = ''
   for await (const line of createInterface({ input: child.stdout! })) {
     if (line.startsWith('READY ')) { dataDir = line.slice(6); break }
   }
+  clearTimeout(tooLate)
   assert.ok(dataDir, 'the daemon did not get ready')
   return { child, dataDir }
 }
