@@ -10,6 +10,7 @@ export type FitBlocker = 'engine' | 'not-requested' | 'tensor-split' | 'split-mo
 type FitKey = 'nglFit' | 'nCpuMoeFit'
 
 const FIT_FLAG = '--fit'
+const FIT_TARGET_FLAG = '--fit-target'
 
 /** Any of these in a user's extra args makes llama.cpp's fit abort or fight the user's own placement. Whole argv
  *  elements only. */
@@ -36,9 +37,10 @@ function hasPinnedTensorSplit(p: LoadProfile): boolean {
   return (p.gpu?.tensorSplit.length ?? 0) > 0 && p.gpu.splitMode !== 'none'
 }
 
-/** Strict: an engine that did not probe `--fit` (including an unprobed one) is not a fit engine. */
+/** Strict: an engine that did not probe both flags (an unprobed one, or ik_llama.cpp, whose `--fit` is off unless passed)
+ *  is not a fit engine. */
 export function engineSupportsFit(flags: string[]): boolean {
-  return flags.includes(FIT_FLAG)
+  return flags.includes(FIT_FLAG) && flags.includes(FIT_TARGET_FLAG)
 }
 
 /** For MoE only `nCpuMoeFit` counts; a dense `nglFit` is ignored there. */

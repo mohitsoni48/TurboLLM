@@ -68,9 +68,12 @@ function hasPinnedTensorSplit(p: LoadProfile): boolean {
   return (p.gpu?.tensorSplit.length ?? 0) > 0 && p.gpu.splitMode !== 'none'
 }
 
-/** Strict: an unprobed engine (`flags: []`) is not a `--fit` engine (closes ADR-190 Finding C). */
+/** Strict: an unprobed engine (`flags: []`) is not a `--fit` engine (closes ADR-190 Finding C).
+ *  `--fit-target` marks llama.cpp's own fit, which runs whenever `-ngl` is absent. ik_llama.cpp has
+ *  `--fit` without it: a switch that is off unless passed, so omitting `-ngl` there puts every
+ *  layer on the GPU. */
 export function engineSupportsFit(caps: EngineFlags): boolean {
-  return caps.flags.includes(FIT_FLAG)
+  return caps.flags.includes(FIT_FLAG) && caps.flags.includes(FIT_TARGET_FLAG)
 }
 
 /** For MoE only `nCpuMoeFit` counts; a dense `nglFit` is ignored there (ADR-325 Finding D). */
@@ -118,8 +121,14 @@ export function fullGpuProfile(p: LoadProfile, m: Pick<ModelEntry, 'blockCount'>
 export function fitByDefaultHost(sys: Pick<SysInfo, 'os' | 'gpus'>): boolean {
   const platform = sys.os.split('/')[0]
   if (platform !== 'win32' && platform !== 'linux') return false
-  const discrete = sys.gpus.filter((g) => g.unified !== true)
+  const discrete = sys.gpus.filter((g) => g.unified !== true && !isRyzenVegaGpu(g.name))
   return discrete.length > 0 && discrete.every((g) => g.vendor === 'nvidia' || g.vendor === 'amd')
+}
+
+/** "Vega 8 Graphics", "RX Vega 11 Graphics": Ryzen integrated GPUs that sysinfo reports as separate
+ *  cards. Separate Vega cards ("RX Vega 56", chip name "Vega 10 XL/XT") never end in "Graphics". */
+function isRyzenVegaGpu(name: string): boolean {
+  return /\bvega\s*\d+\s+graphics\b/i.test(name)
 }
 
 /** The Auto-fit choice the user actually wrote for this model kind, read from raw stored or

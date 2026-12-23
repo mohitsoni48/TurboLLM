@@ -34,6 +34,7 @@ interface PlanCase {
 
 const FIT_FLAGS = ['--fit', '--fit-target', '--parallel', '--n-cpu-moe']
 const PROBED_WITHOUT_FIT = ['--parallel', '--n-cpu-moe']
+const IK_LLAMA_FLAGS = ['--fit', '--fit-margin', '--parallel', '--n-cpu-moe']
 const MOE_FIT = { nCpuMoeFit: true }
 const DENSE_FIT = { nglFit: true }
 const layerSplit = (tensorSplit: number[]): GpuProfile => ({ splitMode: 'layer', tensorSplit, mainGpu: -1, tensorParallelSize: 1 })
@@ -47,6 +48,8 @@ const PLAN_CASES: PlanCase[] = [
   { name: 'dense fit on an unprobed engine', overrides: DENSE_FIT, moe: false, flags: [], gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: null } },
   { name: 'MoE fit on a probed engine without --fit', overrides: MOE_FIT, moe: true, flags: PROBED_WITHOUT_FIT, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: 10 } },
   { name: 'dense fit on a probed engine without --fit', overrides: DENSE_FIT, moe: false, flags: PROBED_WITHOUT_FIT, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: null } },
+  { name: 'MoE fit on ik_llama.cpp, whose --fit is off unless asked for', overrides: MOE_FIT, moe: true, flags: IK_LLAMA_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: 10 } },
+  { name: 'dense fit on ik_llama.cpp', overrides: DENSE_FIT, moe: false, flags: IK_LLAMA_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: null } },
   { name: 'headroom 0 (spill sentinel) sends no fit target', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 0, expected: { kind: 'fit', fitTargetMb: null } },
   { name: 'no headroom sends no fit target', overrides: MOE_FIT, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: undefined, expected: { kind: 'fit', fitTargetMb: null } },
   { name: 'extra args -ot block the fit', overrides: { ...MOE_FIT, extraArgs: ['-ot', 'x'] }, moe: true, flags: FIT_FLAGS, gpuDetected: true, headroomMb: 1024, expected: { kind: 'pinned', ngl: 99, nCpuMoe: 10 } },
@@ -104,8 +107,9 @@ test('OFFLOAD_ARG_TOKENS: exactly the 15 offload, split and fit spellings', () =
   ].sort())
 })
 
-test('engineSupportsFit: only a probed --fit counts; unprobed is not a --fit engine', () => {
-  assert.equal(engineSupportsFit({ flags: ['--fit'] }), true)
+test('engineSupportsFit: needs --fit and --fit-target; unprobed is not a --fit engine', () => {
+  assert.equal(engineSupportsFit({ flags: ['--fit', '--fit-target'] }), true)
+  assert.equal(engineSupportsFit({ flags: ['--fit'] }), false)
   assert.equal(engineSupportsFit({ flags: [] }), false)
   assert.equal(engineSupportsFit({ flags: ['--fit-target'] }), false)
 })
@@ -208,6 +212,7 @@ const discreteAmd: GpuInfo = { name: 'Radeon', vramMb: 16000, vendor: 'amd' }
 const intelIgpu: GpuInfo = { name: 'Intel UHD', vramMb: 2048, vendor: 'intel', unified: true }
 const intelArc: GpuInfo = { name: 'Arc A770', vramMb: 16000, vendor: 'intel' }
 const amdApu: GpuInfo = { name: 'Radeon 890M', vramMb: 32000, vendor: 'amd', unified: true }
+const vegaApu = (name: string): GpuInfo => ({ name, vramMb: 2048, vendor: 'amd' })
 const mali: GpuInfo = { name: 'Mali-G715', vramMb: 8000, vendor: 'arm', unified: true }
 const appleSilicon: GpuInfo = { name: 'Apple M3', vramMb: 24000, vendor: 'apple', unified: true }
 const unknownGpu: GpuInfo = { name: 'Mystery', vramMb: 8000, vendor: 'unknown' }
@@ -219,6 +224,9 @@ const FIT_BY_DEFAULT_HOSTS = [
   { name: 'Linux with one discrete AMD card', sys: host('linux/x64', [discreteAmd]) },
   { name: 'Windows with NVIDIA beside an Intel iGPU', sys: host('win32/x64', [nvidia, intelIgpu]) },
   { name: 'Linux with NVIDIA and discrete AMD', sys: host('linux/x64', [nvidia, discreteAmd]) },
+  { name: 'Windows with a discrete RX Vega 56', sys: host('win32/x64', [{ ...discreteAmd, name: 'Radeon RX Vega 56' }]) },
+  { name: 'Linux with a discrete Vega 64 under its chip name', sys: host('linux/x64', [{ ...discreteAmd, name: 'Vega 10 XL/XT [Radeon RX Vega 56/64]' }]) },
+  { name: 'Windows with NVIDIA beside a Ryzen Vega iGPU', sys: host('win32/x64', [nvidia, vegaApu('AMD Radeon(TM) Vega 8 Graphics')]) },
 ]
 
 const PINNED_DEFAULT_HOSTS = [
@@ -226,6 +234,8 @@ const PINNED_DEFAULT_HOSTS = [
   { name: 'Android with a GPU not marked unified', sys: host('android/arm64', [{ ...mali, unified: undefined }]) },
   { name: 'macOS on Apple Silicon', sys: host('darwin/arm64', [appleSilicon]) },
   { name: 'Linux with only an AMD APU', sys: host('linux/x64', [amdApu]) },
+  { name: 'Windows with only a Ryzen Vega 8 iGPU', sys: host('win32/x64', [vegaApu('AMD Radeon(TM) Vega 8 Graphics')]) },
+  { name: 'Windows with only a Ryzen RX Vega 11 iGPU', sys: host('win32/x64', [vegaApu('AMD Radeon RX Vega 11 Graphics')]) },
   { name: 'Windows with only an Intel iGPU', sys: host('win32/x64', [intelIgpu]) },
   { name: 'Linux with a discrete Intel Arc', sys: host('linux/x64', [intelArc]) },
   { name: 'Windows with NVIDIA and a discrete Intel Arc', sys: host('win32/x64', [nvidia, intelArc]) },

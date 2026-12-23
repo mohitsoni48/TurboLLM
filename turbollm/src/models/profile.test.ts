@@ -179,10 +179,11 @@ test('profileToArgs: the user\'s own --fit-target in extra args wins over the he
   assert.equal(fitTargetsOf(profileToArgs(moeFit({ extraArgs: ['-fitt', '512'] }), moeModel, fitCaps, 16, sys, undefined, { headroomMb: 1024 })), 0)
 })
 
-test('profileToArgs: an engine that probed --fit but not --fit-target gets the fit without a target', () => {
-  const args = profileToArgs(moeFit(), moeModel, { kvTypes: [], flags: ['--fit'] }, 16, sys, undefined, { headroomMb: 1024 })
-  assert.equal(args.includes('--fit-target'), false)
-  assert.equal(args.includes('-ngl'), false)
+test('profileToArgs: Auto-fit on ik_llama.cpp keeps the pinned offload, since its --fit is off unless asked for', () => {
+  const ikCaps = { kvTypes: [], flags: ['--fit', '--fit-margin', '--n-cpu-moe'] }
+  const args = profileToArgs(moeFit(), moeModel, ikCaps, 16, sys, undefined, { headroomMb: 1024 })
+  assert.equal(args.includes('-ngl'), true)
+  assert.equal(args.includes('--n-cpu-moe'), true)
 })
 
 test('profileToArgs: Finding C closed — Auto-fit on an unprobed engine loads pinned, never CPU-only', () => {
