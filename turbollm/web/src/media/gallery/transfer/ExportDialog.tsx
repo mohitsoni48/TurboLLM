@@ -10,7 +10,7 @@ import { GalleryRefusal, readExportPlan, requestExportAddress } from '../../../l
 import { browserLocale, formatCount, formatSize, type MgenText } from '../../mgen-strings'
 import { ModalShell } from '../../workflows/ModalShell'
 import { useMgglText } from '../mggl-strings'
-import { saveFromAddress } from '../transfer-address'
+import { saveFromAddress } from '../../../lib/save-from-address'
 import { pageTimeZone } from '../use-gallery-queries'
 
 /** Why a with-media export was refused, from the daemon's refusal and the plan's own figures. */

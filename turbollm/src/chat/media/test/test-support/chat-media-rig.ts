@@ -4,19 +4,16 @@
 // media backend is the parent's in-process test-backend unless a check needs the ComfyUI backend (no address set, a
 // silent address, comfy-stub). One event-log subscriber from boot. Everything the rig starts is stopped in `t.after`.
 //
-// The stand-in's script is replaced by a forwarding one (SCRIPT_ENGINE_SOURCE): it answers /health as the parent's
+// The stand-in is built with a forwarding script (SCRIPT_ENGINE_SOURCE): it answers /health as the parent's
 // does (a held or failing load through control.json) and forwards every chat request to the in-process model-script.
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { Config, Engine } from '../../../../config/config'
-import { Scanner } from '../../../../models/scanner'
-import { writeFileAtomicSync } from '../../../../util/atomic-write'
 import type { ContractClient } from '../../../../media/test/test-support/contract-client'
 import type { EventLog, ReceivedEvent } from '../../../../media/test/test-support/event-log'
-import { eventually } from '../../../../media/test/test-support/gpu-rig'
+import { eventually, FixtureLibraries } from '../../../../media/test/test-support/gpu-rig'
 import { type EngineControl, LOAD_OPTIONS_CTX, modelPorts, StandInEngine } from '../../../../media/test/test-support/gpu-stand-in'
-import { bootMediaDaemon, type MediaClock, type MediaDaemon, type TestWorkflow, textToImage } from '../../../../media/test/test-support/media-daemon'
+import { bootMediaDaemon, type MediaClock, type MediaDaemon, textToImage } from '../../../../media/test/test-support/media-daemon'
 import { IngressCaller } from '../../../../media/test/test-support/store-access'
 import { type RenderScript, TestBackend } from '../../../../media/test/test-support/test-backend'
 import { ChatTurn } from './chat-turn'
@@ -80,7 +77,9 @@ export interface ChatMediaRigOptions {
   autoAllow?: boolean
   /** Load the chat model at boot (default true). */
   loadModel?: boolean
-  workflows?: readonly TestWorkflow[]
+  /** The workflows manifest seam (`MediaBootOptions.workflowManifest`): a manifest file read in place of the bundled
+   *  one (chat-engine-fixes CHEF-C-070.2). */
+  workflowManifest?: string
   clock?: MediaClock
   configure?: (c: Config) => void
 }
@@ -159,23 +158,23 @@ export class ChatMediaRig {
 
   static async boot(t: TestContext, opts: ChatMediaRigOptions): Promise<ChatMediaRig> {
     const script = await new ModelScript().start()
-    const engine = new StandInEngine()
-    writeFileAtomicSync(join(engine.dir, 'stand-in-engine.js'), SCRIPT_ENGINE_SOURCE)
+    const engine = new StandInEngine(SCRIPT_ENGINE_SOURCE)
     engine.control({ scriptUrl: script.url } as EngineControl)
-    mockLibrary(t, engine)
     const ports = await modelPorts(engine.models)
     const backend = new TestBackend()
     backend.sharesGpuWithChat = opts.sharesGpu ?? false
     const useComfy = opts.backend === 'comfyui'
-    const daemon = await bootMediaDaemon({
-      backends: useComfy ? undefined : { test: backend },
-      backend: useComfy ? 'comfyui' : 'test',
-      clock: opts.clock,
-      workflows: opts.workflows,
-      sharesGpu: opts.sharesGpu ?? false,
-      comfyui: { enabled: false, url: opts.comfyUrl ?? '' },
-      configure: (c) => configureEngine(c, engine, ports, opts),
-    })
+    const daemon = await FixtureLibraries.of(t).whileBooting(engine, () =>
+      bootMediaDaemon({
+        backends: useComfy ? undefined : { test: backend },
+        backend: useComfy ? 'comfyui' : 'test',
+        clock: opts.clock,
+        workflowManifest: opts.workflowManifest,
+        sharesGpu: opts.sharesGpu ?? false,
+        comfyui: { enabled: false, url: opts.comfyUrl ?? '' },
+        configure: (c) => configureEngine(c, engine, ports, opts),
+      }),
+    )
     const rig = new ChatMediaRig(t, opts, daemon, engine, backend, script)
     t.after(async () => {
       await rig.stop()
@@ -414,12 +413,4 @@ function configureEngine(c: Config, engine: StandInEngine, ports: Record<string,
     c.modelProfiles[model.key] = { [ENGINE_ID]: { profile: { port: ports[model.key] }, updatedAt: '' } } as Config['modelProfiles'][string]
   }
   opts.configure?.(c)
-}
-
-/** The model library holds exactly the stand-in's fixture models; no file is scanned. */
-function mockLibrary(t: TestContext, engine: StandInEngine): void {
-  const models = Object.values(engine.models)
-  t.mock.method(Scanner.prototype, 'list', () => ({ models, scanning: false, lastScanAt: '' }))
-  t.mock.method(Scanner.prototype, 'get', (key: string) => models.find((m) => m.key === key))
-  t.mock.method(Scanner.prototype, 'rescan', () => Promise.resolve())
 }

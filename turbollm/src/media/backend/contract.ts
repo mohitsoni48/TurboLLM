@@ -34,6 +34,24 @@ export type BackendEvent =
   | { jobId: string; type: 'outputs'; outputs: BackendOutput[]; resolved?: Record<string, unknown> }
   | { jobId: string; type: 'failure'; detail: string; category?: string }
 
+/** A backend could not be reached for a call: no connection, or no answer within its deadline. A job handed over
+ *  this way fails `backend_unreachable` (CHEF-C-060, CHEF-C-062). */
+export class BackendUnreachable extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'BackendUnreachable'
+  }
+}
+
+/** A backend answered a call and refused it: reached, but not accepted. A job handed over this way fails
+ *  `backend_failed` with the message, which names no request value (CHEF-C-061, CHEF-C-063). */
+export class BackendRefused extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BackendRefused'
+  }
+}
+
 export interface BackendAvailability {
   state: string
   machine?: string

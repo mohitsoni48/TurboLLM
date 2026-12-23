@@ -1066,6 +1066,7 @@ function ModelRow({
         type="button"
         onClick={() => { track('models', 'open_model_load_settings'); onTune(m.key) }}
         disabled={!loadable}
+        data-testid="models.row.settings"
         aria-label="Load settings"
         title="Load settings"
         className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-panel-2 hover:text-ink disabled:opacity-40"

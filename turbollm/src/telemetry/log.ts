@@ -25,6 +25,7 @@
 import { readFileSync, mkdirSync } from 'node:fs'
 import { writeFileAtomicSync } from '../util/atomic-write'
 import { join } from 'node:path'
+import { telemetryFailures } from './failure-log'
 
 /** How many transmissions to retain per bucket. Enough to inspect a long
  *  session; small enough to stay a trivial file. */
@@ -52,7 +53,8 @@ function readBucket(path: string): SentEntry[] {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
     return Array.isArray(parsed) ? (parsed as SentEntry[]) : []
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('sent_log_read', error)
     return []
   }
 }
@@ -88,7 +90,8 @@ export function recordSent(dataDir: string, events: unknown[]): void {
       const fresh = ui.map((event) => ({ sentAt, event: event as Record<string, unknown> })).reverse()
       writeBucket(dataDir, uiLogPath(dataDir), [...fresh, ...readBucket(uiLogPath(dataDir))].slice(0, MAX_LOGGED_UI))
     }
-  } catch {
+  } catch (error) {
+    telemetryFailures.caught('sent_log_write', error)
     // Best-effort: failing to log must not fail the send.
   }
 }

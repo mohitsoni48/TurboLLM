@@ -118,10 +118,7 @@ export class ChatMediaPort {
 
   /** Whether a message of `convId` references media item `mediaId` (generated there, or copied into it by a fork). */
   chatReferencesMedia(convId: string, mediaId: string): boolean {
-    const row = this.d.db.handle
-      .prepare(`SELECT 1 FROM media_refs r JOIN messages m ON m.id = r.message_id WHERE r.kind = 'media' AND r.target_id = ? AND m.conv_id = ?`)
-      .get(mediaId, convId)
-    return row !== undefined
+    return this.media.store.repo.chatReferencesMedia(convId, mediaId)
   }
 
   /** Message `messageId` references job `jobId` and the media items it already stored. */

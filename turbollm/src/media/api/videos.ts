@@ -4,6 +4,7 @@
 // not found. Delete marks the video first, then cancels its job and deletes its media, so a delete the daemon stopped
 // during is finished at the next boot.
 import type { MediaClock } from '../clock'
+import { type MediaCredential, maySee } from '../domain/access'
 import { OWNER } from '../http/credential'
 import type { MediaModule } from '../media-module'
 import type { ReceivedImage } from '../queue/submission-intake'
@@ -41,7 +42,7 @@ export class Videos {
     const { media, repo } = this.deps
     const keyed = request.requestKey === null ? null : media.queue.jobForKey(request.caller.identity, request.requestKey)
     const keyedRow = keyed ? repo.get(keyed) : null
-    if (keyedRow) return this.answerOf(keyedRow)
+    if (keyedRow) return this.answerOf(keyedRow, request.caller.credential)
     const body = { ...request.submission, origin: { kind: 'api', request: 'videos.create' } }
     const outcome = await media.intake.accept(body, request.image, request.caller.identity, (origin) => origin)
     if (!outcome.ok) {
@@ -57,7 +58,7 @@ export class Videos {
       request: { ignored: request.ignored },
     })
     const row = repo.get(outcome.id)
-    return row ? this.answerOf(row) : { failure: apiFailure('not_found', { id: outcome.id }) }
+    return row ? this.answerOf(row, request.caller.credential) : { failure: apiFailure('not_found', { id: outcome.id }) }
   }
 
   retrieve(id: string, caller: ApiCaller): VideoAnswer {
@@ -79,9 +80,8 @@ export class Videos {
   /** The video `id` when `caller` may see it, with its job's status read. */
   visible(id: string, caller: ApiCaller): VideoFound | null {
     const row = this.deps.repo.get(id)
-    if (!row || row.deletedAt !== null) return null
-    if (caller.kind === 'remote' && row.credential !== caller.identity) return null
-    const snapshot = this.deps.media.jobs.status(id, OWNER) as JobSnapshot | null
+    if (!row || row.deletedAt !== null || !maySee(caller.credential, row.credential, 'own_records')) return null
+    const snapshot = this.deps.media.jobs.status(id, caller.credential) as JobSnapshot | null
     return snapshot ? { row, snapshot } : null
   }
 
@@ -93,26 +93,30 @@ export class Videos {
   async delete(id: string, caller: ApiCaller): Promise<VideoAnswer> {
     if (!this.visible(id, caller)) return { failure: notFound(id) }
     this.deps.repo.markDeleted(id, this.deps.clock.now())
-    await this.finishDelete(id)
+    await this.finishDelete(id, caller.credential)
     this.objects.forget(id)
     return { body: { id, object: 'video.deleted', deleted: true } }
   }
 
-  /** Finishes every delete the daemon stopped during: the job cancelled, its media deleted (MGAP-C-106). */
+  /** Finishes every delete the daemon stopped during: no caller asks, so it acts as the owner, a system action that
+   *  sees every job (MSTI-SF-4). */
   async completeInterruptedDeletes(): Promise<void> {
-    for (const row of this.deps.repo.deleted()) await this.finishDelete(row.id)
+    for (const row of this.deps.repo.deleted()) await this.finishDelete(row.id, OWNER)
   }
 
-  /** Cancels the video's job and deletes its media items; each step does nothing when already done. */
-  private async finishDelete(id: string): Promise<void> {
+  /** Cancels the video's job, waits until its outputs are no longer being saved (a save the cancel stopped keeps
+   *  nothing, MSTI-C-008), and deletes its media items with their files now (MGAP-C-106); each step does nothing when
+   *  already done. */
+  private async finishDelete(id: string, reader: MediaCredential): Promise<void> {
     const { media } = this.deps
-    await media.jobs.cancel(id, OWNER)
+    await media.jobs.cancel(id, reader)
+    await media.queue.saved(id)
     const record = media.queue.book.record(id)
-    for (const mediaId of record?.media_ids ?? []) await media.store.deleteNow(mediaId)
+    for (const mediaId of record?.media_ids ?? []) media.store.delete(mediaId, 'now')
   }
 
-  private answerOf(row: ApiVideoRow): VideoAnswer {
-    const snapshot = this.deps.media.jobs.status(row.id, OWNER) as JobSnapshot | null
+  private answerOf(row: ApiVideoRow, reader: MediaCredential): VideoAnswer {
+    const snapshot = this.deps.media.jobs.status(row.id, reader) as JobSnapshot | null
     return snapshot ? { body: this.objects.of(snapshot, ignoredOf(row)) } : { failure: notFound(row.id) }
   }
 }

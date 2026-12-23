@@ -5,10 +5,13 @@ Input: {"route": "chat" | "chat_before_change" | "media", "refusal": refusal}, w
   {"kind": "media", "category": parent category, "fields": [{"field", "rule"}], "capability": text, "machine": text,
    "detail": text}, a refusal of the media generation parent (fields, capability, machine and detail optional).
 Output: the body: {"error": {...}}. "chat_before_change" is the body a chat route answered for a media refusal on the
-base commit, which is the parent's body.
+base commit, which is the parent's body. With "show_status": true, a media refusal on a chat route also gives
+"status" from the chat routes' own table (CHEF-C-011.9, CHEF-C-101): any category it does not name answers 503.
 """
 from chef_spec_tables import fill, parent_string
 from mgen_failure_reason import evaluate as parent_reason
+
+CHAT_ROUTE_STATUS = {"invalid_input": 400, "permission_denied": 403, "queue_full": 429, "mode_not_served": 422}
 
 
 def evaluate(case: dict) -> dict:
@@ -16,9 +19,12 @@ def evaluate(case: dict) -> dict:
     if refusal["kind"] == "chat":
         return {"error": {"code": refusal["code"], "message": refusal["message"]}}
     parent = parent_body(refusal)
-    if case["route"] == "chat":
-        return {"error": chat_media_error(parent["error"])}
-    return parent
+    if case["route"] != "chat":
+        return parent
+    body = {"error": chat_media_error(parent["error"])}
+    if case.get("show_status"):
+        body["status"] = CHAT_ROUTE_STATUS.get(refusal["category"], 503)
+    return body
 
 
 def chat_media_error(parent: dict) -> dict:

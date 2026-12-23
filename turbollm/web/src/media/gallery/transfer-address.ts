@@ -1,18 +1,6 @@
-// Saving through a transfer address (MGGL-C-020, MGGL-W-002): the address goes to the browser's download manager as a
-// temporary link with a download attribute, so the file never passes through page memory; and what a refused address
-// request says to the user.
+// What a refused transfer address request says to the user. Saving through an address is lib/save-from-address.ts.
 import { GalleryRefusal } from '../../lib/mggl-api'
 import type { MgenText } from '../mgen-strings'
-
-/** Hands `url` to the browser's download manager; the daemon's attachment name names the file. */
-export function saveFromAddress(url: string): void {
-  const link = document.createElement('a')
-  link.setAttribute('href', url)
-  link.setAttribute('download', '')
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-}
 
 /** The text for a refused download or view address: deleted, the media host unreachable, or not allowed. */
 export function addressRefusalText(t: MgenText, error: unknown): string {

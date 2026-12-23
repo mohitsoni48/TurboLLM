@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Deps } from '../../deps'
+import { chatRefusalBody, chatRefusalStatus, mediaRefusalBody } from '../chat-refusal'
 import type { Message } from '../db'
 import { ChatMediaPort } from './chat-media-port'
 import { logGenerationJob } from './chat-media-log'
@@ -25,14 +26,14 @@ export function registerChatMediaRoutes(app: Hono, d: Deps): void {
     const found = partOf(c, d)
     if ('response' in found) return found.response
     if (!port.mayGenerate(port.credentialOf(c))) return refusal(c, port, 'permission_denied', { capability: 'media:generate' })
-    if (found.part.kind === 'reference') return c.json({ error: { code: 'reference_part', message: 'This generation was copied from another chat and cannot be retried here.' } }, 409)
+    if (found.part.kind === 'reference') return c.json(chatRefusalBody('reference_part', 'This generation was copied from another chat and cannot be retried here.'), 409)
     return retry(c, d, port, found.message, found.part)
   })
   app.get(`${PART_ROUTE}/details`, (c) => {
     const found = partOf(c, d)
     if ('response' in found) return found.response
     const record = found.part.jobId ? port.status(found.part.jobId)?.record : null
-    if (!record) return c.json({ error: { code: 'not_found', message: 'This generation has no job.' } }, 404)
+    if (!record) return c.json(chatRefusalBody('not_found', 'This generation has no job.'), 404)
     const { requested, resolved } = record
     return c.json({
       mode: record.mode,
@@ -52,7 +53,7 @@ function partOf(c: Context, d: Deps): { message: Message; part: GenerationPart }
   const { id, msgId, partId } = c.req.param()
   const message = d.db.getMessage(msgId)
   const part = message?.convId === id ? message.generationParts?.find((p) => p.partId === partId) : undefined
-  if (!message || !part) return { response: c.json({ error: { code: 'not_found', message: 'Generation not found.' } }, 404) }
+  if (!message || !part) return { response: c.json(chatRefusalBody('not_found', 'Generation not found.'), 404) }
   return { message, part }
 }
 
@@ -74,15 +75,24 @@ async function retry(c: Context, d: Deps, port: ChatMediaPort, message: Message,
     port.referenceJob(message.id, outcome.id, port.status(outcome.id)?.media_ids ?? [])
   })
   logGenerationJob(d, outcome.id, part.origin === 'forced' ? String(fields.mode).replace(/^.*_to_/, '') : 'auto', String(fields.prompt ?? ''))
-  void follower
-    .follow(outcome.id, () => {})
-    .then((end) => settlePart(d.db, message.id, part.partId, outcome.id, end))
-    .finally(() => follower.close())
+  followRetriedPart(d, follower, { convId: message.convId, messageId: message.id, partId: part.partId, jobId: outcome.id })
   return c.json({ jobId: outcome.id, state: outcome.state })
 }
 
-const STATUS: Record<string, ContentfulStatusCode> = { invalid_input: 400, permission_denied: 403, queue_full: 429, mode_not_served: 422 }
+/** Follows a Retried part's new job and settles the part from its end. A failure of the follow or the settle (the
+ *  store closing at stop, a write that throws) is logged naming the part and its job, never left unhandled, and the
+ *  follower is always closed (CHEF-C-012). */
+function followRetriedPart(d: Deps, follower: JobFollower, retried: { convId: string; messageId: string; partId: string; jobId: string }): void {
+  const { convId, messageId, partId, jobId } = retried
+  void follower
+    .follow(jobId, () => {})
+    .then((end) => settlePart(d.db, messageId, partId, jobId, end))
+    .catch((error: unknown) => {
+      console.error(`[chat] settling part ${partId} of message ${messageId} in chat ${convId} from its retried job ${jobId} failed`, error)
+    })
+    .finally(() => follower.close())
+}
 
 function refusal(c: Context, port: ChatMediaPort, category: string, extra: Parameters<ChatMediaPort['refusalBody']>[1] = {}): Response {
-  return c.json(port.refusalBody(category, extra), STATUS[category] ?? 503)
+  return c.json(mediaRefusalBody(port.refusalBody(category, extra)), chatRefusalStatus(category) as ContentfulStatusCode)
 }

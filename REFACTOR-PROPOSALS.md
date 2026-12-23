@@ -1525,3 +1525,1061 @@ Noticed while checking the chat-engine-fixes criteria against the code; none is 
 - **Safety net:** `folders.test.ts` with a failing `removeBlobs`.
 - **Size and risk:** one line, small.
 - **Blocks this feature?** No.
+
+# Raised while planning error-surfacing · web-typescript
+
+Numbering is local to this feature (ERRS-RP-n). None blocks the plan (`docs/dexter/error-surfacing-web-typescript-plan.md`).
+
+## ERRS-RP-1: No daemon warn boundary; failure lines go straight to `console`
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts:502`, `:686-691`, `:724-725`; `turbollm/src/engines/slot-cache.ts:155-163`, `:182-197`; `turbollm/src/media/backend/forwarding/forwarding.ts:120`, `host-connection.ts:72`, `forwarded-media.ts:152`; `turbollm/src/services/engine-lifecycle.ts:233`; against `ForwardedVerdictsDeps.warn` (`media/nsfw/forwarded-verdicts.ts:27`) and `AttachmentJanitorDeps.log`, which take a sink.
+- **Problem:** hidden dependency on a global output (code-quality: every outbound effect behind an injected boundary); two styles side by side.
+- **Evidence:** tests must patch `console` to see these lines (the shared capture records each twice today, RP-10); four features (error-surfacing, route-modules RTMD-C-013, chat-engine-fixes CHEF-C-104, downloads-safety) each add failure lines.
+- **Proposal:** the `WarnLine` type and `stderrWarn` this plan adds in `src/observability/warn-line.ts`, taken at construction by every unit that writes a failure line; composition roots pass `stderrWarn`.
+- **Safety net:** each site's existing suite with an injected recorder; the shared capture for the stderr route.
+- **Size and risk:** about ten files, mechanical; other features' new lines should use it.
+- **Blocks this feature?** No (this plan introduces the boundary for its own sites only).
+
+## ERRS-RP-2: The attachment janitor sends failures and progress through one stdout sink
+
+- **Where:** `turbollm/src/chat/attachment-janitor.ts:96-139` (`attachment cleanup failed`, `orphan sweep failed`, `thumbnail sweep failed` and the progress lines all via `log`); `turbollm/src/boot.ts:845` (`log: console.log`); `turbollm/src/chat/attachments.ts:326-330`, `:343-350` (`readdir`, `stat`, `unlink` failures swallowed).
+- **Problem:** failures written at info level to standard output, and file-system failures swallowed (code-quality: errors).
+- **Evidence:** an attachment folder that cannot be read collects nothing, silently, every day.
+- **Proposal:** failures through the janitor's `warn` sink (added by this plan for unreadable rows only); `collectGarbage` reports read and removal failures.
+- **Safety net:** the janitor and attachment store suites with a failing folder.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## ERRS-RP-3: The event channel connection is assembled inline, and its sinks hide stream state
+
+- **Where:** `turbollm/src/events/events-routes.ts:49-74` (`serveEventChannel`, `untilClientLeaves`), `:21-24` (`InvalidationSink`); `turbollm/src/media/events/media-relay.ts:15-17` (`MediaSink`), `:73-78` (`close`).
+- **Problem:** one closure owns the subscription, heartbeat, feed and abort wait with no object to end it (code-quality: explicit concurrency, cancel on scope end); a relay cannot end its connection.
+- **Evidence:** ERRS-SB-1 (a closed relay leaves the stream open) and ERRS-SB-2 (late abort registration leaks a connection).
+- **Proposal:** an `EventChannelConnection` that registers its abort first, owns the heartbeat, subscription and feed, and exposes `end()` to the relay; sinks expose `aborted` and `closed`.
+- **Safety net:** the events-routes suite, the parent's progress and store-notice suites, ERRS-C-007 suites.
+- **Size and risk:** three files; the Turbo Link façade's media stream uses the same function.
+- **Blocks this feature?** No.
+
+## ERRS-RP-4: `ConfigStore.load` does file-system work with no boundary in a 2 275-line module
+
+- **Where:** `turbollm/src/config/config.ts:1055-1086` (`sweepDeadSaveTmps`, over the complexity limit), `:1115-1163` (`load`: `readFileSync`, `statSync`, `writeFileSync`, `chmodSync` inline); the file size (Biome `noExcessiveLinesPerFile`), and `:889`, `:1139` (`dexter-atomic-file-write`).
+- **Problem:** untestable side effects and a god module (code-quality: structure, boundaries).
+- **Evidence:** the config-load failures of ERRS-C-012 can only be forced through a seam this plan has to add; ERRS-SB-9 (`null` config) sits in the same function.
+- **Proposal:** split `config.ts` into schema and defaults, migration, validation and the store; the store takes a `ConfigFiles` boundary for every file operation (this plan adds it for two).
+- **Safety net:** the eleven config suites plus a load characterisation over a temp dir.
+- **Size and risk:** large; imported across the daemon.
+- **Blocks this feature?** No.
+
+## ERRS-RP-5: `slot-cache.ts` keeps a module-level map and a comment-only catch
+
+- **Where:** `turbollm/src/engines/slot-cache.ts:125` (`savesStarted`), `:190-192` (`catch { /* best-effort cleanup */ }`).
+- **Problem:** module-level mutable state shared by every guard in the process; swallowed removal failure.
+- **Evidence:** two guards in one test process share save counts; a restore file that cannot be removed leaves no trace.
+- **Proposal:** move the save counter into the prompt-cache unit gpu-guard-split creates; log the removal failure with the path and code.
+- **Safety net:** gpu-guard-split's prompt-cache suites.
+- **Size and risk:** small, after gpu-guard-split.
+- **Blocks this feature?** No.
+
+## ERRS-RP-6: The delete queue is re-read in full for every delete sent
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarded-media.ts:180-182` (`nextDelete` reads `queuedDeletes(linkId)[0]`), `forwarded-repository.ts:74-77`.
+- **Problem:** quadratic work for a long queue (code-quality: performance), next to the order defect ERRS-SB-4.
+- **Evidence:** a device that comes back after deleting many items reads the whole queue once per item.
+- **Proposal:** `nextQueuedDelete(linkId)` with `ORDER BY rowid LIMIT 1`.
+- **Safety net:** ERRS-C-006 suites.
+- **Size and risk:** one query; small.
+- **Blocks this feature?** No.
+
+## ERRS-RP-7: Two full host listings on every link return
+
+- **Where:** `turbollm/src/media/nsfw/forwarded-verdicts.ts:126-136` (`catchUp`) and the reconciliation this plan adds (ERRS-C-104).
+- **Problem:** the same pages are read twice per reconnect (code-quality: performance, one source of truth).
+- **Evidence:** a device with thousands of items pages the host's list twice on every link return.
+- **Proposal:** one listing pass in `Forwarding`'s `opened` step that hands each page to both the verdict catch-up and the reconciliation.
+- **Safety net:** the MGNB forwarding suites and ERRS-C-010.7 to .10.
+- **Size and risk:** two files; touches the nsfw-blur observer contract.
+
+# Raised by chat-engine-fixes (web-typescript planning)
+
+Noticed while writing `docs/dexter/chat-engine-fixes-web-typescript-plan.md`. None is in that feature's diff.
+
+## CHEF-PLAN-RP-1: `ChatTurns` holds every per-chat runtime concern in one 387-line class
+
+- **Where:** `turbollm/src/chat/chat-turns.ts`. It holds the slot, compaction tags, approval waits, generation parks, after-reply side work, reply saves, the heard ledger and turn tracking.
+- **Problem:** one type with many reasons to change. It is over the profile's 300-line cap.
+- **Evidence:**
+  - chat-engine-fixes adds the one-step claim and the request-key registry here;
+  - route-modules (RTMD-C-108) changes its side-work path;
+  - both features edit one file in the same wave.
+- **Proposal:** keep `ChatTurns` as the slot owner (claim, release, stop, slot state). Move the heard ledger, the reply saves and the after-reply side work into their own classes, which the daemon wiring builds beside it.
+- **Safety net:** `chat-turns.test.ts`, `boot.chat-turns-wiring.test.ts`, `active-work.test.ts`, the chat route stop and heard tests.
+- **Size and risk:** one file split into three or four, with every chat route and the active-work probe as callers. Medium.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-2: Telemetry has no injected file system or clock, and keeps a module-level cache
+
+- **Where:** `turbollm/src/telemetry/daily-usage.ts` (module `cache` map), `queue.ts`, `ledger.ts`, `log.ts`, `consent.ts` (direct `node:fs` and `Date`).
+- **Problem:** hidden global state and outbound effects without a boundary.
+- **Evidence:**
+  - Tests must use real temp folders and permissions to force a failure.
+  - The daily-usage cache survives between two daemons in one process.
+  - chat-engine-fixes has to add a file port and a failure-log parameter to each function separately.
+- **Proposal:** one `TelemetryStore` object per daemon, built by the boot wiring over a `TelemetryFiles` port and a clock. The queue, ledger, sent log and daily usage become its methods, and the `Emitter` and the uploader take it.
+- **Safety net:** the existing `telemetry/*.test.ts` suites, plus the chat-engine-fixes telemetry tests.
+- **Size and risk:** about eight files. Telemetry is best-effort, so the risk to users is low, but its privacy invariants (validate on enqueue) must be kept.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-3: Detached work with no owner: part Retry follower, skill writing, learn-folder
+
+- **Where:**
+  - `turbollm/src/chat/media/chat-media-routes.ts:76-79` (`void follower.follow(...)` without a catch);
+  - `turbollm/src/agents/skill-jobs.ts:29-57` (`void (async () => …)()`);
+  - `turbollm/src/agents/agent-routes.ts:115-168` (the same pattern).
+- **Problem:** fire and forget, with no owner to cancel on stop and no single place where a failure is logged.
+- **Evidence:** CHEF-PLAN-SB-4 (an unhandled rejection when a Retry's part cannot be settled), and a daemon stop that cannot wait for these tasks.
+- **Proposal:** one background-task runner, built by the daemon wiring, that starts a named task, reports its failure through `agentTasks` and the log, and is awaited (or aborted) at stop. RP-57 asks the same for agent routes; this extends it to the chat media Retry follower and to skill writing.
+- **Safety net:** the Retry and Details tests (`api-card-retry.test.ts`), the skill task tests, and a stop-during-task test.
+- **Size and risk:** three call sites and one new class. Small.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-4: `Deps.agentTasks` is optional, so every task report is wrapped in `if (taskId)`
+
+- **Where:** `turbollm/src/deps.ts:108`, and the call sites in `skill-jobs.ts` and `agent-routes.ts`.
+- **Problem:** optional members of a service locator (RP-13), and silent branches.
+- **Evidence:** CHEF-PLAN-SB-9: without the registry, a skill or learn-folder failure leaves no trace.
+- **Proposal:** make the task state a required wiring member, with a no-op-free test double. Or have the runner of CHEF-PLAN-RP-3 own it.
+- **Safety net:** the agent route and skill tests.
+- **Size and risk:** `Deps` and its hand-built test copies (about 25 files). Medium, mechanical.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-5: `MediaModule`'s constructor starts the forwarding connection
+
+- **Where:** `turbollm/src/media/media-module.ts:110, 192-196` (`forwardingFor` calls `forwarding.start()`).
+- **Problem:** a hidden side effect in a constructor. Building the module opens a network connection.
+- **Evidence:**
+  - a test that only needs the module's wiring on an android-platform build starts a host connection;
+  - error-surfacing (ERRS-C-105) and chat-engine-fixes (the availability owner) both change this wiring.
+- **Proposal:** the constructor wires the module, and `bootMedia` calls `module.start()` after `recover()`.
+- **Safety net:** the forwarding boot tests (`forward-setup.test.ts`, `forward-link-drop.test.ts`).
+- **Size and risk:** two files. Small.
+- **Blocks this feature?** No.
+
+## CHEF-PLAN-RP-6: `MediaStatusBoard.known()` starts a read from inside a getter
+
+- **Where:** `turbollm/src/media/media-status.ts:65-78` (`known()` calls `refresh()`, which runs `read()` in the background).
+- **Problem:** a hidden side effect in a read, plus a fire-and-forget whose failure is only a warn line.
+- **Evidence:** `/api/v1/status` polling every few seconds triggers backend probes as a side effect of composing its answer, which is one source of the concurrent probes behind CHEF-PLAN-SB-2.
+- **Proposal:** with the chat-engine-fixes availability owner in place, `known()` composes from the owner only. The watch, or an explicit boot read, fills the owner the first time.
+- **Safety net:** the status board tests and the `/api/v1/status` media block tests.
+- **Size and risk:** one file. Small.
+
+# Raised by test-support (planning, web-typescript)
+
+Seen while planning `docs/dexter/test-support-web-typescript-plan.md`. None blocks the feature.
+
+## TSUP-RP-1: Telemetry switch saved and restored separately by six boot helpers
+
+- **Where:** `turbollm/src/test-support/test-daemon.ts:21-72`, `src/media/test/test-support/forward-restart.ts:34-67`, `progress-restart.ts:48-53`, `gpu-rig.ts:378-398`, `store-access.ts:247-266`, `src/media/workflows/test/test-support/workflow-world.ts:173-174`.
+- **Problem:** hidden global state (`process.env.TURBOLLM_TELEMETRY`) is changed in six places, with two policies: a running count, and "restore what I saw".
+- **Evidence:** TSUP-SB-3: a second `stop()` restores the variable while another daemon runs.
+- **Proposal:** one owner of the switch (count-based, idempotent per daemon) used by the one boot builder of TSUP-C-020. Section 4.2 of the plan removes five of the six. `test-daemon.ts` keeps the owner.
+- **Safety net:** the daemon suites. A test that two daemons and a double stop leave the variable `off` until the last stops.
+- **Size and risk:** test support only.
+- **Blocks this feature?** No.
+
+## TSUP-RP-2: Four condition-wait helpers
+
+- **Where:** `gpu-rig.ts eventually`, `jobs-capture.ts:136-143 waitUntil`, `progress-jobs.ts:105-118`, `forward-wait.ts:1-20`.
+- **Problem:** one concept with four shapes and messages; `waitUntil` measures with `Date.now()` (wall clock).
+- **Evidence:** TSUP-C-010.4 has to inspect each separately.
+- **Proposal:** all delegate to `test-support/deadline.ts` (plan 4.1), keeping their names.
+- **Safety net:** the suites that use them.
+- **Size and risk:** four small files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-3: `TestBackend.accept` starts the render fire-and-forget
+
+- **Where:** `turbollm/src/media/test/test-support/test-backend.ts:124` (`void this.render(run)`).
+- **Problem:** fire and forget. An exception in `render` (for example a listener throwing) becomes an unhandled rejection with no job context.
+- **Evidence:** not seen failing; a listener error would surface far from the job.
+- **Proposal:** keep the render promise per running job. On rejection, emit a `failure` event naming the job.
+- **Safety net:** the parent's job lifecycle suites.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-4: `writeFileAtomicSync` swallows the temp-file clean-up failure
+
+- **Where:** `turbollm/src/util/atomic-write.ts:19` (`catch { /* best-effort */ }`).
+- **Problem:** a swallowed error. When both the write and the clean-up fail, the clean-up's cause is lost.
+- **Evidence:** no failure seen; the quality rule names empty catches.
+- **Proposal:** attach the clean-up error to the thrown one (`AggregateError` or `cause`).
+- **Safety net:** `atomic-write.test.ts` and the TSUP characterisation.
+- **Size and risk:** one production file. TSUP-C-001.6 allows only the input type change, so this is not done now.
+- **Blocks this feature?** No.
+
+## TSUP-RP-5: The daemon teardown swallows three failures
+
+- **Where:** `turbollm/src/boot.ts:1306-1318` (`db.close`, `closeAllConnections`, `closeTerminalSockets` in `catch { /* best-effort */ }`).
+- **Problem:** swallowed errors in the one teardown; a store that fails to close is invisible.
+- **Evidence:** TSUP-SB-1 shows work continuing after close. A close failure would be just as silent.
+- **Proposal:** log each failure with its step, then continue.
+- **Safety net:** the boot and restart suites.
+- **Size and risk:** `boot.ts`, shared by every daemon path.
+- **Blocks this feature?** No.
+
+## TSUP-RP-6: The chat session uses fixed timers for follow-up work
+
+- **Where:** `turbollm/web/src/lib/chat-session.ts:167` (notify burst `setTimeout(…, 0)`), `:383` (`onActiveReplyDone` after 80 ms), `:538` (invalidate after 400 ms).
+- **Problem:** time read and scheduled directly (no injected clock), so tests must either wait on real time or fake the global timers.
+- **Evidence:** the three fixed delays of `use-chat-session.test.tsx` (TSUP-C-011.2).
+- **Proposal:** give `ChatSession` an injected scheduler, with the real timers by default.
+- **Safety net:** `use-chat-session.test.tsx`, the chat session suites.
+- **Size and risk:** one web file. Production, so out of TSUP scope.
+- **Blocks this feature?** No.
+
+## TSUP-RP-7: `runOrphanSweep` builds the janitor through a cast
+
+- **Where:** `turbollm/src/media/test/test-support/store-fixture.ts:220-226`.
+- **Problem:** `daemon.deps as unknown as {...}` and `deps as unknown as AttachmentJanitorDeps` hide a dependency mismatch from the type checker.
+- **Evidence:** a renamed `sweepOrphans` fails only at runtime, through the assertion.
+- **Proposal:** type `deps.media.store` as the public `MediaStore` and pass exactly the janitor's declared deps.
+- **Safety net:** the store sweep suites.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-8: An archive import cannot be stopped
+
+- **Where:** `turbollm/src/media/gallery/import/archive-import.ts:51-109`, `turbollm/src/boot.ts:1284-1320`.
+- **Problem:** long work with no cancellation tied to the daemon's lifetime (concurrency: cancel on scope end).
+- **Evidence:** TSUP-SB-1.
+- **Proposal:** `ArchiveImports` takes an abort signal from the media module's stop. `close()` waits for running imports to end before the store closes.
+- **Safety net:** MGGL-C-043.2 made deterministic, and the TSUP import characterisation.
+- **Size and risk:** two production files, shared with media-store-integrity.
+- **Blocks this feature?** No.
+
+# Raised by test-support (test authoring, web-typescript)
+
+Seen while writing the failing tests of test-support. Entries already covered by a TSUP criterion are not repeated.
+
+## TSUP-RP-9: `chat-media-rig.ts` repeats the GPU rig's engine set-up and overwrites the stand-in script
+
+- **Where:** `turbollm/src/chat/media/test/test-support/chat-media-rig.ts:161-165` (library mock, own boot, write of `stand-in-engine.js` at :163).
+- **Problem:** copy-paste of `gpu-rig.ts` and `held-rig.ts`, and a second writer of the stand-in script (shared state on disk).
+- **Evidence:** the TSUP-C-022.3 scan (`gpu-rig-injection.test.ts`, "no helper other than the stand-in engine writes to a stand-in's script file") lists it; the seam plan section 4.3 names only `held-engine.ts`.
+- **Proposal:** boot through `GpuRig.boot(t, { engine: new StandInEngine(CHAT_MEDIA_SCRIPT), boot })` like the held rig.
+- **Safety net:** the chat media suites that use the rig.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** Yes for TSUP-C-022.3 as scanned: the plan must add this file to section 4.3, or the scan stays red.
+
+## TSUP-RP-10: Fixed delays in web test support outside the ten named ones
+
+- **Where:** `turbollm/web/src/test/mggl-gallery-daemon.ts:486` (`settle`, 20 ms), `web/src/test/mgch-card-scene.ts:198` (`holdNextCancel`, 20 ms), `web/src/media/nsfw/blur-surfaces.test.tsx:232-235` (20 ms after release).
+- **Problem:** timing used as a wait for an effect.
+- **Evidence:** the same pattern caused the use-chat-session flake (base run 4 of the SB-2 series).
+- **Proposal:** wait on the effect (`waitFor`) or the table's hold release.
+- **Safety net:** the gallery, card and blur suites.
+- **Size and risk:** three files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-11: `installFakeDaemon().uninstall()` removes every global stub
+
+- **Where:** `turbollm/web/src/test/mgen-fake-daemon.ts:363` (`vi.unstubAllGlobals()`).
+- **Problem:** hidden side effect: uninstalling one layer removes stubs other layers or the test installed.
+- **Evidence:** layers installed after it silently lose their `fetch` stub when it uninstalls first.
+- **Proposal:** the route table (TSUP-C-040) owns the only stub and its removal; layers unregister their routes only.
+- **Safety net:** `fake-daemon-table.test.tsx`.
+- **Size and risk:** one file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-12: Module-level mutable state in the two formerly flaky web test files
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.streaming.test.tsx:78-210` (mock state reset by hand in `beforeEach`; ten Biome `useYield` findings on throwing generator stubs at 390, 403, 420, 500, 525, 587, 640, 666, 704, 733, present at Base); `turbollm/web/src/lib/use-chat-session.test.tsx:9` (`followCalls` never reset, so test 1 depends on order), `:65-67` (toggles `IS_REACT_ACT_ENVIRONMENT` by hand).
+- **Problem:** global mutable state in tests; lint findings left in place.
+- **Evidence:** order-dependent assertions; ten lint errors on the file.
+- **Proposal:** build the mocks per test from a factory; reset `followCalls` in `beforeEach`; write the stubs as `async function*` that yield nothing before throwing, or plain functions returning a rejecting iterator.
+- **Safety net:** the 20-run series of both files.
+- **Size and risk:** two test files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-13: Busy polls in daemon test waits
+
+- **Where:** `turbollm/src/media/test/test-support/jobs-capture.ts:137-142` (`waitUntil`), `forward-wait.ts:20-29` (`until`), `src/test-support/test-daemon.ts:75-81` and `forward-restart.ts:72-80` (bind wait), `src/media/api/test/test-support/held-engine.ts:40` (`whenChatFree` polls `control.json` every 25 ms), `gpu-rig.ts:260` (`watchStarts` `delay(POLL_MS)`).
+- **Problem:** polling on every event-loop turn or on a fixed period instead of being told; burns CPU on a shared machine.
+- **Evidence:** the waits spin for their whole duration; TSUP-RP-2 covers only their four shapes.
+- **Proposal:** subscribe to the event (daemon `listening`, event log, file watcher) and keep the deadline of `deadline.ts`.
+- **Safety net:** the suites using them.
+- **Size and risk:** five test-support files.
+- **Blocks this feature?** No.
+
+## TSUP-RP-14: Casts hide drift between test doubles and production types
+
+- **Where:** `turbollm/src/media/test/test-support/gpu-guard-double.ts:59-82` (`as unknown as Manager`, `as unknown as CountedGuard`), `media-daemon.ts:111` (config cast to `Record<string, Record<string, unknown>>`), `store-access.ts:48` (`deps as unknown as { remote?: unknown }` though `Deps.remote` is public, `deps.ts:100`).
+- **Problem:** the type checker cannot see a double drift from the type it stands for.
+- **Evidence:** a renamed production member fails only at run time.
+- **Proposal:** type the doubles as `Pick<…>` of the production interfaces; write `mediaGeneration` through the typed `Config`; assign `deps.remote` without a cast.
+- **Safety net:** the GPU gate, media daemon and access suites.
+- **Size and risk:** three test-support files; `gpu-guard-double.ts` is shared with gpu-guard-split.
+- **Blocks this feature?** No.
+
+## TSUP-RP-15: `nsfw` worker-order waits a fixed 1.5 s for things that must not happen
+
+- **Where:** `turbollm/src/media/nsfw/test/worker-order.test.ts:20-24` (`quiet()`, `QUIET_MS = 1500`).
+- **Problem:** an observation window measured in real time (TSUP-SF-3 class).
+- **Evidence:** adds 1.5 s per use and can pass by luck on a slow machine.
+- **Proposal:** drive the worker with the manual clock and assert after the clock passes the window.
+- **Safety net:** the worker-order suite.
+- **Size and risk:** one test file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-16: Twenty-two daemon tests hand-roll their own stdout and stderr capture
+
+- **Where:** for example `turbollm/src/cli-launch.home.test.ts:45-54`, `cli-launch.pi-search.test.ts:139-155`, `chat/db.test.ts`, `util/tether.test.ts`.
+- **Problem:** copy-paste of global patching, each with its own restore.
+- **Evidence:** inspect:tsup-one-log-capture had to be narrowed to media test sources and `test-support/` modules to stay within the feature.
+- **Proposal:** move them to `captureDaemonLog` once it records entries.
+- **Safety net:** each file's own tests.
+- **Size and risk:** twenty-two test files outside the feature.
+- **Blocks this feature?** No.
+
+## TSUP-RP-17: `close()` leaves `daemon.pid` behind for an in-process daemon
+
+- **Where:** `turbollm/src/boot.ts:1098` writes the pid file; only `cli.ts:527` removes it.
+- **Problem:** stale state after a stop; anything reading the pid file in process cannot tell a stopped daemon from a running one.
+- **Evidence:** plan 4.4's `editStoppedStore` rule ("refuse while daemon.pid names this process") would refuse every stopped in-process daemon's folder.
+- **Proposal:** remove the pid file in `close()`; until then `editStoppedStore` keeps its own registry of running test daemons.
+- **Safety net:** the boot and restart suites, `storage-probe.test.ts`.
+- **Size and risk:** production `boot.ts`; out of TSUP scope.
+- **Blocks this feature?** No (the implementer uses a registry).
+
+# Raised by test-support (implementation, web-typescript)
+
+## TSUP-RP-18: The gallery boot seam types its thumbnail maker as `unknown` and checks it by duck typing
+
+- **Where:** `turbollm/src/media/gallery/gallery-module.ts:26` (`thumbnailMaker?: unknown`), `:53` and `:72-74` (`isMaker`).
+- **Problem:** a boot option typed `unknown` and narrowed at run time; a test passing a maker of the wrong shape silently gets the real decoder instead of a type error (the type checker cannot see the seam).
+- **Evidence:** the same pattern let a misspelt boot key reach the media test daemon unseen (TSUP-C-021.1); here a maker whose method is misnamed is ignored with no failure.
+- **Proposal:** type the option as `ThumbnailMaker` and drop `isMaker`; the test-support `MediaSeam` then type-checks it.
+- **Safety net:** the gallery thumbnail suites (`src/media/gallery/test/thumbnails*.test.ts`) and `boot-seam.test.ts`.
+- **Size and risk:** one production file plus the test seams that pass a maker.
+- **Blocks this feature?** No.
+
+## TSUP-RP-19: The telemetry switch is a module-level mutable record
+
+- **Where:** `turbollm/src/test-support/test-daemon.ts:22` (`let telemetryBefore`), read and reset at `:29-30` and `:117-120`.
+- **Problem:** hidden global mutable state shared by every boot helper in the process; its life is "first holder to last release", which no type shows.
+- **Evidence:** TSUP-SB-3 came from the same state handled in two places; `holdTelemetryOff()` now owns it, but any new helper can still reach the module variable.
+- **Proposal:** a `TelemetrySwitch` class instance exported once (`hold(): () => void`), with the saved value and count as private fields.
+- **Safety net:** `media-daemon-stop.test.ts` (double stop) and the boot-seam suite.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-20: `tunnelIngress()` builds a partial `RemoteControl` through a cast
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:60-67` (`{ ingressPort, activeProvider, url, state } as RemoteControl`).
+- **Problem:** a test double typed by a cast (TSUP-RP-14 class): a new required member of `RemoteControl` is not flagged.
+- **Evidence:** auth.ts reads only these four members today; nothing makes the double fail when it reads a fifth.
+- **Proposal:** type the double as `Pick<RemoteControl, 'ingressPort' | 'activeProvider' | 'url' | 'state'>` and narrow `deps.remote` to that pick where auth reads it.
+- **Safety net:** `ingress-callers.test.ts`, `store-access.characterisation.test.ts`, the access suites.
+- **Size and risk:** one test-support file, possibly `deps.ts` typing.
+- **Blocks this feature?** No.
+
+## TSUP-RP-21: The workflow world writes its own boot config next to `writeTestDataDir`
+
+- **Where:** `turbollm/src/media/workflows/test/test-support/workflow-world.ts:122-129` (data folder, `config.json` with `defaultEngineSeeded`, `modelDirs`, `openBrowserOnStart`) and `:152-160` (`mediaGeneration` and `comfyui` through `as unknown as Record<string, Record<string, unknown>>`).
+- **Problem:** copy-paste of the boot data-folder writer of `test-daemon.ts` (`writeTestDataDir`), and a second config cast (TSUP-RP-14).
+- **Evidence:** the world now boots through `bootWithSeam`, so only the data-folder writer remains duplicated.
+- **Proposal:** `writeTestDataDir((c) => { ... })` with typed `c.mediaGeneration` and `c.comfyui` updates.
+- **Safety net:** the `src/media/workflows/test` suites.
+- **Size and risk:** one test-support file.
+- **Blocks this feature?** No.
+
+## TSUP-RP-22: `ChatMediaRig` still boots outside `GpuRig.boot`
+
+- **Where:** `turbollm/src/chat/media/test/test-support/chat-media-rig.ts` (boot through `bootMediaDaemon` inside `FixtureLibraries.of(t).whileBooting`).
+- **Problem:** the engine and library set-up are now shared (TSUP-RP-9's in-scope part), but the boot, reboot and stop paths are still a second copy of the GPU rig's.
+- **Evidence:** `api-card-retry.test.ts` reboots on a crash image inside a chat-media test, which is why `FixtureLibraries` falls back to the last-booted models for an unknown scanner.
+- **Proposal:** `GpuRig.boot(t, { engine: new StandInEngine(SCRIPT_ENGINE_SOURCE), ... })` and expose the chat-only helpers on top; drop the fallback once every reboot goes through the rig.
+- **Safety net:** the `src/chat/media/test` suites.
+- **Size and risk:** one test-support file plus its users.
+- **Blocks this feature?** No.
+
+## TSUP-RP-23: Fixed 20 ms and 25 ms waits remain in the web fake daemon layers
+
+- **Where:** `turbollm/web/src/test/mgch-chat-daemon.ts` (`settle()` after `LiveTurn.push/end/drop`, `publishJob`, `emit`), `web/src/test/mggl-gallery-daemon.ts` (`settle` after every notice), `web/src/test/mgch-card-scene.ts` (`holdNextCancel` release), `web/src/test/fake-xhr.ts` (25 ms per upload step).
+- **Problem:** timing used as a wait for an effect (TSUP-RP-10 class); the holds now have deadlines, but the waits after them are still fixed.
+- **Evidence:** the use-chat-session flake came from the same pattern; every push costs 20 ms in hundreds of web tests.
+- **Proposal:** flush with `act(async () => {})` plus a `waitFor` on the effect the caller needs; drive the upload steps from the test (`stepUpload()`).
+- **Safety net:** the chat, gallery, card and import suites, and the 20-run series.
+- **Size and risk:** four test-support files, many callers.
+- **Blocks this feature?** No.
+
+## TSUP-RP-24: Gallery scenes seed an item twice
+
+- **Where:** `turbollm/web/src/test/mggl-scenes.ts` (`chatWithMedia` seeds an item it does not find) and its callers in `web/src/media/gallery/*.test.tsx` and `web/src/media/chat/chat-video-address.test.tsx`, which then `seed` the same ID with its references and created time.
+- **Problem:** the second seed silently replaces the first; the item's job ID matches the chat's part only because both use the default `job-<id>`.
+- **Evidence:** a caller that gives the later seed its own `jobId` breaks the TSUP-C-041.2 rule with no error.
+- **Proposal:** `chatWithMedia` takes the item fields in its plan (`media: { id, type, createdAt, refs }`) and seeds once; callers drop their second seed.
+- **Safety net:** `media-store.test.tsx`, the gallery delete and open-in-chat suites.
+- **Size and risk:** one scene module and about eight test call sites.
+- **Blocks this feature?** No.
+
+## TSUP-RP-25: `serveDownloads` keeps a parameter it no longer uses
+
+- **Where:** `turbollm/web/src/test/mgwf-ui-downloads.ts` (`serveDownloads(_daemon, rows)`), called from `web/src/media/workflows/WorkflowsSection.downloads.test.tsx:167,180`.
+- **Problem:** dead parameter; the route table records the requests, so the daemon is not needed.
+- **Evidence:** kept so the committed failing tests' set-up lines stay unchanged.
+- **Proposal:** drop the parameter and the two call-site arguments.
+- **Safety net:** the downloads suite.
+- **Size and risk:** one helper, two call sites.
+- **Blocks this feature?** No.
+
+## TSUP-RP-26: A restart's boot-time events other than verdicts can still be sent before the caller subscribes
+
+- **Where:** `turbollm/src/media/test/test-support/media-boot-seam.ts` (`bootOnUsedFolder`, `JudgingHold`), `forward-restart.ts`, `progress-restart.ts`; the daemon event channel (`GET /api/v1/events`) keeps no replay.
+- **Problem:** hidden ordering dependency. A boot on a used folder starts background work at once, and a test that subscribes after the boot returns misses whatever that work sends first. `JudgingHold` holds only the nsfw judging (through the classifier runtime seam); job resumption, forwarding catch-up and other boot work are not held.
+- **Evidence:** MGNB-C-010.2/010.3/010.12 failed with no `media.verdict` within 15000 ms when the boot also waited for the model scan (53e17c23), and once under suite load with no scan wait at all.
+- **Proposal:** a boot seam on the daemon that defers background start until a call (`BootOptions.holdBackground` released by the test), or event replay from a cursor on the event channel; then drop `JudgingHold`.
+- **Safety net:** `persistence.test.ts`, `progress-restart.test.ts`, `forward-restart-seams.test.ts`, `api-card-retry.test.ts`, run 10 times each.
+- **Size and risk:** daemon boot (`boot.ts`, `media-boot.ts`) and the restart helpers; every restart test depends on them.
+
+## GPGS-RP-1: The slot-cache save and restore turn every failure into `false`, and the restore's file cleanup swallows its error
+
+- **Where:** `turbollm/src/engines/slot-cache.ts:132-197` (`saveSlot`, `restoreSlot`), the comment-only `catch` around `rmSync` at `:190-193`.
+- **Problem:** errors are flattened to a boolean, and one failure is swallowed with no log (code-quality: errors).
+- **Evidence:** the guard's failed-restore warning (GPGS-C-103.5) can name the model but not the reason, which `restoreSlot` logs separately under `[slot-cache]` without the model; a cleanup failure that keeps stale cache files on disk leaves no trace until the TTL sweep.
+- **Proposal:** return a result (`{ ok: true } | { ok: false, reason }`) so the caller logs one line with the model and the reason; log the cleanup failure at warn.
+- **Safety net:** `slot-cache.test.ts`, `comfy-guard.stand-in.test.ts` (GPGS-C-006, GPGS-C-103.5), `comfy-guard.restore-wait.test.ts`.
+- **Size and risk:** two files (`slot-cache.ts`, `comfy-guard-prompt-cache.ts`), small. Error-surfacing is the planned feature for it.
+- **Blocks this feature?** No.
+
+## GPGS-RP-2: What remains in the split ComfyUI guard
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`leaseMinutesFromEnvironment`, `emitInvalidation('status')`, `snapshot()` `held` and `blocked`), `comfy-guard-holders.ts` (`whenFree`).
+- **Problem:** (1) the lease length still falls back to `TURBOLLM_COMFY_LEASE_MIN`, now read when the guard is built instead of at module load (RP-12 is only half done: boot could pass it as `leaseMinutes`); (2) the held change is announced on the process-wide bus (RP-6); (3) `held` and `blocked` are the same value (RP-11); (4) `whenFree` with an already aborted signal waits for the GPU (GPGS-SB-4).
+- **Evidence:** see RP-6, RP-11, RP-12 and the plan's GPGS-SB-4.
+- **Proposal:** boot reads the environment and passes `leaseMinutes`; the rest as their own entries say (GPGS-SB-4 is the owner's "fix later").
+- **Safety net:** the GPGS characterisation suites (`comfy-guard.characterisation.test.ts`, `comfy-guard.stand-in.test.ts`, `comfy-guard.construction.test.ts`).
+- **Size and risk:** small, inside the five guard files and `boot.ts`.
+
+# Raised by downloads-safety
+
+Raised while planning downloads-safety · web-typescript at `731a03c0` (`docs/dexter/downloads-safety-web-typescript-plan.md`). Numbers carry the DLSF- prefix. Where an earlier entry already covers the problem, the entry here only records what changes for this feature.
+
+## DLSF-RP-1: Split the download manager behind its public module (supersedes the scope of workflows RP-32 and RP-47 for this feature)
+
+- **Where:** `turbollm/src/downloads/downloads.ts` (1 820 lines; `DownloadManager.run` `:934-1238`, 305 lines; `enqueue` `:323-467`, 145 lines; both over the complexity cap).
+- **Problem:** one class holds HF address parsing, queueing, destinations, the disk rule, ranged resume and reply judgement, checksums, the finish, provenance, the held rescan and the list file (one reason to change becomes many). Every downloads-safety outcome (exclusive finish, warnings, bounded restart, row options, seams) would land inside `run()`.
+- **Evidence:** the profile's per-file check reports 5 biome findings and 2 rule findings on this file; downloads-safety's scope names workflows RP-32 and RP-47.
+- **Proposal:** the thirteen files of the plan's section 5.2 (`download-manager.ts`, `enqueue-targets.ts`, `hf-addresses.ts`, `file-transfer.ts`, `resume-reply.ts`, `final-name.ts`, `disk-guard.ts`, `download-list.ts`, `provenance.ts`, `library-rescan.ts`, `destinations.ts`, `download-warnings.ts`, `download-seams.ts`); `downloads.ts` re-exports today's public names so importers do not change. A pure move first, then the new outcomes.
+- **Safety net:** the existing download test files and the downloads-safety characterisation suite (contracts DLSF-C-001 to DLSF-C-012), green on the baseline before the move and after it.
+- **Size and risk:** one file into thirteen, no importer changes; medium risk, held by characterisation.
+- **Blocks this feature?** Yes, by the quality ratchet: the new outcomes cannot be added to `run()` without raising its findings.
+
+## DLSF-RP-2: Move the streaming multipart reader out of the media module
+
+- **Where:** `turbollm/src/media/http/multipart.ts` (`readMultipart`, `multipartBoundary`), used by four media files; `turbollm/src/api/engine-registry-routes.ts:147-221` buffers the engine zip with `bodyLimit`, `parseBody` and `Buffer.from(await file.arrayBuffer())`.
+- **Problem:** a general HTTP helper lives in a feature module, so the engine upload would have to import from `media/` to stream (layering); the engine route keeps the upload two to three times in memory.
+- **Evidence:** DLSF-C-042.1 bounds the upload's memory; the engine route is the only multipart reader that buffers.
+- **Proposal:** move the file to `turbollm/src/http/multipart.ts` unchanged, update the four media imports, and stream the engine upload through it to a staging file.
+- **Safety net:** the media upload tests that drive `readMultipart`; the engine zip upload tests.
+- **Size and risk:** one moved file, five import lines; low.
+- **Blocks this feature?** Yes, for the streamed upload (plan step 7).
+
+## DLSF-RP-3: Remove the module-wide download client once tests pass it to the constructor
+
+- **Where:** `turbollm/src/downloads/downloads.ts:147-153` (`let downloadGet`, `setDownloadGetForTests`); `turbollm/src/media/workflows/test/test-support/model-host.ts` (sets it on start, resets to `httpGet` on stop).
+- **Problem:** process-wide mutable test state (`no-module-let`); a test that sets it leaks into every manager in the process; ModelHost's reset overwrites whatever an enclosing test had set (workflows RP-36).
+- **Evidence:** DLSF-C-103 requires per-manager sources and the nested restore; downloads-safety keeps the setter only while the existing tests move.
+- **Proposal:** after the test author moves the tests onto the constructor's `get` seam, delete `setDownloadGetForTests` and the `let`.
+- **Safety net:** every download and workflows test.
+- **Size and risk:** two production lines and the test files that call the setter; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-28: The booted daemon's download manager can be given a source only through the module seam
+
+- **Where:** `turbollm/src/boot.ts:283-288` (`new DownloadManager(...)` with no seams); `turbollm/src/boot.auto-load-wiring.test.ts` "a completed download rescans the library" (calls `setDownloadGetForTests` before `bootTestDaemon`).
+- **Problem:** the boot builds the manager with the system's seams and exposes no way to pass its own (outbound effects not behind an injected boundary at the boot level). The only way to finish a download on a test daemon is the process-wide setter DLSF-RP-3 removes, so that removal is blocked by this test.
+- **Evidence:** the wiring test used to call a private `onComplete` field, which broke with no compile error when the callback moved into `LibraryRescan`; the replacement drives a real completed download but has to reach the source through module state.
+- **Proposal:** let `BootOptions` (test-only, like `listenPort`) carry `Partial<DownloadSeams>` and pass it to `new DownloadManager`; move the wiring test onto it, then do DLSF-RP-3.
+- **Safety net:** `boot.auto-load-wiring.test.ts` and the downloads route tests on a test daemon.
+- **Size and risk:** `boot.ts`, `test-support/test-daemon.ts`, one test; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-29: raw-tmp-guard reads a one-line `/** ... */` comment as code
+
+- **Where:** `turbollm/src/test-support/raw-tmp-guard.test.ts` `isCommentLine` (only `//` and `*` starts count as comments).
+- **Problem:** a check that misfires on comments: a doc comment naming the temporary-folder call is reported as a raw temp use, so authors reword true comments to satisfy the guard.
+- **Evidence:** `engines/test/dlsf-zip-staging.test.ts:26` was flagged for a doc comment; the code below it already uses `tmpDir()`.
+- **Proposal:** treat lines starting with `/*` as comment lines too, or scan the TypeScript AST as `raw-spawn-sites.ts` does; add a fixture test for both comment forms.
+- **Safety net:** the guard's own run before and after (same offender list apart from comment-only lines).
+- **Size and risk:** one test-support file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-4: One archive reader for the gallery import and the engines
+
+- **Where:** `turbollm/src/media/gallery/zip/zip-reader.ts` (file-based, no flags, no CRC check, no link support) and `turbollm/src/engines/zip-reader.ts` (buffer-based until this feature).
+- **Problem:** two readers of the same format with different checks (one source of truth); a fix in one does not reach the other.
+- **Evidence:** DLSF-C-107 states the one-reader guidance; gallery RP-8 raised the memory side.
+- **Proposal:** once the engines reader reads from a file (plan step 7), move the gallery import onto it and delete the gallery reader. Requires `engines/zip-reader.ts` to stay a leaf, or a move to `src/zip/`.
+- **Safety net:** the gallery import tests and the engines zip tests.
+- **Size and risk:** two files and the gallery import; medium (import answers for odd archives may change).
+- **Blocks this feature?** No.
+
+## DLSF-RP-5: Swallowed errors in engine install clean-up
+
+- **Where:** `turbollm/src/engines/zip-install.ts:202`, `:236`, `:303`, `:333`, `:339`, `:411`, `:469` (empty or comment-only `catch` blocks in the clean-up of abandoned installs and partial extractions).
+- **Problem:** a clean-up that fails leaves folders behind with no trace (`no-empty-catch`).
+- **Evidence:** the profile's rule scan counts 4 rule findings in this file.
+- **Proposal:** report each failed clean-up as one `[engines] <operation> failed: <message>` warning, the same shape as DLSF-C-021.
+- **Safety net:** `zip-install.test.ts`, `zip-install.gc.test.ts`.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-6: Extract the run log answer from the diagnostics routes
+
+- **Where:** `turbollm/src/api/diagnostics-routes.ts:276-282` (`GET /api/v1/bench/log` builds the answer inline).
+- **Problem:** the run log address (DLSF-C-030) needs the same answer from the transfer route; duplicating it would split one rule.
+- **Proposal:** `turbollm/src/api/run-log-answer.ts` with `runLogAnswer(c, bench)`; both routes call it.
+- **Safety net:** the bench log route tests; the downloads-safety run log tests.
+- **Size and risk:** one new file, one changed route; low.
+- **Blocks this feature?** Yes (plan step 6).
+
+## DLSF-RP-7: Move `saveFromAddress` out of the gallery
+
+- **Where:** `turbollm/web/src/media/gallery/transfer-address.ts` (`saveFromAddress`).
+- **Problem:** a general page helper sits in a feature folder; the model dialog would import from the gallery.
+- **Proposal:** `turbollm/web/src/lib/save-from-address.ts`; the gallery and `lib/api.ts` import it.
+- **Safety net:** the gallery transfer tests; the downloads-safety page flow.
+- **Size and risk:** one moved function; low.
+- **Blocks this feature?** Yes (plan step 6).
+
+## DLSF-RP-8: Delete the Blob download path once the run log no longer uses it
+
+- **Where:** `turbollm/web/src/lib/api.ts:1245-1263` (`downloadWithAuth`), `downloadChatExport` (only `api.downloads.test.ts` calls it).
+- **Problem:** dead code after downloads-safety (gallery RP-3 is the design side).
+- **Proposal:** delete both and their test cases.
+- **Safety net:** web typecheck; no production caller.
+- **Size and risk:** one file and one test file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-9: The engine zip install test assumes `.so` on every non-Windows platform
+
+- **Where:** `turbollm/src/engines/zip-install.test.ts` (`LIBS` fixture; the case at `:442`).
+- **Problem:** on macOS the installer selects `.dylib`, so the test fails there; the suite is platform-dependent without saying so.
+- **Evidence:** red on the baseline run on macOS (`installZipEngine: upload → extract …`).
+- **Proposal:** build the fixture's library names from the same platform rule the installer uses, or skip the case off Linux with a stated reason.
+- **Safety net:** the case itself on Linux.
+- **Size and risk:** one test file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-10: The download manager's own atomic write
+
+- **Where:** `turbollm/src/downloads/downloads.ts:1501` (`writeFileAtomic`), duplicating `turbollm/src/util/atomic-write.ts` (`writeFileAtomicSync`).
+- **Problem:** two implementations of the same rule (`atomic-file-write` finding).
+- **Proposal:** use `writeFileAtomicSync` in `download-list.ts` and `provenance.ts` (part of DLSF-RP-1).
+- **Safety net:** the restore tests; inspect:dlsf-download-list-writes.
+- **Size and risk:** one function removed; low.
+- **Blocks this feature?** No (done inside DLSF-RP-1).
+
+## DLSF-RP-11: `httpGet` reads real time and resolves real names
+
+- **Where:** `turbollm/src/downloads/http-get.ts` (connect and stall timers on the global `setTimeout`; no way to route a host name in tests).
+- **Problem:** timeouts cannot be tested on a manual clock; the real client cannot be tested against named hosts.
+- **Proposal:** `timers` in `HttpGetInit` (production passes the manager's clock) and test-only `connect` and `ca` (DLSF-SF-8).
+- **Safety net:** `http-get.test.ts`.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** Yes (DLSF-C-101 (4), DLSF-C-011).
+
+## DLSF-RP-12: Swallowed errors in the download manager outside the warned failures
+
+- **Where:** `turbollm/src/downloads/downloads.ts:257-263`, `:807-813`, `:1269-1277`, `:1300-1315`, `:1340-1344`, `:1358-1364` (empty or comment-only `catch` blocks).
+- **Problem:** failures vanish with no trace (no swallowed errors). DLSF-C-021 and DLSF-C-023 cover the rescan, observer, removal, list, provenance and restore cases; any catch left after the split has no outcome named for it.
+- **Evidence:** the downloads-safety failure-warning tests (`dlsf-failure-warnings.test.ts`, `dlsf-unreadable-list.test.ts`) see zero warnings for every one of those failures on the baseline.
+- **Proposal:** while doing DLSF-RP-1, route every remaining catch through `download-warnings.ts`, or let it propagate; none stays empty.
+- **Safety net:** the downloads-safety characterisation suite (`src/downloads/test/dlsf-char-*.test.ts`).
+- **Size and risk:** the split files of DLSF-RP-1; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-13: Media model download pacing deps are wider than what pacing uses, and it stats files on every row change
+
+- **Where:** `turbollm/src/media/workflows/model-downloads.ts:23-33` (deps take the whole `WorkflowCatalog` and `DownloadedFiles`), `:228-230` (sync `existsSync`/`statSync` on each row change).
+- **Problem:** hidden, wide dependencies (interface segregation); sync file-system work on a hot path.
+- **Evidence:** the pacing test doubles need casts to satisfy the deps (`src/media/workflows/test/test-support/dlsf-pacing-rig.ts`); a burst of row changes makes one sync stat each.
+- **Proposal:** narrow deps to `{ publish, recheck, clock }`; check the file only when a row ends.
+- **Safety net:** `dlsf-char-pacing.test.ts`, `dlsf-pacing-clock.test.ts`.
+- **Size and risk:** one file and the media module wiring; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-14: Media file answer headers are built in three places
+
+- **Where:** `turbollm/src/media/http/media-routes.ts:62-65`, `turbollm/src/media/http/host-media.ts:24-25`, `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:139-146` (`localFile`), and `:127-130` (`hostStream` hard-codes 200; `:80` takes `content-length` from the local record, not the host).
+- **Problem:** one rule (status, length, range, ETag) copied three times (one source of truth). DLSF-C-050 and DLSF-C-108 change that rule.
+- **Evidence:** the forwarded and host file range tests (`dlsf-forwarded-ranges.test.ts`, `dlsf-host-media-file-ranges.test.ts`) fail on missing `accept-ranges`/`etag` in each of the three places.
+- **Proposal:** one `mediaFileAnswer(request, file)` used by the three routes; the forwarded branch relays the host's status and headers instead.
+- **Safety net:** the two range test files and the existing media route tests.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No, but doing it first avoids three copies of the new range rule.
+
+## DLSF-RP-15: The transfer route swallows a body that does not parse
+
+- **Where:** `turbollm/src/media/gallery/transfer/media-transfer-routes.ts:104` (`c.req.json().catch(() => null)`).
+- **Problem:** swallowed error; a malformed request is indistinguishable from an empty one.
+- **Proposal:** answer 400 with the parse reason.
+- **Safety net:** the gallery transfer route tests.
+- **Size and risk:** one line; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-16: Download address tokens share the media clock, and live shorter than the stall time
+
+- **Where:** `turbollm/src/media/gallery/gallery-module.ts:55` (tokens on `boot.clock ?? options.clock`), `turbollm/src/media/gallery/transfer/transfer-tokens.ts:40` (60 s lifetime).
+- **Problem:** a forwarded download cut by a 300 s stall (DLSF-C-051.2) cannot be resumed on the same address (DLSF-C-051.4): the address expired. The tests give the forwarder's tokens their own frozen clock to observe C-051.4 at all.
+- **Evidence:** `src/media/test/dlsf-forwarded-stall.test.ts` (the `forwarderGallery` option in `forward-pair.ts`).
+- **Proposal:** an owner decision on the address lifetime against the stall time (spec feedback), then tokens on their own injected clock.
+- **Safety net:** the stall tests.
+- **Size and risk:** two files; low code risk, spec decision needed.
+- **Blocks this feature?** Yes for DLSF-C-051.4 as written; reported to the owner.
+
+## DLSF-RP-17: Engine zip install keeps process-wide state and writes non-atomically
+
+- **Where:** `turbollm/src/engines/zip-reader.ts:173` (`let crcTable`); `turbollm/src/api/engine-registry-routes.ts:139` (`engineWork.zipUploadInFlight` flag used as a lock), `:155-162` (`catch {}` turns any `parseBody` failure into 400 and loses the cause); `turbollm/src/engines/zip-install.ts:87` (a `biome-ignore`), `:228-234` (chmod error swallowed), `:229`, `:231`, `:446` (`writeFileSync` without the atomic writer), `:300` (`Date.now`), `:41-44` (comment says the cap is "enforced three times", one being the buffer check staging removes); `turbollm/src/engines/release-install.ts:178-188`, `:249-250` (clean-up `rmSync` failures swallowed; DLSF-RP-5 covers `zip-install.ts` only).
+- **Problem:** global mutable state, swallowed errors, a lint suppression, direct clock, and a non-atomic marker write (a crash leaves a half-written marker).
+- **Evidence:** the profile's rule scan; the archive characterisation suite needed fs-intercept to see the clean-up at all.
+- **Proposal:** compute the CRC table as a module constant; an injected upload lock owned by the engine work queue; the atomic writer for markers; one `[engines]` warning per failed clean-up; the clock from deps; fix the comment.
+- **Safety net:** `src/engines/test/dlsf-char-zip-upload.test.ts`, `dlsf-char-release-zip.test.ts` (Linux), `zip-install*.test.ts`.
+- **Size and risk:** four files; low to medium.
+- **Blocks this feature?** No.
+
+## DLSF-RP-18: Test fakes for the engine routes and GitHub are built inline and duplicated
+
+- **Where:** `turbollm/src/api/engines-zip-upload.test.ts:37-66`, `turbollm/src/engines/release-install.test.ts:91-117`, duplicated again in `turbollm/src/engines/test/test-support/archive-rig.ts`.
+- **Problem:** copy-paste test doubles drift.
+- **Proposal:** shared `src/engines/test/test-support/fake-engine-deps.ts` and `fake-github.ts`; the three files use them.
+- **Safety net:** the three test files themselves.
+- **Size and risk:** test files only; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-19: The temp-folder test helper starts a test harness on import
+
+- **Where:** `turbollm/src/test-support/tmp.ts:14`, `:38` (module `let ownRoot`; calls `node:test`'s `after()` at import time).
+- **Problem:** hidden side effect on import and global state; any non-test process that imports it (the archive memory measure's child run) starts a `node:test` run.
+- **Proposal:** export `createTmpRoot(t)` that registers clean-up on the given test context; no import-time effect.
+- **Safety net:** every test that uses `tmpDir`.
+- **Size and risk:** one helper, many callers (mechanical); low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-20: Media test helpers buffer whole bodies and read real time
+
+- **Where:** `turbollm/src/media/test/test-support/forward-proxy.ts:128`, `:202` (LinkProxy buffers and stringifies each whole request body: `ERR_STRING_TOO_LONG` at 1 GiB), `:133` (`Date.now()`); `turbollm/src/media/test/test-support/forward-wait.ts:24-31` (`until()` busy-polls with `setImmediate`); `turbollm/src/media/test/test-support/media-daemon.ts:44` (`ManualClock.advance` re-sorts every timer per step); `turbollm/src/media/gallery/test/test-support/gallery-client.ts:155-159` (`transfer()` always reads the whole body).
+- **Problem:** test setup that cannot drive large or timed transfers (weak fakes, real clock).
+- **Evidence:** the forwarded memory measure had to raise caps and bypass these helpers.
+- **Proposal:** stream bodies in LinkProxy and the gallery client; wait on events, not polling; a timer heap in the manual clock.
+- **Safety net:** `forwarding.test.ts` and the gallery tests.
+- **Size and risk:** test-support only; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-21: The auto-tune run log is private mutable state with no test seam
+
+- **Where:** `turbollm/src/bench/bench.ts:235-237`, `:623` (run log filled only inside `run()`), `:563`, `:623` (`new Date()`), `:403-414` (`restoreHeld` swallows every error, so a corrupt held file reads as no file), `~:400` (`dropHeld` empty `catch`); `turbollm/src/bench/bench.keep-result.test.ts:37-40`, `:75-76` (stubs private methods).
+- **Problem:** hidden mutable state, direct clock, swallowed errors; tests must reach into private fields (`src/api/test/test-support/run-log-fixture.ts`).
+- **Proposal:** `BenchRunner.restoreRunLog(log)` (or a constructor option, like `restoreHeld`), the clock from deps, one warning when the held file cannot be read.
+- **Safety net:** `dlsf-char-run-log-read.test.ts`, the bench tests.
+- **Size and risk:** one file; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-22: Web dev and e2e setup is fixed to the user's daemon port, and the settings dialog has no hook
+
+- **Where:** `turbollm/web/vite.config.ts:17-19` (proxy target fixed at `:6996`), `turbollm/web/playwright.config.ts:26-31` (the e2e suite talks to whatever daemon listens there, possibly the user's own), `turbollm/web/src/screens/ModelsScreen.tsx:1065-1070` ("Load settings" button, the only way into the detail dialog, has no test ID).
+- **Problem:** tests can reach a real daemon (offline and deterministic tests); UI tests must select by visible label.
+- **Proposal:** a proxy-target environment variable; e2e launches its own daemon; a `models.row.settings` test ID.
+- **Safety net:** the web e2e suites.
+- **Size and risk:** three files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-23: Remote ingress test helper mutates shared config in place
+
+- **Where:** `turbollm/src/media/test/test-support/store-access.ts:43-56` (`IngressCaller` changes `deps.remote` and the stored config, restores only last-in-first-out), `:23` (fixed port 46997); `turbollm/src/auth.ts:80-92` (`provisionTunnelApiKey` returns no key ID, so callers find it by name prefix).
+- **Problem:** shared mutable test state; closing callers out of order corrupts it; a fixed port can collide.
+- **Proposal:** each caller restores its own snapshot; port 0; return the key ID.
+- **Safety net:** the remote access tests.
+- **Size and risk:** two files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-24: Download manager state named for the tests that reach it
+
+- **Where:** `turbollm/src/downloads/download-manager.ts` (`records`, `controllers`, `runs`, `prefixHashes`,
+  `provenanceList`, `saveProvenance`, `assertDisk`), shared with `download-rows.ts`, `row-runs.ts`, `prefix-hashes.ts`.
+- **Problem:** the manager owns maps its collaborators work on, under the names older tests read or replace through
+  casts (DLSF-SF-16). The tests pin private internals; the split cannot give each collaborator its own state.
+- **Proposal:** once the tests use the seams, each collaborator owns its own map and the manager names none.
+- **Safety net:** the download suites and the downloads-safety contracts.
+- **Size and risk:** four files plus the tests; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-25: The sync Buffer zip API is kept only for the older unit tests
+
+- **Where:** `turbollm/src/engines/zip-install.ts` (`extractZipFiles`, sync, writes with `writeFileSync`),
+  `turbollm/src/engines/zip-reader.ts` (`inflateEntry`, `readZipEntries(Buffer)`), driven by `zip-install.test.ts`,
+  `zip-reader.test.ts`, `zip-install.walk.test.ts`.
+- **Problem:** production installs through `unpackZipFiles` and `extractZipAll` on the file; the sync Buffer path is a
+  second implementation of the same writes, kept so those tests keep passing, and it carries two inherited
+  `atomic-file-write` findings.
+- **Proposal:** move the tests onto `unpackZipFiles`/`installZipEngine` with an archive path, then delete
+  `extractZipFiles` and `inflateEntry`.
+- **Safety net:** the archive contracts (`src/engines/test/dlsf-*.test.ts`) on Linux.
+- **Size and risk:** two source files, three test files; low.
+- **Blocks this feature?** No.
+
+## DLSF-RP-26: Total deadlines left on other forwarded reads
+
+- **Where:** `turbollm/src/media/gallery/export/chat-exports.ts:86` and `chat-file.ts:91`
+  (`AbortSignal.timeout(30 * 60_000)` around `forwarded.file`), `turbollm/src/media/backend/forwarding/link-media-client.ts`
+  (`register`, `TRANSFER_DEADLINE_MS`).
+- **Problem:** the same class as DLSF-SB-9: a slow but moving export or registration is cut at 30 minutes. The media
+  file read itself now has only the stall timer, so the exports' own deadline is the one that cuts.
+- **Proposal:** drop the exports' total deadline (the read's stall timer covers a dead host); give the register
+  upload a stall rule too.
+- **Safety net:** the gallery export tests, the forwarded register tests.
+- **Size and risk:** three files; low. Needs an owner decision for the upload.
+- **Blocks this feature?** No.
+
+## DLSF-RP-27: One stored-file answer once media-store-integrity lands
+
+- **Where:** `turbollm/src/media/http/ranged-answer.ts` (this feature: `answerStoredFile`, `storedFileHeaders`,
+  `spanAsked`, `onLastByte`), and media-store-integrity's planned `media/http/stored-file-answer.ts`.
+- **Problem:** both features move the local serve branches of `media-routes.ts` `/:id/file` and the transfer route into
+  a shared answer; built in parallel they would leave two.
+- **Proposal:** when the two branches meet, keep one module (MSTI's name, this module's header builder and range rules,
+  DLSF-C-108 over MSTI-C-004.2 as the owner decided).
+- **Safety net:** the MSTI serve tests, `dlsf-host-media-file-ranges.test.ts`, `dlsf-forwarded-ranges.test.ts`,
+  the gallery transfer tests.
+- **Size and risk:** three files; low.
+- **Status:** done in the merge of media-store-integrity: `ranged-answer.ts` is folded into
+  `media/http/stored-file-answer.ts`; the forwarded relay builds its headers with `storedFileHeaders` and the route's
+  `ServeRules`.
+
+# Raised by media-store-integrity (planning, web-typescript)
+
+Noticed while reading the files this feature touches (`docs/dexter/media-store-integrity-web-typescript-plan.md`). The refactors the plan itself depends on (module assembly, store split, one delete operation) are in that plan as R-A, R-B and R-C. They extend MGAP-RP-9, RP-19/RP-40 and MGAP-RP-17. The entries below are not done by this feature.
+
+## MSTI-RP-1: Other modules reach into `MediaStore`'s internals
+
+- **Where:** `turbollm/src/media/store/media-store.ts:69-73` (`readonly repo`, `readonly held`, `readonly pins`), used directly by `gallery/import/archive-import.ts:115-142` (`store.repo.addRef`, `store.held.delete`), `media-references.ts:20,33` (`store.repo.copyRefs`, `isReferenced`), `media-routes.ts:54,61` and `media-transfer-routes.ts:45,57,75` (`store.repo.isLive`), and `gallery/export/chat-exports.ts:69` (`store.pins.pin`).
+- **Problem:** tell, don't ask. The store's repository and its mutable sets are public, so the store's rules (who may write a reference, when a held item is released) are spread across callers.
+- **Evidence:** this feature must add a visibility rule to every reader of `media_items`. Every direct `repo` user is another place where that rule can be missed.
+- **Proposal:** the store exposes intent methods (`isListed(id)`, `holdForImport(ids)`, `releaseImport(ids)`, `pinForExport(ids)`, `copyReferences(from, to)`), and `repo`, `held` and `pins` become private.
+- **Safety net:** the gallery import, export and delete suites, the reference vectors, and the characterisation suite of this feature.
+- **Size and risk:** about 8 files, mechanical; gallery and forwarding depend on them.
+- **Blocks this feature?** No.
+
+## MSTI-RP-2: Synchronous file-system calls on request paths of the media store
+
+- **Where:** `turbollm/src/media/store/media-files.ts:44-45,51,92-99,111-118` (`rmSync`, `mkdirSync`, `statSync` in `exists`, `readdirSync` in `storedIds`). `exists` is called on every media file read (`MediaStore.file`, `storedPath`).
+- **Problem:** blocking I/O on the event loop inside request handlers (Structure: explicit concurrency).
+- **Evidence:** each file read or thumbnail request stats the file synchronously. On a slow or network disk this stalls every other request, and the orphan sweep lists the whole folder synchronously.
+- **Proposal:** async `exists` and `storedIds`, with the read path opening the file once and answering not found on `ENOENT`, which also closes the exists-then-open race.
+- **Safety net:** `store-*.test.ts`, `transfer.test.ts`, and this feature's serve characterisation checks.
+- **Size and risk:** two files plus callers of `file()`, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-3: The orphan sweep runs one query per stored file
+
+- **Where:** `turbollm/src/media/store/media-repository.ts:168-173` (`knownIds`).
+- **Problem:** an N+1 query pattern (one `SELECT` per file name).
+- **Evidence:** with 50 000 stored items each sweep runs 50 000 statements on the shared chat database.
+- **Proposal:** query the IDs in chunks with `IN (…)`, as `gallery-queries.ts` already does (`IDS_PER_QUERY`).
+- **Safety net:** the sweep checks of MGEN-C-054.2 and this feature's MSTI-C-002.9.
+- **Size and risk:** one method, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-4: The video list reads every video, then every job, on each page
+
+- **Where:** `turbollm/src/media/api/videos.ts:68-77`.
+- **Problem:** `repo.listed()` loads every API video, then `visible()` re-reads each row and its job status. After filtering, `has_more` (computed before `visible()` drops rows whose job is gone) can disagree with the page.
+- **Evidence:** O(all videos) per list call. A page can come back shorter than `limit` with `has_more: false` while more videos exist.
+- **Proposal:** page in SQL (`ORDER BY created_at, id` with `after` and `limit`), read each row once, and compute `has_more` from the same filtered set.
+- **Safety net:** `videos-list.test.ts`, `videos-list-vectors.test.ts`.
+- **Size and risk:** two files, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-5: The progress floor of every video is kept in memory forever
+
+- **Where:** `turbollm/src/media/api/video-object.ts:17-27` (`floors`). Only `delete` forgets an entry.
+- **Problem:** unbounded process state, and reading an object writes to it (a read with a side effect; `video-endpoints.ts:46` calls `objectOf` only to read the status).
+- **Evidence:** one map entry per video ever read during the process's life.
+- **Proposal:** forget the floor when the job ends (the end state fixes the progress), and give the content route a status read without the floor write.
+- **Safety net:** `videos-status.test.ts`, `videos-status-vectors.test.ts`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-6: `MediaModule.recover` awaits a synchronous call
+
+- **Where:** `turbollm/src/media/media-module.ts:149` (`await this.files.clearTemp()`, which returns `void`).
+- **Problem:** misleading code. It reads as if the cleanup were async and awaited.
+- **Evidence:** readers assume ordering guarantees that come from synchronous calls, not from the `await`.
+- **Proposal:** call it without `await`. This plan's boot cleanup (§5.6) touches the method anyway, so it can be fixed in scope.
+- **Safety net:** the restart flows (MGEN-C-060.4).
+- **Size and risk:** one line.
+- **Blocks this feature?** No.
+
+# Raised by media-store-integrity (test authoring, web-typescript)
+
+Noticed while writing this feature's characterisation and integrity tests. None is done by this feature.
+
+## MSTI-RP-7: `EventLog` offers no way to act on each event as it arrives
+
+- **Where:** `turbollm/src/media/test/test-support/event-log.ts` (`waitFor`, `named`; no listener).
+- **Problem:** a check that must act on arrival (read a file the moment its `media.added` lands: MGEN-C-057.1, MSTI-C-002.11, MSTI-C-007.4) has to chain `waitFor` calls with a "not yet handled" set, which every such test re-implements.
+- **Evidence:** `msti-store-faults.test.ts` (`readEachOnArrival`) builds that loop; `msti-char-store.test.ts` chains two `waitFor` calls by hand for the same purpose.
+- **Proposal:** `EventLog.onEvent(listener): () => void`, called from `take` after the event is recorded.
+- **Safety net:** the event-log users in `media/test`, `api/test` and `gallery/test`.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-8: `ApiClient.download` and `ApiClient.open` send requests with no deadline
+
+- **Where:** `turbollm/src/media/api/test/test-support/jobs-api.ts` (`download`: `new AbortController().signal`; `open`: an abort the test must call).
+- **Problem:** a daemon that never answers leaves the test hanging until the runner's own timeout, with no message naming the request (code-quality: every network call has a deadline; the profile's `dexter-fetch-deadline` rule applies to production code only, so test support slips past it).
+- **Evidence:** a held request in `msti-api-delete.test.ts` that the store never released would hang for the whole test timeout.
+- **Proposal:** give `download` a default deadline (`AbortSignal.timeout`) and `open` an optional one, failing with the method and path.
+- **Safety net:** the api test suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+## MSTI-RP-9: The web UI's dev proxy hard-codes the daemon's port
+
+- **Where:** `turbollm/web/vite.config.ts` (`server.proxy` targets `http://127.0.0.1:6996`).
+- **Problem:** a browser suite that runs against its own test daemon cannot point the dev server at it without building a Vite server in code with an overriding proxy (`web/e2e/msti/test/msti-stack.ts`), and the default Playwright config talks to whatever daemon happens to run on 6996.
+- **Evidence:** `web/playwright.config.ts` says its smoke test "only asserts on static chrome" because of this.
+- **Proposal:** read the target from an environment variable (`TURBOLLM_DAEMON_ORIGIN`, default `http://127.0.0.1:6996`), so a suite can start `vite` with its daemon's origin.
+- **Safety net:** `npm run dev` by hand, the e2e suites.
+- **Size and risk:** one file, small.
+- **Blocks this feature?** No.
+
+# Raised by media-store-integrity (implementation, web-typescript)
+
+Noticed while building this feature on `58e91260`. The refactors the plan depended on (R-A module assembly, R-B store split, R-C one delete operation) and MSTI-RP-6 (the awaited synchronous `clearTemp`) are done in this diff. The entries below are not.
+
+## MSTI-RP-10: Two copies of "the item this credential may reach" in the media routes
+
+- **Where:** `turbollm/src/media/http/media-routes.ts` (`visibleItem`) and `turbollm/src/media/gallery/transfer/media-transfer-routes.ts` (`visible`): the same refusal, lookup and per-record access check, written twice.
+- **Problem:** copy-paste of an access rule (Structure: one source of truth). MSTI-C-105 moved the rule itself into `maySee`, but the lookup around it is still copied, so a change to who may reach an item must be made in both.
+- **Evidence:** the two differ only in taking `MediaModule` or `MediaStore`; a fix to one silently misses the other.
+- **Proposal:** one `reachableItem(c, store, credential, action)` in `http/route-access.ts`, used by both route files.
+- **Safety net:** the characterisation serve and API suites, the gallery transfer and store access suites.
+- **Size and risk:** three files, mechanical.
+- **Blocks this feature?** No.
+
+## MSTI-RP-11: The daemon has no injected log boundary, so each module picks its own sink
+
+- **Where:** `turbollm/src/media/media-parts.ts` (the store's log writes `process.stderr` directly), `turbollm/src/media/gallery/gallery-log.ts` (`process.stdout.write`), the `JobLog` wiring (`console.info`), `media-transfer-routes.ts`, `forwarded-media.ts`, `generation-queue.ts` (`console.warn`).
+- **Problem:** hidden global output (Structure: every outbound effect goes through an injected boundary). Lines reach the log through three different sinks, and checks that count lines must know which one a module uses, because `captureDaemonLog` records a `console` line twice (MGAP-RP-13).
+- **Evidence:** MSTI-C-003.12 asks for exactly one line naming a failed removal; the store writes it to `process.stderr` only because a `console.warn` line would be counted twice.
+- **Proposal:** one `DaemonLog` interface (`info`, `warn`) built at boot and passed to the media module's parts, writing one line per call; checks capture it directly.
+- **Safety net:** the log-line checks of MGGL-C-107, MGAP-C-091 and MSTI-C-003.12.
+- **Size and risk:** the media module's parts and the gallery, medium; no persisted format changes.
+- **Blocks this feature?** No.
+
+## MSTI-RP-12: Files removed synchronously by a delete and by a store rollback
+
+- **Where:** `turbollm/src/media/store/media-files.ts` (`removeNow`, `discardNow`), called by `MediaStore.delete(id, 'now')` (the API video delete), the `MediaPlacement` rollback and the boot cleanup.
+- **Problem:** blocking file-system calls on a request path (the same class as MSTI-RP-2). They keep the one delete operation synchronous for its synchronous callers (the chat write observer, the forwarded delete, the import undo) and make a rollback finish before the failure is reported, which MSTI-C-002.1 and MSTI-C-008.2 observe right after the answer.
+- **Evidence:** unlinking a large file on a slow disk stalls every other request for that time; it happens only on an API video delete and on a failed or cancelled store.
+- **Proposal:** with MSTI-RP-2, make `delete` async for its one `now` caller (the API delete awaits it already) and keep the rollback awaited before the store rejects, using `fs/promises.rm`.
+- **Safety net:** the integrity API delete, store fault, cancel-while-saving and delete vector checks.
+- **Size and risk:** two files, small.
+
+## ERRS-RP-8: The prompt-cache restore wait reads the wall clock and a fixed 500 ms poll
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`restoreAfterReady`: `Date.now() + 130_000`, `this.sleep(500)`).
+- **Problem:** the deadline is checked only at the next poll, so the wait ends up to 500 ms late, and the time cannot be injected.
+- **Evidence:** `comfy-guard.errs-restore.test.ts` drives it with node's mock timers; ERRS-C-001.9 fails today because no line is written at 130 001 ms.
+- **Proposal:** take a clock (setTimeout and now) through the constructor or a setter, as `HostConnection` does, and wait on the engine's state change with one deadline timer instead of polling.
+- **Safety net:** the restore suites of error-surfacing and the GPU guard suites.
+- **Size and risk:** one method plus its wiring; medium, because gpu-guard-split is splitting this file.
+- **Blocks this feature?** No (the tests use mock timers).
+
+## ERRS-RP-9: `Manager.load` never rejects on a model that fails to start, so a caller's catch cannot report it
+
+- **Where:** `turbollm/src/engines/manager.ts` (`load`, documented "Never throws on a model that simply fails to load"), `turbollm/src/services/engine-lifecycle.ts` (`restartEngine`'s `.catch` writing `engine restart failed`).
+- **Problem:** the restart's catch is reached only for a thrown error (no model, busy), not for the start failure the Engines card's Restart usually meets; so the line checks.md treats as characterisation is not written.
+- **Evidence:** `services/engine-lifecycle.errs.test.ts` (ERRS-C-004.3) fails today with no line, while the engine is in its error state.
+- **Proposal:** `restartEngine` reads the outcome (`status()` after the load) and writes the line on `error`; or `load` returns the outcome.
+- **Safety net:** `engine-lifecycle.restart.test.ts`, the restart suites of error-surfacing.
+- **Size and risk:** small.
+- **Blocks this feature?** Yes for ERRS-C-004.3 as written; the owner should confirm whether it is characterisation.
+
+## ERRS-RP-10: The event channel registers its abort listener after the snapshot is written
+
+- **Where:** `turbollm/src/events/events-routes.ts` (`serveEventChannel`: `onAbort` registered after `feed.start()` resolves).
+- **Problem:** a page that leaves while the snapshot is written, or while events keep the pump busy, leaves its bus subscription, hub listener and keep-alive interval behind; `start()` may never resolve while events arrive.
+- **Evidence:** `events-channel.errs.test.ts` (ERRS-C-015.1 to ERRS-C-015.3) and the 300 ms read ERRS-C-110.1 needs so `start()` settles first.
+- **Proposal:** one ending path registered before the first write (ERRS-C-110); see also ERRS-RP-3.
+- **Safety net:** the channel suites.
+- **Size and risk:** medium; the channel is shared by every page.
+- **Blocks this feature?** It is this feature (ERRS-SB-2).
+
+## ERRS-RP-11: The link proxy and the error-surfacing tests reach the forwarding device's queue through its repository
+
+- **Where:** `turbollm/src/test/test-support/errs/forward-driver.ts` (`queuedDeletes` builds a `ForwardedRepository` over F's database handle), `media/test/errs-forward-host-record.test.ts` (re-marks an item's link with SQL for the second-link case).
+- **Problem:** no public read of the queued deletes or of an item's link exists, so tests reach the table through the repository class and a row update.
+- **Evidence:** the two helpers above.
+- **Proposal:** a read-only `queuedDeletes()` on `ForwardedMedia`, and a second link fixture in `forward-pair.ts`.
+- **Safety net:** the forwarding suites.
+- **Size and risk:** small.
+- **Blocks this feature?** No.
+
+# Raised while building error-surfacing · web-typescript
+
+## ERRS-RP-12: The stream sinks' `aborted` and `closed` are optional because older tests' sinks lack them
+
+- **Where:** `turbollm/src/events/events-routes.ts` (`InvalidationSink`), `turbollm/src/media/events/media-relay.ts` (`MediaSink`); the sinks of `src/events/events-routes.test.ts` and `src/media/gallery/test/relay-backlog.test.ts`.
+- **Problem:** a sink that does not say whether its page has gone is treated as open, so a write failing on it is always logged; the type cannot require the flags because the two older test sinks (read-only for the implementer) do not have them.
+- **Evidence:** typecheck failed on those two test files with the flags required.
+- **Proposal:** the test author adds `aborted` and `closed` to those two sinks; the flags then become required on both interfaces.
+- **Safety net:** the two suites above and `events-routes.errs.test.ts`, `errs-media-relay.test.ts`.
+- **Size and risk:** two test files and two interface lines.
+- **Blocks this feature?** No.
+
+## ERRS-RP-13: `MediaRelay` takes six positional constructor parameters
+
+- **Where:** `turbollm/src/media/events/media-relay.ts` (constructor: sink, viewer, clock, snapshot, afterSnapshot, warn).
+- **Problem:** "few parameters" in the code-quality standard; the optional `afterSnapshot` and `warn` can only be given in order, so a caller wanting the warn line must pass the default snapshot follow-up.
+- **Evidence:** `src/test/test-support/errs/relay-driver.ts` and `media-events.ts` construct it positionally.
+- **Proposal:** `new MediaRelay(sink, { viewer, clock, snapshot, afterSnapshot?, warn? })`.
+- **Safety net:** `errs-media-relay*.test.ts`, `relay-backlog.test.ts`, the event channel suites.
+- **Size and risk:** one class, its two callers and one test driver (test author).
+- **Blocks this feature?** No.
+
+## ERRS-RP-14: The attachment janitor's `warn` falls back to standard error when a caller omits it
+
+- **Where:** `turbollm/src/chat/attachment-janitor.ts` (`AttachmentJanitorDeps.warn?`), `src/chat/attachment-janitor.test.ts`, `src/chat/audio-reply-storage.test.ts`.
+- **Problem:** the dependency is optional only because the older janitor tests build the janitor without it; a hidden default makes the boot wiring line removable without a failing test in those suites (the stderr process test still catches it).
+- **Evidence:** typecheck failed on those tests with `warn` required.
+- **Proposal:** the test author passes `warn` in the older janitor tests; `warn` becomes required.
+- **Safety net:** the janitor suites and `src/test/errs/daemon-stderr.test.ts`.
+- **Size and risk:** two test files, one interface line.
+- **Blocks this feature?** No.
+
+## ERRS-RP-15: The forwarding device's ordered-work failures still write through `console.warn`
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarding.ts` (`takeInOrder`), `turbollm/src/engines/comfy-guard.ts` (every `console.warn`), `turbollm/src/engines/slot-cache.ts` (`restoreSlot`), `turbollm/src/services/engine-lifecycle.ts` (`engine load failed`).
+- **Problem:** these sites are outside or beside this feature's warn boundary (ERRS-RP-1): their lines go to standard error but cannot be read through an injected `WarnLine`.
+- **Evidence:** the restore failure line is asserted through the process-wide console capture only.
+- **Proposal:** take `WarnLine` at construction as the new sites do; `ComfyGuard`'s after gpu-guard-split lands.
+- **Safety net:** the comfy-guard, slot-cache and forwarding suites.
+- **Size and risk:** small per site; `comfy-guard.ts` is being split by gpu-guard-split.
+- **Blocks this feature?** No.
+
+## ERRS-RP-16: Hook findings left in ChatScreen and App after their suppressions were removed
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (refs assigned during render at `:163`, `:393`, `:1286` `sidebarHandlersRef.current = ...`, `:1433` `conversationRef.current = conversation`; synchronous setState in effects at `:140`, `:176`, `:362`, `:663`; `handleSelect`, `pressStop` and others used above their declarations at `:456`, `:637`, `:651`; `draftOnChange` missing `setPendingSkillIds` at `:411`; Biome `useExhaustiveDependencies` at `:176` (`activeId` listed but unread) and `:401`); `turbollm/web/src/App.tsx` (synchronous setState in effects at `:207`, `:238`, `:353`; Biome extra dependencies `pathname` at `:207` and `statusQ.dataUpdatedAt` at `:351`); `turbollm/src/config/config.ts` (`migrateDataDir`'s binPath rewrite failure is swallowed by a comment-only catch, `:891`).
+- **Problem:** the error-surfacing pass removed all eight hook suppressions (six in ChatScreen, one in App) by moving the "read the latest value without re-running" parts into `useEffectEvent` handlers, and moved the reply-clip fetch to `web/src/lib/reply-clip-api.ts`. The listed findings were already there and remain: refs written during render and setState-in-effect break the React rules the profile enforces (eslint-plugin-react-hooks), and the swallowed catch hides a failed binPath repoint.
+- **Evidence:** a ref written during render can be read by an event handler from a render React discarded; effects that only copy derived values into state cost an extra render per change; a failed binPath rewrite leaves engines pointing into the old data dir with no line saying so.
+- **Proposal:** for the ref-latching patterns use `useEffectEvent` handlers as this pass did; derive the effect-copied state during render (or key the state by conversation id); declare handlers before the effects that use them; in `migrateDataDir` write a warn line through the config's `WarnLine` boundary in the catch.
+- **Safety net:** `ChatScreen*.test.tsx`, `App*.test.tsx`, `config.*.test.ts`; add a characterisation test for the data-dir migration's binPath repoint failure first.
+- **Size and risk:** two web files that chat-engine-fixes also edits (coordinate the order), one daemon function.
+- **Blocks this feature?** No.
+
+# Raised by route-modules (integration of the refactor base, web-typescript)
+
+## RTMD-RP-INT-1: The split guard's units still reach the console for some lines
+
+- **Where:** `turbollm/src/engines/comfy-guard.ts` (`GpuHolders` gets `warn: (text) => console.warn(text)`);
+  `turbollm/src/engines/slot-cache.ts` (`restoreSlot`/`saveSlot` write `console.warn` and `console.log` directly).
+- **Problem:** the merge gave `PromptCacheKeeper` a `WarnLine` port (ERRS-C-001 skip lines), but the holders' warn and
+  slot-cache's restore failure line still go to the global console, so a test can read them only through the
+  process-wide log capture. Breaks "every outbound effect goes through an injected boundary".
+- **Evidence:** ERRS-C-001.7's line (`[slot-cache] could not restore ...`) and GPGS-C-103.5's warning are asserted
+  through console capture; a parallel test writing to the console can pollute the count.
+- **Proposal:** the guard takes one `warn: WarnLine` port (defaulting to `stderrWarn` at boot) and passes it to
+  `GpuHolders`, `PromptCacheKeeper` and `restoreSlot`'s caller; slot-cache returns the failure reason instead of
+  writing it.
+- **Safety net:** `comfy-guard*.test.ts`, `comfy-guard.errs-restore*.test.ts`, `slot-cache` tests, warn-line-sites.
+- **Size and risk:** four engine files and the guard builder used by tests.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-1: Test-support reaches production state by patching instance methods
+
+- **Where:** `turbollm/src/chat/test/test-support/intake-hold.ts` (wraps `deps.media.module.intake.accept`), `chef-retry-follow.test.ts` (wraps `deps.db.updateMessage`), `chef-claims.test.ts` CHEF-C-051.2 (replaces `deps.chatTurns` after boot to pass the planned `beforeClaim` option).
+- **Problem:** the chat-engine-fixes checks need a held or refused parent intake, a throwing settle write and a delay before the slot claim, and the daemon offers no boot seam for any of them, so the tests patch live objects through casts.
+- **Evidence:** each patch is undone in `t.after`, but a rename of the patched member fails at run time, not at type check; swapping `deps.chatTurns` after boot leaves the boot wiring holding the first instance.
+- **Proposal:** offer the three as boot seams beside `MediaBootOptions.backends`: an intake decorator, a store fault hook and `ChatTurns` options in `BootOptions`, and move these tests to them.
+- **Safety net:** the claims, Retry follow-up and forced send suites.
+- **Size and risk:** boot seam plus three test-support helpers; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-2: The comfy-stub has no fault script, so a front proxies it
+
+- **Where:** `turbollm/src/media/test/test-support/comfy-fault-front.ts`, used by `engine-failure*.test.ts`.
+- **Problem:** the stub can refuse a prompt but not an upload, cannot hold a prompt unanswered, answer one with no prompt ID or fail a delete, so a second HTTP server sits in front of it and pipes its event socket by hand.
+- **Evidence:** the first version deadlocked teardown: the server's close waited on piped event sockets, and the daemon's stop waited on the held prompt.
+- **Proposal:** add these faults to `ComfyStub` (`next({ upload: { status } })`, `holdPrompt`, `refuseDelete`) and drop the front.
+- **Safety net:** the engine failure suites and the comfy-stub's own tests.
+- **Size and risk:** one test-support class; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-3: A boot that throws while building the media module leaves the test process running
+
+- **Where:** `turbollm/src/boot.ts` (`bootDaemon`, media boot at line 397), `turbollm/src/media/media-module.ts:112` and `:172` (`MediaModule` builds `WorkflowsModule` in its constructor), `turbollm/src/media/test/test-support/media-boot-seam.ts` (`bootWithSeam`).
+- **Problem:** errors are not cleaned up at the boundary: when `readManifest` throws inside the `MediaModule` constructor, what the boot had already started (listener, ticks, timers) is neither closed nor handed back, and `bootWithSeam` only releases the telemetry and data-folder holds.
+- **Evidence:** a test given a manifest whose entry ID was not `default.<mode>` failed at once, then its process stayed alive until killed (node:test: "Promise resolution is still pending but the event loop has already resolved"), so one wrong fixture hangs a whole run.
+- **Proposal:** `bootDaemon` closes everything it started when a later step throws (one `try`/`catch` around the steps after the bind, calling the same close as `stop`); build the media module's parts before the bind, or in a factory that cannot throw half-way.
+- **Safety net:** a boot test that injects a throwing manifest and asserts the call rejects and no listener or timer is left (`process.getActiveResourcesInfo()` before and after).
+- **Size and risk:** `boot.ts` and `media-module.ts`; every daemon test boots through them, medium.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-4: Test support writes files and proxies streams outside the project's rules
+
+- **Where:** `turbollm/src/chat/test/test-support/skill-tasks.ts:68` (`writeEntry`, `writeFileSync`), `turbollm/src/media/test/test-support/comfy-fault-front.ts:55-56` (`.pipe()` on the event socket) and `:114` (`fetch` with no deadline).
+- **Problem:** the quality profile's rules (`dexter-atomic-file-write`, `dexter-stream-pipeline`, `dexter-fetch-deadline`) flag these lines; test support is held to the same rules as program code.
+- **Evidence:** `ast-grep scan --config .dexter/quality/web/sgconfig.yml` reports the four lines; a stuck stub answer hangs the front's `fetch` with no deadline, which is how its first version deadlocked teardown (CHEF-TA-RP-2).
+- **Proposal:** write fixture files with `writeFileAtomicSync`; join the sockets with `pipeline()` and destroy both on error; give the forwarding `fetch` `AbortSignal.timeout`.
+- **Safety net:** the engine failure, availability and skill task suites that use these helpers.
+- **Size and risk:** two test-support files; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-5: The JSON completion tests patch the global fetch
+
+- **Where:** `turbollm/src/agents/json-completion.test.ts:40-49` (`engine()` replaces `globalThis.fetch`), with `jsonCompletion` (`src/agents/json-completion.ts`) calling the global `fetch`.
+- **Problem:** the engine call is not behind an injected boundary, so the tests change global state to observe it.
+- **Evidence:** any other request made in the same process while a test runs (a daemon, a stub) is answered by the fake; the patch is restored in `t.after` only.
+- **Proposal:** pass the completion call as a port (the `complete` seam of CHEF-C-043.2, plan 3.7), or a `fetchImpl` as `compactConversation` already takes, and drive these tests through it or through model-script.
+- **Safety net:** the four tests of that file, unchanged in their assertions.
+- **Size and risk:** one test file and the distiller and reviewer call sites; low.
+- **Blocks this feature?** No.
+
+## CHEF-TA-RP-6: The test boot copies the daemon's media seam field by field
+
+- **Where:** `turbollm/src/media/test/test-support/media-daemon.ts` (`MediaBootOptions` and the `media: MediaSeam = { ... }` list in `bootMediaDaemon`), against `turbollm/src/media/media-boot.ts` (`MediaBootOptions`).
+- **Problem:** the test options restate each daemon seam field and the boot copies them one by one, so a seam field the daemon gains is silently dropped (a hidden dependency kept in step by hand).
+- **Evidence:** CHEF-IMPL-SF-4: `comfyDeadlines` was left out, so CHEF-C-062.1 and CHEF-C-062.2 ran on the 30 s production deadline and timed out; the engine failure rig hid it behind a cast.
+- **Proposal:** type the test options' media part as `Partial<MediaSeam>` (its own fields: backend choice, ComfyUI settings, config) and pass that part through whole, so a new daemon seam field reaches the daemon with no test-support change.
+- **Safety net:** `boot-seam.test.ts` (TSUP-C-020, TSUP-C-021) and `engine-failure.test.ts` CHEF-C-062.1 and CHEF-C-062.2.
+- **Size and risk:** one test-support file and its callers' types; low.
+- **Blocks this feature?** No (the missing field is passed now).
+
+# Raised by chat-engine-fixes (implementation, web-typescript)
+
+## CHEF-IMPL-RP-1: The telemetry failure log is one process-wide instance
+
+- **Where:** `turbollm/src/telemetry/failure-log.ts` (`telemetryFailures`), used by every telemetry module's catch.
+- **Problem:** the plan's seam table names `boot.ts` wiring for the clock and write; the modules are free functions with no deps object, so they share one module-level instance built on `Date.now` and `console.warn`. Two daemons in one test process share its rate limit.
+- **Proposal:** a telemetry context built in `boot.ts` and handed to the queue, uploader, ledger and rollups, holding the log.
+- **Safety net:** `chef-telemetry*.test.ts` and the telemetry suites.
+- **Size and risk:** about a dozen telemetry modules; medium. **Blocks this feature?** No.
+
+## CHEF-IMPL-RP-2: Turn admission is spread across three route modules
+
+- **Where:** `turbollm/src/chat/chat-routes.ts` (send, continue, compact), `turbollm/src/chat/media/forced-routes.ts` (`holdingSlot`, `once`), `forced-send.ts`.
+- **Problem:** each route claims the slot, maps the refusal and releases on its own failure paths; `chat-routes.ts` registers all handlers in one long closure with ten existing findings.
+- **Proposal:** one `TurnAdmission` (claim, request key, refusal body, release on throw) that each route calls, and split `chat-routes.ts` per route group.
+- **Safety net:** `chef-claims*.test.ts`, `chef-forced-keys`, the chat-routes and compaction suites.
+- **Size and risk:** three files, medium. **Blocks this feature?** No.
+
+## CHEF-IMPL-RP-3: The workflow resolver imports the ComfyUI graph builder until the override goes
+
+- **Where:** `turbollm/src/media/workflows/workflow-resolver.ts` (`legacyIntake`) importing `backend/comfyui/comfyui-graph.ts`.
+- **Problem:** a workflows module depends on a backend module, only for the test-build override (see CHEF-IMPL-SF-6).
+- **Proposal:** delete both with the override once CHEF-C-070.3 is decided.
+- **Size and risk:** small. **Blocks this feature?** No.
+- **Status:** done in the CHEF-C-107 completion commit (58a5f3c1): `legacyIntake`, `queue/workflows.ts` and `comfyui-graph.ts` are deleted.

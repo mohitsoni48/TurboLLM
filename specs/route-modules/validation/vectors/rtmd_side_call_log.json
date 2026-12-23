@@ -1,6 +1,6 @@
 {
  "function": "rtmd_side_call_log",
- "description": "Judge of the daemon log around a failed title or memory side call (RTMD-C-013, RTMD-C-108): one line with the conversation ID, the kind and the error message, and no message text anywhere. Applied by flow:rtmd-side-call-log.",
+ "description": "Judge of the daemon log around a failed title or memory side call or a failed direct title call (RTMD-C-013, RTMD-C-108): one line with the conversation ID, the kind and the error message (naming the status for a refused engine answer), and no message text anywhere. Applied by flow:rtmd-side-call-log.",
  "cases": [
   {
    "id": "sl-001",
@@ -174,6 +174,174 @@
    "expect": {
     "verdict": "pass",
     "violations": []
+   }
+  },
+  {
+   "id": "sl-009",
+   "note": "RTMD-C-013.4 a title side call answered 503: one line naming the status passes",
+   "input": {
+    "lines": [
+     "[chat] side call title failed for c-7f3e2a: engine answered 503"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "status": 503,
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sl-010",
+   "note": "RTMD-C-013.4 a line that does not name the status fails",
+   "input": {
+    "lines": [
+     "[chat] side call title failed for c-7f3e2a: engine request failed"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "status": 503,
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "missing_status"
+    ]
+   }
+  },
+  {
+   "id": "sl-011",
+   "note": "RTMD-C-013.4 digits of the conversation ID do not name the status",
+   "input": {
+    "lines": [
+     "[chat] side call title failed for c-503: bad answer"
+    ],
+    "conversationId": "c-503",
+    "kind": "title",
+    "status": 503,
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "missing_status"
+    ]
+   }
+  },
+  {
+   "id": "sl-012",
+   "note": "RTMD-C-013.4 a longer number holding the status digits does not name it",
+   "input": {
+    "lines": [
+     "[chat] side call title failed for c-7f3e2a: engine answered 5031"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "title",
+    "status": 503,
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "missing_status"
+    ]
+   }
+  },
+  {
+   "id": "sl-013",
+   "note": "RTMD-C-013.5 a memory side call answered 500: one line naming the status passes",
+   "input": {
+    "lines": [
+     "[chat] side call memory failed for c-7f3e2a: engine answered 500"
+    ],
+    "conversationId": "c-7f3e2a",
+    "kind": "memory",
+    "status": 500,
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sl-014",
+   "note": "RTMD-C-013.5 the base commit's silence on a refused engine answer fails",
+   "input": {
+    "lines": [],
+    "conversationId": "c-7f3e2a",
+    "kind": "memory",
+    "status": 500,
+    "privateTexts": [
+     "What is the capital of Peru?",
+     "Lima is the capital of Peru."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "no_line"
+    ]
+   }
+  },
+  {
+   "id": "sl-015",
+   "note": "RTMD-C-013.6 a Code session's failed direct title call: the same title line passes",
+   "input": {
+    "lines": [
+     "[chat] title call failed for c-code-41d: fetch failed"
+    ],
+    "conversationId": "c-code-41d",
+    "kind": "title",
+    "errorMessage": "fetch failed",
+    "privateTexts": [
+     "Add a README",
+     "I added README.md."
+    ]
+   },
+   "expect": {
+    "verdict": "pass",
+    "violations": []
+   }
+  },
+  {
+   "id": "sl-016",
+   "note": "RTMD-C-013.6 an unhandled rejection naming no conversation is not the title line",
+   "input": {
+    "lines": [
+     "Unhandled promise rejection: TypeError: fetch failed"
+    ],
+    "conversationId": "c-code-41d",
+    "kind": "title",
+    "errorMessage": "fetch failed",
+    "privateTexts": [
+     "Add a README",
+     "I added README.md."
+    ]
+   },
+   "expect": {
+    "verdict": "fail",
+    "violations": [
+     "no_line"
+    ]
    }
   }
  ]

@@ -1140,6 +1140,8 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     // (ungranted) key skips this entirely and behaves exactly as it always has.
     const resolved = ingress ? resolveKey(c, d) : undefined
     if (resolved && grantKind(resolved) === 'remote') {
+      // The credential read answers any admitted token what its grant holds; it needs no capability (CHEF-C-090.8).
+      if (c.req.path === WHOAMI_PATH) return remoteGrant.run(true, next)
       const need = requiredCapability(c.req.method, c.req.path)
       // The event channel also carries media events (MGEN-C-105): `media:generate` admits a caller to it as well.
       const forMedia = c.req.path === '/api/v1/events' && hasCapability(resolved, 'media:generate')
@@ -1164,6 +1166,9 @@ export function lanAuth(d: Deps): MiddlewareHandler {
     return next()
   }
 }
+
+/** The credential read (src/api/auth-routes.ts): admitted callers only, no capability needed. */
+export const WHOAMI_PATH = '/api/v1/auth/whoami'
 
 /** Marks the async context of a request made with a remote-access token, whatever its
  *  capabilities. The chat tool loop runs inside that request, and its routine tools reach the

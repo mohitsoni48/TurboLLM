@@ -9,7 +9,7 @@ import { BenchRunner, type BenchCandidate } from './bench'
 import { Manager } from '../engines/manager'
 import { readQueue } from '../telemetry/queue'
 import { tmpDir } from '../test-support/tmp'
-import { ComfyGuard } from '../engines/comfy-guard'
+import { buildQuietGuard } from '../engines/test/test-support/comfy-guard-builder'
 import { deriveDefault, type LoadProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import type { SysInfo } from '../sysinfo/sysinfo'
@@ -154,8 +154,7 @@ test('a ComfyUI render cancels auto-tune: a probe waiting for the load gate star
   r.state = { running: true }
   r.engine = registry.active()
   const comfyStore = { snapshot: () => ({ comfyui: { enabled: true, gatePath: '/cn', url: '', reverseGate: false, cachePersist: false } }), read: () => ({ comfyui: { enabled: true, gatePath: '/cn', url: '', reverseGate: false, cachePersist: false } }), dir: () => '/tmp' }
-  const comfy = new ComfyGuard(comfyStore as never, manager as never)
-  comfy.setAutoTune(bench)
+  const comfy = buildQuietGuard(comfyStore as never, manager as never, [], { autoTune: bench })
 
   const m = model()
   const probing = r.probeVram(m, SYS, deriveDefault(m, SYS), CAPS)

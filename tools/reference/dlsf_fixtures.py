@@ -19,17 +19,21 @@ Archives (--zips): a member's bytes are `engine_program` content (the program th
 --engine-program; a stand-in text otherwise) or deterministic filler of `actual_size` bytes. `declared_size` is written
 as the member's uncompressed size, so a member whose actual size is larger expands past it; `crc_ok: false` writes a
 wrong CRC-32; `encrypted` sets the encryption flag; a method other than 0 or 8 is written as declared with stored
-bytes; `link_to` writes a link member (Unix mode 0120777) whose content is the link text; `listed_entries` pads the
+bytes; `link_to` writes a link member (Unix mode 0120777) whose content is the link text (padded to `link_text_bytes`
+as dlsf_zip_verdict.link_text says) and whose declared size is `declared_size`; `listed_entries` pads the
 directory with empty members; `well_formed: false` drops the end-of-directory record; `zip64` writes Zip64 records;
 `upload_bytes` pads the archive to that exact size with a stored member of zeros (sparse where the file system
-allows). Members declaring more than they hold are written with their actual bytes only (every such case is refused
-before unpacking); the engine program member declares its own length.
+allows). Members declaring more than they hold are written with their actual bytes only: one over a cap is refused
+before unpacking, and one the install unpacks is refused for its short count; the engine program member declares its
+own length.
 
 Large files (--large):
   model-1gib.gguf                 value:dlsf.measure.large_file_bytes, deterministic, GGUF magic first (DLSF-C-022, DLSF-C-050.8)
   engine-stored-1536mib.zip       value:dlsf.measure.large_archive_bytes engine zip with one stored member of most of it (DLSF-C-042.1)
   release-stored-1536mib.zip      the same as a release zip (DLSF-C-042.2)
   release-deflated-1536mib.zip    one deflated member of value:dlsf.measure.large_archive_bytes uncompressed (DLSF-C-042.4)
+  release-link-2gib.zip           a release zip of zv-016's members plus lib/libggml.so.1, a deflated link member declaring
+                                  and producing value:dlsf.zip.max_entry_bytes of text (DLSF-C-043.4)
 Each large file's SHA-256 (and each member's) is printed as JSON, so a test compares bytes without keeping a copy.
 """
 import argparse
@@ -41,6 +45,7 @@ import zlib
 from pathlib import Path
 
 from dlsf_spec_tables import number
+from dlsf_zip_verdict import link_text
 
 ROOT = Path(__file__).resolve().parents[2]
 VALIDATION = ROOT / "specs" / "downloads-safety" / "validation"
@@ -135,7 +140,7 @@ def write_archive(path: Path, description: dict, install_marker: str, engine: by
 def planned_member(member: dict, install_marker: str, engine: bytes) -> dict:
     name = install_marker if member.get("install_marker") else member["name"]
     if member.get("link_to") is not None:
-        content = member["link_to"].encode("utf-8")
+        content = link_text(member).encode("utf-8")
     elif member.get("content") == "engine_program":
         content = engine
     else:
@@ -163,8 +168,7 @@ class ZipWriter:
         content = member["content"]
         data = deflate(content) if member["method"] == 8 else content
         crc = zlib.crc32(content) ^ (0 if member["crc_ok"] else 0xFFFFFFFF)
-        size = len(content) if member["is_link"] else member["declared_size"]
-        self.write_entry(member, data, crc, size)
+        self.write_entry(member, data, crc, member["declared_size"])
 
     def write_entry(self, member: dict, data: bytes, crc: int, size: int) -> None:
         offset = self.file.tell()
@@ -237,6 +241,7 @@ def write_large(directory: Path, engine: bytes) -> dict:
         "engine-stored-1536mib.zip": write_large_archive(directory / "engine-stored-1536mib.zip", engine, method=0),
         "release-stored-1536mib.zip": write_large_archive(directory / "release-stored-1536mib.zip", engine, method=0),
         "release-deflated-1536mib.zip": write_large_archive(directory / "release-deflated-1536mib.zip", engine, method=8),
+        "release-link-2gib.zip": write_large_link_archive(directory / "release-link-2gib.zip", engine),
     }
 
 
@@ -272,7 +277,18 @@ def write_large_archive(path: Path, engine: bytes, method: int) -> dict:
             "member_sha256": member_digest, "sha256": file_sha256(path)}
 
 
-def stream_member(writer: ZipWriter, name: str, size: int, method: int) -> str:
+def write_large_link_archive(path: Path, engine: bytes) -> dict:
+    """zv-016's release members plus one deflated link member whose text is value:dlsf.zip.max_entry_bytes long."""
+    writer = ZipWriter(path, zip64=False)
+    for member in vector_case("dlsf_zip_verdict", "zv-016")["input"]["members"]:
+        writer.add(planned_member(member, "", engine))
+    stream_member(writer, "lib/libggml.so.1", number("dlsf.zip.max_entry_bytes"), method=8, mode=UNIX_LINK_MODE)
+    writer.close(well_formed=True)
+    return {"bytes": path.stat().st_size, "link": "lib/libggml.so.1", "link_text_bytes": number("dlsf.zip.max_entry_bytes"),
+            "written": vector_case("dlsf_zip_verdict", "zv-016")["expect"]["written"], "sha256": file_sha256(path)}
+
+
+def stream_member(writer: ZipWriter, name: str, size: int, method: int, mode: int = UNIX_FILE_MODE) -> str:
     encoded = name.encode("utf-8")
     offset = writer.file.tell()
     writer.file.write(b"\0" * (30 + len(encoded)))
@@ -292,7 +308,7 @@ def stream_member(writer: ZipWriter, name: str, size: int, method: int) -> str:
     writer.file.seek(end)
     writer.directory.append(struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, MADE_BY_UNIX, 20, 0, method, DOS_TIME,
                                         DOS_DATE, crc, compressed, size, len(encoded), 0, 0, 0, 0,
-                                        UNIX_FILE_MODE << 16, offset) + encoded)
+                                        mode << 16, offset) + encoded)
     return digest.hexdigest()
 
 

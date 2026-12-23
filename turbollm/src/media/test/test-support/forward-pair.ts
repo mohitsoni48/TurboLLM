@@ -41,6 +41,8 @@ export interface LinkPairOptions {
   hostKeyName?: string
   /** F's media clock (default the system clock). */
   forwarderClock?: MediaClock
+  /** F's gallery seam (`BootOptions.media.gallery`): a transfer address clock apart from F's media clock. */
+  forwarderGallery?: { clock?: MediaClock }
   /** H's gallery seam (`BootOptions.media.gallery`). */
   hostGallery?: { clock?: MediaClock; thumbnailMaker?: unknown }
   /** H's and F's NSFW blur seams (`BootOptions.media.nsfw`: classifier install and runtime). */
@@ -93,6 +95,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
     platform: 'android',
     backend: 'forward',
     clock: opts.forwarderClock,
+    gallery: opts.forwarderGallery,
     linkId: opts.linkChosen === false ? null : LINK_ID,
     nsfw: opts.forwarderNsfw,
     configure: (c) => {
@@ -109,7 +112,7 @@ export async function bootLinkPair(opts: LinkPairOptions = {}): Promise<LinkPair
     hostAsLink: ContractClient.linkFacade(host.origin, key.full),
     token: key.full,
     async restartForwarder() {
-      pair.forwarder = await restartMediaDaemon(pair.forwarder, { platform: 'android' })
+      pair.forwarder = await restartMediaDaemon(pair.forwarder)
       return pair.forwarder
     },
     async stop() {

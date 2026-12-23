@@ -1490,3 +1490,871 @@ The spec's Assumption says the line is written "at the daemon's normal log level
 flow:rtmd-corpus-on-base asks that the corpus pass with `rtmd_replay_judge` at every move commit. Cases that list `changedBy: RTMD-C-011` give `listed_change_not_seen` (a failure) at any commit before the fix lands.
 
 **Recommendation:** land the parsing layer and the malformed answers in the current files first, before any move (the plan's order, step 2), so every later commit passes the judge as written. Alternatively, say that move commits before the fix are judged as on the base.
+
+## error-surfacing · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/error-surfacing-web-typescript-plan.md`). Numbering is local to this feature (ERRS-SF-n). ERRS-SF-1 and ERRS-SF-5 need the owner's decision before the build step named; the others can be settled by the test author or accepted as recommended.
+
+### ERRS-SF-1: One or two lines for a failed prompt-cache restore (ERRS-C-001.6, ERRS-C-101, GPGS-C-103.5)
+
+Today `restoreSlot` writes `[slot-cache] could not restore the prompt cache (...)` (`slot-cache.ts:195-197`) or `[slot-cache] restore returned <status>` (`:182-185`), and returns false. gpu-guard-split's plan makes its prompt-cache unit log one more warning naming the model when `restoreSlot` returns false (GPGS-C-103.5). After both features a failed restore writes two warn lines, while ERRS-C-101 says every handled failure writes one, and flow:errs-restore-request-fails observes "one warn line saying the prompt cache could not be restored".
+
+**Options:** (a) one line, written by the prompt-cache unit, naming the model and the reason: `restoreSlot` returns the reason instead of logging it (changes the `[slot-cache]` wording that ERRS-C-001.6 calls characterisation); (b) one line, written by `restoreSlot`, which is given the model name to include (no second line in the prompt-cache unit; GPGS-C-103.5's "one warning naming the model" still holds); (c) accept two lines and say so in ERRS-C-101.
+
+**Recommendation:** (b): keeps the existing `[slot-cache]` text and component and satisfies GPGS-C-103.5 and ERRS-C-001.6 with one line. Needed before build step 4.8.
+
+### ERRS-SF-2: The restore deadline boundary and the skip lines' wording (ERRS-C-001.3, ro-004, ro-005; GPGS-C-103.3, rw-006, rw-007)
+
+ERRS ro-004 restores when the engine runs at exactly 130 s; GPGS rw-007 ends the wait when it runs at 130 001 ms. gpu-guard-split's plan sets a 130 000 ms timer, which on a manual clock fires before a state change applied at the same instant, so ro-004 would be skipped. Separately, GPGS vectors rw-004, rw-007, rw-008 and rw-010 expect `warnings_naming: []`, a list of warnings that name the model.
+
+**Recommendation:** the deadline timer fires at 130 001 ms (the wait ends once more than 130 000 ms have passed, as today's `Date.now() > deadline`), which satisfies both vector sets; the ERRS skip lines name the component and the reason but not the model (`wl-001` already has that form). No spec text change needed; the gpu-guard-split implementer should take the 130 001 ms timer.
+
+### ERRS-SF-3: Hono's SSE stream never rejects a write (ERRS-C-003.2, ERRS-C-003.3, ERRS-C-007.1, ERRS-C-106.1; stream and relay drivers)
+
+`StreamingApi.write` in hono 4.13.13 catches every writer error (`node_modules/hono/dist/utils/stream.js`, `write`), and `writeSSE` calls it. On a running daemon a keep-alive or key write therefore never fails, whether the page is open or gone, and a media relay write to a gone page resolves instead of failing; the relay is closed by the route's abort handling. The stream driver's "connection made to fail on the next write while it stays open" cannot be produced on the real stream without a test-only production seam.
+
+**Recommendation:** observe ERRS-C-003.2 to .4, ERRS-C-007.1 to .3 and ERRS-C-106.1 at the relay objects (`InvalidationRelay`, `MediaRelay`) with a scripted sink that exposes `aborted` and `closed` like hono's, and keep the running-daemon part for C1 leaving, C4 delivery and R4. The owner should know these warn lines guard against a failure hono does not surface today (they cover a future sink or a hono change).
+
+### ERRS-SF-4: "Export address" of one item is not defined (ERRS-C-010.4, hr-004)
+
+The device answers one address request per item, `POST /api/v1/media/:id/address` with `purpose` `download` or `view` (`media-transfer-routes.ts:52-64`). The gallery spec names no per-item "export address"; chat export plans check reachability of the first host item (`chat-exports.ts:93-102`) and do not answer not found for one item.
+
+**Recommendation:** hr-003 is `purpose: download` and hr-004 is `purpose: view` on the address route. If the owner meant the chat export plan, say what it should answer when one of its items is deleted on the host.
+
+### ERRS-SF-5: The reconciliation compares items by link record while the host lists by link identity (ERRS-C-010.7, rc-008, ERRS-C-104)
+
+The device records each host item under its link record ID (`forwarded_media.link_id`). The host lists items whose credential is the calling link token's identity (`media-routes.ts:20-34`, `credential.identity`). If the link is paired again with a new token (new identity, same link record), or an item on the host was stored under another credential, the host's complete list omits those items and rc-008's rule ("a complete empty list deletes every earlier item of this link") deletes all of them on the device, with `media.deleted` notices, though the host still has them.
+
+**Options:** (a) as written; (b) reconcile only items whose host credential matches the identity the list was read with (needs the identity recorded per item); (c) before deleting, confirm each unlisted item with one host record read and delete only on `deleted`.
+
+**Recommendation:** (c): it keeps ERRS-C-104's paging (the list still decides which items to check) and cannot delete an item the host still holds. Needed before build step 4.6.
+
+### ERRS-SF-6: The forwarding device exists only with the Android media platform (ERRS-C-006, 009, 010, 011, ERRS-W-001.1)
+
+`MediaModule` builds `Forwarding` only when `platform === 'android'` (`media-module.ts:110`), which the desktop daemon sets only through the test seam `media.platform` (`media-boot.ts:67`). The spec's "Not in scope: Android-only behaviour" and the web target sit oddly with four requirements that run only on that platform, and flow:errs-daemon-stderr needs "F as a separate process", for which the desktop CLI has no switch.
+
+**Recommendation:** accept that these run in-process through `bootLinkPair` (`media.platform: 'android'`), and for flow:errs-daemon-stderr start F as a child process running a test entry script that boots with that seam. No production flag.
+
+### ERRS-SF-7: What counts as a readable attachments list, and one line per message (ERRS-C-005, ERRS-C-107)
+
+`parseAttachments` keeps only the string entries of an array (`attachment-janitor.ts:51-58`). An array with a non-string entry is "a list", but the backfill would rewrite it without those entries. A malformed row holding both `"data:image/` and `"attachment:` is met by the backfill and by the collection, so a naive build writes two lines for it in one run.
+
+**Recommendation:** an array with any non-string entry is unreadable (fail closed: skipped by the backfill, blocks the collection); one warn line per message ID per run.
+
+### ERRS-SF-8: A restore skipped because the engine's address is unknown (ERRS-C-001)
+
+`restoreAfterReady` also returns with no line when `manager.target()` is null while the model runs (`comfy-guard.ts:617-618`). ERRS-C-001 lists three reasons and not this one.
+
+**Recommendation:** treat it as a fourth skip reason with its own line (`the engine address is unknown`), or state that it is out of scope. It is practically unreachable.
+
+### ERRS-SF-9: The engine restart line names no bracketed component (ERRS-C-004.3, inspect:errs-warn-line-sites)
+
+The line is `engine restart failed: ${e}` (`engine-lifecycle.ts:233`), which prints `Error: <message>`. inspect:errs-warn-line-sites requires each line to name its component.
+
+**Recommendation:** accept `engine restart` as the component (characterisation, no change).
+
+### ERRS-SF-10: The shared log capture has no stream or level (all methods, TSUP-C-034, TSUP-D-004)
+
+`errs_warn_lines` judges each line's source (`daemon_stderr`, `daemon_stdout`) and level. TSUP's `captureDaemonLog` (`jobs-capture.ts:96-124`) records text only, and TSUP-D-004 allows one log capture.
+
+**Recommendation:** after test-support merges, the test author adds `source` and `level` to that capture's entries (the console method gives the level, the patched stream gives the source) instead of writing a second capture helper.
+
+### ERRS-SF-11: The classifier contract needs the shipped model file
+
+contract:errs-classifier-drain loads "the test install's shipped classifier model". It is fetched at build time into `turbollm/.nsfw-classifier/` (untracked); a fresh worktree does not have it, and the pass rules make its absence a failure.
+
+**Recommendation:** the test reads the model path from the install manifest and fails with a clear message naming the missing file; worktrees link `turbollm/.nsfw-classifier/` from the main checkout as they do `node_modules`.
+
+## chat-engine-fixes · web-typescript (planning, contract revision 8)
+
+Raised while writing `docs/dexter/chat-engine-fixes-web-typescript-plan.md`. No production code was written. Each entry carries a recommendation. The suspected bugs CHEF-PLAN-SB-1 to CHEF-PLAN-SB-10 are in the plan's "Suspected bugs" section.
+
+### CHEF-PLAN-SF-1: The "image URL test" moved to the manifest seam does not exist (CHEF-C-107, CHEF-C-002.1)
+
+Only two tests use the boot-time workflow override (`MediaBootOptions.workflows`):
+
+- `src/media/test/jobs-lifecycle.test.ts:180` (MGEN-C-013.4);
+- `src/chat/media/test/api-details.test.ts:41` (MGCH-C-038.2).
+
+No test about image URLs passes `workflows`. The closest match is `src/media/api/test/images-generations.test.ts` MGAP-C-022.1, which does not use the override.
+
+**Recommendation:** amend CHEF-C-107 and inspect:chef-suites-and-branch to name the two tests. If the owner meant another test, name it.
+
+### CHEF-PLAN-SF-2: "Assertions unchanged" for the moved parent tests (CHEF-C-002.1, CHEF-C-107)
+
+Both tests compare the record against their fixture's name and version (`test-ignores-negative-prompt`, version `3`). Through the manifest seam, the fixture becomes a manifest workflow with its own ID, name and version. The assert lines stay, but the fixture they compare against changes. The test also has to make the manifest workflow ready on comfy-stub (models and node listing).
+
+**Recommendation:** count a changed fixture constant as "assertions unchanged" when every `assert` line is byte-equal.
+
+### CHEF-PLAN-SF-3: route-modules' corpus cannot hold CHEF answer changes (cross-feature: RTMD-C-011.8, RTMD-C-101 against CHEF-C-011, CHEF-C-031)
+
+RTMD records its corpus on the base and allows only RTMD-C-011 differences. Two CHEF changes alter answers the corpus records:
+
+- CHEF-C-011 changes the forced refusal bodies of the send and continue routes;
+- CHEF-C-031 releases reply text sooner, so a scripted stream's `delta` frames split differently and their `id`s shift.
+
+Whichever feature merges second turns the corpus red.
+
+**Recommendation:**
+
+1. Build route-modules first.
+2. Amend RTMD-C-101 and RTMD-C-011.8 so a corpus case may also differ where a named chat-engine-fixes criterion (CHEF-C-011, CHEF-C-031) changes it.
+3. The chat-engine-fixes test author updates those cases in CHEF's test-only commits, naming the criterion.
+
+### CHEF-PLAN-SF-4: A busy-refused send's attachment files (cross-feature: RTMD-C-005.2 against CHEF scope)
+
+RTMD-C-005.2 says that after each refused send "the conversation's messages and the attachment store are unchanged". Today the busy check (and, after CHEF-C-105, the one-step claim) runs after `attachments.save`, so a send refused as busy, which only a race can produce, leaves its image files for the janitor. CHEF's scope says the janitor removes them, as today.
+
+**Recommendation:** RTMD-C-005.2 covers every refusal before the busy one and excludes the busy refusal. The alternative, claiming the slot before the files are written, makes the chat show a running reply before its rows exist, and changes CHEF's stated assumption.
+
+### CHEF-PLAN-SF-5: `src/telemetry/ingest.ts` is the Cloudflare Worker's logic, not the daemon's (CHEF-C-104, CHEF-C-041)
+
+CHEF-C-104 covers "the telemetry modules". `ingest.ts` runs inside the Worker, which has no daemon log. It is also deployed separately (`telemetry-worker/`), outside the web target. Its three catches (store, forward, quarantine) swallow deliberately so that the client always gets 202. CHEF-C-040.3 pins that answer, but nothing says whether those failures are logged.
+
+**Recommendation:** keep `ingest.ts` as today in this feature. Track Worker-side logging separately, through an injected logger in `IngestDeps` that the Worker shell supplies.
+
+### CHEF-PLAN-SF-6: Learn-folder's first path swallows read errors too (CHEF-C-044)
+
+`POST /api/v1/skills/learn-folder` reads the folder with `importSkillsFromFolder` (`src/agents/skills.ts:208, 214`) before the distiller's `collectFolderFiles`. Both of its catches skip every error. CHEF-C-104 lists the telemetry modules, the skill task and the distiller only. CHEF-C-044, however, describes learning from a folder in general.
+
+**Recommendation:** include `importSkillsFromFolder` under CHEF-C-044 with the same rule: missing, not permitted or gone are skipped, and anything else fails the task.
+
+### CHEF-PLAN-SF-7: What whoami answers for callers that are neither the host page nor a remote token (CHEF-C-090, CHEF-C-109)
+
+The spec fixes two cases: the host page holds every capability, and a remote token holds its grant. `lanAuth` also admits these callers without holding them to capabilities:
+
+- a Cloudflare Access or Tailscale identity login;
+- an ungranted API key over LAN;
+- a keyless peer on an open LAN.
+
+Granted link keys never reach `/api/v1`.
+
+**Recommendation:** answer every capability for every admitted caller that `lanAuth` does not hold to a grant, and the grant's list for a remote token on the ingress. That is exactly "the capabilities the daemon's own check grants this request". The route also needs an admitted-only exemption in `lanAuth`, because `requiredCapability` returns null (deny) for an unmapped path.
+
+### CHEF-PLAN-SF-8: What "differs from the last one" means for the availability owner, and late probes (CHEF-C-081, CHEF-C-108)
+
+Two open points, both observable as events:
+
+- **(a) What counts as a change.** Today only `state` counts. A `modes` or `machine` change while the state stays the same publishes nothing (CHEF-PLAN-SB-10).
+- **(b) Late probes.** Probes run concurrently. One started earlier but answered later can contradict a newer one and publish a flap (CHEF-PLAN-SB-2).
+
+A third point: error-surfacing's new `down` report (ERRS-C-105) could also feed the owner.
+
+**Recommendation:**
+- (a) Keep state only, as today. CHEF-C-081 says "only who records and publishes changes".
+- (b) The owner ignores a probe started before the last recorded observation. This changes no criterion outcome and removes the flap.
+- The link-state report does not feed the owner in this wave.
+
+### CHEF-PLAN-SF-9: Where "the daemon's wiring" holds the forced-send registry (CHEF-C-053.4, CHEF-C-105)
+
+`Deps` cannot gain a required member: 23 test files build `Deps` by hand with `new ChatTurns()`, and those files are read-only for the implementer. The plan therefore puts the registry on the `ChatTurns` instance. `bootDaemon` builds one per daemon (`boot.ts:266`), next to the chat in-flight state it extends.
+
+**Recommendation:** accept. inspect:chef-registry-in-wiring reads `chatTurns.requestKeys` as held by the wiring.
+
+### CHEF-PLAN-SF-10: Does a forced Regenerate or edit take the slot, and the legacy `/regenerate` (CHEF-C-105)
+
+- **Forced branch.** `forcedFromContinue` reads `held`, then awaits the image read and the intake, then writes, all without a claim (CHEF-PLAN-SB-3). Forced replies never hold the chat once their run starts (SF-21).
+- **Legacy `/regenerate`.** It only deactivates the last reply, synchronously, and starts no turn.
+
+**Recommendation:**
+- The forced branch claims the slot for its accept-and-store window and releases it when its run starts. The answer while held is unchanged (today it already falls through to the 409).
+- The legacy route keeps its synchronous read, because it starts no turn and has no wait to split.
+
+### CHEF-PLAN-SF-11: Web fake daemons must answer whoami (CHEF-C-002.1, CHEF-C-091)
+
+`web/src/test/mgen-fake-daemon.ts` and `mgwf-fake-daemon.ts` decide write access by answering `/api/v1/settings`. Once the page reads `GET /api/v1/auth/whoami`, their existing workflow and Downloads tests lose write actions unless the fakes answer whoami for their credential. Those tests are owner, `remote_without_media`, and the others.
+
+**Recommendation:** the test author adds the whoami answer to the fakes in RP-46's test-only commit, and counts it as test support, not an altered test.
+
+### CHEF-PLAN-SF-12: The checkpoint search of inspect:chef-no-builtin-graph must skip manifest data (CHEF-C-071.2)
+
+`src/media/workflows/manifest/default-workflows.json` names `v1-5-pruned-emaonly.safetensors` as the shipped workflow's data. It builds no graph in code.
+
+**Recommendation:** search `.ts` sources only. The method already says "graph-building code"; state the file types explicitly.
+
+### CHEF-PLAN-SF-13: Status of a media category missing from the chat maps (CHEF-C-011, CHEF-C-101, CHEF-RP-3)
+
+Today the chat routes answer 503 for a category outside `invalid_input`, `permission_denied`, `queue_full` and `mode_not_served`. The media routes' map answers 400 by default, and maps `output_too_large` to 413 and `output_unsupported` to 415. CHEF-C-011 requires "the status is as today", so one shared map would change some chat statuses.
+
+**Recommendation:** in this feature the single chat body builder takes the chat routes' current status table (default 503). Merge the maps (CHEF-RP-3) later, under its own criterion.
+
+## test-support · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None blocks the plan; each needs the owner's yes or no before the build.
+
+### TSUP-SF-1: The streaming file flaked in a test with no fixed delay (TSUP-C-002.1, TSUP-C-011.1)
+
+- **Open question:** TSUP-C-002.1 requires 20 clean runs of the whole streaming file. TSUP-C-011.1 only removes the ten fixed delays. At Base, the one failure seen in 22 runs was in "closing the Thread settings dialog with Escape does not stop the reply" (`ChatScreen.streaming.test.tsx:314-325`), which has no fixed delay (TSUP-SB-2). The negative assertions after lines 647 and 677 (`toastError` not called) also have no positive effect to wait on.
+- **Options:**
+  1. Let the test author give that test's `waitFor`/`findBy` an explicit deadline (a deterministic wait with a deadline, TSUP-C-010). For the negative assertions, wait on a later positive effect, which is a stricter-or-equal placement. Consequence: no production change.
+  2. If the captured failure shows Escape reaching the stop handler, treat it as a product bug: a new criterion with a failing test, fixed under the owner's decision. Consequence: a production change outside TSUP-C-001.6.
+- **Recommendation:** option 1, after the test author captures the failure message in the Base control series. Option 2 only if the message shows `stopSpy` called.
+
+### TSUP-SF-2: Who edits existing test files (TSUP-C-011, -012, -030, -032, -034.6, -042.3, -044)
+
+- **Open question:** most criteria are met by editing existing test files: the flaky files, MGGL-C-043.2, `worker-order.test.ts`, `listing.test.ts`, `transfer.test.ts`, the nsfw suites, `blur-setting.test.tsx`, and the retired import tests. The implementer cannot change test files.
+- **Options:**
+  1. The test author makes those edits in its failing-test commit. The implementer writes only test-support modules and the production changes.
+  2. The owner lets the implementer edit those test files for this feature only.
+- **Recommendation:** option 1. It keeps the gate and gives review:tsup-assertions-kept one author per test edit.
+
+### TSUP-SF-3: Holds and observation windows under TSUP-C-010.4
+
+- **Open question:** inspect:tsup-wait-deadlines says a hold the system waits on and the test releases "is not a wait of the test". It still lists `gpu-guard-double.ts unloadEnds`, which is such a hold, as a gap to fix. `gpu-rig.ts holdUnloads` is the same kind of hold. `gpu-rig.ts watchStarts` is an observation window that resolves either way (it proves that no start happens), not a condition wait.
+- **Options:**
+  1. Every test-support hold gets a deadline that fails the test with a message (a forgotten release fails instead of hanging). Observation windows are named as such and allowed.
+  2. Only `unloadEnds` gets a deadline. Other holds stay open-ended.
+- **Recommendation:** option 1 (plan section 4.1).
+
+### TSUP-SF-4: The nsfw pre-feature store writes `turbollm.db` directly (TSUP-C-030.2)
+
+- **Open question:** `nsfw/test/test-support/pre-feature-store.ts:43` opens `turbollm.db` read-write on a stopped daemon's folder to build a store from an earlier release, and reads `media_schema` and `PRAGMA table_info` through it. TSUP-C-030.2 says `storage-probe.ts` is the only test-only module that opens the database for reading.
+- **Options:**
+  1. `storage-probe.ts` also exports `editStoppedStore(dataDir, edit)`, a read-write connection that refuses while the folder's daemon runs. `pre-feature-store.ts` uses it, so one module opens the file.
+  2. Exempt offline seeding of a stopped folder from TSUP-C-030.2.
+- **Recommendation:** option 1.
+
+### TSUP-SF-5: Per-layer request lists as views of the one request log (TSUP-C-040.4)
+
+- **Open question:** existing web tests read `daemon.requests`, `chat.media.requests`, gallery and card request lists, and some of these leave out `/api/v1/status` today. TSUP-C-040.4 says each request is in one log "in no second log".
+- **Options:**
+  1. Keep those names as read-only filtered views of the one log, filtered as each is today. Assertions stay as they are.
+  2. Remove them and have the test author rewrite every reader to filter `table.requests`. Consequence: many assertion edits for the assertion review.
+- **Recommendation:** option 1. A view stores nothing, so it is not a second log.
+
+### TSUP-SF-6: MGGL-C-043.2 needs a second gate to be deterministic (TSUP-C-012.1)
+
+- **Open question:** releasing the hold "once the stop has begun" lets the import run on while `close()` waits for its other steps. The import could finish and write its chat before the store closes, which would fail the test for a timing reason.
+- **Options:**
+  1. The test's gate also keeps items 2 and later waiting until the stop has finished. Only one `hold released` entry is recorded. The production hook stays the single `afterItem` call.
+  2. Release only after the stop has finished. Consequence: the answer settles before the release, so the record order of flow:tsup-stop-mid-import-order is not met.
+- **Recommendation:** option 1 (plan section 6.3).
+
+## test-support · web-typescript (implementation, contract revision 5)
+
+### TSUP-SF-7: The gate treats every test-support module under a `test/` folder as a test file, so the implementer cannot write the seams of plan section 4
+
+- **Open question:** the seam plan (sections 2 and 4) and TSUP-SF-2 option 1 give the test-support modules to the implementer. The Dexter gate (`dexter/gate.py` `TEST_PATH`, `(^|/)(tests?|...)/`) classifies any path with a `test/` folder as test code and refuses the implementer's writes there. Every module of section 4 sits under such a folder: `src/media/test/test-support/*.ts` (deadline, media-boot-seam, media-daemon, forward-restart, forward-pair, progress-restart, gpu-rig, gpu-stand-in, gpu-guard-double, progress-frames, test-backend, storage-probe, store-access, store-fixture, jobs-capture), `src/media/api/test/test-support/held-*.ts`, `src/media/gallery/test/test-support/import-gate.ts`, `src/media/nsfw/test/test-support/*.ts`, `src/media/workflows/test/test-support/*.ts`, `src/chat/media/test/test-support/chat-media-rig.ts` and every module of `web/src/test/` (fake-daemon-table, the gallery split, the chat daemon, the card, composer, workflow and downloads layers, the scenes, `setup.ts`). The first write (`src/media/test/test-support/deadline.ts`) was refused with "dexter-implementer cannot change tests".
+- **What is affected:** every bound criterion except TSUP-C-033.1, TSUP-C-033.2, TSUP-C-012.2 (characterisation), TSUP-C-042.1, TSUP-C-042.2 and TSUP-C-042.3, whose production parts are built (atomic writer, toast host, the no-op import hold seam). TSUP-C-033.3 also needs `nsfw/test/test-support/fake-classifier.ts`; TSUP-C-012.1 needs `gallery/test/test-support/import-gate.ts`.
+- **Options:**
+  1. The test author writes the test-support modules of plan section 4 (it may write under `test/`), against the interfaces the plan and the failing tests fix. Consequence: one role writes both the tests and the doubles they drive; QA still verifies against the production code.
+  2. The owner widens the gate for this feature so the implementer may write `test-support/` modules (not `*.test.*` files). Consequence: a gate change outside this target; the rest of the plan runs as written.
+  3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
+- **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
+- **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.
+
+## gpu-guard-split · web-typescript (planning, contract revision 5)
+
+Raised while planning (`docs/dexter/gpu-guard-split-web-typescript-plan.md`). Numbering is local to this feature (GPGS-SF-n). None blocks the plan; each needs the owner's or the test author's decision before the matching step.
+
+### GPGS-SF-1: Existing tests that build or inspect the guard outside the GPGS-C-102.6 list (GPGS-C-102.3, GPGS-C-102.6)
+
+The split removes the five setters and the two-argument constructor. Besides the suites GPGS-C-102.6 names, the guard is built in `src/gateway/gateway.errors.test.ts:911`, `:968`, `src/api/routes.test.ts:574`, `src/bench/bench.runner.test.ts:157-158`, `src/test-support/stand-in-engine.ts:83-105` and `src/media/test/test-support/gpu-guard-double.ts:82`. `src/boot.services-wiring.test.ts:24-52` goes further: it reads the guard's private fields `swapLock`, `engineLookup` and `onReloaded`, which no longer exist after the split. Test files are read-only to the implementer, and the characterisation order needs the existing suites green on today's guard first.
+
+**Recommendation:** the test author adds one helper, `src/test-support/comfy-guard-builder.ts` (`buildComfyGuard(parts)`), which builds today's guard (constructor plus setters) while `ComfyGuard.prototype.setSwapLock` exists and the split guard (every port at construction) otherwise, and moves every construction site onto it in the test commit. `boot.services-wiring.test.ts`'s ComfyUI test is rewritten to observe behaviour (call the guard's acquire and release on the booted daemon and watch the router's `withSwapLock`, `registry.get` and `reloadedAfterRender`), or retired in favour of flow:gpgs-booted-reload, which proves the same wiring end to end.
+
+### GPGS-SF-2: GPGS-C-005.12 pins a key rule that differs from the reload rule (GPGS-SB-3)
+
+GPGS-C-005.12 says the model loaded on release is reported "by the same rule as the reload (paused load, else suspended model ...)", but the reload's rule (GPGS-C-005.1) puts a deferred load first. Today `modelKeyLoadedOnRelease()` and `reloadOnReleaseInstead()` ignore a deferred load (`comfy-guard.ts:578-582`, `:537-553`), so a held gateway request and a routine restore are told the wrong model.
+
+**Options:** (a) keep GPGS-C-005.12 as written for this refactor and fix it in the next revision with a new criterion (the deferred load is the model loaded on release; the routine restore returns false while a deferred load exists); (b) change it now, which breaks the characterisation rule of this feature (behaviour unchanged).
+
+**Recommendation:** (a).
+
+### GPGS-SF-3: The lease environment cases on today's guard (gg-016 to gg-021)
+
+Today `TURBOLLM_COMFY_LEASE_MIN` is read once at module load (`comfy-guard.ts:57-60`), so a test that sets it per case after the module was imported sees no change. The split reads it when the guard is built (RP-12), which the daemon cannot observe (the environment does not change at run time).
+
+**Recommendation:** the characterisation test imports a fresh copy of the module per environment case (for example a query-suffixed dynamic import) so the same assertions hold on today's guard and on the split.
+
+### GPGS-SF-4: How the `/free` deadline is observed (GPGS-C-007.1, rg-001)
+
+The vectors expect `timeout_ms: 10000` on the request. Today's guard passes `AbortSignal.timeout(10_000)`, from which the duration cannot be read back.
+
+**Recommendation:** the rig records the deadline by spying `AbortSignal.timeout` during the call; the split keeps exactly that call (it also satisfies the project rule `dexter-fetch-deadline`). No spec change.
+
+### GPGS-SF-5: Does the guard's stop end the restore wait? (GPGS-C-103, GPGS-C-002.6)
+
+GPGS-C-103 ends the restore wait on running, error, a new acquire or the deadline. An engine that goes to `stopped` (shutdown, eject) and the guard's `stop()` are not listed, so the wait runs to the 130 000 ms deadline (today the poll also keeps the process alive meanwhile, GPGS-SB-7).
+
+**Options:** (a) also end the wait, with no restore request, when the guard is stopped; (b) leave it to the deadline (the clock timer is `unref`'d, so the process can exit).
+
+**Recommendation:** (a), observable only as "no restore request after stop" and no pending timer.
+
+### GPGS-SF-6: "Five separate files" (GPGS-C-102.1)
+
+inspect:gpgs-unit-files lists exactly five files. The composing guard also holds the port types, the construction check, the late-bound gateway and the system clock; with their doc comments it may pass 300 non-blank lines.
+
+**Recommendation:** allow a sixth, types-only file (`comfy-guard-ports.ts`) under the same limits if needed. The plan aims for five.
+
+## gpu-guard-split · web-typescript (implementation, contract revision 5)
+
+Raised while building on `a3427525`. Numbering continues the planning entries above.
+
+### GPGS-SF-7: Test defect: the holder-unit test awaits an acquire whose unload it never finishes (GPGS-C-102.4)
+
+- **Where:** `turbollm/src/engines/comfy-guard-holders.test.ts`, test "GPGS-C-102.4 the holder unit: the gate toggle, the wait for a free GPU and change notices", last lines (`await r.holders.acquire('queue')`).
+- **What happens:** the release just before it ended the hold, so this acquire is the first holder again and calls the rig's `unload()`, which returns a promise only `finishUnload()` resolves. The test never calls it, so the awaited acquire never settles and the test is cancelled at the runner's timeout (120 000 ms with `--test-timeout=120000`).
+- **Why the test is wrong, not the unit:** an acquire resolves only once the GPU is free (GPGS-C-001.1, today's guard does the same: `acquire` awaits `unloadForHolders`). The assertion it guards ("an unsubscribed listener is told nothing") is already decided before the await.
+- **Fix (test author):** call `r.finishUnload()` right after starting that acquire and then await it, or fire it without awaiting (`void r.holders.acquire('queue')` then `await settle()`).
+
+### GPGS-SF-8: Test defect: an existing cache test changes the engine state without announcing it (GPGS-C-102.6, GPGS-C-103)
+
+- **Where:** `turbollm/src/engines/comfy-guard.test.ts:773-793`, "cachePersist: the saved cache is restored only into the model it was saved from".
+- **What happens:** the test replaces the fake manager's `status`, `currentOpts` and `target` with closures over a local `running`, and sets `running = OPTS('b')` after 100 ms without calling the double's `announce()`. The restore wait now follows `Manager.onStateChange` (GPGS-C-103.1, no polling), so it never sees `running`; the release settles only at the restore deadline, 130 000 ms of real time (the suite builds the guard on the process clock). With `--test-timeout=120000` the test is cancelled; with no timeout it passes after about 130 s. Its assertion (no restore into B) holds either way.
+- **Why the test is wrong, not the code:** the real Manager announces every state change (`manager.ts:294`); the double the test author added for GPGS-C-103 has `announce()`, but this test bypasses it. Making the guard see an unannounced change needs a poll, which GPGS-C-103.1 removes.
+- **Fix (test author):** announce the change (for example keep the double's listeners and call them after `running = OPTS('b')`), or give this test the manual clock. The assertion line stays as it is, so GPGS-C-102.6 still holds.
+
+### GPGS-SF-9: The last release now also resumes a paused load when nothing is held (GPGS-C-102.4, GPGS-C-008)
+
+- **Where:** `turbollm/src/engines/comfy-guard-holders.ts` (`release`, `acquire`), `comfy-guard-reload.ts` (`hasSomethingToLoad`).
+- **Before the split:** `release()` started the reload when `held || suspended || pendingLoad` (`comfy-guard.ts:351` at `884a1127`), while the end of an acquire whose holders all left during the unload also looked at a paused load (`:274`).
+- **Now:** the holder unit has one collaborator, `hasSomethingToLoad()` (suspended, deferred or paused), as plan section 2 and the holder-unit test define it, so both places consult the paused load.
+- **Observable only when:** a release arrives with nothing held, no unload running and no suspended or deferred model, while the engine still carries the paused text. That needs a release for a holder that does not hold (a stray route call) after a paused load's reload was refused by a render that had already released (the paused twin of GPGS-SB-2). Today that paused load waits for the next render's release; after the split such a stray release resumes it. No vector or existing test covers it, and every suite listed in GPGS-C-102.6 passes.
+- **Options:** (a) accept (the paused load comes back sooner; this is what GPGS-SB-2's fix would want anyway); (b) restore the asymmetry by giving the holder unit a second collaborator for the release case, which the holder-unit test would then have to pass.
+- **Recommendation:** (a). Not built around: the code follows the plan and the test's collaborator set; the owner decides.
+
+### GPGS-SF-10: How a new acquire ends the restore wait (plan section 2, point 4; GPGS-C-006.6, GPGS-C-103.4)
+
+The plan gave the prompt-cache unit an `onAcquire(listener)` notice. The build ends the wait from the first holder's unload instead (`PromptCacheKeeper.beginUnload()`, called by the reload unit's `unload()` before anything is stopped), because a render's acquire that finds the GPU not held always runs that unload, and the carry decision needs the suspended model the unload sets. An acquire that arrives before the wait begins is seen by comparing the acquire count, as today. Internal; no test or user can tell the two apart. Recorded so the plan and the code read the same.
+
+## downloads-safety · web-typescript (planning)
+
+Raised while writing `docs/dexter/downloads-safety-web-typescript-plan.md` at `731a03c0`. Each entry names the requirement, the open question, the options with their consequences, and a recommendation. Entries marked **blocks** stop the plan step named until the owner decides.
+
+### DLSF-SF-1: DLSF-C-108 contradicts MSTI-C-004.2 on the media file read (blocks plan step 8)
+
+DLSF-C-108 says the media host's media file read, on its API and on the Turbo Link façade, honours one `Range: bytes=` span and `If-Range` with ETag `"<media id>"` and 206/200/416 answers. Both mounts are one handler, `GET {prefix}/media/:id/file` (`media/http/media-routes.ts:58-66`). media-store-integrity, built first, pins the opposite: MSTI-C-004.2 "the parent media file read of a video asked with a byte range answers 200 with the whole file", its Not-in-scope line keeps "byte ranges or a validator on the parent's media file read" out (Assumption), and MSTI-C-001 requires its characterisation tests to keep passing after every later change. Building DLSF-C-108 turns MSTI's test for MSTI-C-004.2 red.
+
+- **Option A:** DLSF-C-108 supersedes MSTI-C-004.2. The owner amends MSTI-C-004.2 (or marks it superseded by DLSF-C-108) and the MSTI test is updated by the test author. One rule on both mounts, as DLSF-C-108 says. Every API client of `/api/v1/media/:id/file` that sends `Range` starts getting 206.
+- **Option B:** only the façade mount (`/api/link/v1/media/:id/file`, the link read the forwarding device uses) honours ranges; the API mount keeps answering the whole file. MSTI-C-004.2 holds. DLSF-C-108's "on its API" wording changes, and the two mounts stop being one rule.
+- **Recommendation:** A. The spec's intent is one range rule for every read of a stored file, and the only reason MSTI pinned the whole-file answer was "today's outcome".
+
+### DLSF-SF-2: DLSF-C-006.4 cannot pass on the baseline build (characterisation)
+
+contract:dlsf-disk-rule runs "on the baseline build too, except the two-manager step", and DLSF-C-006.4 expects exactly one warning naming the folder. Today an unreadable free space writes two (`downloads.ts:1435` in `freeBytesAt`, then `:839` in `assertDisk`), DLSF-SB-5.
+
+- **Option A:** add "and the warning count" to the baseline exceptions of contract:dlsf-disk-rule; the candidate writes one.
+- **Option B:** the criterion says "at least one warning naming the folder".
+- **Recommendation:** A; one warning per refusal is the better log, and the refactor touches the line anyway.
+
+### DLSF-SF-3: Upload vectors depend on which members today's installer unpacks, and on the platform (blocks plan step 7)
+
+The engine zip upload unpacks only the members `pickInstallFiles` selects: every member of the server binary's folder, plus this platform's shared libraries elsewhere (`engines/zip-install.ts:116-150`). Two vectors break on that:
+
+- `zv-008` puts the member that expands past its declared size at the archive root (`liar.bin`). It is never unpacked, so today the upload installs (200), and the vector's 413 `zip_too_large` fails on the baseline build, though contract:dlsf-zip-upload-rules is "run on the baseline build too".
+- `zv-014` (`lib/libbad.so`, wrong CRC) is unpacked only where `.so` is a platform library (Linux, Termux). On macOS the upload installs; on Windows `bin/llama-server` is not the server binary name (`llama-server.exe`), so every upload vector answers `found: false`.
+
+- **Option A:** move `liar.bin` into `bin/` in `zv-008` (characterisation stays true), and state in checks.md that the upload contract and archive measures run on Linux, as the release contract already does.
+- **Option B:** change the behaviour so every member is unpacked or at least verified before install, whether selected or not. That makes DLSF-C-040.5 hold as written, but it is a behaviour change, and costs a full pass over archives with large unselected members.
+- **Recommendation:** A.
+
+### DLSF-SF-4: A stored member whose size differs from its declared size, and the link text cap (blocks plan step 7)
+
+DLSF-C-040 says "a member expands past its declared size (413, `zip_too_large`)". Today that holds for deflated members (`maxOutputLength`); a **stored** member whose compressed size differs from its declared size is refused 400 `bad_zip` ("does not match its declared size", `zip-reader.ts:235`). A streamed reader counts produced bytes for both methods.
+
+- **Option A:** keep today's answers: deflated past declared → 413 `zip_too_large`; any member producing a count other than declared, stored included → 400 `bad_zip`. Pure characterisation.
+- **Option B:** any member producing more than declared → 413, fewer → 400 `bad_zip`. Consistent with the criterion's wording; a stored liar's answer changes from 400 to 413.
+- **Recommendation:** A, and add a vector for the stored case so it is pinned.
+
+Also: a link member's text is today inflated whole up to `value:dlsf.zip.max_entry_bytes` (DLSF-SB-10). The streamed reader needs a cap on link text. Options: refuse the archive with `bad_zip` when a link's declared size exceeds 4096 bytes; or drop that link member as a dangling link (today's rule for links that resolve to nothing). Recommendation: drop it as dangling, which matches DLSF-C-041.5's "any other link member is dropped".
+
+### DLSF-SF-5: Taking the final name on a file system without hard links (blocks plan step 5)
+
+DLSF-C-101 asks for "an operation that fails when the name exists at that moment". The plan uses `link(part, dest)` then `unlink(part)`. FAT32 and exFAT (Android shared storage and SD cards, which the downloads already support, `onAndroidSharedStorage`), and some network shares, have no hard links: `link` fails with `EPERM`, `ENOTSUP` or `ENOSYS`. Node has no rename-without-replace.
+
+- **Option A:** fall back to an exclusive placeholder: `open(dest, 'wx')` (fails if the name exists), close it, then `rename(part, dest)` over the placeholder. Same disk use and speed; a window remains only against an actor that deletes our empty placeholder and writes its own file in the instant before the rename. An empty `dest` is visible for that instant, which a library scan could list.
+- **Option B:** fall back to `copyFile(part, dest, COPYFILE_EXCL)` then remove the part. No window at all, but twice the disk space and a full copy of a multi-GB file on slow SD storage.
+- **Option C:** on those file systems, refuse to finish (row `error`) with a new message. Safest, but downloads to SD cards stop working.
+- **Recommendation:** A.
+
+### DLSF-SF-6: A crash between the link and the unlink (plan step 5)
+
+After `link(part, dest)` both names point to the same file until `unlink(part)`. A kill in between leaves the row unfinished in the list with a complete `.part`; Resume gets 416 (the `.part` is complete), the 416 path finishes it, and the link now fails because `dest` exists: the row ends `dest_exists` for our own file, and the `.part` is removed. Today's equivalent window is DLSF-SB-3.
+
+- **Option A:** when `link` fails with `EEXIST` and `dest` and the part are the same file (same device and inode), the finish has already happened: remove the part and end `done`.
+- **Option B:** accept the mislabelled outcome as a crash artefact.
+- **Recommendation:** A. It costs one `stat` pair and only applies when the names are the same file, so a user's file is never taken for ours.
+
+### DLSF-SF-7: DLSF-C-021.4 "one warning" when one pause writes the list twice
+
+contract:dlsf-failure-warnings makes the list's folder unwritable, pauses a row, then makes the folder writable. Pausing a downloading row writes the list twice: once in `pause()` and once when its aborted transfer closes (`downloads.ts:1210`). If the folder is still unwritable at the second write, there are two failed writes and two warnings.
+
+- **Option A:** the step pauses a queued row (one write), or waits for the transfer to close before `makeWritable`, and expects one warning per failed write.
+- **Option B:** the manager reports a failing list write once until a write succeeds.
+- **Recommendation:** A in checks.md; B adds state for little gain.
+
+### DLSF-SF-8: Running the real HTTP client against named hosts over TLS
+
+contract:dlsf-token-and-redirects and inspect:dlsf-transfer-engineering (4) need the real `httpGet` to reach `huggingface.co` and `*.dlsf.test` on loopback over TLS with "the test certificate authority the daemon trusts in test builds". No such name routing or trust exists in the code.
+
+- **Option A:** two test-only options on `HttpGetInit`: `connect(url)` (socket to loopback, `Host` and SNI unchanged) and `ca`; the download harness passes them through the manager's seams; the harness creates the CA and leaf with `openssl` per run, nothing committed. Production never sets them.
+- **Option B:** an environment variable read in test builds (like `TURBOLLM_HF_BASE`), which keeps the parameters out of signatures but is process-wide state.
+- **Recommendation:** A.
+
+### DLSF-SF-9: "hard_kill" restart in the download harness
+
+The harness's restart has a `hard_kill` kind. In-process, a kill can be modelled as a crash image (copy the data folder and every `.part` while the source holds the body, abandon the old manager, start a new one on the copy), as media-store-integrity does; a real kill needs a child-process daemon.
+
+- **Recommendation:** crash image in-process for the contracts, child-process kill only in inspect:dlsf-download-list-writes, which kills between the temporary write and the rename. Confirm that is acceptable evidence.
+
+### DLSF-SF-10: Slow volume, small volume and the measures
+
+The slow volume (`dm-delay` or a throttled loop device) and the small volume (a size-limited tmpfs, or `hdiutil` on macOS) need root or OS setup that unit runs do not have. DLSF-C-005.5 is a characterisation run in contract:dlsf-body-end-failures.
+
+- **Recommendation:** in the unit suite, DLSF-C-005.5 injects `ENOSPC` on the partial file's write through fs-intercept (the daemon sees the same error); the small and slow volumes are used in the measure jobs on the reference machines (DLSF-C-022.3, and a repeat of DLSF-C-005.5). Confirm that the injected `ENOSPC` is acceptable for the contract.
+
+### DLSF-SF-11: The run log address route's path and answer
+
+DLSF-C-106 fixes the token rules but not the route. The plan uses `POST /api/v1/bench/log/address` answering the gallery's `TransferAddress` (`{ url, expires_at }`), 404 `no_bench_log` when there is no log. Putting it under `/api/v1/bench` makes lanAuth refuse exactly the callers the read refuses (DLSF-C-030.7) without a new entry in `requiredCapability`.
+
+- **Recommendation:** confirm the path and shape, so the test author binds to them.
+
+### DLSF-SF-12: How the "older host" of DLSF-C-050.5 is run in-process
+
+contract:dlsf-forwarded-ranges uses "a second H of the baseline build (an older host that ignores `Range`)". In-process tests boot the host from the current code. A route option to make the candidate host ignore `Range` would be a test seam in production code.
+
+- **Option A:** the older host is a real baseline-build daemon in a child process (git worktree of `731a03c0`, linked to the forwarding device by URL).
+- **Option B:** the link pair's proxy strips `Range` and `If-Range` from requests to the host, which is exactly what an older host's behaviour looks like from the forwarding device.
+- **Recommendation:** B for the contract (deterministic, no second build), A once in the measure job.
+
+### DLSF-SF-13: The ETag on a forwarded answer behind an older host
+
+DLSF-C-050 says every forwarded answer carries `accept-ranges` and the ETag; DLSF-C-050.7 that forwarded and local answers carry the same ETag. An older host sends no ETag on its media file read.
+
+- **Option A:** the forwarding device always builds the ETag from the item ID (`"<media id>"`), as the local branch does, whatever the host sent. A browser that then sends `If-Range: "<id>"` to an older host gets 200 with the whole file, which is correct.
+- **Option B:** relay the host's ETag only, none from an older host; DLSF-C-050's "on every answer" does not hold behind an older host.
+- **Recommendation:** A; the plan's one header builder does this.
+
+## downloads-safety · web-typescript (implementation)
+
+Raised while building `dexter/downloads-safety-web-typescript` on top of the test author's `4a307489`.
+
+### DLSF-SF-14: DLSF-W-001.1 cannot see the browser's download request (test defect, blocks that one test)
+
+`web/e2e/dlsf/dlsf-run-log.spec.ts` (DLSF-W-001.1) asserts that the address's path is among the requests seen by
+`page.on('request')` and the page's CDP `Network.requestWillBeSent`. In Chrome a link with a `download` attribute is
+fetched by the browser's download manager and reported to neither: a probe of the same flow (built page, real daemon)
+saw the page's one `POST /api/v1/bench/log/address`, the download event with the address's URL, and no request event,
+page or context, for the address. So the test fails on any build that hands the address to the download manager, which
+is what DLSF-W-001 asks for. DLSF-C-030.1, DLSF-W-001.2, DLSF-C-030.2 and DLSF-C-030.6 pass on the same build.
+
+- **Option A:** the test sees the download's fetch where it happens: the download event's URL (already checked), a
+  browser-level CDP session (`Browser.setDownloadBehavior` with `eventsEnabled`, `Browser.downloadWillBegin`), or the
+  daemon side (the transfer route hit once, with no credential).
+- **Option B:** the page saves through a hidden iframe navigation, which Chrome reports as a page `document` request.
+  That changes the gallery's saving too (MGGL-W-002 shares `saveFromAddress`) and an error answer would render in the
+  hidden frame with nothing shown.
+- **Recommendation:** A. No production change.
+
+### DLSF-SF-15: An older web unit test pins the run log path DLSF-W-001 removes (test defect)
+
+`web/src/lib/api.downloads.test.ts` "fetches the log with the API key and saves it under the daemon's filename" expects
+`downloadBenchLog()` to fetch `/api/v1/bench/log` with the key and save it through an object URL. DLSF-W-001 forbids
+both. It fails on this build; its sibling ("rejects with the daemon's error") passes.
+
+- **Recommendation:** the test author replaces it with a case for the address request (POST, then the address handed
+  to a link with `download`), or removes it as superseded by the page flow.
+
+### DLSF-SF-16: Older download tests reach private manager state (test defect, kept passing)
+
+`downloads.enqueue.test.ts`, `downloads.resume.test.ts`, `downloads.pause.test.ts` and `downloads.scale.test.ts` read
+or replace private members of `DownloadManager`: `records` (and its `values`), `controllers`, `runs`, `prefixHashes`,
+`provenanceList`, `saveProvenance()` and a monkeypatched `assertDisk`. The split (DLSF-RP-1) keeps these names on the
+manager as the state it owns and shares with its collaborators, so the tests pass, but they pin internals the seams
+of DLSF-C-103 now cover.
+
+- **Recommendation:** the test author moves them to the seams (free space, clock, source) or the public API; then the
+  names can become private to the collaborators (DLSF-RP-24). Not blocking.
+
+### DLSF-SF-17: Two archive edge cases the criteria leave open (decided provisionally)
+
+- A link member whose declared text is within `value:dlsf.zip.max_link_bytes` but whose compressed data is over 64 KiB
+  is dropped as dangling without reading it (deflate needs only a few bytes over 4096 for 4096 bytes of text, so the
+  rest can only be padding). DLSF-C-043 names declared and produced length only.
+- A link whose deflated text is longer than its declared size but within the cap is refused 413 `zip_too_large`, as
+  any deflated member that expands past its declared size (DLSF-C-040); one that produces more than the cap is dropped
+  (DLSF-C-043.3).
+- **Recommendation:** confirm both, or name the compressed-size rule in DLSF-C-043.
+
+### DLSF-SF-18: A media host's 206 whose `content-range` does not fit the item
+
+The forwarding device relays a host's 206 with its own headers built from the span the host names. A 206 whose
+`content-range` is missing, malformed or names another size is answered 502 with no body (the host read is cancelled),
+and the address is not spent. No criterion names this answer.
+
+- **Recommendation:** confirm 502, or name the answer in DLSF-C-050.
+
+### DLSF-SF-19: The route-table tests pin the diagnostics routes without the run log address (test defect)
+
+`turbollm/src/api/diagnostics-routes.test.ts` ("registerDiagnosticsRoutes mounts its routes in their registration
+order") and `turbollm/src/api/routes.route-table.test.ts` ("registerApi mounts every /api/v1 route ...") list every
+route; DLSF-C-106 adds `POST /api/v1/bench/log/address` (DLSF-SF-11), so both fail with that one extra line and
+nothing else changed. (`registerDownloadsHfRoutes mounts its routes ...` fails on the baseline too: its routes are
+registered twice.)
+
+- **Recommendation:** the test author adds `POST /api/v1/bench/log/address` after `GET /api/v1/bench/log` in both lists.
+
+### DLSF-SF-20: MSTI's characterisation test for MSTI-C-004.2 is red on the merged code, as DLSF-C-108 says (test update owed)
+
+On the merge of media-store-integrity into this branch, `GET {prefix}/media/:id/file` answers through MSTI's
+`answerStoredFile` with rules `single_range` and `media_id` (DLSF-C-108, `common.md` line 9: "It supersedes MSTI-C-004.2
+... and this feature updates that feature's check for MSTI-C-004.2 to the new answer"). The MSTI characterisation test
+`media/test/characterisation/msti-char-serve.test.ts` ("MSTI-C-004.1 MSTI-C-004.2 ...", vectors `msti_serve_answer`
+sa-002 and sa-003) still expects 200 with the whole file and so fails; `dlsf-host-media-file-ranges.test.ts` expects
+206 on the same route on both mounts. Both cannot pass. The merge brief said "MSTI-C-004.2 keeps /:id/file whole-file",
+which contradicts the approved downloads-safety spec; the code follows the spec.
+
+- **Option A (spec as approved):** the test author updates sa-002/sa-003 (or that test) to the DLSF-C-108 answer.
+- **Option B:** the owner reverses DLSF-C-108 on the API mount (DLSF-SF-1 option B) and the DLSF host test changes.
+- **Recommendation:** A, as already decided in DLSF-SF-1.
+
+### DLSF-SF-21: A local 416 and a relayed 416 now carry different headers
+
+MSTI-C-004 / MSTI-SF-8 (vector `msti_serve_answer` sa-005) require a local 416 to carry only `content-range` and no
+`accept-ranges` or ETag. Vector `dlsf_forwarded_range` fr-004 and fr-005 require a forwarding device's 416 to carry
+`accept-ranges: bytes` and the ETag. DLSF-C-108 asks for the headers of a transfer answer to be built in one place for
+the local and forwarded branches. On the merged code both live in `media/http/stored-file-answer.ts`
+(`unsatisfiable`, `relayedUnsatisfiable`), so both vectors are met, but a browser sees two forms of 416 for the same item
+depending on where it is stored.
+
+- **Option A:** keep both forms (today's merge).
+- **Option B:** align fr-004/fr-005 to MSTI-SF-8 (no `accept-ranges`, no ETag on any 416).
+- **Option C:** amend MSTI-SF-8 so every 416 also carries `accept-ranges` and the ETag.
+- **Recommendation:** B; a 416 carries no representation, and MSTI-SF-8 was approved as today's form.
+
+### DLSF-SF-22: A ranged read of an item whose file is gone answers 416, not not found (suspected bug, not changed)
+
+- **Where:** `turbollm/src/media/http/stored-file-answer.ts` `answerStoredFile`: the asked span is judged against
+  `item.bytes` before `store.file` finds the file missing.
+- **Today:** a live item whose file is not in place, asked with `Range: bytes=<size>-`, answers 416 with
+  `content-range`; asked with no range or a satisfiable one it answers not found (null, then each route's 404). Since the
+  merge this also applies to the media file read `/:id/file`, which honours ranges (DLSF-C-108).
+- **Why it looks wrong:** MSTI-C-004 says "an item ... whose file is not in place answers as each route does today",
+  i.e. not found, whatever the range.
+- **Reproduce:** register an item, remove its stored file from media storage, `GET /api/v1/media/<id>/file` with
+  `Range: bytes=999999999-` gives 416; without `Range` gives 404.
+- **Severity:** low (a client resuming against a lost file sees 416 instead of 404).
+
+## media-store-integrity · web-typescript (planning)
+
+Raised while planning `docs/dexter/media-store-integrity-web-typescript-plan.md` (contract revision 5, target revision 2, base `157d0dcc`). No production code or tests were written. Each entry has a recommended answer. The suspected bugs MSTI-SB-1 to MSTI-SB-10 are in the plan's "Suspected bugs" section. These entries use an `MSTI-` prefix so they cannot collide with entries that features built in parallel add.
+
+### MSTI-SF-1: Which tests are "the characterisation checks" (MSTI-C-001.1, MSTI-C-001.2, MSTI-C-107)
+
+The parent's suites already name most pinned criteria (for example `store-*.test.ts` names MGEN-C-050 to MGEN-C-058). Some of them reach `ConversationStore`'s private handle (`store-fixture.ts` `rawDb`), and they change for other features' reasons. inspect:msti-characterisation-unchanged diffs "the characterisation test files" between `pinned` and the candidate.
+
+**Recommendation:** a dedicated suite, `src/media/test/characterisation/msti-char-*.test.ts` plus `web/e2e/msti/msti-char-*.spec.ts`, committed alone as `pinned`. Only those files are judged by the diff. The parent's suites keep running as regression tests but are not the pinned set.
+
+### MSTI-SF-2: "The file layout is its own part" (MSTI-C-106, inspect:msti-store-file-lengths)
+
+Today `media-files.ts` holds both the file layout (paths, the ID pattern, listing stored IDs) and the file I/O (staging, moving, reading, removing).
+
+**Recommendation:** split the layout into `store/media-layout.ts` (about 40 lines). The inspection then reads a file named for each of registration, the orphan sweep and the layout. The other option is to accept `media-files.ts` as the layout part, which needs no split but reads less clearly against the inspection.
+
+### MSTI-SF-3: MSTI-C-002.8's window ends where? (MSTI-C-101, MSTI-C-102)
+
+MSTI-C-101 makes the records visible in one transaction. The job's `done` state is a separate write afterwards (`job-runner.ts:84-85`). A stop between the two leaves visible items while the job reads `interrupted` (MSTI-SB-1). The holds in flow:msti-restart-job-saving all fall before visibility, so this window is not tested.
+
+**Options:**
+1. Write the job's `done` record in the visibility transaction. This closes the window and makes the job and its items atomic. It costs a callback from the placement into the job book.
+2. State that the saving window ends when the records become visible. This keeps today's behaviour, so the job can read `interrupted` while its items exist.
+
+**Recommendation:** option 1, as a new criterion with a failing test first.
+
+### MSTI-SF-4: Which credential finishes an interrupted API delete at boot (MSTI-C-105)
+
+MSTI-C-105 says each video's job is read "with the caller's credential". `Videos.completeInterruptedDeletes` runs at boot with no caller.
+
+**Recommendation:** the request's credential for `delete`. `OWNER` for the boot completion, which is a system action and sees every job (vis-001 to vis-004).
+
+### MSTI-SF-5: The answer of an API video delete whose file removal fails (MSTI-C-003.2, MGAP-C-044.3)
+
+On Windows a file being streamed cannot be removed (`EBUSY`/`EPERM`). Today the video and its item are marked deleted and announced, and only then does the removal throw, so the request answers 500 (MSTI-SB-6). MSTI-C-103 says the file is removed "before it returns".
+
+**Options:**
+1. Answer deleted, leave the file to the orphan sweep and log the failure. The caller sees success, and the disk is freed later.
+2. Keep today's 500. The caller sees a failure for a delete that happened, and a retry answers 404.
+
+**Recommendation:** option 1, as a new criterion.
+
+### MSTI-SF-6: Test IDs for the pinned gallery criteria (MSTI-C-001.1)
+
+`validation/test-ids.json` lists only `mgch.result.video` and `mgch.result.image`. The pinned MGGL-C-006.2, MGGL-C-008.6 and MGGL-C-020.4 are gallery viewer and delete behaviours, which are selected by the gallery's own IDs (`mggl.viewer.*`, `mggl.delete.*` in `specs/media-generation/gallery/validation/test-ids.json`).
+
+**Recommendation:** the characterisation suite uses the gallery's test IDs for those criteria. At the next revision, `test-ids.json` should cite that file.
+
+### MSTI-SF-7: The browser checks need a daemon behind Vite, and ffmpeg (informational)
+
+The Playwright config proxies `/api` to a fixed `127.0.0.1:6996` (`web/vite.config.ts`). The chat flows need a test daemon with the comfy-stub, and `video-seek.mp4` is made by ffmpeg.
+
+**Recommendation:**
+- A test-only Playwright config and launcher that boots a test daemon on a free port and starts Vite with an inline proxy override. `vite.config.ts` is not edited.
+- On machines without a native core, `TURBOLLM_CORE_PATH` points at the core stub.
+- A missing ffmpeg is a harness error (a failure), never a skip.
+
+### MSTI-SF-8: Headers of a 416 answer from the one serve step (MSTI-C-104)
+
+MSTI-C-104 says the serve step "always sets the stored content type, `x-content-type-options: nosniff` and the content length of the body sent". Today a 416 answer carries only `content-range: bytes */<size>` (sa-005, sa-006, sa-017 judge only that header).
+
+**Options:**
+1. Keep 416 answers as they are today (only `content-range`, and an empty body).
+2. Add the stored type and `nosniff` to the 416 answer as well.
+
+**Recommendation:** option 1. "Always" is read as applying to answers that carry the file's bytes, so no answer changes beyond the two named assumptions.
+
+### MSTI-SF-9: A retried registration while the first is still storing (MSTI-C-101, MGEN-C-055.5)
+
+During a store the record exists but is not visible. A retry with the same request key arriving in that window has two choices. If the lookup ignores not-visible records (planned), it stores a second item, as today's race already does (MSTI-SB-3). If the lookup returns the not-visible record, it answers with an item that is not yet visible, which MSTI-C-002 forbids.
+
+**Recommendation:** ignore not-visible records in the request-key lookup now. Track the race under MSTI-SB-3.
+
+## media-store-integrity · web-typescript (implementation, contract revision 9): tests that disagree with the spec
+
+Raised while building on the failing tests of `58e91260`. Test files are read-only for the implementer; each entry names the test, why it fails against a build that meets the criterion, and a proposed fix for the test author. No production code works around them.
+
+### MSTI-SF-10: The MSTI-C-007.4 poll reads the job and the listing in two requests (test defect)
+
+`src/media/test/integrity/msti-job-done.test.ts`, `pollWhileSaving`: each poll sends `GET .../jobs/:id` and only then `GET /api/v1/media` (all pages). The job's `done` state and its items' visibility commit together in one transaction, and the live job is updated in the same synchronous step, so no single request can see one without the other. Two sequential requests can: when the commit falls between the status answer and the listing, the poll records "`saving` with both outputs listed" although nothing broke the rule. In the run on the candidate, 3 of 20 polling runs hit that window (`run 9`, `run 10`, `run 15`), each with one poll only.
+
+**Proposed fix:** read the listing first and the status second (a commit between them then shows "not listed, done", which the done branch accepts because it reads the files itself), or retry a poll whose two reads disagree once and fail only when the disagreement persists.
+
+### MSTI-SF-11: The MSTI-C-007.4 concurrency variant counts the registrations' moves as the job's outputs (test defect)
+
+Same file, test "concurrency: the same while two large registrations store at the same time": `outputs = w.faults.movedIds(since)` names every move into place since the poll began, which includes the two concurrent registrations' moves (their 8 MiB uploads are still staging when the poll starts). Those registrations are legitimately listed while the job is still `saving`, so every poll after their moves records "`saving` with <registration IDs> listed" (every poll after those moves, in the run on the candidate), and a `done` poll would also fail its "media IDs equal the outputs" comparison.
+
+**Proposed fix:** take the job's outputs from the fault log entries whose media IDs are not among the registrations' answered IDs, or from `status.media_ids` once done, and judge listed IDs only against those.
+
+### MSTI-SF-12: When the end event of a job cancelled while saving is sent (informational, built)
+
+MSTI-C-008 says a job cancelled while saving ends `cancelled` and media storage holds no file of its outputs without waiting for the orphan sweep; flow:msti-cancel-while-saving reads storage "right after the end". A cancel can land while a move into place is in flight (the fault injector holds it), and that move cannot be called back, so the file appears in place for a moment before the store's rollback removes it. The build saves the `cancelled` state and answers the cancel with it at once (the cancel answer and a status read say `cancelled`, as today), and sends the job's `mgen.job` end event once the save has rolled back, a few milliseconds later. A cancel of a job that is not saving is unchanged. Without this the check failed in 1 of 2 runs of the suite.
+
+**Question for the owner:** confirm that the end event of a job cancelled while saving may follow the cancel answer by the time the rollback takes. The alternative (event at once) leaves a short window in which a subscriber that saw the end still finds a moved file.
+
+### MSTI-SF-13: MSTI-C-002.10 samples "move in flight" before its read (test defect, timing)
+
+In flow:msti-listing-during-stores the test takes the moves in flight from the fault log, then for each one sends a read over HTTP, and counts a 200 as "read before its move completed". The move can finish, and the item be made visible, while that read is on its way, so a correct store can be counted as a violation. The build makes an item visible only after all of its placement's moves have finished, in the same transaction as its record (media-placement.ts). The test passed 6 of 6 runs alone and in the integrity runs, and failed once (2 items) in one whole-suite run on a loaded machine. **Proposed fix:** count a violation only when the move's `ran` entry in the fault log comes after the read's answer (or take the in-flight set again after the read and require the item to still be in it).
+
+## error-surfacing · web-typescript (implementation, contract revision 9)
+
+Raised while building. Three are test defects (ERRS-SF-12 to ERRS-SF-14): each leaves a test failing that no production change can make pass as the criterion is written. ERRS-SF-15 and ERRS-SF-16 record choices a failing test fixed, for the owner to confirm.
+
+### ERRS-SF-12: ERRS-C-017.2 compares the config file after a daemon start with the file a bare load writes (test defect)
+
+- **Where:** `turbollm/src/config/config.errs-load.test.ts`, the ERRS-C-017.2 tests (cr-001, cr-002): `assert.deepEqual(JSON.parse(readFileSync(run.configPath)), defaultConfigFile())`.
+- **What happens:** the reset works (one `config.json.broken-<seconds>` backup with the original bytes, mode 0600; `config.json` rewritten with the defaults by the load). The test then boots a daemon on the store before reading the file, and the boot's first run writes its own settings (`modelDirs` and `primaryModelDir` naming the data folder's `models`, `grantsMigrated: true`). `defaultConfigFile()` is a load with no boot, so the two can never be equal, for this reset or for the existing broken-JSON reset.
+- **Proposed fix:** read `config.json` right after `ConfigStore.load` (before `bootOnStore`), or compare with the file a daemon started on an empty folder leaves.
+- **Status:** the two ERRS-C-017.2 tests fail on the last assertion only; the backup assertions before it pass.
+
+### ERRS-SF-13: The dq-003 listing test scripts the retried delete's success, so H never deletes the item (test defect)
+
+- **Where:** `turbollm/src/media/test/errs-forward-delete.test.ts`, "ERRS-C-016.3 the item a refused delete was retried for is gone from the host listing (dq-003)".
+- **What happens:** the host stub answers A's first delete 500 and its second 200 from the script (`answers.a` is `[500, 200]`), so the second request never reaches H; the device marks A's delete sent (as the vector test of the same case expects), and H still lists A.
+- **Proposed fix:** script only the 500 (`statuses = [500]`), so A's second delete reaches H.
+- **Status:** fails on "a and b gone from the host listing"; the vector test of dq-003 (requests, queue) passes.
+
+### ERRS-SF-14: The reconcile tests' "last page before the first record read" counts a late registration's own read (test defect)
+
+- **Where:** `turbollm/src/media/test/errs-forward-host-record.test.ts`, `reconcileCase`: `firstRead` is the first item read since `since` (before the link returns), while `record_reads` is counted from `readsFrom` (after the late registrations), as its own comment says a registration's follow-up read (the NSFW verdict follower reading the new item) is not the reconciliation's.
+- **What happens:** in rc-005 and rc-014 the late item's verdict read happens while page 1 is held, before any reconciliation listing can end, so `lastPage <= firstReadAt` cannot hold whatever the reconciliation does. A second listing makes it worse: the verdict follower (`ForwardedVerdicts.catchUp`) lists the host on every link return too (ERRS-RP-7). The build reads the list to its end before any record read of its own (the record reads, deletions and announcements of all fourteen cases match the vectors).
+- **Proposed fix:** take `firstRead` from `readsFrom` like `record_reads`, and count the last page among the reconciliation's own list requests (or settle ERRS-RP-7 so one listing serves both).
+- **Status:** rc-005 and rc-014 fail on that assertion only (rc-014 passed in one run and failed in the next: it is a race between the two listings and the late read).
+
+### ERRS-SF-15: A job event handed to a page that has stopped reading counts as unsent (ERRS-C-007.4, ERRS-C-007.3)
+
+- **Where:** `turbollm/src/media/events/media-relay.ts` (`unsentEvents`).
+- **Choice the test fixed:** contract:errs-relay-write-failures' R3 offers `value:errs.relay.max_pending_events` + 1 job events after its first snapshot was read, with the reader stopped, and expects the resync. The first of them is already handed to the stream, so with only the queue counted the bound was never passed and no resync came. The relay now also counts that one in-flight job or status event as unsent. The backlog vectors rb-001 to rb-007 (first snapshot in flight) are unchanged.
+- **For the owner:** confirm that an event written to a stream the page is not reading counts as unsent. Consequence: a page that stops reading in the middle of the events gets its resync one event earlier.
+
+### ERRS-SF-16: What the restart failure line, the skip lines and the refusal line say
+
+- **ERRS-C-004.3:** `Manager.load` never throws on a failed start, so the restart reads the failed-load state after the load and writes `engine restart failed: <error message> (<the engine's last output line>)`; the engine's own last line is what names the cause (the forced `errs forced start failure`). TurboLLM's own `[turbollm] ...` lines are skipped.
+- **ERRS-C-001:** `[comfy-guard] prompt-cache restore skipped: the engine failed` / `the model was not ready in time` / `a different model is running` / `the engine address is unknown`; a failed restore request is one `[slot-cache] could not restore the prompt cache of <model> (<reason>)` line (ERRS-SF-1 option (b)).
+- **ERRS-C-016.5:** `[media] the media host refused to delete <media ID> (status <status>); it stays queued`.
+- **ERRS-C-011.3:** `[media] the media host <machine> cannot be reached; retrying`.
+- **For the owner:** wording only; change it here if another wording is wanted.
+
+## route-modules · web-typescript (integration of the refactor base, contract revision 9)
+
+Found while merging test-support, gpu-guard-split, downloads-safety (with media-store-integrity) and error-surfacing
+onto `dexter/refactor-base`. Each is a test or vector of one feature that another feature's reviewed change breaks; no
+test or vector was edited. The owner decides each.
+
+### RTMD-SF-INT-1: error-surfacing's restore driver builds the guard with the constructor gpu-guard-split removed (test update owed)
+
+- **Where:** `turbollm/src/test/test-support/errs/restore-driver.ts:83` (`new ComfyGuard(store, manager, 30, slots)`),
+  used by `src/engines/comfy-guard.errs-restore.test.ts` and `comfy-guard.errs-restore.characterisation.test.ts`.
+- **What breaks:** gpu-guard-split (GPGS-C-101.1) builds the guard from one ports object and refuses a missing port,
+  so the driver's guard throws `ComfyGuard needs store`; every later test in the file then fails on
+  `MockTimers is already enabled`. 22 of the errs run's 203 tests fail this way, and the type check fails at that line
+  (which also fails GPGS-C-102.3's type check test).
+- **Also owed:** the driver's scripted manager has no `onStateChange`; the split guard's restore waits on that
+  readiness change (GPGS-C-103.1, no polling), so the driver must announce its scripted state changes.
+- **Options:** (a) the error-surfacing test author moves the driver to `buildQuietGuard`
+  (`src/engines/test/test-support/comfy-guard-builder.ts`) with the process clock and adds a state change emitter;
+  (b) reopen GPGS-C-101 to keep a positional constructor (undoes the split's construction contract).
+
+### RTMD-SF-INT-2: downloads-safety's run log world imports a store-access type test-support removed (test update owed)
+
+- **Where:** `turbollm/src/api/test/test-support/run-log-world.ts:8,21` imports `type ConfigDirDaemon` from
+  `media/test/test-support/store-access`; test-support (TSUP) replaced it, and `bootFromConfigDir` now returns a
+  `MediaDaemon`.
+- **What breaks:** the type check (`TS2305`, and `TS7006` at line 96 as a follow-on). At run time the import is erased,
+  so the dlsf run log tests still run.
+- **Option:** `type Daemon = MediaDaemon` in that file (a one-line test change for the downloads-safety test author).
+
+### RTMD-SF-INT-3: gpu-guard-split's characterisation vector gg-054 pins silence where ERRS-C-001.4 now writes a skip line
+
+- **Where:** `specs/gpu-guard-split/validation/vectors/gpgs_guard.json` gg-054 ("moved engine: the old binary's cache
+  is not restored into the new one"), run by `src/engines/comfy-guard.characterisation.test.ts`.
+- **What happens:** the reloaded model runs on the moved binary, so its cache key differs from the saved file; no
+  restore is sent (as gg-054 wants), and error surfacing's ERRS-C-001.4 line
+  `[comfy-guard] prompt-cache restore skipped: a different model is running` is written, which gg-054's effect list
+  does not hold.
+- **Options:** (a) add the skip line to gg-054's expected effects (vector change, gpu-guard-split validation author);
+  (b) a separate reason for "same model, different engine binary or version" (spec change to ERRS-C-001.4).
+
+### RTMD-SF-INT-4: when the not-ready skip line is written: ERRS-C-001.9 (130 001 ms) and GPGS-C-103.3/.4 (one 130 000 ms timer)
+
+- **Where:** `turbollm/src/engines/comfy-guard-prompt-cache.ts` (`waitForReadiness`).
+- **The two rules:** ERRS-C-001.8/.9 (polling era) restore a model running at exactly 130 000 ms and end the wait at
+  130 001 ms with the not-ready line, nothing written at 130 000 ms. GPGS-C-103.4 allows only one deadline timer of
+  130 000 ms and no polling.
+- **Built in the merge:** the single 130 000 ms timer; when it fires, a model already running is still restored
+  (ERRS-C-001.8), otherwise the wait ends with the not-ready line at 130 000 ms. GPGS rw-006/rw-007 hold; ERRS-C-001.9's
+  "no line at 130 000 ms" check (ro-003, ro-005) would fail by 1 ms once RTMD-SF-INT-1 lets it run.
+- **Options:** (a) ERRS-C-001.9 accepts the line at the deadline timer (vector/test change); (b) GPGS-C-103.4 allows a
+  1 ms grace timer after the deadline, writing the line at 130 001 ms; (c) GPGS-C-103.4's deadline timer becomes
+  130 001 ms.
+
+### RTMD-SF-INT-5: GPGS-C-102.3's "no caller outside the guard changed" diff fails on any merged base
+
+- **Where:** `turbollm/src/engines/comfy-guard.source.test.ts:121` diffs `turbollm/src` against its pre-split commit,
+  so every source file the other merged features changed (downloads, media, chat, config, ...) is listed.
+- **Option:** compare against the merge base of the gpu-guard-split branch, or run it only on that branch's own
+  candidate (test change for the gpu-guard-split test author).
+
+### RTMD-SF-INT-6: media-store-integrity's characterisation awaits `HeldOutput.pulled`, which test-support made a method (test update owed)
+
+- **Where:** `turbollm/src/media/test/characterisation/msti-char-store.test.ts:74` (`await held.pulled`) and `:216`
+  (`await half.pulled`); test-support changed `HeldOutput.pulled` (`src/media/test/test-support/progress-frames.ts`)
+  from a promise to `pulled(deadlineMs?)`.
+- **What breaks:** `await half.pulled` no longer waits, so `MGEN-C-060.4 characterisation after a hard stop while a job
+  renders and while it writes its output ...` fails its precondition (`a partial output file is in the temporary
+  folder`, 0 !== 1) on every run here. It passes on `dexter/downloads-safety-web-typescript` (fc60398f) alone. The
+  `:74` test passes by timing only. Editing these files also trips MSTI-C-001.2 (characterisation pinned), so the
+  owner decides whether the pin moves.
+- **Option:** `await half.pulled()` and `await held.pulled()` (test change for the media-store-integrity author).
+
+### RTMD-SF-INT-7: two test-support shape inspections list other features' test helpers (test or spec update owed)
+
+- **TSUP-C-034.6** (`src/media/test/log-capture-sources.test.ts:59`): `downloads/test/test-support/download-harness.ts`
+  (downloads-safety) and `engines/test/test-support/guard-rig.ts` (gpu-guard-split) assign a console method, besides
+  `jobs-capture.ts`.
+- **TSUP-C-030.2** (`src/media/test/test-support-storage-shape.test.ts:131`):
+  `src/media/test/integrity/test-support/store-probe.ts` (media-store-integrity, lines 16, 55, 85) opens
+  `turbollm.db` outside `storage-probe.ts`.
+- **Options:** (a) the downloads-safety, gpu-guard-split and media-store-integrity helpers move onto
+  `captureDaemonLog` and the storage probe; (b) the inspections are scoped to the files test-support owns, or list
+  these helpers as allowed (spec change to TSUP-C-034.6 / TSUP-C-030.2).
+
+### RTMD-SF-INT-8: MGWF-C-071.1 passed only because the old log capture counted each console line twice (suspected product gap)
+
+- **Where:** `turbollm/src/media/workflows/test/mgwf-privacy.test.ts:66-68` expects at least three log lines naming the
+  saved workflow's ID (save, edit, job). The daemon writes two: `[workflows] saved ...` and `[workflows] edited ...`;
+  the job's lines (`src/media/job-log.ts`) name the job ID, origin and mode, never the workflow ID or version.
+- **Why it now fails:** before test-support, `captureDaemonLog` recorded every console call twice (the console wrapper
+  and the stream write), so two lines counted as four. test-support's capture records each write once (TSUP-C-034), so
+  the test now fails on every run (it passes on `dexter/downloads-safety-web-typescript` fc60398f alone).
+- **Suspected bug:** MGWF-C-071.1 asks for one log line per job naming the workflow, mode and version; no such line is
+  written. Reproduce: run the test above on this merge. Severity: low (log content only).
+- **Options:** (a) the job log line also names the workflow ID and version (production change under media-generation
+  workflows, owner decision); (b) MGWF-C-071.1 drops the job line.
+
+### RTMD-SF-INT-9: ERRS-C-016.6 dq-006 timed out once in the full suite (informational)
+
+- `src/media/test/errs-forward-delete.test.ts` dq-006 hit the 60 s test timeout in the full serial run (one test also
+  reported cancelled), and passed in the errs suite run and in two runs of that file alone. Timing under load, not
+  traced further.
+
+### RTMD-SF-INT-10: chat-engine-fixes' history inspections cannot find their base once the branch is merged (test or spec update owed)
+
+- **Tests:** `src/chat/test/chef-history.test.ts`: `inspect:chef-characterisation-commits`, CHEF-C-002.1 and the four
+  CHEF-C-070.3 cases fail with `no test(chat-engine-fixes) commit since the nsfw-blur branch`.
+- **Cause:** `chefBase()` (`src/chat/test/test-support/chef-history.ts:95`) walks the first-parent chain from HEAD;
+  after the merge (ca409a8d) the chat-engine-fixes commits sit on the second parent, so none is found. The same
+  helper's `firstParentCommits` would also miss them if `CHEF_BASE` were set. All other chef tests pass on the
+  merged tree. Not a product defect.
+- **Options:** run these inspections only on the feature branch (QA evidence at d3868b62 stands); or let the helper
+  follow the merge's second parent when HEAD is an integration merge.
+
+### RTMD-SF-INT-11: chat-engine-fixes raises `lanAuth`'s cognitive complexity from 73 to 76 (quality baseline)
+
+- `src/auth.ts` `lanAuth`: the reviewed candidate d3868b62 adds the whoami early return (CHEF-C-090.8), taking
+  Biome `noExcessiveCognitiveComplexity` from 73 (157d0dcc and 7115a403) to 76. Every other finding on the files this
+  merge changes is at or below the 157d0dcc baseline. Not changed in the merge; the owner decides whether the early
+  return moves out of `lanAuth` (for example a route-level exemption) or the rise is accepted.
+
+## chat-engine-fixes · web-typescript (implementation, contract revision 12)
+
+Raised while building the plan's changes on `dexter/chat-engine-fixes-web-typescript`. Each entry names the failing test, what the code does, and a recommendation. The implementer cannot edit tests.
+
+### CHEF-IMPL-SF-1: CHEF-C-021.4 reads a `status` field the stored tool call does not have
+
+- **Test:** `src/chat/test/chef-tool-args.test.ts:81` asserts `stored?.status === 'error'` on the stored reply's tool call.
+- **What the code does:** the stream frame carries `status: 'error'` (asserted at line 77, passes). The stored `ToolCallRecord` has no `status` field on the base or now; a failed call is stored with `error` set, and the web derives "failed" from `error` (`MessageBubble.tsx`). The stored call holds `error` starting with the not-JSON text, which line 82 accepts.
+- **Recommendation:** assert `stored?.error` is set (the stored form of a failed call), or the spec says the stored record gains `status`, which would be a schema change outside CHEF-C-102.
+
+### CHEF-IMPL-SF-2: CHEF-C-021.3 races a rejection against the turn's end
+
+- **Test:** `src/chat/test/chef-tool-args.test.ts:92` races `turn.finished()` against `firstApproval(turn)`. When the turn ends with no approval (the behaviour asked for), `firstApproval` rejects ("the turn ended with no frame for an approval request", `chat-turn.ts:95`) in the same tick, and the rejection wins the race.
+- **What the code does:** the stream is `[meta, tool_call, tool_call, delta, done]`: no approval, the call failed, the round ended.
+- **Recommendation:** map the approval wait's rejection to `'ended'` (`firstApproval(turn).then(() => 'asked approval', () => 'ended')`), or check the frames after `turn.finished()`.
+
+### CHEF-IMPL-SF-3: eight existing tests pin the hold and flush behaviour CHEF-C-103 and CHEF-C-112 change
+
+- **Tests** (`src/chat/parser.test.ts`): "think: EOS with open think block flushes remaining buf as reasoning", "EOS flush: reasoning phase flushes remaining buf as reasoning event", "lookahead: chunk shorter than 29 chars is held in buf, not emitted", "releaseHeld: a short line held by the lookahead is released at once, and not again at the end", "releaseHeld: reasoning still open is released as reasoning", "skipFinal: no CHAN_FINAL_SKIP present — buf cleared, phase becomes content". And in `src/chat/generation-core.test.ts`: "interruptedTail asStreamed: a broken-off reply keeps no text the parser held back; the live chat keeps it" and "interruptedTail asStreamed: a stop that ends the read quietly streams the held-back text before it ends the turn", whose 5-character reply is no longer held back (it holds no tag prefix), so it streams at once.
+- **What changed:** the parser now holds only a possible tag prefix (`heldTailLength`), not a fixed 29-character window, and the final-marker skip keeps text after the closer. The chef parser, reply-stream and characterisation suites pass; these eight pin the old window and buffer layout.
+- **Recommendation:** the test author updates them in a test-only commit naming CHEF-C-103 / CHEF-C-112 (CHEF-C-002.1 lists altered existing tests).
+
+### CHEF-IMPL-SF-4: `bootMediaDaemon` drops the `comfyDeadlines` seam, so CHEF-C-062.1 and CHEF-C-062.2 wait past their limit
+
+- **Tests:** `src/media/test/engine-failure.test.ts` CHEF-C-062.1 and CHEF-C-062.2, through `engine-failure.ts` `engineRig`, pass `comfyDeadlines: { callDeadlineMs: 1500 }` to `bootMediaDaemon`. `media-daemon.ts:113` builds the `MediaSeam` from a fixed field list that leaves `comfyDeadlines` out, so the daemon keeps the 30 s production deadline and the 12 s end wait (`END_WAIT_MS`) runs out.
+- **What the code does:** `MediaBootOptions.comfyDeadlines` reaches `ComfyClient` (media-boot.ts, media-module.ts, comfyui-backend.ts). With the default shortened to 1.5 s locally (not committed), all eight engine failure tests passed.
+- **Recommendation:** `bootMediaDaemon` passes `comfyDeadlines: opts.comfyDeadlines` into the seam (and `MediaSeam` declares it).
+
+### CHEF-IMPL-SF-5: ef-007's "not JSON" prompt answer arrives as a JSON string
+
+- **Test:** `engine-failure.test.ts` CHEF-C-063.2 faults `/prompt` with body `'not json at all'`; `comfy-fault-front.ts:106` sends `JSON.stringify(body)`, a valid JSON string.
+- **What the code does:** a prompt answer that is not a JSON object is treated as an error of neither kind (logged with its stack, `backend_failed`); an object with no prompt ID is a refusal (ef-008). The test passes.
+- **Recommendation:** none needed for the test. If "not JSON" was meant, the front could send the body raw when it is a string; the code throws the parse error as an error of neither kind too.
+
+### CHEF-IMPL-SF-6: CHEF-C-107 cannot remove the workflow override while the parent tests use it (CHEF-C-070.3 pending)
+
+- **Tests still using `workflows: [...]`:** `src/media/test/jobs-lifecycle.test.ts:180` (MGEN-C-013.4), `src/chat/media/test/api-details.test.ts:41` (MGCH-C-038.2) and `src/media/test/boot-seam.test.ts:105` (TSUP-C-020.2).
+- **What was built:** CHEF-C-071.3 only. `ComfyBackend.accept` fails a job with no fixed graph before any upload or prompt; the legacy override now fixes the built-in graph on the job at intake (`workflow-resolver.ts`), so the three tests pass. `queue/workflows.ts`, `comfyui-graph.ts`, `MediaBootOptions.workflows` and `legacyWorkflows` stay; `inspect:chef-no-builtin-graph` (CHEF-C-071.2) fails until they go.
+- **Recommendation:** after the owner decides CHEF-C-070.3, the test author moves the three tests to a manifest workflow; then the override, `legacyIntake` and `comfyui-graph.ts` are deleted in one commit.
+
+### CHEF-IMPL-SF-8: CHEF-C-050.2's compaction depends on a short reply being held until the end of the stream
+
+- **Test:** `src/chat/test/chef-compaction-refusal.characterisation.test.ts` (CHEF-C-050.2, characterisation). It passes at the CHEF-C-102 commit and fails from the CHEF-C-103 commit on: the compact route answers 400 `nothing_to_compact`, so the held summary request never reaches model-script ("2 of 3 requests within 30000 ms").
+- **Cause:** model-script reports no usage. On the base the parser held any reply shorter than 29 characters until the end-of-stream flush, which does not count toward the streamed-delta token fallback, so the two short replies of `compactableChat` were stored with `ctxUsed: 0` (no measurement). CHEF-C-103 streams them at once, so they are stored with `ctxUsed: 1` (one streamed delta, no prompt size). `calibratedTokenScale` (`chat-compaction.ts:354`) reads 1 as a real measurement and clamps the scale to 0.5, and `pickCompactionCut` then finds the whole pool fits the kept tail. A reply of 29 characters or more is counted the same way on the base, so the code path is not new; the test passed on the base only because both replies were short.
+- **Not changed:** fixing it in program code means no longer writing `ctxUsed` when the engine reported no prompt size (as already done for a failed turn, `generation-core.ts:1233`). That changes stored stats for every engine without usage reporting and is outside CHEF-C-103, so it was left for a decision.
+- **Recommendation:** model-script reports a usage chunk (prompt and completion tokens) in `compactableChat`'s turns, or the test reads the turn's stats; if the owner prefers the program fix, a criterion for "ctxUsed is written only with a prompt size" and its own change commit.
+
+### CHEF-IMPL-SF-9: CHEF-C-001.1 finds no characterisation test for CHEF-C-112
+
+- **Test:** `src/chat/test/chef-history.test.ts:67` ("its test-only commits add characterisation tests"). The only test-only commit naming CHEF-C-112 or CHEF-C-032 before it (`test(chat-engine-fixes): failing tests for parser, tool arguments, refusal bodies and config access`) adds no `*.characterisation.test.ts` file.
+- **What the code does:** the change commits are in CHEF-C-100 order, each naming only its own CHEF-C-1nn ID (the first assertion passes).
+- **Recommendation:** the test author adds a characterisation test for CHEF-C-032 in a test-only commit before the CHEF-C-112 change, or CHEF-C-001.1 exempts a change whose criteria have no characterisation half.
+
+### CHEF-IMPL-SF-10: the CHEF-C-107 completion commit puts CHEF-C-107 after CHEF-C-109 in the history, so CHEF-C-001.1's order assertion fails
+
+- **Test:** `src/chat/test/chef-history.test.ts:67` ("the change commits name CHEF-C-100's changes in its order"). `changes()` joins only consecutive change commits naming the same criterion. The first CHEF-C-107 commit (354582d3) sits before CHEF-C-108 and CHEF-C-109; the completion commit (58a5f3c1), made as its own change commit as the brief asked, comes after CHEF-C-109 because the parent tests moved to a manifest workflow only in ff2413ac. The found list ends `..., CHEF-C-107, CHEF-C-108, CHEF-C-109, CHEF-C-107`.
+- **What was not done:** no history rewrite. The branch was not rebased; the commit was not squashed into 354582d3.
+- **Options:** (a) reorder the branch so ff2413ac and the completion commit follow 354582d3, before the CHEF-C-108 commit (a history rewrite of a shared branch; changes() then joins both CHEF-C-107 commits); (b) the owner accepts the order at verify, as for CHEF-IMPL-SF-9; (c) CHEF-C-001.1 joins every commit of a criterion, wherever it appears.
+- **Recommendation:** the owner decides at verify, together with CHEF-IMPL-SF-9.
+
+### CHEF-IMPL-SF-7: failures found on the base, unchanged by this work
+
+Run on a worktree of the base (13802852) with the same core stub: `src/media/workflows/test/mgwf-manifest.test.ts` MGWF-C-004.1 to MGWF-C-004.5, `mgwf-comfy-refusal.test.ts` MGWF-C-012.2, `mgwf-privacy.test.ts` MGWF-C-071.1, `src/media/nsfw/test/persistence.test.ts` MGNB-C-010.2, `src/api/routes.route-table.test.ts` (its list already differs on the download routes; the credential read adds `GET /api/v1/auth/whoami` to it), and web `src/media/gallery/gallery-strings.test.tsx` MGGL-C-061.1.

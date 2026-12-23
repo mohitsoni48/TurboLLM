@@ -1,7 +1,6 @@
 // The video endpoints over HTTP (MGAP-C-040 to MGAP-C-046): create, retrieve, list and delete answer JSON from the
 // Videos service; content streams the stored file with Range support (MGAP-C-042), once the video is completed.
-import { Readable } from 'node:stream'
-import { byteRange } from '../../gallery/transfer/byte-range'
+import { answerStoredFile } from '../../http/stored-file-answer'
 import { apiFailure } from '../api-failure'
 import type { VideoAnswer } from '../videos'
 import { notFound } from '../videos'
@@ -38,7 +37,8 @@ function json(call: ApiCall, answer: VideoAnswer): Response {
   return call.c.json(answer.body, 200)
 }
 
-/** GET /v1/videos/{id}/content: the video file of a completed video, whole or the asked range. */
+/** GET /v1/videos/{id}/content: the video file of a completed video, whole or the asked range, through the one serve
+ *  step (MSTI-C-104): the stored content type and nosniff, as the other serve routes send them. */
 function content(call: ApiCall): Response {
   const id = call.videoId ?? ''
   const found = call.api.videos.visible(id, call.caller)
@@ -48,17 +48,8 @@ function content(call: ApiCall): Response {
   const item = status === 'completed' ? found.snapshot.record.media_ids.map((m) => store.get(m)).find((m) => m?.mediaType.startsWith('video/')) : null
   if (!item) return failed(call.c, call.log, apiFailure('video_not_ready', { id, status }))
   call.log.job(id)
-  const range = byteRange(call.c.req.header('range'), item.bytes)
-  if (range === 'unsatisfiable') {
-    call.log.end(416, null)
-    return new Response(null, { status: 416, headers: { 'content-range': `bytes */${item.bytes}` } })
-  }
-  const file = store.file(item.id, range ?? undefined)
-  if (!file) return failed(call.c, call.log, notFound(id))
-  const headers: Record<string, string> = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes' }
-  const length = range ? range.end - range.start + 1 : item.bytes
-  headers['content-length'] = String(length)
-  if (range) headers['content-range'] = `bytes ${range.start}-${range.end}/${item.bytes}`
-  call.log.end(range ? 206 : 200, null)
-  return new Response(Readable.toWeb(file) as ReadableStream<Uint8Array>, { status: range ? 206 : 200, headers })
+  const answer = answerStoredFile(call.c, store, item, { ranges: 'single_range', validator: 'none' })
+  if (!answer) return failed(call.c, call.log, notFound(id))
+  call.log.end(answer.status, null)
+  return answer
 }

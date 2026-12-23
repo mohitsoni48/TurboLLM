@@ -494,16 +494,17 @@ test('streamErrors ignore: an error chunk in the stream is read past; the live c
 })
 
 test('interruptedTail asStreamed: a broken-off reply keeps no text the parser held back; the live chat keeps it', async () => {
-  const cases: Array<[GenerationTurn['loop'], string]> = [[{ interruptedTail: 'asStreamed' }, ''], [undefined, 'short']]
+  // The parser holds back only an end that could start a tag: `<thi` of 'short <thi'.
+  const cases: Array<[GenerationTurn['loop'], string]> = [[{ interruptedTail: 'asStreamed' }, 'short '], [undefined, 'short <thi']]
   for (const [loop, expected] of cases) {
-    const engine = fakeEngine(() => openStream([content('short')], 'fail'))
+    const engine = fakeEngine(() => openStream([content('short <thi')], 'fail'))
     const events: Array<{ event: string; data: unknown }> = []
     const p = fakePersistence()
     try {
       const outcome = await run(fakeDeps(), p, approval(), (ev) => { events.push(ev) }, turnFor({ loop }))
       assert.deepEqual(outcome.failure, { kind: 'thrown', message: 'terminated' })
       assert.equal(p.finals[0].content, expected)
-      assert.equal(deltas(events), '')
+      assert.equal(deltas(events), 'short ')
     } finally { engine.restore() }
   }
 })
@@ -511,16 +512,16 @@ test('interruptedTail asStreamed: a broken-off reply keeps no text the parser he
 test('interruptedTail asStreamed: a stop that ends the read quietly streams the held-back text before it ends the turn', async () => {
   for (const loop of [{ interruptedTail: 'asStreamed' as const }, undefined]) {
     const turn = turnFor({ loop })
-    // A reply still shorter than the parser's opening lookahead when the stop comes: all of it held back.
-    const engine = fakeEngine(() => { setTimeout(() => turn.ac.abort(), 30); return openStream([content('short')], 'hold') })
+    // A reply whose end could start a tag when the stop comes: `<thi` held back, 'short ' streamed.
+    const engine = fakeEngine(() => { setTimeout(() => turn.ac.abort(), 30); return openStream([content('short <thi')], 'hold') })
     const events: Array<{ event: string; data: unknown }> = []
     const p = fakePersistence()
     try {
       const outcome = await run(fakeDeps(), p, approval(), (ev) => { events.push(ev) }, turn)
       assert.equal(outcome.aborted, true)
-      assert.equal(p.finals[0].content, 'short')
+      assert.equal(p.finals[0].content, 'short <thi')
       // Streamed as stored for the public API; the live chat's refetch reads the stored reply.
-      assert.equal(deltas(events), loop ? 'short' : '')
+      assert.equal(deltas(events), loop ? 'short <thi' : 'short ')
     } finally { engine.restore() }
   }
 })

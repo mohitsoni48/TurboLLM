@@ -6,12 +6,11 @@
 // Assumed wire shape: a media model row is a `DownloadRecord` (web/src/lib/types.ts) whose `id` is the `downloadId`
 // the capabilities read lists for that file, and which also names its set in `group` (`media-models:<mode>`, plan
 // section 10, R1 `enqueueGroup({ group })`).
-import { vi } from 'vitest'
 import type { DownloadRecord } from '../lib/types'
 import type { FakeDaemon } from './mgen-fake-daemon'
+import { fakeDaemonTable, PAGE_ORIGIN } from './fake-daemon-table'
 import { DEFAULT_MODELS, type Mode } from './mgwf-spec'
 
-const PAGE_ORIGIN = 'http://localhost:3000'
 const DOWNLOADS = '/api/v1/downloads'
 
 export interface DownloadsRoute {
@@ -58,19 +57,15 @@ export function chatModelRow(change: Partial<DownloadRow> = {}): DownloadRow {
   }
 }
 
-/** Serves `rows` as the Downloads list in front of the installed fake daemon. Undone by the daemon's `uninstall()`. */
-export function serveDownloads(daemon: FakeDaemon, rows: DownloadRow[]): DownloadsRoute {
+/** Serves `rows` as the Downloads list on the route table's downloads layer, in front of the installed fake daemon
+ *  (whose request log records these requests too). Undone by the daemon's `uninstall()`. */
+export function serveDownloads(_daemon: FakeDaemon, rows: DownloadRow[]): DownloadsRoute {
   const requests: { method: string; path: string }[] = []
-  const behind = globalThis.fetch
-  const downloadsFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, PAGE_ORIGIN)
-    if (href.origin !== PAGE_ORIGIN || !(href.pathname === DOWNLOADS || href.pathname.startsWith(`${DOWNLOADS}/`))) return behind(input, init)
-    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-    requests.push({ method, path: href.pathname })
-    daemon.requests.push({ method, href: href.href, path: href.pathname, body: null })
-    const body = method === 'GET' && href.pathname === DOWNLOADS ? { downloads: rows } : { ok: true }
+  fakeDaemonTable().route('downloads', ({ method, url }) => {
+    if (url.origin !== PAGE_ORIGIN || !(url.pathname === DOWNLOADS || url.pathname.startsWith(`${DOWNLOADS}/`))) return null
+    requests.push({ method, path: url.pathname })
+    const body = method === 'GET' && url.pathname === DOWNLOADS ? { downloads: rows } : { ok: true }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   })
-  vi.stubGlobal('fetch', downloadsFetch)
   return { requests }
 }

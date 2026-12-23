@@ -63,14 +63,18 @@ export interface MessagePlan {
 }
 
 /** Adds chat `chatId` whose messages follow `plan`, each item on its message as a done generation part (the chat's
- *  generation_parts), with the job ended so the chat shows the result. */
+ *  generation_parts) naming the job of the item's record, with the job ended so the chat shows the result. An item the
+ *  store does not hold yet is seeded, referenced by its message; a later `seed` of the same ID replaces it. */
 export function chatWithMedia(daemon: GalleryDaemon, chatId: string, title: string, updatedAt: number, plan: MessagePlan[]): void {
   const messages = plan.map((step, index) => {
     const seq = index + 1
     const role = step.role ?? (step.media ? 'assistant' : index % 2 === 0 ? 'user' : 'assistant')
     const extra = { variantGroup: step.variantGroup ?? null, isActive: step.isActive ?? true }
     if (!step.media) return messageWire(chatId, step.id, seq, role, `message ${seq} of ${chatId}`, extra)
-    const jobId = `job-${chatId}-${step.media.id}`
+    const item =
+      daemon.items.get(step.media.id) ??
+      daemon.seed({ id: step.media.id, type: step.media.type ?? 'image', prompt: step.media.prompt ?? `prompt of ${step.media.id}`, refs: [{ chatId, messageId: step.id }] })
+    const jobId = item.jobId
     daemon.jobs.set(jobId, endedJob(jobId, 'done', { mediaIds: [step.media.id] }))
     const part = generationPart({
       partId: `part-${step.id}`,

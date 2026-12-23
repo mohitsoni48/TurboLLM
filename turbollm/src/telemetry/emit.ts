@@ -19,6 +19,7 @@ import { TELEMETRY_SCHEMA_VERSION, REGISTRY, type EventName } from './schema'
 import { recordFeatureUse, flushStaleDailyUsage, persistDailyUsage } from './daily-usage'
 import { recordUiAction, flushStaleUiUsage, persistUiDailyUsage } from './runtime/ui-daily-usage'
 import { daysBetween } from './runtime/rollup'
+import { telemetryFailures } from './failure-log'
 
 /** Just enough of ConfigStore for the emitter — kept structural so tests need
  *  no real config file. */
@@ -91,7 +92,8 @@ export class Emitter {
         app: { version: this.o.version, os: this.o.os },
         ...(payload === undefined ? {} : { payload }),
       })
-    } catch {
+    } catch (error) {
+      telemetryFailures.caught('emit', error)
       // Best-effort by contract.
     }
   }
@@ -119,7 +121,8 @@ export class Emitter {
         [extraKey]: extraValue,
         ...(payload === undefined ? {} : { payload }),
       })
-    } catch {
+    } catch (error) {
+      telemetryFailures.caught('emit', error)
       // Best-effort by contract.
     }
   }

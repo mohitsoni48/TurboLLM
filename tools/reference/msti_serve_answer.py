@@ -11,13 +11,17 @@ Input:
   "range":        the Range header, or null
   "if_range":     the If-Range header, or null (gallery routes only)
 Output: {"status", "headers": {name: value}} plus "first" and "last" (inclusive byte positions sent) for 200 and 206,
-"disposition" ("inline" | "attachment") for the gallery routes, and "code" for a JSON refusal.
+"disposition" ("inline" | "attachment") for the gallery routes, and "code" for a JSON refusal. A 416 answer keeps
+today's form (MSTI-C-004.14, MSTI-SF-8): "body_length" 0 and "absent_headers", the headers a body answer carries that
+it must not.
 """
 import re
 
 SINGLE_RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 GALLERY_ROUTES = {"gallery_view", "gallery_download"}
 RANGED_ROUTES = GALLERY_ROUTES | {"api_content"}
+BODY_ONLY_HEADERS = ["accept-ranges", "cache-control", "content-disposition", "content-type", "etag",
+                     "x-content-type-options"]
 
 
 def evaluate(request: dict) -> dict:
@@ -27,7 +31,7 @@ def evaluate(request: dict) -> dict:
     size = request["size"]
     span = asked_span(request) if route in RANGED_ROUTES else None
     if span == "unsatisfiable":
-        return {"status": 416, "headers": {"content-range": f"bytes */{size}"}}
+        return unsatisfiable_answer(size)
     first, last = span or (0, size - 1)
     is_partial = span is not None
     answer = {"status": 206 if is_partial else 200, "headers": body_headers(request, first, last, is_partial),
@@ -35,6 +39,11 @@ def evaluate(request: dict) -> dict:
     if route in GALLERY_ROUTES:
         answer["disposition"] = "attachment" if route == "gallery_download" else "inline"
     return answer
+
+
+def unsatisfiable_answer(size: int) -> dict:
+    return {"status": 416, "headers": {"content-range": f"bytes */{size}"}, "body_length": 0,
+            "absent_headers": BODY_ONLY_HEADERS}
 
 
 def deleted_answer(route: str) -> dict:

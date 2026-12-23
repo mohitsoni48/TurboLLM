@@ -1,9 +1,9 @@
 // Builds the worker log of checks.md (Harness: worker log) for one media host from what a flow captured: the items with
 // their created times and when they were stored, the fake classifier's record (each item has its own red value, so a
 // frame names its item), the daemon's verdict lines, the deletes and the intervals in which the test wanted judging.
+import type { LogCapture } from '../../../test/test-support/jobs-capture'
 import type { FakeClassifier } from './fake-classifier'
-import type { DaemonLogCapture } from './judge-log'
-import type { WorkerLog } from './nsfw-judges'
+import { verdictLines, type WorkerLog } from './nsfw-judges'
 
 export interface LoggedItem {
   id: string
@@ -17,7 +17,7 @@ export interface LoggedItem {
 export interface WorkerCapture {
   items: LoggedItem[]
   classifier: FakeClassifier
-  log: DaemonLogCapture
+  log: LogCapture
   deleted?: Record<string, number>
   wanted: [number, number | null][]
   endMs: number
@@ -25,8 +25,7 @@ export interface WorkerCapture {
 
 export function workerLogOf(capture: WorkerCapture): WorkerLog {
   const ids = new Set(capture.items.map((item) => item.id))
-  const writes = capture.log
-    .verdictLines()
+  const writes = verdictLines(capture.log.entries)
     .filter((line) => ids.has(line.mediaId))
     .map((line) => ({ id: line.mediaId, at_ms: line.at, verdict: line.verdict }))
   // Runs in the order the classifier was given their first frame: runs starting in the same millisecond keep their

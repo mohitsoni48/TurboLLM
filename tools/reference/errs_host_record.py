@@ -2,7 +2,7 @@
 ERRS-C-104), used to judge the forwarding flows.
 
 Input: {"host": {"kind": "unreachable"} | {"kind": "answer", "status": int, "deleted": bool},
-        "operation": "read" | "transfer_address" | "export_address"}
+        "operation": "read" | "download_address" | "view_address"}, an address being asked for with that purpose
 Output: {"host_record": "live" | "deleted" | "unreachable" | "forbidden" | "not_found",
          "answer": "record" | "address" | "deleted_view" | "host_unreachable" | "forward_forbidden" | "not_found",
          "device_record": "live" | "deleted", "announced": 0 | 1, "queued_for_host": false}
@@ -11,8 +11,8 @@ and 404.
 """
 ANSWERS = {
     "read": {"live": "record", "deleted": "deleted_view"},
-    "transfer_address": {"live": "address", "deleted": "not_found"},
-    "export_address": {"live": "address", "deleted": "not_found"},
+    "download_address": {"live": "address", "deleted": "not_found"},
+    "view_address": {"live": "address", "deleted": "not_found"},
 }
 REFUSALS = {"unreachable": "host_unreachable", "forbidden": "forward_forbidden", "not_found": "not_found"}
 

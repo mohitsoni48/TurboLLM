@@ -3,7 +3,7 @@
 // so no locking is needed. Unknown JSON fields ride along on `data` and are
 // preserved across round-trips for free.
 import { randomUUID } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -15,6 +15,7 @@ import { CHAT_APPROVAL_WAIT_MINUTES, DOWNLOAD_CONCURRENCY, ENGINE_LOAD_STALL_SEC
 import { writeFileAtomicSync } from '../util/atomic-write'
 import { isWhisperLanguage } from '../voice/whisper-catalog'
 import { formatShellRef, parseShellRef } from '../code/shells/shell-ref'
+import { errorCode, stderrWarn, type WarnLine } from '../observability/warn-line'
 
 export const SCHEMA_VERSION = 4
 
@@ -886,7 +887,7 @@ export function migrateLegacyDataDir(): void {
         changed = true
       }
     }
-    if (changed) writeFileSync(cfgPath, JSON.stringify(cfg, null, 2))
+    if (changed) writeFileAtomicSync(cfgPath, JSON.stringify(cfg, null, 2), { mode: CONFIG_FILE_MODE })
   } catch {
     /* best effort — a dangling managed build is pruned at startup anyway */
   }
@@ -1045,14 +1046,36 @@ export function configAccessProblem(path: string, e: unknown): string | undefine
   return `TurboLLM cannot read or write its config file ${path} (${(e as Error).message}).\n${hint}`
 }
 
+/** The two best-effort file operations of a load (error surfacing ERRS-C-012): a failure of either is written as a
+ *  warn line naming the path and the error code, and the load goes on. */
+export interface ConfigFiles {
+  chmod(path: string, mode: number): void
+  remove(path: string): void
+}
+
+export interface ConfigLoadOptions {
+  files?: ConfigFiles
+  warn?: WarnLine
+}
+
+const NODE_CONFIG_FILES: ConfigFiles = {
+  chmod: (path, mode) => chmodSync(path, mode),
+  remove: (path) => rmSync(path, { force: true }),
+}
+
+interface LoadBoundary {
+  files: ConfigFiles
+  warn: WarnLine
+}
+
 /** Remove the `<config>.<pid>.tmp` files (see ConfigStore.save) whose process is gone. A save
  *  writes the whole config, the HF and GitHub tokens and tunnel tokens included, to its tmp and
  *  then renames it into place; a process killed in between left it, and no later save overwrites
  *  another pid's, so each kept a copy of those tokens for good, after the user rotated or removed
  *  them. Run by every load (each daemon start, a refused one too). A live pid's is left: that
  *  process may be between its write and its rename (EPERM counts as live). Best-effort — never
- *  throws. */
-function sweepDeadSaveTmps(configPath: string): void {
+ *  throws; a removal that fails is a warn line. */
+function sweepDeadSaveTmps(configPath: string, boundary: LoadBoundary): void {
   const dir = dirname(configPath)
   const prefix = `${basename(configPath)}.`
   let names: string[]
@@ -1062,26 +1085,61 @@ function sweepDeadSaveTmps(configPath: string): void {
     return // no data dir yet
   }
   for (const name of names) {
-    if (!name.startsWith(prefix) || !name.endsWith('.tmp')) continue
-    const middle = name.slice(prefix.length, -'.tmp'.length)
-    // No pid (an older version's shared `config.json.tmp`, which a daemon of that version may be
-    // writing), or anything but the decimal pid save writes (Number() would read `0x1F` or `1e3`
-    // as one): not ours to judge.
-    if (!/^[1-9]\d*$/.test(middle)) continue
-    const pid = Number(middle)
-    // Our own pid's is a leftover too, of an earlier process that had this pid (killed between its
-    // write and its rename): a save of ours runs in one synchronous call, so none is under way
-    // now. It was left for our first save to remove, and a load that has nothing to save (a config
-    // already in saved form) left it, tokens and all, until the first update().
-    if (pid !== process.pid) {
-      try {
-        process.kill(pid, 0)
-        continue
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'EPERM') continue
-      }
-    }
-    try { rmSync(join(dir, name), { force: true }) } catch { /* best-effort */ }
+    if (isDeadSaveTmp(name, prefix)) removeDeadSaveTmp(join(dir, name), boundary)
+  }
+}
+
+function isDeadSaveTmp(name: string, prefix: string): boolean {
+  if (!name.startsWith(prefix) || !name.endsWith('.tmp')) return false
+  const middle = name.slice(prefix.length, -'.tmp'.length)
+  // No pid (an older version's shared `config.json.tmp`, which a daemon of that version may be
+  // writing), or anything but the decimal pid save writes (Number() would read `0x1F` or `1e3`
+  // as one): not ours to judge.
+  if (!/^[1-9]\d*$/.test(middle)) return false
+  const pid = Number(middle)
+  // Our own pid's is a leftover too, of an earlier process that had this pid (killed between its
+  // write and its rename): a save of ours runs in one synchronous call, so none is under way
+  // now. It was left for our first save to remove, and a load that has nothing to save (a config
+  // already in saved form) left it, tokens and all, until the first update().
+  return pid === process.pid || !isProcessAlive(pid)
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+function removeDeadSaveTmp(path: string, { files, warn }: LoadBoundary): void {
+  try {
+    files.remove(path)
+  } catch (e) {
+    warn(`[config] could not remove ${path}: ${errorCode(e)}`)
+  }
+}
+
+/** An existing install's 0644 file (written before CONFIG_FILE_MODE) is tightened in place, not by a rewrite.
+ *  Best-effort: a read-only mount still starts, with a warn line naming the path and the code. */
+function tightenConfigMode(path: string, mode: number, { files, warn }: LoadBoundary): void {
+  if (process.platform === 'win32' || (mode & 0o777) === CONFIG_FILE_MODE) return
+  try {
+    files.chmod(path, CONFIG_FILE_MODE)
+  } catch (e) {
+    warn(`[config] could not tighten ${path}: ${errorCode(e)}`)
+  }
+}
+
+/** The config file's JSON when it is an object; null when it is not JSON or holds any other value (`null`, a number,
+ *  text, a boolean, a list), which the load treats alike: backed up and reset (ERRS-C-017). */
+function parseConfigObject(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
   }
 }
 
@@ -1112,14 +1170,14 @@ export class ConfigStore {
     deepFreeze(data)
   }
 
-  static load(path: string): ConfigStore {
-    sweepDeadSaveTmps(path)
+  static load(path: string, options: ConfigLoadOptions = {}): ConfigStore {
+    const boundary: LoadBoundary = { files: options.files ?? NODE_CONFIG_FILES, warn: options.warn ?? stderrWarn }
+    sweepDeadSaveTmps(path, boundary)
     if (!existsSync(path)) {
       const store = new ConfigStore(defaultConfig(), path)
       store.save()
       return store
     }
-    let raw: Record<string, unknown>
     // Decoded first: a BOM (UTF-8 or UTF-16, see decodeConfigText) would otherwise send a valid
     // hand-edited config to the reset below.
     const bytes = readFileSync(path)
@@ -1130,34 +1188,32 @@ export class ConfigStore {
     // read its own config (an uncaught EACCES). The data stays in memory for this process.
     const st = statSync(path)
     const foreign = ownedByAnotherUser(st)
-    try {
-      raw = JSON.parse(text) as Record<string, unknown>
-    } catch {
-      const backup = `${path}.broken-${Math.floor(Date.now() / 1000)}`
-      // The file's own bytes: a decoded copy of a file in another encoding mangles its non-ASCII text.
-      // Owner-only like config.json: it is a full copy, tokens included.
-      writeFileSync(backup, bytes, { mode: CONFIG_FILE_MODE })
-      // Another user's is left as it is by the load (see above): this process runs on the defaults,
-      // and says so (brokenLeftInPlace) rather than that the file was reset. Its first update() (a
-      // start's first telemetry event mints a machineId) still saves them over it, as the reset
-      // did.
-      const store = new ConfigStore(defaultConfig(), path, backup, foreign)
-      if (!foreign) store.save()
-      return store
-    }
+    const raw = parseConfigObject(text)
+    if (raw === null) return ConfigStore.resetBroken(path, bytes, foreign)
     const version = typeof raw.version === 'number' ? raw.version : 0
     const cfg = version < SCHEMA_VERSION ? migrate(raw, version) : (raw as unknown as Config)
     normalize(cfg)
     const store = new ConfigStore(cfg, path)
     if (foreign) return store
-    // An existing install's 0644 file (written before CONFIG_FILE_MODE) is tightened in place, not
-    // by a rewrite. Best-effort: a read-only mount still starts.
-    if (process.platform !== 'win32' && (st.mode & 0o777) !== CONFIG_FILE_MODE) {
-      try { chmodSync(path, CONFIG_FILE_MODE) } catch { /* best-effort */ }
-    }
+    tightenConfigMode(path, st.mode, boundary)
     // Persist migration/normalization, when they changed anything: a config already in the form
     // save() writes is left as it is.
     if (JSON.stringify(cfg, null, 2) !== text) store.save()
+    return store
+  }
+
+  /** A config file that is not a JSON object: its bytes backed up beside it, and the defaults in its place. */
+  private static resetBroken(path: string, bytes: Buffer, foreign: boolean): ConfigStore {
+    const backup = `${path}.broken-${Math.floor(Date.now() / 1000)}`
+    // The file's own bytes: a decoded copy of a file in another encoding mangles its non-ASCII text.
+    // Owner-only like config.json: it is a full copy, tokens included.
+    writeFileAtomicSync(backup, bytes, { mode: CONFIG_FILE_MODE })
+    // Another user's is left as it is by the load (see above): this process runs on the defaults,
+    // and says so (brokenLeftInPlace) rather than that the file was reset. Its first update() (a
+    // start's first telemetry event mints a machineId) still saves them over it, as the reset
+    // did.
+    const store = new ConfigStore(defaultConfig(), path, backup, foreign)
+    if (!foreign) store.save()
     return store
   }
 

@@ -2,7 +2,7 @@
 // whose file parts are input files, each kept up to just past the input limit so an oversized one is refused by size
 // without holding all of it. A body that is no JSON object answers the gateway's existing refusal.
 import { MGEN_LIMITS } from '../../domain/values'
-import { MultipartError, multipartBoundary, readMultipart } from '../../http/multipart'
+import { MultipartError, multipartBoundary, readMultipart } from '../../../http/multipart'
 import { collect } from '../../http/submission-body'
 import type { ApiRequestFile, ApiRequestInput } from '../domain/api-request'
 

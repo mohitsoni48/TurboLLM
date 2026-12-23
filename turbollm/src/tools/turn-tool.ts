@@ -12,6 +12,13 @@ export interface TurnTool {
   run(
     args: Record<string, unknown>,
     signal: AbortSignal,
-    call?: { id: string; replyText: string },
-  ): Promise<{ result: string; error?: string; settle?: () => Promise<{ result: string; error?: string }> }>
+    call?: TurnToolCall,
+  ): Promise<TurnToolOutcome>
 }
+
+/** Which call of the turn a tool runs for: its ID and the reply's text written before it. */
+export type TurnToolCall = { id: string; replyText: string }
+
+/** A tool's answer as the model reads it, or its error; `settle` when the call is parked. */
+export type TurnToolOutcome = { result: string; error?: string; settle?: () => Promise<{ result: string; error?: string }> }
+

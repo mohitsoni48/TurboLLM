@@ -4,11 +4,11 @@
 // frame until the test releases it, so the test decides when an item finishes instead of sleeping. Each part's worker
 // log is judged by mgnb_worker_judge and the owner subscriber's notices by mgnb_notice_judge.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import type { SqlDb } from '../../../chat/store/sqlite-adapter'
+import { test, type TestContext } from 'node:test'
+import { captureDaemonLog } from '../../test/test-support/jobs-capture'
 import type { MediaDaemon } from '../../test/test-support/media-daemon'
-import { DaemonLogCapture } from './test-support/judge-log'
-import { judgeNoticeLog, judgeWorkerLog, type NoticeEvent } from './test-support/nsfw-judges'
+import { StorageProbe } from '../../test/test-support/storage-probe'
+import { judgeNoticeLog, judgeWorkerLog, type NoticeEvent, verdictLinesOf } from './test-support/nsfw-judges'
 import { bootNsfwDaemon, finalVerdict, nsfwStatus, type NsfwWorld, registerItem, runJob, setBlur, type VerdictFields, verdictNotice, verdictRead } from './test-support/nsfw-daemon'
 import { solidImage } from './test-support/solid-png'
 import { type LoggedItem, workerLogOf } from './test-support/worker-log'
@@ -43,15 +43,14 @@ async function itemsMadeMinutesApart(w: NsfwWorld, reds: number[]): Promise<Logg
   return items
 }
 
-/** The verdict columns of a stored record, read straight from the store (the storage probe). */
-function storedVerdict(daemon: MediaDaemon, mediaId: string): Record<string, unknown> | undefined {
-  const db = (daemon.deps.db as unknown as { db: SqlDb }).db
-  return db.prepare('SELECT nsfw_verdict, nsfw_reason, nsfw_classifier_version, nsfw_judged_at FROM media_items WHERE id = ?').get(mediaId) as Record<string, unknown> | undefined
+/** The verdict columns of a stored record, read through the shared read-only storage probe (TSUP-C-030.2). */
+function storedVerdict(t: TestContext, daemon: MediaDaemon, mediaId: string): Record<string, unknown> | undefined {
+  return StorageProbe.of(t, daemon).row<Record<string, unknown>>('SELECT nsfw_verdict, nsfw_reason, nsfw_classifier_version, nsfw_judged_at FROM media_items WHERE id = ?', mediaId)
 }
 
 test('MGNB-C-010.6 flow:mgnb-setting-off-no-judging with the setting off a new item stays pending and the classifier is never loaded; turning it on judges it', async (t) => {
   const w = await bootNsfwDaemon(t)
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
   const startedAt = Date.now()
 
@@ -71,7 +70,7 @@ test('MGNB-C-010.6 flow:mgnb-setting-off-no-judging with the setting off a new i
 
 test('MGNB-C-010.7 flow:mgnb-delete-while-judging an item deleted while it is judged gets no verdict, no media.verdict and no verdict log line; one deleted while queued is never started', async (t) => {
   const w = await bootNsfwDaemon(t)
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
   await setBlur(w.daemon, true)
   const wantedFrom = Date.now()
@@ -96,9 +95,9 @@ test('MGNB-C-010.7 flow:mgnb-delete-while-judging an item deleted while it is ju
 
   for (const id of [running.mediaId, queued]) {
     assert.equal((await w.daemon.client.mediaRead(id)).body.deleted, true, `${id} reads deleted`)
-    assert.deepEqual(log.verdictLinesOf(id), [], `no verdict line for ${id}`)
+    assert.deepEqual(verdictLinesOf(log.entries, id), [], `no verdict line for ${id}`)
     assert.equal(w.events.events.some((e) => e.event === 'media.verdict' && e.data.id === id), false, `no media.verdict for ${id}`)
-    const stored = storedVerdict(w.daemon, id)
+    const stored = storedVerdict(t, w.daemon, id)
     assert.deepEqual(
       { verdict: stored?.nsfw_verdict, reason: stored?.nsfw_reason || null, version: stored?.nsfw_classifier_version, judgedAt: stored?.nsfw_judged_at },
       { verdict: 'pending', reason: null, version: null, judgedAt: null },
@@ -118,7 +117,7 @@ test('MGNB-C-010.7 flow:mgnb-delete-while-judging an item deleted while it is ju
 
 test('MGNB-C-010.8 MGNB-C-010.9 MGNB-C-010.10 MGNB-C-010.11 flow:mgnb-backlog-order a backlog is judged newest first one at a time, a new item goes before the older rest, turning off stops starting, and turning on again judges only what is pending', async (t) => {
   const w = await bootNsfwDaemon(t)
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
   const xs = await itemsMadeMinutesApart(w, [40, 41, 42])
   w.classifier.hold()

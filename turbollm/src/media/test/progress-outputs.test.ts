@@ -140,7 +140,7 @@ describe('inspect:mgen-media-bytes-and-record', () => {
     first.finish(new Uint8Array())
     backend.emitLate({ jobId: job, type: 'stage', stage: 'saving' })
     backend.emitLate({ jobId: job, type: 'outputs', outputs: [first, held] })
-    await withDeadline(held.pulled, 15_000, 'the daemon reading the second output')
+    await withDeadline(held.pulled(), 15_000, 'the daemon reading the second output')
     const whileHeld = await daemon.client.status(job)
     assert.equal(whileHeld.status, 200)
     assert.notEqual(whileHeld.body.state, 'done', 'not done while the second output is still being stored')

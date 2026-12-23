@@ -4,10 +4,7 @@
 // it); the model then reads the structured result. A refusal makes no job; a setup refusal also leaves a setup part.
 import type { Deps } from '../../deps'
 import type { ToolDefinition } from '../../tools/tool-registry'
-import type { TurnTool } from '../../tools/turn-tool'
-
-type TurnToolCall = NonNullable<Parameters<TurnTool['run']>[2]>
-type TurnToolOutcome = Awaited<ReturnType<TurnTool['run']>>
+import type { TurnTool, TurnToolCall, TurnToolOutcome } from '../../tools/turn-tool'
 import type { EmitSink } from '../emit-sink'
 import type { ChatMediaPort } from './chat-media-port'
 import { logGenerationJob } from './chat-media-log'

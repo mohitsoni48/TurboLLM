@@ -1,6 +1,6 @@
 {
  "function": "msti_delete_effect",
- "description": "Effect of every delete path (MSTI-C-003, MSTI-C-103): marked once, announced once, file removed at once only by the API video delete of an unpinned item.",
+ "description": "Effect of every delete path (MSTI-C-003, MSTI-C-103): marked once, announced once, answered deleted; the file removed at once only by the API video delete of an unpinned item, and left to the orphan sweep with one log line when that removal fails.",
  "cases": [
   {
    "id": "del-001",
@@ -8,14 +8,17 @@
    "input": {
     "path": "single",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -24,14 +27,17 @@
    "input": {
     "path": "single",
     "is_pinned": false,
-    "is_already_deleted": true
+    "is_already_deleted": true,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 0,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -40,14 +46,17 @@
    "input": {
     "path": "gallery",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -56,14 +65,17 @@
    "input": {
     "path": "gallery",
     "is_pinned": false,
-    "is_already_deleted": true
+    "is_already_deleted": true,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 0,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -72,14 +84,17 @@
    "input": {
     "path": "last_reference",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -88,14 +103,17 @@
    "input": {
     "path": "retention_sweep",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -104,14 +122,17 @@
    "input": {
     "path": "forwarded",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -120,14 +141,17 @@
    "input": {
     "path": "import_rollback",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -136,14 +160,17 @@
    "input": {
     "path": "api_video",
     "is_pinned": false,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "gone",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   },
   {
@@ -152,14 +179,17 @@
    "input": {
     "path": "api_video",
     "is_pinned": true,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "kept_until_export_ends"
+    "file_after_grace": "kept_until_export_ends",
+    "removal_failure_logged": false
    }
   },
   {
@@ -168,14 +198,17 @@
    "input": {
     "path": "single",
     "is_pinned": true,
-    "is_already_deleted": false
+    "is_already_deleted": false,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 1,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "kept_until_export_ends"
+    "file_after_grace": "kept_until_export_ends",
+    "removal_failure_logged": false
    }
   },
   {
@@ -184,14 +217,74 @@
    "input": {
     "path": "last_reference",
     "is_pinned": false,
-    "is_already_deleted": true
+    "is_already_deleted": true,
+    "removal_fails": false
    },
    "expect": {
+    "delete_answers": "deleted",
     "media_deleted_notices": 0,
     "read_answers": "deleted",
     "listed": false,
     "file_when_answered": "present",
-    "file_after_grace": "gone"
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
+   }
+  },
+  {
+   "id": "del-013",
+   "note": "MSTI-C-003.10 / MSTI-C-003.11 / MSTI-C-003.12 an API video delete whose file removal fails answers deleted, logs once and leaves the file to the orphan sweep",
+   "input": {
+    "path": "api_video",
+    "is_pinned": false,
+    "is_already_deleted": false,
+    "removal_fails": true
+   },
+   "expect": {
+    "delete_answers": "deleted",
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone",
+    "removal_failure_logged": true
+   }
+  },
+  {
+   "id": "del-014",
+   "note": "MSTI-C-003.3 a pinned item's removal is never attempted, so a host that would refuse it logs nothing",
+   "input": {
+    "path": "api_video",
+    "is_pinned": true,
+    "is_already_deleted": false,
+    "removal_fails": true
+   },
+   "expect": {
+    "delete_answers": "deleted",
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "kept_until_export_ends",
+    "removal_failure_logged": false
+   }
+  },
+  {
+   "id": "del-015",
+   "note": "MSTI-C-003.1 a single delete never removes the file, so a host that would refuse it logs nothing",
+   "input": {
+    "path": "single",
+    "is_pinned": false,
+    "is_already_deleted": false,
+    "removal_fails": true
+   },
+   "expect": {
+    "delete_answers": "deleted",
+    "media_deleted_notices": 1,
+    "read_answers": "deleted",
+    "listed": false,
+    "file_when_answered": "present",
+    "file_after_grace": "gone",
+    "removal_failure_logged": false
    }
   }
  ]

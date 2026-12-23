@@ -6,7 +6,6 @@
 // the gallery boot seam's manual clock.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { revokeRemoteKeys } from '../../../auth'
 import { ManualClock } from '../../test/test-support/media-daemon'
 import { IngressCaller } from '../../test/test-support/store-access'
 import { sha256 } from '../../test/test-support/store-fixture'
@@ -118,8 +117,8 @@ test('MGGL-W-002.3 a download address is bound to the credential that asked for 
   const browser = GalleryClient.ingress(remote)
   const address = await browser.address(item.record.id, { purpose: 'download', tz: 'UTC' })
   assert.equal(address.status, 200, `the remote download address answered ${address.status}`)
-  const revoked = revokeRemoteKeys(w.daemon.deps)
-  assert.equal(revoked, 1, 'the remote credential is revoked (control)')
+  await remote.revoke()
+  assert.equal((await remote.call('GET', '/api/v1/media')).status, 401, 'the remote credential is revoked (control)')
   const used = await browser.transfer(address.body.url)
   assert.deepEqual({ status: used.status, bytes: used.bytes.length }, { status: 404, bytes: 0 })
 })

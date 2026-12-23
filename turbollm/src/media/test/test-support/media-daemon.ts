@@ -1,10 +1,12 @@
 // A real test daemon (test-support/test-daemon.ts) booted with the media generation boot seam of the plan
-// (section 5, "Boot and test seams"): `BootOptions.media = { backends, clock, platform, workflows }`. The config block
-// `mediaGeneration` and the ComfyUI start fields are the plan's persisted formats (section 3, config.ts).
+// (section 5, "Boot and test seams"): `BootOptions.media = { backends, clock, platform, workflowManifest }`. The config block
+// `mediaGeneration` and the ComfyUI start fields are the plan's persisted formats (section 3, config.ts). Every boot
+// goes through the one seam builder (media-boot-seam.ts), so a restart keeps the seams of this boot.
 import type { Config } from '../../../config/config'
-import { bootTestDaemon, type TestDaemon } from '../../../test-support/test-daemon'
-import { ContractClient } from './contract-client'
-import { EventLog } from './event-log'
+import { writeTestDataDir } from '../../../test-support/test-daemon'
+import { bootWithSeam, type MediaDaemon, type MediaSeam, type OtherBootOptions, untilBootScanSettled } from './media-boot-seam'
+
+export type { MediaDaemon } from './media-boot-seam'
 
 /** The injected clock of the media module (plan section 2: every timer goes through it). */
 export interface MediaClock {
@@ -55,16 +57,6 @@ export class ManualClock implements MediaClock {
   }
 }
 
-/** A workflow definition as the queue records it (media/queue/workflows.ts WorkflowDefinition): its name and version,
- *  the mode it serves, the requested fields it reads and the defaults it resolves the rest to. */
-export interface TestWorkflow {
-  name: string
-  version: string
-  mode: string
-  fields: readonly string[]
-  defaults: Record<string, number>
-}
-
 export interface MediaGenerationConfig {
   backend: string
   sharesGpu: boolean | null
@@ -78,57 +70,53 @@ export interface MediaBootOptions {
   backend?: string
   clock?: MediaClock
   platform?: 'desktop' | 'android'
-  /** Workflows the harness adds for a flow's precondition (flow:mgen-job-lifecycle: "a workflow that ignores the
-   *  negative prompt field"), each used for its mode in place of the built-in default. Assumed seam: the media boot
-   *  options' `workflows`, beside `backends` and `clock`; the plan names no other way to give the daemon one. */
-  workflows?: readonly TestWorkflow[]
+  /** Test builds only: the workflow manifest file read in place of the bundled one (MGWF-C-102). */
+  workflowManifest?: string
+  /** Test builds only: shortened deadlines of the image engine's calls (chat-engine-fixes plan section 3.8). */
+  comfyDeadlines?: MediaSeam['comfyDeadlines']
   /** ComfyUI settings (address, gate toggle, start command and working folder). */
   comfyui?: Partial<{ url: string; enabled: boolean; startCommand: string; workingFolder: string; gatePath: string }>
   sharesGpu?: boolean | null
   linkId?: string | null
   configure?: (c: Config) => void
   /** The gallery's boot seam (media-generation/gallery plan, section 5: `BootOptions.media.gallery`): the clock of the
-   *  transfer addresses and, in unit-level checks only, a thumbnail maker in place of the real one. */
-  gallery?: { clock?: MediaClock; thumbnailMaker?: unknown }
+   *  transfer addresses, in unit-level checks only a thumbnail maker in place of the real one, and the import hold. */
+  gallery?: MediaSeam['gallery']
   /** The NSFW blur boot seam (media-generation/nsfw-blur plan, section 5.3: `BootOptions.media.nsfw`): the classifier
    *  install directory and the classifier runtime (the fake classifier in tests). */
-  nsfw?: { install?: string; runtime?: unknown }
-  /** Any other boot option of the test daemon. */
-  boot?: Record<string, unknown>
+  nsfw?: MediaSeam['nsfw']
+  /** Every other daemon boot option (gateway, autoLoad, ...); the media seam is never given here. */
+  boot?: OtherBootOptions
 }
 
-export interface MediaDaemon extends TestDaemon {
-  client: ContractClient
-  subscribe(headers?: Record<string, string>): EventLog
-}
-
-/** Boots a test daemon whose media module uses the given backends, clock and platform. */
+/** Boots a test daemon on a new data folder whose media module uses the given backends, clock and platform, and
+ *  answers once the boot model scan has settled. A new folder holds nothing the boot would judge or resume, so no
+ *  event is sent before the caller subscribes; a restart on a used folder answers at the bind (media-boot-seam.ts). */
 export async function bootMediaDaemon(opts: MediaBootOptions = {}): Promise<MediaDaemon> {
   const backend = opts.backend ?? (opts.backends?.test ? 'test' : 'comfyui')
-  const media = { backends: opts.backends, clock: opts.clock, platform: opts.platform ?? 'desktop', workflows: opts.workflows, gallery: opts.gallery, nsfw: opts.nsfw }
-  const daemon = await bootTestDaemon(
-    (c) => {
-      const config = c as unknown as Record<string, Record<string, unknown>>
-      config.mediaGeneration = { backend, sharesGpu: opts.sharesGpu ?? null, linkId: opts.linkId ?? null }
-      config.comfyui = { ...config.comfyui, ...opts.comfyui }
-      opts.configure?.(c)
-    },
-    { media, ...opts.boot } as Parameters<typeof bootTestDaemon>[1],
-  )
-  const logs: EventLog[] = []
-  return {
-    ...daemon,
-    client: new ContractClient(daemon.origin),
-    subscribe(headers = {}) {
-      const log = EventLog.subscribe(daemon.origin, headers)
-      logs.push(log)
-      return log
-    },
-    async stop() {
-      for (const log of logs) log.close()
-      await daemon.stop()
-    },
+  const dataDir = writeTestDataDir((c) => {
+    const config = c as unknown as Record<string, Record<string, unknown>>
+    config.mediaGeneration = { backend, sharesGpu: opts.sharesGpu ?? null, linkId: opts.linkId ?? null }
+    config.comfyui = { ...config.comfyui, ...opts.comfyui }
+    opts.configure?.(c)
+  })
+  const media: MediaSeam = {
+    backends: opts.backends,
+    clock: opts.clock,
+    platform: opts.platform ?? 'desktop',
+    workflowManifest: opts.workflowManifest,
+    comfyDeadlines: opts.comfyDeadlines,
+    gallery: opts.gallery,
+    nsfw: opts.nsfw,
   }
+  const daemon = await bootWithSeam(dataDir, { media, boot: opts.boot ?? {} })
+  try {
+    await untilBootScanSettled(daemon)
+  } catch (error) {
+    await daemon.stop()
+    throw error
+  }
+  return daemon
 }
 
 /** A valid text to image submission from a chat message (MGEN-C-010). */

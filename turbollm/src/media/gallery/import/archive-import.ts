@@ -29,6 +29,15 @@ export type ArchiveOutcome =
   | { kind: 'invalid' }
   | { kind: 'forward_refused'; category: string; machine?: string }
 
+/** A test seam that can hold an import after each item it registers (test-support TSUP-C-012): a test orders a stop
+ *  against an import in progress with it. A running daemon holds nothing (NO_IMPORT_HOLD). */
+export interface ImportHold {
+  /** Called once `registered` items of the import are registered; the import goes on when it resolves. */
+  afterItem(registered: number): Promise<void>
+}
+
+export const NO_IMPORT_HOLD: ImportHold = { afterItem: () => Promise.resolve() }
+
 export interface ArchiveImportParts {
   db: ConversationStore
   store: MediaStore
@@ -38,6 +47,7 @@ export interface ArchiveImportParts {
   log: GalleryLog
   /** `<data>/gallery/imports`. */
   tempDir: string
+  hold: ImportHold
 }
 
 export class ArchiveImports {
@@ -100,6 +110,7 @@ export class ArchiveImports {
         const outcome = await importer.bring(reference)
         if (outcome.kind === 'unpacked_too_large') return this.abandon(importId, importer.items(), { kind: 'too_large' })
         brought.set(reference.description, outcome)
+        await this.parts.hold.afterItem(brought.size)
       }
     } catch (error) {
       if (!(error instanceof ForwardRefusal)) throw error
@@ -139,7 +150,7 @@ export class ArchiveImports {
   private undo(items: MediaItem[]): void {
     for (const item of items) {
       this.parts.store.held.delete(item.id)
-      this.parts.store.delete(item.id)
+      this.parts.store.delete(item.id, 'by_sweep')
     }
     this.parts.forwarded?.followDeleted(items)
   }

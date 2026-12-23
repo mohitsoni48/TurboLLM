@@ -21,7 +21,7 @@ import {
   installCardRoutes,
   JOB_ID,
   MODEL_NAME,
-  mediaRecord,
+  chatMediaItem,
   progressValue,
   renderingJob,
   shownText,
@@ -83,7 +83,7 @@ describe('the progress card follows its job', () => {
 
   it('MGCH-C-030.3 the last job of a queue shows its result on the card at once while the model reloads, and the card never shows the reloading text', async () => {
     const daemon = await openForcedReply(renderingJob(JOB_ID, 19, 20, 95))
-    daemon.media_items.set('m-1', mediaRecord('m-1'))
+    daemon.seed(chatMediaItem('m-1'))
     const card = await findCard()
     const reloadingText = chatText('mgen.stage.reloading', { model: MODEL_NAME })
     const shownWhileRunning: string[] = []
@@ -209,7 +209,7 @@ describe('live previews in the card', () => {
 
   it('MGCH-C-032.3 once the job is done the card shows the result and no preview', async () => {
     const daemon = await openForcedReply(renderingJob(JOB_ID, 2, 20, 10))
-    daemon.media_items.set('m-1', mediaRecord('m-1'))
+    daemon.seed(chatMediaItem('m-1'))
     const card = await findCard()
     await daemon.emit('mgen.preview', { job: JOB_ID, seq: 1, mime: 'image/png', data: PNG_FRAME(1) })
     await waitFor(() => expect(inCard(card, 'mgch.card.preview')).not.toBeNull(), { timeout: 2_000 })
@@ -224,7 +224,7 @@ describe('live previews in the card', () => {
 describe('the card for a screen reader', () => {
   it('MGCH-C-071.3 during one render the card announces each stage change and the end once, politely, and no step', async () => {
     const daemon = await openForcedReply(jobSnapshot(JOB_ID, { jobs_ahead: 1 }))
-    daemon.media_items.set('m-1', mediaRecord('m-1'))
+    daemon.seed(chatMediaItem('m-1'))
     const card = await findCard()
     const region = inCard(card, 'mgch.card.live_region')
     expect(region, 'the live region').not.toBeNull()

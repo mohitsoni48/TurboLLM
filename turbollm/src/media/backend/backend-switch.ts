@@ -1,7 +1,7 @@
 // The backend the queue talks to: whichever one Settings > Media generation selects at the moment (MGEN-C-001). A job
 // stays with the backend it was handed to, so interrupts and removes go to that one even after the setting changes.
 import type { Mode } from '../domain/values'
-import type { BackendAvailability, BackendEvent, BackendInputs, BackendJob, MediaBackend } from './contract'
+import { type BackendAvailability, type BackendEvent, type BackendInputs, type BackendJob, BackendUnreachable, type MediaBackend } from './contract'
 
 export class BackendSwitch implements MediaBackend {
   readonly kind = 'switch'
@@ -42,7 +42,7 @@ export class BackendSwitch implements MediaBackend {
 
   async accept(job: BackendJob, inputs: BackendInputs, workflow: unknown): Promise<void> {
     const backend = this.selected()
-    if (!backend) throw new Error('no media generation backend is selected')
+    if (!backend) throw new BackendUnreachable('no media generation backend is selected')
     this.handedTo.set(job.id, backend)
     await backend.accept(job, inputs, workflow)
   }

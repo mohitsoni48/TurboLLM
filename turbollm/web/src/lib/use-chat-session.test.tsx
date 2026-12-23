@@ -3,7 +3,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, type ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatFrame } from './chat-types'
 
 const followCalls: string[] = []
@@ -22,20 +22,31 @@ import { useChatSession } from './use-chat-session'
 const wrapper = ({ children }: { children: ReactNode }) =>
   createElement(QueryClientProvider, { client: new QueryClient() }, children)
 
+// The session holds a burst's notifications for one task (chat-session.ts notify()). Its clock is the test's, so a
+// test runs the held notification when it wants, instead of waiting a real task and hoping it was enough.
+function controlTheSessionClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+const runTheHeldNotifications = () => act(() => vi.runOnlyPendingTimersAsync())
+
+afterEach(() => { vi.useRealTimers() })
+
 describe('useChatSession', () => {
   it('attaches to the reply the daemon says runs, and re-renders with its live state', async () => {
+    controlTheSessionClock()
     const { result } = renderHook(
       () => useChatSession({ activeId: 'c1', runningReplyId: 'a1', convReadAt: 1, onActiveReplyDone: () => {} }),
       { wrapper },
     )
     // The session notifies a burst of changes once more at its end, a task later.
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    await runTheHeldNotifications()
     expect(followCalls).toEqual(['c1'])
     expect(Object.keys(result.current.liveByConv)).toEqual([])
     expect(result.current.session).toBeDefined()
   })
 
   it('shows the live entry a stream opens, to the open chat', async () => {
+    controlTheSessionClock()
     const { result } = renderHook(
       () => useChatSession({ activeId: 'c9', runningReplyId: null, convReadAt: 0, onActiveReplyDone: () => {} }),
       { wrapper },
@@ -52,8 +63,9 @@ describe('useChatSession', () => {
     })
     expect(result.current.liveByConv.c9?.assistantId).toBe('a9')
     // The end of the stream may land while the meta's change is still held (notify()), so its notification can come a
-    // task later: wait that task, as the attach test above does.
-    await act(async () => { release(); await running; await new Promise((r) => setTimeout(r, 0)) })
+    // task later: run that task, as the attach test above does.
+    await act(async () => { release(); await running })
+    await runTheHeldNotifications()
     expect(result.current.liveByConv.c9).toBeUndefined()
   })
 
@@ -66,6 +78,7 @@ describe('useChatSession', () => {
     const wasActEnv = env.IS_REACT_ACT_ENVIRONMENT
     env.IS_REACT_ACT_ENVIRONMENT = false
     const ac = new AbortController()
+    controlTheSessionClock()
     try {
       let renders = 0
       const { result } = renderHook(
@@ -78,8 +91,11 @@ describe('useChatSession', () => {
         ...Array.from({ length: 400 }, () => ({ event: 'reasoning', data: { delta: 'x' } }) as ChatFrame),
         { event: 'tool_call', data: { id: 't1', name: 'run_code', args: { code: '2 + 2' }, status: 'awaiting_approval' } },
       ]
-      void result.current.session.follow('c5', ac, (async function* () { yield* burst; await new Promise(() => {}) })())
-      await new Promise((r) => setTimeout(r, 20))
+      let burstTaken!: () => void
+      const tookTheBurst = new Promise<void>((resolve) => { burstTaken = resolve })
+      void result.current.session.follow('c5', ac, (async function* () { yield* burst; burstTaken(); await new Promise(() => {}) })())
+      await tookTheBurst
+      await vi.runOnlyPendingTimersAsync()
       expect(renders - before).toBeLessThanOrEqual(3)
       expect(result.current.liveByConv.c5?.timeline.find((b) => b.kind === 'tool')).toMatchObject({ call: { status: 'awaiting_approval' } })
     } finally {

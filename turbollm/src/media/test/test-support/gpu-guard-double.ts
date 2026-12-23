@@ -2,9 +2,12 @@
 // (checks.md, Harness: "can delay an unload ... so a release can arrive while an acquire is still unloading"). Used by
 // flow:mgen-release-during-unload at the guard level (plan section 7.1). The counted-holder API is the plan's:
 // `acquire(holder)`, `release(holder)` and `snapshot().holders`.
-import { ComfyGuard, type FetchImpl } from '../../../engines/comfy-guard'
+import type { ConfigStore } from '../../../config/config'
+import type { FetchImpl } from '../../../engines/comfy-guard'
+import { buildQuietGuard } from '../../../engines/test/test-support/comfy-guard-builder'
 import type { Manager, StartOpts, Status } from '../../../engines/manager'
 import { tmpDir } from '../../../test-support/tmp'
+import { Signal } from './deadline'
 
 export type Holder = 'queue' | 'gateNode'
 
@@ -21,9 +24,9 @@ export interface CountedGuard {
 
 export interface SlowUnloadGuard {
   guard: CountedGuard
-  /** Resolves when the guard has asked the engine to unload. */
-  unloadBegun: Promise<void>
-  /** Lets the unload end. */
+  /** Resolves when the guard has asked the engine to unload; rejects at `deadlineMs` when it never does. */
+  unloadBegun(deadlineMs?: number): Promise<void>
+  /** Lets the unload end. An unload the test never finishes fails at the default wait deadline. */
   finishUnload(): void
   /** Every model start the guard made (its reload), in order. */
   starts: StartOpts[]
@@ -41,14 +44,9 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
   let state: Status['state'] = 'running'
   let opts: StartOpts | null = MODEL_M
   const starts: StartOpts[] = []
-  let begin!: () => void
-  const unloadBegun = new Promise<void>((resolve) => {
-    begin = resolve
-  })
-  let finish!: () => void
-  const unloadEnds = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const unloadBegins = new Signal('gpu-guard-double', 'the guard did not ask the engine to unload')
+  const unloadEnds = new Signal('gpu-guard-double', 'the delayed unload was not finished by the test')
+  const begin = () => unloadBegins.fire()
   const start = async (o: StartOpts, hooks?: { beforeStart?: () => Promise<void>; beforeSpawn?: () => void }) => {
     await hooks?.beforeStart?.()
     hooks?.beforeSpawn?.()
@@ -62,9 +60,10 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
     currentOpts: () => (state === 'running' || state === 'starting' ? opts : null),
     restartOpts: () => opts,
     clearError: () => {},
+    onStateChange: () => () => {},
     stopAndWait: async () => {
       begin()
-      await unloadEnds
+      await unloadEnds.wait()
       state = 'stopped'
     },
     start,
@@ -77,8 +76,8 @@ export function guardWithSlowUnload(): SlowUnloadGuard {
     snapshot: () => ({ comfyui, activeEngineId: 'e' }),
     read: () => ({ comfyui, activeEngineId: 'e' }),
     dir: () => dir,
-  } as unknown as ConstructorParameters<typeof ComfyGuard>[0]
+  } as unknown as ConfigStore
   const noNetwork: FetchImpl = async () => ({ ok: true, status: 200 })
-  const guard = new ComfyGuard(store, manager, 30, noNetwork) as unknown as CountedGuard
-  return { guard, unloadBegun, finishUnload: () => finish(), starts }
+  const guard = buildQuietGuard(store, manager, [MODEL_M.engine], { leaseMinutes: 30, http: noNetwork }) as unknown as CountedGuard
+  return { guard, unloadBegun: (deadlineMs) => unloadBegins.wait(deadlineMs), finishUnload: () => unloadEnds.fire(), starts }
 }

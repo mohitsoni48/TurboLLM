@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { startEngine, type EngineStartBody } from '../services/engine-lifecycle'
 import { ConfigStore, type Engine } from '../config/config'
 import type { Deps } from '../deps'
-import { ComfyGuard } from '../engines/comfy-guard'
+import { buildQuietGuard } from '../engines/test/test-support/comfy-guard-builder'
 import { Manager } from '../engines/manager'
 import type { Registry } from '../engines/registry'
 import type { ModelEntry, Scanner } from '../models/scanner'
@@ -65,19 +65,22 @@ async function setUp(t: { after: (fn: () => unknown) => void }, keepN: number) {
     c.activeEngineId = engine.id
   })
   const manager = new Manager(store)
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  // As boot wires them: the gateway's pool stopper, swap lock and reload record (the router, built next, is theirs).
+  const guard = buildQuietGuard(store, manager, [engine], {
+    leaseMinutes: 30,
+    http: async () => ({ ok: true, status: 200 }),
+    stopPoolSlots: async () => {
+      await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
+    },
+    swapLock: (fn) => router.withSwapLock(fn),
+    onReloaded: (modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId),
+  })
   const registry = { active: () => engine, layaEngine: () => undefined } as unknown as Registry
   const scanner = {
     list: () => ({ models: [model], scanning: false, lastScanAt: '' }),
     get: (key: string) => (key === model.key ? model : undefined),
   } as unknown as Scanner
   const router = new ModelRouter(store, registry, manager, scanner, guard)
-  // As cli.ts wires them.
-  guard.setPoolStopper(async () => {
-    await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
-  })
-  guard.setSwapLock((fn) => router.withSwapLock(fn))
-  guard.setOnReloaded((modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId))
   guard.onChange(() => router.gpuHoldChanged()) // as boot.ts wires them: a held request looks again (MGEN-C-031)
   t.after(async () => {
     guard.stop()
@@ -192,7 +195,16 @@ async function setUpVllm(t: { after: (fn: () => unknown) => void }, keepN: numbe
     c.activeEngineId = engine.id
   })
   const manager = new Manager(store)
-  const guard = new ComfyGuard(store, manager, 30, async () => ({ ok: true, status: 200 }))
+  // As boot wires them: the gateway's pool stopper, swap lock and reload record (the router, built next, is theirs).
+  const guard = buildQuietGuard(store, manager, [engine], {
+    leaseMinutes: 30,
+    http: async () => ({ ok: true, status: 200 }),
+    stopPoolSlots: async () => {
+      await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
+    },
+    swapLock: (fn) => router.withSwapLock(fn),
+    onReloaded: (modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId),
+  })
   const registry = { active: () => engine, layaEngine: () => undefined } as unknown as Registry
   // The library as the scanner has it: a test removes a model from it to stand for one deleted during a render.
   const library = [a, b]
@@ -201,11 +213,6 @@ async function setUpVllm(t: { after: (fn: () => unknown) => void }, keepN: numbe
     get: (key: string) => library.find((m) => m.key === key),
   } as unknown as Scanner
   const router = new ModelRouter(store, registry, manager, scanner, guard)
-  guard.setPoolStopper(async () => {
-    await Promise.all([...router.poolEngineIds()].map((id) => router.stopPoolSlotsOnEngine(id, { force: true })))
-  })
-  guard.setSwapLock((fn) => router.withSwapLock(fn))
-  guard.setOnReloaded((modelKey, engineId) => router.reloadedAfterRender(modelKey, engineId))
   t.after(async () => {
     guard.stop()
     await router.stopPoolSlotsOnEngine('fake', { force: true })

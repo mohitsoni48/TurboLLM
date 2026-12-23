@@ -83,52 +83,75 @@ export function captureTelemetry(emitter: object): TelemetryCapture {
   }
 }
 
+/** The console method a write came through, or `write` for a direct write to the stream. */
+export type LogLevel = 'log' | 'info' | 'debug' | 'warn' | 'error' | 'write'
+
+/** One write to stdout or stderr: the console writes through them, so a console call is one entry too. */
+export interface LogEntry {
+  stream: 'stdout' | 'stderr'
+  /** The console method that made the write (error-surfacing ERRS-W-001.3, ERRS-SF-10), or `write` for a direct one. */
+  level: LogLevel
+  /** The chunk as UTF-8, without one trailing line end. */
+  text: string
+  /** `Date.now()` when the write was made. */
+  at: number
+}
+
 export interface LogCapture {
-  /** Everything written to the console and to stdout and stderr, one entry per write. */
+  /** Everything written to stdout and stderr while capturing, one entry per write, in order. */
+  readonly entries: LogEntry[]
+  /** The entries' texts. */
   readonly lines: string[]
   restore(): void
 }
 
-type ConsoleMethod = 'log' | 'info' | 'warn' | 'error' | 'debug'
-const CONSOLE_METHODS: readonly ConsoleMethod[] = ['log', 'info', 'warn', 'error', 'debug']
+const CONSOLE_LEVELS = ['log', 'info', 'debug', 'warn', 'error'] as const
 
-/** Records the daemon log (the daemon logs to the console) and passes every write through unchanged. */
+/** Records the daemon log and passes every write through unchanged. The two streams' writes are wrapped: the console
+ *  writes through them, so each console call is seen once (test-support TSUP-C-034). The console methods are wrapped
+ *  only to note which one is writing, so each entry carries its level (error-surfacing ERRS-W-001.3); they still
+ *  write through the streams, and every wrapper is put back by `restore()`. */
 export function captureDaemonLog(): LogCapture {
+  const entries: LogEntry[] = []
   const lines: string[] = []
-  const consoleBefore = new Map(CONSOLE_METHODS.map((name) => [name, console[name]]))
-  for (const name of CONSOLE_METHODS) {
-    const write = consoleBefore.get(name) as (...args: unknown[]) => void
-    console[name] = (...args: unknown[]) => {
-      lines.push(args.map((arg) => (typeof arg === 'string' ? arg : safeJson(arg))).join(' '))
-      write.apply(console, args)
-    }
-  }
-  const streams = [process.stdout, process.stderr]
-  const writesBefore = streams.map((stream) => stream.write)
-  streams.forEach((stream, i) => {
+  const levelsWriting: LogLevel[] = []
+  const streams = [
+    { name: 'stdout' as const, stream: process.stdout },
+    { name: 'stderr' as const, stream: process.stderr },
+  ]
+  const writesBefore = streams.map(({ stream }) => stream.write)
+  const consoleBefore = CONSOLE_LEVELS.map((level) => console[level])
+  streams.forEach(({ name, stream }, i) => {
     const write = writesBefore[i]
     stream.write = ((chunk: unknown, ...rest: unknown[]) => {
-      lines.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8'))
+      const text = (typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8')).replace(/\n$/, '')
+      entries.push({ stream: name, level: levelsWriting.at(-1) ?? 'write', text, at: Date.now() })
+      lines.push(text)
       return (write as (...a: unknown[]) => boolean).call(stream, chunk, ...rest)
     }) as typeof stream.write
   })
+  CONSOLE_LEVELS.forEach((level, i) => {
+    const method = consoleBefore[i]
+    console[level] = (...args: unknown[]) => {
+      levelsWriting.push(level)
+      try {
+        method.apply(console, args)
+      } finally {
+        levelsWriting.pop()
+      }
+    }
+  })
   return {
+    entries,
     lines,
     restore() {
-      for (const name of CONSOLE_METHODS) console[name] = consoleBefore.get(name) as Console[ConsoleMethod]
-      streams.forEach((stream, i) => {
+      streams.forEach(({ stream }, i) => {
         stream.write = writesBefore[i]
       })
+      CONSOLE_LEVELS.forEach((level, i) => {
+        console[level] = consoleBefore[i]
+      })
     },
-  }
-}
-
-function safeJson(value: unknown): string {
-  try {
-    return JSON.stringify(value) ?? String(value)
-  } catch (error) {
-    if (error instanceof TypeError) return String(value)
-    throw error
   }
 }
 

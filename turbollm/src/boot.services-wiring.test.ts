@@ -2,7 +2,8 @@
 // These were source scans of cli.ts while it built the daemon in top-level code (cli.idle-hold-wiring,
 // cli.comfy-wiring, cli.daily-active-wiring): each one now calls the wired thing and watches where the call goes.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { type TestContext, test } from 'node:test'
+import type { Manager, StartOpts, Status } from './engines/manager'
 import { Emitter } from './telemetry/emit'
 import { bootTestDaemon } from './test-support/test-daemon'
 
@@ -21,32 +22,62 @@ test("the primary Manager is given the chat's engine hold", async () => {
   }
 })
 
-/** What ComfyGuard was handed by the boot (private fields, called here as the guard calls them). */
-interface ComfyWiring {
-  swapLock: (<T>(fn: () => Promise<T>) => Promise<T>) | null
-  engineLookup: ((id: string) => unknown) | null
-  onReloaded: ((modelKey: string, engineId: string) => void) | null
+/** A model on engine-1, the selected engine, for the guard to reload when the render ends. */
+const RELOADED: StartOpts = {
+  engine: { id: 'engine-1', name: 'Engine 1', binPath: '/engines/engine-1/llama-server', kind: 'llama-server', version: '1', capabilities: { kvTypes: [], flags: [] }, addedAt: '' },
+  model: { key: 'model-a', name: 'model-a', quant: 'Q4', ctx: 4096, vision: false },
+  modelPath: '/models/model-a.gguf',
+  extraArgs: [],
+}
+
+/** The primary as the guard reaches it, with no engine process: a start runs the guard's checks and then runs. */
+function primaryStandIn(t: TestContext, manager: Manager): { starts: StartOpts[] } {
+  const starts: StartOpts[] = []
+  let running: StartOpts | null = null
+  t.mock.method(manager, 'status', () => ({ state: running ? 'running' : 'stopped', err: null, port: 0, pid: 0, model: running?.model ?? null, loadElapsedMs: 0 }) as Status)
+  t.mock.method(manager, 'start', async (o: StartOpts, hooks?: { beforeStart?: () => Promise<void>; beforeSpawn?: () => void }) => {
+    await hooks?.beforeStart?.()
+    hooks?.beforeSpawn?.()
+    starts.push(o)
+    running = o
+  })
+  return { starts }
 }
 
 // The reload when a render ends: under the gateway's swap lock (a gateway request for that model waits instead of
 // loading a second copy), only onto an engine still registered, and recorded by the router as the model it brought
 // up. The behaviour is gateway/model-router.comfy-reload.test.ts's, against a guard and router wired the same way.
+// Watched through what the guard does (GPGS-SF-1), whichever way it was given its collaborators.
 test("the ComfyUI guard's reload after a render runs under the router's swap lock, checks the registry, and reports to the router", async (t) => {
-  const d = await bootTestDaemon()
+  const d = await bootTestDaemon((c) => {
+    c.comfyui.enabled = true
+    c.comfyui.gatePath = '/comfyui/custom_nodes/turbollm_gate'
+    c.engines = [RELOADED.engine]
+    c.activeEngineId = 'engine-1'
+  })
   try {
-    const comfy = d.deps.comfy as unknown as ComfyWiring
+    const comfy = d.deps.comfy!
     const router = d.deps.modelRouter!
+    const { starts } = primaryStandIn(t, d.deps.manager)
     const locked = t.mock.method(router, 'withSwapLock', async <T>(fn: () => Promise<T>) => fn())
-    assert.equal(await comfy.swapLock!(async () => 'ran'), 'ran')
-    assert.equal(locked.mock.callCount(), 1, 'the swap lock is the router\'s')
-
-    const looked = t.mock.method(d.deps.registry, 'get', () => undefined)
-    assert.equal(comfy.engineLookup!('engine-1'), undefined)
-    assert.deepEqual(looked.mock.calls.map((c) => c.arguments), [['engine-1']], 'the lookup is the registry\'s')
-
+    const looked = t.mock.method(d.deps.registry, 'get', () => RELOADED.engine)
     const reported = t.mock.method(router, 'reloadedAfterRender', () => {})
-    comfy.onReloaded!('model-a', 'engine-1')
+
+    await comfy.acquire('queue')
+    assert.equal(comfy.reloadOnReleaseInstead('routine-model', RELOADED), true)
+    await comfy.release('queue')
+    assert.equal(starts.length, 1)
+    assert.equal(locked.mock.callCount(), 1, 'the swap lock is the router\'s')
+    assert.ok(looked.mock.callCount() > 0, 'the engine is looked up')
+    assert.deepEqual([...new Set(looked.mock.calls.map((c) => c.arguments[0]))], ['engine-1'], 'the lookup is the registry\'s')
     assert.deepEqual(reported.mock.calls.map((c) => c.arguments), [['model-a', 'engine-1']])
+
+    // The engine gone from the registry by the next render's end: nothing is started.
+    looked.mock.mockImplementation(() => undefined)
+    await comfy.acquire('queue')
+    assert.equal(comfy.reloadOnReleaseInstead('routine-model', RELOADED), true)
+    await comfy.release('queue')
+    assert.equal(starts.length, 1, 'no start on an engine the registry no longer has')
   } finally {
     await d.stop()
   }

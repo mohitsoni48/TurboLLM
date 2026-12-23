@@ -1,7 +1,21 @@
 {
- "description": "Test IDs the media-store-integrity flows select by. Both are owned by media-generation/chat (its result component); this feature only reads them to find the chat result's video and image elements.",
+ "description": "Test IDs the media-store-integrity browser checks select by (MSTI-C-107, MSTI-SF-6). This feature declares none of its own: every ID is taken unchanged from the test IDs file of the feature that owns the screen, named under sources, and must mean the same element there. The gallery's screens are selected by the gallery's own IDs; the chat result's video and image by media-generation/chat's. They are listed again under ids only because test IDs are checked per validation folder.",
+ "sources": {
+  "specs/media-generation/gallery/validation/test-ids.json": [
+   "mggl.delete.confirm",
+   "mggl.tile",
+   "mggl.viewer.delete"
+  ],
+  "specs/media-generation/chat/validation/test-ids.json": [
+   "mgch.result.image",
+   "mgch.result.video"
+  ]
+ },
  "ids": [
-  "mgch.result.video",
-  "mgch.result.image"
+  "mggl.delete.confirm",
+  "mggl.tile",
+  "mggl.viewer.delete",
+  "mgch.result.image",
+  "mgch.result.video"
  ]
 }

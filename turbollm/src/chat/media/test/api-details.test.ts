@@ -4,18 +4,13 @@
 // helper's.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { TestWorkflow } from '../../../media/test/test-support/media-daemon'
+import { readyNoNegativeEngine, TEXT_TO_IMAGE_DEFAULT_ID } from '../../../media/test/test-support/no-negative-workflow'
 import { ChatMediaRig } from './test-support/chat-media-rig'
 import { jobRecord, sendForced } from './test-support/forced-send'
 
-/** A text to image workflow that does not read the negative prompt (the check's precondition). */
-const IGNORES_NEGATIVE_PROMPT: TestWorkflow = {
-  name: 'mgch-no-negative',
-  version: '3',
-  mode: 'text_to_image',
-  fields: ['prompt', 'seed', 'steps', 'width', 'height', 'workflow_id'],
-  defaults: { steps: 12, width: 768, height: 512 },
-}
+/** A text to image workflow that does not read the negative prompt (the check's precondition): a manifest workflow
+ *  given through the workflows manifest seam and made ready on comfy-stub (CHEF-C-070.3). */
+const IGNORES_NEGATIVE_PROMPT = { id: TEXT_TO_IMAGE_DEFAULT_ID, name: 'mgch-no-negative', version: '3' } as const
 
 describe('flow:mgch-result-details (route half)', () => {
   it('MGCH-C-038.1 Details of a job sent with an empty seed shows the seed the job record resolved', async (t) => {
@@ -38,7 +33,16 @@ describe('flow:mgch-result-details (route half)', () => {
   })
 
   it('MGCH-C-038.2 Details lists the workflow name and version and negative_prompt among the ignored fields, as the job record does', async (t) => {
-    const rig = await ChatMediaRig.boot(t, { criterion: 'MGCH-C-038.2', workflows: [IGNORES_NEGATIVE_PROMPT] })
+    const engine = await readyNoNegativeEngine(t, IGNORES_NEGATIVE_PROMPT)
+    const rig = await ChatMediaRig.boot(t, {
+      criterion: 'MGCH-C-038.2',
+      backend: 'comfyui',
+      comfyUrl: engine.stub.url,
+      workflowManifest: engine.manifestPath,
+      configure: (c) => {
+        c.comfyui.gatePath = engine.install.gatePath
+      },
+    })
     const conv = await rig.conversation()
     const forced = await sendForced(rig, conv, { content: 'fox', output: 'image', negative_prompt: 'blurry' })
     await rig.ended(forced.jobId)
@@ -49,7 +53,7 @@ describe('flow:mgch-result-details (route half)', () => {
     const details = await rig.partDetails(conv, forced.assistantMessageId, forced.partId)
 
     assert.equal(details.status, 200, `Details answered ${details.status} ${JSON.stringify(details.body)}`)
-    assert.deepEqual(details.body.workflow, { name: IGNORES_NEGATIVE_PROMPT.name, version: IGNORES_NEGATIVE_PROMPT.version })
+    assert.deepEqual(details.body.workflow, { id: IGNORES_NEGATIVE_PROMPT.id, name: IGNORES_NEGATIVE_PROMPT.name, version: IGNORES_NEGATIVE_PROMPT.version })
     assert.deepEqual(details.body.ignored_fields, record.ignored_fields)
     assert.deepEqual(
       { negative_prompt: details.body.negative_prompt, size: details.body.size, steps: details.body.steps },

@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { TooltipProvider } from './components/ui/tooltip'
+import { Toaster } from './components/ui/sonner'
 import { Shell } from './components/Shell'
 import { UnreachableOverlay } from './components/UnreachableOverlay'
 import { AuthGate } from './components/AuthGate'
@@ -153,12 +154,13 @@ function useResumeOnboardingAfterDiscoverDownload(shouldOnboard: boolean) {
   // watcher needs its OWN unconditional poll — otherwise it may never observe the completion
   // at all, not just miss the transient 'active' state.
   const downloadsQ = useDownloads()
+  // The query observer's refetch is stable for the component's lifetime, so the poll restarts only with shouldOnboard.
+  const refetchDownloads = downloadsQ.refetch
   useEffect(() => {
     if (!shouldOnboard) return
-    const id = setInterval(() => void downloadsQ.refetch(), 2000)
+    const id = setInterval(() => void refetchDownloads(), 2000)
     return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldOnboard])
+  }, [shouldOnboard, refetchDownloads])
 
   // Baseline, not transition-from-active: seeded with whatever is ALREADY 'done' on the
   // first observation (so a pre-existing completed download never fires this on mount),
@@ -448,6 +450,8 @@ export function App() {
         </Suspense>
       </Shell>
       </RevealSetProvider>
+      {/* The app's one notification region: part of the app, so every screen and every rendering of App shows toasts. */}
+      <Toaster />
       {/* Renders nothing until a Jev load actually has something to interrupt (ADR-434 (i)(3)).
           App-level because ModelDetailDialog closes itself in the same click that fires the load. */}
       <JevLoadConfirmHost />

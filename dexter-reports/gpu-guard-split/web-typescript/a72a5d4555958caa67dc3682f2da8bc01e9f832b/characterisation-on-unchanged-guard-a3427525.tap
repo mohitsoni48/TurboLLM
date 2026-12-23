@@ -1,0 +1,750 @@
+TAP version 13
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53292
+#   API:     http://127.0.0.1:53292/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53292
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# Subtest: GPGS-C-101.4 booted daemon: a render's unload cancels a running auto-tune and force-stops the gateway's pool slots and the primary
+ok 1 - GPGS-C-101.4 booted daemon: a render's unload cancels a running auto-tune and force-stops the gateway's pool slots and the primary
+  ---
+  duration_ms: 2227.807458
+  type: 'test'
+  ...
+#   TurboLLM test is ready!
+#   Local:   http://127.0.0.1:53321
+#   API:     http://127.0.0.1:53321/api/v1/status
+#   Stop:    Ctrl+C
+# TurboLLM test listening on http://127.0.0.1:53321
+# [workflows] the backend is ready but gave no node listing: workflows read not_checked
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [comfy-guard] reload after ComfyUI failed: stand-in was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.
+# Subtest: GPGS-C-101.5 GPGS-C-005.7 booted daemon: the reload runs under the gateway swap lock, the gateway records it, and the registry is checked
+ok 2 - GPGS-C-101.5 GPGS-C-005.7 booted daemon: the reload runs under the gateway swap lock, the gateway records it, and the registry is checked
+  ---
+  duration_ms: 1464.12925
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.1 characterisation vector gg-001: GPGS-C-001.1 first acquire stops the running model once, then held and blocked
+ok 3 - GPGS-C-001.1 characterisation vector gg-001: GPGS-C-001.1 first acquire stops the running model once, then held and blocked
+  ---
+  duration_ms: 13.183708
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.2 GPGS-C-001.3 characterisation vector gg-002: GPGS-C-001.2 GPGS-C-001.3 second holder: no second stop; one release leaves the other listed and held, no load
+ok 4 - GPGS-C-001.2 GPGS-C-001.3 characterisation vector gg-002: GPGS-C-001.2 GPGS-C-001.3 second holder: no second stop; one release leaves the other listed and held, no load
+  ---
+  duration_ms: 21.715875
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.4 GPGS-C-005.8 characterisation vector gg-003: GPGS-C-001.4 GPGS-C-005.8 last release: not held, same model and options start, reloaded notice
+ok 5 - GPGS-C-001.4 GPGS-C-005.8 characterisation vector gg-003: GPGS-C-001.4 GPGS-C-005.8 last release: not held, same model and options start, reloaded notice
+  ---
+  duration_ms: 10.921667
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.5 characterisation vector gg-004: GPGS-C-001.5 gate node acquire with the gate toggle off does nothing
+ok 6 - GPGS-C-001.5 characterisation vector gg-004: GPGS-C-001.5 gate node acquire with the gate toggle off does nothing
+  ---
+  duration_ms: 9.725041
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.6 characterisation vector gg-005: GPGS-C-001.6 queue acquire with the gate toggle off stops and holds
+ok 7 - GPGS-C-001.6 characterisation vector gg-005: GPGS-C-001.6 queue acquire with the gate toggle off stops and holds
+  ---
+  duration_ms: 8.988125
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.7 characterisation vector gg-006: GPGS-C-001.7 gate toggle turned off: not blocked, not claimed, holder still listed
+ok 8 - GPGS-C-001.7 characterisation vector gg-006: GPGS-C-001.7 gate toggle turned off: not blocked, not claimed, holder still listed
+  ---
+  duration_ms: 8.002459
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.8 characterisation vector gg-007: GPGS-C-001.8 concurrent acquires share one unload
+ok 9 - GPGS-C-001.8 characterisation vector gg-007: GPGS-C-001.8 concurrent acquires share one unload
+  ---
+  duration_ms: 14.874834
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.9 GPGS-C-004.6 characterisation vector gg-008: GPGS-C-001.9 GPGS-C-004.6 nothing running: acquire holds; last release starts no load
+ok 10 - GPGS-C-001.9 GPGS-C-004.6 characterisation vector gg-008: GPGS-C-001.9 GPGS-C-004.6 nothing running: acquire holds; last release starts no load
+  ---
+  duration_ms: 11.076375
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.9 characterisation vector gg-009: GPGS-C-001.9 a release with nothing held, suspended, deferred or paused does nothing
+ok 11 - GPGS-C-001.9 characterisation vector gg-009: GPGS-C-001.9 a release with nothing held, suspended, deferred or paused does nothing
+  ---
+  duration_ms: 3.998125
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.1 characterisation vector gg-010: GPGS-C-002.1 lease expiry releases the last holder with one warning and reloads
+ok 12 - GPGS-C-002.1 characterisation vector gg-010: GPGS-C-002.1 lease expiry releases the last holder with one warning and reloads
+  ---
+  duration_ms: 9.453667
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.2 characterisation vector gg-011: GPGS-C-002.2 renewal restarts the lease from the renewal
+ok 13 - GPGS-C-002.2 characterisation vector gg-011: GPGS-C-002.2 renewal restarts the lease from the renewal
+  ---
+  duration_ms: 8.090292
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.3 characterisation vector gg-012: GPGS-C-002.3 repeated acquire restarts the lease, no second stop
+ok 14 - GPGS-C-002.3 characterisation vector gg-012: GPGS-C-002.3 repeated acquire restarts the lease, no second stop
+  ---
+  duration_ms: 7.065084
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.4 characterisation vector gg-013: GPGS-C-002.4 renewal by a non-holder creates no holder and no lease
+ok 15 - GPGS-C-002.4 characterisation vector gg-013: GPGS-C-002.4 renewal by a non-holder creates no holder and no lease
+  ---
+  duration_ms: 4.389917
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.5 characterisation vector gg-014: GPGS-C-002.5 one lease expiring leaves the other holder's lease running and the guard held
+ok 16 - GPGS-C-002.5 characterisation vector gg-014: GPGS-C-002.5 one lease expiring leaves the other holder's lease running and the guard held
+  ---
+  duration_ms: 7.122917
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.6 characterisation vector gg-015: GPGS-C-002.6 after stop no lease fires and no reload starts
+ok 17 - GPGS-C-002.6 characterisation vector gg-015: GPGS-C-002.6 after stop no lease fires and no reload starts
+  ---
+  duration_ms: 4.370208
+  type: 'test'
+  ...
+# Subtest: Values characterisation vector gg-016: Values lease length: default 30 minutes
+ok 18 - Values characterisation vector gg-016: Values lease length: default 30 minutes
+  ---
+  duration_ms: 2.404083
+  type: 'test'
+  ...
+# Subtest: Values characterisation vector gg-017: Values lease length: environment value in minutes
+ok 19 - Values characterisation vector gg-017: Values lease length: environment value in minutes
+  ---
+  duration_ms: 4.983875
+  type: 'test'
+  ...
+# Subtest: Values characterisation vector gg-018: Values lease length: environment zero falls back to 30 minutes
+ok 20 - Values characterisation vector gg-018: Values lease length: environment zero falls back to 30 minutes
+  ---
+  duration_ms: 2.853333
+  type: 'test'
+  ...
+# Subtest: Values characterisation vector gg-019: Values lease length: environment not a number falls back to 30 minutes
+ok 21 - Values characterisation vector gg-019: Values lease length: environment not a number falls back to 30 minutes
+  ---
+  duration_ms: 4.764666
+  type: 'test'
+  ...
+# Subtest: Values characterisation vector gg-020: Values lease length: negative environment value falls back to 30 minutes
+ok 22 - Values characterisation vector gg-020: Values lease length: negative environment value falls back to 30 minutes
+  ---
+  duration_ms: 3.141291
+  type: 'test'
+  ...
+# Subtest: Values characterisation vector gg-021: Values lease length: construction value overrides the environment
+ok 23 - Values characterisation vector gg-021: Values lease length: construction value overrides the environment
+  ---
+  duration_ms: 2.08675
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.1 characterisation vector gg-022: GPGS-C-003.1 a load checked while the unload runs is paused, not loaded or failed
+ok 24 - GPGS-C-003.1 characterisation vector gg-022: GPGS-C-003.1 a load checked while the unload runs is paused, not loaded or failed
+  ---
+  duration_ms: 3.273709
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.3 characterisation vector gg-023: GPGS-C-003.3 a deferred load while claimed is recorded and starts nothing
+ok 25 - GPGS-C-003.3 characterisation vector gg-023: GPGS-C-003.3 a deferred load while claimed is recorded and starts nothing
+  ---
+  duration_ms: 4.155458
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.4 characterisation vector gg-024: GPGS-C-003.4 a deferred load while nothing claims is refused and nothing recorded
+ok 26 - GPGS-C-003.4 characterisation vector gg-024: GPGS-C-003.4 a deferred load while nothing claims is refused and nothing recorded
+  ---
+  duration_ms: 2.31
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.1 characterisation vector gg-025: GPGS-C-004.1 auto-tune cancelled; its probe is not kept; release loads nothing
+ok 27 - GPGS-C-004.1 characterisation vector gg-025: GPGS-C-004.1 auto-tune cancelled; its probe is not kept; release loads nothing
+  ---
+  duration_ms: 2.639667
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.2 GPGS-C-004.3 characterisation vector gg-026: GPGS-C-004.2 GPGS-C-004.3 a starting load is stopped and its reload reports
+ok 28 - GPGS-C-004.2 GPGS-C-004.3 characterisation vector gg-026: GPGS-C-004.2 GPGS-C-004.3 a starting load is stopped and its reload reports
+  ---
+  duration_ms: 3.306917
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.2 characterisation vector gg-027: GPGS-C-004.2 a stopping engine is force-stopped like a running one; a model still stopping is not the one reloaded
+ok 29 - GPGS-C-004.2 characterisation vector gg-027: GPGS-C-004.2 a stopping engine is force-stopped like a running one; a model still stopping is not the one reloaded
+  ---
+  duration_ms: 3.18425
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.3 characterisation vector gg-028: GPGS-C-004.3 a running model's reload is not reported again
+ok 30 - GPGS-C-004.3 characterisation vector gg-028: GPGS-C-004.3 a running model's reload is not reported again
+  ---
+  duration_ms: 2.43625
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.4 GPGS-C-005.6 characterisation vector gg-029: GPGS-C-004.4 GPGS-C-005.6 the refusing holder releases before the refusal settles: the model stays suspended, and a later unload of another model keeps it
+ok 31 - GPGS-C-004.4 GPGS-C-005.6 characterisation vector gg-029: GPGS-C-004.4 GPGS-C-005.6 the refusing holder releases before the refusal settles: the model stays suspended, and a later unload of another model keeps it
+  ---
+  duration_ms: 6.024125
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.6 characterisation vector gg-062: GPGS-C-005.6 the acquire that refuses the reload suspended a model loaded since: that model is the one the next release loads
+ok 32 - GPGS-C-005.6 characterisation vector gg-062: GPGS-C-005.6 the acquire that refuses the reload suspended a model loaded since: that model is the one the next release loads
+  ---
+  duration_ms: 3.48775
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.5 characterisation vector gg-030: GPGS-C-004.5 pool slots are stopped on every first acquire
+ok 33 - GPGS-C-004.5 characterisation vector gg-030: GPGS-C-004.5 pool slots are stopped on every first acquire
+  ---
+  duration_ms: 4.354667
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.1 characterisation vector gg-031: GPGS-C-005.1 deferred load wins: paused text cleared, suspended and its cache dropped, deferred starts and reports
+ok 34 - GPGS-C-005.1 characterisation vector gg-031: GPGS-C-005.1 deferred load wins: paused text cleared, suspended and its cache dropped, deferred starts and reports
+  ---
+  duration_ms: 4.369666
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.2 characterisation vector gg-032: GPGS-C-005.2 paused load wins over the suspended model, its cache not restored
+ok 35 - GPGS-C-005.2 characterisation vector gg-032: GPGS-C-005.2 paused load wins over the suspended model, its cache not restored
+  ---
+  duration_ms: 4.000666
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.3 characterisation vector gg-033: GPGS-C-005.3 suspended model on an engine no longer selected is not loaded
+ok 36 - GPGS-C-005.3 characterisation vector gg-033: GPGS-C-005.3 suspended model on an engine no longer selected is not loaded
+  ---
+  duration_ms: 2.930167
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.3 characterisation vector gg-034: GPGS-C-005.3 paused load on an engine no longer selected: text cleared, not loaded
+ok 37 - GPGS-C-005.3 characterisation vector gg-034: GPGS-C-005.3 paused load on an engine no longer selected: text cleared, not loaded
+  ---
+  duration_ms: 4.184375
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.4 characterisation vector gg-035: GPGS-C-005.4 engine removed during the render: engine gone text, not loaded
+ok 38 - GPGS-C-005.4 characterisation vector gg-035: GPGS-C-005.4 engine removed during the render: engine gone text, not loaded
+  ---
+  duration_ms: 3.186875
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.4 characterisation vector gg-036: GPGS-C-005.4 engine moved to a binary that is missing: engine gone text, not loaded
+ok 39 - GPGS-C-005.4 characterisation vector gg-036: GPGS-C-005.4 engine moved to a binary that is missing: engine gone text, not loaded
+  ---
+  duration_ms: 3.362416
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.5 characterisation vector gg-037: GPGS-C-005.5 engine kept its identity and moved to a binary that exists: loads there
+ok 40 - GPGS-C-005.5 characterisation vector gg-037: GPGS-C-005.5 engine kept its identity and moved to a binary that exists: loads there
+  ---
+  duration_ms: 3.215917
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.6 GPGS-C-006.6 characterisation vector gg-038: GPGS-C-005.6 GPGS-C-006.6 acquire before the reload spawns: refused, model and cache kept for the next release
+ok 41 - GPGS-C-005.6 GPGS-C-006.6 characterisation vector gg-038: GPGS-C-005.6 GPGS-C-006.6 acquire before the reload spawns: refused, model and cache kept for the next release
+  ---
+  duration_ms: 5.848833
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.6 characterisation vector gg-039: GPGS-C-005.6 the report mark is kept across a refused reload
+ok 42 - GPGS-C-005.6 characterisation vector gg-039: GPGS-C-005.6 the report mark is kept across a refused reload
+  ---
+  duration_ms: 3.045667
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.8 GPGS-C-006.6 characterisation vector gg-040: GPGS-C-005.8 GPGS-C-006.6 acquire after spawn before running: no notice, no restore, cache carried
+ok 43 - GPGS-C-005.8 GPGS-C-006.6 characterisation vector gg-040: GPGS-C-005.8 GPGS-C-006.6 acquire after spawn before running: no notice, no restore, cache carried
+  ---
+  duration_ms: 3.737
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.9 characterisation vector gg-041: GPGS-C-005.9 guard stopped: a reload waiting to spawn spawns nothing
+ok 44 - GPGS-C-005.9 characterisation vector gg-041: GPGS-C-005.9 guard stopped: a reload waiting to spawn spawns nothing
+  ---
+  duration_ms: 3.128583
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.10 characterisation vector gg-042: GPGS-C-005.10 a rejected reload start is a warning and the release settles
+ok 45 - GPGS-C-005.10 characterisation vector gg-042: GPGS-C-005.10 a rejected reload start is a warning and the release settles
+  ---
+  duration_ms: 3.373208
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.11 characterisation vector gg-043: GPGS-C-005.11 routine restore while held takes the routine's model's place
+ok 46 - GPGS-C-005.11 characterisation vector gg-043: GPGS-C-005.11 routine restore while held takes the routine's model's place
+  ---
+  duration_ms: 3.845916
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.11 characterisation vector gg-044: GPGS-C-005.11 routine restore with another suspended model is left alone
+ok 47 - GPGS-C-005.11 characterisation vector gg-044: GPGS-C-005.11 routine restore with another suspended model is left alone
+  ---
+  duration_ms: 3.391416
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.11 characterisation vector gg-045: GPGS-C-005.11 routine restore when not held returns false
+ok 48 - GPGS-C-005.11 characterisation vector gg-045: GPGS-C-005.11 routine restore when not held returns false
+  ---
+  duration_ms: 2.441416
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.11 characterisation vector gg-046: GPGS-C-005.11 routine restore over the routine's own paused swap clears it
+ok 49 - GPGS-C-005.11 characterisation vector gg-046: GPGS-C-005.11 routine restore over the routine's own paused swap clears it
+  ---
+  duration_ms: 3.409166
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.11 characterisation vector gg-047: GPGS-C-005.11 routine restore with another paused load is left alone
+ok 50 - GPGS-C-005.11 characterisation vector gg-047: GPGS-C-005.11 routine restore with another paused load is left alone
+  ---
+  duration_ms: 4.493291
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.11 characterisation vector gg-048: GPGS-C-005.11 routine restore while still unloading (claimed, not held) returns false
+ok 51 - GPGS-C-005.11 characterisation vector gg-048: GPGS-C-005.11 routine restore while still unloading (claimed, not held) returns false
+  ---
+  duration_ms: 2.430166
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.12 characterisation vector gg-049: GPGS-C-005.12 model loaded on release: suspended, then paused, then none on another engine, none when not claimed
+ok 52 - GPGS-C-005.12 characterisation vector gg-049: GPGS-C-005.12 model loaded on release: suspended, then paused, then none on another engine, none when not claimed
+  ---
+  duration_ms: 5.924375
+  type: 'test'
+  ...
+# Subtest: GPGS-C-006.1 GPGS-C-006.4 characterisation vector gg-050: GPGS-C-006.1 GPGS-C-006.4 save before stop, restore into the same model
+ok 53 - GPGS-C-006.1 GPGS-C-006.4 characterisation vector gg-050: GPGS-C-006.1 GPGS-C-006.4 save before stop, restore into the same model
+  ---
+  duration_ms: 2.954042
+  type: 'test'
+  ...
+# Subtest: GPGS-C-006.1 GPGS-C-006.2 characterisation vector gg-051: GPGS-C-006.1 GPGS-C-006.2 failed save: stop follows, no restore
+ok 54 - GPGS-C-006.1 GPGS-C-006.2 characterisation vector gg-051: GPGS-C-006.1 GPGS-C-006.2 failed save: stop follows, no restore
+  ---
+  duration_ms: 2.559959
+  type: 'test'
+  ...
+# Subtest: GPGS-C-006.3 characterisation vector gg-052: GPGS-C-006.3 a starting model gets no save
+ok 55 - GPGS-C-006.3 characterisation vector gg-052: GPGS-C-006.3 a starting model gets no save
+  ---
+  duration_ms: 2.524792
+  type: 'test'
+  ...
+# Subtest: GPGS-C-006.5 characterisation vector gg-053: GPGS-C-006.5 opt-in off: no save, no restore
+ok 56 - GPGS-C-006.5 characterisation vector gg-053: GPGS-C-006.5 opt-in off: no save, no restore
+  ---
+  duration_ms: 2.549167
+  type: 'test'
+  ...
+# Subtest: GPGS-C-006.4 characterisation vector gg-054: GPGS-C-006.4 moved engine: the old binary's cache is not restored into the new one
+ok 57 - GPGS-C-006.4 characterisation vector gg-054: GPGS-C-006.4 moved engine: the old binary's cache is not restored into the new one
+  ---
+  duration_ms: 3.429166
+  type: 'test'
+  ...
+# Subtest: GPGS-C-006.2 characterisation vector gg-055: GPGS-C-006.2 an ineligible model gets no save and no restore
+ok 58 - GPGS-C-006.2 characterisation vector gg-055: GPGS-C-006.2 an ineligible model gets no save and no restore
+  ---
+  duration_ms: 2.391292
+  type: 'test'
+  ...
+# Subtest: GPGS-C-008.2 characterisation vector gg-056: GPGS-C-008.2 release during unloading leaves the queue: its lease still runs and its expiry reloads
+ok 59 - GPGS-C-008.2 characterisation vector gg-056: GPGS-C-008.2 release during unloading leaves the queue: its lease still runs and its expiry reloads
+  ---
+  duration_ms: 6.082208
+  type: 'test'
+  ...
+# Subtest: GPGS-C-008.3 characterisation vector gg-057: GPGS-C-008.3 release during unloading with nothing to load ends not held, not claimed, no lease
+ok 60 - GPGS-C-008.3 characterisation vector gg-057: GPGS-C-008.3 release during unloading with nothing to load ends not held, not claimed, no lease
+  ---
+  duration_ms: 4.54075
+  type: 'test'
+  ...
+# Subtest: GPGS-C-008.1 MGEN-C-034.4 characterisation vector gg-058: GPGS-C-008.1 MGEN-C-034.4 gate node release during its own unload: reload once unloading ends
+ok 61 - GPGS-C-008.1 MGEN-C-034.4 characterisation vector gg-058: GPGS-C-008.1 MGEN-C-034.4 gate node release during its own unload: reload once unloading ends
+  ---
+  duration_ms: 4.192625
+  type: 'test'
+  ...
+# Subtest: GPGS-C-008.1 MGEN-C-034.5 characterisation vector gg-059: GPGS-C-008.1 MGEN-C-034.5 gate node release during the queue's unload: queue stays, its release reloads
+ok 62 - GPGS-C-008.1 MGEN-C-034.5 characterisation vector gg-059: GPGS-C-008.1 MGEN-C-034.5 gate node release during the queue's unload: queue stays, its release reloads
+  ---
+  duration_ms: 6.658958
+  type: 'test'
+  ...
+# Subtest: GPGS-C-009.1 characterisation vector gg-060: GPGS-C-009.1 status for idle, gate acquire, queue acquire, gate release, queue release
+ok 63 - GPGS-C-009.1 characterisation vector gg-060: GPGS-C-009.1 status for idle, gate acquire, queue acquire, gate release, queue release
+  ---
+  duration_ms: 9.792625
+  type: 'test'
+  ...
+# Subtest: GPGS-C-009.2 characterisation vector gg-061: GPGS-C-009.2 time since the last signal: empty before any, then from the latest acquire or release
+ok 64 - GPGS-C-009.2 characterisation vector gg-061: GPGS-C-009.2 time since the last signal: empty before any, then from the latest acquire or release
+  ---
+  duration_ms: 7.980292
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.1 GPGS-C-001.2 GPGS-C-001.8 characterisation: acquires resolve only after the one force stop, a later acquire at once
+ok 65 - GPGS-C-001.1 GPGS-C-001.2 GPGS-C-001.8 characterisation: acquires resolve only after the one force stop, a later acquire at once
+  ---
+  duration_ms: 3.220333
+  type: 'test'
+  ...
+# Subtest: GPGS-C-001.3 GPGS-C-001.4 characterisation: one release keeps the hold; the last reports not held at once, then starts M with its options
+ok 66 - GPGS-C-001.3 GPGS-C-001.4 characterisation: one release keeps the hold; the last reports not held at once, then starts M with its options
+  ---
+  duration_ms: 2.896417
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.1 GPGS-C-002.2 GPGS-C-002.4 GPGS-C-002.5 characterisation: lease timing on the manual clock
+ok 67 - GPGS-C-002.1 GPGS-C-002.2 GPGS-C-002.4 GPGS-C-002.5 characterisation: lease timing on the manual clock
+  ---
+  duration_ms: 3.290958
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.6 GPGS-C-005.9 characterisation: a stopped guard fires no lease, and a reload waiting to spawn spawns nothing
+ok 68 - GPGS-C-002.6 GPGS-C-005.9 characterisation: a stopped guard fires no lease, and a reload waiting to spawn spawns nothing
+  ---
+  duration_ms: 3.620208
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.3 GPGS-C-003.4 characterisation: a deferred load is refused while nothing claims, recorded once an acquire began
+ok 69 - GPGS-C-003.3 GPGS-C-003.4 characterisation: a deferred load is refused while nothing claims, recorded once an acquire began
+  ---
+  duration_ms: 1.993916
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.5 GPGS-C-003.6 GPGS-C-003.7 characterisation: the wait for a free GPU
+ok 70 - GPGS-C-003.5 GPGS-C-003.6 GPGS-C-003.7 characterisation: the wait for a free GPU
+  ---
+  duration_ms: 2.798333
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.8 GPGS-C-003.9 characterisation: change notices and status invalidations
+ok 71 - GPGS-C-003.8 GPGS-C-003.9 characterisation: change notices and status invalidations
+  ---
+  duration_ms: 3.183792
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.3 GPGS-C-005.4 GPGS-C-005.5 characterisation: the reload checks the selected engine and the registry
+ok 72 - GPGS-C-005.3 GPGS-C-005.4 GPGS-C-005.5 characterisation: the reload checks the selected engine and the registry
+  ---
+  duration_ms: 5.666042
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.7 characterisation: the reload starts inside the swap lock, and a gateway load of M waits and finds it running
+ok 73 - GPGS-C-005.7 characterisation: the reload starts inside the swap lock, and a gateway load of M waits and finds it running
+  ---
+  duration_ms: 2.234833
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.8 characterisation: the reloaded notice names the model and engine only when that model runs
+ok 74 - GPGS-C-005.8 characterisation: the reloaded notice names the model and engine only when that model runs
+  ---
+  duration_ms: 2.316625
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.10 characterisation: a rejected reload start is one warning and the release still resolves
+ok 75 - GPGS-C-005.10 characterisation: a rejected reload start is one warning and the release still resolves
+  ---
+  duration_ms: 1.008791
+  type: 'test'
+  ...
+# Subtest: GPGS-C-005.12 GPGS-C-005.13 characterisation: the reload key from the release until the start settles
+ok 76 - GPGS-C-005.12 GPGS-C-005.13 characterisation: the reload key from the release until the start settles
+  ---
+  duration_ms: 2.339625
+  type: 'test'
+  ...
+# Subtest: GPGS-C-008.4 characterisation: a release during the unload resolves while the stop is still held
+ok 77 - GPGS-C-008.4 characterisation: a release during the unload resolves while the stop is still held
+  ---
+  duration_ms: 2.20175
+  type: 'test'
+  ...
+# Subtest: GPGS-C-009.1 characterisation: the status has exactly the fields of today
+ok 78 - GPGS-C-009.1 characterisation: the status has exactly the fields of today
+  ---
+  duration_ms: 1.0225
+  type: 'test'
+  ...
+# Subtest: GPGS-C-004.1 GPGS-C-004.5 characterisation: auto-tune cancelled once, pool slots stopped on every first acquire
+ok 79 - GPGS-C-004.1 GPGS-C-004.5 characterisation: auto-tune cancelled once, pool slots stopped on every first acquire
+  ---
+  duration_ms: 1.106375
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.7 characterisation: a process whose only pending work is a lease exits on its own within 5 s
+ok 80 - GPGS-C-002.7 characterisation: a process whose only pending work is a lease exits on its own within 5 s
+  ---
+  duration_ms: 197.052625
+  type: 'test'
+  ...
+# Subtest: GPGS-C-002.7 characterisation control: the same process holding a plain 30-minute timer does not exit within 5 s
+ok 81 - GPGS-C-002.7 characterisation control: the same process holding a plain 30-minute timer does not exit within 5 s
+  ---
+  duration_ms: 5127.670708
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.1 characterisation reverse gate rg-001: GPGS-C-007.1 enabled, reverse gate on, idle: one POST /free with the pinned body and timeout
+ok 82 - GPGS-C-007.1 characterisation reverse gate rg-001: GPGS-C-007.1 enabled, reverse gate on, idle: one POST /free with the pinned body and timeout
+  ---
+  duration_ms: 4.567208
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.1 characterisation reverse gate rg-002: GPGS-C-007.1 trailing slashes of the address are removed
+ok 83 - GPGS-C-007.1 characterisation reverse gate rg-002: GPGS-C-007.1 trailing slashes of the address are removed
+  ---
+  duration_ms: 1.643584
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.2 characterisation reverse gate rg-003: GPGS-C-007.2 ComfyUI disabled: no request
+ok 84 - GPGS-C-007.2 characterisation reverse gate rg-003: GPGS-C-007.2 ComfyUI disabled: no request
+  ---
+  duration_ms: 1.408583
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.2 characterisation reverse gate rg-004: GPGS-C-007.2 reverse gate off: no request
+ok 85 - GPGS-C-007.2 characterisation reverse gate rg-004: GPGS-C-007.2 reverse gate off: no request
+  ---
+  duration_ms: 1.537917
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.2 characterisation reverse gate rg-005: GPGS-C-007.2 no address: no request
+ok 86 - GPGS-C-007.2 characterisation reverse gate rg-005: GPGS-C-007.2 no address: no request
+  ---
+  duration_ms: 1.294
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.2 characterisation reverse gate rg-006: GPGS-C-007.2 GPU claimed: no request, the check refuses with the paused text
+ok 87 - GPGS-C-007.2 characterisation reverse gate rg-006: GPGS-C-007.2 GPU claimed: no request, the check refuses with the paused text
+  ---
+  duration_ms: 1.345708
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.3 characterisation reverse gate rg-007: GPGS-C-007.3 three checks at once share one request
+ok 88 - GPGS-C-007.3 characterisation reverse gate rg-007: GPGS-C-007.3 three checks at once share one request
+  ---
+  duration_ms: 1.429541
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.4 characterisation reverse gate rg-008: GPGS-C-007.4 a non-success answer warns once with its status, load goes on
+ok 89 - GPGS-C-007.4 characterisation reverse gate rg-008: GPGS-C-007.4 a non-success answer warns once with its status, load goes on
+  ---
+  duration_ms: 1.208417
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.5 characterisation reverse gate rg-009: GPGS-C-007.5 refused connection is silent, load goes on
+ok 90 - GPGS-C-007.5 characterisation reverse gate rg-009: GPGS-C-007.5 refused connection is silent, load goes on
+  ---
+  duration_ms: 1.351708
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.5 characterisation reverse gate rg-010: GPGS-C-007.5 timeout warns once, load goes on
+ok 91 - GPGS-C-007.5 characterisation reverse gate rg-010: GPGS-C-007.5 timeout warns once, load goes on
+  ---
+  duration_ms: 2.332417
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.5 characterisation reverse gate rg-011: GPGS-C-007.5 another error warns once, load goes on
+ok 92 - GPGS-C-007.5 characterisation reverse gate rg-011: GPGS-C-007.5 another error warns once, load goes on
+  ---
+  duration_ms: 1.096417
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.6 characterisation reverse gate rg-012: GPGS-C-007.6 an acquire during the request: the check refuses with the paused text
+ok 93 - GPGS-C-007.6 characterisation reverse gate rg-012: GPGS-C-007.6 an acquire during the request: the check refuses with the paused text
+  ---
+  duration_ms: 9.975375
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.6 characterisation reverse gate rg-013: GPGS-C-007.6 an acquire during a request that fails still refuses
+ok 94 - GPGS-C-007.6 characterisation reverse gate rg-013: GPGS-C-007.6 an acquire during a request that fails still refuses
+  ---
+  duration_ms: 6.079916
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.5 characterisation reverse gate: the platform client refused by a closed local port is silent and the load goes on
+ok 95 - GPGS-C-007.5 characterisation reverse gate: the platform client refused by a closed local port is silent and the load goes on
+  ---
+  duration_ms: 16.335833
+  type: 'test'
+  ...
+# Subtest: GPGS-C-007.1 GPGS-C-007.5 characterisation reverse gate: a silent local socket ends at the 10 000 ms deadline with one warning, and the load goes on
+ok 96 - GPGS-C-007.1 GPGS-C-007.5 characterisation reverse gate: a silent local socket ends at the 10 000 ms deadline with one warning, and the load goes on
+  ---
+  duration_ms: 10011.202417
+  type: 'test'
+  ...
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# Subtest: GPGS-C-003.1 characterisation stand-in: a load checked after an acquire began, before its unload ended, is paused with the paused text and not reported
+ok 97 - GPGS-C-003.1 characterisation stand-in: a load checked after an acquire began, before its unload ended, is paused with the paused text and not reported
+  ---
+  duration_ms: 622.256667
+  type: 'test'
+  ...
+# Subtest: GPGS-C-003.2 characterisation stand-in: a load past its pre-start check that meets a claim at its pre-spawn check is paused the same way
+ok 98 - GPGS-C-003.2 characterisation stand-in: a load past its pre-start check that meets a claim at its pre-spawn check is paused the same way
+  ---
+  duration_ms: 667.976625
+  type: 'test'
+  ...
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: GPGS-C-004.2 GPGS-C-004.3 characterisation stand-in: a starting load is force-stopped, reports nothing, and its reload reports exactly once
+ok 99 - GPGS-C-004.2 GPGS-C-004.3 characterisation stand-in: a starting load is force-stopped, reports nothing, and its reload reports exactly once
+  ---
+  duration_ms: 1819.233333
+  type: 'test'
+  ...
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# Subtest: GPGS-C-004.2 characterisation stand-in: a primary still stopping for a swap is force-stopped by the acquire
+ok 100 - GPGS-C-004.2 characterisation stand-in: a primary still stopping for a swap is force-stopped by the acquire
+  ---
+  duration_ms: 620.691625
+  type: 'test'
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).
+# Subtest: GPGS-C-004.4 GPGS-C-005.6 GPGS-C-006.6 characterisation stand-in: an acquire before the reload spawns refuses it; M and its saved cache are the next release's
+ok 101 - GPGS-C-004.4 GPGS-C-005.6 GPGS-C-006.6 characterisation stand-in: an acquire before the reload spawns refuses it; M and its saved cache are the next release's
+  ---
+  duration_ms: 1326.494125
+  type: 'test'
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).
+# Subtest: GPGS-C-006.1 GPGS-C-006.2 characterisation stand-in: the save is asked before the stop, the stop follows (save answer ok), and only a saved cache is restored
+ok 102 - GPGS-C-006.1 GPGS-C-006.2 characterisation stand-in: the save is asked before the stop, the stop follows (save answer ok), and only a saved cache is restored
+  ---
+  duration_ms: 1535.538
+  type: 'test'
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [slot-cache] save returned 500 — skipping the cache this cycle.
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: GPGS-C-006.1 GPGS-C-006.2 characterisation stand-in: the save is asked before the stop, the stop follows (save answer fail), and only a saved cache is restored
+ok 103 - GPGS-C-006.1 GPGS-C-006.2 characterisation stand-in: the save is asked before the stop, the stop follows (save answer fail), and only a saved cache is restored
+  ---
+  duration_ms: 1534.492583
+  type: 'test'
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [slot-cache] could not save the prompt cache (The operation was aborted due to timeout) — skipping it this cycle.
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# Subtest: GPGS-C-006.1 GPGS-C-006.2 characterisation stand-in: the save is asked before the stop, the stop follows (save answer silent), and only a saved cache is restored
+ok 104 - GPGS-C-006.1 GPGS-C-006.2 characterisation stand-in: the save is asked before the stop, the stop follows (save answer silent), and only a saved cache is restored
+  ---
+  duration_ms: 4638.129
+  type: 'test'
+  ...
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).
+# Subtest: GPGS-C-006.5 GPGS-C-006.4 characterisation stand-in: with the opt-in off no save and no restore; with it on the restore names the file saved from M
+ok 105 - GPGS-C-006.5 GPGS-C-006.4 characterisation stand-in: with the opt-in off no save and no restore; with it on the restore names the file saved from M
+  ---
+  duration_ms: 3377.857542
+  type: 'test'
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).
+# Subtest: GPGS-C-103.5 stand-in: a restore that fails (failure status) logs one warning naming the model and the release resolves
+not ok 106 - GPGS-C-103.5 stand-in: a restore that fails (failure status) logs one warning naming the model and the release resolves
+  ---
+  duration_ms: 2159.894125
+  type: 'test'
+  location: '/private/tmp/claude-501/s/198593537894/scratchpad/gpgs-qa-base/turbollm/src/engines/comfy-guard.stand-in.test.ts:184:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    warnings naming the model: [slot-cache] restore returned 500 — the prompt will be re-prefilled normally.
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/private/tmp/claude-501/s/198593537894/scratchpad/gpgs-qa-base/turbollm/src/engines/comfy-guard.stand-in.test.ts:195:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).
+# Subtest: GPGS-C-103.5 stand-in: a restore that fails (dropped connection) logs one warning naming the model and the release resolves
+not ok 107 - GPGS-C-103.5 stand-in: a restore that fails (dropped connection) logs one warning naming the model and the release resolves
+  ---
+  duration_ms: 2130.198333
+  type: 'test'
+  location: '/private/tmp/claude-501/s/198593537894/scratchpad/gpgs-qa-base/turbollm/src/engines/comfy-guard.stand-in.test.ts:184:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    warnings naming the model: [slot-cache] could not restore the prompt cache (fetch failed) — re-prefilling normally.
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/private/tmp/claude-501/s/198593537894/scratchpad/gpgs-qa-base/turbollm/src/engines/comfy-guard.stand-in.test.ts:195:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# [slot-cache] saving the prompt cache before ComfyUI takes the GPU (cap 2500ms).
+# [comfy-guard] ComfyUI acquired the GPU — force-unloading the model.
+# [comfy-guard] ComfyUI released the GPU — reloading the previous model.
+# [slot-cache] restoring the prompt cache after the ComfyUI reload (skipping the re-prefill).
+# Subtest: GPGS-C-103.5 stand-in: a successful restore logs no warning naming the model
+ok 108 - GPGS-C-103.5 stand-in: a successful restore logs no warning naming the model
+  ---
+  duration_ms: 1532.388167
+  type: 'test'
+  ...
+1..108
+# tests 108
+# suites 0
+# pass 106
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44907.845875
+exit=1
