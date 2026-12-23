@@ -35,6 +35,16 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 ### Fixed
 - Turning on Auto-fit on an engine that doesn't support it no longer risks loading the model on the CPU.
 
+## [1.16.6] - 2026-12-23
+
+### Fixed
+- Android: the app did not get the 1.16.5 update, because it could not be built. This release delivers it. Nothing
+  changes on Windows, macOS or Linux.
+
+### Discord
+- The Android app now gets the 1.16.5 update, which did not build for phones the first time.
+- Nothing changes on Windows, macOS or Linux.
+
 ## [1.16.5] - 2026-12-22
 
 ### Added
