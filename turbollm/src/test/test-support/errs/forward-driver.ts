@@ -50,12 +50,15 @@ export function idOf(request: ProxiedRequest): string {
   return decodeURIComponent(request.path.slice(LINK_MEDIA.length + 1))
 }
 
-/** Record reads of single items (not the listing, the summary, files or thumbnails). */
-export function recordReads(pair: LinkPair, since = 0): string[] {
+/** Record reads of single items (not the listing, the summary, files or thumbnails), in arrival order. */
+export function recordReadRequests(pair: LinkPair, since = 0): ProxiedRequest[] {
   return pair.proxy.requests
     .slice(since)
     .filter((r) => r.method === 'GET' && r.path.startsWith(`${LINK_MEDIA}/`) && !r.path.slice(LINK_MEDIA.length + 1).includes('/') && r.path !== `${LINK_MEDIA}/summary`)
-    .map(idOf)
+}
+
+export function recordReads(pair: LinkPair, since = 0): string[] {
+  return recordReadRequests(pair, since).map(idOf)
 }
 
 export function streamOpens(pair: LinkPair, since = 0): ProxiedRequest[] {

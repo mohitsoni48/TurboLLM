@@ -100,7 +100,9 @@ test('ERRS-C-016.3 the item a refused delete was retried for is gone from the ho
   const pair = await bootLinkPair()
   try {
     const [a, b] = await itemsOnHost(pair, 2)
-    const statuses = [...entry.input.answers.a]
+    // Only the refusals are scripted; the retried delete the vector answers 200 passes through so H deletes a.
+    const statuses = entry.input.answers.a.filter((status) => status >= 300)
+    assert.deepEqual(statuses, [500], 'dq-003 refuses the first delete of a with 500')
     pair.proxy.script(({ method, path }) => {
       if (method !== 'DELETE' || path !== `${LINK_MEDIA}/${a}`) return undefined
       const status = statuses.shift()

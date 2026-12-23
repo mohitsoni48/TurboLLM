@@ -76,21 +76,31 @@ test('ERRS-C-012.4 neither warn line contains any part of the config file conten
 interface ResetRun {
   dataDir: string
   configPath: string
+  /** config.json as the load left it, read before the daemon boot adds its own first-run settings. */
+  configFileAfterLoad: unknown
   status: number
   settings: Record<string, unknown>
 }
 
 async function startOn(text: string): Promise<ResetRun> {
   const { dataDir, configPath } = configText(text)
-  const started = await bootOnStore(ConfigStore.load(configPath))
+  const store = ConfigStore.load(configPath)
+  const configFileAfterLoad: unknown = JSON.parse(readFileSync(configPath, 'utf8'))
+  const started = await bootOnStore(store)
   try {
-    return { dataDir, configPath, status: (await started.get('/api/v1/status')).status, settings: (await started.get('/api/v1/settings')).body }
+    return {
+      dataDir,
+      configPath,
+      configFileAfterLoad,
+      status: (await started.get('/api/v1/status')).status,
+      settings: (await started.get('/api/v1/settings')).body,
+    }
   } finally {
     await started.stop()
   }
 }
 
-/** The config.json a start on an empty data folder writes: the defaults as saved. */
+/** The config.json a load on an empty data folder writes: the defaults as saved. */
 function defaultConfigFile(): unknown {
   const dataDir = tmpDir('tllm-errs-default-file-')
   ConfigStore.load(join(dataDir, 'config.json'))
@@ -112,7 +122,7 @@ for (const id of ['cr-001', 'cr-002']) {
     assert.equal(backups.length, 1, 'exactly one config.json.broken-<seconds>')
     assert.equal(backups[0].bytes.toString('utf8'), entry.input.text, 'the original bytes')
     assert.equal(backups[0].mode, 0o600, 'readable and writable by its owner only')
-    assert.deepEqual(JSON.parse(readFileSync(run.configPath, 'utf8')), defaultConfigFile(), 'config.json holds the defaults')
+    assert.deepEqual(run.configFileAfterLoad, defaultConfigFile(), 'the load rewrote config.json with the defaults')
   })
 }
 

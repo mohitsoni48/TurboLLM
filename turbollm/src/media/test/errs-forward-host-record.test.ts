@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ImmediateAnswer } from './test-support/forward-proxy'
-import { deleteRequests, followLink, heldGate, hostQuiet, idOf, itemsOnHost, LINK_MEDIA, queuedDeletes, recordReads, within } from '../../test/test-support/errs/forward-driver'
+import { deleteRequests, followLink, heldGate, hostQuiet, idOf, itemsOnHost, LINK_EVENTS, LINK_MEDIA, queuedDeletes, recordReadRequests, recordReads, within } from '../../test/test-support/errs/forward-driver'
 import { errsCase, loadErrsVectors } from '../../test/test-support/errs/vectors'
 import { bootLinkPair, HOST_MACHINE, type LinkPair } from './test-support/forward-pair'
 
@@ -148,7 +148,8 @@ async function reconcileCase(id: string) {
     await within(() => pageRequests.some((r) => r.page === 0), 'the link return to request page 1 of the listing', 15_000, () => `heard ${heard.join(',')}`)
     for (const [n, item] of late.entries()) toReal.set(item.id, (await itemsOnHost(pair, 1, `errs-late-${n}`))[0])
     // Record reads are counted from the release of page 1: a registration's own follow-up reads (the NSFW verdict
-    // follower reads a new item's record) are not the reconciliation's.
+    // follower reads a new item's record) are not the reconciliation's, so they are let finish first.
+    await requestsSettled(pair)
     const readsFrom = pair.proxy.requests.length
     page1.release()
     await hostQuiet(pair, 1000, 30_000)
@@ -162,11 +163,28 @@ async function reconcileCase(id: string) {
       sent_to_host: deleteRequests(pair, since).map((r) => toName.get(idOf(r)) ?? idOf(r)),
     }
     notices.close()
-    const firstRead = pair.proxy.requests.slice(since).find((r) => r.method === 'GET' && r.path.startsWith(`${LINK_MEDIA}/`) && r.path !== `${LINK_MEDIA}/summary`)
+    const [firstRead] = recordReadRequests(pair, readsFrom)
     return { entry, observed, reads, pageRequests, firstReadAt: firstRead?.at ?? null }
   } finally {
     pair.proxy.restore()
     await pair.stop()
+  }
+}
+
+/** Waits until F has made no new host request for 500 ms and none is pending but the list requests held on page 1. */
+async function requestsSettled(pair: LinkPair): Promise<void> {
+  let seen = -1
+  let quietSince = Date.now()
+  const deadline = Date.now() + 15_000
+  while (Date.now() - quietSince < 500) {
+    assert.ok(Date.now() < deadline, 'the late registrations\' own host requests settle')
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    const pending = pair.proxy.requests.filter((r) => r.endedAt === null && r.status === null && !r.dropped && r.path !== LINK_EVENTS)
+    const onlyHeldLists = pending.every((r) => r.method === 'GET' && r.path === LINK_MEDIA)
+    if (pair.proxy.requests.length !== seen || !onlyHeldLists) {
+      seen = pair.proxy.requests.length
+      quietSince = Date.now()
+    }
   }
 }
 
