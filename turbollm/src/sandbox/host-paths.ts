@@ -74,7 +74,7 @@ export function hostPathScrubber(roots: HostRoot[], platform: NodeJS.Platform = 
   return (text) => text.replace(pattern, (found) => by.get(key(found)) ?? found)
 }
 
-/** Unicode-aware, so a path in curly quotes (“/home/dev”) is still hidden. Android's embedded Node has no full ICU and
+/** Unicode-aware, so `/home/dev` is not taken out of `/home/devé`. Android's embedded Node has no full ICU and
  *  rejects \p{...}: it must be built inside a try (the Android release check enforces that), with ASCII boundaries
  *  as the fallback. */
 function wholePathPattern(alternation: string, flags: string): RegExp {

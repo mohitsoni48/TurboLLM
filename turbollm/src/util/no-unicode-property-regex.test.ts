@@ -35,6 +35,7 @@ test('no daemon source file has a \\p{...} regex literal that nodejs-mobile cann
 
 // The line scan above misses the string form (`new RegExp('\\\\p{L}', 'u')`), which throws where it runs unless a try
 // guards it. This applies the Android release check itself, so that failure shows up before a release does.
+// TypeScript sources only: the release check also reads the bundled dependencies and copied .mjs/.cjs files.
 test('no daemon source file builds an unguarded \\p{...} regex that the Android release check rejects', async () => {
   const verifier = join(SRC, '..', '..', 'android', 'scripts', 'verify-release-bundle.mjs')
   const { unicodePropertyFailures } = await import(pathToFileURL(verifier).href)
