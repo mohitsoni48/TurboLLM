@@ -1,6 +1,7 @@
 // What every Code route group shares: the error answer, the body reader, the per-app context the entry point builds,
 // the session lookup and the model check a turn or a compaction makes.
 import type { Context } from 'hono'
+import { MALFORMED_JSON_MESSAGE, readJsonRequest } from '../../api/request-body'
 import type { AgentRun, ConversationStore } from '../../chat/db'
 import { reloadFailedRefusal, waitOutChatHold } from '../../chat/held-chat-model'
 import type { Deps } from '../../deps'
@@ -15,9 +16,6 @@ export type CodeStatus = 200 | 201 | 202 | 400 | 403 | 404 | 409 | 500 | 503
 export function codeError(c: Context, status: CodeStatus, code: string, message: string): Response {
   return c.json({ error: { code, message } }, status)
 }
-
-/** `string:rtmd.error.malformed_json` (RTMD-C-011). */
-export const MALFORMED_JSON_MESSAGE = 'The request body is not valid JSON.'
 
 /** The per-app state every Code route group reads, built once by registerCodeRoutes. */
 export interface CodeRouteContext {
@@ -35,23 +33,12 @@ export interface CodeRouteContext {
 }
 
 /** The request's JSON fields: {} when there is no body or it is not an object, the malformed answer (RTMD-C-011)
- *  when it does not parse. Whitespace alone does not parse. */
+ *  when it does not parse (api/request-body.ts decides which). */
 export async function readCodeBody<T>(c: Context): Promise<T | Response> {
-  const text = await c.req.text()
-  if (text === '') return {} as T
-  const parsed = parseJson(text)
-  if (!parsed.ok) return codeError(c, 400, 'invalid_input', MALFORMED_JSON_MESSAGE)
-  const value = parsed.value
+  const reading = await readJsonRequest(c.req)
+  if (reading.kind === 'malformed') return codeError(c, 400, 'invalid_input', MALFORMED_JSON_MESSAGE)
+  const value = reading.kind === 'value' ? reading.value : {}
   return (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {}) as T
-}
-
-function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
-  try {
-    return { ok: true, value: JSON.parse(text) }
-  } catch (error) {
-    if (error instanceof SyntaxError) return { ok: false }
-    throw error
-  }
 }
 
 /** The session the route's `:id` names, or its 404. */

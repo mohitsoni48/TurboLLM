@@ -2689,3 +2689,15 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Problem:** RTMD-RP-3 and RTMD-RP-7, unchanged by the move: now that generate is `generateTurn` (`ext/generate-steps.ts`), message create could call it directly; the list still reads each conversation twice.
 - **Proposal, safety net, size:** as RTMD-RP-3 and RTMD-RP-7 (their `Where` lines name the old files).
 - **Blocks this feature?** No.
+
+## RTMD-IMPL-INT-RP-1: `readCappedJson` survives only as an adapter for an existing suite
+
+- **Where:** `turbollm/src/api/request-body.ts` `readCappedJson`, re-exported from `turbollm/src/chat/chat-routes.ts`.
+- **Problem:** a second reading of the capped body (malformed read as `{}`) kept beside the one the send route uses (`readCappedJsonRequest`, malformed answered 400); production code exists only for a test (no dead code, one rule).
+- **Evidence:** a later caller that picks `readCappedJson` by its name silently gets the pre-RTMD-C-011 rule back. It stays because the existing chat route suite pins its old shape and that assertion is not an allowed existing-suite change (RTMD-C-002.10 to 002.14).
+- **Proposal:** when the owner allows that assertion to change, point it at `readCappedJsonRequest` (or the `rtmd_body_read` vectors) and delete the adapter and its re-export.
+- **Safety net:** the `rtmd_body_read` vector judge, the RTMD malformed-body and send-route flows.
+- **Size and risk:** two production lines and one test, small.
+- **Blocks this feature?** No.
+
+Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ext (`readExtBody`) and chat (`readChatBody`) readers now each map one `readJsonRequest` reading (`api/request-body.ts`) to their own envelope; the body rule lives once. Still open from that entry: `api/http.ts` `jsonBody` catching every error, not only a `SyntaxError`.
