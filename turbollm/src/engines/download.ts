@@ -5,7 +5,6 @@
 // (Node fetch; PowerShell Expand-Archive / tar for extraction). The user can
 // override the backend; we fall back GPU → Vulkan → CPU if a build won't run.
 import { chmodSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, join, relative, win32 } from 'node:path'
@@ -530,7 +529,7 @@ export async function extractArchive(archive: string, destDir: string): Promise<
   const extractor = archiveExtractor(archive, destDir, process.platform, process.env, existsSync)
   switch (extractor.kind) {
     case 'node-zip':
-      await extractZipAll(await readFile(archive), destDir)
+      await extractZipAll(archive, destDir)
       break
     case 'unsupported':
       throw extractionError('unsupported_archive', extractor.reason)

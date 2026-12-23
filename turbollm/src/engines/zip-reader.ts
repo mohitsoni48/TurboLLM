@@ -1,24 +1,30 @@
-// Pure-Node zip reader shared by the upload flow (zip-install.ts) and the release flow
-// (download.ts's Linux .zip extraction): a central-directory parser with Zip64 support plus
-// CRC-checked member inflation, with no dependency on anything else in this package. It must
-// stay a leaf — download.ts imports it, and zip-install.ts reaches download.ts through
-// scan.ts, so any relative import here would close an import cycle (import-cycles.test.ts).
-import { mkdir, writeFile } from 'node:fs/promises'
+// Pure-Node zip reader for the upload flow (zip-install.ts) and the release flow (download.ts): a central-directory
+// parser with Zip64 support plus CRC-checked member unpacking. A leaf (import-cycles.test.ts): no relative imports.
+// An archive is read from its file (DLSF-C-107): every cap is checked on the directory before any member is unpacked,
+// and a member streams into its output file, capped at its declared size and CRC-checked as it streams. A Buffer
+// archive reads the same way.
+import { closeSync, createReadStream, createWriteStream, fstatSync, openSync, readSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { dirname, posix, resolve, sep } from 'node:path'
-import { promisify } from 'node:util'
+import { Readable, Transform, type TransformCallback } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import * as nodeZlib from 'node:zlib'
 
-/** Central-directory-declared uncompressed-size guards (zip-bomb class). Checked BEFORE any
- *  inflate, and the inflate itself is capped at the declared size, so an under-declaring
- *  member can't get its bytes allocated first. */
+/** Declared uncompressed-size guards (zip-bomb class), checked before any member is unpacked. */
 const MAX_ENTRY_UNCOMPRESSED = 2 * 1024 * 1024 * 1024
 const MAX_TOTAL_UNCOMPRESSED = 4 * 1024 * 1024 * 1024
 const MAX_ENTRIES = 10_000
+/** `value:dlsf.zip.max_link_bytes`: the longest link text read (DLSF-C-043); a longer link is dropped as dangling. */
+export const MAX_LINK_BYTES = 4096
+/** Compressed bytes read for one link's text at most: deflate needs a few over MAX_LINK_BYTES, more is padding. */
+const MAX_LINK_COMPRESSED = 64 * 1024
+const TAIL_BYTES = 22 + 0xffff
 
-/** The total cap again, over the bytes an extractor will actually WRITE (pass the regular
- *  members it writes plus, once per symlink member, the file it is copied from): a link
- *  declares only its link text but is written as a full copy of its target, so the declared
- *  sum readZipEntries checks does not bound the output. Run before any inflate. */
+/** An archive in memory, or the path of an archive file. */
+export type ZipSource = Buffer | string
+
+/** The total cap over the bytes an extractor WRITES (regular members plus, per link, the file it copies): a link
+ *  declares only its text but is written as a copy of its target. Run before any unpack. */
 export function assertWithinTotalCap(written: ZipEntry[]): void {
   let total = 0
   for (const e of written) total += e.size
@@ -33,29 +39,19 @@ export type ZipErrorCode =
   | 'zip_crc_mismatch' // a member failed its CRC-32 check
 
 export class ZipError extends Error {
-  constructor(
-    public code: ZipErrorCode,
-    msg: string,
-  ) {
-    super(msg)
-    this.name = 'ZipError'
-  }
+  override name = 'ZipError'
+  constructor(public code: ZipErrorCode, msg: string) { super(msg) }
 }
 
-/** What the file selector needs to know about any archive member — a zip central-directory
- *  entry or a file found by walking an extracted tar.gz. `symlink` members carry link text, not
- *  content. */
+/** An archive member as the file selector sees it (a zip entry or a file of an extracted tar.gz). */
 export interface ArchiveMember {
   name: string // archive path, forward slashes
   isDir: boolean
   symlink: boolean
 }
 
-/** One central-directory member. `dataOffset` is the absolute offset of the compressed
- *  bytes, resolved through the LOCAL header (whose name/extra lengths may differ from the
- *  central directory's — reading them from the CD instead mislocates the data). `symlink`
- *  is set for Unix S_IFLNK members (`zip -y`): their bytes are the link TARGET path, not
- *  file content. */
+/** One central-directory member. `dataOffset` is resolved through the LOCAL header. `symlink` marks a Unix S_IFLNK
+ *  member (`zip -y`), whose bytes are the link TARGET path. */
 export interface ZipEntry extends ArchiveMember {
   crc32: number
   method: number // 0 = stored, 8 = deflate
@@ -64,140 +60,166 @@ export interface ZipEntry extends ArchiveMember {
   dataOffset: number
 }
 
-const EOCD_SIG = 0x06054b50
-const EOCD64_LOCATOR_SIG = 0x07064b50
-const EOCD64_SIG = 0x06064b50
-const CD_ENTRY_SIG = 0x02014b50
-const LOCAL_HEADER_SIG = 0x04034b50
+const [EOCD_SIG, EOCD64_LOCATOR_SIG, EOCD64_SIG] = [0x06054b50, 0x07064b50, 0x06064b50]
+const [CD_ENTRY_SIG, LOCAL_HEADER_SIG] = [0x02014b50, 0x04034b50]
 const ZIP64_EXTRA_ID = 0x0001
 const UTF8_NAME_FLAG = 0x0800
 const ENCRYPTED_FLAG = 0x0001
+const CD_CORRUPT = 'Central directory is truncated or corrupt.'
 
-/** Parse every member out of a zip's central directory. Zip64 is honored when the EOCD
- *  overflows (0xFFFFFFFF offsets / 0xFFFF counts). Throws ZipError('bad_zip' |
- *  'encrypted_zip' | 'unsupported_compression' | 'zip_too_large') on anything malformed —
- *  never returns a half-parsed list. */
-export function readZipEntries(buf: Buffer): ZipEntry[] {
-  const eocd = findEocd(buf)
-  if (buf.length < 22 || eocd === null) throw new ZipError('bad_zip', 'This file is not a zip archive.')
-  let entryCount = buf.readUInt16LE(eocd + 10)
-  let cdOffset = buf.readUInt32LE(eocd + 16)
-  // Zip64: the EOCD's 32-bit fields saturate; the real values live in the EOCD64 record a
-  // back-reference (the locator) points at.
-  if (cdOffset === 0xffffffff || entryCount === 0xffff) {
-    const locator = eocd - 20
-    if (locator < 0 || buf.readUInt32LE(locator) !== EOCD64_LOCATOR_SIG)
-      throw new ZipError('bad_zip', 'Zip64 archive is missing its EOCD64 locator.')
-    const eocd64 = readU64asNumber(buf, locator + 8)
-    if (eocd64 + 56 > buf.length || buf.readUInt32LE(eocd64) !== EOCD64_SIG)
-      throw new ZipError('bad_zip', 'Zip64 archive has a corrupt EOCD64 record.')
-    entryCount = readU64asNumber(buf, eocd64 + 32)
-    cdOffset = readU64asNumber(buf, eocd64 + 48)
+/** Positioned reads of an archive, from memory or from its file: up to `length` bytes, fewer at its end. */
+type Bytes = { readonly size: number; read(offset: number, length: number): Buffer; close(): void }
+
+function bytesOf(source: ZipSource): Bytes {
+  if (typeof source !== 'string') return { size: source.length, read: (at, length) => source.subarray(at, at + length), close: () => {} }
+  const fd = openSync(source, 'r')
+  const size = fstatSync(fd).size
+  const read = (at: number, length: number): Buffer => {
+    const out = Buffer.alloc(Math.max(0, Math.min(length, size - at)))
+    return out.subarray(0, readSync(fd, out, 0, out.length, at))
   }
-  if (entryCount > MAX_ENTRIES) throw new ZipError('bad_zip', `Archive lists ${entryCount} members (cap ${MAX_ENTRIES}).`)
+  return { size, read, close: () => closeSync(fd) }
+}
 
-  const entries: ZipEntry[] = []
-  let p = cdOffset
-  let totalUncompressed = 0
-  for (let i = 0; i < entryCount; i++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== CD_ENTRY_SIG)
-      throw new ZipError('bad_zip', 'Central directory is truncated or corrupt.')
-    const flags = buf.readUInt16LE(p + 8)
-    const method = buf.readUInt16LE(p + 10)
-    const versionMadeBy = buf.readUInt16LE(p + 4)
-    const externalAttr = buf.readUInt32LE(p + 38)
-    const crc32 = buf.readUInt32LE(p + 16)
-    let compSize = buf.readUInt32LE(p + 20)
-    let size = buf.readUInt32LE(p + 24)
-    let localOffset = buf.readUInt32LE(p + 42)
-    const nameLen = buf.readUInt16LE(p + 28)
-    const extraLen = buf.readUInt16LE(p + 30)
-    const commentLen = buf.readUInt16LE(p + 32)
-    const nameEnd = p + 46 + nameLen
-    if (nameEnd + extraLen + commentLen > buf.length) throw new ZipError('bad_zip', 'Central directory is truncated or corrupt.')
-    // Zip64 extra field: the 64-bit replacements appear in a fixed order, each ONLY for the
-    // fields whose 32-bit original is the 0xFFFFFFFF sentinel.
-    const extraEnd = nameEnd + extraLen
-    let q = nameEnd
-    while (q + 4 <= extraEnd) {
-      const id = buf.readUInt16LE(q)
-      const dataSize = buf.readUInt16LE(q + 2)
-      const fieldEnd = q + 4 + dataSize
-      if (fieldEnd > extraEnd) break
-      if (id === ZIP64_EXTRA_ID) {
-        let r = q + 4
-        if (size === 0xffffffff) { size = readU64asNumber(buf, r); r += 8 }
-        if (compSize === 0xffffffff) { compSize = readU64asNumber(buf, r); r += 8 }
-        if (localOffset === 0xffffffff) localOffset = readU64asNumber(buf, r)
-      }
-      q = fieldEnd
+/** Exactly `length` bytes at `offset`, or `bad_zip` with `problem` when the archive ends first. */
+function need(bytes: Bytes, offset: number, length: number, problem: string): Buffer {
+  const got = offset < 0 ? Buffer.alloc(0) : bytes.read(offset, length)
+  if (got.length < length) throw new ZipError('bad_zip', problem)
+  return got
+}
+
+/** Every member of a zip's central directory (Zip64 honoured); a ZipError on anything malformed or over a cap. */
+export function readZipEntries(source: ZipSource): ZipEntry[] {
+  const bytes = bytesOf(source)
+  try {
+    const { count, offset } = directoryLocation(bytes)
+    if (count > MAX_ENTRIES) throw new ZipError('bad_zip', `Archive lists ${count} members (cap ${MAX_ENTRIES}).`)
+    const entries: ZipEntry[] = []
+    let at = offset
+    let total = 0
+    for (let i = 0; i < count; i++) {
+      const { entry, next } = directoryEntry(bytes, at)
+      total += entry.size
+      if (total > MAX_TOTAL_UNCOMPRESSED) throw new ZipError('zip_too_large', 'Archive expands past the total uncompressed-size cap.')
+      entries.push(entry)
+      at = next
     }
-    const name = buf.toString(flags & UTF8_NAME_FLAG ? 'utf8' : 'latin1', nameEnd - nameLen, nameEnd)
-    if (flags & ENCRYPTED_FLAG)
-      throw new ZipError('encrypted_zip', `"${name}" is encrypted — password-protected archives aren't supported. Re-zip it without a password.`)
-    if (method !== 0 && method !== 8)
-      throw new ZipError('unsupported_compression', `"${name}" uses compression method ${method} (only stored and deflate are supported).`)
-    if (size > MAX_ENTRY_UNCOMPRESSED) throw new ZipError('zip_too_large', `"${name}" expands past the ${MAX_ENTRY_UNCOMPRESSED / 2 ** 30} GiB per-member cap.`)
-    totalUncompressed += size
-    if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED) throw new ZipError('zip_too_large', 'Archive expands past the total uncompressed-size cap.')
-
-    // Resolve the data offset through the local header, whose own name/extra lengths are
-    // authoritative for where the bytes start.
-    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== LOCAL_HEADER_SIG)
-      throw new ZipError('bad_zip', `"${name}" has a corrupt local header.`)
-    const dataOffset = localOffset + 30 + buf.readUInt16LE(localOffset + 26) + buf.readUInt16LE(localOffset + 28)
-    if (dataOffset + compSize > buf.length) throw new ZipError('bad_zip', `"${name}" data runs past the end of the archive.`)
-
-    // Unix-created archives store the member's mode in the high 16 bits of externalAttr;
-    // versionMadeBy's high byte 3 is the Unix creator stamp. `zip -y` keeps versioned
-    // library chains (libggml.so → libggml.so.0.0.1) as such members.
-    const symlink = (versionMadeBy >> 8) === 3 && ((externalAttr >>> 16) & 0o170000) === 0o120000
-    entries.push({ name, isDir: name.endsWith('/'), symlink, crc32, method, compSize, size, dataOffset })
-    p = nameEnd + extraLen + commentLen
+    return entries
+  } finally {
+    bytes.close()
   }
-  return entries
 }
 
-/** Locate the End-Of-Central-Directory record — scan backwards since a zip may carry up to
- *  64 KiB of trailing comment (or appended junk). Null when absent. */
-function findEocd(buf: Buffer): number | null {
-  const start = Math.max(0, buf.length - 22 - 0xffff)
-  for (let i = buf.length - 22; i >= start; i--) {
-    if (buf.readUInt32LE(i) === EOCD_SIG) return i
-  }
-  return null
+/** The central directory's start and entry count, from the end record in the last 64 KiB plus its fixed size. */
+function directoryLocation(bytes: Bytes): { count: number; offset: number } {
+  const tailAt = Math.max(0, bytes.size - TAIL_BYTES)
+  const tail = Buffer.from(bytes.read(tailAt, bytes.size - tailAt))
+  let eocd = -1
+  for (let i = tail.length - 22; i >= 0 && eocd < 0; i--) if (tail.readUInt32LE(i) === EOCD_SIG) eocd = i
+  if (eocd < 0) throw new ZipError('bad_zip', 'This file is not a zip archive.')
+  const count = tail.readUInt16LE(eocd + 10)
+  const offset = tail.readUInt32LE(eocd + 16)
+  // Zip64: the EOCD's fields saturate; the real values live in the EOCD64 record the locator before it points at.
+  if (offset !== 0xffffffff && count !== 0xffff) return { count, offset }
+  const locator = tailAt + eocd - 20
+  if (locator < 0 || need(bytes, locator, 20, CD_CORRUPT).readUInt32LE(0) !== EOCD64_LOCATOR_SIG)
+    throw new ZipError('bad_zip', 'Zip64 archive is missing its EOCD64 locator.')
+  const eocd64At = u64(need(bytes, locator + 8, 8, CD_CORRUPT), 0)
+  const eocd64 = need(bytes, eocd64At, 56, 'Zip64 archive has a corrupt EOCD64 record.')
+  if (eocd64.readUInt32LE(0) !== EOCD64_SIG) throw new ZipError('bad_zip', 'Zip64 archive has a corrupt EOCD64 record.')
+  return { count: u64(eocd64, 32), offset: u64(eocd64, 48) }
 }
 
-function readU64asNumber(buf: Buffer, off: number): number {
+/** One central-directory entry at `at`, checked, and where the next one starts. */
+function directoryEntry(bytes: Bytes, at: number): { entry: ZipEntry; next: number } {
+  const head = need(bytes, at, 46, CD_CORRUPT)
+  if (head.readUInt32LE(0) !== CD_ENTRY_SIG) throw new ZipError('bad_zip', CD_CORRUPT)
+  const flags = head.readUInt16LE(8)
+  const nameLen = head.readUInt16LE(28)
+  const extraLen = head.readUInt16LE(30)
+  const variable = need(bytes, at + 46, nameLen + extraLen + head.readUInt16LE(32), CD_CORRUPT)
+  const name = variable.toString(flags & UTF8_NAME_FLAG ? 'utf8' : 'latin1', 0, nameLen)
+  const sizes = zip64Sizes(variable.subarray(nameLen, nameLen + extraLen), {
+    size: head.readUInt32LE(24),
+    compSize: head.readUInt32LE(20),
+    localOffset: head.readUInt32LE(42),
+  })
+  const method = head.readUInt16LE(10)
+  assertReadable(name, flags, method, sizes.size)
+  // A made-by high byte of 3 is the Unix creator stamp; the mode is in the external attributes' high 16 bits.
+  const symlink = head.readUInt16LE(4) >> 8 === 3 && ((head.readUInt32LE(38) >>> 16) & 0o170000) === 0o120000
+  const dataOffset = dataOffsetOf(bytes, name, sizes.localOffset, sizes.compSize)
+  const entry = { name, isDir: name.endsWith('/'), symlink, crc32: head.readUInt32LE(16), method, compSize: sizes.compSize, size: sizes.size, dataOffset }
+  return { entry, next: at + 46 + variable.length }
+}
+
+type MemberSizes = { size: number; compSize: number; localOffset: number }
+
+/** The Zip64 extra field's 64-bit values, in order, each only for a field whose 32-bit original is 0xFFFFFFFF. */
+function zip64Sizes(extra: Buffer, sizes: MemberSizes): MemberSizes {
+  const out = { ...sizes }
+  for (let q = 0; q + 4 <= extra.length; ) {
+    const fieldEnd = q + 4 + extra.readUInt16LE(q + 2)
+    if (fieldEnd > extra.length) break
+    if (extra.readUInt16LE(q) === ZIP64_EXTRA_ID) {
+      let r = q + 4
+      for (const field of ['size', 'compSize', 'localOffset'] as const) {
+        if (out[field] !== 0xffffffff || r + 8 > fieldEnd) continue
+        out[field] = u64(extra, r)
+        r += 8
+      }
+    }
+    q = fieldEnd
+  }
+  return out
+}
+
+function assertReadable(name: string, flags: number, method: number, size: number): void {
+  if (flags & ENCRYPTED_FLAG)
+    throw new ZipError('encrypted_zip', `"${name}" is encrypted — password-protected archives aren't supported. Re-zip it without a password.`)
+  if (method !== 0 && method !== 8)
+    throw new ZipError('unsupported_compression', `"${name}" uses compression method ${method} (only stored and deflate are supported).`)
+  if (size > MAX_ENTRY_UNCOMPRESSED) throw new ZipError('zip_too_large', `"${name}" expands past the ${MAX_ENTRY_UNCOMPRESSED / 2 ** 30} GiB per-member cap.`)
+}
+
+/** Where a member's bytes start, through its local header's own name/extra lengths. */
+function dataOffsetOf(bytes: Bytes, name: string, localOffset: number, compSize: number): number {
+  const corrupt = `"${name}" has a corrupt local header.`
+  const local = need(bytes, localOffset, 30, corrupt)
+  if (local.readUInt32LE(0) !== LOCAL_HEADER_SIG) throw new ZipError('bad_zip', corrupt)
+  const dataOffset = localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28)
+  if (dataOffset + compSize > bytes.size) throw new ZipError('bad_zip', `"${name}" data runs past the end of the archive.`)
+  return dataOffset
+}
+
+function u64(buf: Buffer, off: number): number {
   const v = buf.readBigUInt64LE(off)
   if (v > Number.MAX_SAFE_INTEGER) throw new ZipError('bad_zip', 'Zip64 field exceeds a safe integer.')
   return Number(v)
 }
 
-// CRC-32 (IEEE 802.3, poly 0xEDB88320) — zlib's raw-inflate carries no CRC, so the archive's
-// own per-member CRC-32 is the only corruption signal; this computes it for comparison.
-// Node's native zlib.crc32 (≥ 20.15 / 22.2) is roughly 9x faster than the table loop, but
-// the Android bundle's Node 18 has no such export — a NAMED import would fail at module
-// load there, so it is read off the namespace (undefined on 18) with the loop as fallback.
-const nativeCrc32: ((data: Buffer) => number) | undefined = (nodeZlib as { crc32?: (data: Buffer) => number }).crc32
-let crcTable: Uint32Array | null = null
-export function crc32(data: Buffer): number {
-  if (nativeCrc32) return nativeCrc32(data) >>> 0
-  if (!crcTable) {
-    crcTable = new Uint32Array(256)
-    for (let n = 0; n < 256; n++) {
-      let c = n
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-      crcTable[n] = c >>> 0
-    }
-  }
-  let c = 0xffffffff
-  for (let i = 0; i < data.length; i++) c = crcTable[(c ^ data[i]) & 0xff] ^ (c >>> 8)
+// CRC-32 (IEEE 802.3): Node's native zlib.crc32 (>= 20.15 / 22.2), read off the namespace since the Android bundle's
+// Node 18 has none, with the table loop as its fallback.
+const nativeCrc32 = (nodeZlib as { crc32?: (data: Buffer, value?: number) => number }).crc32
+const crcTables: { table?: Uint32Array } = {}
+
+/** The CRC-32 of `data`, continuing from `previous` (the CRC of the bytes before it), so a stream is checked chunk by chunk. */
+export function crc32(data: Buffer, previous = 0): number {
+  if (nativeCrc32) return nativeCrc32(data, previous) >>> 0
+  const table = (crcTables.table ??= crcTable())
+  let c = (previous ^ 0xffffffff) >>> 0
+  for (let i = 0; i < data.length; i++) c = table[(c ^ data[i]) & 0xff] ^ (c >>> 8)
   return (c ^ 0xffffffff) >>> 0
 }
 
-/** Decompress and verify ONE member — bomb guard (inflate capped at the declared size),
- *  declared-size match, CRC-32. Shared by file extraction and symlink-target resolution. */
+function crcTable(): Uint32Array {
+  return Uint32Array.from({ length: 256 }, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
+    return n >>> 0
+  })
+}
+
+/** One member of an archive in memory, inflated with its declared size as the cap and checked (extractZipFiles). */
 export function inflateEntry(buf: Buffer, entry: ZipEntry): Buffer {
   const raw = buf.subarray(entry.dataOffset, entry.dataOffset + entry.compSize)
   let data: Buffer
@@ -209,48 +231,101 @@ export function inflateEntry(buf: Buffer, entry: ZipEntry): Buffer {
   return verifiedMember(entry, data)
 }
 
-const inflateRawAsync = promisify(nodeZlib.inflateRaw)
-
-/** inflateEntry with the inflate on libuv's thread pool, for whole-archive extraction: a
- *  release zip can expand to gigabytes, and the sync inflate would freeze the daemon's event
- *  loop (UI polling, SSE, the gateway's token stream) for all of it. Same guards. */
-async function inflateEntryAsync(buf: Buffer, entry: ZipEntry): Promise<Buffer> {
-  const raw = buf.subarray(entry.dataOffset, entry.dataOffset + entry.compSize)
+/** A link member's text (DLSF-C-043), read only when its declared size is at most MAX_LINK_BYTES and inflated with
+ *  that cap; null when the link is over it (dropped as dangling). Any other fault refuses as for a member. */
+export function readLinkText(source: ZipSource, entry: ZipEntry): string | null {
+  if (entry.size > MAX_LINK_BYTES || entry.compSize > MAX_LINK_COMPRESSED) return null
+  const bytes = bytesOf(source)
+  let raw: Buffer
+  try {
+    raw = Buffer.from(bytes.read(entry.dataOffset, entry.compSize))
+  } finally {
+    bytes.close()
+  }
   let data: Buffer
   try {
-    data = entry.method === 8 ? await inflateRawAsync(raw, { maxOutputLength: Math.max(1, entry.size) }) : raw
+    data = entry.method === 8 ? nodeZlib.inflateRawSync(raw, { maxOutputLength: MAX_LINK_BYTES }) : raw
   } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') return null
     throw inflateFailure(entry, e)
   }
-  return verifiedMember(entry, data)
+  if (entry.method === 8 && data.length > entry.size) throw overrun(entry)
+  return verifiedMember(entry, data).toString('utf8')
 }
 
+/** Unpacks one member into `target` as a stream: the produced count is capped at the declared size and compared with
+ *  it, and the CRC-32 is computed as it streams (DLSF-C-107). A partial `target` is left for the caller's cleanup. */
+export async function unpackMember(source: ZipSource, entry: ZipEntry, target: string): Promise<void> {
+  const check = new MemberCheck(entry)
+  try {
+    if (entry.method === 8) await pipeline(compressedBytes(source, entry), nodeZlib.createInflateRaw(), check, createWriteStream(target))
+    else await pipeline(compressedBytes(source, entry), check, createWriteStream(target))
+  } catch (e) {
+    if (e instanceof ZipError) throw e
+    // zlib's own failures carry a Z_ code; a write failure (a full disk) is not the archive's fault.
+    if (/^Z_/.test(String((e as NodeJS.ErrnoException).code))) throw inflateFailure(entry, e)
+    throw e
+  }
+}
+
+function compressedBytes(source: ZipSource, entry: ZipEntry): Readable {
+  if (entry.compSize === 0) return Readable.from([])
+  if (typeof source !== 'string') return Readable.from([source.subarray(entry.dataOffset, entry.dataOffset + entry.compSize)], { objectMode: false })
+  return createReadStream(source, { start: entry.dataOffset, end: entry.dataOffset + entry.compSize - 1 })
+}
+
+/** Counts and checksums a member's bytes as they pass, refusing the first byte past the declared size. */
+class MemberCheck extends Transform {
+  private produced = 0
+  private crc = 0
+
+  constructor(private readonly entry: ZipEntry) {
+    super()
+  }
+
+  override _transform(chunk: Buffer, _encoding: BufferEncoding, done: TransformCallback): void {
+    this.produced += chunk.length
+    if (this.produced > this.entry.size) done(overrun(this.entry))
+    else {
+      this.crc = crc32(chunk, this.crc)
+      done(null, chunk)
+    }
+  }
+
+  override _flush(done: TransformCallback): void {
+    if (this.produced !== this.entry.size) done(sizeMismatch(this.entry))
+    else done(this.crc === this.entry.crc32 >>> 0 ? null : crcMismatch(this.entry))
+  }
+}
+
+/** Past the declared size: a deflated member expands too far (413); a stored one simply does not match (400). */
+const overrun = (entry: ZipEntry): ZipError =>
+  entry.method === 8 ? new ZipError('zip_too_large', `"${entry.name}" expands past its declared size.`) : sizeMismatch(entry)
+const sizeMismatch = (entry: ZipEntry): ZipError => new ZipError('bad_zip', `"${entry.name}" does not match its declared size.`)
+const crcMismatch = (entry: ZipEntry): ZipError => new ZipError('zip_crc_mismatch', `"${entry.name}" failed its CRC-32 check — the archive is corrupt.`)
+
 function inflateFailure(entry: ZipEntry, e: unknown): ZipError {
-  if ((e as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE')
-    return new ZipError('zip_too_large', `"${entry.name}" expands past its declared size.`)
+  if ((e as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') return overrun(entry)
   return new ZipError('bad_zip', `"${entry.name}" could not be decompressed — the archive is corrupt.`)
 }
 
 function verifiedMember(entry: ZipEntry, data: Buffer): Buffer {
-  if (data.length !== entry.size) throw new ZipError('bad_zip', `"${entry.name}" does not match its declared size.`)
-  if (crc32(data) !== entry.crc32) throw new ZipError('zip_crc_mismatch', `"${entry.name}" failed its CRC-32 check — the archive is corrupt.`)
+  if (data.length !== entry.size) throw sizeMismatch(entry)
+  if (crc32(data) !== entry.crc32 >>> 0) throw crcMismatch(entry)
   return data
 }
 
-/** Written into every dir the upload flow creates; see zip-install.ts. Defined in this leaf so
- *  the extractors can refuse to carry one in from an archive. */
+/** Install markers: written into every dir the upload flow creates (ZIP_BUILD) and last into a staged release install
+ *  (RELEASE_INSTALL); here so the extractors refuse to carry one in. */
 export const ZIP_BUILD_MARKER = '.turbollm-zip-install'
 
-/** Written last into a staged release install; the only proof of release provenance. */
 export const RELEASE_INSTALL_MARKER = '.turbollm-release-install'
 
-/** True for a member whose basename is one of this app's own install markers. An archive or
- *  scanned folder must never supply one: the marker is trusted as proof of how a dir was made. */
+/** True for a member named as one of this app's install markers, which an archive must never supply. */
 export function isInstallMarkerName(memberName: string): boolean {
-  // Compared the way NTFS resolves a name, on every platform (skipping one member too many elsewhere costs nothing):
-  // everything from the first ':' names a stream of the file before it ('<marker>::$DATA' writes the marker itself,
-  // '<marker>:x' creates it, '<marker>::$INDEX_ALLOCATION' makes it a folder); Win32 drops trailing dots and spaces;
-  // and case is ignored there and on default APFS. Upcased, so look-alikes that upcase to ASCII ('ı', 'ſ') match too.
+  // Compared the way NTFS resolves a name, on every platform: everything from the first ':' names a stream of the file
+  // before it; Win32 drops trailing dots and spaces; case is ignored there and on default APFS. Upcased, so look-alikes
+  // that upcase to ASCII ('ı', 'ſ') match too.
   const file = posix.basename(memberName.replaceAll('\\', '/')).split(':')[0]!.toUpperCase()
   return [ZIP_BUILD_MARKER, RELEASE_INSTALL_MARKER].some((marker) => {
     const name = marker.toUpperCase()
@@ -258,61 +333,46 @@ export function isInstallMarkerName(memberName: string): boolean {
   })
 }
 
-const MAX_LINK_CHAIN = 8
-
-/** Extract EVERY file member of a zip into destDir (the Linux/Android .zip extractor: GNU tar
- *  cannot read zip and unzip is optional there). Directories are created; a symlink member is
- *  written as a copy of the file its link text names when that file is a member inside destDir
- *  (the way the tar walk dereferences in-root links), and dropped otherwise — never created as
- *  a link, never followed outside the tree. A member whose normalised path would land outside
- *  destDir is refused with ZipError('bad_zip') before anything for it is written. Install
- *  markers are never extracted. Inflation and writes are async, so the daemon keeps serving
- *  meanwhile; the archive itself is still one in-memory buffer (bounded by the size cap). */
-export async function extractZipAll(buf: Buffer, destDir: string): Promise<void> {
+/** Extract EVERY file member into destDir (the Linux/Android .zip extractor). A link member is written as a copy of the
+ *  member inside destDir it names, else dropped (also when over the link cap); a member whose path leaves destDir is
+ *  refused `bad_zip` before anything is written; install markers are never extracted. */
+export async function extractZipAll(source: ZipSource, destDir: string): Promise<void> {
   const root = resolve(destDir)
   await mkdir(root, { recursive: true })
-  const entries = readZipEntries(buf).filter((e) => !isInstallMarkerName(e.name))
+  const entries = readZipEntries(source).filter((e) => !isInstallMarkerName(e.name))
   const byPath = new Map(entries.map((e) => [containedPath(root, e.name, e.isDir), e]))
-  // Links are resolved first: their copies count toward the cap, checked before any inflate.
+  // Links are resolved first: their copies count toward the cap, checked before any unpack.
   const copies: Array<[string, ZipEntry]> = []
   for (const [target, entry] of byPath) {
-    const real = entry.symlink ? resolveLinkedFile(buf, root, byPath, target, entry, 0) : null
+    const real = entry.symlink ? resolveLinkedFile(source, root, byPath, target, entry, 0) : null
     if (real) copies.push([target, real])
   }
   assertWithinTotalCap([...[...byPath.values()].filter((e) => !e.isDir && !e.symlink), ...copies.map(([, real]) => real)])
   for (const [target, entry] of byPath) {
     if (entry.isDir) await mkdir(target, { recursive: true })
-    else if (!entry.symlink) await writeMember(target, await inflateEntryAsync(buf, entry))
+    else if (!entry.symlink) await writeMember(source, entry, target)
   }
-  for (const [target, real] of copies) await writeMember(target, await inflateEntryAsync(buf, real))
+  for (const [target, real] of copies) await writeMember(source, real, target)
 }
 
-async function writeMember(target: string, data: Buffer): Promise<void> {
+async function writeMember(source: ZipSource, entry: ZipEntry, target: string): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
-  await writeFile(target, data)
+  await unpackMember(source, entry, target)
 }
 
-/** The regular-file member a symlink member ultimately names, or null when the link dangles,
- *  loops, or points outside root. */
-function resolveLinkedFile(
-  buf: Buffer,
-  root: string,
-  byPath: Map<string, ZipEntry>,
-  linkPath: string,
-  link: ZipEntry,
-  depth: number,
-): ZipEntry | null {
-  if (depth > MAX_LINK_CHAIN) return null
-  const linkText = inflateEntry(buf, link).toString('utf8')
+/** The regular member a link ultimately names; null when it dangles, loops, is over the cap or leaves root. */
+function resolveLinkedFile(source: ZipSource, root: string, byPath: Map<string, ZipEntry>, linkPath: string, link: ZipEntry, depth: number): ZipEntry | null {
+  if (depth > 8) return null // a link chain this long loops
+  const linkText = readLinkText(source, link)
+  if (linkText === null) return null
   const targetPath = resolve(dirname(linkPath), linkText.replaceAll('\\', '/'))
   const insideRoot = !posix.isAbsolute(linkText) && !/^[A-Za-z]:/.test(linkText) && targetPath.startsWith(root + sep)
   const target = insideRoot ? byPath.get(targetPath) : undefined
   if (!target || target.isDir) return null
-  return target.symlink ? resolveLinkedFile(buf, root, byPath, targetPath, target, depth + 1) : target
+  return target.symlink ? resolveLinkedFile(source, root, byPath, targetPath, target, depth + 1) : target
 }
 
-/** A DIRECTORY member may resolve to root itself (a no-op): `bsdtar -a -cf x.zip .` writes a
- *  './' entry first. A file member must land strictly inside. */
+/** A directory member may resolve to root itself (`bsdtar` writes './'); a file member must land strictly inside. */
 function containedPath(root: string, memberName: string, isDir: boolean): string {
   const name = posix.normalize(memberName.replaceAll('\\', '/'))
   const escapes = name === '..' || name.startsWith('../') || posix.isAbsolute(name) || /^[A-Za-z]:/.test(name)

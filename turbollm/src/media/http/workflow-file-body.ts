@@ -1,7 +1,7 @@
 // A workflow file as an import or a replacement carries it (MGWF-C-040): the `file` part of a multipart body, kept up
 // to just past the import limit so an oversized file is refused by size without holding all of it.
 import { MGWF_VALUES } from '../workflows/domain/values'
-import { MultipartError, multipartBoundary, readMultipart } from './multipart'
+import { MultipartError, multipartBoundary, readMultipart } from '../../http/multipart'
 import { collect } from './submission-body'
 
 export type WorkflowFileBody = { ok: true; bytes: Uint8Array; fileName: string } | { ok: false }

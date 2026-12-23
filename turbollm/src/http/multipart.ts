@@ -1,6 +1,7 @@
-// A streaming multipart/form-data reader for the media routes: a registered file can be 2 GiB (MGEN-C-055.3), so a
-// part's body is handed on as a stream while the request is still arriving, never gathered in memory. A handler that
-// fails (a file past its cap) ends the read at once, so the refusal is answered before the upload ends.
+// A streaming multipart/form-data reader for the media routes and the engine zip upload: a registered file or an engine
+// zip can be 2 GiB (MGEN-C-055.3, downloads-safety DLSF-C-042), so a part's body is handed on as a stream while the
+// request is still arriving, never gathered in memory. A handler that fails (a file past its cap) ends the read at
+// once, so the refusal is answered before the upload ends.
 import { once } from 'node:events'
 import { PassThrough, Readable } from 'node:stream'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'

@@ -3,7 +3,7 @@
 import type { Readable } from 'node:stream'
 import type { FieldFailure } from '../domain/submission'
 import type { MediaItem } from '../store/media-repository'
-import { MultipartError, multipartBoundary, readMultipart } from './multipart'
+import { MultipartError, multipartBoundary, readMultipart } from '../../http/multipart'
 
 export interface RegistrationDetails {
   origin: Record<string, unknown>

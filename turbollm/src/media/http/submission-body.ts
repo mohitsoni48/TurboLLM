@@ -5,7 +5,7 @@ import type { Readable } from 'node:stream'
 import type { FieldFailure } from '../domain/submission'
 import { MGEN_LIMITS } from '../domain/values'
 import type { ReceivedImage } from '../queue/submission-intake'
-import { MultipartError, multipartBoundary, readMultipart } from './multipart'
+import { MultipartError, multipartBoundary, readMultipart } from '../../http/multipart'
 
 /** The most a `request` part may hold. */
 const REQUEST_PART_MAX_BYTES = 1024 * 1024

@@ -1,6 +1,5 @@
 // Internal API routes split out of routes.ts (scalability item 5.1); registered by registerApi in their original order.
-import type { Hono, MiddlewareHandler } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
+import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { existsSync, renameSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Deps } from '../deps'
@@ -14,6 +13,7 @@ import { gcAbandonedZipInstalls, installZipEngine, MAX_ZIP_BYTES, packagedAndroi
 import { err, body, stringFieldRefusal } from './http'
 import { engineWork, engineWorkBusy, autoTuneUpdateBlock, engineBusy, ENGINE_ENABLE_BUSY, type EngineJobs } from './engine-work'
 import { sweepPurgeTrash, discardPurgeTrash } from './engine-trash'
+import { type StagedUpload, stageZipUpload, UploadFormError, UploadTooLarge } from './engine-zip-staging'
 import { isCatalogRepo } from './build-routes'
 
 /** Adding an engine: by path, by scan, or by .zip upload; and deleting a Disabled build. */
@@ -111,11 +111,10 @@ export function registerEngineRegistryRoutes(app: Hono, d: Deps, jobs: EngineJob
   // probe succeeded. Same response shape and registration path as /engines/scan, so the
   // Add-engine dialog's confirm step works unchanged, and DELETE ?purge=1 removes the
   // extracted files through the existing sourceBuildDirOf rule — no new delete path.
-  // Guards that need only headers and daemon state — deliberately BEFORE bodyLimit: a
-  // chunked request (no Content-Length) is fully buffered by bodyLimit before the handler
-  // sees it, so a cross-site or unauthenticated POST must be refused, and the upload slot
-  // reserved, before up to MAX_ZIP_BYTES of a body nobody validated is held in memory —
-  // and so the slot also covers the time the body itself spends streaming in.
+  // Guards that need only headers and daemon state, run before any of the body is read: a
+  // cross-site or unauthenticated POST is refused, and the upload slot reserved, before up to
+  // MAX_ZIP_BYTES of a body nobody validated is written to disk — and so the slot also covers
+  // the time the body itself spends streaming in.
   const zipUploadGuard: MiddlewareHandler = async (c, next) => {
     // multipart/form-data needs no CORS preflight, so /api's CORS policy (server.ts) doesn't
     // stop a cross-site POST — refuse anything a browser marks as coming from another site.
@@ -144,79 +143,22 @@ export function registerEngineRegistryRoutes(app: Hono, d: Deps, jobs: EngineJob
       engineWork.zipUploadInFlight = false
     }
   }
-  app.post('/api/v1/engines/zip', zipUploadGuard, bodyLimit({
-    // Content-Length can lie and a chunked request has none — bodyLimit enforces the cap
-    // while the body STREAMS in, aborting as soon as the limit is crossed (a chunked body
-    // that stays under the cap is still buffered before the handler runs, which is why the
-    // header guards above sit ahead of it). The 1 MiB slack over MAX_ZIP_BYTES is the
-    // multipart framing, so an exactly-capped archive still reaches the precise
-    // file.size check below.
-    maxSize: MAX_ZIP_BYTES + 1024 * 1024,
-    onError: (c) => err(c, 413, 'zip_too_large', `Engine zips are capped at ${MAX_ZIP_BYTES / (1024 * 1024 * 1024)} GiB.`),
-  }), async (c) => {
-    let file: File
+  // The archive is staged to a file as it streams in, capped as it arrives (engine-zip-staging.ts, DLSF-C-042), and
+  // the staged file is removed when the request ends, whatever the outcome. A declared length over the cap is refused
+  // before any of the body is read.
+  app.post('/api/v1/engines/zip', zipUploadGuard, async (c) => {
+    if (Number(c.req.header('content-length') ?? 0) > MAX_ZIP_BYTES + 1024 * 1024) return zipTooLarge(c)
+    let staged: StagedUpload
     try {
-      const f = (await c.req.parseBody())['file']
-      if (!(f instanceof File)) return err(c, 400, 'invalid_config_value', 'A multipart form with one "file" field is required.')
-      file = f
-    } catch {
-      return err(c, 400, 'invalid_config_value', 'Could not read the uploaded form data.')
-    }
-    if (file.size > MAX_ZIP_BYTES)
-      return err(c, 413, 'zip_too_large', `Engine zips are capped at ${MAX_ZIP_BYTES / (1024 * 1024 * 1024)} GiB.`)
-    const enginesRoot = join(d.store.dir(), 'engines')
-    gcAbandonedZipInstalls(enginesRoot, [...d.registry.list().engines, ...d.registry.customSources()].map((e) => e.binPath))
-    // A same-named zip replaces this flow's OWN prior install in place (rebuild semantics
-    // — proven by the marker installZipEngine writes); any OTHER claim on the folder is
-    // refused instead of deleted: a registered engine that is merely STOPPED would lose
-    // its files (a 1-click git build made before ADR-387 slugs to the bare repo name, so
-    // ik_llama.cpp.zip collides with an ik_llama.cpp build, clone included), and a
-    // remembered custom source is a Disabled engine's Enable path.
-    const targetDir = join(enginesRoot, 'build', zipBuildDirName(file.name))
-    const claims = (p: string) => isEngineInBuildDir(p, targetDir)
-    const occupant =
-      d.registry.list().engines.find((e) => claims(e.binPath)) ??
-      d.registry.customSources().find((s) => claims(s.binPath))
-    // The occupant's folder as spelled on disk, as for a release install: claims() ignores case, but a case-sensitive
-    // file system (Linux) would not find the marker under the upload's spelling, so re-uploading 'mybuild.zip' over an
-    // install from 'MyBuild.zip' was refused as someone else's folder instead of replacing it in place.
-    const occupantDir = occupant ? sourceBuildDirOf(occupant.binPath, enginesRoot) : null
-    const installDir = occupantDir && occupantDir.toLowerCase() === targetDir.toLowerCase() ? occupantDir : targetDir
-    if (occupant && !existsSync(join(installDir, ZIP_BUILD_MARKER)))
-      return err(c, 409, 'build_dir_taken', `The build folder "${basename(installDir)}" already belongs to "${occupant.name}" — rename the zip or delete that engine first.`)
-    // The replace guard runs before the install AND again at the swap (blockSwap): an
-    // engine can be started onto the target files mid-upload.
-    const replaceBlocked = (): string | null => {
-      // The loaded model's engine counts too: an install or Enable activates another engine without stopping it.
-      const r = [d.registry.active(), d.manager.currentOpts()?.engine].find((e) => e && isEngineInBuildDir(e.binPath, targetDir))
-      if (r && engineBusy(d)) return `Stop "${r.name}" before replacing its files — the upload extracts over its build folder.`
-      // Nor the engine auto-tune is running on, which engineBusy reads as idle between two probes: the same-named
-      // re-upload refreshes it in place (autoTuneUpdateBlock).
-      return autoTuneUpdateBlock(d, (t) => claims(t.binPath), "replacing this engine's files")
-    }
-    const early = replaceBlocked()
-    if (early) return err(c, 409, 'engine_in_use', early)
-    try {
-      const res = await installZipEngine(enginesRoot, file.name, Buffer.from(await file.arrayBuffer()), {
-        blockSwap: replaceBlocked,
-        slug: basename(installDir),
-      })
-      // The swap already happened. If a registered engine lives in the target dir this
-      // was the same-named re-upload — the "update my custom build" case — so refresh
-      // THAT engine's probed identity in place (id and name kept; a plain POST /engines
-      // would register a second engine on one binary, and purging either would delete
-      // the files both use) and tell the dialog it was an update rather than a new engine.
-      const prior = res.found ? d.registry.list().engines.find((e) => claims(e.binPath)) : undefined
-      if (res.found && prior) {
-        d.registry.refresh(prior.id, { version: res.version, capabilities: res.capabilities }, res.binPath)
-        return c.json({ ...res, updated: { id: prior.id, name: prior.name } })
-      }
-      return c.json(res)
+      staged = await stageZipUpload(c.req.raw, join(d.store.dir(), 'engines', '.uploads'), MAX_ZIP_BYTES)
     } catch (e) {
-      if (e instanceof SwapBlockedError) return err(c, 409, 'engine_in_use', e.message)
-      if (e instanceof ZipError) return err(c, e.code === 'zip_too_large' ? 413 : 400, e.code, e.message)
-      if (e instanceof ProbeError) return err(c, 400, e.code, e.message)
-      return err(c, 500, 'internal', (e as Error).message)
+      if (e instanceof UploadTooLarge) return zipTooLarge(c)
+      return err(c, 400, 'invalid_config_value', e instanceof UploadFormError ? e.message : 'Could not read the uploaded form data.')
+    }
+    try {
+      return await installStagedZip(c, d, staged)
+    } finally {
+      rmSync(staged.path, { force: true })
     }
   })
 
@@ -287,4 +229,67 @@ export function registerEngineRegistryRoutes(app: Hono, d: Deps, jobs: EngineJob
     void discardPurgeTrash(trash)
     return c.json({ ok: true })
   })
+}
+
+function zipTooLarge(c: Context): Response {
+  return err(c, 413, 'zip_too_large', `Engine zips are capped at ${MAX_ZIP_BYTES / (1024 * 1024 * 1024)} GiB.`)
+}
+
+/** Installs a staged engine zip into its build folder: the occupancy and replace guards, the install, and the
+ *  refresh of a same-named prior install. */
+async function installStagedZip(c: Context, d: Deps, staged: StagedUpload): Promise<Response> {
+  const enginesRoot = join(d.store.dir(), 'engines')
+  gcAbandonedZipInstalls(enginesRoot, [...d.registry.list().engines, ...d.registry.customSources()].map((e) => e.binPath))
+  // A same-named zip replaces this flow's OWN prior install in place (rebuild semantics
+  // — proven by the marker installZipEngine writes); any OTHER claim on the folder is
+  // refused instead of deleted: a registered engine that is merely STOPPED would lose
+  // its files (a 1-click git build made before ADR-387 slugs to the bare repo name, so
+  // ik_llama.cpp.zip collides with an ik_llama.cpp build, clone included), and a
+  // remembered custom source is a Disabled engine's Enable path.
+  const targetDir = join(enginesRoot, 'build', zipBuildDirName(staged.fileName))
+  const claims = (p: string) => isEngineInBuildDir(p, targetDir)
+  const occupant =
+    d.registry.list().engines.find((e) => claims(e.binPath)) ??
+    d.registry.customSources().find((s) => claims(s.binPath))
+  // The occupant's folder as spelled on disk, as for a release install: claims() ignores case, but a case-sensitive
+  // file system (Linux) would not find the marker under the upload's spelling, so re-uploading 'mybuild.zip' over an
+  // install from 'MyBuild.zip' was refused as someone else's folder instead of replacing it in place.
+  const occupantDir = occupant ? sourceBuildDirOf(occupant.binPath, enginesRoot) : null
+  const installDir = occupantDir && occupantDir.toLowerCase() === targetDir.toLowerCase() ? occupantDir : targetDir
+  if (occupant && !existsSync(join(installDir, ZIP_BUILD_MARKER)))
+    return err(c, 409, 'build_dir_taken', `The build folder "${basename(installDir)}" already belongs to "${occupant.name}" — rename the zip or delete that engine first.`)
+  // The replace guard runs before the install AND again at the swap (blockSwap): an
+  // engine can be started onto the target files mid-upload.
+  const replaceBlocked = (): string | null => {
+    // The loaded model's engine counts too: an install or Enable activates another engine without stopping it.
+    const r = [d.registry.active(), d.manager.currentOpts()?.engine].find((e) => e && isEngineInBuildDir(e.binPath, targetDir))
+    if (r && engineBusy(d)) return `Stop "${r.name}" before replacing its files — the upload extracts over its build folder.`
+    // Nor the engine auto-tune is running on, which engineBusy reads as idle between two probes: the same-named
+    // re-upload refreshes it in place (autoTuneUpdateBlock).
+    return autoTuneUpdateBlock(d, (t) => claims(t.binPath), "replacing this engine's files")
+  }
+  const early = replaceBlocked()
+  if (early) return err(c, 409, 'engine_in_use', early)
+  try {
+    const res = await installZipEngine(enginesRoot, staged.fileName, staged.path, {
+      blockSwap: replaceBlocked,
+      slug: basename(installDir),
+    })
+    // The swap already happened. If a registered engine lives in the target dir this
+    // was the same-named re-upload — the "update my custom build" case — so refresh
+    // THAT engine's probed identity in place (id and name kept; a plain POST /engines
+    // would register a second engine on one binary, and purging either would delete
+    // the files both use) and tell the dialog it was an update rather than a new engine.
+    const prior = res.found ? d.registry.list().engines.find((e) => claims(e.binPath)) : undefined
+    if (res.found && prior) {
+      d.registry.refresh(prior.id, { version: res.version, capabilities: res.capabilities }, res.binPath)
+      return c.json({ ...res, updated: { id: prior.id, name: prior.name } })
+    }
+    return c.json(res)
+  } catch (e) {
+    if (e instanceof SwapBlockedError) return err(c, 409, 'engine_in_use', e.message)
+    if (e instanceof ZipError) return err(c, e.code === 'zip_too_large' ? 413 : 400, e.code, e.message)
+    if (e instanceof ProbeError) return err(c, 400, e.code, e.message)
+    return err(c, 500, 'internal', (e as Error).message)
+  }
 }
