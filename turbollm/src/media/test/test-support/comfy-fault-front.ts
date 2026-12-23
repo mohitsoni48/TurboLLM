@@ -4,9 +4,12 @@
 // unchanged, so the stub keeps recording what reached the engine; with the stub stopped, it is answered 502. Faults apply to the next matching request only unless `sticky` is set.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { type AddressInfo, connect } from 'node:net'
+import { pipeline } from 'node:stream/promises'
 import type { ComfyStub } from './comfy-stub'
 
 const HOP_BY_HOP = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive'])
+/** The longest a forwarded request may wait on the stub, so a stalled stub fails the test instead of holding it. */
+const FORWARD_DEADLINE_MS = 30_000
 
 export type EngineFault =
   | { path: '/upload/image'; answer: { status: number; body: unknown } }
@@ -52,8 +55,13 @@ export class ComfyFaultFront {
       const back = connect(Number(upstream.port), upstream.hostname, () => {
         back.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`)
         back.write(head)
-        back.pipe(socket)
-        socket.pipe(back)
+        // Either direction ending in error (or the front stopping) closes both sockets.
+        const closeBoth = (): void => {
+          back.destroy()
+          socket.destroy()
+        }
+        pipeline(back, socket).catch(closeBoth)
+        pipeline(socket, back).catch(closeBoth)
       })
       this.piped.add(back)
       this.piped.add(socket)
@@ -111,7 +119,12 @@ export class ComfyFaultFront {
     for (const [key, value] of Object.entries(req.headers)) {
       if (typeof value === 'string' && !HOP_BY_HOP.has(key)) forwarded[key] = value
     }
-    const answer = await fetch(`${this.stub.url}${req.url ?? '/'}`, { method: req.method, headers: forwarded, body: body.length > 0 ? body : undefined })
+    const answer = await fetch(`${this.stub.url}${req.url ?? '/'}`, {
+      method: req.method,
+      headers: forwarded,
+      body: body.length > 0 ? body : undefined,
+      signal: forwardSignal(res),
+    })
     const headers: Record<string, string> = {}
     answer.headers.forEach((value, key) => {
       if (key !== 'content-length' && key !== 'transfer-encoding' && key !== 'connection') headers[key] = value
@@ -119,6 +132,13 @@ export class ComfyFaultFront {
     res.writeHead(answer.status, headers)
     res.end(Buffer.from(await answer.arrayBuffer()))
   }
+}
+
+/** Ends a forwarded request when the caller hangs up or the deadline passes. */
+function forwardSignal(res: ServerResponse): AbortSignal {
+  const callerGone = new AbortController()
+  res.on('close', () => callerGone.abort())
+  return AbortSignal.any([callerGone.signal, AbortSignal.timeout(FORWARD_DEADLINE_MS)])
 }
 
 function read(req: IncomingMessage): Promise<Buffer> {

@@ -3,10 +3,11 @@
 // Also the two fault-injection seams CHEF-C-043.2 and CHEF-C-044.4 need (the model answer read, the skill library
 // import's reads), typed as the seam plan names them.
 import assert from 'node:assert/strict'
-import { chmodSync, type Dirent, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, type Dirent, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
+import { writeFileAtomicSync } from '../../../util/atomic-write'
 import { waitUntil } from '../../../media/test/test-support/jobs-capture'
 import type { ChatMediaRig } from '../../media/test/test-support/chat-media-rig'
 
@@ -65,7 +66,7 @@ export function scratchFolder(t: TestContext, prefix: string): string {
 /** Writes `content` at `path`, making it unreadable when `readable` is false (restored when the test ends). */
 export function writeEntry(t: TestContext, path: string, content: string, readable = true): void {
   mkdirSync(join(path, '..'), { recursive: true })
-  writeFileSync(path, content)
+  writeFileAtomicSync(path, content)
   if (!readable) {
     chmodSync(path, 0o000)
     t.after(() => {
