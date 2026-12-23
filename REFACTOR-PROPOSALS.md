@@ -2643,3 +2643,23 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Safety net:** RTMD held-turns flows, MGEN-C-031 suites.
 - **Size and risk:** two callers: low.
 - **Blocks this feature?** No.
+
+## RTMD-TEST-RP-1: token usage stats read the wall clock and the process time zone directly
+
+- **Where:** `turbollm/src/chat/usage-stats.ts:158`, `:195`, `:252-256`, `:444`, `:747` (`new Date()`, `getHours()`, `getDate()` on the process zone).
+- **Problem:** the clock and the local zone are hidden dependencies, not an injected boundary (code-quality standard, Structure: every clock read goes through an injected boundary).
+- **Evidence:** the route-modules corpus case `ch-tokens-usage` answered differently once the local hour changed (RTMD-IMPL-SF-4); the test now has to freeze `Date` globally and set `process.env.TZ` for the whole process to pin it.
+- **Proposal:** `tokenUsageStats(range, now: Date, zone: string)` with the route passing the daemon's clock and the configured or system zone; the day and hour keys computed with `Intl.DateTimeFormat` in that zone.
+- **Safety net:** the `ch-tokens-usage` corpus case (fixed clock and zone), the existing usage-stats suites.
+- **Size and risk:** `usage-stats.ts`, `db.ts` (its facade), `chat/routes/memory-usage-routes.ts`: low.
+- **Blocks this feature?** No.
+
+## RTMD-TEST-RP-2: a stale comment in the agent body suite names `chat/chat-routes.ts`
+
+- **Where:** `turbollm/src/chat/chat-agent-routes.body.test.ts:160-161`.
+- **Problem:** the comment says chat-routes.ts checks the body shape itself; after route-modules no chat file declares its own `body<` reader (the expected list no longer names it). Comments that lie are noise (code-quality standard, Comments).
+- **Evidence:** the expected list on line 163 dropped `chat/chat-routes.ts`; RTMD-C-002.10 to 002.14 allow only the list change, not the comment.
+- **Proposal:** after route-modules lands, reword the comment to name `api/request-body.ts` as the chat routes' reader.
+- **Safety net:** the test itself.
+- **Size and risk:** one comment: none.
+- **Blocks this feature?** No.
