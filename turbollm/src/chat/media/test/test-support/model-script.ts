@@ -8,8 +8,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-/** One step of a scripted engine reply. The daemon's stream parser withholds up to 29 characters as <think> lookahead
- *  (generation-core.ts), so text before a `hold` must be longer than that to reach the turn stream while held. */
+/** One step of a scripted engine reply. The daemon's stream parser holds back only an end that could start a tag
+ *  (parser.ts, chat-engine-fixes CHEF-C-031), so text before a `hold` reaches the turn stream while held unless its
+ *  end could start one. */
 export type ScriptStep =
   | { text: string; hold?: boolean }
   | { call: string; args: Record<string, unknown>; id?: string }

@@ -52,12 +52,14 @@ test('think: close tag split across chunks does not emit partial tag as reasonin
 })
 
 test('think: EOS with open think block flushes remaining buf as reasoning', () => {
+  // Only an end that could start the closer is held (`</thi`); the rest was released as reasoning by its read.
   const state = initParseState()
-  const { state: s2 } = feedChunk(state, `${THINK_OPEN}partial`)
+  const { state: s2, events: fed } = feedChunk(state, `${THINK_OPEN}partial</thi`)
+  assert.deepEqual(fed, [{ type: 'reasoning', text: 'partial' }])
   const events = flushState(s2)
   assert.equal(events.length, 1)
   assert.equal(events[0].type, 'reasoning')
-  assert.equal(events[0].text, 'partial')
+  assert.equal(events[0].text, '</thi')
 })
 
 // ── GPT-OSS channel format ────────────────────────────────────────────────
@@ -133,11 +135,12 @@ test('skipFinal: whitespace prefix + multi-chunk content after CHAN_FINAL_SKIP',
   assert.equal(delta, 'part1 part2')
 })
 
-test('skipFinal: no CHAN_FINAL_SKIP present — buf cleared, phase becomes content', () => {
-  // When the skip token is not found, buf is cleared and subsequent chunks emit normally.
+test('skipFinal: no CHAN_FINAL_SKIP present — the text after the closer is content, buf cleared', () => {
+  // When the skip token is not found, the text after the closer is shown as content (CHEF-C-032), nothing is held,
+  // and subsequent chunks emit normally.
   const state = initParseState()
-  const { state: s2 } = feedChunk(state, `${CHAN_ANALYSIS_OPEN}r${CHAN_CLOSE}junk_no_skip_token`)
-  assert.equal(s2.phase, 'content')
+  const { state: s2, events: fed } = feedChunk(state, `${CHAN_ANALYSIS_OPEN}r${CHAN_CLOSE}junk_no_skip_token`)
+  assert.equal(fed.filter(e => e.type === 'delta').map(e => e.text).join(''), 'junk_no_skip_token')
   assert.equal(s2.buf, '')
   // Subsequent content emits as delta
   const { events } = feedChunk(s2, 'next chunk')
@@ -163,19 +166,19 @@ test('skipFinal: partial CHAN_FINAL_SKIP held in buf until complete', () => {
 
 test('EOS flush: reasoning phase flushes remaining buf as reasoning event', () => {
   const state = initParseState()
-  const { state: s2 } = feedChunk(state, `${THINK_OPEN}incomplete reasoning`)
+  const { state: s2 } = feedChunk(state, `${THINK_OPEN}incomplete reasoning</th`)
   const events = flushState(s2)
-  // feedChunk emits a safe portion immediately; flushState emits the buffered tail.
+  // feedChunk emits a safe portion immediately; flushState emits the buffered tail (the possible closer start).
   // Together they must equal the full input.
   assert(events.length === 1, 'flushState must emit the buffered tail')
   assert.equal(events[0].type, 'reasoning')
   const fullFromFlush = events[0].text
   assert(fullFromFlush.length > 0, 'tail must be non-empty')
   // Verify full reasoning text across feedChunk events + flush
-  const { events: e1 } = feedChunk(initParseState(), `<think>incomplete reasoning`)
+  const { events: e1 } = feedChunk(initParseState(), `<think>incomplete reasoning</th`)
   // (e1 holds the safe-flushed prefix; events holds the tail from s2)
   const total = [...e1, ...events].filter(e => e.type === 'reasoning').map(e => e.text).join('')
-  assert.equal(total, 'incomplete reasoning')
+  assert.equal(total, 'incomplete reasoning</th')
 })
 
 test('EOS flush: skipFinal phase flushes remaining buf as delta (truncated stream)', () => {
@@ -206,12 +209,15 @@ test('EOS flush: content phase flushes remaining buf as delta', () => {
 
 // ── lookahead buffering ───────────────────────────────────────────────────
 
-test('lookahead: chunk shorter than 29 chars is held in buf, not emitted', () => {
+test('lookahead: a short chunk is emitted at once; only an end that could start a tag is held in buf', () => {
   const state = initParseState()
-  const { state: s2, events } = feedChunk(state, 'Hello')  // 5 chars, well below 29
-  assert.equal(events.length, 0)
+  const { state: s2, events } = feedChunk(state, 'Hello')  // 5 chars, none of which can start a tag
+  assert.deepEqual(events, [{ type: 'delta', text: 'Hello' }])
   assert.equal(s2.phase, 'initial')
-  assert.equal(s2.buf, 'Hello')
+  assert.equal(s2.buf, '')
+  const { state: s3, events: e3 } = feedChunk(initParseState(), 'Hi <thi')
+  assert.deepEqual(e3, [{ type: 'delta', text: 'Hi ' }])
+  assert.equal(s3.buf, '<thi')
 })
 
 test('lookahead: chunk longer than 29 chars flushes content as delta', () => {
@@ -320,11 +326,11 @@ test('marks: a note quoted later in a reply is not touched', () => {
 })
 
 // Review B-1: a tool call ends the round's text for now. What the lookahead held is released then, once.
-test('releaseHeld: a short line held by the lookahead is released at once, and not again at the end', () => {
-  const fed = feedChunk(initParseState(), 'Let me check that.')
-  assert.deepEqual(fed.events, [])
+test('releaseHeld: an end held by the lookahead is released at once, and not again at the end', () => {
+  const fed = feedChunk(initParseState(), 'Let me check <thi')
+  assert.deepEqual(fed.events, [{ type: 'delta', text: 'Let me check ' }])
   const released = releaseHeld(fed.state)
-  assert.deepEqual(released.events, [{ type: 'delta', text: 'Let me check that.' }])
+  assert.deepEqual(released.events, [{ type: 'delta', text: '<thi' }])
   assert.deepEqual(flushState(released.state), [])
 })
 
@@ -334,8 +340,8 @@ test('releaseHeld: text after the release streams on as content', () => {
 })
 
 test('releaseHeld: reasoning still open is released as reasoning', () => {
-  const fed = feedChunk(initParseState(), `${THINK_OPEN}weighing it`)
+  const fed = feedChunk(initParseState(), `${THINK_OPEN}weighing it</thi`)
   const released = releaseHeld(fed.state)
   assert.deepEqual(released.events.map((e) => e.type), ['reasoning'])
-  assert.equal(fed.events.map((e) => e.text).join('') + released.events[0].text, 'weighing it')
+  assert.equal(fed.events.map((e) => e.text).join('') + released.events[0].text, 'weighing it</thi')
 })
