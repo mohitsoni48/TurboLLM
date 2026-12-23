@@ -15,7 +15,6 @@ import { MediaModule, NO_GPU_HOLD } from './media-module'
 import { MediaReferences } from './media-references'
 import { GuardGpuHold } from './gpu-hold'
 import { SwapRecord } from './queue/swap-record'
-import { type GivenWorkflow, legacyWorkflows } from './queue/workflows'
 import type { Mode } from './domain/values'
 import type { DownloadManager } from '../downloads/downloads'
 import { type GalleryBootOptions, GalleryModule } from './gallery/gallery-module'
@@ -28,8 +27,6 @@ export interface MediaBootOptions {
   backends?: Record<string, unknown>
   clock?: MediaClock
   platform?: 'desktop' | 'android'
-  /** Test builds only: workflows used in place of their mode's default (a flow's precondition, MGEN-C-013.4). */
-  workflows?: readonly GivenWorkflow[]
   /** Test builds only: the workflow manifest file read in place of the bundled one (MGWF-C-102, the manifest seam). */
   workflowManifest?: string
   /** Test builds only: shortened ComfyUI call deadlines (CHEF-C-062); production keeps 30 s per call, 120 s per upload. */
@@ -68,7 +65,6 @@ export async function bootMedia(opts: {
     backends: (opts.media?.backends ?? {}) as Record<string, MediaBackend>,
     gpu: hold ?? NO_GPU_HOLD,
     platform: opts.media?.platform ?? (process.platform === 'android' ? 'android' : 'desktop'),
-    legacyWorkflows: legacyWorkflows(opts.media?.workflows),
     workflowManifest: opts.media?.workflowManifest,
     comfyDeadlines: opts.media?.comfyDeadlines,
     activeWorkflows: activeChoices(opts.store),

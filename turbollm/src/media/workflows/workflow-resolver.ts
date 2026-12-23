@@ -1,13 +1,10 @@
 // The port the parent's intake calls (MGWF-C-106): a checked submission resolved against the named or active
 // workflow, its readiness (MGWF-C-012), ranges, size, length, seed and steps, with the graph copy fixed on the job.
-// A test build's legacy override (MediaBootOptions.workflows) keeps the parent's resolution for its mode, and fixes the
-// built-in graph on the job, so a local backend never builds one itself (CHEF-C-071.3).
-import { promptGraph } from '../backend/comfyui/comfyui-graph'
+// The local backend runs only the graph fixed here on the job (CHEF-C-071.1, CHEF-C-071.3).
 import type { FieldFailure } from '../domain/submission'
-import { type Mode, takesInputImage } from '../domain/values'
+import type { Mode } from '../domain/values'
 import { fillString } from '../strings'
 import type { ImageFacts, WorkflowIntake, WorkflowResolver } from '../queue/submission-intake'
-import { ignoredFields, legacyResolved, type WorkflowDefinition } from '../queue/workflows'
 import { drawSeed } from '../queue/submission-intake'
 import { type Refusal, type ResolvableWorkflow, type Resolved, resolveSubmission, type Submission } from './domain/resolve'
 import type { WorkflowCatalog, WorkflowNow } from './workflow-catalog'
@@ -17,13 +14,10 @@ const FIELD_NAMES: Record<string, string> = { length: 'length_s' }
 export class CatalogResolver implements WorkflowResolver {
   constructor(
     private readonly catalog: WorkflowCatalog,
-    private readonly legacy: ReadonlyMap<Mode, WorkflowDefinition>,
     private readonly random: () => number,
   ) {}
 
   async resolve(mode: Mode, requested: Record<string, unknown>, image: ImageFacts | null): Promise<WorkflowIntake> {
-    const legacy = this.legacy.get(mode)
-    if (legacy && requested.workflow_id === undefined) return legacyIntake(mode, legacy, requested, image, drawSeed(this.random))
     if (await this.catalog.listing.follow()) this.catalog.publish('readiness')
     const resolution = resolveSubmission({
       workflows: this.resolvable(mode),
@@ -67,17 +61,6 @@ export class CatalogResolver implements WorkflowResolver {
 /** On a forwarding device the media host resolves: the request goes on as asked (MGEN-C-005). */
 export const PASS_THROUGH_RESOLVER: WorkflowResolver = {
   resolve: async (_mode, requested) => ({ ok: true, workflow: { name: 'forwarded', version: '0' }, resolved: { ...requested }, ignored: [] }),
-}
-
-/** The built-in graph's input image node and input, filled with the uploaded image's name at hand-over. */
-const LEGACY_INPUT_TARGET: [string, string] = ['10', 'image']
-
-function legacyIntake(mode: Mode, workflow: WorkflowDefinition, requested: Record<string, unknown>, image: ImageFacts | null, seed: number): WorkflowIntake {
-  const resolved = legacyResolved(workflow, requested, image, seed)
-  const withInput = takesInputImage(mode) && image !== null
-  const graph = promptGraph(mode, resolved, withInput ? '' : null)
-  const fixed = { name: workflow.name, version: workflow.version, graph, inputImageTargets: withInput ? [LEGACY_INPUT_TARGET] : [] }
-  return { ok: true, workflow: fixed, resolved, ignored: ignoredFields(workflow, requested) }
 }
 
 function resolvableOf(now: WorkflowNow): ResolvableWorkflow {

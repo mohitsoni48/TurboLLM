@@ -22,8 +22,6 @@ import { JobRunner } from './queue/job-runner'
 import { QueueStatus } from './queue/queue-status'
 import { AcceptanceLock } from './queue/acceptance-lock'
 import { JobIntake } from './queue/job-intake'
-import type { WorkflowDefinition } from './queue/workflows'
-import type { Mode } from './domain/values'
 import { PASS_THROUGH_RESOLVER } from './workflows/workflow-resolver'
 import { WorkflowsModule } from './workflows/workflows-module'
 import type { ModelFileDownloads } from './workflows/model-downloads'
@@ -50,8 +48,6 @@ export interface MediaModuleOptions {
   gpu: QueueGpuHold
   /** A forwarding device (the Android daemon) hands every job and media item to its linked media host (MGEN-W-001). */
   platform: 'desktop' | 'android'
-  /** Test builds only: a workflow taking its mode's place with the parent's resolution (MGEN-C-013.4). */
-  legacyWorkflows: ReadonlyMap<Mode, WorkflowDefinition>
   /** Test builds only: the manifest file read in place of the bundled one (MGWF-C-102). */
   workflowManifest?: string
   /** Test builds only: shortened ComfyUI call deadlines (CHEF-C-062). */
@@ -177,7 +173,6 @@ export class MediaModule {
     return new WorkflowsModule({
       dataDir: options.dataDir,
       manifestPath: options.workflowManifest,
-      legacy: options.legacyWorkflows,
       activeChoices: options.activeWorkflows,
       availability: () => this.jobs.availability(),
       nodeListing: (signal) => this.backend.nodeListing(signal),
