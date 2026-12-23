@@ -18,7 +18,7 @@ import { registerStrataKey } from './engine-headers'
 import { koboldcppServerCommand } from './koboldcpp'
 import { llamafileServerCommand } from './llamafile'
 import { slotCacheDir } from './slot-cache'
-import { hostFailureMessage } from './host-deps'
+import { binaryNeedsGlibcHere, hostFailureMessage } from './host-deps'
 import { nativeEngineEnv } from './native-env'
 import { emitInvalidation } from '../events/bus'
 import { probeAudioInput, probeAudioOutput } from './modalities'
@@ -1445,7 +1445,7 @@ function readProcessActivity(pid: number): number | null {
  *  own message (compat.ts). */
 export function exitHostFailureMessage(engine: Pick<Engine, 'kind' | 'binPath'>, wasStarting: boolean, logTail: string[]): string | null {
   if (!wasStarting || isPythonEngine(engine.kind, engine.binPath)) return null
-  return hostFailureMessage(logTail.join('\n'))
+  return hostFailureMessage(logTail.join('\n'), undefined, undefined, () => binaryNeedsGlibcHere(engine.binPath))
 }
 
 /** Whether this engine runs in a Python environment (MLX, vLLM, SGLang, Laya, the Python LiteRT-LM server) rather than

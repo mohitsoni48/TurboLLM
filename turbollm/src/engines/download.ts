@@ -15,12 +15,12 @@ import { tetheredExecFile } from '../util/tether'
 import { API_TIMEOUT_MS, LISTING_TIMEOUT_MS, createIdleAbort, withTimeout } from '../util/fetch-timeout'
 import { getSysInfo, primaryVendor, type GpuVendor } from '../sysinfo/sysinfo'
 import { quotePowerShellArg } from '../util/shell-command'
-// nvidia-smi and probe are leaf modules (the former imports only node builtins, the latter
-// only config and host-deps, which imports only util/tether), so importing them keeps this
-// module free of an import cycle.
+// None of these three imports this module back, directly or through another one, so they
+// add no import cycle. import-cycles.test.ts checks that for every module (download.ts is
+// watched there), which keeps this true as their own imports change.
 import { driverMaxCuda, nvidiaComputeCaps } from './nvidia-smi'
 import { listDevices, ProbeError } from './probe'
-import { describeHostProblem, distroFamily, glibcVersionRuntime, readOsRelease, versionLess } from './host-deps'
+import { describeHostProblem, distroFamily, glibcVersionRuntime, muslHost, readOsRelease, versionLess, type HostDiagnosis } from './host-deps'
 import { extractZipAll } from './zip-reader'
 
 // Tied to the daemon (util/tether.ts): an extraction the daemon does not live to see ends with it. Its errors
@@ -622,13 +622,22 @@ function removeAfterFailure(path: string): void {
 
 /** PURE: the host-too-old error for an official Linux archive of `tag` on a host with glibc `have`, or null when it
  *  can run there, or when that cannot be told: another tag (only LLAMA_BUILD's floor was measured), a non-Linux or
- *  musl host (`have` null), or a build that is not an official ubuntu archive. Fails open: when unsure, the download
- *  goes ahead and the probe decides. */
+ *  musl host (`have` null; hostIsMuslForBuild covers musl), or a build that is not an official ubuntu archive. Fails
+ *  open: when unsure, the download goes ahead and the probe decides. */
 export function hostTooOldForBuild(backend: BackendDef, tag: string, have: string | null, osRelease = ''): ProbeError | null {
   if (!have || tag !== LLAMA_BUILD || !backend.assets.some((a) => a.includes('-bin-ubuntu-'))) return null
   if (!versionLess(have, LLAMA_BUILD_LINUX_MIN_GLIBC)) return null
   const d = { missingLibraries: [], tooOld: [`GLIBC_${LLAMA_BUILD_LINUX_MIN_GLIBC}`] }
   return new ProbeError('probe_host_too_old', `${describeHostProblem(d, distroFamily(osRelease))} (This system has glibc ${have}.)`, d)
+}
+
+/** PURE: the needs-glibc error for an official Linux archive on a musl host (Alpine), or null. Every official ubuntu
+ *  archive is a glibc build, whatever its tag, so none can start there and no package changes that (host-deps.ts
+ *  MUSL_MESSAGE). `hostIsMusl` is host-deps.ts muslHost: positive evidence only, so an unsure host downloads as before. */
+export function hostIsMuslForBuild(backend: BackendDef, hostIsMusl: boolean, platform: NodeJS.Platform = process.platform): ProbeError | null {
+  if (platform !== 'linux' || !hostIsMusl || !backend.assets.some((a) => a.includes('-bin-ubuntu-'))) return null
+  const d: HostDiagnosis = { missingLibraries: [], tooOld: [], needsGlibc: true }
+  return new ProbeError('probe_needs_glibc', describeHostProblem(d, null), d)
 }
 
 /**
@@ -650,9 +659,9 @@ export async function provisionBackend(
     if (found) return found
   }
 
-  // Before any download: a host whose glibc is older than this build needs cannot run it at all.
-  const tooOld = hostTooOldForBuild(backend, tag, glibcVersionRuntime(), readOsRelease())
-  if (tooOld) throw tooOld
+  // Before any download: a musl host, or one whose glibc is older than this build needs, cannot run it at all.
+  const hostCantRun = hostIsMuslForBuild(backend, process.platform === 'linux' && muslHost()) ?? hostTooOldForBuild(backend, tag, glibcVersionRuntime(), readOsRelease())
+  if (hostCantRun) throw hostCantRun
 
   mkdirSync(destDir, { recursive: true })
   const parts = backend.assets.length

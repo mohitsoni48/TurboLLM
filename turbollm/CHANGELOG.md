@@ -34,6 +34,16 @@ published version on npm has a matching `vX.Y.Z` tag in git.
 
 ### Fixed
 - Turning on Auto-fit on an engine that doesn't support it no longer risks loading the model on the CPU.
+- On Alpine Linux, TurboLLM now says why the default engine can't run, before downloading it: the official llama.cpp
+  Linux builds are made for glibc, and Alpine uses musl. The first start downloaded the CPU and Vulkan builds and
+  ended with "Could not run the binary"; with gcompat installed it said to install `libgomp`, which can't help. The
+  message now gives the two ways that work: build llama.cpp from source on the machine, or run TurboLLM on a
+  glibc-based system (the `node:22-slim` Docker image instead of `node:22-alpine`).
+- On Arch Linux, the command to install a missing library is now `pacman -Syu`, the full upgrade Arch supports,
+  instead of the partial upgrade `pacman -Sy`. The Install button in the engine build guide, which TurboLLM runs
+  itself, keeps `pacman -Sy`, so one click doesn't upgrade the whole system.
+- The messages for an engine that can't start on Linux point to the Engines page. They said "Settings → Engines",
+  and Settings has no Engines section.
 
 ## [1.16.6] - 2026-12-23
 
