@@ -3,6 +3,8 @@
 import { isIP } from 'node:net'
 import type { PendingRequest, RiskSignal } from '../contract/computer'
 import { type AgentAction, pageAction } from './actions'
+import { ignore } from './ignore'
+import { activationOf } from './keys'
 import { bareHost } from './net-address'
 import { decideNavigation, webAddress } from './navigation-policy'
 import type {
@@ -29,8 +31,6 @@ interface Attempt {
   picture: Uint8Array
 }
 
-const ACTIVATING_KEYS = new Set(['enter', ' ', 'space', 'spacebar', 'numpadenter'])
-
 function refOf(action: AgentAction): string | undefined {
   return 'ref' in action ? action.ref : undefined
 }
@@ -51,14 +51,19 @@ function targetName({ action, page, element }: Attempt): string {
 }
 
 function riskKind(action: Actionable): string {
-  if (action.tool === 'press_key') return ACTIVATING_KEYS.has(action.key.toLowerCase()) ? 'key' : 'other-key'
+  if (action.tool === 'press_key') return activationOf(action.key) ? 'key' : 'other-key'
   return action.tool === 'answer_dialog' ? 'dialog' : action.tool
 }
 
-/** A click submits from a button; a key press also submits from a field. */
-function submittedForm(kind: string, element?: PageElement): PageElement['form'] {
-  if (kind === 'key') return element?.form
-  return kind === 'click' && element?.kind !== 'field' && element?.kind !== 'select' ? element?.form : undefined
+/** A click submits from a button. Enter also submits from a field and from a box to tick. */
+function submittedForm(action: Actionable, element?: PageElement): PageElement['form'] {
+  const form = element?.form
+  if (action.tool === 'press_key') {
+    const pressed = activationOf(action.key)
+    return pressed === 'Enter' || (pressed && !form?.byEnterOnly) ? form : undefined
+  }
+  const clicks = action.tool === 'click' && element?.kind !== 'field' && element?.kind !== 'select'
+  return clicks && !form?.byEnterOnly ? form : undefined
 }
 
 function signalsOf({ action, page, element }: Attempt): RiskSignal[] {
@@ -67,7 +72,7 @@ function signalsOf({ action, page, element }: Attempt): RiskSignal[] {
     action: kind,
     control: element && { kind: element.kind, name: element.name, accessibleName: element.accessibleName },
     field: element?.field && { ...element.field, label: element.field.label ?? readable(element.name) },
-    submitsForm: submittedForm(kind, element),
+    submitsForm: submittedForm(action, element),
     dialog: action.tool === 'answer_dialog' && page.dialog ? { kind: page.dialog.kind, accept: action.accept } : undefined,
     modelMarks: action.risky ? 'risky' : undefined,
   }).signals
@@ -107,30 +112,42 @@ export class StepPerformer {
     await this.record(action, outcome)
   }
 
-  /** True while one page load waits for the user: a second one is refused, not asked over the first. */
-  private holding = false
+  /** The page load waiting for the user: a second one is refused, not asked over the first. */
+  private held: Promise<unknown> | null = null
 
-  /** Asked by the browser before the agent's tab loads a document that may need the user. */
+  /** Settles once no page load is waiting for the user. */
+  async loadsAnswered(): Promise<void> {
+    await this.held?.catch(ignore)
+  }
+
+  /** Asked by the browser before the agent's tab, or a frame inside it, loads a document that may need the user. */
   async allowsDocument(request: DocumentRequest): Promise<boolean> {
     const granted = this.granted
+    const idle = !granted && this.run.view().state !== 'running'
     // The tab is moving while nothing of the agent's runs and it waits for the user: that is the user's own doing.
-    if (!granted && this.run.view().state !== 'running') return true
+    if (idle && !request.embedded) return true
     const { decision } = await this.navigation(request.url)
     if (decision === 'block') return false
     const stays = webAddress(request.from)?.origin === webAddress(request.url)?.origin
     const local = decision === 'ask' && !stays && request.url !== granted?.url
-    // A submission the page's markup did not reveal (a script calling form.submit()).
-    const submits = request.method !== 'GET' && !granted?.approved
+    // A page can add a frame at any moment. One that cannot be asked about now is not loaded.
+    if (idle) return !local
+    // A submission the page's markup did not reveal (a script calling form.submit()). Into a frame it counts only
+    // while an action of the agent's runs: frames send forms of their own.
+    const unapproved = request.embedded ? granted?.approved === false : !granted?.approved
+    const submits = request.method !== 'GET' && unapproved
     if (!local && !submits) return true
-    if (this.holding) return false
-    this.holding = true
+    return this.asksToLoad(request.url, local ? 'local-address' : 'form')
+  }
+
+  private async asksToLoad(url: string, risk: RiskSignal): Promise<boolean> {
+    if (this.held !== null) return false
+    const asked = this.run.ask({ kind: 'approval', site: url, target: url, risks: [risk] })
+    this.held = asked
     try {
-      const answer = await this.run.ask({
-        kind: 'approval', site: request.url, target: request.url, risks: [local ? 'local-address' : 'form'],
-      })
-      return answer.action === 'allow'
+      return (await asked).action === 'allow'
     } finally {
-      this.holding = false
+      this.held = null
     }
   }
 

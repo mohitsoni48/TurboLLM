@@ -118,8 +118,8 @@ export class ComputerService {
     this.changed('')
   }
 
-  /** The setting was turned off. */
-  async disable(): Promise<void> {
+  /** The open browser may no longer be used: the run stops and the window closes. The next run starts a new one. */
+  async stopAndClose(): Promise<void> {
     this.session?.end('stopped')
     await this.window.close()
   }

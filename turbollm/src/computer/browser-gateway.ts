@@ -57,6 +57,19 @@ function pinned(addresses: readonly string[]): LookupFunction {
 
 const fromThisMachine = (socket: Socket) => isLoopbackAddress(socket.remoteAddress ?? '')
 
+/** A site's answer passed back. This runs in an event of the request, where a throw would end the daemon, and a
+ *  site can send what the response refuses to carry: a status below 100, a trailer without chunks. */
+function relay(reply: IncomingMessage, res: ServerResponse): void {
+  reply.on('error', () => res.destroy())
+  try {
+    res.writeHead(reply.statusCode ?? 502, reply.headers)
+    reply.pipe(res)
+  } catch {
+    reply.destroy()
+    res.destroy()
+  }
+}
+
 export class BrowserGateway {
   private secret: string | null = null
   private readonly tunnels = new Set<Duplex>()
@@ -86,10 +99,13 @@ export class BrowserGateway {
     const appListeners = server.listeners('request') as ((req: IncomingMessage, res: ServerResponse) => void)[]
     server.removeAllListeners('request')
     server.on('request', (req: IncomingMessage, res: ServerResponse) => {
-      if (this.isProxyRequest(req)) void this.forward(req, res)
+      // Nothing a site or the browser sends may end the daemon: a request that cannot be handled is dropped.
+      if (this.isProxyRequest(req)) this.forward(req, res).catch(() => res.destroy())
       else for (const listener of appListeners) listener.call(server, req, res)
     })
-    server.on('connect', (req: IncomingMessage, socket: Duplex, head: Buffer) => { void this.tunnel(req, socket, head) })
+    server.on('connect', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+      this.tunnel(req, socket, head).catch(() => socket.destroy())
+    })
   }
 
   private isProxyRequest(req: IncomingMessage): boolean {
@@ -131,12 +147,13 @@ export class BrowserGateway {
     for (const name of HOP_HEADERS) delete headers[name]
     const upstream = httpRequest(
       { host: route.host, port: route.port, lookup: route.lookup, method: req.method, path: `${url.pathname}${url.search}`, headers },
-      (reply) => {
-        res.writeHead(reply.statusCode ?? 502, reply.headers)
-        reply.pipe(res)
-        reply.on('error', () => res.destroy())
-      },
+      (reply) => relay(reply, res),
     )
+    // The proxy speaks plain HTTP only here: a site that switches protocols is hung up on.
+    upstream.on('upgrade', (_reply, socket) => {
+      socket.destroy()
+      res.destroy()
+    })
     upstream.on('error', () => {
       if (res.headersSent) res.destroy()
       else res.writeHead(502, { 'Content-Length': '0' }).end()

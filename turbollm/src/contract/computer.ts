@@ -13,6 +13,11 @@ export type RunEndReason =
 export type RiskSignal =
   | 'name' | 'form' | 'unnamed-button' | 'sensitive-field' | 'confirm-dialog' | 'model-marked' | 'local-address'
 
+/** The tools the model can call. The daemon describes each to it, and the app names each in words. */
+export type ToolName =
+  | 'open_url' | 'go_back' | 'click' | 'type' | 'select' | 'press_key' | 'scroll' | 'wait' | 'answer_dialog'
+  | 'ask_user' | 'finish'
+
 export interface RunStep {
   n: number
   /** The tool the model called. */

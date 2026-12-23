@@ -5,9 +5,11 @@ import type { Browser, KeyInput } from 'puppeteer-core'
 import { Tabs, type Tab } from './browser-tabs'
 import type { GatewayAccess } from './browser-gateway'
 import {
-  chooseOption, elementFor, type FieldMark, focusAndSelect, hideFields, isOnTop, listFields, type Scan, scanPage, showFields,
+  chooseOption, elementFor, type FieldMark, focusAndSelect, hasFocus, hideFields, isOnTop, listFields, type Scan, scanPage,
+  showFields,
 } from './page-scripts'
-import { callOf, PageWorld } from './page-world'
+import { keyToPress } from './keys'
+import { callOf, namingCallOf, PageWorld } from './page-world'
 import type { ActResult, ControlledBrowser, NavigationGate, PageAction, PageObservation } from './ports'
 import { RequestGuard } from './request-guard'
 import { isSensitiveField } from './risk'
@@ -115,7 +117,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
     const texts: string[] = []
     const refs = new Map<string, number>()
     for (const context of await world.contextsOfFrames()) {
-      const scan = await world.evaluate<Scan>(context, callOf(scanPage, this.nextRef))
+      const scan = await world.evaluate<Scan>(context, namingCallOf(scanPage, this.nextRef))
       this.nextRef = scan.next
       for (const element of scan.elements) refs.set(element.ref, context)
       elements.push(...scan.elements)
@@ -139,6 +141,11 @@ export class PuppeteerBrowser implements ControlledBrowser {
       await this.settle()
       return this.blocked ? failed('blocked') : result
     } catch (e) {
+      // The load's own timer can run out while it waits for the user; the action is over only when they answer.
+      if ((e as Error).name === 'TimeoutError' && (this.guardian?.holding ?? 0) > 0) {
+        await this.settle()
+        if (!this.blocked) return { ok: true }
+      }
       return failed(this.blocked ? 'blocked' : /net::\w+/.exec((e as Error).message)?.[0] ?? 'the action did not work')
     } finally {
       this.tabs.acting = false
@@ -218,8 +225,10 @@ export class PuppeteerBrowser implements ControlledBrowser {
       const found = await this.find(ref)
       if (!found) return failed(GONE)
       await tab.session.send('DOM.focus', { objectId: found.objectId })
+      // A page can pass the focus on, and the key would then activate something else than what was judged.
+      if (!await found.world.onObject<boolean>(found.objectId, hasFocus)) return failed('the element did not keep the focus')
     }
-    await tab.page.keyboard.press((key.toLowerCase() === 'space' ? ' ' : key) as KeyInput)
+    await tab.page.keyboard.press(keyToPress(key) as KeyInput)
     return { ok: true }
   }
 
@@ -260,7 +269,7 @@ export class PuppeteerBrowser implements ControlledBrowser {
   private async coverSensitiveFields(tab: Tab): Promise<void> {
     for (const frame of tab.page.frames()) {
       if (frame.detached) continue
-      const fields = await frame.evaluate(callOf(listFields)) as FieldMark[]
+      const fields = await frame.evaluate(namingCallOf(listFields)) as FieldMark[]
       const sensitive = fields.flatMap((field, i) => (isSensitiveField(field) ? [i] : []))
       if (sensitive.length > 0) await frame.evaluate(callOf(hideFields, sensitive))
     }

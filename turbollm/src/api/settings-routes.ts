@@ -62,7 +62,7 @@ export function registerSettingsRoutes(app: Hono, d: Deps): void {
     d.store.update(parsed.apply)
     const after = d.store.snapshot()
     for (const effect of parsed.effects) await SAVE_EFFECTS[effect](d, before, after)
-    await stopComputerIfSwitchedOff(d, before, after)
+    await closeComputerBrowserIfStale(d, before, after)
     const response: SettingsPatchResponse = { ...settingsView(d.store.snapshot()), rebind: rebindAfterSave(d, before, after) }
     return c.json(response)
   })
@@ -97,9 +97,11 @@ function hostMachineOnly(stored: Config, patch: { apply: (cfg: Config) => void }
   return { message: 'Computer can only be switched from the computer running TurboLLM.', field: 'experimental.computer' }
 }
 
-/** Computer switched off: the active run stops and the browser closes. */
-async function stopComputerIfSwitchedOff(d: Deps, before: Config, after: Config): Promise<void> {
-  if (before.daemon.experimental.computer && !after.daemon.experimental.computer) await d.computer?.disable()
+/** Computer switched off, or the daemon moved to another port: the active run stops and the browser closes. A browser
+ *  left open would go on sending its proxy secret to whatever takes the old port. */
+async function closeComputerBrowserIfStale(d: Deps, before: Config, after: Config): Promise<void> {
+  const switchedOff = before.daemon.experimental.computer && !after.daemon.experimental.computer
+  if (switchedOff || after.daemon.port !== before.daemon.port) await d.computer?.stopAndClose()
 }
 
 /** What a save does beyond writing the config, keyed by the effect a SETTINGS row names. The route runs the ones a

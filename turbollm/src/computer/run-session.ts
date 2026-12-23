@@ -33,6 +33,7 @@ export interface UserAnswer {
 
 interface Waiting {
   request: PendingRequest
+  answered: Promise<UserAnswer>
   settle: (answer: UserAnswer) => void
 }
 
@@ -163,10 +164,12 @@ export class RunSession {
 
   /** Asks the user and waits, however long. Time spent here does not count toward the time limit. */
   async ask(request: Omit<PendingRequest, 'id'>): Promise<UserAnswer> {
+    // A page load can ask while the run does: the second request waits its turn, so that neither is lost.
+    while (this.waiting) await this.live(this.waiting.answered)
     this.ensureLive()
-    const answered = new Promise<UserAnswer>((settle) => {
-      this.waiting = { request: { id: randomUUID(), ...request }, settle }
-    })
+    let settle: Waiting['settle'] = ignore
+    const answered = new Promise<UserAnswer>((resolve) => { settle = resolve })
+    this.waiting = { request: { id: randomUUID(), ...request }, answered, settle }
     this.timer.startWaiting()
     this.record.state = request.kind === 'approval' ? 'waiting_approval' : 'waiting_user'
     this.save()
@@ -233,6 +236,8 @@ export class RunSession {
     const page = await this.live(window.observe())
     const picture = await this.live(window.screenshot())
     const reply = await this.reply(page, picture)
+    // Nothing is done while a page load waits for the user.
+    await this.live(performer.loadsAnswered())
     const parsed = reply ? parseReply(reply) : { action: null }
     if (!parsed.action) {
       if (this.budget.takeUnusable()) return this.end('failed', 'no-action')

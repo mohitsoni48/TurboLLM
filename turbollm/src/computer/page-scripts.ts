@@ -7,7 +7,7 @@ export interface ScannedElement {
   name: string
   accessibleName?: string
   field?: { type?: string; autocomplete?: string; label?: string }
-  form?: { method: 'get' | 'post'; action?: string; searchRole?: boolean; singleSearchBox?: boolean }
+  form?: { method: 'get' | 'post'; action?: string; searchRole?: boolean; singleSearchBox?: boolean; byEnterOnly?: boolean }
   focused?: boolean
 }
 
@@ -17,13 +17,28 @@ export interface Scan {
   next: number
 }
 
+/** How a control is named. The scan that judges a field and the pass that covers it in pictures both read it here,
+ *  so a field judged sensitive is always covered. */
+export function pageNaming() {
+  const clean = (text: unknown) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  const labelledBy = (el: any) => String(el.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+    .map((id) => (id ? el.getRootNode().getElementById(id)?.textContent ?? '' : '')).join(' ')
+  const ariaName = (el: any) => clean(el.getAttribute('aria-label') || labelledBy(el) || el.getAttribute('title'))
+  const labelText = (el: any) => clean([...(el.labels ?? [])].map((l: any) => l.innerText).join(' '))
+  const fieldName = (el: any) =>
+    labelText(el) || ariaName(el) || clean(el.getAttribute('placeholder') || el.getAttribute('name'))
+  return { clean, ariaName, labelText, fieldName }
+}
+
+export type PageNaming = ReturnType<typeof pageNaming>
+
 /** The visible interactive elements. A node keeps its ref for as long as the document lives, and a ref is never
  *  given to another node: `next` carries the count from document to document. */
-export function scanPage(next: number): Scan {
+export function scanPage(naming: PageNaming, next: number): Scan {
+  const { clean, ariaName, labelText, fieldName } = naming
   const g = globalThis as any
   const state = (g.__turbollm ??= { refs: new WeakMap(), nodes: new Map() })
   const doc = g.document
-  const clean = (text: unknown) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   const SELECTOR = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[onclick],[contenteditable=""],[contenteditable=true],' +
     '[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch]'
   const found: any[] = []
@@ -47,10 +62,6 @@ export function scanPage(next: number): Scan {
     if (el.tagName === 'INPUT') return BUTTONS.includes(el.type) ? 'button' : 'field'
     return el.getAttribute('role') === 'link' ? 'link' : 'button'
   }
-  const labelledBy = (el: any) => String(el.getAttribute('aria-labelledby') ?? '').split(/\s+/)
-    .map((id) => (id ? el.getRootNode().getElementById(id)?.textContent ?? '' : '')).join(' ')
-  const ariaName = (el: any) => clean(el.getAttribute('aria-label') || labelledBy(el) || el.getAttribute('title'))
-  const labelText = (el: any) => clean([...(el.labels ?? [])].map((l: any) => l.innerText).join(' '))
   const buttonText = (el: any) => {
     if (el.tagName !== 'INPUT') return clean(el.innerText)
     if (el.type === 'submit') return clean(el.value || 'Submit')
@@ -64,9 +75,12 @@ export function scanPage(next: number): Scan {
     if (el.tagName === 'BUTTON') return el.type === 'submit'
     return el.tagName === 'INPUT' && (el.type === 'submit' || el.type === 'image')
   }
+  // Enter in a box to tick, for one, sends the form it belongs to, though a click there does not.
+  const sendsOnEnter = (el: any) => el.tagName === 'INPUT' && !['button', 'reset', 'file'].includes(el.type)
   const formOf = (el: any, kind: string) => {
     const form = el.form
-    if (!form || !submits(el, kind)) return undefined
+    const byActivation = submits(el, kind)
+    if (!form || !(byActivation || sendsOnEnter(el))) return undefined
     const method = String(el.getAttribute('formmethod') || form.getAttribute('method') || 'get').toLowerCase()
     const boxes = [...form.elements].filter((c: any) =>
       (c.tagName === 'INPUT' && !['hidden', 'submit', 'button', 'reset', 'image'].includes(c.type)) || c.tagName === 'TEXTAREA' || c.tagName === 'SELECT')
@@ -75,6 +89,7 @@ export function scanPage(next: number): Scan {
       action: String(el.getAttribute('formaction') || form.getAttribute('action') || ''),
       searchRole: !!form.closest('[role=search],search'),
       singleSearchBox: boxes.length === 1 && searchBox(boxes[0]),
+      ...(byActivation ? {} : { byEnterOnly: true }),
     }
   }
   const focused = (el: any) => el.getRootNode().activeElement === el
@@ -87,7 +102,6 @@ export function scanPage(next: number): Scan {
     state.nodes.set(ref, el)
     return ref
   }
-  const fieldName = (el: any, aria: string) => labelText(el) || aria || clean(el.getAttribute('placeholder') || el.getAttribute('name'))
   const pressName = (el: any) => buttonText(el) || clean(el.querySelector('img[alt]')?.alt)
   const fieldOf = (el: any, label: string) =>
     ({ type: String(el.type ?? ''), autocomplete: String(el.getAttribute('autocomplete') ?? ''), label })
@@ -95,7 +109,7 @@ export function scanPage(next: number): Scan {
     const kind = kindOf(el) as ScannedElement['kind']
     const aria = ariaName(el)
     const named = kind === 'field' || kind === 'select'
-    const scanned: ScannedElement = { ref: refOf(el), kind, name: named ? fieldName(el, aria) : pressName(el) }
+    const scanned: ScannedElement = { ref: refOf(el), kind, name: named ? fieldName(el) : pressName(el) }
     if (aria) scanned.accessibleName = aria
     if (named) scanned.field = fieldOf(el, scanned.name)
     const form = formOf(el, kind)
@@ -129,6 +143,11 @@ export function isOnTop(this: any): boolean {
   return false
 }
 
+/** Whether a key press would reach the element. Runs on the element. */
+export function hasFocus(this: any): boolean {
+  return this.getRootNode().activeElement === this
+}
+
 /** Focuses a field and selects what is in it, so inserted text replaces it. */
 export function focusAndSelect(this: any): boolean {
   this.focus()
@@ -154,7 +173,7 @@ export interface FieldMark {
 }
 
 /** Every text-like control of the document, open shadow roots included, remembered for hideFields. */
-export function listFields(): FieldMark[] {
+export function listFields({ fieldName }: PageNaming): FieldMark[] {
   const g = globalThis as any
   const fields: any[] = []
   const walk = (root: any) => {
@@ -168,8 +187,7 @@ export function listFields(): FieldMark[] {
   return fields.map((el) => ({
     type: String(el.type ?? ''),
     autocomplete: String(el.getAttribute('autocomplete') ?? ''),
-    label: String([...(el.labels ?? [])].map((l: any) => l.innerText).join(' ') || el.getAttribute('aria-label') ||
-      el.getAttribute('placeholder') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim(),
+    label: fieldName(el),
   }))
 }
 

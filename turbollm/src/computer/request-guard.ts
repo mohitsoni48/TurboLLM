@@ -10,13 +10,12 @@ import type { NavigationGate } from './ports'
 
 const isLocal = (host: string) => isLoopbackAddress(host) || isPrivateHost(host)
 
-/** A script, image or fetch of a public page aimed at a local address. A WebSocket is not seen here. */
-function reachesInward(event: Protocol.Fetch.RequestPausedEvent): boolean {
-  if (event.resourceType === 'Document') return false
-  const source = event.request.headers.Origin ?? event.request.headers.Referer
-  const from = source ? URL.parse(source) : null
-  const to = URL.parse(event.request.url)
-  return !!from?.hostname && !!to?.hostname && !isLocal(from.hostname) && isLocal(to.hostname)
+/** The host of a web address, or null: `about:blank`, `data:` and the header value `null` name none. */
+const hostOf = (address: string | undefined): string | null => URL.parse(address ?? '')?.hostname || null
+
+interface AgentFrame {
+  tab: Tab
+  embedded: boolean
 }
 
 export class RequestGuard {
@@ -57,7 +56,7 @@ export class RequestGuard {
     this.challenged.delete(requestId)
     let allowed = false
     try {
-      allowed = !reachesInward(event) && await this.allowsDocument(event)
+      allowed = !this.reachesInward(event) && await this.allowsDocument(event)
     } catch {
       // A request that could not be judged is not sent.
     }
@@ -68,25 +67,49 @@ export class RequestGuard {
     await reply.catch(ignore)
   }
 
+  /** A script, image or fetch of a public page aimed at a local address. A WebSocket is not seen here. */
+  private reachesInward(event: Protocol.Fetch.RequestPausedEvent): boolean {
+    if (event.resourceType === 'Document') return false
+    const to = hostOf(event.request.url)
+    if (!to || !isLocal(to)) return false
+    const { Origin, Referer } = event.request.headers
+    // A page can ask for no referrer to be sent, so the frame that asks is looked at too. A source that cannot be
+    // told is not let through.
+    const from = hostOf(Origin) ?? hostOf(Referer) ?? this.hostAsking(event.frameId)
+    return !from || !isLocal(from)
+  }
+
+  /** The host of the document in that frame, or of the nearest one around it that has one. */
+  private hostAsking(frameId: string): string | null {
+    for (let frame = this.tabs.frame(frameId)?.frame; frame; frame = frame.parentFrame() ?? undefined) {
+      const host = hostOf(frame.url())
+      if (host) return host
+    }
+    return null
+  }
+
   private async allowsDocument(event: Protocol.Fetch.RequestPausedEvent): Promise<boolean> {
     const { gate } = this
     if (!gate || event.resourceType !== 'Document') return true
-    const tab = await this.agentTabOf(event.frameId)
-    if (!tab) return true
+    const target = await this.agentFrame(event.frameId)
+    if (!target) return true
     this.holding++
     try {
-      return await gate({ url: event.request.url, method: event.request.method, from: tab.page.url() })
+      const { url, method } = event.request
+      return await gate({ url, method, from: target.tab.page.url(), embedded: target.embedded })
     } finally {
       this.holding--
     }
   }
 
-  /** The agent's tab when `frameId` is its main frame, or that of a tab it is opening. */
-  private async agentTabOf(frameId: string): Promise<Tab | null> {
+  /** The agent's tab when `frameId` is a frame of it or of a tab it is opening; null when it is another tab's. */
+  private async agentFrame(frameId: string): Promise<AgentFrame | null> {
     const { agent } = this.tabs
-    if (frameId === agent.id || this.tabs.byId(frameId)?.opener === agent) return agent
-    // A tab so new it is not known yet. A frame inside a page has no target, which the browser answers as an error.
+    const owner = this.tabs.byId(frameId) ?? this.tabs.frame(frameId)?.tab
+    if (owner) return owner === agent || owner.opener === agent ? { tab: agent, embedded: frameId !== owner.id } : null
+    // A tab so new it is not known yet, or a frame not yet seen. A frame that cannot be placed is judged.
     const found = await this.session.send('Target.getTargetInfo', { targetId: frameId }).catch(() => null)
-    return found?.targetInfo.openerId === agent.id ? agent : null
+    if (found?.targetInfo.type !== 'page') return { tab: agent, embedded: true }
+    return found.targetInfo.openerId === agent.id ? { tab: agent, embedded: false } : null
   }
 }

@@ -1,4 +1,4 @@
-import type { BrowserId, ComputerText, RiskSignal, RunEndReason, RunState } from '../../../../src/contract/computer'
+import type { BrowserId, ComputerText, RiskSignal, RunEndReason, RunState, ToolName } from '../../../../src/contract/computer'
 
 export const BROWSER_NAMES: Record<BrowserId, string> = { chrome: 'Google Chrome', edge: 'Microsoft Edge', chromium: 'Chromium' }
 
@@ -40,9 +40,10 @@ export const RISK_NAMES: Record<RiskSignal, string> = {
   'local-address': 'An address on this computer or network',
 }
 
-const ACTION_NAMES: Record<string, string> = {
-  open_url: 'Open page', go_back: 'Go back', click: 'Click', type_text: 'Type', select_option: 'Choose',
+const ACTION_NAMES: Record<ToolName, string> = {
+  open_url: 'Open page', go_back: 'Go back', click: 'Click', type: 'Type', select: 'Choose',
   press_key: 'Press key', scroll: 'Scroll', wait: 'Wait', answer_dialog: 'Answer dialog', ask_user: 'Ask you', finish: 'Finish',
 }
 
-export const actionName = (tool: string): string => ACTION_NAMES[tool] ?? tool
+/** A saved step can carry a name this version no longer knows: it is shown as it is. */
+export const actionName = (tool: string): string => ACTION_NAMES[tool as ToolName] ?? tool

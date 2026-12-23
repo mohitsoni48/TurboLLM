@@ -1,4 +1,5 @@
 // The fixed set of things the agent can do, and reading one of them out of a model reply.
+import type { ToolName } from '../contract/computer'
 import type { ModelReply, PageAction } from './ports'
 
 export type AgentAction =
@@ -19,7 +20,6 @@ export type AgentAction =
 
 export type ParsedReply = { action: AgentAction; ignored: number } | { action: null }
 
-type ToolName = AgentAction['tool']
 type ParamType = 'string' | 'boolean'
 
 interface ToolSpec {

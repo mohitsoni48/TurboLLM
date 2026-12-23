@@ -1,6 +1,7 @@
 // Runs page-scripts.ts in a world of its own in each frame of a tab, out of reach of the page's scripts, so a page
 // cannot change what TurboLLM reads about its elements. Cross-origin frames are other processes and are not read.
 import type { CDPSession } from 'puppeteer-core'
+import { pageNaming } from './page-scripts'
 
 /** A function as source. The build may wrap inner functions in a naming helper the page does not have. */
 export function sourceOf(fn: (...args: never[]) => unknown): string {
@@ -9,6 +10,10 @@ export function sourceOf(fn: (...args: never[]) => unknown): string {
 
 export const callOf = (fn: (...args: never[]) => unknown, ...args: unknown[]): string =>
   `(${sourceOf(fn)})(...${JSON.stringify(args)})`
+
+/** A call of a script that names controls: the naming goes with it, as its first argument. */
+export const namingCallOf = (fn: (...args: never[]) => unknown, ...args: unknown[]): string =>
+  `(${sourceOf(fn)})((${sourceOf(pageNaming)})(), ...${JSON.stringify(args)})`
 
 interface FrameTree {
   frame: { id: string; loaderId: string }

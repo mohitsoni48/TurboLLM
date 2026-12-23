@@ -1,7 +1,7 @@
 // The browser's tabs and which one is the agent's. Only the agent's own actions move it: a tab its action opened
 // becomes its tab, and when that closes it goes back to the opener, or else to the newest tab left. What the user
 // opens or selects changes nothing.
-import type { Browser, CDPSession, Dialog, Page, Target } from 'puppeteer-core'
+import type { Browser, CDPSession, Dialog, Frame, Page, Target } from 'puppeteer-core'
 
 export interface Tab {
   page: Page
@@ -19,6 +19,9 @@ export interface TabEvents {
   /** No tab is left. */
   emptied: () => void
 }
+
+/** The id the protocol's events carry for a frame. The library has no public name for it. */
+const frameIdOf = (frame: Frame): string => (frame as unknown as { _id: string })._id
 
 export class Tabs {
   /** Oldest first. */
@@ -90,5 +93,14 @@ export class Tabs {
 
   byId(id: string): Tab | undefined {
     return this.all.find((tab) => tab.id === id)
+  }
+
+  /** The tab and the frame a frame id belongs to, frames of other sites included. */
+  frame(id: string): { tab: Tab; frame: Frame } | null {
+    for (const tab of this.all) {
+      const frame = tab.page.frames().find((candidate) => frameIdOf(candidate) === id)
+      if (frame) return { tab, frame }
+    }
+    return null
   }
 }

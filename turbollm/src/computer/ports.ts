@@ -48,7 +48,7 @@ export interface PageElement {
   accessibleName?: string
   field?: { type?: string; autocomplete?: string; label?: string }
   /** Set only when activating this element submits a form. */
-  form?: { method: 'get' | 'post'; action?: string; searchRole?: boolean; singleSearchBox?: boolean }
+  form?: { method: 'get' | 'post'; action?: string; searchRole?: boolean; singleSearchBox?: boolean; byEnterOnly?: boolean }
   /** Where a key press without a named element goes. */
   focused?: boolean
 }
@@ -78,12 +78,14 @@ export interface ActResult {
   note?: string
 }
 
-/** A page load of the agent's tab, held until the gate answers. */
+/** A page load of the agent's tab, or of a frame inside it, held until the gate answers. */
 export interface DocumentRequest {
   url: string
   method: string
   /** The address the tab shows now. */
   from: string
+  /** The document is for a frame inside the page, not for the tab itself. */
+  embedded?: boolean
 }
 
 export type NavigationGate = (request: DocumentRequest) => Promise<boolean>
