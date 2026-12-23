@@ -12,6 +12,8 @@ import type { AddressInfo } from 'node:net'
 export type ScriptStep =
   | { text: string; hold?: boolean }
   | { call: string; args: Record<string, unknown>; id?: string }
+  /** A call whose argument text is sent exactly as written, parseable or not (chat-engine-fixes CHEF-C-021). */
+  | { call: string; argsText: string; id?: string }
 
 export interface OfferedTool {
   name: string
@@ -165,7 +167,7 @@ export class ModelScript {
         if (step.hold) await this.holdUntilReleased(() => closed)
         continue
       }
-      calls.push({ id: step.id ?? this.nextCallId(), name: step.call, args: JSON.stringify(step.args) })
+      calls.push({ id: step.id ?? this.nextCallId(), name: step.call, args: 'argsText' in step ? step.argsText : JSON.stringify(step.args) })
     }
     calls.forEach((call, index) => {
       res.write(chunk({ tool_calls: [{ index, id: call.id, type: 'function', function: { name: call.name, arguments: call.args } }] }, null))
