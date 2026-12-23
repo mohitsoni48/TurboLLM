@@ -20,14 +20,15 @@ import { registerExtRunRoutes, type RunDeps } from './routes.runs.js'
 import { IdempotencyStore } from './idempotency.js'
 import { TenantLimiter, DEFAULT_MAX_IN_FLIGHT_PER_TENANT, DEFAULT_REQUESTS_PER_MINUTE_PER_TENANT } from './limits.js'
 import { AuditLog } from './audit.js'
-import { buildOpenApiDocument } from './openapi.js'
-
-const BASE = '/api/ext/v1'
+import type { ExtKeyWatch } from './run-stream.js'
+import { keyHashStillAccepted } from '../auth.js'
 
 export interface ExtDeps {
   idempotency: IdempotencyStore
   limiter: TenantLimiter
   audit: AuditLog
+  /** Ends a run stream once the key that opened it is removed (RTMD-C-012, run-stream.ts). */
+  keys: ExtKeyWatch
 }
 
 export function mountExtApi(app: Hono, d: Deps, runs: PublicRunManager, rd: RunDeps): ExtDeps | null {
@@ -43,19 +44,13 @@ export function mountExtApi(app: Hono, d: Deps, runs: PublicRunManager, rd: RunD
     // AuditLog per mounted app, over the SAME ConversationStore connection, so a chat mutation
     // and a run mutation for the same tenant land in the same table via the same instance.
     audit: new AuditLog(d.db),
+    keys: { onKeysChanged: (listener) => d.store.onUpdate(listener), isAccepted: (keyHash) => keyHashStillAccepted(keyHash, d, { ext: true }) },
   }
   // `runs` is threaded into the chat routes too (not just the run routes) so a chat/message
   // mutation can refuse with 409 run_active while a generation is in flight for that chat
-  // (spec §7.2) — see routes.chats.ts's `hasActiveRun` for why this needs the SAME manager
+  // (spec §7.2) — see chat-handlers.ts's `runActiveRefusal` for why this needs the SAME manager
   // instance the generate route starts runs on, not a second one.
   registerExtChatRoutes(app, d, ext, runs)
   registerExtRunRoutes(app, d, runs, rd, ext)
-  // The document a client reads to discover the schema in the first place (Phase 4 Task 4).
-  // Registered after the chat/run routes purely for source-order clarity — Hono matches this
-  // against the SAME `${BASE}/*` request-id/auth/rate-limit middleware already registered above
-  // regardless of where this specific handler sits, so it is a live member of the mounted
-  // surface exactly like every other route here (still subject to that shared middleware
-  // stack), just with no `requireScope` call — see EXT_ROUTES' own entry for why.
-  app.get(`${BASE}/openapi.json`, (c) => c.json(buildOpenApiDocument(d.version)))
   return ext
 }

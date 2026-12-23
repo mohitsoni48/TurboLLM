@@ -2603,3 +2603,50 @@ Noticed while building this feature on `58e91260`. The refactors the plan depend
 - **Safety net:** the gpgs_guard vector replay (comfy-guard.characterisation.test.ts) and the dlsf failure-warning tests, which already assert the exact lines.
 - **Size and risk:** 4 production files of gpu-guard-split, 1 of downloads-safety, the two rigs; the guard's public surface (GPGS-C-102.3) is unchanged since ports are construction-time.
 - **Blocks this feature?** no.
+
+## RTMD-IMPL-CX-RP-1: Three JSON body readers for the routes in scope
+
+- **Where:** `turbollm/src/code/routes/code-route-support.ts` `readCodeBody`, `turbollm/src/ext/ext-request.ts` `readExtBody`, the chat group's reader (chat builder), and `turbollm/src/api/http.ts` `jsonBody`/`body` for routes outside scope.
+- **Problem:** one rule (empty, value, malformed) written per group (one source of truth); the brief for the parallel build forbade the plan's shared `api/request-body.ts`. `api/http.ts` `jsonBody` also catches every error, not only a parse failure, and reads it as `{}` (swallowed error).
+- **Evidence:** the readers can drift (whitespace, a body stream error); the body-reader source scan in the chat agent route suite can no longer see them (RTMD-IMPL-CX-SF-1).
+- **Proposal:** one `readJsonRequest(req): { kind: 'value' | 'empty' | 'malformed' }` in `api/` (plan 2.1), with each group mapping `malformed` to its own envelope; `jsonBody` keeps its `{}` answer but only for a `SyntaxError`.
+- **Safety net:** the RTMD malformed-body flow, the corpus malformed cases, the `rtmd_body_read` vector judge, the `api/http` callers' suites.
+- **Size and risk:** three readers and their callers, small; RTMD-C-011.7 pins the outside routes' answer.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-CX-RP-2: Two mechanisms end a held stream on a revoked key
+
+- **Where:** `turbollm/src/ext/run-stream.ts` (`ExtKeyWatch` on `ConfigStore.onUpdate`) beside `turbollm/src/auth.ts` `holdOpen`/`endStaleStreams`.
+- **Problem:** the same rule ("a stream ends when its credential goes") is kept in two places with different triggers (every settings write here, the key routes' explicit call there).
+- **Evidence:** RTMD-IMPL-CX-SF-2; a stream from a LAN peer is ended by whichever fires first.
+- **Proposal:** fold into RTMD-RP-1's `CredentialHolds`, which records the ext credential and is told of key changes once.
+- **Safety net:** the RTMD ext revoked-stream and stream-viewer flows, the server held-streams suite.
+- **Size and risk:** `auth.ts`, `ext/run-stream.ts`, `ext/mount.ts`; medium.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-CX-RP-3: `ExtRouteDeps` is declared twice, and `ExtDeps` a third time
+
+- **Where:** `turbollm/src/ext/routes.chats.ts` and `turbollm/src/ext/routes.runs.ts` (`ExtRouteDeps`, the run one with `keys`), `turbollm/src/ext/mount.ts` (`ExtDeps`).
+- **Problem:** one shape, three declarations that already differ (one word per concept, one source of truth).
+- **Evidence:** a field added for one registrar (`keys`) is invisible to the other unless copied.
+- **Proposal:** one `ExtSurfaceDeps` in a small `ext/ext-deps.ts`, used by both registrars and returned by `mountExtApi`.
+- **Safety net:** typecheck, the ext mount and route suites.
+- **Size and risk:** three files, small.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-CX-RP-4: Archiving a Code session fires its process release and forgets it
+
+- **Where:** `turbollm/src/code/routes/session-routes.ts` `archiveSession` (`void releaseSessionProcesses(run.id)`, moved unchanged from `code-routes.ts:671`).
+- **Problem:** fire and forget (code-quality: concurrency is explicit, never fire and forget); a failed release is seen by no one.
+- **Evidence:** a release that rejects is lost, and the archive answers `{ ok: true }` either way.
+- **Proposal:** await it (the delete path already does) or hand it to a tracked task that logs a failure once.
+- **Safety net:** the Code release suite, the archive corpus case.
+- **Size and risk:** one handler, small; the answer may come later by the release's duration.
+- **Blocks this feature?** No.
+
+## RTMD-IMPL-CX-RP-5: The ext generate and message-create paths still meet through `app.fetch`; the Code list still reads twice
+
+- **Where:** `turbollm/src/ext/message-handlers.ts` `forwardToGenerate`; `turbollm/src/code/routes/session-routes.ts` `listSessions`.
+- **Problem:** RTMD-RP-3 and RTMD-RP-7, unchanged by the move: now that generate is `generateTurn` (`ext/generate-steps.ts`), message create could call it directly; the list still reads each conversation twice.
+- **Proposal, safety net, size:** as RTMD-RP-3 and RTMD-RP-7 (their `Where` lines name the old files).
+- **Blocks this feature?** No.

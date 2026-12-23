@@ -121,3 +121,9 @@ export function mapStoreError(e: unknown): MappedError {
     message: 'An unexpected error occurred.', retryable: false,
   }
 }
+
+/** A store failure answered in the error envelope (mapStoreError). */
+export function storeErrorResponse(c: Context, e: unknown): Response {
+  const m = mapStoreError(e)
+  return extError(c, m.type, m.code, m.message, { status: m.status, retryable: m.retryable })
+}

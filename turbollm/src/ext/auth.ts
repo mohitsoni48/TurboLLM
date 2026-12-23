@@ -21,6 +21,8 @@ declare module 'hono' {
   interface ContextVariableMap {
     extTenant: string
     extScopes: string[]
+    /** The hash of the key the request was let in with: its streams end once that key goes (ext/run-stream.ts). */
+    extKeyHash: string
   }
 }
 
@@ -102,6 +104,7 @@ export function extAuth(d: Deps): MiddlewareHandler {
     }
     c.set('extTenant', resolved.tenant)
     c.set('extScopes', resolved.scopes)
+    c.set('extKeyHash', hashKey(key))
     await next()
   }
 }
