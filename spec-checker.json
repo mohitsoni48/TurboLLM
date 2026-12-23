@@ -1,0 +1,4 @@
+{
+  "id_pattern": "^[A-Z][A-Z0-9]*-[CAIWML]-\\d{3}$",
+  "reference_dir": "../../tools/reference"
+}
