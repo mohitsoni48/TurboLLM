@@ -81,3 +81,34 @@ test('gpuUserSet: only a gpu block the user saved or requested counts', () => {
   // An earlier build saved the whole draft: its untouched default gpu block is not the user's.
   assert.equal(gpuUserSet(m, TWO_24, resolveProfile(m, TWO_24), undefined), false)
 })
+
+// A fit load (plan task 4): llama.cpp's fit reads each card's free memory itself, so placement never writes a gpu
+// block for it; it still reports nofit when the cards together have too little room, so ADR-460's single eviction stays.
+const placeFit = (m: ModelEntry, s: SysInfo, used: number[]) => placeOnFreeVram(deriveDefault(m, s), m, s, used, { fit: true })
+
+test('fit load: where a pinned default would go to the roomiest card alone, it keeps the default', () => {
+  assert.equal(place(model(8e9), TWO_24, [21000, 500]).kind, 'place', 'precondition: the pinned default is placed')
+  assert.deepEqual(placeFit(model(8e9), TWO_24, [21000, 500]), { kind: 'default' })
+})
+
+test('fit load: where a pinned default would be split in proportion, it keeps the default', () => {
+  const m = model(30e9)
+  assert.equal(place(m, TWO_24, [8000, 0]).kind, 'place', 'precondition: the pinned default is split')
+  assert.deepEqual(placeFit(m, TWO_24, [8000, 0]), { kind: 'default' })
+})
+
+test('fit load: the cards together have too little room, so it reports nofit', () => {
+  assert.deepEqual(placeFit(model(8e9), TWO_24, [23000, 23000]), { kind: 'nofit' })
+  assert.deepEqual(placeFit(model(8e9), sys(24000), [20000]), { kind: 'nofit' })
+})
+
+test('fit load: unreadable readings and a CPU-only default are left alone, as for a pinned one', () => {
+  const m = model(8e9)
+  assert.deepEqual(placeFit(m, TWO_24, [23000]), { kind: 'default' })
+  assert.deepEqual(placeOnFreeVram({ ...deriveDefault(m, TWO_24), ngl: 0 }, m, TWO_24, [23000, 23000], { fit: true }), { kind: 'default' })
+})
+
+test('fit: false places exactly as with no options', () => {
+  const m = model(8e9)
+  assert.deepEqual(placeOnFreeVram(deriveDefault(m, TWO_24), m, TWO_24, [21000, 500], { fit: false }), place(m, TWO_24, [21000, 500]))
+})

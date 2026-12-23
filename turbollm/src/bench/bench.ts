@@ -20,7 +20,8 @@ import { engineRequestHeaders } from '../engines/engine-headers'
 import { numbersCardsAsListed } from '../engines/card-numbering'
 import { parseNvidiaVramPerCard, parseRocmVramPerCard, readGpuVramPerCardMb } from './gpu-vram'
 import type { Scanner, ModelEntry } from '../models/scanner'
-import { automaticProfile, deriveDefault, deriveTensorSplit, estimateVram, estimateVramPerGpu, gpuBudgetMb, legacySeedProfile, mergeUserSet, profileToArgs, resolveProfile, userSetProfile, type GpuProfile, type LoadProfile } from '../models/profile'
+import { automaticProfile, defaultGpu, deriveDefault, deriveTensorSplit, estimateVram, estimateVramPerGpu, gpuBudgetMb, legacySeedProfile, mergeUserSet, profileToArgs, resolveProfile, userSetProfile, type GpuProfile, type LoadProfile } from '../models/profile'
+import { effectiveOffload, explicitFit, fitBlocker, fitByDefaultHost, requestsFit, withAutoFitOff } from '../models/offload'
 import { isSpilling, spillFloor, spillMb } from './spill'
 import { getSysInfo, unifiedMemoryOnly, type SysInfo } from '../sysinfo/sysinfo'
 import type { HfClient } from '../hf/hf'
@@ -223,6 +224,14 @@ export class BenchRunner {
   // why (ENGINE_SWITCHED or ENGINE_REMOVED, startEngine).
   private engine: Engine | null = null
   private engineSwitched: string | null = null
+  /** Settings' VRAM headroom for this run, passed to every candidate's command line as llama.cpp's fit target. */
+  private headroomMb: number | undefined
+  /** The host memory this run's searches measured as the model's fixed cost (spill.ts spillFloor); null until a probe
+   *  with VRAM to spare showed it. */
+  private runFloorMb: number | null = null
+  /** This run's fit when its reading counts as a spill with no floor known: the searches may still show that the memory
+   *  is a fixed cost (withReadmittedFit). */
+  private refusedFit: { found: { cand: BenchCandidate; profile: LoadProfile }; spillsPast: (floorMb: number) => boolean } | null = null
   private deadline = 0
   // For a single-GPU tune where the engine may number the cards otherwise than nvidia-smi (vramCardFor undefined): the
   // card the engine's loads at a `--main-gpu` were seen to go to in this run (readLoadVram), by binary and main GPU.
@@ -600,6 +609,8 @@ export class BenchRunner {
     this.engine = active
     this.engineSwitched = null
     this.loadCards.clear()
+    this.runFloorMb = null
+    this.refusedFit = null
     this.abort = new AbortController()
     this.winning = null
     this.dropHeld()
@@ -653,9 +664,19 @@ export class BenchRunner {
     const baseProfile: LoadProfile = resolved
     // User-configurable VRAM safety margin for the offload search (Settings → Engine).
     const headroomMb = this.store.snapshot().vramHeadroomMb
+    this.headroomMb = headroomMb
 
     const results: BenchCandidate[] = []
     let best: { cand: BenchCandidate; profile: LoadProfile } | null = null
+
+    // llama.cpp's own fit is measured first, as one candidate (ADR-190 Decision 3 superseded): a deadline-truncated sweep
+    // then still holds the default's own measurement. The explicit choice is read from the raw saved and requested
+    // profiles only: the resolved one carries inferred pins.
+    if (!this.cancelled && Date.now() <= this.deadline) {
+      best = await this.fitCandidateRun(entry, sys, resolved, caps, results, explicitFit(entry, saved, base))
+    }
+    // The searches below tune pinned numbers; a tie with the fit keeps the fit (betterBySpeed is strict).
+    const searchProfile = withAutoFitOff(resolved)
 
     // --- Choose the multi-GPU SPLIT strategy (ADR-054) — the KV-cache TYPE is no longer swept
     // here (ADR-219): auto-tune tunes offload (ngl/nCpuMoe) on whatever KV type the user already
@@ -672,10 +693,10 @@ export class BenchRunner {
     // the smallest quality KV) FIRST, then the layer-split, and let measured t/s pick. A single-GPU
     // box or a split-incapable engine yields exactly one strategy → unchanged behavior. (Row-split
     // is a deliberate follow-up: its per-layer all-reduce rarely pays off on PCIe-only multi-GPU.)
-    const splitStrategies = pickSplitStrategies(entry, sys, baseProfile, caps)
+    const splitStrategies = pickSplitStrategies(entry, sys, searchProfile, caps)
     for (const gpu of splitStrategies) {
       if (this.cancelled || Date.now() > this.deadline) break
-      const splitBase: LoadProfile = { ...baseProfile, gpu }
+      const splitBase: LoadProfile = { ...searchProfile, gpu }
       if (splitStrategies.length > 1) {
         const label = splitLabel(gpu, sys.gpus.length)
         this.state = { ...this.state, step: `Trying ${label}…`, candidates: results }
@@ -688,6 +709,7 @@ export class BenchRunner {
       if (found && (!best || betterBySpeed(found.cand, best.cand))) best = found
       if (best) this.state = { ...this.state, bestTps: best.cand.tps ?? undefined }
     }
+    best = this.withReadmittedFit(best)
 
     // Engine is always left stopped at the end of a run (AC#3 for cancel; also tidy
     // for a normal finish — the user explicitly loads afterward).
@@ -737,15 +759,7 @@ export class BenchRunner {
       const seed = legacySeedProfile(entry, sys, defaults, auto)
       const userSet = mergeUserSet(userSetProfile(saved, seed), userSetProfile(base, seed))
       const sampling = { ...(userSet.sampling ?? {}), ...(recommended && hasAnySampling(recommended) ? recommended : {}) }
-      const toSave: Partial<LoadProfile> = {
-        ...userSet,
-        ctx: profile.ctx,
-        ngl: profile.ngl,
-        nCpuMoe: profile.nCpuMoe,
-        ...(JSON.stringify(profile.gpu) !== JSON.stringify(auto.gpu) ? { gpu: profile.gpu } : {}),
-        ...(Object.keys(sampling).length > 0 ? { sampling: sampling as LoadProfile['sampling'] } : {}),
-        userSetOnly: true,
-      }
+      const toSave = tunedSaveProfile(userSet, profile, entry, auto, sampling)
       this.winning = { modelKey, profile, saved: toSave, cand: best.cand, entry, sys, engineVersion: active?.version ?? '', engineId: active?.id ?? '' }
       this.logWinner = { params: best.cand.params, tps: best.cand.tps ?? 0, prefillTps: best.cand.prefillTps, ttftMs: best.cand.ttftMs ?? 0, vramMb: best.cand.vramMb }
       this.state = {
@@ -793,7 +807,8 @@ export class BenchRunner {
       this.reportFirstLoad(
         this.cancelled ? 'cancelled' : 'fail',
         this.cancelled ? undefined : classifyBenchFailure(results),
-        active ? { profile: baseProfile, entry, engine: active, sys } : undefined,
+        // The pinned search base (QG-6): a sweep whose candidates all failed is not reported as a fit load.
+        active ? { profile: searchProfile, entry, engine: active, sys } : undefined,
       )
       this.state = { running: false, modelKey, done: true, error: err, candidates: results }
     }
@@ -812,12 +827,6 @@ export class BenchRunner {
     results: BenchCandidate[],
     headroomMb: number,
   ): Promise<{ cand: BenchCandidate; profile: LoadProfile } | null> {
-    // User chose auto-fit (LoadProfile.nglFit) — trust llama.cpp's own -fit logic for the
-    // GPU/CPU split instead of empirically binary-searching it ourselves; just measure speed
-    // once at whatever it picks. Skips the whole probe phase, and the winning profile keeps
-    // nglFit:true so future loads stay adaptive rather than pinning today's specific number.
-    if (base.nglFit) return this.benchAt(entry, sys, base, caps, results, 'auto-fit')
-
     let bestNgl: number | null = 0 // CPU-only box → everything on CPU, no probing needed.
     // The VRAM this split is allowed to use: all cards for a layer/row split, ONE card for a
     // single-GPU 'none' split (ADR-054). The headroom gate must judge against THIS, not the summed
@@ -832,7 +841,7 @@ export class BenchRunner {
     // rather than one card's own numbers — the proximity/floor corroboration is unsound there
     // (see spill.ts's `isSpilling` doc: a card can be individually saturated and demoting while
     // the pool still reads roomy), so it falls back to the pre-fix tolerance-only check.
-    const pooled = sys.gpus.length > 1 && base.gpu.splitMode !== 'none'
+    const pooled = isPooledSplit(sys, base)
     // True when every GPU shares system RAM (APU / Apple Silicon / mobile SoC), which makes spill
     // detection physically meaningless — there is no VRAM/RAM boundary to be demoted across, so the
     // reading is where the model normally lives and no amount of CPU offload shrinks it. Orthogonal
@@ -860,6 +869,7 @@ export class BenchRunner {
         // Learn this config's fixed host-memory cost from probes that had VRAM to spare, so the
         // near-the-ceiling candidate the search is heading for isn't rejected for it (see spillFloor).
         spillFloorMb = spillFloor(spillFloorMb, probe.spillMb, probe.vramAbsMb, budgetMb, pooled)
+        this.keepRunFloor(spillFloorMb)
         const verdict = probeVerdict(probe, budgetMb, headroomMb, spillFloorMb, pooled, unified)
         if (verdict.decision === 'fits') {
           bestNgl = mid // fits with headroom AND isn't spilling → record, try MORE GPU layers
@@ -882,7 +892,7 @@ export class BenchRunner {
     // Same two ways the real run can invalidate a probe-accepted config as in moeSearch: exceeding
     // the VRAM headroom, or SPILLING once prefill allocates its compute buffers (invisible to a
     // load-only probe). Back off one layer for either.
-    if (found && isSpilling(found.cand.spillMb, found.cand.vramAbsMb, budgetMb, spillFloorMb, pooled, unified) && bestNgl > 0) {
+    if (found && this.benchedWithSpill(found.cand, sys, base, spillFloorMb) && bestNgl > 0) {
       this.emit(`ngl=${bestNgl} spilled ${Math.round(found.cand.spillMb as number)} MB once actually generating (the load-only probe could not see this) — retrying at ngl=${bestNgl - 1}`)
       const safer = await this.benchAt(entry, sys, { ...base, ngl: bestNgl - 1 }, caps, results, `ngl=${bestNgl - 1} (spill backoff)`)
       if (safer) { found = safer; bestNgl = bestNgl - 1 }
@@ -916,9 +926,6 @@ export class BenchRunner {
     results: BenchCandidate[],
     headroomMb: number,
   ): Promise<{ cand: BenchCandidate; profile: LoadProfile } | null> {
-    // Same idea as denseSearch's nglFit check, for MoE CPU-offload auto-fit.
-    if (base.nCpuMoeFit) return this.benchAt(entry, sys, base, caps, results, 'auto-fit')
-
     const derived = deriveDefault(entry, sys)
     const maxN = entry.blockCount > 0 ? entry.blockCount : (derived.nCpuMoe || 0)
     // VRAM budget for THIS split (one card for single-GPU 'none', summed pool otherwise) — see denseSearch.
@@ -964,7 +971,7 @@ export class BenchRunner {
     let spillFloorMb: number | null = null
     // See denseSearch's identical line — proximity/floor corroboration is unsound once
     // budgetMb/vramAbsMb are a multi-GPU sum, so a pooled split falls back to tolerance-only.
-    const pooled = sys.gpus.length > 1 && base.gpu.splitMode !== 'none'
+    const pooled = isPooledSplit(sys, base)
     // See denseSearch's identical line — on a unified-memory box there is no VRAM/RAM boundary to
     // spill across, so spill detection is switched off entirely rather than merely relaxed (#179).
     const unified = unifiedMemoryOnly(sys)
@@ -979,6 +986,7 @@ export class BenchRunner {
       // Learn this config's fixed host-memory cost from probes that had VRAM to spare, so the
       // near-the-ceiling candidate the search is heading for isn't rejected for it (see spillFloor).
       spillFloorMb = spillFloor(spillFloorMb, probe.spillMb, probe.vramAbsMb, budgetMb, pooled)
+      this.keepRunFloor(spillFloorMb)
       const verdict = probeVerdict(probe, budgetMb, headroomMb, spillFloorMb, pooled, unified)
       if (verdict.decision === 'fits') {
         bestN = mid // fits with headroom AND isn't spilling → record, try FEWER CPU experts
@@ -1024,7 +1032,7 @@ export class BenchRunner {
     // Two ways the real run can invalidate a config the load-only probe accepted: it can exceed the
     // VRAM headroom (ADR-217), or it can SPILL once prefill allocates its compute buffers — which
     // the probe cannot see, because it never generates. Back off one step for either.
-    if (found && isSpilling(found.cand.spillMb, found.cand.vramAbsMb, budgetMb, spillFloorMb, pooled, unified) && foundN < maxN) {
+    if (found && this.benchedWithSpill(found.cand, sys, base, spillFloorMb) && foundN < maxN) {
       this.emit(`nCpuMoe=${foundN} spilled ${Math.round(found.cand.spillMb as number)} MB once actually generating (the load-only probe could not see this) — retrying at nCpuMoe=${foundN + 1}`)
       const safer = await this.benchAt(entry, sys, { ...base, nCpuMoe: foundN + 1 }, caps, results, `nCpuMoe=${foundN + 1} (spill backoff)`)
       if (safer) { found = safer; foundN = foundN + 1 }
@@ -1067,6 +1075,52 @@ export class BenchRunner {
     return found
   }
 
+  /** llama.cpp's own fit, measured once as a candidate: `null` when there is none (fitCandidate), when it failed to
+   *  measure, or when it spilled (ADR-349/354 rules). It runs before any probe, so no floor is known yet and a spill
+   *  verdict is provisional: that fit is kept for withReadmittedFit. */
+  private async fitCandidateRun(
+    entry: ModelEntry,
+    sys: SysInfo,
+    resolved: LoadProfile,
+    caps: Engine['capabilities'],
+    results: BenchCandidate[],
+    explicit: boolean | undefined,
+  ): Promise<{ cand: BenchCandidate; profile: LoadProfile } | null> {
+    const fitBase = fitCandidate(resolved, entry, caps, sys, explicit)
+    if (!fitBase) {
+      if (explicit === false) this.emit('auto-fit off for this model — not measured')
+      return null
+    }
+    const found = await this.benchAt(entry, sys, fitBase, caps, results, 'auto-fit (llama.cpp)')
+    if (!found) return null
+    const spillsPast = (floorMb: number | null) => this.benchedWithSpill(found.cand, sys, fitBase, floorMb)
+    if (spillsPast(null)) {
+      this.emit(`auto-fit spilled ${found.cand.spillMb} MB — not eligible, unless the search shows this model always keeps that much in system RAM`)
+      this.refusedFit = { found, spillsPast }
+      return null
+    }
+    return found
+  }
+
+  /** The spill verdict on a benched candidate of split `base` (spill.ts isSpilling), given the floor known so far. */
+  private benchedWithSpill(cand: BenchCandidate, sys: SysInfo, base: LoadProfile, floorMb: number | null): boolean {
+    return isSpilling(cand.spillMb, cand.vramAbsMb, this.budgetFor(sys, base), floorMb, isPooledSplit(sys, base), unifiedMemoryOnly(sys))
+  }
+
+  private keepRunFloor(floorMb: number | null): void {
+    if (floorMb !== null) this.runFloorMb = Math.min(this.runFloorMb ?? floorMb, floorMb)
+  }
+
+  /** The sweep's winner once a refused fit is judged with the floor the searches learned, as they judge their own
+   *  candidates. A floor only ever clears a reading, so a fit accepted without one needs no second look. A tie goes to
+   *  the fit; with no floor learned the first verdict stands. */
+  private withReadmittedFit(best: { cand: BenchCandidate; profile: LoadProfile } | null): { cand: BenchCandidate; profile: LoadProfile } | null {
+    const fit = this.refusedFit
+    if (!fit || this.runFloorMb === null || fit.spillsPast(this.runFloorMb)) return best
+    this.emit(`auto-fit's ${fit.found.cand.spillMb} MB in system RAM is memory this model always keeps there — eligible after all`)
+    return best && betterBySpeed(best.cand, fit.found.cand) ? best : fit.found
+  }
+
   /** A cheap VRAM probe (Phase 1 of a search): load the candidate, wait for readiness — by which
    *  point the weights, the full KV cache, AND the compute buffers are all allocated — read the
    *  absolute GPU VRAM in use, then stop. NO prefill, NO generation. The offload param is decided
@@ -1086,7 +1140,7 @@ export class BenchRunner {
       engine: active,
       model: { key: entry.key, name: entry.name, quant: entry.quant, ctx: profile.ctx, vision: entry.vision },
       modelPath: entry.path,
-      extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath),
+      extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath, { headroomMb: this.headroomMb }),
     }
     // Baseline BEFORE the load. Spill is the delta, so whatever the desktop/compositor already
     // holds in shared memory cancels out — that can be gigabytes on a box whose display shares the
@@ -1176,12 +1230,13 @@ export class BenchRunner {
     label: string,
     stepPrefix: string,
   ): Promise<BenchCandidate> {
+    const { nglFit, nCpuMoeFit } = effectiveOffload(profile, entry, caps)
     const params = {
       ctx: profile.ctx,
       ngl: profile.ngl,
-      nglFit: profile.nglFit,
+      nglFit,
       nCpuMoe: profile.nCpuMoe,
-      nCpuMoeFit: profile.nCpuMoeFit,
+      nCpuMoeFit,
       parallel: profile.parallel,
       kvTypeK: profile.kvTypeK,
       flashAttn: profile.flashAttn,
@@ -1212,7 +1267,7 @@ export class BenchRunner {
       engine: active,
       model: { key: entry.key, name: entry.name, quant: entry.quant, ctx: profile.ctx, vision: entry.vision },
       modelPath: entry.path,
-      extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath),
+      extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath, { headroomMb: this.headroomMb }),
     }
 
     // Whatever holds VRAM beside the engines gives it back first, or the load's share is measured short by its size.
@@ -1548,7 +1603,7 @@ export class BenchRunner {
       engine: active,
       model: { key: entry.key, name: entry.name, quant: entry.quant, ctx: profile.ctx, vision: entry.vision },
       modelPath: entry.path,
-      extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath),
+      extraArgs: profileToArgs(profile, entry, caps, sys.cores, sys, active.binPath, { headroomMb: this.headroomMb }),
     }
     try {
       await this.startEngine(opts)
@@ -1994,6 +2049,7 @@ export function pickSplitStrategies(
  *  normal load still uses whatever the profile says, and the tuned result only replaces it if
  *  the user clicks Save in the results dialog. */
 export function withBalancedSplit(p: LoadProfile, m: ModelEntry, sys: SysInfo): LoadProfile {
+  if (requestsFit(p, m)) return p.gpu.tensorSplit.length ? { ...p, gpu: { ...p.gpu, tensorSplit: [] } } : p
   if (sys.gpus.length < 2 || p.gpu.splitMode === 'none') return p
   // Drop any pinned split FIRST: every judgement below — and the profile we hand back when
   // balancing turns out not to help — is then auto-tune's own even-split baseline, never the
@@ -2005,6 +2061,69 @@ export function withBalancedSplit(p: LoadProfile, m: ModelEntry, sys: SysInfo): 
   if (tensorSplit.length === 0) return even
   const balanced = { ...even, gpu: { ...even.gpu, tensorSplit } }
   return estimateVramPerGpu(balanced, m, sys).verdict === 'overflow' ? even : balanced
+}
+
+/** llama.cpp's fit, as auto-tune's first candidate: the resolved profile with both fit flags on and a gpu block the fit
+ *  can work with, or `null` when there is no GPU, the user explicitly turned Auto-fit off, or (with no explicit choice)
+ *  the host is outside {@link fitByDefaultHost}, or something on the command line would abort the fit (fitBlocker). An
+ *  explicit Auto-fit on gets the candidate on every host. */
+export function fitCandidate(
+  resolved: LoadProfile,
+  entry: ModelEntry,
+  caps: Engine['capabilities'],
+  sys: SysInfo,
+  explicit: boolean | undefined,
+): LoadProfile | null {
+  if (sys.gpus.length === 0 || explicit === false) return null
+  if (explicit === undefined && !fitByDefaultHost(sys)) return null
+  const candidate: LoadProfile = { ...resolved, nglFit: true, nCpuMoeFit: true, gpu: fitCompatibleGpu(resolved.gpu) }
+  return fitBlocker(candidate, entry, caps) === null ? candidate : null
+}
+
+/** The load's VRAM readings and budget are a sum over several cards, not one card's own (spill.ts isSpilling's `pooled`). */
+function isPooledSplit(sys: SysInfo, p: LoadProfile): boolean {
+  return sys.gpus.length > 1 && p.gpu.splitMode !== 'none'
+}
+
+/** One pinned card (split none) is a hardware choice the fit keeps; any other split is left to llama.cpp's fit. */
+export function fitCompatibleGpu(gpu: GpuProfile): GpuProfile {
+  return gpu.splitMode === 'none' ? gpu : defaultGpu()
+}
+
+/** What Save stores for a tuned model: what the user set, plus what the tune chose: the offload it found (llama.cpp's
+ *  fit, or the pinned numbers), the GPU split when it differs from the automatic one, the card's sampling, and the
+ *  context it was measured at. A pinned winner is saved with its numbers and no inferred fit keys, so a later tune still
+ *  measures the fit; a user's own Auto-fit off is kept. */
+export function tunedSaveProfile(
+  userSet: Partial<LoadProfile>,
+  winner: LoadProfile,
+  entry: Pick<ModelEntry, 'moe'>,
+  auto: LoadProfile,
+  sampling: Partial<LoadProfile['sampling']>,
+): Partial<LoadProfile> {
+  return {
+    ...tunedOffload(userSet, winner, entry),
+    ...(JSON.stringify(winner.gpu) !== JSON.stringify(auto.gpu) ? { gpu: winner.gpu } : {}),
+    ...(Object.keys(sampling).length > 0 ? { sampling: sampling as LoadProfile['sampling'] } : {}),
+    userSetOnly: true,
+  }
+}
+
+function tunedOffload(userSet: Partial<LoadProfile>, winner: LoadProfile, entry: Pick<ModelEntry, 'moe'>): Partial<LoadProfile> {
+  if (requestsFit(winner, entry)) return { ...withoutOwnPlacement(userSet), ctx: winner.ctx, nglFit: true, nCpuMoeFit: true }
+  return { ...withoutAutoFitOn(userSet), ctx: winner.ctx, ngl: winner.ngl, nCpuMoe: winner.nCpuMoe }
+}
+
+/** The user's split goes with the numbers: the fit was measured without it, and a saved one would turn the fit off. A
+ *  card it was measured on comes back as the winner's own gpu (tunedSaveProfile). */
+function withoutOwnPlacement(userSet: Partial<LoadProfile>): Partial<LoadProfile> {
+  const { ngl: _ngl, nCpuMoe: _nCpuMoe, gpu: _gpu, ...rest } = userSet
+  return rest
+}
+
+function withoutAutoFitOn(userSet: Partial<LoadProfile>): Partial<LoadProfile> {
+  const { nglFit, nCpuMoeFit, ...rest } = userSet
+  return { ...rest, ...(nglFit === false ? { nglFit } : {}), ...(nCpuMoeFit === false ? { nCpuMoeFit } : {}) }
 }
 
 /** The largest GPU-resident fraction (0..1) of `entry` that fits under `profile.gpu`'s own VRAM

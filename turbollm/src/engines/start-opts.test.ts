@@ -5,14 +5,18 @@
 // src/api/engine-lifecycle.start-opts.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { type Config, type Engine, defaultConfig } from '../config/config'
+import { join } from 'node:path'
+import { type Config, ConfigStore, type Engine, defaultConfig } from '../config/config'
+import { effectiveOffload } from '../models/offload'
 import type { LoadProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import { type SysInfo, primaryVendor } from '../sysinfo/sysinfo'
 import { koboldcppProfileToArgs } from './koboldcpp'
 import type { StartOpts } from './manager'
 import { mlxSamplingArgs } from './mlx'
+import { Registry } from './registry'
 import { buildStartOpts, launchFormat } from './start-opts'
+import { tmpDir } from '../test-support/tmp'
 import type { ModelFormat } from './compat'
 
 const NO_GPU_MACHINE: SysInfo = { os: 'win32', cpu: 'test', cores: 8, ramMB: 32768, gpus: [] }
@@ -236,4 +240,38 @@ function ggufModel(overrides: Partial<ModelEntry> = {}): ModelEntry {
     loaded: false, hasProfile: false, benchTps: null, mtime: '2026-09-13T00:00:00.000Z',
     ...overrides,
   }
+}
+
+test('a llama-server load in fit mode passes Settings\' VRAM headroom as --fit-target', () => {
+  const cfg = configWithSavedProfile({ nCpuMoeFit: true, userSetOnly: true })
+  cfg.vramHeadroomMb = 375
+  const engine: Engine = { ...testEngine('llama-server'), capabilities: { kvTypes: [], flags: ['--fit', '--fit-target', '--parallel', '--n-cpu-moe'] } }
+  const gpuMachine: SysInfo = { ...NO_GPU_MACHINE, gpus: [{ name: 'RTX', vramMb: 16000, vendor: 'nvidia' }] }
+
+  const opts = buildStartOpts({ entry: ggufModel({ moe: true, expertCount: 8 }), engine, cfg, sys: gpuMachine, trigger: 'resume' })
+
+  const at = opts.extraArgs.indexOf('--fit-target')
+  assert.deepEqual(opts.extraArgs.slice(at, at + 2), ['--fit-target', '375'])
+  assert.ok(!opts.extraArgs.includes('-ngl'))
+})
+
+// Strata places layers itself and moshi.cpp ignores llama.cpp's arguments. Neither probes --fit, so the automatic
+// profile's request for the fit must stop at the gate. The rows come from the registry: their empty flags are what the
+// gate relies on.
+const WINDOWS_NVIDIA_MACHINE: SysInfo = { ...NO_GPU_MACHINE, os: 'win32/x64', gpus: [{ name: 'RTX', vramMb: 16000, vendor: 'nvidia' }] }
+
+for (const [kind, register, entry] of [
+  ['strata', (r: Registry) => r.addStrata('strata.py', 'v0.2.30'), ggufModel({ arch: 'qwen35moe', moe: true, expertCount: 8 })],
+  ['moshi-cpp', (r: Registry) => r.addMoshi('moshi-server', 'abc123'), ggufModel({ arch: 'personaplex' })],
+] as const) {
+  test(`${kind} on Windows with an NVIDIA card never gets llama.cpp's fit from the automatic profile`, () => {
+    const engine = register(new Registry(ConfigStore.load(join(tmpDir('start-opts-fit-'), 'config.json'))))
+
+    const opts = buildStartOpts({ entry, engine, cfg: defaultConfig(), sys: WINDOWS_NVIDIA_MACHINE, trigger: 'resume' })
+
+    assert.equal(engine.kind, kind)
+    assert.equal(opts.profile!.nglFit, true, 'the automatic profile asks for the fit on this host')
+    assert.ok(!opts.extraArgs.includes('--fit-target'), opts.extraArgs.join(' '))
+    assert.deepEqual(effectiveOffload(opts.profile!, entry, engine.capabilities), { nglFit: false, nCpuMoeFit: false })
+  })
 }

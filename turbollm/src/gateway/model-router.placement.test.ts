@@ -54,15 +54,15 @@ const LLAMA = { id: 'eng1', kind: 'llama-server', capabilities: { flags: [], kvT
 
 /** `readings`: what each successive read of the cards' use returns (the last repeats); null: unreadable. */
 type Reading = number[] | null
-function setup(readings: Reading | Reading[], opts: { modelProfiles?: unknown; primaryBusy?: number; slotBusy?: number; comfyEnabled?: boolean } = {}) {
+function setup(readings: Reading | Reading[], opts: { modelProfiles?: unknown; primaryBusy?: number; slotBusy?: number; comfyEnabled?: boolean; engine?: Engine; model?: ModelEntry } = {}) {
   const seq: Reading[] = readings !== null && typeof readings[0] !== 'number' ? (readings as Reading[]) : [readings as Reading]
   const primary = engine('model-a', opts.primaryBusy)
   const slot = engine('model-b', opts.slotBusy)
   const fresh = engine(null)
   const cfg = { gateway: { autoSwap: true, keepN: 3 }, modelProfiles: opts.modelProfiles ?? {}, comfyui: { enabled: !!opts.comfyEnabled } }
   const store = { snapshot: () => cfg, read: () => cfg, update: (fn: (c: object) => void) => fn({}) } as unknown as ConfigStore
-  const scanner = { list: () => ({ models: [entry('model-c')] }), get: () => undefined } as unknown as Scanner
-  const registry = { active: () => LLAMA } as unknown as Registry
+  const scanner = { list: () => ({ models: [opts.model ?? entry('model-c')] }), get: () => undefined } as unknown as Scanner
+  const registry = { active: () => opts.engine ?? LLAMA } as unknown as Registry
   let reads = 0
   const fresh_: boolean[] = []
   const gpuUse = async (_engine: Engine, fresh = false) => { fresh_.push(fresh); const usedMb = seq[Math.min(reads++, seq.length - 1)]; return usedMb ? { sys: TWO_24, usedMb } : null }
@@ -210,4 +210,34 @@ test('a placement that returns early runs no start listener: ComfyUI on, or a gp
   await setup([23000, 23000], { comfyEnabled: true }).r.route('model-c')
   await setup([21000, 500], { modelProfiles: { 'model-c': { eng1: saved } } }).r.route('model-c')
   assert.deepEqual(readsSeen, [])
+})
+
+// A fit load (plan task 4): placement never writes a gpu block for it, llama.cpp's fit reads the cards' free memory
+// itself; the single eviction of ADR-460 still happens when the cards together have too little room.
+const LLAMA_FIT = { id: 'eng1', kind: 'llama-server', capabilities: { flags: ['--fit', '--fit-target', '--parallel', '--n-cpu-moe', '--split-mode', '--tensor-split', '--main-gpu'], kvTypes: [] } } as unknown as Engine
+const MOE_FIT_SAVED = { 'model-c': { eng1: { profile: { nCpuMoeFit: true, userSetOnly: true }, updatedAt: '2026-12-18T00:00:00.000Z' } } }
+const fitSetup = (readings: Reading | Reading[]) =>
+  setup(readings, { engine: LLAMA_FIT, model: { ...entry('model-c'), moe: true, expertCount: 8 }, modelProfiles: MOE_FIT_SAVED })
+
+test('fit load where a pinned default would go to card 1: no gpu block from placement, no -ngl', async () => {
+  const { r, fresh, primary } = fitSetup([21000, 500])
+  const result = await r.route('model-c')
+  assert.ok('target' in result, JSON.stringify(result))
+  assert.equal(fresh.loads.length, 1, 'a new slot, nothing evicted')
+  assert.equal(primary.loads.length, 0)
+  assert.equal(flag(fresh.loads[0], '--main-gpu'), undefined)
+  assert.equal(flag(fresh.loads[0], '--tensor-split'), undefined)
+  assert.equal(flag(fresh.loads[0], '--split-mode'), undefined)
+  assert.equal(fresh.loads[0].extraArgs.includes('-ngl'), false)
+})
+
+test('fit load where no card has room: the idle LRU engine is evicted once and the model loads there in fit mode', async () => {
+  const { r, fresh, primary } = fitSetup([23000, 23000])
+  const result = await r.route('model-c')
+  assert.ok('target' in result, JSON.stringify(result))
+  assert.equal(primary.loads.length, 1, 'the primary (LRU, idle) was reloaded with the new model')
+  assert.equal(fresh.loads.length, 0)
+  assert.equal(r.loadedModelKeys().has('model-b'), true, 'exactly one engine evicted')
+  assert.equal(flag(primary.loads[0], '--main-gpu'), undefined)
+  assert.equal(primary.loads[0].extraArgs.includes('-ngl'), false)
 })

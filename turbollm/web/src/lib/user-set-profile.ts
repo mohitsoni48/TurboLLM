@@ -15,6 +15,10 @@ import type { LoadProfile, UserSetProfile } from './types'
 export type ProfileGroup = 'sampling' | 'gpu' | 'vllm' | 'litertLm'
 const GROUPS: ReadonlySet<string> = new Set<ProfileGroup>(['sampling', 'gpu', 'vllm', 'litertLm'])
 
+/** An earlier build's whole draft keeps these even when they equal `auto`: they are what keeps it loading pinned (the
+ *  daemon's profile.ts OFFLOAD_NUMBERS). */
+const OFFLOAD_NUMBERS: ReadonlySet<string> = new Set(['ngl', 'nCpuMoe'])
+
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -32,7 +36,8 @@ export function withUserGroupValue(u: UserSetProfile, g: ProfileGroup, k: string
 /** The fields of a stored profile or preset the user set, against `auto` (the profile the model loads
  *  with when nothing is set). The daemon's profile.ts userSetProfile, for a preset applied in the dialog:
  *  one marked `userSetOnly` is the user's in every field; one an earlier build stored whole holds the
- *  defaults the dialog was seeded with too, and its fields equal to `auto` are read as not set. */
+ *  defaults the dialog was seeded with too, and its fields equal to `auto` are read as not set, the
+ *  offload numbers excepted. */
 export function userSetView(p: UserSetProfile | undefined, auto: LoadProfile): UserSetProfile {
   if (!p || typeof p !== 'object') return {}
   const marked = p.userSetOnly === true
@@ -40,7 +45,7 @@ export function userSetView(p: UserSetProfile | undefined, auto: LoadProfile): U
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(p)) {
     if (v === undefined || k === 'userSetOnly') continue
-    if (marked || k === 'tunedBy') {
+    if (marked || k === 'tunedBy' || OFFLOAD_NUMBERS.has(k)) {
       out[k] = v
       continue
     }
@@ -55,7 +60,16 @@ export function userSetView(p: UserSetProfile | undefined, auto: LoadProfile): U
     }
     if (!same(v, autoFields[k])) out[k] = v
   }
+  if (!marked) keepStoredFitChoices(p, out)
   return out as UserSetProfile
+}
+
+/** An earlier build's Auto-fit flag is the user's even when it equals the automatic profile's: its dialog never
+ *  seeded one, so a stored boolean was set by hand (the daemon's profile.ts userSetProfile). */
+function keepStoredFitChoices(p: UserSetProfile, view: Record<string, unknown>): void {
+  for (const k of ['nglFit', 'nCpuMoeFit'] as const) {
+    if (typeof p[k] === 'boolean') view[k] = p[k]
+  }
 }
 
 /** The full profile the dialog shows for the user's choices `u` over `base`, the groups merged key by key. */

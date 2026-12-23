@@ -140,7 +140,7 @@ describe('ModelDetailDialog: only what the user set is sent and saved', () => {
     expect(saved()).toEqual({ sampling: { temp: 0.8 }, userSetOnly: true })
   })
 
-  it('a preset an earlier build stored whole applies, and only what it changed becomes the user\'s', async () => {
+  it('a preset an earlier build stored whole applies, and only what it changed and its offload numbers become the user\'s', async () => {
     // Stored whole by an earlier dialog: the defaults it was seeded with, and the one thing the user picked.
     const whole: ModelPreset = { id: 'p1', name: 'Old GPU pick', engineId: '', origin: 'manual', updatedAt: '', profile: { ...auto(), litertLm: { backend: 'gpu' } } }
     presets = { presets: [whole], pinnedId: null }
@@ -149,7 +149,7 @@ describe('ModelDetailDialog: only what the user set is sent and saved', () => {
     await userEvent.click(screen.getByRole('button', { name: 'No preset applied' }))
     await userEvent.click(screen.getByRole('button', { name: /^Old GPU pick/ }))
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
-    expect(saved()).toEqual({ litertLm: { backend: 'gpu' }, userSetOnly: true })
+    expect(saved()).toEqual({ ngl: 99, nCpuMoe: 0, litertLm: { backend: 'gpu' }, userSetOnly: true })
   })
 
   it('a preset applies over the automatic profile, not over what the dialog held', async () => {
