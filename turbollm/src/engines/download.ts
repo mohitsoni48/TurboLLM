@@ -15,12 +15,12 @@ import { tetheredExecFile } from '../util/tether'
 import { API_TIMEOUT_MS, LISTING_TIMEOUT_MS, createIdleAbort, withTimeout } from '../util/fetch-timeout'
 import { getSysInfo, primaryVendor, type GpuVendor } from '../sysinfo/sysinfo'
 import { quotePowerShellArg } from '../util/shell-command'
-// nvidia-smi and probe are leaf modules (the former imports only node builtins, the latter
-// only config and host-deps, which imports only util/tether), so importing them keeps this
-// module free of an import cycle.
+// None of these three imports this module back, directly or through another one, so they
+// add no import cycle. import-cycles.test.ts checks that for every module (download.ts is
+// watched there), which keeps this true as their own imports change.
 import { driverMaxCuda, nvidiaComputeCaps } from './nvidia-smi'
 import { listDevices, ProbeError } from './probe'
-import { describeHostProblem, distroFamily, glibcVersionRuntime, readOsRelease, versionLess } from './host-deps'
+import { describeHostProblem, distroFamily, glibcVersionRuntime, muslHost, readOsRelease, versionLess, type HostDiagnosis } from './host-deps'
 import { extractZipAll } from './zip-reader'
 
 // Tied to the daemon (util/tether.ts): an extraction the daemon does not live to see ends with it. Its errors
