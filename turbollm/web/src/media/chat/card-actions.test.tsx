@@ -23,6 +23,7 @@ import {
   inCard,
   installCardRoutes,
   JOB_ID,
+  chatMediaItem,
   mediaRecord,
   PART_ID,
   REPLY_ID,
@@ -117,7 +118,7 @@ describe('Cancel on the card', () => {
 
   it('MGCH-C-033.4 Cancel racing the job finishing leaves the card showing the result, not cancelled', async () => {
     const { daemon, routes } = await openForcedReply(renderingJob(JOB_ID, 59, 60, 98.3))
-    daemon.media_items.set('m-1', mediaRecord('m-1'))
+    daemon.seed(chatMediaItem('m-1'))
     const answerCancel = routes.holdNextCancel()
     const card = await findCard()
 
@@ -177,7 +178,7 @@ describe('Retry on the card', () => {
       d.jobs.set('j-cancel', endedJob('j-cancel', 'cancelled'))
       d.jobs.set('j-int', endedJob('j-int', 'interrupted'))
       d.jobs.set('j-done', endedJob('j-done', 'done', { mediaIds: ['m-1'] }))
-      d.media_items.set('m-1', mediaRecord('m-1', { jobId: 'j-done' }))
+      d.seed(chatMediaItem('m-1', { jobId: 'j-done' }))
     })
     await chatShows(`/image ${FOX}`)
     await waitFor(() => expect(screen.queryByTestId('mgch.result.image'), 'the done result').not.toBeNull(), { timeout: 3_000 })
@@ -219,7 +220,7 @@ describe("a fork's copy of an unfinished card", () => {
       installCardRoutes(d)
       forcedChat(d, [generationPart({ lastState: 'rendering' })])
       d.jobs.set(JOB_ID, renderingJob(JOB_ID, 7, 20, 35))
-      d.media_items.set('m-1', mediaRecord('m-1'))
+      d.seed(chatMediaItem('m-1'))
     })
     await chatShows(`/image ${FOX}`)
     await findCard()
@@ -272,7 +273,7 @@ describe('the card and result controls by keyboard', () => {
       d.jobs.set(JOB_ID, renderingJob(JOB_ID, 4, 20, 20))
       d.jobs.set('j-fail', endedJob('j-fail', 'failed', { reason: CUDA_FAILURE }))
       d.jobs.set('j-done', endedJob('j-done', 'done', { mediaIds: ['m-1'] }))
-      d.media_items.set('m-1', mediaRecord('m-1', { jobId: 'j-done' }))
+      d.seed(chatMediaItem('m-1', { jobId: 'j-done' }))
       d.details.set('p-done', { job: { id: 'j-done', mode: 'text_to_image', requested: { prompt: FOX }, resolved: { seed: 7, steps: 20, width: 1024, height: 768 }, workflow: { name: 'sdxl-basic', version: '1' }, ignored_fields: [] }, media: [mediaRecord('m-1', { jobId: 'j-done' })] })
     })
     await chatShows(`/image ${FOX}`)

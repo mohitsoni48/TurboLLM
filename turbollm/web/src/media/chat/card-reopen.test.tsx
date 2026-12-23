@@ -26,7 +26,7 @@ import {
   inCard,
   installCardRoutes,
   JOB_ID,
-  mediaRecord,
+  chatMediaItem,
   renderingJob,
   stageOf,
 } from '../../test/mgch-card-scene'
@@ -53,7 +53,7 @@ async function openForcedReply(status: Record<string, unknown>, lastState = 'ren
     forcedChat(d, [generationPart({ lastState })])
     d.addConversation('c2', [messageWire('c2', 'u9', 1, 'user', 'something else'), messageWire('c2', 'a9', 2, 'assistant', 'sure')])
     d.jobs.set(JOB_ID, status)
-    d.media_items.set('m-1', mediaRecord('m-1'))
+    d.seed(chatMediaItem('m-1'))
   })
   await chatShows(`/image ${FOX}`)
   return Object.assign(opened, { routes })
@@ -158,7 +158,7 @@ describe('a remote or LAN browser', () => {
       ])
       d.jobs.set('j-done', endedJob('j-done', 'done', { mediaIds: ['m-1'] }))
       d.jobs.set(JOB_ID, jobSnapshot(JOB_ID))
-      d.media_items.set('m-1', mediaRecord('m-1', { jobId: 'j-done' }))
+      d.seed(chatMediaItem('m-1', { jobId: 'j-done' }))
     })
     await chatShows(`/image ${FOX}`)
 

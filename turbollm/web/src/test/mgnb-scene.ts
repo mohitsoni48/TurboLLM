@@ -116,12 +116,21 @@ export interface ResultPlan {
 }
 
 /** Chat `chatId` ("Fox studies") where each result is the done reply to its own `/image` message, and the stored item
- *  of each, its record naming the same job the reply's part names. Created-time order follows `results`. */
+ *  of each, the reply's part naming the job of the item's record. Created-time order follows `results`. */
 export function chatWithResults(daemon: GalleryDaemon, chatId: string, results: ResultPlan[]): GalleryItem[] {
+  const items = results.map((result, index) =>
+    daemon.seed({
+      id: result.id,
+      type: result.type ?? 'image',
+      prompt: result.prompt ?? `prompt of ${result.id}`,
+      createdAt: T0 + 60_000 + index * 1000,
+      jobId: `job-${result.id}`,
+      refs: [{ chatId, messageId: `${chatId}-a${index + 1}` }],
+      ...result.fields,
+    }),
+  )
   const messages = results.flatMap((result, index) => {
-    const jobId = `job-${result.id}`
-    const prompt = result.prompt ?? `prompt of ${result.id}`
-    const type = result.type ?? 'image'
+    const { jobId, prompt, type } = items[index]
     daemon.jobs.set(jobId, endedJob(jobId, 'done', { mediaIds: [result.id] }))
     const part = generationPart({
       partId: `part-${result.id}`,
@@ -133,17 +142,7 @@ export function chatWithResults(daemon: GalleryDaemon, chatId: string, results: 
     return [messageWire(chatId, `${chatId}-u${index + 1}`, 2 * index + 1, 'user', `/image ${prompt}`), replyWire(chatId, `${chatId}-a${index + 1}`, 2 * index + 2, [{ part }])]
   })
   daemon.addChat(chatId, 'Fox studies', T0, messages)
-  return results.map((result, index) =>
-    daemon.seed({
-      id: result.id,
-      type: result.type ?? 'image',
-      prompt: result.prompt ?? `prompt of ${result.id}`,
-      createdAt: T0 + 60_000 + index * 1000,
-      jobId: `job-${result.id}`,
-      refs: [{ chatId, messageId: `${chatId}-a${index + 1}` }],
-      ...result.fields,
-    }),
-  )
+  return items
 }
 
 /** Fields of an item already judged `verdict` by the fake classifier. */
