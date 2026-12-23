@@ -39,6 +39,8 @@ import {
   POST_MERGE_GATE_TIMEOUT_MS,
   prChecksBlockers,
   prChecksVerdict,
+  readPrVerdict,
+  MAC_RUNNER_GRACE_MS,
 } from './release.mjs';
 
 const RELEASE_URL = new URL('./release.mjs', import.meta.url).href;
@@ -1228,7 +1230,9 @@ test('PR checks verdict ignores Android app and publish checks but not the rest'
 });
 
 // GitHub-hosted macOS runners run out (v1.16.6, 2026-12-23): a macOS job that never got one must not hold a release.
-const neverStarted = (name, status = 'completed', conclusion = 'cancelled') => ({ name, status, conclusion, steps: [] });
+const LONG_AGO = '2020-01-01T00:00:00Z';
+const neverStarted = (name, status = 'completed', conclusion = 'cancelled') =>
+  ({ name, status, conclusion, steps: [], created_at: LONG_AGO });
 const ran = (name, conclusion) => ({ name, status: 'completed', conclusion, steps: [{ name: 'Set up job' }] });
 const requiredDone = () => [...dependents(), job('Core / Core (Rust checks)', 'completed', 'success')];
 
@@ -1272,7 +1276,7 @@ const jobsByName = (...jobs) => (c) => jobs.find((j) => j.name === c.name) ?? { 
 test('PR checks verdict skips macOS checks that never got a runner and blocks on the rest', () => {
   const macCheck = check('Process tether (macos-latest)', 'cancel');
   const jobFor = jobsByName(neverStarted(macCheck.name));
-  assert.deepEqual(prChecksVerdict([...passingRequired(), macCheck], jobFor), { blockers: [], skipped: [macCheck.name] });
+  assert.deepEqual(prChecksVerdict([...passingRequired(), macCheck], jobFor), { blockers: [], skipped: [macCheck.name], unproven: [] });
   assert.deepEqual(
     prChecksVerdict([...passingRequired(), macCheck, check('Typecheck & Lint', 'fail')], jobFor).blockers,
     ['Typecheck & Lint'],
@@ -1290,4 +1294,58 @@ test('PR checks verdict blocks when a required check never passed, even with onl
   const macCheck = check('Core / Core (Node addon darwin-arm64)', 'cancel');
   const checks = [macCheck, check('Core / Core (plan)', 'pass'), check('Unit tests (${{ matrix.shard }})', 'skipping')];
   assert.ok(prChecksVerdict(checks, jobsByName(neverStarted(macCheck.name))).blockers.length > 0);
+});
+
+test('a macOS job that is only waiting its turn is not skipped before the grace period ends', () => {
+  const waiting = (created_at) => ({ ...neverStarted('Process tether (macos-latest)', 'queued', ''), created_at });
+  const justNow = new Date(Date.now() - 60_000).toISOString();
+  const overdue = new Date(Date.now() - MAC_RUNNER_GRACE_MS - 1000).toISOString();
+  assert.equal(gateChecksState([...requiredDone(), waiting(justNow)]).done, false);
+  assert.equal(gateChecksState([...requiredDone(), waiting(undefined)]).done, false);
+  assert.equal(gateChecksState([...requiredDone(), waiting(overdue)]).conclusion, 'success');
+});
+
+test('a skipped check is told apart from a failed one with the same name', () => {
+  const name = 'Core / Core (Node addon darwin-arm64)';
+  const starved = { name, bucket: 'cancel', link: 'a' };
+  const broken = { name, bucket: 'fail', link: 'b' };
+  const jobFor = (c) => (c.link === 'a' ? neverStarted(name) : ran(name, 'failure'));
+  assert.deepEqual(prChecksVerdict([...passingRequired(), starved, broken], jobFor).blockers, [name]);
+});
+
+// gh answers for one PR whose checks all report on run 7.
+const ghFor = ({ checks, job: latest, history = [latest] }) => (...args) => {
+  const reply = (body) => ({ code: 0, stdout: JSON.stringify(body), out: '' });
+  if (args[0] === 'pr') return reply(checks);
+  if (args[1].includes('/actions/jobs/')) return reply(latest);
+  return reply(history);
+};
+const macTether = 'Process tether (macos-latest)';
+const macTetherCheck = (bucket) => ({ name: macTether, bucket, link: 'https://github.com/o/r/actions/runs/7/job/9' });
+
+test('the PR verdict blocks a cancelled check even though gh exits 0 for it', () => {
+  const checks = [check('Typecheck & Lint', 'cancel'), check('Unit tests (${{ matrix.shard }})', 'skipping')];
+  assert.deepEqual(readPrVerdict(1, ghFor({ checks })).blockers, ['Typecheck & Lint']);
+});
+
+test('the PR verdict is not green when gh gives no checks to read', () => {
+  assert.ok(readPrVerdict(1, ghFor({ checks: [] })).blockers.length > 0);
+});
+
+test('a rerun that is still waiting does not hide that the macOS job ran and failed before', async () => {
+  const requeued = { ...neverStarted(macTether, 'queued', ''), run_id: 7 };
+  const history = [ran(macTether, 'failure'), requeued];
+  const checks = [...passingRequired(), macTetherCheck('pending')];
+  assert.deepEqual(readPrVerdict(1, ghFor({ checks, job: requeued, history })).blockers, [macTether]);
+
+  const gh = (...args) => (args[0] === 'run'
+    ? { code: 0, stdout: JSON.stringify({ jobs: [...requiredDone(), requeued], status: 'in_progress' }), out: '' }
+    : { code: 0, stdout: JSON.stringify(history), out: '' });
+  assert.equal(await waitForGateJobs(7, 60_000, gh, 1), 'failure');
+});
+
+test('the PR verdict skips a starved macOS job whose history shows no real run', () => {
+  const starved = { ...neverStarted(macTether), run_id: 7 };
+  const checks = [...passingRequired(), macTetherCheck('cancel')];
+  assert.deepEqual(readPrVerdict(1, ghFor({ checks, job: starved })).skipped, [macTether]);
 });

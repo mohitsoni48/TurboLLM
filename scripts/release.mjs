@@ -636,62 +636,85 @@ async function phaseVerify(state, flags) {
   const out = [];
   step(`checking CI on PR #${pr}…`);
 
+  // The verdict comes from the check list, never from gh's exit code: gh exits 0 when checks were only cancelled.
   let checks = gh('pr', 'checks', String(pr));
   out.push(tailOf(checks.out, 30));
-  if (checks.code !== 0 && RUNNER_INFRA.test(checks.out)) {
+  let verdict = readPrVerdict(pr);
+  if (verdict.blockers.length > 0 && (RUNNER_INFRA.test(checks.out) || starvedOfMacRunner(verdict))) {
     warnLine('runner-acquisition/infra failure — re-running the failed jobs once (the documented one-shot retry)');
     const runIds = failedPrRunIds(pr);
     if (runIds.length > 0) {
       for (const runId of runIds) gh('run', 'rerun', String(runId), '--failed');
       for (const runId of runIds) await waitForRun(runId, 25 * 60_000);
       checks = gh('pr', 'checks', String(pr));
+      verdict = readPrVerdict(pr);
       out.push('--- after one-shot rerun ---');
       out.push(tailOf(checks.out, 30));
     }
   }
-  if (checks.code !== 0) {
-    // Android's emulator smoke is slow and can be flaky, and hosted macOS runners run out: neither holds a release.
-    const parsed = readPrChecks(pr);
-    const verdict = parsed.length > 0 ? prChecksVerdict(parsed, jobOfCheck) : null;
-    if (verdict && verdict.blockers.length === 0) {
-      const ignored = verdict.skipped.length > 0
-        ? `no macOS runner, skipped: ${verdict.skipped.join(', ')}`
-        : 'only the Android app/publish checks are not green';
-      warnLine(`${ignored} (ignored for the release gate)`);
-      out.push(`WARN ${ignored} (ignored for the release gate)`);
-      checks = { code: 0, out: checks.out };
-    }
-  }
-  if (checks.code !== 0) {
+  if (verdict.blockers.length > 0) {
     fail(
-      `CI is not green on PR #${pr}. This is release-blocking — fix and push, then re-run \`verify\`.\n${tailOf(checks.out, 40)}`,
+      `CI is not green on PR #${pr}. This is release-blocking — fix and push, then re-run \`verify\`.\n`
+      + `Blocking: ${verdict.blockers.join(', ')}\n${tailOf(checks.out, 40)}`,
     );
+  }
+  if (verdict.skipped.length > 0) {
+    warnLine(`no macOS runner, skipped: ${verdict.skipped.join(', ')}`);
+    out.push(`WARN no macOS runner, skipped: ${verdict.skipped.join(', ')}`);
   }
   okLine(`CI green on PR #${pr}`);
   saveState(state);
   return out.join('\n');
 }
 
-function readPrChecks(pr) {
-  const r = gh('pr', 'checks', String(pr), '--json', 'name,bucket,link');
+// Every required job is missing only because of the macOS ones that never ran: a rerun is the one thing that helps.
+function starvedOfMacRunner({ blockers, unproven }) {
+  return unproven.length > 0 && unproven.length === blockers.length;
+}
+
+export function readPrVerdict(pr, ghRun = gh) {
+  const checks = parsedOr(ghRun('pr', 'checks', String(pr), '--json', 'name,bucket,link'), []);
+  if (checks.length === 0) return { blockers: ['no readable PR checks'], skipped: [], unproven: [] };
+  return prChecksVerdict(checks, (check) => jobOfCheck(check, ghRun));
+}
+
+function parsedOr(reply, fallback) {
   try {
-    return JSON.parse(r.stdout);
+    return JSON.parse(reply.stdout);
   } catch {
-    return [];
+    return fallback;
   }
 }
 
 // A check whose job cannot be read counts as one that ran, so it still blocks.
-function jobOfCheck(check) {
-  const jobId = /\/job\/(\d+)/.exec(check.link ?? '')?.[1];
+function jobOfCheck(check, ghRun) {
   const unread = { name: check.name, status: 'unknown' };
+  const jobId = /\/job\/(\d+)/.exec(check.link ?? '')?.[1];
   if (!jobId) return unread;
-  const r = gh('api', `repos/{owner}/{repo}/actions/jobs/${jobId}`);
-  try {
-    return r.code === 0 ? JSON.parse(r.stdout) : unread;
-  } catch {
-    return unread;
-  }
+  const job = parsedOr(ghRun('api', `repos/{owner}/{repo}/actions/jobs/${jobId}`), unread);
+  return isUnavailableMacJob(job) ? judgedByHistory(job, runHistory(job.run_id, ghRun)) : job;
+}
+
+// Every attempt of every job in the run, or undefined when GitHub cannot be asked.
+function runHistory(runId, ghRun) {
+  const reply = ghRun(
+    'api', '--paginate', '--slurp', `repos/{owner}/{repo}/actions/runs/${runId}/jobs?filter=all&per_page=100`,
+  );
+  const pages = parsedOr(reply, undefined);
+  return pages?.flatMap((page) => page.jobs ?? page);
+}
+
+// A rerun replaces a failed macOS job with a fresh one that looks starved, so earlier attempts have the last word.
+function judgedByHistory(job, history) {
+  if (!history) return { ...job, status: 'unknown' };
+  const attempts = history.filter((attempt) => attempt.name === job.name);
+  const queuedSince = job.created_at ?? attempts.at(-1)?.created_at;
+  return attempts.find(ranAndFailed) ?? { ...job, created_at: queuedSince };
+}
+
+function ranAndFailed(job) {
+  const unsuccessful = job.status === 'completed' && !['success', 'skipped', 'neutral'].includes(job.conclusion);
+  return unsuccessful && job.steps?.length > 0;
 }
 
 function failedPrRunIds(pr) {
@@ -709,7 +732,7 @@ function failedPrRunIds(pr) {
 // one-shot infra rerun takes every failed run of the newest commit, not only the newest run.
 export function failedRunIdsAtHead(runs) {
   const headSha = runs[0]?.headSha;
-  return runs.filter((r) => r.headSha === headSha && r.conclusion === 'failure').map((r) => r.databaseId);
+  return runs.filter((r) => r.headSha === headSha && ['failure', 'cancelled'].includes(r.conclusion)).map((r) => r.databaseId);
 }
 
 // The id of `workflowFile`'s run for exactly `sha`, polled until GitHub has created it (a push run
@@ -763,12 +786,13 @@ export const REQUIRED_GATE_JOBS = [
 export const POST_MERGE_GATE_TIMEOUT_MS = 75 * 60_000;
 
 // Matrix jobs name their runner or target ("(macos-latest)", "darwin-x64"). One that never got a runner has no
-// steps: it is still queued, or GitHub gave up on it. One that ran and failed blocks like any other.
+// steps: GitHub gave up on it, or it has been queued past the grace period. One that ran and failed blocks.
 export const MAC_JOB = /\b(macos|darwin)\b/i;
+export const MAC_RUNNER_GRACE_MS = 15 * 60_000;
 
 export function isUnavailableMacJob(job) {
   if (!MAC_JOB.test(job.name)) return false;
-  if (job.status === 'queued') return true;
+  if (job.status === 'queued') return Date.now() - Date.parse(job.created_at) >= MAC_RUNNER_GRACE_MS;
   const gaveUp = job.status === 'completed' && ['cancelled', 'failure'].includes(job.conclusion);
   return gaveUp && job.steps?.length === 0;
 }
@@ -806,23 +830,26 @@ function requiredNeverPassed(passedNames) {
 }
 
 export function prChecksVerdict(checks, jobFor, ignore = ANDROID_JOB) {
-  const notGreen = prChecksBlockers(checks, ignore);
-  const skipped = checks
-    .filter((c) => notGreen.includes(c.name) && MAC_JOB.test(c.name) && isUnavailableMacJob(jobFor(c)))
-    .map((c) => c.name);
-  const blockers = notGreen.filter((name) => !skipped.includes(name));
-  if (skipped.length === 0) return { blockers, skipped };
+  const notGreen = checks.filter((c) => isNotGreen(c, ignore));
+  const excused = notGreen.filter((c) => MAC_JOB.test(c.name) && isUnavailableMacJob(jobFor(c)));
+  const failed = notGreen.filter((c) => !excused.includes(c)).map((c) => c.name);
+  const unproven = excused.length > 0 ? unprovenRequirements(checks) : [];
+  return { blockers: [...failed, ...unproven], skipped: excused.map((c) => c.name), unproven };
+}
+
+function unprovenRequirements(checks) {
   const passed = checks.filter((c) => c.bucket === 'pass').map((c) => c.name);
-  const unproven = requiredNeverPassed(passed).map((required) => `no passing check matches ${required}`);
-  return { blockers: [...blockers, ...unproven], skipped };
+  return requiredNeverPassed(passed).map((required) => `no passing check matches ${required}`);
+}
+
+function isNotGreen(check, ignore) {
+  return !ignore.test(check.name) && !['pass', 'skipping'].includes(check.bucket);
 }
 
 // `gh pr checks --json name,bucket` entries that block a release: everything not passing, except
 // the Android app and publish checks (see ANDROID_JOB).
 export function prChecksBlockers(checks, ignore = ANDROID_JOB) {
-  return checks
-    .filter((c) => !ignore.test(c.name) && !['pass', 'skipping'].includes(c.bucket))
-    .map((c) => c.name);
+  return checks.filter((c) => isNotGreen(c, ignore)).map((c) => c.name);
 }
 
 export async function waitForGateJobs(runId, timeoutMs, ghRun = gh, pollMs = 20_000) {
@@ -836,6 +863,7 @@ export async function waitForGateJobs(runId, timeoutMs, ghRun = gh, pollMs = 20_
       jobs = view.jobs ?? [];
       runStatus = view.status;
     } catch { /* no jobs yet / gh error: keep polling */ }
+    jobs = withMacHistory(jobs, () => runHistory(runId, ghRun));
     const state = gateChecksState(jobs, ANDROID_JOB, runStatus);
     if (state.done) {
       if (state.skipped) warnLine(`no macOS runner, skipped: ${state.skipped.join(', ')}`);
@@ -844,6 +872,17 @@ export async function waitForGateJobs(runId, timeoutMs, ghRun = gh, pollMs = 20_
     if (Date.now() > deadline) return 'timed_out';
     await sleep(pollMs);
   }
+}
+
+// `gh run view` shows only the latest attempt and no queue time; both come from the run's history.
+function withMacHistory(jobs, readHistory) {
+  if (!jobs.some(isUnsettledMacJob)) return jobs;
+  const history = readHistory();
+  return jobs.map((job) => (isUnsettledMacJob(job) ? judgedByHistory(job, history) : job));
+}
+
+function isUnsettledMacJob(job) {
+  return MAC_JOB.test(job.name) && job.status !== 'in_progress' && job.conclusion !== 'success';
 }
 
 async function waitForRun(runId, timeoutMs) {
@@ -940,7 +979,7 @@ async function phaseMerge(state, flags) {
   let conclusion = await waitForGateJobs(runId, POST_MERGE_GATE_TIMEOUT_MS);
   if (conclusion !== 'success') {
     const view = gh('run', 'view', String(runId), '--log-failed');
-    if (RUNNER_INFRA.test(view.out)) {
+    if (conclusion === 'required_jobs_not_run' || RUNNER_INFRA.test(view.out)) {
       warnLine('post-merge run failed on runner acquisition — one re-run, as documented');
       gh('run', 'rerun', String(runId), '--failed');
       conclusion = await waitForGateJobs(runId, POST_MERGE_GATE_TIMEOUT_MS);
