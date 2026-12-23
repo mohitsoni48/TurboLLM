@@ -37,6 +37,10 @@ export const VRAM_HEADROOM_SPILL_MB = 0
  *  (profile.ts litertLmAutoCtx), where llama.cpp models take it as they always have. */
 export const BUILTIN_MODEL_DEFAULT_CTX = 8192
 
+/** Settings > Model Defaults' GPU layers out of the box. Any other value is the user's choice, and an untuned model then
+ *  loads with exactly that many layers instead of llama.cpp's fit (profile.ts applyGlobalDefaults). */
+export const BUILTIN_MODEL_DEFAULT_NGL = 99
+
 export interface FlagInfo {
   name: string
   kind: 'enum' | 'boolean' | 'valued'
@@ -913,7 +917,7 @@ export function defaultConfig(): Config {
     showAllEngineModels: false,
     hf: { token: '' },
     gh: { token: '' },
-    modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: 99, imageMaxTokens: 0, maxTokens: 0 },
+    modelDefaults: { ctx: BUILTIN_MODEL_DEFAULT_CTX, ngl: BUILTIN_MODEL_DEFAULT_NGL, imageMaxTokens: 0, maxTokens: 0 },
     featuredOverrideUrl: '',
     comfyui: { enabled: false, gatePath: '', url: '', reverseGate: false, cachePersist: false },
     speechToText: { model: '', language: 'auto', serverPath: '', gpu: false, conversationModel: '' },

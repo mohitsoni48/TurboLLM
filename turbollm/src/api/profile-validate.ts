@@ -83,6 +83,10 @@ export function validateLoadProfileFields(p: unknown, opts: { requireCtx: boolea
     }
   }
 
+  for (const key of ['nglFit', 'nCpuMoeFit'] as const) {
+    if (prof[key] !== undefined && typeof prof[key] !== 'boolean') return `${key} must be true or false.`
+  }
+
   if (prof.lazyMode !== undefined && typeof prof.lazyMode !== 'string') {
     return 'lazyMode must be a string.'
   }

@@ -20,7 +20,7 @@ import { Hono } from 'hono'
 import { registerApi } from './routes'
 import { defaultConfig, type Config, type ModelPreset } from '../config/config'
 import type { Deps } from '../deps'
-import { automaticProfile } from '../models/profile'
+import { legacySeedProfile } from '../models/profile'
 import type { ModelEntry } from '../models/scanner'
 import { getSysInfo } from '../sysinfo/sysinfo'
 
@@ -182,17 +182,18 @@ test('PUT /profile: a model key containing % or / is used as sent — the path p
 
 // The model dialog saves only what the user set (profile.ts userSetProfile). A preset an earlier build stored holds
 // the dialog's whole draft, the defaults of the day included; "Remember these settings" on the draft that preset
-// filled in now saves only the one thing it changed, which is the same pick and must keep the pin.
+// filled in now saves the one thing it changed and its offload numbers, which is the same pick and must keep the pin.
 test('PUT /profile: a save of only what the user set keeps the pin of a preset an earlier build stored whole', async () => {
   const cfg = defaultConfig()
-  const whole = { ...automaticProfile({ key: KEY } as ModelEntry, getSysInfo(), cfg.modelDefaults), flashAttn: 'off' }
+  const whole = { ...legacySeedProfile({ key: KEY } as ModelEntry, getSysInfo(), cfg.modelDefaults), flashAttn: 'off' }
+  const offload = { ngl: whole.ngl, nCpuMoe: whole.nCpuMoe }
   const pinned = withPinnedPreset(ENGINE_A, whole)
-  const res = await saveProfile(fakeApp(pinned), { flashAttn: 'off', userSetOnly: true }, ENGINE_A)
+  const res = await saveProfile(fakeApp(pinned), { ...offload, flashAttn: 'off', userSetOnly: true }, ENGINE_A)
   assert.equal(res.status, 200)
   assert.equal(pinned.lastPresetId[KEY], 'pinned')
   // A save that changes what the user set still unpins.
   const other = withPinnedPreset(ENGINE_A, whole)
-  await saveProfile(fakeApp(other), { flashAttn: 'on', userSetOnly: true }, ENGINE_A)
+  await saveProfile(fakeApp(other), { ...offload, flashAttn: 'on', userSetOnly: true }, ENGINE_A)
   assert.equal(other.lastPresetId[KEY], undefined)
 })
 

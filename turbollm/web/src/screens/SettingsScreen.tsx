@@ -704,8 +704,8 @@ export function SettingsScreen() {
                       label="VRAM headroom"
                       hint={
                         vramHeadroom === 0
-                          ? "VRAM spill allowed. For MoE models, auto-tune will keep moving experts onto the GPU past this point as long as it measures a real speed gain — even if that spills the model into slower shared memory. Drag right to restore a safety margin."
-                          : "VRAM to keep free during auto-tune, so a later app switch or render job doesn't spill the model into slower shared memory. Drag all the way to the left to instead let auto-tune spill on purpose for more speed."
+                          ? "VRAM spill allowed. For MoE models, auto-tune will keep moving experts onto the GPU past this point as long as it measures a real speed gain — even if that spills the model into slower shared memory. Drag right to restore a safety margin. Automatic loads keep llama.cpp's own 1 GB margin."
+                          : "VRAM to keep free during auto-tune and when llama.cpp's auto-fit places a model you haven't tuned, so a later app switch or render job doesn't spill the model into slower shared memory. Drag all the way to the left to instead let auto-tune spill on purpose for more speed."
                       }
                       value={vramHeadroom}
                       min={0}
@@ -722,7 +722,7 @@ export function SettingsScreen() {
                   <div className="flex items-center justify-between border-t border-border py-2">
                     <div>
                       <div className="text-[14px] font-medium text-ink">GPU layers</div>
-                      <div className="text-[12px] text-muted">Layers to offload to the GPU (99 = all); ignored on CPU-only machines</div>
+                      <div className="text-[12px] text-muted">Layers to offload to the GPU. At 99, a separate NVIDIA or AMD GPU lets llama.cpp fit the model; any other value is used as is for models you haven't tuned. Ignored on CPU-only machines.</div>
                     </div>
                     <div className="flex items-center gap-2">
                       <NumberField
