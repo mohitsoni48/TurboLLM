@@ -8,3 +8,14 @@ export function isExpectedFileError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && EXPECTED_CODES.has(code)
 }
+
+/** `read`'s answer, or null when it failed with an expected file error (the entry is skipped); any other failure is
+ *  thrown. */
+export function skippingExpected<T>(read: () => T): T | null {
+  try {
+    return read()
+  } catch (error) {
+    if (isExpectedFileError(error)) return null
+    throw error
+  }
+}
