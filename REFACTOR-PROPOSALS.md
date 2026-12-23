@@ -1816,3 +1816,45 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the forwarding suites.
 - **Size and risk:** small.
 - **Blocks this feature?** No.
+
+# Raised while building error-surfacing · web-typescript
+
+## ERRS-RP-12: The stream sinks' `aborted` and `closed` are optional because older tests' sinks lack them
+
+- **Where:** `turbollm/src/events/events-routes.ts` (`InvalidationSink`), `turbollm/src/media/events/media-relay.ts` (`MediaSink`); the sinks of `src/events/events-routes.test.ts` and `src/media/gallery/test/relay-backlog.test.ts`.
+- **Problem:** a sink that does not say whether its page has gone is treated as open, so a write failing on it is always logged; the type cannot require the flags because the two older test sinks (read-only for the implementer) do not have them.
+- **Evidence:** typecheck failed on those two test files with the flags required.
+- **Proposal:** the test author adds `aborted` and `closed` to those two sinks; the flags then become required on both interfaces.
+- **Safety net:** the two suites above and `events-routes.errs.test.ts`, `errs-media-relay.test.ts`.
+- **Size and risk:** two test files and two interface lines.
+- **Blocks this feature?** No.
+
+## ERRS-RP-13: `MediaRelay` takes six positional constructor parameters
+
+- **Where:** `turbollm/src/media/events/media-relay.ts` (constructor: sink, viewer, clock, snapshot, afterSnapshot, warn).
+- **Problem:** "few parameters" in the code-quality standard; the optional `afterSnapshot` and `warn` can only be given in order, so a caller wanting the warn line must pass the default snapshot follow-up.
+- **Evidence:** `src/test/test-support/errs/relay-driver.ts` and `media-events.ts` construct it positionally.
+- **Proposal:** `new MediaRelay(sink, { viewer, clock, snapshot, afterSnapshot?, warn? })`.
+- **Safety net:** `errs-media-relay*.test.ts`, `relay-backlog.test.ts`, the event channel suites.
+- **Size and risk:** one class, its two callers and one test driver (test author).
+- **Blocks this feature?** No.
+
+## ERRS-RP-14: The attachment janitor's `warn` falls back to standard error when a caller omits it
+
+- **Where:** `turbollm/src/chat/attachment-janitor.ts` (`AttachmentJanitorDeps.warn?`), `src/chat/attachment-janitor.test.ts`, `src/chat/audio-reply-storage.test.ts`.
+- **Problem:** the dependency is optional only because the older janitor tests build the janitor without it; a hidden default makes the boot wiring line removable without a failing test in those suites (the stderr process test still catches it).
+- **Evidence:** typecheck failed on those tests with `warn` required.
+- **Proposal:** the test author passes `warn` in the older janitor tests; `warn` becomes required.
+- **Safety net:** the janitor suites and `src/test/errs/daemon-stderr.test.ts`.
+- **Size and risk:** two test files, one interface line.
+- **Blocks this feature?** No.
+
+## ERRS-RP-15: The forwarding device's ordered-work failures still write through `console.warn`
+
+- **Where:** `turbollm/src/media/backend/forwarding/forwarding.ts` (`takeInOrder`), `turbollm/src/engines/comfy-guard.ts` (every `console.warn`), `turbollm/src/engines/slot-cache.ts` (`restoreSlot`), `turbollm/src/services/engine-lifecycle.ts` (`engine load failed`).
+- **Problem:** these sites are outside or beside this feature's warn boundary (ERRS-RP-1): their lines go to standard error but cannot be read through an injected `WarnLine`.
+- **Evidence:** the restore failure line is asserted through the process-wide console capture only.
+- **Proposal:** take `WarnLine` at construction as the new sites do; `ComfyGuard`'s after gpu-guard-split lands.
+- **Safety net:** the comfy-guard, slot-cache and forwarding suites.
+- **Size and risk:** small per site; `comfy-guard.ts` is being split by gpu-guard-split.
+- **Blocks this feature?** No.

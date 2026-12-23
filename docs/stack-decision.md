@@ -260,3 +260,23 @@ are a table in the chat database (`api_videos`, `media/store/media-schema.ts`, s
 (`src/gateway/held-requests.ts`) wait on `ComfyGuard`'s own predicate and use Hono's `streamSSE` with the existing
 `holdOpen` and `pingWhilePending`. No dependency was added.
 Evidence: `src/media/api/test/*.test.ts` (vector, gateway, held, images, videos and jobs suites).
+
+## error-surfacing (`docs/dexter/error-surfacing-web-typescript-plan.md`)
+
+### Warn lines for failures the daemon carries on from (ERRS-C-101, ERRS-W-001)
+How: one boundary, `src/observability/warn-line.ts`: `type WarnLine = (line: string) => void`, its production value
+`stderrWarn` (`console.warn`, which Node writes to standard error, looked up on each call so the daemon log capture sees
+it), `errorText` and `errorCode` (an error's message or system code, never its other fields) and `oncePer` (a line that
+writes at most once, for a subscriber or a connection that keeps failing). The sites take a `WarnLine` at construction
+(the bus, the invalidation relay, the media relay, the attachment janitor, the config load, the forwarding device's
+delete task and host connection); `boot.ts` passes `stderrWarn` to the janitor beside its stdout `log`. In the browser
+the chat import's one failure line is `console.warn` (warning level in the developer console). No library added.
+Evidence: `src/test/errs/warn-line-sites.test.ts`, `src/test/errs/daemon-stderr.test.ts`, the errs suites each site's
+line is judged in (`assertDaemonWarnLines`), `web/src/media/gallery/transfer/errs-chat-import.test.tsx`.
+
+### One task for the forwarding device's queued deletes (ERRS-C-006, ERRS-C-016, ERRS-C-103)
+How: `src/media/backend/forwarding/delete-flush.ts` holds one promise for the task under way; a request while it runs
+marks it to read the queue once more, the queue is read in insertion order (`ORDER BY rowid`) before each send, and
+the daemon's stop awaits the task (`MediaModule.settled()` in `boot.ts`'s close) before the database closes. Plain
+promises, no queue library.
+Evidence: `src/media/test/errs-forward-delete.test.ts`, `errs-forward-delete.characterisation.test.ts`.

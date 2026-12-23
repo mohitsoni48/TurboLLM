@@ -1533,3 +1533,42 @@ Raised while planning (`docs/dexter/test-support-web-typescript-plan.md`). None 
   3. Move the shared test support out of `test/` folders (for example `src/test-support/media/`, `web/src/test-support/`). Consequence: every import of every media suite moves, a large diff in test files the test author must make, and the failing tests' import paths change.
 - **Recommendation:** option 2 for this feature (the plan was approved with this split and the failing tests import the modules where they are), or option 1 if the gate must stay as it is.
 - **Not built because of it:** everything in plan sections 4.1 to 4.10 except the production files of section 3. Nothing was built around the gate.
+
+## error-surfacing · web-typescript (implementation, contract revision 9)
+
+Raised while building. Three are test defects (ERRS-SF-12 to ERRS-SF-14): each leaves a test failing that no production change can make pass as the criterion is written. ERRS-SF-15 and ERRS-SF-16 record choices a failing test fixed, for the owner to confirm.
+
+### ERRS-SF-12: ERRS-C-017.2 compares the config file after a daemon start with the file a bare load writes (test defect)
+
+- **Where:** `turbollm/src/config/config.errs-load.test.ts`, the ERRS-C-017.2 tests (cr-001, cr-002): `assert.deepEqual(JSON.parse(readFileSync(run.configPath)), defaultConfigFile())`.
+- **What happens:** the reset works (one `config.json.broken-<seconds>` backup with the original bytes, mode 0600; `config.json` rewritten with the defaults by the load). The test then boots a daemon on the store before reading the file, and the boot's first run writes its own settings (`modelDirs` and `primaryModelDir` naming the data folder's `models`, `grantsMigrated: true`). `defaultConfigFile()` is a load with no boot, so the two can never be equal, for this reset or for the existing broken-JSON reset.
+- **Proposed fix:** read `config.json` right after `ConfigStore.load` (before `bootOnStore`), or compare with the file a daemon started on an empty folder leaves.
+- **Status:** the two ERRS-C-017.2 tests fail on the last assertion only; the backup assertions before it pass.
+
+### ERRS-SF-13: The dq-003 listing test scripts the retried delete's success, so H never deletes the item (test defect)
+
+- **Where:** `turbollm/src/media/test/errs-forward-delete.test.ts`, "ERRS-C-016.3 the item a refused delete was retried for is gone from the host listing (dq-003)".
+- **What happens:** the host stub answers A's first delete 500 and its second 200 from the script (`answers.a` is `[500, 200]`), so the second request never reaches H; the device marks A's delete sent (as the vector test of the same case expects), and H still lists A.
+- **Proposed fix:** script only the 500 (`statuses = [500]`), so A's second delete reaches H.
+- **Status:** fails on "a and b gone from the host listing"; the vector test of dq-003 (requests, queue) passes.
+
+### ERRS-SF-14: The reconcile tests' "last page before the first record read" counts a late registration's own read (test defect)
+
+- **Where:** `turbollm/src/media/test/errs-forward-host-record.test.ts`, `reconcileCase`: `firstRead` is the first item read since `since` (before the link returns), while `record_reads` is counted from `readsFrom` (after the late registrations), as its own comment says a registration's follow-up read (the NSFW verdict follower reading the new item) is not the reconciliation's.
+- **What happens:** in rc-005 and rc-014 the late item's verdict read happens while page 1 is held, before any reconciliation listing can end, so `lastPage <= firstReadAt` cannot hold whatever the reconciliation does. A second listing makes it worse: the verdict follower (`ForwardedVerdicts.catchUp`) lists the host on every link return too (ERRS-RP-7). The build reads the list to its end before any record read of its own (the record reads, deletions and announcements of all fourteen cases match the vectors).
+- **Proposed fix:** take `firstRead` from `readsFrom` like `record_reads`, and count the last page among the reconciliation's own list requests (or settle ERRS-RP-7 so one listing serves both).
+- **Status:** rc-005 and rc-014 fail on that assertion only (rc-014 passed in one run and failed in the next: it is a race between the two listings and the late read).
+
+### ERRS-SF-15: A job event handed to a page that has stopped reading counts as unsent (ERRS-C-007.4, ERRS-C-007.3)
+
+- **Where:** `turbollm/src/media/events/media-relay.ts` (`unsentEvents`).
+- **Choice the test fixed:** contract:errs-relay-write-failures' R3 offers `value:errs.relay.max_pending_events` + 1 job events after its first snapshot was read, with the reader stopped, and expects the resync. The first of them is already handed to the stream, so with only the queue counted the bound was never passed and no resync came. The relay now also counts that one in-flight job or status event as unsent. The backlog vectors rb-001 to rb-007 (first snapshot in flight) are unchanged.
+- **For the owner:** confirm that an event written to a stream the page is not reading counts as unsent. Consequence: a page that stops reading in the middle of the events gets its resync one event earlier.
+
+### ERRS-SF-16: What the restart failure line, the skip lines and the refusal line say
+
+- **ERRS-C-004.3:** `Manager.load` never throws on a failed start, so the restart reads the failed-load state after the load and writes `engine restart failed: <error message> (<the engine's last output line>)`; the engine's own last line is what names the cause (the forced `errs forced start failure`). TurboLLM's own `[turbollm] ...` lines are skipped.
+- **ERRS-C-001:** `[comfy-guard] prompt-cache restore skipped: the engine failed` / `the model was not ready in time` / `a different model is running` / `the engine address is unknown`; a failed restore request is one `[slot-cache] could not restore the prompt cache of <model> (<reason>)` line (ERRS-SF-1 option (b)).
+- **ERRS-C-016.5:** `[media] the media host refused to delete <media ID> (status <status>); it stays queued`.
+- **ERRS-C-011.3:** `[media] the media host <machine> cannot be reached; retrying`.
+- **For the owner:** wording only; change it here if another wording is wanted.
