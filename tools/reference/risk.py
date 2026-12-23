@@ -15,6 +15,9 @@ NAME_FORMS = [
 ]
 RISKY_NAME = re.compile(r"(?i)(?<![^\W_])(" + "|".join(NAME_FORMS) + r")(?![^\W_])")
 
+# The only keys that ask because their target cannot be classified (CU-C-016.14).
+PRESSING_KEYS = {"Enter", "Space"}
+
 SENSITIVE_AUTOCOMPLETE = {"current-password", "new-password", "cc-number", "cc-csc", "cc-exp", "one-time-code"}
 SENSITIVE_LABEL = re.compile(
     r"(?i)\b(password|card number|security code|cvv|cvc|one-time code|passport number|social security number)\b")
@@ -24,8 +27,18 @@ def _activates(request):
     return request["action"] in ("click", "key")
 
 
+def _presses(request):
+    return request["action"] == "click" or (request["action"] == "key" and request["key"] in PRESSING_KEYS)
+
+
 def _has_risky_name(control):
     return any(RISKY_NAME.search(control.get(key) or "") for key in ("name", "accessible_name"))
+
+
+def _would_choose_risky_name(request):
+    """A list entry, menu entry, radio button or checkbox the action would choose (CU-C-016.9 to .13)."""
+    chosen = request.get("chooses")
+    return request["action"] in ("select", "click", "key") and bool(chosen) and _has_risky_name(chosen)
 
 
 def _is_unnamed_button(control):
@@ -46,8 +59,11 @@ def _is_sensitive(field):
 def evaluate(request):
     control = request.get("control")
     signals = []
-    if _activates(request) and control and _has_risky_name(control):
+    pressed_risky = _activates(request) and control and _has_risky_name(control)
+    if pressed_risky or _would_choose_risky_name(request):
         signals.append("name")
+    if request.get("unclassified") and _presses(request):
+        signals.append("unclassified")
     if _activates(request) and control and _is_unnamed_button(control):
         signals.append("unnamed-button")
     form = request.get("submits_form")
