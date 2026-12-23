@@ -39,8 +39,8 @@ npx turbollm
 That one command starts a local daemon, opens a browser UI, and serves your models over an
 API any tool can talk to. TurboLLM is the **performance & bleeding-edge layer for local
 LLMs** — built for people who today hand-compile forks and hunt forums for the right flags.
-The speed is measured, not promised: **74.7 vs 61 t/s on the *same* official llama.cpp as
-LM Studio — and 2.2× on forks it can't load** ([the numbers](#speed-turbollm-vs-lm-studio)).
+The speed is measured, not promised: **74.7 vs 61 t/s against LM Studio 0.4.16 in July 2026, both on
+official llama.cpp builds — and 2.2× on a fork it can't load** ([the numbers](#speed-turbollm-vs-lm-studio)).
 
 <p align="center">
   <strong>📖 Full docs · what runs on your GPU · model picks → <a href="https://turbollm.dev">turbollm.dev</a></strong>
@@ -80,7 +80,7 @@ LM Studio — and 2.2× on forks it can't load** ([the numbers](#speed-turbollm-
 
 Local-LLM tools make two choices for you, and both cost you performance:
 
-1. **They pick the engine.** LM Studio ships one blessed runtime; Ollama hides the engine
+1. **They pick the engine.** LM Studio ships only its own bundled runtimes; Ollama hides the engine
    entirely. The fastest community innovations — new quant formats, speculative decoding,
    low-bit KV cache — land in **forks** first, and you can't use them without compiling.
 2. **They don't tell you what speed to expect**, and they don't tune the dozens of launch
@@ -96,7 +96,7 @@ TurboLLM does the opposite:
   a **VRAM-fit verdict before you load** — no more flag guessing.
 - **📊 Real tokens/sec, never faked.** Speed in the model list is *measured on your machine*
   from actual generation — live while you chat, and remembered per model.
-- **🪶 Lightweight.** A ~7 MB npm package on Node — **no Electron, no bundled Chromium, no
+- **🪶 Lightweight.** A ~17 MB npm package on Node — **no Electron, no bundled Chromium, no
   Python**. It downloads only the engine your GPU actually needs (Vulkan ≈ 38 MB).
 - **🔌 Drop-in APIs.** OpenAI **and** Anthropic-compatible — so Claude Code and every existing
   tool work unchanged.
@@ -123,8 +123,8 @@ TurboLLM does the opposite:
 
 **It's probably not for you if:**
 
-- you want a zero-terminal, one-click desktop installer — TurboLLM currently needs
-  [Node ≥22](#requirements) and one terminal command (a packaged installer is planned);
+- you want a signed desktop installer — TurboLLM's [desktop apps](https://turbollm.dev/download) are
+  unsigned, so Windows and macOS warn you the first time you open them;
 - you're happy with a single blessed runtime and stock settings — LM Studio and Ollama
   already serve that well;
 - you need training or fine-tuning — TurboLLM is inference only.
@@ -134,12 +134,12 @@ TurboLLM does the opposite:
 ## Speed: TurboLLM vs LM Studio
 
 Same GPU (RTX 5070 Ti 16 GB), same model, same 200K context — measured generation speed.
-**TurboLLM is faster than LM Studio on the very same official llama.cpp, and faster still when you
-run a community fork LM Studio can't.**
+Measured in July 2026 against LM Studio 0.4.16; both apps have changed since. **TurboLLM was faster with
+official llama.cpp in both (not the same build), and faster still with a community fork LM Studio can't load.**
 
-**① On official llama.cpp, TurboLLM is faster.** It auto-provisions a GPU-native engine build (CUDA
-13 for Blackwell here) and tunes expert-offload to the layer, so at the *same* KV-cache quant it
-beats LM Studio's bundled runtime:
+**① On official llama.cpp, TurboLLM was faster.** It auto-provisioned a GPU-native engine build (CUDA
+13 for Blackwell here) and tuned expert-offload to the layer, so at the *same* KV-cache quant it
+beat LM Studio's bundled runtime:
 
 | Qwen3.6-35B-A3B · 200K | TurboLLM | LM Studio | Speed-up |
 |---|:---:|:---:|:---:|
@@ -551,7 +551,7 @@ connected); **Remove** undoes it.
 
 <br/>
 
-- A **~7 MB npm package** on Node — no Electron, no bundled Chromium, no Python.
+- A **~17 MB npm package** on Node — no Electron, no bundled Chromium, no Python.
 - **Offline-first** — no account, no backend, no internet required. Telemetry defaults to on,
   changeable any time; see [Privacy](#privacy).
 - **Windows · macOS · Linux**, with a CPU fallback when there's no GPU.
@@ -864,19 +864,19 @@ independent of the saved level.
 ## How TurboLLM compares
 
 Focused on the differences that matter — all four are good tools, and the others move fast.
-Marks reflect mid-2026; verify the moving rows against each tool's current docs.
+Checked in December 2026; verify the moving rows against each tool's current docs.
 
 | | **TurboLLM** | LM Studio | Ollama | Open WebUI |
 |---|:---:|:---:|:---:|:---:|
-| Run **any engine / community forks** | ✅ | ❌ llama.cpp/MLX only | ❌ hidden | ❌ frontend |
+| Run **any engine / community forks** | ✅ | ❌ bundled engines only | ❌ hidden | ❌ frontend |
 | **Benchmark-based auto-tune** of launch flags | ✅ | ◐ basic offload | ◐ basic offload | ❌ |
 | **Measured** t/s in the model list | ✅ | ◐ per-run | ◐ `--verbose` | ❌ |
-| **Anthropic** API (`/v1/messages`) → Claude Code | ✅ | ✅ 0.4.1+ | ✅ v0.14+ | ❌ |
-| OpenAI-compatible API | ✅ | ✅ | ✅ | ◐ proxy |
+| **Anthropic** API (`/v1/messages`) → Claude Code | ✅ | ✅ 0.4.1+ | ✅ v0.14+ | ✅ |
+| OpenAI-compatible API | ✅ | ✅ | ✅ | ✅ |
 | Auto-load the requested model / multi-model pool | ✅ | ✅ JIT | ✅ | ❌ |
 | Use existing model folders (no re-download) | ✅ | ◐ import | ◐ import | ❌ frontend |
-| Speculative decoding (draft / MTP) | ✅ | ✅ | ◐ env flag | ❌ |
-| Web UI from any LAN device | ✅ | ❌ | ❌ | ✅ |
+| Speculative decoding (draft / MTP) | ✅ | ✅ | ✅ | ❌ |
+| Web UI from any LAN device | ✅ | ◐ own mobile apps | ❌ | ✅ |
 | **Lightweight** (no Electron / no Python) | ✅ npm | ❌ Electron | ✅ Go | ❌ Python |
 | Offline-first · **verifiable telemetry** (on by default) | ✅ verifiable (source-available) | ◐ closed app — not verifiable | ✅ | ✅ |
 

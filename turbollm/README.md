@@ -11,6 +11,12 @@
 </p>
 
 <p align="center">
+  Run local LLMs like Qwen, Gemma and gpt-oss on Windows, macOS and Linux, with an engine tuned to your GPU.<br/>
+  An alternative to <a href="https://turbollm.dev/compare/lm-studio">LM Studio</a> and
+  <a href="https://turbollm.dev/compare/ollama">Ollama</a> that also runs llama.cpp forks, MLX and vLLM.
+</p>
+
+<p align="center">
   <a href="https://www.npmjs.com/package/turbollm"><img src="https://img.shields.io/npm/v/turbollm.svg?color=e2552e" alt="npm version" /></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="license" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555.svg" alt="platforms" />
@@ -83,7 +89,7 @@ shows measured tokens/sec instead of promises.
 |---|:---:|:---:|:---:|
 | `turbo4` vs `q8_0` | **24.6 t/s** | 11.4 t/s | **2.2×** |
 
-<sub>One model and one fork on one GPU, so read the 2.2× as a best case and the 1.1–1.2× as the
+<sub>Measured in July 2026 with LM Studio 0.4.16; both apps have changed since. One model and one fork on one GPU, so read the 2.2× as a best case and the 1.1–1.2× as the
 typical one. Full method and caveats in the [reference](https://github.com/mohitsoni48/TurboLLM/blob/main/REFERENCE.md#speed-turbollm-vs-lm-studio).</sub>
 
 **More than llama.cpp:** llama.cpp, ik_llama.cpp, TurboQuant, KoboldCpp, llamafile, MLX, vLLM,
@@ -113,7 +119,7 @@ on your network (an API key is required off-loopback).
 
 ## How TurboLLM compares
 
-All four are good tools, and the others move fast. Marks reflect mid-2026; check each tool's
+All four are good tools, and the others move fast. Checked in December 2026; see each tool's
 current docs for the moving rows.
 
 | | **TurboLLM** | LM Studio | Ollama | Open WebUI |
@@ -121,11 +127,11 @@ current docs for the moving rows.
 | Run **any engine / community forks** | ✅ | ❌ | ❌ | ❌ |
 | Benchmark-based auto-tune | ✅ | ◐ | ◐ | ❌ |
 | **Measured** t/s in the model list | ✅ | ◐ | ◐ | ❌ |
-| Anthropic API → Claude Code | ✅ | ✅ | ✅ | ❌ |
-| OpenAI-compatible API | ✅ | ✅ | ✅ | ◐ |
-| Built-in coding agent | ✅ | ❌ | ❌ | ❌ |
-| Scheduled routines | ✅ | ❌ | ❌ | ❌ |
-| Custom agents, skills & MCP | ✅ | ◐ | ❌ | ◐ |
+| Anthropic API → Claude Code | ✅ | ✅ | ✅ | ✅ |
+| OpenAI-compatible API | ✅ | ✅ | ✅ | ✅ |
+| Built-in coding agent | ✅ | ◐ separate app | ◐ launches others | ◐ add-on |
+| Scheduled routines | ✅ | ◐ separate app | ❌ | ✅ |
+| Custom agents, skills & MCP | ✅ | ◐ | ❌ | ✅ |
 | Lightweight (no Electron / Python) | ✅ | ❌ | ✅ | ❌ |
 | Offline-first | ✅ | ◐ | ✅ | ✅ |
 
