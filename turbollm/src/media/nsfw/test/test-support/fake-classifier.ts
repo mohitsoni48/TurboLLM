@@ -208,7 +208,7 @@ export function classifierInstall(variant: InstallVariant = 'shipped'): string {
   const install = tmpDir('mgnb-install-')
   const dir = join(install, 'nsfw')
   mkdirSync(dir)
-  const model = `fake classifier model ${FAKE_VERSION}\n`.repeat(64)
+  const model = Buffer.from(`fake classifier model ${FAKE_VERSION}\n`.repeat(64), 'utf8')
   writeFileAtomicSync(join(dir, FAKE_MODEL_FILE), model)
   const manifest: ClassifierManifest = {
     version: FAKE_VERSION,
@@ -223,8 +223,9 @@ export function classifierInstall(variant: InstallVariant = 'shipped'): string {
   return install
 }
 
-/** Changes the model file's first byte (an ASCII letter, so the file stays text), breaking its checksum. */
+/** Changes the model file's first byte, breaking its checksum. */
 function changeOneByte(path: string): void {
-  const text = readFileSync(path, 'utf8')
-  writeFileAtomicSync(path, String.fromCharCode(text.charCodeAt(0) ^ 0x01) + text.slice(1))
+  const bytes = readFileSync(path)
+  bytes[0] ^= 0x01
+  writeFileAtomicSync(path, bytes)
 }

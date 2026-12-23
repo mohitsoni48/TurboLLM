@@ -3,17 +3,19 @@
 // queue, settings, the dropped connection) with the chat routes of the seam plan (docs/dexter/
 // media-generation-chat-web-typescript-plan.md, section 5) answered in memory around it: conversations, the turn
 // stream of a send (frames the test pushes as the daemon would), reattach, Stop, /continue, fork, tool approval,
-// skills, job status reads, media reads, card Retry and Details. Every request the page makes is recorded. Nothing
-// reaches a real host.
+// skills, job status reads, card Retry and Details, on the chat layer of the page's route table (fake-daemon-table.ts),
+// which records every request the page makes. Media reads are answered from the one fake media store
+// (mggl-gallery-store.ts), which this daemon owns and serves on the gallery layer; `seed` stores an item in it.
+// Nothing reaches a real host.
 //
 // Assumed wire shapes the implementer binds to (plan section 5): a send body gains `output`, generation fields and
 // `requestKey`; turn frames `part_added`, `job_progress`, `part_done`, `waiting` and, on attach, `parts`; a message
 // gains `generationParts` and `parts`; a forced refusal is a JSON `{ error: { code, category, reason, fields? } }`.
 import { act } from '@testing-library/react'
-import { vi } from 'vitest'
+import { fakeDaemonTable, PAGE_ORIGIN, type RouteRequest } from './fake-daemon-table'
 import { type FakeDaemon, type FakeDaemonOptions, installFakeDaemon, type RecordedRequest } from './mgen-fake-daemon'
-
-const PAGE_ORIGIN = 'http://localhost:3000'
+import { type MediaRouteState, mediaRouteState, mediaStoreRoutes } from './mggl-gallery-routes'
+import { type GalleryItem, GalleryItemStore } from './mggl-gallery-store'
 const encoder = new TextEncoder()
 
 /** The chat model the status reports loaded (null: none, or swapped out). */
@@ -155,8 +157,12 @@ export interface ChatDaemon {
   readonly conversations: Map<string, ConversationWire>
   /** Job snapshots the status read `GET /api/v1/media-generation/jobs/:id` answers. */
   readonly jobs: Map<string, Record<string, unknown>>
-  /** Media records `GET /api/v1/media/:id` answers (absent: 404 not found). */
-  readonly media_items: Map<string, Record<string, unknown>>
+  /** The one fake media store: `GET /api/v1/media/:id` answers its records (absent: 404 not found). */
+  readonly store: GalleryItemStore
+  /** The media routes' state besides the store (the credential's rule, a forwarding link, held listings). */
+  readonly mediaRoutes: MediaRouteState
+  /** Seeds an item in the media store without any notice (it existed before the page opened). */
+  seed(item: Partial<GalleryItem> & { id: string }): GalleryItem
   /** Answers of the new Details route by part ID. */
   readonly details: Map<string, Record<string, unknown>>
   /** Adds a chat with `messages`. */
@@ -203,13 +209,14 @@ export function messageWire(convId: string, id: string, seq: number, role: 'user
   }
 }
 
-/** Installs the chat daemon as the page's `fetch`. Call `uninstall()` after the test. */
+/** Installs the chat daemon on the page's route table. Call `uninstall()` after the test. */
 export function installChatDaemon(options: ChatDaemonOptions = {}): ChatDaemon {
   const media = installFakeDaemon(options)
-  const mediaFetch = globalThis.fetch
+  const table = fakeDaemonTable()
+  const store = new GalleryItemStore((event, data) => media.emit(event, data))
+  const mediaRoutes = mediaRouteState((options.credential ?? 'owner') !== 'remote_without_media')
   const conversations = new Map<string, ConversationWire>()
   const jobs = new Map<string, Record<string, unknown>>()
-  const mediaItems = new Map<string, Record<string, unknown>>()
   const details = new Map<string, Record<string, unknown>>()
   const sendAnswers: SendAnswer[] = []
   const continueAnswers: SendAnswer[] = []
@@ -224,12 +231,12 @@ export function installChatDaemon(options: ChatDaemonOptions = {}): ChatDaemon {
     return a instanceof LiveTurn ? a.respond(signal) : json(a.status, a.body)
   }
 
-  const chatRoute = async (method: string, url: URL, init: RequestInit | undefined): Promise<Response | null> => {
-    const path = url.pathname
-    const signal = init?.signal
+  const chatRoute = async (request: RouteRequest, next: () => Promise<Response | null>): Promise<Response | null> => {
+    const { method, path } = request
+    const signal = request.init?.signal
     if (path === '/api/v1/status' && method === 'GET') {
-      const inner = await mediaFetch(`${PAGE_ORIGIN}${path}`, init)
-      if (!inner.ok) return inner
+      const inner = await next()
+      if (!inner?.ok) return inner
       const status = (await inner.json()) as Record<string, unknown>
       const engine = status.engine as Record<string, unknown>
       return json(200, { ...status, engine: { ...engine, state: model ? 'running' : 'stopped' }, model })
@@ -282,32 +289,12 @@ export function installChatDaemon(options: ChatDaemonOptions = {}): ChatDaemon {
     }
     m = /^\/api\/v1\/media-generation\/jobs\/([^/]+)$/.exec(path)
     if (m && method === 'GET' && jobs.has(decodeURIComponent(m[1]))) return json(200, jobs.get(decodeURIComponent(m[1])))
-    m = /^\/api\/v1\/media\/([^/]+)\/file$/.exec(path)
-    if (m && method === 'GET') {
-      if (!mediaItems.has(decodeURIComponent(m[1]))) return json(404, { error: { code: 'not_found', message: 'not found' } })
-      return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'content-type': 'image/png' } })
-    }
-    m = /^\/api\/v1\/media\/([^/]+)$/.exec(path)
-    if (m && method === 'GET' && !['summary'].includes(m[1])) {
-      const item = mediaItems.get(decodeURIComponent(m[1]))
-      return item ? json(200, item) : json(404, { error: { code: 'not_found', category: 'not_found', reason: 'not found' } })
-    }
     return null
   }
 
-  const chatFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, PAGE_ORIGIN).href
-    const url = new URL(href)
-    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-    const handled = url.origin === PAGE_ORIGIN ? await chatRoute(method, url, init) : null
-    if (handled && url.pathname !== '/api/v1/status') {
-      const body = typeof init?.body === 'string' ? safeJson(init.body) : null
-      media.requests.push({ method, href, path: url.pathname, body })
-    }
-    if (handled) return handled
-    return mediaFetch(input, init)
-  })
-  vi.stubGlobal('fetch', chatFetch)
+  table.route('chat', (request, next) => (request.url.origin === PAGE_ORIGIN ? chatRoute(request, next) : null))
+  const serveMedia = mediaStoreRoutes(store, mediaRoutes)
+  table.route('gallery', (request, next) => (request.url.origin === PAGE_ORIGIN ? serveMedia(request, next) : null))
 
   const conversationWire = (id: string, messages: MessageWire[], extra: Partial<ConversationWire> = {}): ConversationWire => {
     const now = new Date().toISOString()
@@ -335,7 +322,9 @@ export function installChatDaemon(options: ChatDaemonOptions = {}): ChatDaemon {
     requests: media.requests,
     conversations,
     jobs,
-    media_items: mediaItems,
+    store,
+    mediaRoutes,
+    seed: (item) => store.seed(item),
     details,
     addConversation(id, messages, extra = {}) {
       const created = conversationWire(id, messages, extra)
@@ -375,15 +364,6 @@ export function jobSnapshot(id: string, fields: Record<string, unknown> = {}): R
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-}
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch (error) {
-    if (error instanceof SyntaxError) return text
-    throw error
-  }
 }
 
 function settle(): Promise<void> {

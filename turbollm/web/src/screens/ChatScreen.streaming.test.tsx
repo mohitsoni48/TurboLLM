@@ -247,23 +247,35 @@ function quickStream(): Gen {
     yield { event: 'done', data: {} } as ChatSseEvent
   }
 }
-/** A reply whose frames the test hands over one at a time. */
+/** A reply whose frames the test hands over one at a time. A frame is handed over once the screen took it and asked
+ *  for the next one (the generator resumed past its yield), and the stream has ended once the generator finished. */
 function steppedStream() {
   const queue: ChatSseEvent[] = []
   let wake: (() => void) | undefined
   let ended = false
+  let pushed = 0
+  let taken = 0
+  let finished = false
   const gen: Gen = async function* () {
-    for (;;) {
-      while (queue.length) yield queue.shift()!
-      if (ended) return
-      await new Promise<void>((resolve) => { wake = resolve })
+    try {
+      for (;;) {
+        while (queue.length) {
+          yield queue.shift()!
+          taken++
+        }
+        if (ended) return
+        await new Promise<void>((resolve) => { wake = resolve })
+      }
+    } finally {
+      finished = true
     }
   }
   const push = async (e: ChatSseEvent) => {
     await act(async () => {
       queue.push(e)
+      pushed++
       wake?.()
-      await new Promise((r) => setTimeout(r, 0))
+      await waitFor(() => expect(taken).toBe(pushed))
     })
   }
   /** The stream ends here, with no done or error (the daemon went away). */
@@ -271,7 +283,7 @@ function steppedStream() {
     await act(async () => {
       ended = true
       wake?.()
-      await new Promise((r) => setTimeout(r, 0))
+      await waitFor(() => expect(finished).toBe(true))
     })
   }
   return { gen, push, end }
@@ -382,15 +394,25 @@ describe('ChatScreen — a send the daemon refuses before storing it', () => {
     await waitFor(async () => expect(await composer()).toHaveValue(text))
   })
 
-  /** A 503 refusal that only arrives when the test releases it — the composer is enabled meanwhile. */
+  /** A 503 refusal that only arrives when the test releases it — the composer is enabled meanwhile. The release
+   *  returns once the screen has handled the refusal: it toasts the refusal's message as it handles it. */
   function heldRefusal() {
+    const refusal = "'rig' is not connected (unreachable)."
     let open!: () => void
     const gate = new Promise<void>((r) => { open = r })
     const gen: Gen = async function* () {
       await gate
-      throw new ApiError('remote_unavailable', "'rig' is not connected (unreachable).", 503)
+      throw new ApiError('remote_unavailable', refusal, 503)
     }
-    const release = () => act(async () => { open(); await new Promise((r) => setTimeout(r, 20)) })
+    const release = async () => {
+      const toastError = vi.spyOn(toast, 'error')
+      try {
+        await act(async () => { open() })
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(refusal))
+      } finally {
+        toastError.mockRestore()
+      }
+    }
     return { gen, release }
   }
 
@@ -426,11 +448,16 @@ describe('ChatScreen — a send the daemon refuses before storing it', () => {
       yield meta
       yield { event: 'error', data: { message: 'engine crashed' } } as ChatSseEvent
     }
-    await renderScreen('/chat/c1')
-    await sendText('stored then failed')
-    await waitFor(() => expect(sendCalls).toHaveLength(1))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(await composer()).toHaveValue('')
+    const toastError = vi.spyOn(toast, 'error')
+    try {
+      await renderScreen('/chat/c1')
+      await sendText('stored then failed')
+      await waitFor(() => expect(sendCalls).toHaveLength(1))
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('engine crashed'))
+      expect(await composer()).toHaveValue('')
+    } finally {
+      toastError.mockRestore()
+    }
   })
 })
 
@@ -644,10 +671,14 @@ describe('ChatScreen — Regenerate', () => {
       await act(async () => { fireEvent.click(regenerate); fireEvent.click(regenerate) })
       await stream.push(meta)
       await stream.push({ event: 'delta', data: { delta: 'Second answer' } } as ChatSseEvent)
-      await act(async () => { refuse(); await new Promise((r) => setTimeout(r, 0)) })
+      await act(async () => { refuse(); await refused })
       expect(continueCalls).toHaveLength(1)
       expect(toastError).not.toHaveBeenCalled()
       await stream.push({ event: 'delta', data: { delta: ' streams on' } } as ChatSseEvent)
+      // No refusal is handled when the guard holds, so nothing positive marks its end: the frame taken after the
+      // release is the latest point the screen has run to, and nothing was refused or sent by then either.
+      expect(continueCalls).toHaveLength(1)
+      expect(toastError).not.toHaveBeenCalled()
       expect(screen.getByText(/Second answer streams on/)).toBeInTheDocument()
       await act(async () => { fireEvent.click(screen.getByTitle('Stop generation (Esc)')) })
       expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' })
@@ -666,6 +697,7 @@ describe('ChatScreen — Regenerate', () => {
     let refuse!: () => void
     const refused = new Promise<void>((r) => { refuse = r })
     nextGen = stream.gen
+    const toastError = vi.spyOn(toast, 'error')
     try {
       await renderScreen('/chat/c1')
       await act(async () => { fireEvent.click(await screen.findByTitle('Regenerate')) })
@@ -674,13 +706,15 @@ describe('ChatScreen — Regenerate', () => {
       expect(sendCalls).toHaveLength(1)
       await stream.push(meta)
       await stream.push({ event: 'delta', data: { delta: 'Second answer' } } as ChatSseEvent)
-      await act(async () => { refuse(); await new Promise((r) => setTimeout(r, 0)) })
+      await act(async () => { refuse() })
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('A generation is already running for this conversation.'))
       await stream.push({ event: 'delta', data: { delta: ' streams on' } } as ChatSseEvent)
       expect(screen.getByText(/Second answer streams on/)).toBeInTheDocument()
       await act(async () => { fireEvent.click(screen.getByTitle('Stop generation (Esc)')) })
       expect(stopSpy).toHaveBeenCalledWith({ convId: 'c1', messageId: 'a1' })
     } finally {
       refuse()
+      toastError.mockRestore()
     }
   })
 
@@ -729,8 +763,8 @@ describe('ChatScreen — Regenerate', () => {
       expect(updateMutateAsync).toHaveBeenCalledTimes(1)
       await stream.push(meta)
       await stream.push({ event: 'delta', data: { delta: 'Second answer' } } as ChatSseEvent)
-      await act(async () => { failUpdate(); await new Promise((r) => setTimeout(r, 0)) })
-      expect(toastError).toHaveBeenCalledWith('Request failed with status 500.')
+      await act(async () => { failUpdate() })
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('Request failed with status 500.'))
       expect(sendCalls).toHaveLength(0)
       await stream.push({ event: 'delta', data: { delta: ' streams on' } } as ChatSseEvent)
       expect(screen.getByText(/Second answer streams on/)).toBeInTheDocument()

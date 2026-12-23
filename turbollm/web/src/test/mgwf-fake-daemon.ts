@@ -4,7 +4,7 @@
 // sent right after the parent's `mgen.snapshot` on every stream open. It records every workflow request, including the
 // file a multipart import carries, and answers nothing from a real host. A credential without config write gets 403
 // naming `config:write` on every write, the recheck and the edit read (MGWF-C-070, SF-35).
-import { vi } from 'vitest'
+import { fakeDaemonTable, PAGE_ORIGIN } from './fake-daemon-table'
 import { type Credential, type FakeDaemon, type FakeDaemonOptions, installFakeDaemon } from './mgen-fake-daemon'
 import { freshCapabilities, type Mode, type WorkflowCapabilities } from './mgwf-spec'
 
@@ -40,7 +40,6 @@ export interface WorkflowDaemon extends FakeDaemon {
 }
 
 const BASE = '/api/v1/media-generation/workflows'
-const PAGE_ORIGIN = 'http://localhost:3000'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -51,11 +50,11 @@ function refusal(status: number, code: string, extra: Record<string, unknown> = 
 const mayRead = (credential: Credential) => credential !== 'remote_without_media'
 const mayWrite = (credential: Credential) => credential === 'owner'
 
-/** Installs the fake daemon with the workflow routes as `fetch`. `uninstall()` after the test. */
+/** Installs the fake daemon with the workflow routes on the route table's workflows layer. `uninstall()` after the test. */
 export function installWorkflowDaemon(options: WorkflowDaemonOptions = {}): WorkflowDaemon {
   const credential = options.credential ?? 'owner'
   const parent = installFakeDaemon(options)
-  const parentFetch = globalThis.fetch
+  const table = fakeDaemonTable()
   const state = { capabilities: options.capabilities ?? freshCapabilities() }
   const answers = new Map(Object.entries(options.answers ?? {}))
   const workflowRequests: WorkflowRequest[] = []
@@ -87,20 +86,18 @@ export function installWorkflowDaemon(options: WorkflowDaemonOptions = {}): Work
     return json(200, { active: workflowId })
   }
 
-  const workflowFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const href = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, PAGE_ORIGIN)
-    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-    if (href.origin === PAGE_ORIGIN && href.pathname.startsWith(BASE)) {
-      const request = await recorded(method, href.pathname, init?.body ?? (input instanceof Request ? await input.clone().text() : null))
-      workflowRequests.push(request)
-      parent.requests.push({ method, href: href.href, path: href.pathname, body: request.body })
-      return route(request)
+  table.route('workflows', async (request, next) => {
+    const { method, url } = request
+    if (url.origin === PAGE_ORIGIN && url.pathname.startsWith(BASE)) {
+      const sent = await recorded(method, url.pathname, request.body)
+      workflowRequests.push(sent)
+      return route(sent)
     }
-    const response = await (parentFetch as typeof fetch)(input, init)
-    if (href.pathname === '/api/v1/events' && response.ok) queueMicrotask(sendSnapshot)
+    if (url.pathname !== '/api/v1/events') return null
+    const response = await next()
+    if (response?.ok) queueMicrotask(sendSnapshot)
     return response
   })
-  vi.stubGlobal('fetch', workflowFetch)
 
   return Object.assign(parent, {
     workflowRequests,
@@ -125,15 +122,7 @@ async function recorded(method: string, path: string, body: unknown): Promise<Wo
     const part = [...body.values()].find((value): value is File => value instanceof File)
     return { method, path, body: null, file: part ? { name: part.name, text: await textOf(part) } : null }
   }
-  if (typeof body === 'string' && body.length > 0) {
-    try {
-      return { method, path, body: JSON.parse(body), file: null }
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error
-      return { method, path, body, file: null }
-    }
-  }
-  return { method, path, body: null, file: null }
+  return { method, path, body: body === '' ? null : (body ?? null), file: null }
 }
 
 /** jsdom 25 gives `File` no `text()`, so the upload is read the way jsdom supports. */

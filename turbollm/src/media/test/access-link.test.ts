@@ -53,7 +53,7 @@ test('MGEN-C-070.6 after upgrading, a link token minted earlier with the full pr
     mediaGeneration: { backend: 'test', sharesGpu: null, linkId: null },
     apiKeys: Object.values(keys).map((k) => k.key),
   })
-  const media = { backends: { test: new TestBackend() }, platform: 'desktop' }
+  const media = { backends: { test: new TestBackend() }, platform: 'desktop' as const }
   const first = await bootFromConfigDir(dataDir, media)
   const grantsAfterFirstBoot = (await inboundGrants(first.origin)).map(({ id, name, capabilities }) => ({ id, name, capabilities }))
   const byName = Object.fromEntries(grantsAfterFirstBoot.map((g) => [g.name, g.capabilities]))

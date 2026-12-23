@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { TooltipProvider } from './components/ui/tooltip'
+import { Toaster } from './components/ui/sonner'
 import { Shell } from './components/Shell'
 import { UnreachableOverlay } from './components/UnreachableOverlay'
 import { AuthGate } from './components/AuthGate'
@@ -448,6 +449,8 @@ export function App() {
         </Suspense>
       </Shell>
       </RevealSetProvider>
+      {/* The app's one notification region: part of the app, so every screen and every rendering of App shows toasts. */}
+      <Toaster />
       {/* Renders nothing until a Jev load actually has something to interrupt (ADR-434 (i)(3)).
           App-level because ModelDetailDialog closes itself in the same click that fires the load. */}
       <JevLoadConfirmHost />

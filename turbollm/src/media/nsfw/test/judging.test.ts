@@ -1,5 +1,5 @@
-// Judging a job's output on the media host (MGNB-C-101, MGNB-C-102, MGNB-C-107; plan section 2, judge-worker.ts and
-// judge-log.ts): flow:mgnb-flagged-job-completes, flow:mgnb-judge-timeout (with the media module's manual clock),
+// Judging a job's output on the media host (MGNB-C-101, MGNB-C-102, MGNB-C-107; plan section 2, judge-worker.ts; the
+// daemon log through the shared capture, test-support TSUP-C-034.6): flow:mgnb-flagged-job-completes, flow:mgnb-judge-timeout (with the media module's manual clock),
 // the daemon half of flow:mgnb-pending-updates-in-place and of flow:mgnb-preview-blur (previews are never judged),
 // inspect:mgnb-judge-log-line and inspect:mgnb-telemetry-payloads. Jobs run on the test backend with the nsfw
 // fixtures as their output; the fake classifier scores them.
@@ -8,12 +8,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { GalleryClient } from '../../gallery/test/test-support/gallery-client'
 import { chatSubmission, chatWithMessages } from '../../test/test-support/forward-pair'
-import { captureTelemetry } from '../../test/test-support/jobs-capture'
+import { captureDaemonLog, captureTelemetry } from '../../test/test-support/jobs-capture'
 import { ManualClock } from '../../test/test-support/media-daemon'
 import { mediaDir } from '../../test/test-support/store-fixture'
 import { FakeClassifier } from './test-support/fake-classifier'
-import { DaemonLogCapture } from './test-support/judge-log'
-import { judgeNoticeLog, type NoticeEvent } from './test-support/nsfw-judges'
+import { judgeNoticeLog, judgingLines, type NoticeEvent, verdictLinesOf } from './test-support/nsfw-judges'
 import { bootNsfwDaemon, finalVerdict, type NsfwWorld, registerItem, runJob, setBlur, verdictNotice, verdictRead } from './test-support/nsfw-daemon'
 import { FAKE_VERSION, MGNB_VALUES, nsfwFixtureBytes, nsfwImage } from './test-support/nsfw-spec'
 
@@ -136,7 +135,7 @@ const LOG_CANARY = 'LOG-CANARY-8b2f'
 test('MGNB-C-014.1 inspect:mgnb-judge-log-line judging one item writes exactly one log line with its media ID, verdict, classifier version and duration, and no prompt, score, path or pixels', async (t) => {
   const w = await bootNsfwDaemon(t, { configure: (c) => (c.requestLog.captureBodies = true) })
   await setBlur(w.daemon, true)
-  const log = DaemonLogCapture.start()
+  const log = captureDaemonLog()
   t.after(() => log.restore())
 
   const { mediaId } = await runJob(w, nsfwImage('image-flagged.png'), LOG_CANARY)
@@ -145,16 +144,16 @@ test('MGNB-C-014.1 inspect:mgnb-judge-log-line judging one item writes exactly o
   await verdictNotice(w.events, barrier)
   log.restore()
 
-  const lines = log.verdictLinesOf(mediaId)
-  assert.equal(lines.length, 1, `one verdict line for the item, found:\n${log.judgingLines().map((l) => l.text).join('\n')}`)
+  const lines = verdictLinesOf(log.entries, mediaId)
+  assert.equal(lines.length, 1, `one verdict line for the item, found:\n${judgingLines(log.entries).map((l) => l.text).join('\n')}`)
   assert.deepEqual({ verdict: lines[0].verdict, reason: lines[0].reason, classifier: lines[0].classifier }, { verdict: 'flagged', reason: '', classifier: FAKE_VERSION })
   assert.ok(Number.isInteger(lines[0].durationMs) && lines[0].durationMs >= 0, 'a duration in milliseconds')
   const scores = w.classifier.frames.flatMap((frame) => [String(frame.score), frame.score.toFixed(3), frame.score.toFixed(2)])
   const forbidden = [LOG_CANARY, '0.902', ...scores, join(mediaDir(w.daemon), mediaId), 'ComfyUI_00001_.png', nsfwFixtureBytes('image-flagged.png').toString('base64').slice(0, 24)]
-  for (const line of log.judgingLines()) {
+  for (const line of judgingLines(log.entries)) {
     for (const text of forbidden) assert.ok(!line.text.includes(text), `a judging line carries ${text}: ${line.text}`)
   }
-  assert.ok(log.lines.some((line) => line.text.includes(LOG_CANARY)), 'control: with "Log prompts and responses" on the canary reaches the log')
+  assert.ok(log.entries.some((entry) => entry.text.includes(LOG_CANARY)), 'control: with "Log prompts and responses" on the canary reaches the log')
 })
 
 test('MGNB-C-009.3 inspect:mgnb-telemetry-payloads telemetry sent while ten items are judged carries no media ID, verdict, reason, score, frame or nsfw field', async (t) => {

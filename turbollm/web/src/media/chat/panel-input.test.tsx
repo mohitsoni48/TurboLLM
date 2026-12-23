@@ -50,7 +50,7 @@ function chatWithImageResult(): MessageWire[] {
 
 function addImageResultRecords(daemon: ChatDaemon): void {
   daemon.jobs.set('job-1', jobSnapshot('job-1', { state: 'done', stage: null, percent: 100, media_ids: ['g1'] }))
-  daemon.media_items.set('g1', { id: 'g1', type: 'image', width: 4, height: 4, prompt: 'a red fox', origin: { kind: 'chat', conversation: CHAT, message: 'a1' } })
+  daemon.seed({ id: 'g1', type: 'image', width: 4, height: 4, prompt: 'a red fox', refs: [{ chatId: CHAT, messageId: 'a1' }] })
 }
 
 /** The images shown in the panel's input image field. */

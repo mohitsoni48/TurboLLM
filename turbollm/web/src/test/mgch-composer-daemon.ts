@@ -15,10 +15,9 @@ import type {
   WorkflowCapability,
   WorkflowField,
 } from '@contract/media-workflows'
-import { vi } from 'vitest'
+import { fakeDaemonTable, PAGE_ORIGIN, type ReleaseHold } from './fake-daemon-table'
 import type { ChatDaemon, ConversationWire } from './mgch-chat-daemon'
 
-const PAGE_ORIGIN = 'http://localhost:3000'
 export const WORKFLOW_CAPABILITIES_PATH = '/api/v1/media-generation/workflows/capabilities'
 
 const UNSUPPORTED: FieldCapability = { supported: false }
@@ -134,14 +133,12 @@ export interface ComposerRoutes {
   openSendGate(): void
 }
 
-/** Wraps the installed chat daemon's `fetch` with the routes above. Call from `openChatApp`'s `prepare`. */
+/** Puts the routes above on the route table's composer layer, in front of the installed chat daemon. Call from
+ *  `openChatApp`'s `prepare`. */
 export function serveComposerRoutes(daemon: ChatDaemon, capabilities: WorkflowCapabilities = WORKFLOW_CAPABILITIES): ComposerRoutes {
-  const chatFetch = globalThis.fetch
+  const table = fakeDaemonTable()
   const arrived: Record<string, unknown>[] = []
-  const held: (() => void)[] = []
-  let isHolding = false
-
-  const record = (method: string, url: URL, body: unknown) => daemon.requests.push({ method, href: url.href, path: url.pathname, body })
+  let gate: ReleaseHold | null = null
 
   const updateConversation = (conversation: ConversationWire | undefined, patch: Record<string, unknown>): Response => {
     if (!conversation) return json(404, { error: { code: 'not_found', message: 'Conversation not found.' } })
@@ -150,48 +147,33 @@ export function serveComposerRoutes(daemon: ChatDaemon, capabilities: WorkflowCa
     return json(200, row)
   }
 
-  const routed = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, PAGE_ORIGIN)
-    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
-    const body = typeof init?.body === 'string' ? parsed(init.body) : null
-    if (url.origin === PAGE_ORIGIN && url.pathname === WORKFLOW_CAPABILITIES_PATH && method === 'GET') {
-      record(method, url, null)
-      return json(200, structuredClone(capabilities))
-    }
+  table.route('composer', async (request) => {
+    const { method, url, body } = request
+    if (url.origin !== PAGE_ORIGIN) return null
+    if (url.pathname === WORKFLOW_CAPABILITIES_PATH && method === 'GET') return json(200, structuredClone(capabilities))
     const conversation = /^\/api\/v1\/conversations\/([^/]+)$/.exec(url.pathname)
-    if (url.origin === PAGE_ORIGIN && conversation && method === 'PATCH') {
-      record(method, url, body)
+    if (conversation && method === 'PATCH') {
       return updateConversation(daemon.conversations.get(decodeURIComponent(conversation[1])), (body ?? {}) as Record<string, unknown>)
     }
-    if (url.origin === PAGE_ORIGIN && /^\/api\/v1\/conversations\/[^/]+\/messages$/.test(url.pathname) && method === 'POST') {
+    if (/^\/api\/v1\/conversations\/[^/]+\/messages$/.test(url.pathname) && method === 'POST') {
       arrived.push((body ?? {}) as Record<string, unknown>)
-      if (isHolding) await new Promise<void>((release) => held.push(release))
+      if (gate) await gate.wait()
     }
-    return chatFetch(input, init)
+    return null
   })
-  vi.stubGlobal('fetch', routed)
 
   return {
     arrivedSends: () => [...arrived],
     holdSends: () => {
-      isHolding = true
+      gate ??= table.gate('the chat sends held by holdSends')
     },
     openSendGate: () => {
-      isHolding = false
-      for (const release of held.splice(0)) release()
+      gate?.release()
+      gate = null
     },
   }
 }
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-}
-
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch (error) {
-    if (error instanceof SyntaxError) return text
-    throw error
-  }
 }

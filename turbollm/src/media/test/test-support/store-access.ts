@@ -4,58 +4,88 @@
 // existing link administration routes, and a daemon booted from a configuration directory written before boot (the
 // previous release's configuration of flow:mgen-link-token-migration).
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
-import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { provisionRemoteApiKey } from '../../../auth'
-import { bootDaemon, type BootedDaemon } from '../../../boot'
-import { ConfigStore } from '../../../config/config'
+import { hashKey, provisionRemoteApiKey } from '../../../auth'
+import type { Deps } from '../../../deps'
 import { decodeLinkString } from '../../../link/link-string'
 import type { LinkCapability } from '../../../link/types'
-import { TELEMETRY_ENV } from '../../../telemetry/disabled'
-import type { TestDaemon } from '../../../test-support/test-daemon'
-import { stopDaemonTicks } from '../../../util/daemon-ticks'
+import type { RemoteControl } from '../../../remote/ingress-types'
+import type { RemoteProviderId } from '../../../remote/types'
 import { writeFileAtomicSync } from '../../../util/atomic-write'
-import { ContractClient, type CallResult } from './contract-client'
+import type { CallResult } from './contract-client'
 import type { ReceivedEvent } from './event-log'
+import type { MediaDaemon, MediaSeam } from './media-boot-seam'
+import { bootOnDataDir } from './forward-restart'
 
 const INGRESS_PORT = 46_997
 const TUNNEL_HOST = 'quick-tunnel.trycloudflare.com'
 const CALL_DEADLINE_MS = 30_000
 
-type Caller = Pick<TestDaemon, 'deps' | 'app'>
+/** A daemon booted through the seam builder: its stop puts back the ingress the callers patched. */
+type Caller = Pick<MediaDaemon, 'deps' | 'app' | 'origin' | 'atStop'>
+
+/** The remote ingress of one daemon, patched once for every caller and put back once, when the daemon stops
+ *  (test-support TSUP-C-031): the ingress and the remote-access provider saved before the first caller (TSUP-SB-4). */
+class IngressPatch {
+  private static readonly byDaemon = new WeakMap<Deps, IngressPatch>()
+  private readonly ingressBefore: Deps['remote']
+  private readonly providerBefore: RemoteProviderId
+
+  private constructor(private readonly deps: Deps) {
+    this.ingressBefore = deps.remote
+    this.providerBefore = deps.store.snapshot().remoteAccess.provider
+    deps.store.update((c) => {
+      c.remoteAccess.provider = 'cloudflare-quick'
+    })
+    deps.remote = tunnelIngress()
+  }
+
+  /** Patches `daemon`'s ingress on its first caller; later callers find the same patch. */
+  static on(daemon: Caller): void {
+    if (IngressPatch.byDaemon.has(daemon.deps)) return
+    const patch = new IngressPatch(daemon.deps)
+    IngressPatch.byDaemon.set(daemon.deps, patch)
+    daemon.atStop(() => patch.restore())
+  }
+
+  private restore(): void {
+    IngressPatch.byDaemon.delete(this.deps)
+    this.deps.remote = this.ingressBefore
+    this.deps.store.update((c) => {
+      c.remoteAccess.provider = this.providerBefore
+    })
+  }
+}
+
+/** The ingress as auth.ts sees it while a tunnel is connected on INGRESS_PORT. */
+function tunnelIngress(): RemoteControl {
+  return {
+    ingressPort: () => INGRESS_PORT,
+    activeProvider: () => 'cloudflare-quick',
+    url: () => `https://${TUNNEL_HOST}`,
+    state: () => ({ kind: 'connected' }),
+  } as RemoteControl
+}
 
 /** A remote-access credential with `capabilities`, calling the daemon in process as if through its tunnel. */
 export class IngressCaller {
+  private closed = false
+
   private constructor(
     private readonly daemon: Caller,
-    private token: string,
-    private readonly restoreRemote: () => void,
+    private readonly token: string,
   ) {}
 
-  /** Marks INGRESS_PORT as the daemon's remote-access ingress (until `close`) and mints the credential. */
+  /** Mints the credential and calls through the daemon's remote-access ingress (INGRESS_PORT) until the daemon stops. */
   static open(daemon: Caller, capabilities: string[]): IngressCaller {
-    const caller = IngressCaller.forToken(daemon, '')
-    caller.token = provisionRemoteApiKey(daemon.deps, { kind: 'remote', capabilities: capabilities as LinkCapability[] })
-    return caller
+    IngressPatch.on(daemon)
+    return new IngressCaller(daemon, provisionRemoteApiKey(daemon.deps, { kind: 'remote', capabilities: capabilities as LinkCapability[] }))
   }
 
-  /** Marks INGRESS_PORT as the daemon's remote-access ingress (until `close`) for a credential already stored. */
+  /** Calls through the daemon's remote-access ingress with a credential already stored. */
   static forToken(daemon: Caller, token: string): IngressCaller {
-    daemon.deps.store.update((c) => {
-      c.remoteAccess.provider = 'cloudflare-quick'
-    })
-    const deps = daemon.deps as unknown as { remote?: unknown }
-    const original = deps.remote
-    deps.remote = {
-      ingressPort: () => INGRESS_PORT,
-      activeProvider: () => 'cloudflare-quick',
-      url: () => `https://${TUNNEL_HOST}`,
-      state: () => ({ kind: 'connected' }),
-    }
-    return new IngressCaller(daemon, token, () => {
-      deps.remote = original
-    })
+    IngressPatch.on(daemon)
+    return new IngressCaller(daemon, token)
   }
 
   /** A raw response to `method path` sent on the ingress socket with the credential. */
@@ -70,6 +100,7 @@ export class IngressCaller {
   }
 
   private ingressResponse(method: string, path: string, init: { body?: string | Uint8Array; headers?: Record<string, string>; signal?: AbortSignal }): Promise<Response> {
+    assert.equal(this.closed, false, `a closed remote caller sent ${method} ${path}`)
     const headers = { Host: TUNNEL_HOST, ...init.headers }
     const socket = { localPort: INGRESS_PORT, remoteAddress: '127.0.0.1', remotePort: 55_555, remoteFamily: 'IPv4' }
     const request = { method, headers, body: init.body, signal: init.signal ?? AbortSignal.timeout(CALL_DEADLINE_MS) }
@@ -98,8 +129,18 @@ export class IngressCaller {
     return new StreamedEvents(res, abort)
   }
 
+  /** Marks this caller done; the ingress stays patched for the daemon's other callers until the daemon stops. */
   close(): void {
-    this.restoreRemote()
+    this.closed = true
+  }
+
+  /** Removes this caller's key, and only it, through the owner's real `DELETE /api/v1/keys/:id` on loopback. */
+  async revoke(): Promise<void> {
+    const hash = hashKey(this.token)
+    const key = this.daemon.deps.store.snapshot().apiKeys.find((stored) => stored.hash === hash)
+    assert.ok(key, 'the caller’s key is not in the daemon’s key list')
+    const res = await fetch(`${this.daemon.origin}/api/v1/keys/${encodeURIComponent(key.id)}`, { method: 'DELETE', signal: AbortSignal.timeout(CALL_DEADLINE_MS) })
+    assert.equal(res.status, 200, `revoking the caller’s key answered ${res.status} ${await res.text()}`)
   }
 }
 
@@ -234,36 +275,12 @@ export async function inboundGrants(origin: string): Promise<InboundGrant[]> {
   return ((await res.json()) as { inbound: InboundGrant[] }).inbound
 }
 
-export interface ConfigDirDaemon extends BootedDaemon {
-  origin: string
-  client: ContractClient
-  stop(): Promise<void>
-}
-
 /** Writes `config` as `<dataDir>/config.json` before any boot reads it (a configuration of an earlier release). */
 export function writeConfigBeforeBoot(dataDir: string, config: Record<string, unknown>): void {
   writeFileAtomicSync(join(dataDir, 'config.json'), JSON.stringify(config, null, 2))
 }
 
 /** Boots the daemon on an existing data directory, inert like test-support/test-daemon.ts, with the media boot seam. */
-export async function bootFromConfigDir(dataDir: string, media: Record<string, unknown>): Promise<ConfigDirDaemon> {
-  const telemetryBefore = process.env[TELEMETRY_ENV]
-  process.env[TELEMETRY_ENV] = 'off'
-  const store = ConfigStore.load(join(dataDir, 'config.json'))
-  const options = { store, version: 'test', listenPort: 0, openBrowser: false, printToken: false, tunnel: false, autoLoad: false, checkAppUpdates: false, reconcileTailscale: false, media }
-  const daemon = await bootDaemon(options as Parameters<typeof bootDaemon>[0])
-  const listener = daemon.listener()
-  if (!listener.listening) await once(listener, 'listening')
-  const origin = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`
-  return {
-    ...daemon,
-    origin,
-    client: new ContractClient(origin),
-    async stop() {
-      await daemon.close()
-      stopDaemonTicks()
-      if (telemetryBefore === undefined) delete process.env[TELEMETRY_ENV]
-      else process.env[TELEMETRY_ENV] = telemetryBefore
-    },
-  }
+export function bootFromConfigDir(dataDir: string, media: MediaSeam): Promise<MediaDaemon> {
+  return bootOnDataDir(dataDir, media)
 }
