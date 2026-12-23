@@ -3,7 +3,7 @@
 // so no locking is needed. Unknown JSON fields ride along on `data` and are
 // preserved across round-trips for free.
 import { randomUUID } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -887,7 +887,7 @@ export function migrateLegacyDataDir(): void {
         changed = true
       }
     }
-    if (changed) writeFileSync(cfgPath, JSON.stringify(cfg, null, 2))
+    if (changed) writeFileAtomicSync(cfgPath, JSON.stringify(cfg, null, 2), { mode: CONFIG_FILE_MODE })
   } catch {
     /* best effort — a dangling managed build is pruned at startup anyway */
   }
@@ -1207,7 +1207,7 @@ export class ConfigStore {
     const backup = `${path}.broken-${Math.floor(Date.now() / 1000)}`
     // The file's own bytes: a decoded copy of a file in another encoding mangles its non-ASCII text.
     // Owner-only like config.json: it is a full copy, tokens included.
-    writeFileSync(backup, bytes, { mode: CONFIG_FILE_MODE })
+    writeFileAtomicSync(backup, bytes, { mode: CONFIG_FILE_MODE })
     // Another user's is left as it is by the load (see above): this process runs on the defaults,
     // and says so (brokenLeftInPlace) rather than that the file was reset. Its first update() (a
     // start's first telemetry event mints a machineId) still saves them over it, as the reset

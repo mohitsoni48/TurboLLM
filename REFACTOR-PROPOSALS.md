@@ -1858,3 +1858,13 @@ Seen while writing the failing tests of test-support. Entries already covered by
 - **Safety net:** the comfy-guard, slot-cache and forwarding suites.
 - **Size and risk:** small per site; `comfy-guard.ts` is being split by gpu-guard-split.
 - **Blocks this feature?** No.
+
+## ERRS-RP-16: Hook findings left in ChatScreen and App after their suppressions were removed
+
+- **Where:** `turbollm/web/src/screens/ChatScreen.tsx` (refs assigned during render at `:163`, `:393`, `:1286` `sidebarHandlersRef.current = ...`, `:1433` `conversationRef.current = conversation`; synchronous setState in effects at `:140`, `:176`, `:362`, `:663`; `handleSelect`, `pressStop` and others used above their declarations at `:456`, `:637`, `:651`; `draftOnChange` missing `setPendingSkillIds` at `:411`; Biome `useExhaustiveDependencies` at `:176` (`activeId` listed but unread) and `:401`); `turbollm/web/src/App.tsx` (synchronous setState in effects at `:207`, `:238`, `:353`; Biome extra dependencies `pathname` at `:207` and `statusQ.dataUpdatedAt` at `:351`); `turbollm/src/config/config.ts` (`migrateDataDir`'s binPath rewrite failure is swallowed by a comment-only catch, `:891`).
+- **Problem:** the error-surfacing pass removed all eight hook suppressions (six in ChatScreen, one in App) by moving the "read the latest value without re-running" parts into `useEffectEvent` handlers, and moved the reply-clip fetch to `web/src/lib/reply-clip-api.ts`. The listed findings were already there and remain: refs written during render and setState-in-effect break the React rules the profile enforces (eslint-plugin-react-hooks), and the swallowed catch hides a failed binPath repoint.
+- **Evidence:** a ref written during render can be read by an event handler from a render React discarded; effects that only copy derived values into state cost an extra render per change; a failed binPath rewrite leaves engines pointing into the old data dir with no line saying so.
+- **Proposal:** for the ref-latching patterns use `useEffectEvent` handlers as this pass did; derive the effect-copied state during render (or key the state by conversation id); declare handlers before the effects that use them; in `migrateDataDir` write a warn line through the config's `WarnLine` boundary in the catch.
+- **Safety net:** `ChatScreen*.test.tsx`, `App*.test.tsx`, `config.*.test.ts`; add a characterisation test for the data-dir migration's binPath repoint failure first.
+- **Size and risk:** two web files that chat-engine-fixes also edits (coordinate the order), one daemon function.
+- **Blocks this feature?** No.

@@ -154,12 +154,13 @@ function useResumeOnboardingAfterDiscoverDownload(shouldOnboard: boolean) {
   // watcher needs its OWN unconditional poll — otherwise it may never observe the completion
   // at all, not just miss the transient 'active' state.
   const downloadsQ = useDownloads()
+  // The query observer's refetch is stable for the component's lifetime, so the poll restarts only with shouldOnboard.
+  const refetchDownloads = downloadsQ.refetch
   useEffect(() => {
     if (!shouldOnboard) return
-    const id = setInterval(() => void downloadsQ.refetch(), 2000)
+    const id = setInterval(() => void refetchDownloads(), 2000)
     return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldOnboard])
+  }, [shouldOnboard, refetchDownloads])
 
   // Baseline, not transition-from-active: seeded with whatever is ALREADY 'done' on the
   // first observation (so a pre-existing completed download never fires this on mount),
