@@ -107,6 +107,9 @@ export class StepPerformer {
     await this.record(action, outcome)
   }
 
+  /** True while one page load waits for the user: a second one is refused, not asked over the first. */
+  private holding = false
+
   /** Asked by the browser before the agent's tab loads a document that may need the user. */
   async allowsDocument(request: DocumentRequest): Promise<boolean> {
     const granted = this.granted
@@ -119,10 +122,16 @@ export class StepPerformer {
     // A submission the page's markup did not reveal (a script calling form.submit()).
     const submits = request.method !== 'GET' && !granted?.approved
     if (!local && !submits) return true
-    const answer = await this.run.ask({
-      kind: 'approval', site: request.url, target: request.url, risks: [local ? 'local-address' : 'form'],
-    })
-    return answer.action === 'allow'
+    if (this.holding) return false
+    this.holding = true
+    try {
+      const answer = await this.run.ask({
+        kind: 'approval', site: request.url, target: request.url, risks: [local ? 'local-address' : 'form'],
+      })
+      return answer.action === 'allow'
+    } finally {
+      this.holding = false
+    }
   }
 
   private async askUser(action: Extract<AgentAction, { tool: 'ask_user' }>, picture: Uint8Array): Promise<void> {
