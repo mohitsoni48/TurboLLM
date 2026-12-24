@@ -42,8 +42,13 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 - `turbollm/src/engines/slot-cache.ts`: the restore already logs its own warning on failure, without the model's name. GPGS-C-103.5 counts warnings that name the model: exactly one.
 - `turbollm/src/engines/manager.ts` already offers a subscription to state changes (`onStateChange`, used by media generation), so GPGS-C-103 needs no change to the engine manager (RP-16 stays out of scope).
 - `turbollm/src/boot.ts` lines 298 to 343: the guard is built with the configuration store and engine manager only, then wired with five setters after the gateway and auto-tune exist; GPGS-C-101.4 and GPGS-C-101.5 observe that wiring end to end.
+- Checked at revision 11 against branch `media-generation` (97443040) and the QA evidence of candidate e8b635b6 (`dexter-reports/gpu-guard-split/web-typescript/e8b635b6fbc2265e735108b962787867d1f2886c.md`):
+  - GPGS-C-101.5: with the engine removed from the registry the booted daemon starts nothing and writes `[comfy-guard] <model>: reload after ComfyUI failed: <engine gone text>` as an information line (`turbollm/src/engines/comfy-guard-reload-attempt.ts`, `writeLine`), and the engine manager is put in the failed-load state (`turbollm/src/engines/manager.ts`). This is the reported failed reload of GPGS-C-010.7 and MGEN-C-116, so `flow:gpgs-booted-reload` counts that line at any log level and expects the failed-load state, not a warning and a stopped engine.
+  - The base commit before the split: the history was rewritten, so 884a1127 (884a11271b6c) is no longer an ancestor of the branch. Its rewritten copy e9c64de8 (e9c64de8c014) is a commit, is an ancestor of `media-generation`, has the same subject and the same tree a1fe0624 as 884a1127, so every file reads the same at both. Every comparison "before the split" (GPGS-C-102.3, GPGS-C-102.6) uses e9c64de8.
+  - e9c64de8 is not on the first-parent line of `media-generation`: the first merge that brings it in is an integration merge (12379d6e, second parent 499c6709) that also carries other features, so "the files changed between e9c64de8 and that merge's second parent" lists other features' files. The split's diff is therefore read from the split's own commits (`contract:gpgs-caller-surface`). Its commits scoped only to gpu-guard-split change no source file outside the guard's files, boot wiring and tests. Two commits scoped to both media-generation and gpu-guard-split (86abbcd6, c8abbfe8) add the reload outcome surface MGEN-C-116 asks for (pending reload, reload failure and its subscriptions, load again, the engine state shown) and its readers in `api/reload-routes.ts`, `api/status-routes.ts`, `services/event-channel.ts`, `services/reload-status.ts`, `services/status-view.ts`, `media/gpu-hold.ts`, `engines/manager.ts` and others; no line of them removes or changes a call to an operation the guard had before the split.
+  - GPGS-C-102.6: comparing every assertion line and test declaration of the twelve suites at e9c64de8 and on `media-generation`, ten suites are identical. Only `comfy-guard.swap.test.ts` and `gpu-start-paths.test.ts` differ, both in commit 30473205 ("align three parent tests with contract revision 48"), exactly as listed in `inspect:gpgs-existing-suites-unchanged`.
 - `turbollm/src/gateway/model-router.ts`: the swap lock (`withSwapLock`), the pool-slot stop and the record of the reloaded model as the model last loaded exist and are what boot wires today.
-- Existing suites named by GPGS-C-102.6: `turbollm/src/engines/comfy-guard.test.ts`, `turbollm/src/engines/comfy-guard.swap.test.ts`, `turbollm/src/gateway/model-router.comfy-reload.test.ts`, `turbollm/src/media/test/gpu-gate-node.test.ts`, `gpu-hold-time-limit.test.ts`, `gpu-lease.test.ts`, `gpu-model-hold-requests.test.ts`, `gpu-model-hold.test.ts`, `gpu-queue-phase.test.ts`, `gpu-start-paths.test.ts`, `gpu-swap.test.ts`, `vectors-gpu-hold.test.ts`. Their engine double has no state-change subscription and builds the guard with setters; both are construction, which GPGS-C-102.3 and GPGS-C-102.6 allow to change.
+- Existing suites named by GPGS-C-102.6: `turbollm/src/engines/comfy-guard.test.ts`, `turbollm/src/engines/comfy-guard.swap.test.ts`, `turbollm/src/gateway/model-router.comfy-reload.test.ts`, `turbollm/src/media/test/gpu-gate-node.test.ts`, `gpu-hold-time-limit.test.ts`, `gpu-lease.test.ts`, `gpu-model-hold-requests.test.ts`, `gpu-model-hold.test.ts`, `gpu-queue-phase.test.ts`, `gpu-start-paths.test.ts`, `gpu-swap.test.ts`, `vectors-gpu-hold.test.ts`. Their engine double has no state-change subscription and builds the guard with setters; both are construction, which GPGS-C-102.3 and GPGS-C-102.6 allow to change. Assertion changes that follow MGEN-C-116, GPGS-C-010.7 and MGEN-C-036.9 are allowed only as listed in `inspect:gpgs-existing-suites-unchanged`.
 - `.dexter/quality/web/biome.jsonc`: 300 non-blank lines per file, 50 non-blank lines per function, cognitive complexity at the tool's default, suppression comments reported; test files are exempt from the size rules, the guard's source files are not.
 - The restore deadline's exact boundary (a running change at exactly 130 000 ms) is not pinned by the spec; the checks use 129 999 ms and 130 001 ms.
 
@@ -554,12 +559,14 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 - answerReadiness: {}
 - await: chat
 - expect: {chat: answered, engineProcessesOf: {M: 1}, lastLoaded: {model: M, engine: E1}}
-- registry: {E1: removed}
 - call: {route: comfyAcquire, as: gateNode}
+- registry: {E1: removed}
+- read: {engineStarts: count, save: startsBefore}
 - call: {route: comfyRelease, as: gateNode}
-- expect: {primary: stopped, warningsContaining: {"was updated or removed while ComfyUI was rendering": 1}}
+- await: {reloadSettled: true}
+- expect: {engineStartsSince: {startsBefore: 0}, engineState: error, engineErrorText: "<E1 name> was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.", logLinesAnyLevelContaining: {[M.name, engineGoneTextOfE1]: 1}}
 ```
-**Observed:** the reload runs under the gateway's swap lock: the gateway request for M made during the reload waits, is answered by the reloaded M and no second engine process of M is started (GPGS-C-005.7); the configuration records M on E1 as the model last loaded; with E1 removed from the registry during the next render the reload does not start, proving the engine is checked against the registry (GPGS-C-101.5).
+**Observed:** the reload runs under the gateway's swap lock: the gateway request for M made during the reload waits, is answered by the reloaded M and no second engine process of M is started (GPGS-C-005.7); the configuration records M on E1 as the model last loaded; with E1 removed from the registry during the next render the reload does not start, proving the engine is checked against the registry (GPGS-C-101.5), and it is reported as the failed reload of GPGS-C-010.7 and MGEN-C-116: the engine status reads the failed-load state (error) with the engine gone text, filled with E1's name, verbatim as its error text, and the daemon log (information, warning and error lines together) has exactly one line containing both M's name and that text. Fails if an engine process is started, if the engine reads stopped or running, if no such line is written, or if two are.
 
 ### inspect:gpgs-unit-files
 **Criteria:** GPGS-C-102.1, GPGS-C-102.2
@@ -569,9 +576,14 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 
 ### contract:gpgs-caller-surface
 **Criteria:** GPGS-C-102.3
-**Preconditions:** the public operations of today's guard (acquire, release, renew, wait for a free GPU, waits for the GPU, claimed, blocked, holder list, change subscription, defer a load, the deferred load, the pre-start and pre-spawn checks, the routine restore, model loaded on release, model reloading, status snapshot, stop), each with its parameter and result types, captured from the unchanged guard before any code moves.
-**Procedure:** capture the same list from the split guard; the project's type check (`typecheck`) passes; list every file outside the guard's own files that the split's diff changes.
-**Reports:** every operation keeps its name, parameters and result type, and the type check passes; the only changed caller lines are where the guard is built (boot wiring and the test doubles that build it). A renamed or removed operation, a changed result type, or a changed call site anywhere else fails.
+**Preconditions:** the public operations of today's guard (acquire, release, renew, wait for a free GPU, waits for the GPU, claimed, blocked, holder list, change subscription, defer a load, the deferred load, the pre-start and pre-spawn checks, the routine restore, model loaded on release, model reloading, status snapshot, stop), each with its parameter and result types, captured from the guard at commit e9c64de8 (the rewritten copy of 884a1127, same tree a1fe0624; see Feasibility), the guard before the split.
+**Procedure:**
+1. Source probe: confirm `e9c64de8` is a commit, its tree equals that of `884a1127`, and it is an ancestor of the candidate. If any of these fails, the check fails (it never falls back to another commit).
+2. Capture the same operation list from the split guard on the candidate; run the project's type check (`typecheck`).
+3. The split's commits: every non-merge commit reachable from the candidate and not from e9c64de8 whose subject's scope (the parenthesised part, as in `feat(gpu-guard-split):`) names `gpu-guard-split`. Allowed files: the guard's own files (`turbollm/src/engines/comfy-guard.ts` and `comfy-guard-*.ts`), `turbollm/src/boot.ts`, test files and test support, and anything outside `turbollm/src/`.
+4. For each split commit scoped only to `gpu-guard-split`, list the files it changes outside the allowed files.
+5. For each split commit whose scope also names `media-generation` (the MGEN-C-116 reload outcome that GPGS-C-010 cites), list the lines it removes or changes, outside the allowed files, that call an operation of the before-split list (Preconditions).
+**Reports:** every operation of the before-split list keeps its name, parameters and result type, and the type check passes (operations added for MGEN-C-116 are not compared); step 4 lists no file; step 5 lists no line. The only caller lines the split changes are where the guard is built (boot wiring and the test doubles that build it). A renamed or removed operation, a changed result type, a file changed by a commit scoped only to the split, or a removed or changed call of an existing operation anywhere else fails. Boundary: a merge commit is never counted, so another feature merged beside the split does not count as the split's change; 884a1127 not being an ancestor of the candidate is expected and is not a failure.
 
 ### inspect:gpgs-unit-isolation
 **Criteria:** GPGS-C-102.4, GPGS-C-102.5
@@ -580,8 +592,24 @@ Checked at revision 3 against the code the criteria touch, so every check can fa
 
 ### inspect:gpgs-existing-suites-unchanged
 **Criteria:** GPGS-C-102.6
-**Procedure:** for each suite listed in Feasibility, compare its assertions (every assertion call and its expected values) at the commit before the split and after it; run the suites.
-**Reports:** every suite passes; the set of assertions is identical before and after (only the lines that build the guard or its doubles differ); no test is skipped, removed or marked to be skipped.
+**Procedure:** for each suite listed in Feasibility, compare its assertion lines and test declarations (every line that calls an assertion, with its expected values and message, and every test declaration with its name and any skip, todo or only mark) at commit e9c64de8 (the guard before the split; same tree as 884a1127) and on the candidate; run the suites. The comparison is an ordered list per suite; a difference passes only when it is one of the allowed changes below, exactly.
+**Allowed changes** (each follows MGEN-C-116, GPGS-C-010.7 or MGEN-C-036.9; nothing else may differ):
+- `turbollm/src/engines/comfy-guard.swap.test.ts`, test "an engine purged during a render: release does not start its missing binary, and the model stays unloaded":
+  1. renamed to "MGEN-C-116 GPGS-C-010.7 an engine purged during a render: release does not start its missing binary, and reports a failed reload with the engine gone text";
+  2. `assert.equal(manager.status().state, 'stopped', 'nothing was started')` and `assert.equal(manager.status().err, null)` removed (they encode the log-only outcome GPGS-C-010.7 replaces);
+  3. `assert.equal(e.spawns(), 2)` gains the message `'GPGS-C-010.7: the missing binary was not started'`, with the same value 2;
+  4. the failed reload is asserted through the shared check of item 9; the test's other assertions (`guard.isBlocked()` false, `guard.snapshot().suspendedModelKey` null) are unchanged.
+- same file, test "an engine moved to a binary that is missing during a render: release does not start the old, deleted binary":
+  5. renamed to "MGEN-C-116 GPGS-C-010.7 an engine moved to a binary that is missing during a render: release does not start the old, deleted binary, and reports a failed reload with the engine gone text";
+  6. the same two assertions as item 2 removed;
+  7. `assert.equal(e.spawns(), 1)` gains the message `'GPGS-C-010.7: neither the old, deleted binary nor the missing new one was started'`, with the same value 1;
+  8. the failed reload is asserted through the shared check of item 9; its other assertions are unchanged.
+- same file, a shared check used by those two tests only:
+  9. exactly two new assertions: the engine status `{state, reason}` equals `{state: 'error', reason: 'Fake llama.cpp was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.'}` (MGEN-C-116, the failed-load state), and the reload failures reported since the test began, as `{model, reason}`, equal exactly one entry: model A with that same reason (GPGS-C-010.7).
+- `turbollm/src/media/test/gpu-start-paths.test.ts`, test "MGEN-C-035.4 a same-engine restart that fails, with no hold or after being held, shows the failed-load state and never success" (name unchanged):
+  10. `assert.equal(whileHeld.state, 'stopped', ...)` replaced by one assertion that `{state, error}` read while held equals `{state: 'reload_pending', error: null}` (MGEN-C-036.9: reload pending, never Stopped, no failed load while a holder remains). Every other assertion of the test is unchanged.
+Lines that build the guard or its doubles, wait for settling, or capture reload failures may differ in any suite; they are not assertion lines.
+**Reports:** every suite passes; for ten suites the assertion lines and test declarations are identical to e9c64de8; for the two suites above the differences are exactly items 1 to 10, no more and no fewer (a weakened, reworded or extra assertion, or a listed change that is missing, fails); no test is skipped, removed or marked to be skipped or only.
 
 ### flow:gpgs-restore-on-readiness
 **Criteria:** GPGS-C-103.1, GPGS-C-103.2, GPGS-C-103.3, GPGS-C-103.4
