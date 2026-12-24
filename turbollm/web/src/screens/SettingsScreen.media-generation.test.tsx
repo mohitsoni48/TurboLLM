@@ -1,8 +1,9 @@
 // Settings > Media generation (its own sidebar category, directly after Network & sharing) and the ComfyUI start
-// command and working folder fields in Settings > ComfyUI (MGEN-C-001, MGEN-C-002, MGEN-C-003, MGEN-C-084,
-// MGEN-W-001), driven through the real App and SettingsScreen over the fake daemon. Selection by test ID only
+// command and working folder fields in Settings > ComfyUI (MGEN-C-001, MGEN-C-002, MGEN-C-003, MGEN-C-084), driven
+// through the real App and SettingsScreen over the fake daemon. The backend section rows (MGEN-C-009, MGEN-W-001.2)
+// are tested in media/MediaGenerationSection.backend-rows.test.tsx. Selection by test ID only
 // (validation/test-ids.json); every expected text comes from common.md's Strings table (checks.md
-// flow:mgen-settings-backend-web, -settings-category, -not-configured, -start-settings, a11y:mgen-settings-*,
+// flow:mgen-settings-category, -not-configured, -start-settings, a11y:mgen-settings-*,
 // -availability-announcement, -start-fields-and-category-keyboard).
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -96,46 +97,7 @@ function startFieldWrites(fake: FakeDaemon): unknown[] {
     .filter((comfyui) => !!comfyui && ('startCommand' in comfyui || 'workingFolder' in comfyui))
 }
 
-const MODE_TEXT: Record<string, RegExp> = {
-  text_to_image: /text\s+to\s+image/i,
-  text_to_video: /text\s+to\s+video/i,
-  image_to_image: /image\s+to\s+image/i,
-  image_to_video: /image\s+to\s+video/i,
-}
-
 describe('Settings > Media generation', () => {
-  it('MGEN-C-001.2 shows the backend choice with the selected backend marked and the modes the backend reports', async () => {
-    const fake = await openSettings(MEDIA_GENERATION)
-
-    const backend = await byTestId('mgen.settings.backend')
-    expect(normalised(backend.textContent ?? '')).toContain(specText('mgen.settings.backend'))
-    const comfyui = within(backend).getByTestId('mgen.settings.backend.option.comfyui')
-    expect(normalised(comfyui.textContent ?? '')).toContain(specText('mgen.settings.backend_comfyui'))
-    expect(isSelected(comfyui)).toBe(true)
-    const modes = screen.getByTestId('mgen.settings.modes')
-    for (const mode of ALL_MODES) expect(modes.textContent, mode).toMatch(MODE_TEXT[mode])
-
-    // The modes are the ones the backend reports, not a fixed list.
-    await publish(fake, { modes: ['text_to_image', 'image_to_image'] })
-    await waitFor(() => expect(screen.getByTestId('mgen.settings.modes').textContent).not.toMatch(MODE_TEXT.text_to_video))
-    const reported = screen.getByTestId('mgen.settings.modes').textContent
-    expect(reported).toMatch(MODE_TEXT.text_to_image)
-    expect(reported).toMatch(MODE_TEXT.image_to_image)
-    expect(reported).not.toMatch(MODE_TEXT.image_to_video)
-  })
-
-  it('MGEN-W-001.1 on a desktop daemon the backend choice lists only ComfyUI, selected', async () => {
-    await openSettings(MEDIA_GENERATION)
-
-    const backend = await byTestId('mgen.settings.backend')
-    const options = [...backend.querySelectorAll('[data-testid^="mgen.settings.backend.option."]')]
-    expect(options.map((option) => option.getAttribute('data-testid'))).toEqual(['mgen.settings.backend.option.comfyui'])
-    expect(normalised(options[0].textContent ?? '')).toContain(specText('mgen.settings.backend_comfyui'))
-    expect(isSelected(options[0])).toBe(true)
-    expect(screen.queryByTestId('mgen.settings.backend.option.forward')).toBeNull()
-    expect(normalised(document.body.textContent ?? '')).not.toContain(specText('mgen.settings.backend_forward'))
-  })
-
   it('MGEN-C-001.4 the sidebar lists Media generation directly after Network & sharing, and it shows the backend section and no other category', async () => {
     await openSettings('/settings')
     const user = userEvent.setup()
@@ -148,7 +110,8 @@ describe('Settings > Media generation', () => {
 
     await user.click(entry)
     const section = await byTestId('mgen.settings.section')
-    expect(within(section).getByTestId('mgen.settings.backend')).toBeVisible()
+    // The backend section's own row: since MGEN-C-009.1 a read-only backend row, not the retired choice.
+    expect(within(section).getByTestId('mgen.settings.backend_row')).toBeVisible()
     expect(screen.queryByTestId('settings.comfyui.section')).toBeNull()
     expect(sectionsOutside(MEDIA_GENERATION_SECTION_IDS).map(describeElement)).toEqual([])
 
@@ -197,9 +160,11 @@ describe('Settings > Media generation', () => {
     const user = userEvent.setup()
 
     const section = await byTestId('mgen.settings.section')
-    for (const id of ['mgen.settings.backend.option.comfyui', 'mgen.settings.shares_gpu', 'mgen.settings.setup.open_settings']) {
+    for (const id of ['mgen.settings.shares_gpu', 'mgen.settings.setup.open_settings']) {
       expect(within(section).getByTestId(id), id).toBeInTheDocument()
     }
+    // The read-only backend row is not a Tab stop (the backend choice left the Tab list at revision 48).
+    expect(focusablesIn(within(section).getByTestId('mgen.settings.backend_row')).map(describeElement), 'Tab stops in the backend row').toEqual([])
     const controls = focusablesIn(section)
     await tabUntilFocused(user, controls[0])
     for (const [index, control] of controls.entries()) {

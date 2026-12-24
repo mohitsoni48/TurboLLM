@@ -2801,3 +2801,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `events-routes.test.ts`, `events-channel.errs*.test.ts`, the media event tests.
 - **Size and risk:** 2 files plus their tests.
 - **Blocks this feature?** No. Plan 11.3 E proposes this as the small in-scope change.
+
+## MGEN-R48-RP-5 (media-generation, test support): fake daemons decide access by credential name, not by its capabilities
+
+- **Where:** `turbollm/web/src/test/mgwf-fake-daemon.ts:50-51` (`mayRead`, `mayWrite` compare the credential name), `turbollm/web/src/test/mgen-fake-daemon.ts` (`configAllowed = credential === 'owner'`).
+- **Problem:** a hidden rule: the fakes' access follows a name list, not `WHOAMI_CAPABILITIES`, which is what the daemon checks. A new credential (revision 48's `remote_models_load`) gets access it does not hold unless each fake is changed by hand.
+- **Evidence:** `mayRead` lets `remote_models_load` read workflows although it holds no `media:generate`; `mediaAllowed` in the parent fake had the same flaw until revision 48's tests derived it from the capabilities.
+- **Proposal:** one `holds(credential, capability)` helper over `WHOAMI_CAPABILITIES`, used by every fake route check.
+- **Safety net:** the existing access tests of each sub-feature (`mgwf` config access, `Shell.media-status` remote credentials) pass before and after.
+- **Size and risk:** 2 test-support files; the workflows branch owns `mgwf-fake-daemon.ts`.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-6 (media-generation, test support): the GPU rig has no seam for the reload's settle point
+
+- **Where:** `turbollm/src/media/test/gpu-reload-pending.test.ts` (the pr-005 race wraps `Manager.start` on the instance), `turbollm/src/media/test/test-support/gpu-rig.ts`.
+- **Problem:** the "hold released before the refusal settles" race can only be placed by intercepting `manager.start`'s rejection, a test reaching inside the reload's call path.
+- **Evidence:** a change of how `ModelReload` starts the model (for example through `load` or a new start port) silently stops the test from placing the release where SB-4 needs it.
+- **Proposal:** once `PendingReload` takes outcomes through `apply({ op: 'outcome' })`, give the rig an outcome hook on the guard's log port (or the record) so the test releases on the "refused" outcome itself.
+- **Safety net:** the pr-005 test in `gpu-reload-pending.test.ts` and vector pr-005.
+- **Size and risk:** test support only.
+- **Blocks this feature?** No.

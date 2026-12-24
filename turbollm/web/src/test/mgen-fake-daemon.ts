@@ -19,12 +19,17 @@
 // - media-generation/nsfw-blur (its seam plan, section 5): the status carries `nsfw { blur, classifier }`, a settings
 //   write of `mediaGeneration.blurNsfw` changes it and sends `mgnb.state` on every open stream, as the daemon pushes a
 //   setting change to every client (MGNB-C-106).
+// - revision 48 (plan section 11.3 D to H): the status carries `offered`, the backends the daemon's platform offers;
+//   `GET /api/v1/status` `.engine` may read `state: 'reload_pending'` with `pendingReload { modelKey, modelName }` and
+//   `reloadFailure { modelKey, modelName, reason }` (sent only to a credential holding `models:load`); the event
+//   `engine.reload_failed` `{ model, model_key, options, reason }` and `engine.reload_cleared` reach every stream of a
+//   credential holding `models:load`, and only those; `POST /api/v1/engine/reload-again` answers 202.
 import { fakeDaemonTable, PAGE_ORIGIN, type RecordedRequest, resetFakeDaemonTable } from './fake-daemon-table'
 import { hostNsfw, NSFW_OFF, type NsfwStatusWire } from './mgnb-wire'
 
 export type { RecordedRequest } from './fake-daemon-table'
 
-export type Credential = 'owner' | 'remote_with_media' | 'remote_without_media'
+export type Credential = 'owner' | 'remote_with_media' | 'remote_without_media' | 'remote_models_load'
 
 /** What the credential read `GET /api/v1/auth/whoami` answers for each credential (chat-engine-fixes CHEF-C-109,
  *  CHEF-PLAN-SF-11, test support under CHEF-C-002.4): the owner's page every capability the daemon defines, a remote
@@ -34,6 +39,7 @@ export const WHOAMI_CAPABILITIES: Readonly<Record<Credential, readonly string[]>
   owner: ['models:use', 'models:wake', 'models:load', 'models:unload', 'downloads:read', 'downloads:write', 'config:read', 'config:write', 'media:generate'],
   remote_with_media: ['models:use', 'media:generate'],
   remote_without_media: ['models:use'],
+  remote_models_load: ['models:use', 'models:load'],
 }
 export type QueuePhase = 'idle' | 'running' | 'reloading'
 export type HoldReason = 'queue' | 'gate_node' | 'both' | null
@@ -60,6 +66,8 @@ export interface StorageSummary {
 
 export interface GenerationScene {
   availability: string
+  /** The backends the daemon's platform offers (`status.offered`); one entry is a read-only line, more a choice. */
+  offered: string[]
   modes: string[]
   backend: 'comfyui' | 'forward'
   phase: QueuePhase
@@ -81,6 +89,7 @@ const EMPTY_STORAGE: StorageSummary = { total: { count: 0, bytes: 0 }, image: { 
 
 export const IDLE_SCENE: GenerationScene = {
   availability: 'ready',
+  offered: ['comfyui'],
   modes: ALL_MODES,
   backend: 'comfyui',
   phase: 'idle',
@@ -108,6 +117,8 @@ export interface FakeDaemonOptions {
   comfyui?: Record<string, unknown>
   /** Extra top-level settings fields. */
   settings?: Record<string, unknown>
+  /** Fields of the status read's `engine` over the default (a running llama.cpp). */
+  engine?: Record<string, unknown>
 }
 
 export interface FakeDaemon {
@@ -118,6 +129,10 @@ export interface FakeDaemon {
   apply(change: Partial<GenerationScene>): void
   /** Sends one named event on every open stream. */
   emit(event: string, data: unknown): void
+  /** Changes the status read's `engine` and sends the `status` invalidation, as the daemon does on a state change. */
+  setEngine(engine: Record<string, unknown>): void
+  /** Sends `engine.reload_failed` to the streams of credentials holding `models:load` (the daemon's own filter). */
+  emitReloadFailure(failure: Record<string, unknown>): void
   /** Ends a job: its `mgen.job` end event, then the queue change. */
   finishJob(jobId: string, mediaIds: string[], change: Partial<GenerationScene>): void
   /** Cuts the page's connection: open streams fail and every request fails as a network error until restored. */
@@ -141,10 +156,10 @@ function sseFrame(event: string, data: unknown): Uint8Array {
   return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
 }
 
-function baseStatus(): Record<string, unknown> {
+function baseStatus(engine: Record<string, unknown>): Record<string, unknown> {
   return {
     version: '1.0.0-test',
-    engine: { id: 'llama', name: 'llama.cpp', state: 'running' },
+    engine,
     model: null,
     bench: { running: false },
     downloads: { active: 0 },
@@ -197,10 +212,13 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
   const streams = new Set<ReadableStreamDefaultController<Uint8Array>>()
   const jobs = new Map<string, Record<string, unknown>>()
   let offline = false
+  let engine: Record<string, unknown> = { id: 'llama', name: 'llama.cpp', state: 'running', ...options.engine }
+  const loadsModels = WHOAMI_CAPABILITIES[credential].includes('models:load')
 
   const generationStatus = () => ({
     availability: scene.availability,
     modes: scene.availability === 'ready' ? scene.modes : [],
+    offered: scene.offered,
     backend: scene.backend,
     phase: scene.phase,
     hold_reason: scene.hold_reason,
@@ -237,7 +255,7 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     media_ids: [],
   })
   const fullStatus = () => ({
-    ...baseStatus(),
+    ...baseStatus(engine),
     comfyui: {
       enabled: true,
       installed: true,
@@ -292,12 +310,13 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     return !!comfyui && ('startCommand' in comfyui || 'workingFolder' in comfyui)
   }
 
-  const mediaAllowed = credential !== 'remote_without_media'
+  const mediaAllowed = WHOAMI_CAPABILITIES[credential].includes('media:generate')
   const configAllowed = credential === 'owner'
 
   const route = (method: string, path: string, body: unknown, signal: AbortSignal | null | undefined): Response => {
     if (path === '/api/v1/auth/whoami') return json(200, { capabilities: WHOAMI_CAPABILITIES[credential] })
-    if (path === '/api/v1/events') return mediaAllowed || configAllowed ? openEventStream(signal) : refusal(403, 'forbidden')
+    if (path === '/api/v1/events') return mediaAllowed || configAllowed || loadsModels ? openEventStream(signal) : refusal(403, 'forbidden')
+    if (path === '/api/v1/engine/reload-again' && method === 'POST') return loadsModels ? json(202, { ok: true }) : refusal(403, 'permission_denied', { capability: 'models:load' })
     if (path === '/api/v1/status') return configAllowed ? json(200, fullStatus()) : refusal(403, 'forbidden')
     if (path === '/api/v1/settings/network') return configAllowed ? json(200, networkInfo()) : refusal(403, 'forbidden')
     if (path === '/api/v1/settings') {
@@ -346,6 +365,13 @@ export function installFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
     settings,
     apply,
     emit: send,
+    setEngine(next) {
+      engine = next
+      send('invalidate', ['status'])
+    },
+    emitReloadFailure(failure) {
+      if (loadsModels) send('engine.reload_failed', failure)
+    },
     finishJob(jobId, mediaIds, change) {
       const ended = { ...(jobs.get(jobId) ?? { id: jobId }), state: 'done', stage: null, percent: 100, media_ids: mediaIds, end: { media_ids: mediaIds } }
       jobs.set(jobId, ended)

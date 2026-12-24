@@ -5,7 +5,7 @@
 // that is not a filled-in value is a hard-coded word (checks.md inspect:mgen-status-strings-from-keys).
 // MGEN-C-083.2 opens the panel in a browser whose locale is de-DE, then en-US as the control
 // (checks.md flow:mgen-status-locale).
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentType, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,8 +74,9 @@ function defaultCatalogue(module: StringsModule): Catalogue {
 const FILLED_VALUES = [COMFYUI_ADDRESS, MODEL, 'studio-pc', 'ready', 'not_configured', 'starting', 'reachable', 'unreachable']
 const VALUE_TOKENS = /[\d\s.,:;()%/+\-–—·×]+|\b[kKMGT]?i?B\b/g
 
-/** Every visible text and accessible name inside `element` that is not inside pseudo-locale markers. */
-function unmarkedWords(element: Element): string[] {
+/** Every visible text and accessible name inside `element` that is not inside pseudo-locale markers, apart from
+ *  FILLED_VALUES and the `filled` values of this surface (a model name and a failure reason). */
+function unmarkedWords(element: Element, filled: readonly string[] = []): string[] {
   const texts = [element.textContent ?? '']
   for (const node of [element, ...element.querySelectorAll('*')]) {
     for (const attribute of ['aria-label', 'title', 'placeholder', 'alt']) {
@@ -85,7 +86,7 @@ function unmarkedWords(element: Element): string[] {
   }
   return texts.flatMap((text) => {
     let rest = unmarkedText(text)
-    for (const value of [...FILLED_VALUES].sort((a, b) => b.length - a.length)) rest = rest.split(value).join(' ')
+    for (const value of [...FILLED_VALUES, ...filled].sort((a, b) => b.length - a.length)) rest = rest.split(value).join(' ')
     const left = rest.replace(VALUE_TOKENS, ' ').trim()
     return left ? [left] : []
   })
@@ -177,6 +178,40 @@ describe('parent-owned text and locale', () => {
     // Control: the harness hard-codes one string (the local-only note in plain English); the collection reports it.
     await remoteSettings({ ...pseudo, 'mgen.settings.local_only': specText('mgen.settings.local_only') })
     expect(unmarkedWords(screen.getByTestId('mgen.settings.local_only')), 'the hard-coded string is reported').toEqual([specText('mgen.settings.local_only')])
+  })
+
+  it('MGEN-C-083.1 MGEN-C-036.10 the backend line, the modes line, the shares GPU description, the reload-failed notice and the pending engine label come from mgen. keys, and a hard-coded action label is reported (control run)', async () => {
+    const strings = await loadStringsModule()
+    const Provider = strings.MgenStringsProvider
+    if (typeof Provider !== 'function') throw new Error('web/src/media/mgen-strings.ts exports no MgenStringsProvider component')
+    const english = defaultCatalogue(strings)
+    const pseudo = Object.fromEntries(Object.entries({ ...SUB_FEATURE_STRINGS, ...english }).map(([key, text]) => [key, pseudoLocalised(text)]))
+    const reason = 'model file unreadable'
+    const failedEngine = { id: 'llama', name: 'llama.cpp', state: 'error', error: { message: reason }, reloadFailure: { modelKey: `${MODEL}|Q4`, modelName: MODEL, reason } }
+    const openWith = async (catalogue: Catalogue) => {
+      daemon = installFakeDaemon({ engine: failedEngine })
+      app = await renderApp('/settings?section=media_generation', (tree) => <Provider catalogue={catalogue}>{tree}</Provider>)
+      await waitForEventStream(daemon)
+      await screen.findByTestId('mgen.settings.section', {}, { timeout: 3_000 })
+      return screen.findByTestId('mgen.reload.notice', {}, { timeout: 3_000 })
+    }
+
+    await openWith(pseudo)
+    expectAllFromKeys('mgen.settings.backend_row', 'backend line and modes line')
+    expectAllFromKeys('mgen.settings.shares_gpu_row', 'shares GPU row with its description')
+    expect(unmarkedWords(screen.getByTestId('mgen.reload.notice'), [MODEL, reason]), 'unmarked text in mgen.reload.notice').toEqual([])
+    await act(async () => daemon?.setEngine({ id: 'llama', name: 'llama.cpp', state: 'reload_pending', pendingReload: { modelKey: `${MODEL}|Q4`, modelName: MODEL } }))
+    const engineState = await screen.findByTestId('shell.engine_state', {}, { timeout: 3_000 })
+    await waitFor(() => expect(engineState.textContent).toContain('⟦'))
+    expect(unmarkedText(engineState.textContent ?? '').trim(), 'the pending engine label outside markers').toBe('')
+    app?.unmount()
+    app = undefined
+    daemon?.uninstall()
+    daemon = undefined
+
+    // Control: the harness hard-codes the load again label in plain English; the collection reports it.
+    await openWith({ ...pseudo, 'mgen.reload.load_again': specText('mgen.reload.load_again', { model: '{model}' }) })
+    expect(unmarkedWords(screen.getByTestId('mgen.reload.notice'), [MODEL, reason]).join(' '), 'the hard-coded action label is reported').toContain('again')
   })
 
   /** The storage and running lines of the status panel in a browser whose locale is `locale`. */
