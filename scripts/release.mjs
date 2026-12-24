@@ -672,6 +672,7 @@ async function phaseVerify(state, flags) {
 }
 
 // Every required job is missing only because of the macOS ones that never ran: a rerun is the one thing that helps.
+// ci.yml's required jobs need no macOS build, so there a starved one is skipped at once, without this rerun.
 function starvedOfMacRunner({ blockers, unproven }) {
   return unproven.length > 0 && unproven.length === blockers.length;
 }
@@ -696,7 +697,7 @@ function jobOfCheck(check, ghRun) {
   const jobId = /\/job\/(\d+)/.exec(check.link ?? '')?.[1];
   if (!jobId) return unread;
   const job = parsedOr(ghRun('api', `repos/{owner}/{repo}/actions/jobs/${jobId}`), unread);
-  return isUnavailableMacJob(job) ? judgedByHistory(job, runHistory(job.run_id, ghRun)) : job;
+  return isMacJobThatNeverRan(job) ? judgedByHistory(job, runHistory(job.run_id, ghRun)) : job;
 }
 
 // Every attempt of every job in the run, or undefined when GitHub cannot be asked. An HTTP error also prints JSON.
@@ -715,7 +716,7 @@ function judgedByHistory(job, history) {
   const attempts = history?.filter((attempt) => attempt.name === job.name) ?? [];
   if (attempts.length === 0) return { ...job, status: 'unknown' };
   const current = { ...job, created_at: job.created_at ?? attempts.at(-1).created_at };
-  if (!isUnavailableMacJob(current)) return current;
+  if (!isMacJobThatNeverRan(current)) return current;
   return attempts.find(ranAndFailed) ?? current;
 }
 
@@ -781,10 +782,10 @@ export const ANDROID_JOB = /^Android (app|publish)\b/i;
 // their turn. A list of green jobs with these missing proves nothing (review finding S1), so success
 // before the run itself is `completed` needs every one of these present and finished.
 export const REQUIRED_GATE_JOBS = [
-  /^Core\b/i,
+  /^Core \//i,
   /^Unit tests \(/i,
   /^Web e2e\b/i,
-  /^Process tether\b/i,
+  /^Process tether \(windows/i,
   /^Android bundle build\b/i,
 ];
 
@@ -792,7 +793,7 @@ export const REQUIRED_GATE_JOBS = [
 // 30 minute wait reported the green run as red on 2026-12-11. 75 minutes is 2.5x the real run.
 export const POST_MERGE_GATE_TIMEOUT_MS = 75 * 60_000;
 
-// Matrix jobs name their runner or target ("(macos-latest)", "darwin-x64"). One that never got a runner has no
+// macOS jobs name their runner or target ("(macos-latest)", "darwin-x64"). One that never got a runner has no
 // steps: GitHub gave up on it, or it has been queued past the grace period. One that ran and failed blocks.
 export const MAC_JOB = /\b(macos|darwin)\b/i;
 export const MAC_RUNNER_GRACE_MS = 15 * 60_000;
@@ -802,6 +803,11 @@ export function isUnavailableMacJob(job) {
   if (job.status === 'queued') return Date.now() - Date.parse(job.created_at) >= MAC_RUNNER_GRACE_MS;
   const gaveUp = job.status === 'completed' && ['cancelled', 'failure'].includes(job.conclusion);
   return gaveUp && job.steps?.length === 0;
+}
+
+// Skipped because the macOS build it needs did not pass, or without a runner itself.
+function isMacJobThatNeverRan(job) {
+  return isUnavailableMacJob(job) || (MAC_JOB.test(job.name) && job.conclusion === 'skipped');
 }
 
 // Green only when the run is `completed`, or when every unfinished job is an ignored Android one and
@@ -852,11 +858,13 @@ function requiredNeverPassed(passedNames) {
 export function prChecksVerdict(checks, jobFor, ignore = ANDROID_JOB) {
   const notGreen = checks.filter((c) => isNotGreen(c, ignore));
   const excused = notGreen.filter((c) => MAC_JOB.test(c.name) && isUnavailableMacJob(jobFor(c)));
-  const failed = notGreen.filter((c) => !excused.includes(c)).map((c) => c.name);
-  const unproven = excused.length > 0 ? unprovenRequirements(checks) : [];
   const skippedWithThem = excused.length > 0 ? checks.filter((c) => c.bucket === 'skipping' && MAC_JOB.test(c.name)) : [];
+  const failedEarlier = skippedWithThem.filter((c) => !isMacJobThatNeverRan(jobFor(c)));
+  const failed = [...notGreen.filter((c) => !excused.includes(c)), ...failedEarlier].map((c) => c.name);
+  const unproven = excused.length > 0 ? unprovenRequirements(checks) : [];
+  const skipped = [...excused, ...skippedWithThem.filter((c) => !failedEarlier.includes(c))].map((c) => c.name);
   const ignored = checks.filter((c) => ignore.test(c.name) && !['pass', 'skipping'].includes(c.bucket)).map((c) => c.name);
-  return { blockers: [...failed, ...unproven], skipped: [...excused, ...skippedWithThem].map((c) => c.name), unproven, ignored };
+  return { blockers: [...failed, ...unproven], skipped, unproven, ignored };
 }
 
 function unprovenRequirements(checks) {

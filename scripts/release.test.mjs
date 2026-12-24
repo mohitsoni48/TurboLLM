@@ -1153,11 +1153,11 @@ const jobsGh = (jobs, status = 'in_progress') => () => ({ code: 0, stdout: JSON.
 // The jobs that need `core`: they are not listed until core is done (review finding S1), so a green list
 // without them proves nothing.
 const dependents = () => [
-  job('Core / Node addon', 'completed', 'success'),
+  job('Core / Core (plan)', 'completed', 'success'),
   job('Unit tests (1/2)', 'completed', 'success'),
   job('Unit tests (Windows smoke)', 'completed', 'success'),
   job('Web e2e (Playwright)', 'completed', 'success'),
-  job('Process tether (ubuntu-latest)', 'completed', 'success'),
+  job('Process tether (windows-latest)', 'completed', 'success'),
   job('Android bundle build', 'completed', 'success'),
 ];
 
@@ -1303,9 +1303,19 @@ test('PR checks verdict skips macOS checks that never got a runner and blocks on
 
 test('PR checks verdict names the macOS tests that were skipped because their build got no runner', () => {
   const checks = [...passingRequired(), check(MAC_BUILD, 'cancel'), check('Process tether (macos-latest)', 'skipping')];
-  const verdict = prChecksVerdict(checks, jobsByName(neverStarted(MAC_BUILD)));
+  const skippedTether = job('Process tether (macos-latest)', 'completed', 'skipped');
+  const verdict = prChecksVerdict(checks, jobsByName(neverStarted(MAC_BUILD), skippedTether));
   assert.deepEqual(verdict.blockers, []);
   assert.deepEqual(verdict.skipped, [MAC_BUILD, 'Process tether (macos-latest)']);
+  assert.deepEqual(prChecksVerdict(checks, jobsByName(neverStarted(MAC_BUILD))).blockers, ['Process tether (macos-latest)']);
+});
+
+test('the macOS jobs passing does not stand in for the Windows tether or the main core build', () => {
+  const macJobs = [job('Core for Mac / Core (plan)', 'completed', 'success'), job('Process tether (macos-latest)', 'completed', 'success')];
+  for (const missing of ['Process tether (windows-latest)', 'Core / ']) {
+    const listed = [...requiredDone().filter((j) => !j.name.startsWith(missing)), ...macJobs];
+    assert.equal(gateChecksState(listed, undefined, 'in_progress').done, false, missing);
+  }
 });
 
 test('PR checks verdict blocks a macOS check that failed, or whose job cannot be read', () => {
@@ -1366,6 +1376,28 @@ test('a rerun that is still waiting does not hide that the macOS job ran and fai
   const gh = (...args) => (args[0] === 'run'
     ? { code: 0, stdout: JSON.stringify({ jobs: [...requiredDone(), requeued], status: 'in_progress' }), out: '' }
     : { code: 0, stdout: JSON.stringify([{ jobs: history }]), out: '' });
+  assert.equal(await waitForGateJobs(7, 60_000, gh, 1), 'failure');
+});
+
+test('a rerun whose macOS build got no runner does not excuse the macOS tests that failed before it', async () => {
+  const starvedBuild = { ...neverStarted(MAC_BUILD), run_id: 7 };
+  const skippedTether = { ...job(macTether, 'completed', 'skipped'), steps: [], run_id: 7 };
+  const history = [ran(MAC_BUILD, 'success'), ran(macTether, 'failure'), starvedBuild, skippedTether];
+  const latest = { 8: starvedBuild, 9: skippedTether };
+  const checks = [
+    ...passingRequired(),
+    { name: MAC_BUILD, bucket: 'cancel', link: 'https://github.com/o/r/actions/runs/7/job/8' },
+    macTetherCheck('skipping'),
+  ];
+  const reply = (body) => ({ code: 0, stdout: JSON.stringify(body), out: '' });
+  const gh = (...args) => {
+    if (args[0] === 'pr') return reply(checks);
+    if (args[0] === 'run') return reply({ jobs: [...requiredDone(), starvedBuild, skippedTether], status: 'completed' });
+    const jobId = /\/actions\/jobs\/(\d+)/.exec(args[1])?.[1];
+    return reply(jobId ? latest[jobId] : [{ jobs: history }]);
+  };
+
+  assert.deepEqual(readPrVerdict(1, gh).blockers, [macTether]);
   assert.equal(await waitForGateJobs(7, 60_000, gh, 1), 'failure');
 });
 
