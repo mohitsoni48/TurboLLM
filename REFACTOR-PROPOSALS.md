@@ -2887,3 +2887,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the MGNB blur-setting tests and a row layout check like `mgen-settings-row-layout.spec.ts`.
 - **Size and risk:** one file; MGNB tests on the label structure.
 - **Blocks this feature?** No.
+
+## MGEN-R48-RP-12 (media-generation): the number of waiting jobs has two definitions
+
+- **Where:** `turbollm/src/media/media-jobs.ts:60-66` (`queueSnapshot`: live jobs minus the runner's job) and `turbollm/src/media/queue/generation-queue.ts:44-46` (`waitingJobs`: jobs in state queued), read by `media-status.ts` (status read) and `queue-status.ts` (`mgen.queue`).
+- **Problem:** one piece of state with two sources of truth; "running" is the runner's job, which `job-runner.ts:37` names only once the backend has the job, so a starting job is neither queued nor running in the snapshot.
+- **Evidence:** real-app check of 0e9a8926: status `q:1, running:false` while the only job started ComfyUI, while `mgen.queue` said 0; the web reducer kept whichever came last. Pinned by `queue-count-running.test.ts`.
+- **Proposal:** the queue owns one `waiting()` count and one `current()` job (set at `start`, cleared at end); the snapshot, the status read, the model wait and the event all read those.
+- **Safety net:** `queue-count-running.test.ts`, `jobs-queue.test.ts`, the queue phase and model wait vectors.
+- **Size and risk:** three daemon files; the snapshot shape is a wire contract, unchanged.
+- **Blocks this feature?** No; the clarify fixes the count now, this records the single-owner design.
+
+## MGEN-R48-RP-13 (media-generation, test support): the chat fake daemon derives the engine state from its loaded model
+
+- **Where:** `turbollm/web/src/test/mgch-chat-daemon.ts`, the `/api/v1/status` and `/api/v1/models` routes of `installChatDaemon`.
+- **Problem:** hidden derived state in a fake: the engine state is rewritten from `model` (running or stopped), so any other state a test sets through `options.engine` is lost unless the route special-cases it (reload pending now does).
+- **Evidence:** a chat test asking for `reload_pending` got `stopped` until the route was taught that one state.
+- **Proposal:** the chat daemon keeps one engine record (state, model, pending reload) that tests set through `setEngine`, and the status and model list read from it.
+- **Safety net:** the mgch composer and wait tests, `composer-reload-pending.test.tsx`.
+- **Size and risk:** one test-support file; every mgch chat test uses it.
+- **Blocks this feature?** No.

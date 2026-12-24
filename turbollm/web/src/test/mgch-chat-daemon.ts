@@ -209,6 +209,12 @@ export function messageWire(convId: string, id: string, seq: number, role: 'user
   }
 }
 
+/** The model a reload-pending engine will load again: still in the library while it is unloaded for a render. */
+function pendingReloadModel(engine: Record<string, unknown> | undefined): { key: string; name: string } | null {
+  const pending = engine?.pendingReload as { modelKey?: unknown; modelName?: unknown } | undefined
+  return typeof pending?.modelKey === 'string' && typeof pending.modelName === 'string' ? { key: pending.modelKey, name: pending.modelName } : null
+}
+
 /** Installs the chat daemon on the page's route table. Call `uninstall()` after the test. */
 export function installChatDaemon(options: ChatDaemonOptions = {}): ChatDaemon {
   const media = installFakeDaemon(options)
@@ -239,10 +245,13 @@ export function installChatDaemon(options: ChatDaemonOptions = {}): ChatDaemon {
       if (!inner?.ok) return inner
       const status = (await inner.json()) as Record<string, unknown>
       const engine = status.engine as Record<string, unknown>
-      return json(200, { ...status, engine: { ...engine, state: model ? 'running' : 'stopped' }, model })
+      // The model unloaded for a render reads reload pending, as the daemon's status read shows it (MGEN-C-036.9).
+      const state = engine.state === 'reload_pending' ? 'reload_pending' : model ? 'running' : 'stopped'
+      return json(200, { ...status, engine: { ...engine, state }, model })
     }
     if (path === '/api/v1/models' && method === 'GET') {
-      return json(200, { models: model ? [{ key: model.key, name: model.name, compatibleWithActiveEngine: true }] : [], scanning: false, lastScanAt: '' })
+      const listed = model ?? pendingReloadModel(options.engine)
+      return json(200, { models: listed ? [{ key: listed.key, name: listed.name, compatibleWithActiveEngine: true }] : [], scanning: false, lastScanAt: '' })
     }
     if (path === '/api/v1/folders' && method === 'GET') return json(200, { folders: [] })
     if (path === '/api/v1/skills' && method === 'GET') return json(200, skills)
