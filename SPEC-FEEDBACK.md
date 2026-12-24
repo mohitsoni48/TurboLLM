@@ -2563,6 +2563,24 @@ From the revision 18 seam plan (`docs/dexter/media-generation-workflows-web-type
 - **Visible consequence:** for `forward_unreachable` there is no key without a machine name, so the message is the code "forward_unreachable".
 - **Ask:** a `string:mgwf.` key for this message (for example "The workflows could not be read." with the reason), or confirm `string:mgen.error.forward_unreachable` with the linked host's name.
 
+## media-generation/workflows · web-typescript (implementation, target revision 13): after the owner clarify IMPL-SF-1..5
+
+### MGWF-R13-IMPL-SF-1: common.md has no row for `mgwf.section.read_failed`, and the spec names no test IDs for the read failure (MGWF-C-060.3, SB-14, owner decision IMPL-SF-5)
+
+- **Built:** `mgwf.section.read_failed` = "Could not reach the media host. Check the link and try again." in `web/src/media/workflows/mgwf-strings.ts`, shown in `mgwf.section.read_error` for every failed capabilities read, with Try again (`string:mgwf.download.retry`) in `mgwf.section.read_retry`. The text is the owner's, as quoted in `WorkflowsSection.cards.test.tsx`.
+- **Missing from the spec:** the Strings table in `specs/media-generation/workflows/common.md` has no `mgwf.section.read_failed` row, and the spec does not name the test IDs `mgwf.section.read_error` and `mgwf.section.read_retry`. A strings check built from the table would flag the text as unmarked.
+- **Ask:** add the row and the two test IDs to common.md.
+
+### MGWF-R13-IMPL-SF-2: `fixtures/object-info.json` lacks RepeatLatentBatch and SaveAnimatedWEBP (MGWF-C-066.9, MGWF-C-010)
+
+- **Found:** the shipped video graphs use `RepeatLatentBatch` (image to video) and `SaveAnimatedWEBP` (both video defaults), which are ComfyUI built-ins but are not in the test fixture listing. With the fixture alone the shipped image to video default reads `nodes_missing`; the new MGWF-C-066.9 portrait test adds both to the served listing itself (`listShippedVideoNodes`).
+- **Ask:** add both node definitions to `fixtures/object-info.json` so every check on the shipped defaults sees a real ComfyUI's built-ins.
+
+### MGWF-R13-IMPL-SF-3: the shipped manifest's `built_in_listing` is empty (MGWF-C-004.2)
+
+- **Found:** `src/media/workflows/manifest/default-workflows.json` has `"built_in_listing": ""` (and `"comfyui_version": ""`), so MGWF-C-004.2 fails reading a directory (EISDIR) before it compares any node type. This is unchanged by this revision; the image to video default now also uses `ImageScale`, which the listing must contain.
+- **Ask:** the release check's captured listing (and the ComfyUI version it comes from) are still owed with the decision record (SF-27).
+
 ## media-generation · web-typescript (planning, contract revision 48): model reload after a render and the backend section rows
 
 Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript-plan.md`, section 11). No code was written. Each item blocks only the code named in it.

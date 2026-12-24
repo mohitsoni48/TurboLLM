@@ -103,4 +103,6 @@ export const MGWF_STRINGS: Record<string, string> = {
   // Provisional key the section needs and common.md's table does not have yet (SPEC-FEEDBACK SF-42): what a drop of
   // more than one file, or of a folder, says.
   'mgwf.import.drop_one_file': 'Drop one workflow file at a time.',
+  // Owner decision IMPL-SF-5: what any failed capabilities read says; common.md's table does not have the row yet.
+  'mgwf.section.read_failed': 'Could not reach the media host. Check the link and try again.',
 }

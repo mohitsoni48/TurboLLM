@@ -508,7 +508,7 @@
     },
     {
       "id": "default.image_to_video",
-      "version": 1,
+      "version": 2,
       "name": "TurboLLM image to video",
       "native": {
         "width": 512,
@@ -601,7 +601,7 @@
           "class_type": "VAEEncode",
           "inputs": {
             "pixels": [
-              "10",
+              "12",
               0
             ],
             "vae": [
@@ -622,6 +622,19 @@
             "lossless": false,
             "quality": 90,
             "method": "default"
+          }
+        },
+        "12": {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": 832,
+            "height": 480,
+            "crop": "disabled",
+            "image": [
+              "10",
+              0
+            ]
           }
         }
       },
@@ -654,6 +667,18 @@
           [
             "10",
             "image"
+          ]
+        ],
+        "width": [
+          [
+            "12",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "12",
+            "height"
           ]
         ],
         "length": [

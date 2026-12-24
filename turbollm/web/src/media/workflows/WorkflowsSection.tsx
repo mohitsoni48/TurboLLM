@@ -72,7 +72,7 @@ export function WorkflowsSection() {
       <div aria-live="polite" className="sr-only">
         {announcer.message}
       </div>
-      {!read && capabilities.isError && <ReadFailure message={failureText(text, capabilities.error)} onRetry={() => void capabilities.refetch()} text={text} />}
+      {!read && capabilities.isError && <ReadFailure onRetry={() => void capabilities.refetch()} text={text} />}
       {read && access !== 'unknown' && <Rows read={read} downloads={downloads.data} removed={removed} actions={mayWrite ? rowActions : null} />}
       <SectionDialogs
         dialogs={dialogs}
@@ -128,11 +128,12 @@ function useRowActions(dialogs: ReturnType<typeof useSectionDialogs>, fileInput:
   })
 }
 
-function ReadFailure({ message, onRetry, text }: { message: string; onRetry(): void; text: MgwfText }) {
+/** Every failed read says the same thing, whatever its code (owner decision IMPL-SF-5). */
+function ReadFailure({ onRetry, text }: { onRetry(): void; text: MgwfText }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p data-testid="mgwf.section.read_error" role="alert" className="text-[12px] text-[var(--err)]">
-        {message}
+        {text.t('mgwf.section.read_failed')}
       </p>
       <Button data-testid="mgwf.section.read_retry" variant="outline" size="sm" onClick={onRetry}>
         {text.t('mgwf.download.retry')}
