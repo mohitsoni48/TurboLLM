@@ -42,7 +42,11 @@ describe('mggl_mode_row', () => {
       expect(laid.map((row) => row.map(({ mode, labelShown }) => ({ mode, labelShown })))).toEqual(
         entry.expect.rows.map((row) => row.map(({ mode, label_shown }) => ({ mode, labelShown: label_shown }))),
       )
-      entry.expect.rows.forEach((row, r) => row.forEach((segment, s) => expect(laid[r][s].width).toBeCloseTo(segment.width, 1)))
+      for (const [r, row] of entry.expect.rows.entries()) {
+        for (const [s, segment] of row.entries()) {
+          expect(laid[r][s].width).toBeCloseTo(segment.width, 1)
+        }
+      }
     })
   }
 })
