@@ -2761,3 +2761,53 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** golden:mgwf-section-layout's relations run against two other categories as well, and the existing `SettingsScreen*.test.tsx` suites.
 - **Size and risk:** every Settings section file; visual only, no behaviour or persisted format.
 - **Blocks this feature?** No. The Workflows implementation can introduce the shared blocks and use them; migrating the other sections is the rest of this proposal.
+
+## MGCH-R20-RP-1 (media-generation/chat): `ToolCallRecord` is declared twice
+
+- **Where:** `turbollm/src/chat/db.ts:425-463` and `turbollm/web/src/lib/chat-types.ts:35-50`; `turbollm/src/contract/chat.ts` already holds `ToolOutput` for the same reason.
+- **Problem:** one wire shape with two declarations, whose comments already differ (the web copy says `diff` is "not currently persisted", the daemon persists it). Breaks "one source of truth per piece of state".
+- **Evidence:** revision 20 adds `notRun` and `awaitingApproval` to the stored call; with two declarations one side can miss a field and the type checker cannot tell. The Details crash (MGCH-C-038.3) came from the same pattern.
+- **Proposal:** declare `ToolCallRecord` once in `src/contract/chat.ts`; `db.ts` and `chat-types.ts` re-export it. Planned as R3 of the revision 20 plan.
+- **Safety net:** daemon and web type checks; `contract.test.ts`.
+- **Size and risk:** three files, types only.
+- **Blocks this feature?** No (the plan does it as R3).
+
+## MGCH-R20-RP-2 (media-generation/chat): the approval executor reports outcomes as text and repeats its frame in seven branches
+
+- **Where:** `turbollm/src/tools/execute-with-approval.ts:113-185` (seven `await sink({ event: 'tool_call', data: { ..., status: 'done', result } })` branches: MCP refused, sandbox refused, refused before policy, Deny policy, unattended, budget run out, timeout, deny).
+- **Problem:** copy-paste of the terminal frame; the reason a call did not run exists only as result text, so callers cannot tell a deny from a stop or a timeout (the code-quality standard: one level of abstraction, no stringly-typed outcomes).
+- **Evidence:** a Stop during the wait is reported as "Denied by user." with `status: 'done'` (plan SB-10); revision 20 needs the reason as data and has to add it to three of these branches.
+- **Proposal:** a `GateOutcome` union (`ran`, `refused { reason }`, `not_run { reason: expired | declined | stopped }`) returned by one gate function, and one place that turns an outcome into the frame and the stored record.
+- **Safety net:** the executor's tests and `tool-approval.test.ts`, plus characterisation of each branch's frame and result text before the change.
+- **Size and risk:** one file and its two callers (`generation-core.ts`, routines' runner); shared by chat, routines and the External Chat API.
+- **Blocks this feature?** No.
+
+## MGCH-R20-RP-3 (media-generation/chat): no error boundary between a chat card and the page
+
+- **Where:** `turbollm/web/src/media/chat/MessageGenerations.tsx`, `GenerationCard.tsx`, `ResultDetails.tsx`; the chat screen has no boundary around a reply's parts.
+- **Problem:** a render error in one card unmounts the whole app (blank page), which the Details crash showed. Failure is not contained where it happens.
+- **Evidence:** MGCH-C-094 (the flat Details answer threw while rendering and blanked the page).
+- **Proposal:** a small error boundary per generation card that shows the card's own error text and logs the error; the shape check of MGCH-C-094 stays the first defence.
+- **Safety net:** a Vitest render of a card whose child throws.
+- **Size and risk:** one new component, one wrapper line.
+- **Blocks this feature?** No.
+
+## MGCH-R20-RP-4 (media-generation/chat): the approval registry is module-level mutable state
+
+- **Where:** `turbollm/src/tools/approval-gate.ts:16` (`const pending = new Map()`), read and written by `waitForToolApproval`, `resolveToolApproval` and `pendingToolApprovalName`.
+- **Problem:** hidden global state shared by every daemon instance in a process (tests boot several), not injected (the code-quality standard: every outbound effect and shared state behind an injected boundary).
+- **Evidence:** two test daemons in one process share pending approvals keyed only by `<convId>:<callId>`; the approval wait's timer is a bare `setTimeout`, so tests of the one-minute wait (MGCH-C-090, MGCH-C-092) must mock global timers.
+- **Proposal:** an `ApprovalRegistry` class with an injected clock, owned by `Deps`, passed to the executor and the approve route.
+- **Safety net:** the approval gate's tests and the approve route's tests.
+- **Size and risk:** the gate, the executor, the approve route, Code's ask mode (`code-session.ts`).
+- **Blocks this feature?** No.
+
+## MGCH-R20-RP-5 (media-generation/chat): the Details route builds its answer inline and reads the job as the owner
+
+- **Where:** `turbollm/src/chat/media/chat-media-routes.ts:32-49`; `turbollm/src/chat/media/chat-media-port.ts:77-79`.
+- **Problem:** an untyped wire answer built in the handler; the port offers only an owner read, so a route cannot ask with the caller's credential.
+- **Evidence:** the flat answer drifted from the web client's type unnoticed (MGCH-C-038.3); plan SB-8 (the owner's visibility for any reader).
+- **Proposal:** R1 of the plan types the answer; a `ChatMediaPort.statusFor(jobId, credential)` lets the route use the caller's visibility if the owner decides SB-8 is a bug.
+- **Safety net:** `api-details.test.ts` on the new shape.
+- **Size and risk:** two files.
+- **Blocks this feature?** No.

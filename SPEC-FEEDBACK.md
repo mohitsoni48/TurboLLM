@@ -2444,3 +2444,43 @@ The brief forbids a new shared helper outside `code/` and `ext/`, so the Code an
 - Test follow-up still owed (RTMD-IMPL-CX-SF-1, second bullet): the chat agent route suite's body-reader scan should name `readChatBody`, `readCodeBody`, `readExtBody` and `readJsonRequest`.
 - Test follow-up (RTMD-C-014.4 measure:rtmd-module-size): its last assertion wants every inventory route registered from a source-probe module, but the inventory lists the conversation import, folder file, message-part retry/details and chat export routes, which the spec's Scope keeps in their own modules outside the chat route groups (`chat/chat-import-routes.ts`, `chat/folder-file-routes.ts`, the media gallery export modules), covered only by the inventory check (RTMD-C-001). Moving them would be outside the target, so the product keeps them where they are; the check (or the probe) should exclude or list those modules.
 - Observed, not route-modules: `api/downloads-hf-routes.test.ts` "registerDownloadsHfRoutes mounts its routes in their registration order" and `api/routes.route-table.test.ts` "registerApi mounts every /api/v1 route in its original registration order" fail identically on the base commit 318d449b (the four `/api/v1/downloads/:id` routes are registered twice); neither file changed in this feature.
+
+## media-generation/chat · web-typescript (implementation contract revision 20, planning)
+
+Raised while planning the revision 20 criteria (docs/dexter/media-generation-chat-web-typescript-plan.md, section 5). Nothing below is built.
+
+### MGCH-R20-SF-1: Details media records name their type `type`, the parent's media read names it `media_type` (MGCH-C-038.3, MGCH-C-038.4, MGCH-C-094)
+
+- **Status:** Open. Blocks the media half of the Details answer and of the client's shape check.
+- **The conflict:** contract:mgch-details-shape requires the answer's `media` to equal the parent's media read (`media_i`, `GET /api/v1/media/:id`) and requires each received body, fed to `tools/reference/mgch_details_answer.py`, to give `shows`. The reference refuses a media record without `type` (`records_of`), and vectors `mgch_details_answer/da-001`, `da-002`, `da-011` use `type`. The parent's media read answers `media_type` and no `type` (`turbollm/src/media/http/media-views.ts` `mediaView`). Both observations cannot hold.
+- **Options:** (1) the Details answer carries the parent's view unchanged, and the reference and vectors read `media_type` (no daemon change beyond the route; spec change in chat validation). (2) The route adds `type` beside the parent's fields; then `media` is not equal to the media read field for field, so the check's equality becomes "every field of the media read, plus `type`". (3) The parent's media view gains `type` (parent-owned, another branch; every media read changes).
+
+### MGCH-R20-SF-2: A call awaiting approval after an earlier call of the same reply expired cannot happen (MGCH-C-090, MGCH-C-091, vector `mgch_unrun_call/uc-008`)
+
+- **Status:** Open. Does not block building; decides one vector and one reading.
+- **The conflict:** the reply's approval wait is shared by its calls (`turbollm/src/tools/execute-with-approval.ts` `ApprovalWaitBudget`): once it has run out, every later Ask call of the reply is answered at once with the no-answer result and never shows the bar. `uc-008` (flow:mgch-turn-end-awaiting-approval, "Concurrent") has `generate_image` expire and then `generate_video` pending at Stop in the same reply.
+- **Options:** (1) keep the shared wait; `uc-008`'s second call is answered at once and stored `expired`, and the plan reads "its approval wait runs out" (MGCH-C-090) as the reply's wait, so a call answered at once after it is `expired`. (2) The generate tools get a wait of their own per call (changes the existing approval flow for them, and the model can again hold the chat through repeated waits, which MGCH-C-092 limits per tool only).
+
+### MGCH-R20-SF-3: What the model receives for a call to a generate tool withheld for the rest of the turn (MGCH-C-092)
+
+- **Status:** Open. Blocks only that branch.
+- **The question:** a withheld tool is not offered, but a model can still name it (small models do). The spec says no further approval request appears; it does not say what the call is answered with or how its row reads.
+- **Options:** (1) answer at once with the result of the earlier not-run call (no-answer or denied) and store the row with the same not-run state; (2) answer as a tool the turn does not offer (`Error: unknown tool "generate_image"`, as an unlisted tool is answered today) with an error row; (3) a new model-facing text saying the user did not run it earlier in this turn.
+
+### MGCH-R20-SF-4: The "visible top" of a text reply in measure:mgch-reply-spacing (MGCH-C-093.5)
+
+- **Status:** Open. Blocks the exact card offset.
+- **The question:** the check compares the gap above a card's visible box with the gap above the text reply's "visible box, the painted extent of the element (border or first painted content)". For text, the element's box and the first line's ink differ by the half-leading and the glyph's internal space (about 5 to 8 px at 15 px type with line height 1.7).
+- **Options:** (1) the `chat.reply.text` element's box (the card then has no top margin when it leads the reply); (2) the first line's ink box (the card is offset by the measured difference, which changes with font and zoom).
+
+### MGCH-R20-SF-5: Which renders MGCH-C-112's image rule covers
+
+- **Status:** Open. Does not block chat replies.
+- **The question:** MGCH-C-112 applies the rule in "the shared reply renderer". That component (`Markdown` in `turbollm/web/src/screens/chat/MessageBubble.tsx`) also renders folder file previews (`folder-files/FilePreview.tsx`), routine run results (`RoutineEditPage.tsx`) and Code transcripts (`CodeTranscript.tsx`). A folder's README with `![diagram](docs/diagram.png)` shows a broken image today and would show its alt text.
+- **Options:** (1) every use of `Markdown` (one rule, the plan's default); (2) chat and Code replies only, through a prop.
+
+### MGCH-R20-SF-6: How the "error" run of flow:mgch-turn-end-awaiting-approval ends the turn (MGCH-C-091, vector `uc-007`)
+
+- **Status:** Open. Test seam question.
+- **The question:** while a call awaits approval the turn has no engine request in flight (`turbollm/src/chat/generation-core.ts` waits in `executeToolCallWithApproval` between rounds), so the harness cannot make "the engine end the reply with an error while the bar is shown". The only ways a turn ends during the wait are its abort controller (Stop, deleting the chat, an engine stop) or the process ending.
+- **Options:** (1) the run stands for an engine stop (the engine's kill switch aborting live turns) and observes the same `stopped` state; (2) the harness makes the sink throw; (3) drop the run, as Stop and restart already cover the turn ending during the wait.
