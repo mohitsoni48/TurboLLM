@@ -1,6 +1,7 @@
 // The guard rig of gpu-guard-split checks.md (Harness): one guard built over doubles for every collaborator, each
 // recording into one ordered effect log, on the manual clock. `builder` (comfy-guard-builder.ts) builds today's guard
-// or the split one; nothing here knows which. `replayGuardCase` runs one case of `gpgs_guard.json` on it.
+// or the split one; nothing here knows which. `replayGuardCase` runs one case of `gpgs_guard.json` on it, and
+// `runsOn` says which build a case is run against (its `input.build`).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
@@ -9,8 +10,9 @@ import { tmpDir } from '../../../test-support/tmp'
 import * as guardModule from '../../comfy-guard'
 import type { ComfyGuard, GpuHolder } from '../../comfy-guard'
 import type { StartOpts, State } from '../../manager'
-import { buildComfyGuard, type GuardSource, routeProcessClockTo } from './comfy-guard-builder'
+import { buildComfyGuard, type GuardSource, routeProcessClockTo, takesPortsAtConstruction } from './comfy-guard-builder'
 import {
+  type AttemptOutcome,
   RigAutoTune,
   RigEngine,
   RigHttp,
@@ -23,11 +25,17 @@ import {
   type VectorOpts,
 } from './guard-doubles'
 import { ManualClock, settle } from './manual-clock'
+import { captureReloadFailures, optionsInVectorWords, type ReloadFailureRecord } from './reload-failure-capture'
 
 const VECTORS = join(import.meta.dirname, '../../../../../specs/gpu-guard-split/validation/vectors')
 const LEASE_ENV = 'TURBOLLM_COMFY_LEASE_MIN'
 
+/** Which guard a vector case is run against: today's (constructor and setters) or the split (GPGS-C-010). */
+export type GuardBuild = 'today' | 'split'
+
 export interface RigInput {
+  /** Absent: both builds give the same effects and reads. */
+  build?: GuardBuild
   settings: { gate: boolean; gate_node_path: boolean; cache: boolean; selected: string }
   engines: Record<string, { binary: string; exists: boolean }>
   engine: { state: State; opts: VectorOpts | null; unreported?: boolean }
@@ -42,6 +50,16 @@ export interface GuardCase {
   note: string
   input: RigInput & { ops: GuardOp[] }
   expect: { effects: string[]; reads: Array<Record<string, unknown>> }
+}
+
+/** The build the rig's builder makes from the guard's module on this branch. */
+export function builtGuard(source?: GuardSource): GuardBuild {
+  return takesPortsAtConstruction(source) ? 'split' : 'today'
+}
+
+/** Whether `guardCase` is run against `build` (flow:gpgs-replay-guard-vectors). */
+export function runsOn(guardCase: GuardCase, build: GuardBuild): boolean {
+  return guardCase.input.build === undefined || guardCase.input.build === build
 }
 
 export function loadVectors<T>(name: string): T[] {
@@ -71,6 +89,12 @@ export interface ChangeNotice {
   reloadKey: string | null
 }
 
+/** One entry of a run's reload attempts in order (GPGS-C-010.8): an announce line (a model being loaded again), or
+ *  how an attempt ended, as the engine double saw it or as a reported failed reload. */
+export type AttemptEvent =
+  | { kind: 'announce'; text: string }
+  | { kind: 'outcome'; outcome: AttemptOutcome['outcome'] | 'reported failure'; model: string }
+
 export interface RigRead {
   enabled: boolean
   installed: boolean
@@ -87,7 +111,11 @@ export interface RigRead {
 export class GuardRig {
   readonly effects: string[] = []
   readonly reads: Array<Record<string, unknown>> = []
-  readonly logs: Array<{ level: 'log' | 'warn' | 'error'; text: string }> = []
+  /** Every log line in order; `effectIndex` is the place in `effects` of the effect the line was written as. */
+  readonly logs: Array<{ level: 'log' | 'warn' | 'error'; text: string; effectIndex?: number }> = []
+  /** Every reload failure the guard reported (MGEN-C-116), in order. */
+  readonly reloadFailures: ReloadFailureRecord[] = []
+  readonly attempts: AttemptEvent[] = []
   /** The reasons of the prompt-cache restore skip lines (error surfacing ERRS-C-001), kept apart from `effects`:
    *  gpu-guard-split's vectors predate those lines and do not name them. */
   readonly restoreSkips: string[] = []
@@ -107,6 +135,7 @@ export class GuardRig {
   private isRecording = true
   private activeChangeListeners = 0
   private leaseProbe: ComfyGuard | null = null
+  private unresolvedReports: Array<{ failure: ReloadFailureRecord; effectIndex: number }> = []
 
   private constructor(
     t: TestContext,
@@ -124,11 +153,13 @@ export class GuardRig {
     this.registry = new RigRegistry(join(root, 'fs'), engineNames(input))
     for (const [id, entry] of Object.entries(input.engines)) this.registry.register(id, entry.binary, entry.exists)
     const running = input.engine.opts ? this.startOpts(input.engine.opts) : null
-    this.engine = new RigEngine(this.effects, (p) => this.registry.display(p), () => this.clock.now(), {
-      state: input.engine.state,
-      opts: running,
-      unreported: input.engine.unreported,
-    })
+    this.engine = new RigEngine(
+      this.effects,
+      (p) => this.registry.display(p),
+      () => this.clock.now(),
+      { state: input.engine.state, opts: running, unreported: input.engine.unreported },
+      (attempt) => this.attempts.push({ kind: 'outcome', ...attempt }),
+    )
     this.http = new RigHttp(this.effects, () => this.engine.current?.model.name ?? 'engine', () => this.clock.now())
     this.poolSlots = new RigPoolSlots(this.effects)
     this.autoTune = new RigAutoTune(this.effects, input.auto_tune ?? false)
@@ -136,6 +167,7 @@ export class GuardRig {
     this.guard = this.buildGuard()
     this.watchChangeListeners(this.guard)
     this.guard.onChange(() => this.notices.push(this.noticeNow()))
+    captureReloadFailures(this.guard, (failure) => this.noteReloadFailure(failure))
     t.after(() => this.leaseProbe?.stop())
   }
 
@@ -244,8 +276,11 @@ export class GuardRig {
   async apply(op: GuardOp): Promise<void> {
     const handler = this.handlers()[op.op]
     if (!handler) throw new Error(`unknown vector operation ${op.op}`)
+    const marks = { logs: this.logs.length, failedLoads: this.engine.failedLoads.length }
+    this.unresolvedReports = []
     await handler(op)
     await settle()
+    this.writeReportedFailures(marks)
   }
 
   private handlers(): Record<string, (op: GuardOp) => Promise<void> | void> {
@@ -295,9 +330,11 @@ export class GuardRig {
       }
     }
     const releaser = op.release_before_settle as GpuHolder | undefined
-    if (releaser) {
+    const stopsGuard = op.stop_before_settle === true
+    if (releaser || stopsGuard) {
       script.afterRefusal = async () => {
-        this.fire(this.guard.release(releaser))
+        if (stopsGuard) this.guard.stop()
+        if (releaser) this.fire(this.guard.release(releaser))
       }
     }
     const lateAcquirer = op.acquire_before_running as GpuHolder | undefined
@@ -397,6 +434,40 @@ export class GuardRig {
     })
   }
 
+  private noteReloadFailure(failure: ReloadFailureRecord): void {
+    this.reloadFailures.push(failure)
+    this.attempts.push({ kind: 'outcome', outcome: 'reported failure', model: failure.modelName })
+    if (!this.isRecording) return
+    this.unresolvedReports.push({ failure, effectIndex: this.effects.length })
+    this.effects.push(`reload failed ${failure.modelName} (${optionsInVectorWords(failure.options)}): ${failure.reason}`)
+  }
+
+  /** The vectors' "reload failed <model> (<options>): <reason>" stands for one reported failed reload: the reload
+   *  failure, exactly one log line naming the model and the reason, and the engine's failed-load state with the
+   *  reason. The log line is part of it, so it is not an effect of its own; a part missing is written into the effect,
+   *  so the case fails naming it. */
+  private writeReportedFailures(marks: { logs: number; failedLoads: number }): void {
+    const claimedLines = new Set<number>()
+    const claimedStates = new Set<number>()
+    const absorbed: number[] = []
+    for (const { failure, effectIndex } of this.unresolvedReports) {
+      const lines = unclaimedIndices(this.logs, marks.logs, claimedLines, (line) => line.text.includes(failure.modelName) && line.text.includes(failure.reason))
+      const state = unclaimedIndices(this.engine.failedLoads, marks.failedLoads, claimedStates, (text) => text === failure.reason)[0]
+      const missing: string[] = []
+      if (lines.length !== 1) missing.push(`log lines naming the model and the reason: ${lines.length}`)
+      if (state === undefined) missing.push('engine not put in the failed-load state with the reason')
+      else claimedStates.add(state)
+      for (const index of lines) {
+        claimedLines.add(index)
+        const effect = this.logs[index].effectIndex
+        if (effect !== undefined) absorbed.push(effect)
+      }
+      if (missing.length > 0) this.effects[effectIndex] += ` [${missing.join('; ')}]`
+    }
+    for (const index of absorbed.sort((a, b) => b - a)) this.effects.splice(index, 1)
+    this.unresolvedReports = []
+  }
+
   private noteStatusInvalidation(): void {
     this.statusInvalidations++
     this.effects.push(this.guard.isBlocked() ? 'held' : 'not held')
@@ -404,7 +475,9 @@ export class GuardRig {
 
   private noteLog(level: 'log' | 'warn' | 'error', args: unknown[]): void {
     const text = args.map((arg) => (arg instanceof Error ? arg.message : String(arg))).join(' ')
-    this.logs.push({ level, text })
+    const line: { level: 'log' | 'warn' | 'error'; text: string; effectIndex?: number } = { level, text }
+    this.logs.push(line)
+    if (ANNOUNCE.test(text)) this.attempts.push({ kind: 'announce', text })
     if (!this.isRecording) return
     const skip = RESTORE_SKIP.exec(text)
     if (skip) {
@@ -412,11 +485,24 @@ export class GuardRig {
       return
     }
     const effect = guardLogEffect(level, text)
-    if (effect) this.effects.push(effect)
+    if (!effect) return
+    line.effectIndex = this.effects.length
+    this.effects.push(effect)
   }
 }
 
 const RESTORE_SKIP = /^\[comfy-guard\] prompt-cache restore skipped: (.+)$/
+
+/** A guard line saying a model is being loaded again (today's: "reloading the previous model", "loading the model
+ *  whose load it paused"); "not reloading" is not one. */
+const ANNOUNCE = /^\[comfy-guard\].*released the GPU\W+(?:reloading|loading)\b/
+
+/** The indices of `entries` from `from` on that match and are not claimed yet. */
+function unclaimedIndices<T>(entries: readonly T[], from: number, claimed: ReadonlySet<number>, matches: (entry: T) => boolean): number[] {
+  const found: number[] = []
+  for (let index = from; index < entries.length; index++) if (!claimed.has(index) && matches(entries[index])) found.push(index)
+  return found
+}
 
 /** A guard log line in the words of the vectors; a guard warning the vectors do not name stays visible as an extra
  *  effect, so a case with an unexpected warning fails. */

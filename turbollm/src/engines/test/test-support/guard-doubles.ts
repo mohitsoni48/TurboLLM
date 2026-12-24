@@ -117,6 +117,13 @@ export interface StartScript {
   runningInstead?: StartOpts
 }
 
+/** How one reload attempt the engine double was asked to start ended, as the engine saw it (GPGS-C-010.8): its model
+ *  running, refused by the guard's checks (the paused refusal), or stopped by a new holder while it was starting. */
+export interface AttemptOutcome {
+  outcome: 'running' | 'refused' | 'stopped while starting'
+  model: string
+}
+
 /** The engine double: a primary engine whose state and options are scripted, recording every force stop, start,
  *  resume, error clear and outcome report, announcing each state change to its subscribers. */
 export class RigEngine {
@@ -129,6 +136,12 @@ export class RigEngine {
   settledAt: number | null = null
   readonly starts: Array<{ opts: StartOpts; report: boolean }> = []
   readonly reports: Array<{ model: string; loaded: boolean }> = []
+  /** Each error text of the failed-load state the engine was put in (MGEN-C-033), in order; the paused text of a
+   *  paused load is not one. */
+  readonly failedLoads: string[] = []
+  /** Starts and resumes the guard's checks refused with the paused refusal. */
+  refusals = 0
+  private attemptStarting: StartOpts | null = null
   private stopGate: Gate | null = null
   private script: StartScript = {}
   private readonly stateListeners = new Set<(state: State) => void>()
@@ -139,6 +152,7 @@ export class RigEngine {
     private readonly display: (binPath: string) => string,
     private readonly now: () => number,
     initial: { state: State; opts: StartOpts | null; unreported?: boolean },
+    private readonly onAttemptOutcome: (outcome: AttemptOutcome) => void = () => {},
   ) {
     this.state = initial.state
     this.current = initial.opts
@@ -154,6 +168,7 @@ export class RigEngine {
       start: (opts: StartOpts, hooks?: LoadHooks, report = false) => this.start(opts, hooks, report),
       load: (opts: StartOpts, hooks?: LoadHooks) => this.resume(opts, hooks),
       restart: (hooks?: LoadHooks) => this.resume(this.recorded, hooks),
+      recordLoadFailure: (opts: StartOpts, err: unknown) => this.recordLoadFailure(opts, err),
       onStateChange: (listener: (state: State) => void) => {
         this.stateListeners.add(listener)
         return () => this.stateListeners.delete(listener)
@@ -196,8 +211,7 @@ export class RigEngine {
       await hooks.beforeStart?.()
       hooks.beforeSpawn?.()
     } catch (e) {
-      this.err = e instanceof Error ? e.message : String(e)
-      this.setState('error')
+      this.enterError(e)
       this.effects.push(e instanceof LoadPausedError ? `paused ${opts.model.name}` : `load failed ${opts.model.name}: ${this.err}`)
       return
     }
@@ -216,6 +230,20 @@ export class RigEngine {
     return this.state === 'running' || this.state === 'starting' || this.state === 'stopping'
   }
 
+  /** The failed-load state of a load that never reached the engine (seam plan 11.3 B, `Manager.recordLoadFailure`):
+   *  as Manager.load's catch leaves it, error with the failure's text. */
+  private recordLoadFailure(opts: StartOpts, err: unknown): void {
+    this.recorded = opts
+    this.current = null
+    this.enterError(err)
+  }
+
+  private enterError(e: unknown): void {
+    this.err = e instanceof Error ? e.message : String(e)
+    if (this.err !== PAUSED_TEXT) this.failedLoads.push(this.err)
+    this.setState('error')
+  }
+
   private setState(next: State): void {
     if (next === this.state) return
     this.state = next
@@ -231,6 +259,8 @@ export class RigEngine {
   private async stopAndWait(opts?: { force?: boolean; onPausedLoad?: () => void }): Promise<void> {
     this.effects.push(`stop ${this.current?.model.name ?? 'engine'}`)
     if (opts?.force) this.forceStops++
+    if (this.attemptStarting && this.state === 'starting') this.onAttemptOutcome({ outcome: 'stopped while starting', model: this.attemptStarting.model.name })
+    this.attemptStarting = null
     if (this.unreported && (this.state === 'starting' || this.state === 'running')) opts?.onPausedLoad?.()
     const gate = this.stopGate
     this.stopGate = null
@@ -242,7 +272,7 @@ export class RigEngine {
 
   private async start(opts: StartOpts, hooks: LoadHooks | undefined, report: boolean): Promise<void> {
     const script = this.takeScript()
-    await this.passChecks(hooks, script)
+    await this.passChecks(hooks, script, opts)
     this.effects.push(`start ${opts.model.name} on ${this.display(opts.engine.binPath)}${report ? ' reported' : ''}`)
     await this.spawn(opts, report, script)
   }
@@ -254,10 +284,9 @@ export class RigEngine {
     const script = this.takeScript()
     this.recorded = opts
     try {
-      await this.passChecks(hooks, script)
+      await this.passChecks(hooks, script, opts)
     } catch (e) {
-      this.err = e instanceof Error ? e.message : String(e)
-      this.setState('error')
+      this.enterError(e)
       throw e
     }
     this.effects.push(`resume ${opts.model.name} on ${this.display(opts.engine.binPath)}`)
@@ -270,16 +299,23 @@ export class RigEngine {
     return script
   }
 
-  private async passChecks(hooks: LoadHooks | undefined, script: StartScript): Promise<void> {
-    await hooks?.beforeStart?.()
-    await script.atSpawnPoint?.()
+  private async passChecks(hooks: LoadHooks | undefined, script: StartScript, opts: StartOpts): Promise<void> {
     try {
+      await hooks?.beforeStart?.()
+      await script.atSpawnPoint?.()
       hooks?.beforeSpawn?.()
     } catch (e) {
+      // Noted when the check refuses; the refusal settles the start only after `afterRefusal`.
+      if (e instanceof LoadPausedError) this.noteRefusal(opts)
       await script.afterRefusal?.()
       throw e
     }
     if (script.rejectWith) throw new Error(script.rejectWith)
+  }
+
+  private noteRefusal(opts: StartOpts): void {
+    this.refusals++
+    this.onAttemptOutcome({ outcome: 'refused', model: opts.model.name })
   }
 
   private async spawn(opts: StartOpts, report: boolean, script: StartScript): Promise<void> {
@@ -287,13 +323,16 @@ export class RigEngine {
     this.current = opts
     this.err = null
     this.unreported = report
+    this.attemptStarting = opts
     this.setState('starting')
     await script.afterSpawn?.()
     await script.settleGate
     this.settledAt = this.now()
-    if (this.state !== 'starting') return
+    if (this.state !== 'starting' || this.attemptStarting !== opts) return
+    this.attemptStarting = null
     if (script.runningInstead) this.current = script.runningInstead
     this.settleAs(script.settleAs ?? 'running')
+    if (this.isRunning()) this.onAttemptOutcome({ outcome: 'running', model: this.current?.model.name ?? opts.model.name })
     if (report) this.reports.push({ model: opts.model.name, loaded: this.isRunning() })
     this.unreported = false
   }
@@ -303,8 +342,8 @@ export class RigEngine {
   }
 
   private settleAs(state: 'running' | 'starting' | 'error'): void {
-    if (state === 'error') this.err = 'the engine exited while it loaded'
-    this.setState(state)
+    if (state === 'error') this.enterError(new Error('the engine exited while it loaded'))
+    else this.setState(state)
   }
 }
 
