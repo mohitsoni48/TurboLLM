@@ -3225,3 +3225,32 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `conversation-body` tests, `chat-routes.conversation-body.test.ts`, the sampling tests per engine (`chat-routes.litert-lm-sampling.test.ts` and the BUG-006 mapping tests).
 - **Size and risk:** two files; existing chats holding odd keys would be refused on their next edit. Medium.
 - **Blocks this feature?** No.
+
+# Raised by chat-engine-fixes test author (web-typescript, revision 15)
+
+## CHEF-R15-TA-RP-1: Chat route tests rebuild the route dependencies by hand in each harness
+
+- **Where:** `turbollm/src/chat/test/test-support/engine-kind-daemon.ts` (`deps`), `turbollm/src/chat/test/chat-routes.litert-lm-sampling.test.ts`, and the other route-level chat harnesses that build a `Deps` double field by field.
+- **Problem:** `registerChatRoutes` takes a wide dependency object (registry, manager, model router, remote catalogue, tools, settings, store, approvals) with no test-support builder, so every route-level test writes its own partial double, casts it, and drifts from the real wiring (one source of truth; small seams). A field a new route reads fails at run time in some harnesses only.
+- **Evidence:** writing the revision 15 harness needed a hand-made engine manager, model router and tool registry double; the linked-host path needed `modelRouter.resolveRemoteTarget` and `remoteCatalog.modelOn` found by reading the routes.
+- **Proposal:** one `chatRouteDeps(overrides)` builder in `src/chat/test/test-support/` that returns a typed, complete double with real defaults (in-memory store, no tools, one local engine), used by the route harnesses.
+- **Safety net:** the chat route suites that use their own doubles, run before and after each harness moves to the builder.
+- **Size and risk:** test support only; small per harness. **Blocks this feature?** No.
+
+## CHEF-R15-TA-RP-2: The test scratch root is named by `Date.now()`, so a test that mocks the clock loses its directory
+
+- **Where:** `turbollm/src/test-support/scratch-roots.ts:17-20` (`createScratchRoot`) and `:46-51` (`isAbandoned`).
+- **Problem:** the root's creation time is read from `Date.now()`; a test that mocks `Date` before its first `tmpDir` names the root by the mocked time, and every other test process then sweeps it as abandoned mid-run (ENOENT on the next `mkdtemp`). The failure appears only when several test files run together (no hidden coupling to global state).
+- **Evidence:** the revision 15 reply-length tests failed with `ENOENT ... mkdtemp` in a combined run and passed alone, until `EngineKindDaemon.boot` took its directory before mocking the clock.
+- **Proposal:** read the creation time from `performance.timeOrigin + performance.now()` (not mocked by `t.mock.timers` `Date`), or judge abandonment by the owner process only.
+- **Safety net:** `src/test-support/tmp.test.ts` and `scratch-roots` tests.
+- **Size and risk:** one file, small. **Blocks this feature?** No (worked around in the harness).
+
+## CHEF-R15-TA-RP-3: The reply's Copy and Read aloud actions have no test IDs
+
+- **Where:** `turbollm/web/src/screens/chat/MessageBubble.tsx:1225-1226` (`CopyButton`, `SpeakButton`).
+- **Problem:** Edit has `chat.message.edit`, but Copy and Read aloud can only be found by their English accessible names, so a test of which actions a reply offers depends on wording (stable selectors).
+- **Evidence:** the CHEF-C-098 SB-4 test finds them by role and name `Copy` and `Read aloud`.
+- **Proposal:** add `chat.message.copy` and `chat.message.speak` to the components and to `validation/test-ids.json` of the owning feature.
+- **Safety net:** the MessageBubble action tests.
+- **Size and risk:** two attributes; small. **Blocks this feature?** No.

@@ -3,6 +3,7 @@
 // are the parent's light placeholders. Import this module before anything that imports the app: its `vi.mock`
 // calls apply to every test file that imports it.
 import { screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { expect, vi } from 'vitest'
 import { type RenderedApp, renderApp, shortenElementErrors } from './mgen-app'
 import { type ChatDaemon, type ChatDaemonOptions, installChatDaemon } from './mgch-chat-daemon'
@@ -23,12 +24,13 @@ export interface ChatApp {
 
 let open: ChatApp | null = null
 
-/** Installs the chat daemon with `options`, lets `prepare` add chats and answers, then opens the app at `path`. */
-export async function openChatApp(path: string, options: ChatDaemonOptions = {}, prepare: (daemon: ChatDaemon) => void = () => {}): Promise<ChatApp> {
+/** Installs the chat daemon with `options`, lets `prepare` add chats and answers, then opens the app at `path`, inside
+ *  `wrap` when given (a strings provider, for example). */
+export async function openChatApp(path: string, options: ChatDaemonOptions = {}, prepare: (daemon: ChatDaemon) => void = () => {}, wrap?: (app: ReactNode) => ReactNode): Promise<ChatApp> {
   Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, writable: true, value: () => {} })
   const daemon = installChatDaemon(options)
   prepare(daemon)
-  const app = await renderApp(path)
+  const app = await renderApp(path, wrap)
   await waitFor(() => expect(daemon.requests.some((r) => r.path === '/api/v1/events')).toBe(true), { timeout: 15_000 })
   open = { daemon, app }
   return open

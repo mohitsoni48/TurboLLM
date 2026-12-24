@@ -133,17 +133,51 @@ function withoutWorkflowId(statement: string): string {
   return statement.replace(/\{ id: (\w+)\.id, name: \1\.name,/, '{ name: $1.name,')
 }
 
+/** The commit before CHEF-C-107's move of the parent tests (CHEF_MOVE_BASE overrides): the parent of the oldest commit
+ *  on HEAD naming CHEF-C-107 that changed a moved parent test. */
+function moveBase(): string {
+  if (process.env.CHEF_MOVE_BASE) return git('rev-parse', process.env.CHEF_MOVE_BASE)
+  const moves = git('log', '--format=%H', '--reverse', '--grep=CHEF-C-107', 'HEAD', '--', ...MOVED_PARENT_TESTS).split('\n').filter(Boolean)
+  assert.ok(moves.length > 0, 'HEAD holds the CHEF-C-107 move of the parent tests')
+  return git('rev-parse', `${moves[0]}^`)
+}
+
+/** A Details assertion line (CHEF-C-070.5): one that reads the Details answer, flattened (`details.body.<field>`, the
+ *  base) or as MGCH-C-038.3 sets it (`job` or `media` of `{job, media}`). */
+function readsDetails(statement: string): boolean {
+  return /\bdetails\.(status|body)\b|\bjob\.|\bmedia\b/.test(statement)
+}
+
+/** The moved test at HEAD: by its base title, else (a title MGCH-C-038.3 reworded) the one test of the same criterion
+ *  ID that reads the Details answer. */
+function movedTestAtHead(path: string, title: string): string | undefined {
+  const blocks = testBlocks(fileAt('HEAD', path) ?? '')
+  const exact = blocks.get(title)
+  if (exact) return exact
+  const id = title.split(' ')[0]
+  const sameId = [...blocks.entries()].filter(([name, block]) => name.startsWith(`${id} `) && assertionStatements(block).some(readsDetails))
+  return sameId.length === 1 ? sameId[0][1] : undefined
+}
+
 describe('inspect:chef-moved-parent-tests', () => {
-  for (const moved of MOVED_WORKFLOW_TESTS) {
-    it(`CHEF-C-070.3 the moved test keeps every base assertion statement byte-equal and boots with no workflow list: ${moved.title}`, () => {
-      const base = chefBase()
+  for (const moved of MOVED_WORKFLOW_TESTS.filter((test) => MOVED_PARENT_TESTS.includes(test.path))) {
+    it(`CHEF-C-070.5 every assertion line of the moved test other than a Details line is byte-equal to the base, the Details lines read the job record, and the test boots with no workflow list: ${moved.title}`, () => {
+      const base = moveBase()
       const before = testBlocks(fileAt(base, moved.path) ?? '').get(moved.title)
-      const head = chefHead()
-      const after = testBlocks(fileAt(head, moved.path) ?? '').get(moved.title)
+      const after = movedTestAtHead(moved.path, moved.title)
       assert.ok(before, `the base ${base.slice(0, 8)} holds "${moved.title}"`)
-      assert.ok(after, `the branch head ${head.slice(0, 8)} holds "${moved.title}"`)
-      assert.deepEqual(assertionStatements(after).map(withoutWorkflowId), assertionStatements(before), 'the assertion statements, in order, against the base')
+      assert.ok(after, `HEAD holds "${moved.title}" or its reworded MGCH-C-038.3 form`)
+      const baseStatements = assertionStatements(before)
+      const headStatements = assertionStatements(after).map(withoutWorkflowId)
+      assert.deepEqual(headStatements.filter((s) => !readsDetails(s)), baseStatements.filter((s) => !readsDetails(s)), 'the assertion statements outside the Details lines, in order, against the base')
+      const detailsLines = headStatements.filter(readsDetails)
+      if (baseStatements.some(readsDetails)) {
+        assert.equal(detailsLines.some((s) => /details\.body\.(workflow|ignored_fields)/.test(s)), false, 'no Details line reads a flattened summary')
+        assert.ok(detailsLines.some((s) => /\bjob\.workflow\b/.test(s)), "a Details line asserts the workflow name and version from the job record")
+        assert.ok(detailsLines.some((s) => /\bjob\.ignored_fields\b/.test(s)), "a Details line asserts the ignored fields from the job record")
+      }
       assert.doesNotMatch(after, /\bworkflows: \[/, 'the test no longer boots with the boot-time workflow list')
+      if (/\bworkflows: \[/.test(before)) assert.match(after, /workflowManifest:/, 'the test that booted with the list boots with a manifest workflow through the workflows manifest seam')
     })
   }
 })
