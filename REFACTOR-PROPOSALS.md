@@ -2803,3 +2803,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `WorkspaceModeTabs.test.tsx` and `workspace-mode-characterisation.test.tsx`.
 - **Size and risk:** one file. Low. It can be done as part of the revision 26 change, which rewrites `SegmentRow` anyway.
 - **Blocks this feature?** No.
+
+## MGGL-R26-RP-5: The chat list toolbar is written twice in ConversationSidebar, once per layout
+
+- **Where:** `turbollm/web/src/screens/chat/ConversationSidebar.tsx` (1 089 lines): the toolbar buttons at about `:555-565` and again at `:605-620`, both with `data-testid="chat.import.action"`, the same `title` text and the same handlers.
+- **Problem:** copy-paste of the toolbar markup (Structure). Two elements can carry the same test ID on one screen, and a label or handler change must be made twice. Revision 26's overflow into More actions (MGGL-W-005.3, .4) and Media's Import (SF-1) would have to be built into both copies.
+- **Evidence:** the two Import buttons differ only in `shrink-0`; the New folder button exists in one copy only.
+- **Proposal:** one `ListToolbar` component fed by the pure `listToolbarLayout` (planned in `web/src/screens/chat/list-toolbar-layout.ts`), used by Chat and Media, with the More actions menu inside it.
+- **Safety net:** `web/src/screens/chat/list-toolbar-layout.test.ts`, `web/src/media/gallery/gallery-media-import.test.tsx`, the Chat import tests and `web/e2e/mggl/test/mggl-sidebar.e2e.ts`.
+- **Size and risk:** one file split in two, plus the Media shell. Low to medium.
+- **Blocks this feature?** No, but it is the natural place to build MGGL-W-005.
+
+## MGGL-R26-RP-6: Each browser test stack boots its own daemon and Vite server with copied code
+
+- **Where:** `turbollm/web/e2e/msti/test/msti-stack.ts` and `msti-daemon-entry.ts`; `turbollm/web/e2e/mggl/test/mggl-stack.ts` and `mggl-daemon-entry.ts` (added with the revision 26 gallery tests).
+- **Problem:** the child-process start, ready-line wait, Vite dev server with the daemon proxy and teardown are copied between stacks (Structure: copy-paste in test code). A fix to one, such as the start deadline under a loaded machine, is missed in the other.
+- **Evidence:** the mggl stack's start deadline had to be raised to 300 s on a busy machine; the msti stack still has its own value.
+- **Proposal:** one `e2e/shared/daemon-stack.ts` taking the entry file, ready prefix, port and extra environment, used by both stacks.
+- **Safety net:** the two stacks' own suites.
+- **Size and risk:** test code only. Low.
+- **Blocks this feature?** No.

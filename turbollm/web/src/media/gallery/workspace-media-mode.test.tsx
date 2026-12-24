@@ -1,5 +1,6 @@
-// The gallery's own place in the workspace: the Media row of the mode control below the Chat row and above the text
-// classification row, its addresses opening the gallery or the viewer directly, back from the viewer returning to
+// The gallery's own place in the workspace: Media in the one work row of the mode control beside Chat and Code, with
+// text classification as a row below (MGGL-W-001.6, .9; the MGGL-W-001.4 tests of a full-width Media row are retired
+// at revision 26), its addresses opening the gallery or the viewer directly, back from the viewer returning to
 // the opened tile, and Media hidden and redirected while a text classification model has taken the workspace over
 // (checks.md flow:mggl-web-routes, flow:mggl-web-mode-row, flow:mggl-web-takeover). Runs the real app over the
 // gallery daemon (plan section 2, R3: the shared `workspaceModeOf` with its `media` mode; App.tsx's media routes and
@@ -28,11 +29,6 @@ function modeRows(root: HTMLElement): string[][] {
   return [...modeControl(root).children].map((row) => [...row.querySelectorAll('a, span[aria-current]')].map((segment) => normalisedText(segment)))
 }
 
-const LAYA_LOADED = {
-  textClassification: { key: 'laya-key', name: 'laya', runtime: 'laya', state: 'running', slot: 'pool', checkpoints: ['english'] },
-  jev: null,
-  laya: null,
-}
 const JEV_LOADED = {
   textClassification: { key: 'jev-key', name: 'nli', runtime: 'vllm', state: 'running', slot: 'primary', labels: [] },
   jev: null,
@@ -95,31 +91,34 @@ describe('the gallery addresses', () => {
   })
 })
 
-describe('the Media row of the mode control', () => {
-  it('MGGL-W-001.4 Media is a full-width row directly below the Chat row', async () => {
+describe('Media in the work row of the mode control', () => {
+  const ids = (row: Element) => [...row.querySelectorAll('[data-testid]')].map((segment) => segment.getAttribute('data-testid'))
+
+  it('MGGL-W-001.6 Chat, Code and Media sit in one row of the mode control, in that order', async () => {
     const { tab } = await openGalleryApp('/workspace/chat', {}, seedChatsAB)
-    await waitFor(() => expect(modeRows(tab.root).length).toBeGreaterThanOrEqual(2))
-    const rows = modeRows(tab.root)
-    const chatRow = rows.findIndex((row) => row.includes('Chat'))
-    expect(rows[chatRow + 1]).toEqual([MEDIA])
+    const control = await findIn(tab.root, 'workspace.mode.control')
+    await waitFor(() => expect(within(control).getAllByTestId('workspace.mode.row')).toHaveLength(1))
+    const [row] = within(control).getAllByTestId('workspace.mode.row')
+    expect(ids(row).filter((id) => id !== null && id !== 'workspace.mode.row')).toEqual(['workspace.mode.chat', 'workspace.mode.code', 'mggl.nav.entry'])
+    expect(normalisedText(within(row).getByTestId('mggl.nav.entry'))).toBe(MEDIA)
   })
 
-  it('MGGL-W-001.4 with a text classification model the text classification row stays last, below Media', async () => {
-    const { tab } = await openGalleryApp('/workspace/chat', { statusExtra: LAYA_LOADED, extraModels: [LIBRARY_LAYA] }, seedChatsAB)
-    await waitFor(() => expect(modeRows(tab.root)).toHaveLength(3))
-    const rows = modeRows(tab.root)
-    expect(rows[0]).toContain('Chat')
-    expect(rows[1]).toEqual([MEDIA])
-    expect(rows[2]).toEqual(['Text classification'])
+  it('MGGL-W-001.9 with a text classification model in the library it is a row of its own below the Chat, Code and Media row', async () => {
+    const { tab } = await openGalleryApp('/workspace/chat', { extraModels: [LIBRARY_LAYA] }, seedChatsAB)
+    const control = await findIn(tab.root, 'workspace.mode.control')
+    await waitFor(() => expect(within(control).getAllByTestId('workspace.mode.row')).toHaveLength(2))
+    const [work, below] = within(control).getAllByTestId('workspace.mode.row')
+    expect(within(work).getByTestId('mggl.nav.entry')).toBeTruthy()
+    expect(within(below).getByTestId('workspace.mode.text_classification')).toBeTruthy()
+    expect(within(below).queryByTestId('mggl.nav.entry')).toBeNull()
   })
 
-  it('MGGL-W-001.4 picking Media opens the gallery', async () => {
+  it('MGGL-W-001.6 picking Media in the work row opens the gallery', async () => {
     const { tab } = await openGalleryApp('/workspace/chat', {}, (d) => {
       seedChatsAB(d)
       seedInOrder(d, [{ id: 'i1' }])
     })
-    const media = await waitFor(() => within(modeControl(tab.root)).getByRole('link', { name: new RegExp(MEDIA) }))
-    fireEvent.click(media)
+    fireEvent.click(await findIn(tab.root, 'mggl.nav.entry'))
     await findIn(tab.root, 'mggl.screen')
     await gridShows(tab.root, ['i1'])
     expect(tab.location()).toBe('/workspace/media')
