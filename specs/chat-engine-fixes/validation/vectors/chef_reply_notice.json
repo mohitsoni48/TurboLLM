@@ -1,0 +1,146 @@
+{
+ "function": "chef_reply_notice",
+ "description": "Whether a reply is marked as ending with no answer and shows string:chef.reply.empty (CHEF-C-098, CHEF-C-115); the stored content never changes.",
+ "cases": [
+  {
+   "id": "rn-001",
+   "note": "CHEF-C-098.1 round and extra pass gave only reasoning: marked, notice shown, content stays empty",
+   "input": {
+    "ending": "on_own",
+    "content": "",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": true,
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)",
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-002",
+   "note": "CHEF-C-098.1 reasoning left as <think> blocks in the content is not visible text",
+   "input": {
+    "ending": "on_own",
+    "content": "<think>let me see</think>\n  ",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": true,
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)",
+    "stored_content": "<think>let me see</think>\n  "
+   }
+  },
+  {
+   "id": "rn-003",
+   "note": "CHEF-C-098.5 the extra pass gave text: no notice",
+   "input": {
+    "ending": "on_own",
+    "content": "Hello",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": "Hello",
+    "stored_content": "Hello"
+   }
+  },
+  {
+   "id": "rn-004",
+   "note": "CHEF-C-098.6 stopped before any visible text: no notice",
+   "input": {
+    "ending": "stopped",
+    "content": "",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": null,
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-005",
+   "note": "CHEF-C-098.7 ended with an engine error: no notice",
+   "input": {
+    "ending": "failed",
+    "content": "",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": null,
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-006",
+   "note": "CHEF-C-098.8 a generation part and no text: no notice",
+   "input": {
+    "ending": "on_own",
+    "content": "",
+    "has_generation_part": true
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": null,
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-007",
+   "note": "CHEF-C-098.9 still streaming: no notice",
+   "input": {
+    "ending": "streaming",
+    "content": "",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": null,
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-008",
+   "note": "CHEF-C-098 waiting for a tool approval: no notice",
+   "input": {
+    "ending": "waiting",
+    "content": "",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": null,
+    "stored_content": ""
+   }
+  },
+  {
+   "id": "rn-009",
+   "note": "CHEF-C-098 boundary: whitespace only is no visible text",
+   "input": {
+    "ending": "on_own",
+    "content": " \n\t",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": true,
+    "shown_text": "The model ended without an answer. It may have used its whole reply length on reasoning. Try Regenerate, or raise Max response tokens in Settings. (Assumption: wording)",
+    "stored_content": " \n\t"
+   }
+  },
+  {
+   "id": "rn-010",
+   "note": "CHEF-C-098 boundary: one visible character is an answer",
+   "input": {
+    "ending": "on_own",
+    "content": "<think>x</think>.",
+    "has_generation_part": false
+   },
+   "expect": {
+    "marked": false,
+    "shown_text": ".",
+    "stored_content": "<think>x</think>."
+   }
+  }
+ ]
+}

@@ -1,0 +1,367 @@
+{
+ "function": "chef_reply_length",
+ "description": "The reply length a daemon request asks the engine for (CHEF-C-096, CHEF-C-097, CHEF-C-114): the user's explicit max tokens as today; else, for a chat conversation turn on a local short-default engine, the context window minus the request's prompt estimate, at least value:chef.reply.min_tokens; else today's request.",
+ "cases": [
+  {
+   "id": "rl-001",
+   "note": "CHEF-C-096.1 short-default engine, Settings 2048, no chat value: 2048",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 2048,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 2048
+   }
+  },
+  {
+   "id": "rl-002",
+   "note": "CHEF-C-096.2 short-default engine, Settings 0, chat 1000: 1000",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": 1000,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 1000
+   }
+  },
+  {
+   "id": "rl-003",
+   "note": "CHEF-C-096.3 Settings 800 caps a chat value of 1000",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 800,
+    "chat_max": 1000,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 800
+   }
+  },
+  {
+   "id": "rl-004",
+   "note": "CHEF-C-096.3 a chat value under the Settings cap is kept",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": false,
+     "linked_host": false
+    },
+    "settings_max": 4000,
+    "chat_max": 1000,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 1000
+   }
+  },
+  {
+   "id": "rl-005",
+   "note": "CHEF-C-096.4 engine not short-default, no explicit max tokens: no length, as today",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": false,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
+   }
+  },
+  {
+   "id": "rl-006",
+   "note": "CHEF-C-096 a chat value of 0 is no chat value; Settings 0 is unlimited",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": 0,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 40460
+   }
+  },
+  {
+   "id": "rl-007",
+   "note": "CHEF-C-097.1 context window 40960 minus the prompt estimate",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 1234
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 39726
+   }
+  },
+  {
+   "id": "rl-008",
+   "note": "CHEF-C-097.2 window 4096, estimate 3000: the minimum",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 4096,
+    "prompt_estimate": 3000
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 2048
+   }
+  },
+  {
+   "id": "rl-009",
+   "note": "CHEF-C-097 boundary: window minus estimate equal to the minimum",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 4096,
+    "prompt_estimate": 2048
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 2048
+   }
+  },
+  {
+   "id": "rl-010",
+   "note": "CHEF-C-097 boundary: one above the minimum",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 4096,
+    "prompt_estimate": 2047
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 2049
+   }
+  },
+  {
+   "id": "rl-011",
+   "note": "CHEF-C-097 a prompt estimate larger than the window still asks for the minimum",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 4096,
+    "prompt_estimate": 9000
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 2048
+   }
+  },
+  {
+   "id": "rl-012",
+   "note": "CHEF-C-097.3 second request holding a tool result: the larger estimate gives a smaller length",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 3234
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 37726
+   }
+  },
+  {
+   "id": "rl-013",
+   "note": "CHEF-C-097.4 extra pass: window minus its own prompt estimate",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 3300
+   },
+   "expect": {
+    "rule": "context",
+    "max_tokens": 37660
+   }
+  },
+  {
+   "id": "rl-014",
+   "note": "CHEF-C-097.6 a title request on a short-default engine keeps today's request",
+   "input": {
+    "request": "title",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 100
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
+   }
+  },
+  {
+   "id": "rl-015",
+   "note": "CHEF-C-097.6 a compaction request keeps today's request",
+   "input": {
+    "request": "compaction",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 8000
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
+   }
+  },
+  {
+   "id": "rl-016",
+   "note": "CHEF-C-097.6 a routine run keeps today's request",
+   "input": {
+    "request": "routine",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
+   }
+  },
+  {
+   "id": "rl-017",
+   "note": "CHEF-C-097 a turn on a linked host's model keeps today's request (Assumption, CHEF-C-114)",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": true
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
+   }
+  },
+  {
+   "id": "rl-018",
+   "note": "CHEF-C-114 the extension generation path keeps today's request",
+   "input": {
+    "request": "extension",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": null,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "today",
+    "max_tokens": null
+   }
+  },
+  {
+   "id": "rl-019",
+   "note": "CHEF-C-096 an explicit value wins over the context rule even below the minimum",
+   "input": {
+    "request": "chat_turn",
+    "engine": {
+     "short_default": true,
+     "linked_host": false
+    },
+    "settings_max": 0,
+    "chat_max": 100,
+    "context_window": 40960,
+    "prompt_estimate": 500
+   },
+   "expect": {
+    "rule": "explicit",
+    "max_tokens": 100
+   }
+  }
+ ]
+}

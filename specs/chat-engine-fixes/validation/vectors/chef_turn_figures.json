@@ -1,0 +1,231 @@
+{
+ "function": "chef_turn_figures",
+ "description": "The usage figures stored and shown for a chat reply (CHEF-C-099, CHEF-C-116): the last round's before the extra pass by today's rules; the total time covers the whole turn.",
+ "cases": [
+  {
+   "id": "tf-001",
+   "note": "CHEF-C-099.1 CHEF-C-099.2 CHEF-C-099.4 CHEF-C-099.5 the round's figures are kept over the extra pass's",
+   "input": {
+    "rounds": [
+     {
+      "usage": {
+       "prompt_tokens": 900,
+       "completion_tokens": 512,
+       "cached_tokens": 800
+      },
+      "timings": {
+       "prompt_n": 100,
+       "predicted_n": 512,
+       "predicted_per_second": 42.0,
+       "prompt_per_second": 300.0
+      },
+      "duration_ms": 12200
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": {
+      "prompt_n": 50,
+      "predicted_n": 40,
+      "predicted_per_second": 20.0,
+      "prompt_per_second": 150.0
+     },
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 900,
+    "generated_tokens": 512,
+    "cached_tokens": 800,
+    "generation_tps": 42.0,
+    "prompt_tps": 300.0,
+    "context_used": 1412,
+    "total_ms_at_least": 14200,
+    "shown": "900+512 tokens"
+   }
+  },
+  {
+   "id": "tf-002",
+   "note": "CHEF-C-099.6 no extra pass: the last round's figures, as today",
+   "input": {
+    "rounds": [
+     {
+      "usage": {
+       "prompt_tokens": 900,
+       "completion_tokens": 512,
+       "cached_tokens": 800
+      },
+      "timings": {
+       "prompt_n": 100,
+       "predicted_n": 512,
+       "predicted_per_second": 42.0,
+       "prompt_per_second": 300.0
+      },
+      "duration_ms": 12200
+     }
+    ],
+    "extra_pass": null
+   },
+   "expect": {
+    "prompt_tokens": 900,
+    "generated_tokens": 512,
+    "cached_tokens": 800,
+    "generation_tps": 42.0,
+    "prompt_tps": 300.0,
+    "context_used": 1412,
+    "total_ms_at_least": 12200,
+    "shown": "900+512 tokens"
+   }
+  },
+  {
+   "id": "tf-003",
+   "note": "CHEF-C-099 a tool round then a final round then the extra pass: the final round's figures, not the first round's",
+   "input": {
+    "rounds": [
+     {
+      "usage": {
+       "prompt_tokens": 600,
+       "completion_tokens": 30,
+       "cached_tokens": 0
+      },
+      "timings": {
+       "prompt_n": 600,
+       "predicted_n": 30,
+       "predicted_per_second": 50.0,
+       "prompt_per_second": 400.0
+      },
+      "duration_ms": 1000
+     },
+     {
+      "usage": {
+       "prompt_tokens": 900,
+       "completion_tokens": 512,
+       "cached_tokens": 800
+      },
+      "timings": {
+       "prompt_n": 100,
+       "predicted_n": 512,
+       "predicted_per_second": 42.0,
+       "prompt_per_second": 300.0
+      },
+      "duration_ms": 12200
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": {
+      "prompt_n": 50,
+      "predicted_n": 40,
+      "predicted_per_second": 20.0,
+      "prompt_per_second": 150.0
+     },
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 900,
+    "generated_tokens": 512,
+    "cached_tokens": 800,
+    "generation_tps": 42.0,
+    "prompt_tps": 300.0,
+    "context_used": 1412,
+    "total_ms_at_least": 15200,
+    "shown": "900+512 tokens"
+   }
+  },
+  {
+   "id": "tf-004",
+   "note": "CHEF-C-116 a round with no timings keeps its usage by today's fallback and still wins over the extra pass",
+   "input": {
+    "rounds": [
+     {
+      "usage": {
+       "prompt_tokens": 700,
+       "completion_tokens": 300,
+       "cached_tokens": 0
+      },
+      "timings": null,
+      "duration_ms": 5000
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": {
+      "prompt_n": 50,
+      "predicted_n": 40,
+      "predicted_per_second": 20.0,
+      "prompt_per_second": 150.0
+     },
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 700,
+    "generated_tokens": 300,
+    "cached_tokens": 0,
+    "generation_tps": null,
+    "prompt_tps": null,
+    "context_used": 1000,
+    "total_ms_at_least": 7000,
+    "shown": "700+300 tokens"
+   }
+  },
+  {
+   "id": "tf-005",
+   "note": "CHEF-C-116 cached tokens absent from the usage: the prompt not processed, from the round",
+   "input": {
+    "rounds": [
+     {
+      "usage": {
+       "prompt_tokens": 900,
+       "completion_tokens": 512
+      },
+      "timings": {
+       "prompt_n": 100,
+       "predicted_n": 512,
+       "predicted_per_second": 42.0,
+       "prompt_per_second": 300.0
+      },
+      "duration_ms": 12200
+     }
+    ],
+    "extra_pass": {
+     "usage": {
+      "prompt_tokens": 950,
+      "completion_tokens": 40,
+      "cached_tokens": 900
+     },
+     "timings": {
+      "prompt_n": 50,
+      "predicted_n": 40,
+      "predicted_per_second": 20.0,
+      "prompt_per_second": 150.0
+     },
+     "duration_ms": 2000
+    }
+   },
+   "expect": {
+    "prompt_tokens": 900,
+    "generated_tokens": 512,
+    "cached_tokens": 800,
+    "generation_tps": 42.0,
+    "prompt_tps": 300.0,
+    "context_used": 1412,
+    "total_ms_at_least": 14200,
+    "shown": "900+512 tokens"
+   }
+  }
+ ]
+}

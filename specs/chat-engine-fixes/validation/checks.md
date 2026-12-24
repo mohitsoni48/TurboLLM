@@ -16,6 +16,9 @@ Reused by name from the parent and media-generation/chat: **comfy-stub**, **test
 - **skill library fixture**: a temporary folder holding three sub-folders, each with one skill file in the skill library format (`SKILL.md`), one of the skill files made unreadable for the daemon's user, written at test time.
 - **unhandled rejection probe**: the daemon test process records every unhandled promise rejection and every uncaught exception with its stack from boot to the end of the test; a test passes it only when nothing is recorded.
 - **two daemons in one process**: two daemon instances booted in one test process with separate data folders, the test-support way the parent's boot tests use.
+- **engine-kind stub**: a chat engine stub the daemon runs as a local engine of a chosen kind (`mlx`, the kind of the real-app run that found CHEF-C-097, for a short-default engine; `llama-server` for one that is not), loaded with a chosen context window (the size the chat's context meter shows). Its replies are scripted per request, like model-script, as reasoning chunks, text chunks and tool calls, each counted as the tokens it declares (`{reasoning: 600}`, `{text: "Hello"}`), plus the `usage` and `timings` its final chunk reports and how long the request takes. With `default_cap: 512`, a request that names no reply length ends after 512 tokens with `finish_reason: length`, wherever the script is; a request that names one ends after that many. It records every request body (messages, tool definitions and every field, so the reply length and the key it is sent under can be read) with its arrival time.
+- **prompt estimate**: the daemon's existing rough token estimator (the one compaction and the context check use, unchanged by this feature), applied by the test to a recorded request body: its messages, plus its tool definitions as one more entry when it has any. The test calls the daemon's own estimator rather than a copy, so a request's expected reply length is `chef_reply_length` applied to the recorded body.
+- **reply reading**: within `chat.message.assistant`, the reasoning disclosure (the control whose accessible name is the parent's "Thinking" or "Thought for N s" label, as on the base), the reply text (`chat.reply.text`), the tool calls (`chat.tool_call`), the error card (`chat.reply.error`), the generation card (`mgch.card`) and the figures row (the text after the reply, read as text: `<p>+<g> tokens`, `<c> cached`, `<x> tok/s`, `<t>s total`), in document order, and the accessibility tree's text of the reply.
 
 Unless a method says otherwise: desktop daemon D with comfy-stub ready, model-script loaded as the chat model, the owner's local browser tab B1 on chat C1, and media generation set up with the shipped text to image workflow.
 
@@ -45,6 +48,11 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
   - The parent tests on the boot-time workflow override: `turbollm/src/media/test/jobs-lifecycle.test.ts` (two `MGEN-C-013.4` tests) and `turbollm/src/chat/media/test/api-details.test.ts` (`MGCH-C-038.2`), both booted with `workflows: [...]`.
   - The shipped workflow manifest data `turbollm/src/media/workflows/manifest/default-workflows.json` names a checkpoint file; `src/media/backend/comfyui/comfyui-graph.ts` builds the built-in graph with `v1-5-pruned-emaonly.safetensors`.
   - The web tests of the Workflows section and the Downloads panel (`web/src/screens/SettingsScreen.media-generation.test.tsx`, `web/src/screens/models/DownloadsPanel.test.tsx`) fake the daemon by request path and answer `/api/v1/settings`; no web source reads `/api/v1/auth/whoami` (the only `whoami` in `web/src/lib/api.ts` is the Hugging Face token check).
+- Revision 14 additions, checked on the media-generation branch head of the real-app run (`97443040`, the project root's checkout):
+  - `turbollm/src/chat/generation-core.ts` `buildEngineRequest`: the reply length is `clampMaxTokens(chat value, modelDefaults.maxTokens)` (`src/config/config.ts`: a non-positive limit is unlimited, a missing chat value falls back to the limit), and `max_tokens` is deleted when neither is set, on every engine. So CHEF-C-096 is a characterisation, and CHEF-C-097.1 to CHEF-C-097.5 fail on the base commit (no length is sent, and an `mlx` server ends at its default). `src/engines/compat.ts` `shapeForEngine` moves the length to the key each engine reads (`max_completion_tokens` for `litert-lm`, `max_tokens` for every other kind), which CHEF-C-097.7 reuses. The engine kinds `mlx`, `rapid-mlx` and `mlx-vlm` are distinct (`src/engines/catalog.ts`); the run's model was "Qwen3 1.7B 4bit MLX" (`dexter-reports/media-generation/integration/97443040/real-app/step1.log`).
+  - The extra pass (BUG-001, `generation-core.ts` lines 1053 to 1155) runs when `needsExtraPass(fullContent)` (`src/chat/think-utils.ts`: content with `<think>` blocks removed, trimmed, is empty) and nothing stopped the turn; routines (`src/routines/chat-runner.ts`) and the extension path (`src/ext/generation.ts`) turn it off. It overwrites `finalUsage`, `finalTimings` and the prompt-progress figures, from which the stats are built after it, so CHEF-C-099.1, CHEF-C-099.2 and CHEF-C-099.4 fail on the base commit; `totalMs` runs from the request start (CHEF-C-099.5). The real-app daemon log shows the extra pass ran (`daemon-log-new-lines.txt` line 12).
+  - `turbollm/web/src/screens/chat/MessageBubble.tsx`: a finished reply with no words and no error renders the reasoning disclosure, the tool calls and an empty reply area with no `chat.reply.text`, then the figures row (`StatsRow`, `<p>+<g> tokens`); no stored field tells an empty reply from a stopped one except `stats.aborted`. So CHEF-C-098.1, CHEF-C-098.2 and CHEF-C-098.4 fail on the base commit, and CHEF-C-098.6 and CHEF-C-098.7 are characterisations.
+  - The context window the request uses is the turn's `upstream.ctxMax` (`src/chat/chat-upstream.ts`), the same value stored as the reply's `ctxMax` and shown by the context meter.
 - Test IDs: every ID in `test-ids.json` exists in the web UI on the base commit (`chat.composer.*`, `chat.reply.*`, `chat.tool_call.failed` and `chat.message.*` in `screens/`, `mgch.*` in `media/chat/`, `mgwf.*` in `media/workflows/`, `downloads.*` in `screens/models/DownloadsPanel.tsx`, `mgen.status.*` in `media/`). Toasts have no test ID; they are read from the live region log.
 
 ## Methods
@@ -514,23 +522,24 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 **Observed:** `refused`'s reason, read through the job status read and the job record, passes judge `chef_refusal_reason_judge` with the refusal and request values ["a red fox in snow", "424242"] (CHEF-C-063.1); `other` fails `backend_failed`, not `backend_unreachable`, and the daemon log holds the error with its stack (CHEF-C-063.2). Judge cases rj-001 to rj-004 fix pass and fail; vectors ef-007 and ef-008.
 
 ### flow:chef-manifest-ignored-field
-**Criteria:** CHEF-C-070.1, CHEF-C-070.2
+**Criteria:** CHEF-C-070.1, CHEF-C-070.4
 **Preconditions:** base and final builds; a manifest workflow `no-negative` version 1 for text to image that leaves negative prompt unmapped, given through the workflows manifest seam and made active; comfy-stub; chat client; tab B1.
 **Steps:**
 ```yaml
 - api: {call: send, as: owner, conversation: C1, body: {content: "/image a fox", negative_prompt: "blur", requestKey: n1}, save: forced}
 - waitForEvent: {job: $forced.job, end: true}
 - api: {call: job_status, job: $forced.job, save: record}
+- api: {call: part_details, conversation: C1, message: $forced.reply, part: $forced.part, save: details}
 - ui: {press: {id: mgch.result.details}}
 - assertVisible: {id: mgch.result.details_panel}
 ```
-**Observed:** the job ends `done`; its record lists `negative_prompt` as ignored and names workflow `no-negative` and version 1 (CHEF-C-070.1); Details of the generation part lists the ignored field and the workflow as MGCH-C-038.2 requires (CHEF-C-070.2). Equal to the base build run through the same manifest seam.
+**Observed:** the job ends `done`; its record lists `negative_prompt` as ignored and names workflow `no-negative` and version 1 (CHEF-C-070.1). `details` is the MGCH-C-038.3 answer `{job, media}`: its `job` equals `record` field for field, lists `negative_prompt` among its ignored fields and names `no-negative` and version 1; the Details panel shows the ignored field `negative_prompt` and the workflow's name and version 1, with no error (CHEF-C-070.4). Negative controls: a `details` answer whose job record lacks the ignored field, or a panel showing a workflow name other than the record's, fails. The job record observation equals the base build's run through the same manifest seam; the Details answer's shape is the one MGCH-C-038.3 sets for the base this work starts from.
 
 ### inspect:chef-moved-parent-tests
-**Criteria:** CHEF-C-070.3
-**Preconditions:** the repository inspector at the base commit and at the commit of CHEF-C-107's move (and at the final commit).
-**Procedure:** take the base tests of MGEN-C-013.4 (the two in the media job lifecycle tests) and of MGCH-C-038.2 (the Details route test). Find each at the move commit and at the final commit by its test name. Split each test's lines into assertion lines (every line that asserts: assertion calls and the expected values they name) and fixture lines (boot options, the workflow fixture and its readiness on the engine stub). Run each moved test at the move commit with the boot-time workflow option already unusable.
-**Observed:** for each of the three tests every base assertion line is present byte-equal and in order, and no assertion line was added or removed; only fixture lines changed, from the boot-time workflow list to a manifest workflow given through the workflows manifest seam with its own ID, name and version, made ready on the engine stub (CHEF-C-070.3, CHEF-C-107). Each passes at the move commit and at the final commit and names that manifest workflow's name and version in what it asserts. Negative control: a moved test whose expected workflow name or ignored field list was edited, or which still boots with the workflow list, fails.
+**Criteria:** CHEF-C-070.5
+**Preconditions:** the repository inspector at the base commit, at the commit of CHEF-C-107's move and at the final commit; the base commit holds the parent's MGCH-C-038.3 change (the Details read answers `{job, media}`).
+**Procedure:** take the base tests of MGEN-C-013.4 (the two in the media job lifecycle tests) and of MGCH-C-038.2 (the Details route test). Find each at the move commit and at the final commit by its test name. Split each test's lines into assertion lines (every line that asserts: assertion calls and the expected values they name) and fixture lines (boot options, the workflow fixture and its readiness on the engine stub). Mark as Details assertion lines those assertion lines of the MGCH-C-038.2 test that read the Details answer and that differ between the parent's commit before MGCH-C-038.3 and the base (the lines MGCH-C-038.3 changed). Run each moved test at the move commit with the boot-time workflow option already unusable.
+**Observed:** for each of the three tests (two of MGEN-C-013.4, one of MGCH-C-038.2) every base assertion line other than a Details assertion line is present byte-equal and in order, and no assertion line was added or removed; each Details assertion line reads the answer's `job` or `media` record (MGCH-C-038.3), not a flattened list, and asserts the workflow name and version and `negative_prompt` among the ignored fields from the `job` record; only fixture lines changed otherwise, from the boot-time workflow list to a manifest workflow given through the workflows manifest seam with its own ID, name and version, made ready on the engine stub (CHEF-C-070.5, CHEF-C-107). Each passes at the move commit and at the final commit and names that manifest workflow's name and version in what it asserts. Negative controls: a moved test whose expected workflow name or ignored field list was edited, a Details assertion line that reads a flattened summary, an assertion line outside the Details lines that differs from the base, or a test that still boots with the workflow list, fails.
 
 ### contract:chef-engine-graph-from-workflow
 **Criteria:** CHEF-C-071.1
@@ -691,3 +700,171 @@ Checked against the branch head named in the brief (`dexter/media-generation-nsf
 **Preconditions:** the repository inspector at the final commit.
 **Procedure:** search the chat's media port module for query text and database handle use; read the media repository's interface.
 **Observed:** the chat's media port holds no query text and no database handle; it calls a media repository read answering whether a chat references a media item (CHEF-C-110). The base commit fails (its `SELECT ... FROM media_refs`).
+
+### inspect:chef-short-default-kinds
+**Criteria:** CHEF-C-097.6, CHEF-C-097.7
+**Preconditions:** the repository inspector at the base commit and at the final commit.
+**Procedure:** read the daemon's engine table and list the engine kinds it marks short-default. List every caller of the chat turn loop and of the request builder, and every other daemon path that sends a chat request to a local engine (titles, compaction, memory, skills, the distiller, the reviewer, routine runs, the extension generation path, the OpenAI-compatible and Anthropic-compatible routes, coding sessions). Diff each of those paths between the base and the final commit.
+**Observed:** the table marks `mlx` (the kind of the real-app run, whose server ended every reply at 512 tokens with no length asked) and does not mark `llama-server` (or the base's `llama.cpp` kind name), whose server runs to the end of the context window with no length asked; the full list of marked kinds is copied into the hand-over for the owner to confirm (CHEF-C-114 Assumption). The context rule is reached only from the chat conversation turn's request building (send, continue, regenerate, edit, Research rounds and the extra pass), and only when the turn's upstream is a local engine, not a linked host; every other path listed builds its request as on the base, with no new reply length code (CHEF-C-097.6, CHEF-C-114). The asked length is put in the request before the engine's existing field mapping (`shapeForEngine` on the base), which stays unchanged, so a marked kind receives it under the key it reads (CHEF-C-097.7). Negative control: a context length computed inside the engine field mapping, or reached from the routine runner or the extension path, fails.
+
+### flow:chef-reply-length-explicit
+**Criteria:** CHEF-C-096.1, CHEF-C-096.2, CHEF-C-096.3, CHEF-C-096.4
+**Preconditions:** base and final builds; engine-kind stub as `mlx` with context window 40960, then as `llama-server` with the same window; chat client; chat C1 with tools allowed and auto-allow on for `web_search`; the stub scripted per send as: round 1 `{call: web_search, args: {query: "fox"}}`, round 2 `{reasoning: 50}` only (so the extra pass runs), extra pass `{text: "Done."}`.
+**Steps:**
+```yaml
+- settings: {modelDefaults.maxTokens: 2048}
+- api: {call: send, as: owner, conversation: C1, body: {content: "find a fox"}, save: s1}
+- settings: {modelDefaults.maxTokens: 0}
+- api: {call: set_sampling, conversation: C1, body: {max_tokens: 1000}}
+- api: {call: send, as: owner, conversation: C1, body: {content: "again"}, save: s2}
+- settings: {modelDefaults.maxTokens: 800}
+- api: {call: send, as: owner, conversation: C1, body: {content: "once more"}, save: s3}
+- engine: {stub_kind: llama-server}
+- settings: {modelDefaults.maxTokens: 0}
+- api: {call: set_sampling, conversation: C1, body: {max_tokens: null}}
+- api: {call: send, as: owner, conversation: C1, body: {content: "plain"}, save: s4}
+- engine: {stub_kind: llama-server}
+- settings: {modelDefaults.maxTokens: 800}
+- api: {call: set_sampling, conversation: C1, body: {max_tokens: 1000}}
+- api: {call: send, as: owner, conversation: C1, body: {content: "capped"}, save: s5}
+```
+**Observed:** on `mlx`, each of the three requests of `s1` (the tool round, the reasoning-only round and the extra pass) asks for 2048 (CHEF-C-096.1, vector `chef_reply_length` rl-001); each request of `s2` asks for 1000 (CHEF-C-096.2, rl-002); each request of `s3` asks for 800 (CHEF-C-096.3, rl-003). On `llama-server`, every request of `s4` names no reply length (CHEF-C-096.4, rl-005) and every request of `s5` asks for 800 (CHEF-C-096.3 on another engine). The recorded bodies of the base build for the same steps are equal, field for field, to the final build's, so all of CHEF-C-096 is a characterisation. Vectors rl-004, rl-006 and rl-019 fix the clamp's boundaries (a chat value under the cap kept, a chat value of 0 is none, an explicit value below the minimum still wins).
+
+### flow:chef-reply-length-context
+**Criteria:** CHEF-C-097.1, CHEF-C-097.2, CHEF-C-097.3, CHEF-C-097.4
+**Preconditions:** final build (and the base build for the negative control); engine-kind stub as `mlx`; Settings Max response tokens 0; chat C1 with no chat max tokens, tools allowed and auto-allow on for `web_search`; prompt estimate.
+**Steps:**
+```yaml
+- engine: {stub_kind: mlx, context_window: 40960}
+- api: {call: send, as: owner, conversation: C1, body: {content: "hi"}, script: [{text: "Hello"}], save: plain}
+- api: {call: send, as: owner, conversation: C1, body: {content: "find a fox"}, script: [[{call: web_search, args: {query: "fox"}}], [{reasoning: 40}], [{text: "Found one."}]], save: tooled}
+- api: {call: continue, as: owner, conversation: C1, script: [{text: "More."}], save: continued}
+- api: {call: regenerate, as: owner, conversation: C1, script: [{text: "Again."}], save: regenerated}
+- api: {call: edit_and_resend, as: owner, conversation: C1, message: $tooled.user, body: {content: "find a red fox"}, script: [{text: "Red."}], save: edited}
+- api: {call: send, as: owner, conversation: C2_research, body: {content: "how tall is a fox"}, script: [[{call: web_search, args: {query: "fox height"}}], [{text: "40 cm [confidence: 0.4]"}], [{call: web_search, args: {query: "fox shoulder height"}}], [{text: "35 to 50 cm [confidence: 0.9]"}]], save: research}
+- engine: {stub_kind: mlx, context_window: 4096}
+- api: {call: send, as: owner, conversation: C3, body: {content: $text_estimated_3000}, script: [{text: "Short."}], save: small}
+```
+**Observed:** for every recorded request R, asked(R) = `chef_reply_length` with `context_window` the stub's window, which equals the reply's stored `ctxMax` (the context meter's size), and `prompt_estimate` = the prompt estimate of R's body. In particular: `plain`'s request asks for 40960 minus its estimate (CHEF-C-097.1, rl-007); `tooled`'s second request, which holds the tool result, asks for 40960 minus the estimate of that second body, which is smaller than its first request's length by the tool result's share (CHEF-C-097.3, rl-012); `tooled`'s third request is the extra pass (`tool_choice: none`) and asks for 40960 minus the estimate of its own body, which holds the added final-answer prompt (CHEF-C-097.4, rl-013). `continued`, `regenerated`, `edited` and each round of `research` (the confidence loop's second search included) follow the same rule. `small`, whose prompt is about 3000 estimated tokens (`$text_estimated_3000`: a text the prompt estimate puts at 3000 for that body, written at test time), asks for `value:chef.reply.min_tokens` (CHEF-C-097.2, rl-008); vectors rl-009 to rl-011 fix the boundary at the minimum and a prompt larger than the window. Negative control: on the base build no request of these steps names a reply length, so each observation fails there; a build that asks for the window minus the first request's estimate in every round fails CHEF-C-097.3.
+
+### flow:chef-reply-not-cut-short
+**Criteria:** CHEF-C-097.5
+**Preconditions:** base and final builds; engine-kind stub as `mlx` with context window 40960 and `default_cap: 512`; Settings Max response tokens 0; chat C1 with no chat max tokens; tab B1 on C1; the stub scripted for every request of the turn as `{reasoning: 600}` then `{text: "Hello"}`.
+**Steps:**
+```yaml
+- ui: {fill: {id: chat.composer.input}, text: "Say hello"}
+- ui: {press: {id: chat.composer.send}}
+- waitForEvent: {turn: C1, end: true}
+- assertText: {id: chat.reply.text, within: chat.message.assistant, equals: "Hello"}
+```
+**Observed:** on the final build the reply shows "Hello" in `chat.reply.text` after its reasoning disclosure, the first request names a reply length of at least `value:chef.reply.min_tokens`, the stub did not end it at 512, and no extra pass ran (one request). On the base build the same steps end with no `chat.reply.text` in the reply, both the round and the extra pass end at 512 tokens with `finish_reason: length`, and the figures row reads `<p>+512 tokens`, as the real-app run found; so the check fails on the base for the reason CHEF-C-097 names.
+
+### flow:chef-reply-length-other-requests
+**Criteria:** CHEF-C-097.6
+**Preconditions:** base and final builds; engine-kind stub as `mlx` with context window 40960; Settings Max response tokens 0; a chat C1 long enough to compact; a routine whose run asks the chat model a question; a link-pair whose host serves a model and whose device has a chat C5 on that host's model; the extension generation path's test client.
+**Steps:**
+```yaml
+- api: {call: send, as: owner, conversation: C_new, body: {content: "name me"}, script: [{text: "ok"}], save: titled}
+- api: {call: compact, as: owner, conversation: C1, save: compacted}
+- api: {call: run_routine, as: owner, routine: R1, save: routine}
+- api: {call: ext_generate, as: owner, body: {prompt: "hi"}, save: ext}
+- api: {call: send, as: owner, device: link_device, conversation: C5, body: {content: "hi"}, save: linked}
+```
+**Observed:** the stub's recorded title request, compaction request and each routine run request, and the extension path's request, are equal field for field (the reply length or its absence included) to those the base build records for the same steps (CHEF-C-097.6, vectors rl-014 to rl-016 and rl-018). The linked host's engine receives for C5's turn the same reply length as on the base build, none here (CHEF-C-114 Assumption, rl-017). Negative control: a final build where the title request asks for the context length fails.
+
+### contract:chef-reply-length-field
+**Criteria:** CHEF-C-097.7
+**Preconditions:** base and final builds; for each engine kind the final build marks short-default (inspect:chef-short-default-kinds), an engine-kind stub of that kind with context window 40960; Settings Max response tokens 0 on the final build.
+**Steps:**
+```yaml
+- api: {call: send, as: owner, conversation: C1, body: {content: "hi"}, script: [{text: "ok"}], save: asked}
+```
+**Observed:** for each marked kind, the request carries the asked length under the same key, and only that key, that the base build uses for the same kind when Settings Max response tokens is 1000 (`max_tokens` for `mlx`; `max_completion_tokens` for `litert-lm` if it is marked), and the stub, which reads only that key, ends the reply by it (CHEF-C-097.7). Negative control: the length sent under a key the stub does not read lets the stub's default cap end the reply, which fails.
+
+### flow:chef-empty-reply-notice
+**Criteria:** CHEF-C-098.1, CHEF-C-098.2, CHEF-C-098.3
+**Preconditions:** base and final builds; engine-kind stub as `mlx`; chat C1; tab B1 on C1 and a second tab B2 on the same chat; the stub scripted for the turn's round as `{reasoning: 300}` only and for the extra pass as `{reasoning: 200}` only; log probe.
+**Steps:**
+```yaml
+- ui: {fill: {id: chat.composer.input}, text: "Why is the sky blue?"}
+- ui: {press: {id: chat.composer.send}}
+- waitForEvent: {turn: C1, end: true, save: ended}
+- assertText: {id: chat.reply.text, within: chat.message.assistant, equals: "${string:chef.reply.empty}"}
+- api: {call: read_conversation, as: owner, conversation: C1, save: stored}
+- ui: {as: B2, reload: true}
+- assertText: {id: chat.reply.text, within: chat.message.assistant, equals: "${string:chef.reply.empty}"}
+- ui: {reload: true}
+- assertText: {id: chat.reply.text, within: chat.message.assistant, equals: "${string:chef.reply.empty}"}
+- api: {call: send, as: owner, conversation: C1, body: {content: "Try again"}, script: [{text: "Rayleigh scattering."}], save: next}
+```
+**Observed:** two requests were sent (the round and the extra pass); the turn stream's end (`ended`) says the turn ended with no answer; in B1 the reply shows, in document order, the reasoning disclosure, then `chat.reply.text` holding exactly `${string:chef.reply.empty}`, then the figures row (CHEF-C-098.1; on the base build there is no `chat.reply.text`, only the disclosure and figures). `stored` holds that reply with content `""` and the no-answer marker. After B2's reload and after B1's reload and reopening C1 the same reply shows the notice in the same place (CHEF-C-098.2). The engine request of `next` holds that reply as an assistant message whose content is `""`, and no request body holds any part of `${string:chef.reply.empty}` (searched for each sentence of it) (CHEF-C-098.3). The daemon log holds the extra pass's line, as on the base, and one line for the turn ending with no answer that names C1 and the reply's message ID and holds nothing else of the chat (CHEF-C-115). Vectors `chef_reply_notice` rn-001, rn-002 and rn-009.
+
+### flow:chef-empty-reply-after-tool
+**Criteria:** CHEF-C-098.4
+**Preconditions:** final build (and the base build); engine-kind stub as `mlx`; chat C1 with `web_search` allowed and auto-allow on; tab B1; the stub scripted as round 1 `{call: web_search, args: {query: "fox"}}`, round 2 `{reasoning: 100}` only, extra pass `{reasoning: 80}` only.
+**Steps:**
+```yaml
+- ui: {fill: {id: chat.composer.input}, text: "search foxes"}
+- ui: {press: {id: chat.composer.send}}
+- waitForEvent: {turn: C1, end: true}
+- assertVisible: {id: chat.tool_call, within: chat.message.assistant}
+- assertText: {id: chat.reply.text, within: chat.message.assistant, equals: "${string:chef.reply.empty}"}
+```
+**Observed:** the reply shows the `web_search` tool call and after it, in document order, `chat.reply.text` holding `${string:chef.reply.empty}` (CHEF-C-098.4); on the base build the tool call shows with no reply text after it.
+
+### flow:chef-empty-reply-other-endings
+**Criteria:** CHEF-C-098.5, CHEF-C-098.6, CHEF-C-098.7, CHEF-C-098.8, CHEF-C-098.9
+**Preconditions:** base and final builds; engine-kind stub as `mlx`; chats C1 to C6; tab B1; comfy-stub ready; model-script variant on the stub for the generate tool, auto-allow on for `generate_image` and off for `web_search`.
+**Steps:**
+```yaml
+- api: {call: send, as: owner, conversation: C1, body: {content: "a"}, script: [[{reasoning: 100}], [{text: "The answer."}]], save: rescued}
+- api: {call: send, as: owner, conversation: C2, body: {content: "b"}, script: [{reasoning: 100, hold: true}], save: stopped}
+- ui: {open: C2}
+- assertNotVisible: {id: chat.reply.text, within: chat.message.assistant}
+- api: {call: stop, as: owner, conversation: C2}
+- api: {call: send, as: owner, conversation: C3, body: {content: "c"}, script: [{reasoning: 50}, {engine_error: "out of memory"}], save: failed}
+- api: {call: send, as: owner, conversation: C4, body: {content: "d"}, script: [[{call: generate_image, args: {prompt: "fox"}}], [{reasoning: 30}], [{reasoning: 30}]], save: imaged}
+- api: {call: send, as: owner, conversation: C5, body: {content: "e"}, script: [[{reasoning: 100}], [{reasoning: 60, hold: true}]], save: in_extra_pass}
+- ui: {open: C5}
+- assertNotVisible: {id: chat.reply.text, within: chat.message.assistant}
+- stub: {release: in_extra_pass}
+- api: {call: send, as: owner, conversation: C6, body: {content: "f"}, script: [{call: web_search, args: {query: "fox"}}], save: waiting}
+- ui: {open: C6}
+- assertVisible: {id: chat.tool_approval.bar}
+- assertNotVisible: {id: chat.reply.text, within: chat.message.assistant}
+```
+**Observed:** C1's reply shows "The answer." from the extra pass and no notice anywhere in it (CHEF-C-098.5, rn-003). C2, stopped while its reasoning streamed, shows what the base shows for the same steps and no notice, and after a reload still no notice; its stored reply has no no-answer marker (CHEF-C-098.6, rn-004). C3 shows the engine error in `chat.reply.error` with the same text as the base build and no notice (CHEF-C-098.7, rn-005). C4's reply shows its `mgch.card` and no notice, and has no no-answer marker (CHEF-C-098.8, rn-006). While C2's reasoning is held and while C5's extra pass is held (both streaming, before any text) the reply shows no notice, in B1 and in a second tab opened on the chat during the hold (CHEF-C-098.9, rn-007); C5 shows the notice only after the release ends the turn. C6, waiting for the tool approval, shows the approval bar and no notice (rn-008). Each observation that names the base holds on the base build too.
+
+### a11y:chef-empty-reply-notice
+**Criteria:** CHEF-C-098.10
+**Preconditions:** final build; the empty reply of flow:chef-empty-reply-notice in C1 and a normal reply "The answer." in another chat; browser driver with the accessibility tree; the web UI's string table.
+**Steps:**
+```yaml
+- ui: {open: C1}
+- assertText: {id: chat.reply.text, within: chat.message.assistant, equals: "${string:chef.reply.empty}"}
+```
+**Observed:** the accessibility tree of the reply holds the notice as its text content, in the reply's text position after the reasoning disclosure and tool calls, not hidden from assistive technology and not only a tooltip or a label; the notice element has the same role, font, size and colour as the normal reply's `chat.reply.text` (today's reply style). The stored content read through the conversation read is `""`. With the web UI's string table entry for `chef.reply.empty` replaced in a test build by a marker text, the reply shows the marker text, so the text comes from the key and not from the stored reply (CHEF-C-098.10).
+
+### flow:chef-extra-pass-figures
+**Criteria:** CHEF-C-099.1, CHEF-C-099.2, CHEF-C-099.3, CHEF-C-099.4, CHEF-C-099.5
+**Preconditions:** base and final builds; engine-kind stub as `mlx` with context window 40960; chat C1; tab B1; the stub scripted for the round as `{reasoning: 512}` only, reporting usage 900 prompt, 800 cached, 512 completion and timings `prompt_n` 100, `predicted_n` 512, 42.0 tokens per second, 300 prefill tokens per second, taking 12.2 s; and for the extra pass as `{reasoning: 40}` only, reporting usage 950 prompt, 900 cached, 40 completion and timings `prompt_n` 50, `predicted_n` 40, 20.0 tokens per second, 150 prefill, taking 2.0 s.
+**Steps:**
+```yaml
+- ui: {fill: {id: chat.composer.input}, text: "hi"}
+- ui: {press: {id: chat.composer.send}}
+- waitForEvent: {turn: C1, end: true}
+- api: {call: read_conversation, as: owner, conversation: C1, save: stored}
+- ui: {reload: true}
+- ui: {open: C1}
+```
+**Observed:** the figures row of the reply reads `900+512 tokens` and `800 cached (89%)` (CHEF-C-099.1; the base build reads `950+40 tokens` and `900 cached`); it reads `42.0 tok/s` and `300 tok/s prefill`, not `20.0` and `150` (CHEF-C-099.2); after the reload and reopening the reply shows the same figures (CHEF-C-099.3). `stored`'s reply stats hold prompt 900, generated 512, cached 800 and `ctxUsed` 1412 (900 + 512, by today's rule), not 990 (CHEF-C-099.4), and the figures tooltip reads `Context: 1412 / 40960`. The total time shown is at least 14.2 s, the round's and the extra pass's durations together (CHEF-C-099.5). Vectors `chef_turn_figures` tf-001, tf-003 (a tool round before the kept round), tf-004 (a round with no timings) and tf-005 (no cached figure in the usage).
+
+### flow:chef-figures-without-extra-pass
+**Criteria:** CHEF-C-099.6
+**Preconditions:** base and final builds; engine-kind stub as `mlx`; chat C1; the stub scripted as round 1 `{call: web_search, args: {query: "fox"}}` reporting usage 600/0/30, then round 2 `{text: "Found."}` reporting usage 900/800/512 and timings as in flow:chef-extra-pass-figures.
+**Steps:**
+```yaml
+- api: {call: send, as: owner, conversation: C1, body: {content: "search"}, save: turn}
+- api: {call: read_conversation, as: owner, conversation: C1, save: stored}
+```
+**Observed:** no extra pass runs; the reply's stored stats and figures row are those of round 2 (`900+512 tokens`, `800 cached (89%)`, `42.0 tok/s`, `ctxUsed` 1412) and equal, field for field apart from times, those of the base build for the same steps (CHEF-C-099.6, vector tf-002).
