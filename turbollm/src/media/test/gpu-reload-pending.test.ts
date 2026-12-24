@@ -23,6 +23,8 @@ import { IngressCaller } from './test-support/store-access'
 const SKIP_WINDOWS = process.platform === 'win32' && 'the stand-in engine is a POSIX shell wrapper'
 const RELOAD_FAILED_EVENT = 'engine.reload_failed'
 const FAILURE_LINE = /reload after ComfyUI failed: (.*)$/
+/** GPGS-C-005.9's existing shutdown warning (vectors gg-041, gg-072): it names no model and reports no outcome. */
+const STOPPING_WARNING = '[comfy-guard] reload after ComfyUI failed: the daemon is stopping'
 
 /** Chat-model M loaded with options O (a non-default context size), shares GPU on. */
 async function reloadRig(t: TestContext, criterion: string, opts: { gate?: boolean; engineB?: boolean } = {}): Promise<GpuRig> {
@@ -349,7 +351,9 @@ test('MGEN-C-036.8 (SF-5) load again after M\'s engine is gone fails with the en
   assert.equal(rig.starts().length, before, 'SF-5: a model process was started on an engine that is gone')
 })
 
-test('MGEN-C-036.5 (SF-6) a reload under way while the daemon stops reports no outcome line and no notice', { skip: SKIP_WINDOWS }, async (t) => {
+// SF-6 read with GPGS-C-010.9 and gg-041/gg-072 (MGEN-R48-IMPL-SF-2): the guard's existing stopping warning, which names
+// no model, may appear once; no outcome line naming the model, failed-load state, reload failure or notice may.
+test('MGEN-C-036.5 (SF-6) GPGS-C-010.9 a reload under way while the daemon stops reports no outcome line and no notice', { skip: SKIP_WINDOWS }, async (t) => {
   const rig = await reloadRig(t, 'MGEN-C-036.5 SF-6')
   const log = guardLog(t)
   const pause = pauseNextStart(t)
@@ -362,6 +366,7 @@ test('MGEN-C-036.5 (SF-6) a reload under way while the daemon stops reports no o
   })
   await oneJobWithReloadPaused(rig, pause)
   const announced = log.length
+  const startsBefore = rig.starts().length
 
   const stopping = rig.stop()
   await guardStopped.wait()
@@ -369,8 +374,14 @@ test('MGEN-C-036.5 (SF-6) a reload under way while the daemon stops reports no o
   await stopping
   await eventually(() => !Manager.anyStarting(), 'SF-6: the reload stopped by the shutdown settles')
 
-  assert.deepEqual(log.slice(announced), [], 'SF-6: the daemon logged an outcome for a reload stopped by its shutdown')
-  assert.deepEqual(reloadFailures(rig), [], 'SF-6: a reload failure was reported during the shutdown')
+  const afterAnnounce = log.slice(announced)
+  const unexpected = afterAnnounce.filter((line) => line !== STOPPING_WARNING)
+  assert.deepEqual(unexpected, [], 'SF-6: the daemon logged an outcome for a reload stopped by its shutdown')
+  assert.ok(afterAnnounce.length <= 1, `GPGS-C-010.9: the stopping warning was logged more than once: ${JSON.stringify(afterAnnounce)}`)
+  assert.equal(rig.starts().length, startsBefore, 'GPGS-C-010.9: a model process was started after the daemon stopped')
+  assert.notEqual(rig.daemon.deps.manager.status().state, 'error', 'SF-6: the shutdown left the failed-load state')
+  assert.equal(guard.reloadFailure(), null, 'SF-6: the guard recorded a reload failure during the shutdown')
+  assert.deepEqual(reloadFailures(rig), [], 'SF-6: a reload failure notice was sent during the shutdown')
 })
 
 test('MGEN-C-036.7 (SF-7) the reload failure reaches a remote credential holding models:load, and never one without it', { skip: SKIP_WINDOWS }, async (t) => {
