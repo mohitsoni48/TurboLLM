@@ -4,7 +4,7 @@
 // routes. These hold on today's guard, wired by setters; they hold the split's boot wiring to the same behaviour.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { eventually, GpuRig } from './media/test/test-support/gpu-rig'
+import { ENGINE_ID, eventually, GpuRig } from './media/test/test-support/gpu-rig'
 
 const skip = process.platform === 'win32' ? 'the stand-in engine is a POSIX shell wrapper' : false
 
@@ -92,20 +92,35 @@ test('GPGS-C-101.5 GPGS-C-005.7 booted daemon: the reload runs under the gateway
   assert.deepEqual(reloadRecords, [{ modelKey: X.key, engineId: 'stand-in', underSwapLock: true }], 'GPGS-C-101.5: the gateway records the reload, made under its swap lock')
   await gatewayLoadOfX.result
 
-  // The engine removed from the registry during the next render: the reload does not start, with the engine gone text.
-  const warnings: string[] = []
-  const warn = console.warn
-  t.mock.method(console, 'warn', (...args: unknown[]) => {
-    warnings.push(args.map(String).join(' '))
-    warn(...args)
-  })
+  // The engine removed from the registry during the next render: the reload starts nothing and is reported as the
+  // failed reload of GPGS-C-010.7 and MGEN-C-116, in the failed-load state and in one daemon log line at any level.
+  const logLines: string[] = []
+  for (const level of ['log', 'info', 'warn', 'error'] as const) {
+    const write = console[level]
+    t.mock.method(console, level, (...args: unknown[]) => {
+      logLines.push(args.map(String).join(' '))
+      write(...args)
+    })
+  }
+  const engineOfX = rig.daemon.deps.registry.get(ENGINE_ID)
+  assert.ok(engineOfX, `engine ${ENGINE_ID} is registered before the render`)
+  const engineGoneText = `${engineOfX.name} was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.`
   assert.equal((await rig.gateAcquire()).status, 200)
   await rig.waitUnloaded()
   t.mock.method(rig.daemon.deps.registry, 'get', () => undefined)
   const startsBefore = rig.starts().length
   assert.equal((await rig.gateRelease()).status, 200)
-  await eventually(() => warnings.some((line) => line.includes('was updated or removed while ComfyUI was rendering')), 'GPGS-C-101.5: the engine gone warning')
-  assert.equal(warnings.filter((line) => line.includes('was updated or removed while ComfyUI was rendering')).length, 1)
-  assert.equal(rig.starts().length, startsBefore, 'the reload started nothing')
-  assert.notEqual(rig.daemon.deps.manager.status().state, 'running', 'the primary stays unloaded')
+  await eventually(
+    () => rig.daemon.deps.comfy?.modelKeyReloading() === null && rig.daemon.deps.manager.status().state === 'error',
+    'GPGS-C-101.5: the reload settles in the failed-load state',
+  )
+  assert.equal(rig.starts().length, startsBefore, 'GPGS-C-101.5: the reload started no engine process')
+  const engine = await rig.engineStatus()
+  assert.deepEqual(
+    { state: engine.state, error: engine.error?.message },
+    { state: 'error', error: engineGoneText },
+    'GPGS-C-101.5 GPGS-C-010.7: the engine reads the failed-load state with the engine gone text naming E1',
+  )
+  const reportLines = logLines.filter((line) => line.includes(X.name) && line.includes(engineGoneText))
+  assert.equal(reportLines.length, 1, `GPGS-C-101.5: exactly one daemon log line names ${X.name} and the engine gone text: ${JSON.stringify(reportLines)}`)
 })
