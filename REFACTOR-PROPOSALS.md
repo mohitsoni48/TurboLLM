@@ -2881,3 +2881,23 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `vectors-send-route.test.ts` extended with the output; `forced-output.test.ts`; `composer-commands` unit tests on the token edge cases.
 - **Size and risk:** two daemon files, one web file; the vector file is the test author's.
 - **Blocks this feature?** No.
+
+## MGCH-R20-TA-RP-5 (media-generation, parent): two definitions of "jobs queued" feed the status chip
+
+- **Where:** `turbollm/src/media/media-jobs.ts:54-67` (`queueSnapshot`: `queued: live.length - (running ? 1 : 0)`, `running` from `queue.runningId()`), `turbollm/src/media/queue/generation-queue.ts:44-46` (`waitingJobs`: jobs whose state is `queued`, the `mgen.queue` event's count), `turbollm/src/media/queue/job-runner.ts:37` (the runner's current job is set only once `runner.run` starts, after the backend start and the GPU free).
+- **Problem:** one piece of state (how many jobs wait) has two sources of truth that disagree while a job is `starting` or `freeing_gpu`: the snapshot counts it as queued and reports no running job, the event does not. The web reducer (`web/src/media/mgen-events.ts`) takes whichever came last, and `QueueStatus.publish` sends no new `mgen.queue` while its own count is unchanged, so a snapshot read during the start leaves the stale count shown.
+- **Evidence:** real-app run of media-generation/chat at 4ad434a5: the header chip read "Queued, 1 ahead · 1 queued" while the only job was starting (`status.running` null falls back to `mgen.stage.queued` with `ahead` filled from the global count, `web/src/media/mgen-status-text.ts:123`, `src/media/domain/status-view.ts:54`), and "1 queued" during the render.
+- **Proposal:** one queue count function in the queue (`waitingJobs`) used by both the snapshot and the event; the snapshot's `running` is the job that has left `queued`, whatever its state; the chip never fills `ahead` from the queue length.
+- **Safety net:** a parent node test on comfy-stub with autostart reading `/api/v1/status` and the `mgen.queue` events while the only job is `starting` and while it renders (MGEN-C-021, MGEN-C-080.3).
+- **Size and risk:** three parent files; every status reader (chip, panel, Settings > ComfyUI block, Android status) shares the shape.
+- **Blocks this feature?** No (parent-owned).
+
+## MGCH-R20-TA-RP-6 (media-generation/chat): the card turns an unknown step and total into 0, and freezes its live text at the stage change
+
+- **Where:** `turbollm/web/src/media/chat/card-view.ts:41` (`step: job.step ?? 0, total: job.total ?? 0`), `turbollm/web/src/media/chat/GenerationCard.tsx:28-36` (`cardJob`, same coercion) and `:46-50` (`useAnnounced` stores the text of the render where the state changed).
+- **Problem:** null used as a signal is coerced to a number the job never had, and the announcement copies a formatted stage text rather than deciding what to say from the job, so the parent's step-less stage-change event becomes "Rendering, step 0 of 0" in both the visible line and the live region, and the live region keeps it for the whole render.
+- **Evidence:** real-app run at 4ad434a5, step1.log: visible "Rendering, step 0 of 0" for three seconds before step 1, live region "Rendering, step 0 of 0" until Done.
+- **Proposal:** `CardJob.step` and `total` stay nullable; `cardView` answers the rendering stage without counts until the total is known (needs a spec decision on the text: the spec's only rendering string carries step and total); the announcement is chosen in `announcements.ts` from the job, not from rendered text.
+- **Safety net:** `card-stages.test.tsx` MGCH-C-071.3 (both tests), `card-view.vectors.test.ts`.
+- **Size and risk:** two chat web files.
+- **Blocks this feature?** No.

@@ -178,6 +178,21 @@ describe('composer command suggestions and checks (flow:mgch-command-suggestions
     expect(daemon.sends()).toHaveLength(0)
   })
 
+  // Typing `/image` leaves the suggestion list open on the `/image` entry, so Enter reaches the list before the
+  // composer. The real-app run of 4ad434a5 (step2.log) pressed Enter there: the list closed, no notice, nothing sent.
+  it('MGCH-C-011.2 /image alone sent with Enter while the suggestion list is open sends nothing and shows the needs-prompt notice', async () => {
+    const daemon = await openChat()
+    const user = userEvent.setup()
+
+    await typeInComposer(user, '/image')
+    expect(await findNew('chat.composer.suggestions'), 'the suggestion list is open on /image').toBeVisible()
+    await user.keyboard('{Enter}')
+
+    const notice = await findNew('chat.composer.notice')
+    expect(notice).toHaveTextContent(chatText('mgch.command.needs_prompt', { command: '/image' }))
+    expect(daemon.sends()).toHaveLength(0)
+  })
+
   it('MGCH-C-011.3 /image a fox with two attached images sends nothing and shows the one-image notice', async () => {
     const daemon = await openChat()
     const user = userEvent.setup()
