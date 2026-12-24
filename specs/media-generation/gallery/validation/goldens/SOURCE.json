@@ -1,0 +1,25 @@
+{
+  "generator": "tools/reference/mggl_golden.py",
+  "generator_sha256": "18d46c8a9f4a7651c94291edbe9831030bca4db7fa849bccc4f2c07cf74a7732",
+  "outputs": {
+    "band-1024x1024.bounds.json": "fa318c38504b319b553cdadc7efd6844d2ecf766727eb3ed9122242beaca098f",
+    "band-1024x1024.expected.png": "df878662cd76a83dff9750d39cb1bddd5de45d190fa5013524fb05c9c5672ff4",
+    "band-1024x1024.png": "561d86024542ac269e79ebe34107f6eef9c00fc556f30943057e1313a83a88b2",
+    "band-1280x720.bounds.json": "1fd68ce30fcc63d5cad9ad03d9626d14ffb11913dcc5ccf65e240f8cb89bbf83",
+    "band-1280x720.expected.png": "bd44747e406a415212add6116ab35565a5022b61c89f6480bf52ecd0f0b219c0",
+    "band-1280x720.png": "89d9979e8b43fb7c0357a4f5ebd83e15c466c7e108192a18511c1ffd17a991ae",
+    "band-2048x1024.bounds.json": "fcc9d5a4f5ae17b8a3e7e4e2ee31b05b4b3201001301653ea1d8673c8e8536c5",
+    "band-2048x1024.expected.png": "0451ef518c9bb1ed270ae1dd2742895c875007d92a3292f77122427ea236dc5d",
+    "band-2048x1024.png": "860888db4ae1c2bbebc8c88aa47d0df58cf184b8b9e6e4d4b20d32d591c06827",
+    "band-768x1344.bounds.json": "8393cd9c1cac1be704f2c98761d6b54dbb88a8b98764f4e650958b95c9616567",
+    "band-768x1344.expected.png": "4551c3b66414f3db5d09e37438663da6e407cc4de275c26acc098f04611eb31b",
+    "band-768x1344.png": "5829ed4654efa525fd4b7baebcf3b35ffd83e6a907c15aa154d411c1ad5eed30",
+    "plain-black-1024.png": "87658cfaf8e619d7f15fe7179e5874c38663d3254302928d9c1e7eaacee0a9f4",
+    "plain-white-1024.png": "550202a284a2057e663d0fd9c6cc00f398c04dc894d72eab97b738a4d3f1ff4f"
+  },
+  "video": {
+    "command": "ffmpeg -loop 1 -i band-1280x720.png -t 2 -r 25 -pix_fmt yuv420p -c:v libx264 band-1280x720.mp4",
+    "from": "band-1280x720.png",
+    "made_at_test_time": true
+  }
+}
