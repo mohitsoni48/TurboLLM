@@ -210,7 +210,7 @@ function NavRail({
       const editable = (document.activeElement as HTMLElement | null)?.isContentEditable
       if (tag === 'INPUT' || tag === 'TEXTAREA' || editable) return
       e.preventDefault()
-      navigate(resolveNavTarget(NAV[idx].to))
+      void navigate(resolveNavTarget(NAV[idx].to))
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -323,7 +323,7 @@ function NavRail({
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={() => { track('engines', 'open_engines_from_nav_chip'); navigate('/engines') }}
+              onClick={() => { track('engines', 'open_engines_from_nav_chip'); void navigate('/engines') }}
               data-testid="shell.engine_state"
               aria-label={`Engine: ${stateLabel(engineState)} — open Engines`}
               className="flex items-center justify-center rounded-full transition-colors xl:justify-start"
