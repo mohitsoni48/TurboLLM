@@ -2761,3 +2761,35 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** golden:mgwf-section-layout's relations run against two other categories as well, and the existing `SettingsScreen*.test.tsx` suites.
 - **Size and risk:** every Settings section file; visual only, no behaviour or persisted format.
 - **Blocks this feature?** No. The Workflows implementation can introduce the shared blocks and use them; migrating the other sections is the rest of this proposal.
+
+## MGWF-R18-RP-1 (media-generation/workflows): `isImageMode` means "takes an input image"
+
+- **Where:** `turbollm/src/media/workflows/domain/values.ts:68-70`; callers `domain/mapping-check.ts:38`, `domain/proposal.ts:29`, `domain/size.ts:51`.
+- **Problem:** the name says one thing and the function does another. `isImageMode(mode)` returns `takesInputImage(mode)`, which is true for image to image and image to video. This breaks the code-quality standard's naming rule: say why, one word per concept.
+- **Evidence:** MGWF-C-066 and `tools/reference/mgwf_manifest_entry.py` use "image-mode entry" for the modes that make an image (text to image, image to image). Reusing `isImageMode` for MGWF-C-066's preset rule would give image to video the SD 1.5 presets and leave text to image out.
+- **Proposal:** delete `isImageMode`. Callers use `takesInputImage` from `src/media/domain/values.ts`. The MGWF-C-066 code uses `!makesVideo(mode)`.
+- **Safety net:** `vectors-mgwf-mapping-check.test.ts`, `vectors-mgwf-proposal.test.ts`, `vectors-mgwf-size.test.ts`.
+- **Size and risk:** four files in one module, no public API.
+- **Blocks this feature?** No. It may be done in scope while `values.ts` is open for revision 18.
+
+## MGWF-R18-RP-2 (media-generation/workflows): Reading a default's state writes to disk
+
+- **Where:** `turbollm/src/media/workflows/workflow-catalog.ts:106-123` (`defaultNow`, called by every capabilities read, job resolution and event publish); `defaults-in-effect.ts:32-38` (`write`, with its version-only equality, SB-13).
+- **Problem:** a hidden side effect. A query decides the version in effect and persists the kept copy, and the persist is skipped by a partial equality check. This breaks the code-quality standard's rules: no hidden side effects, and one source of truth.
+- **Evidence:** SB-13 (a stale kept copy survives a same-version content change). Every read performs file-system work. Whether the kept copy is up to date depends on which client read first.
+- **Proposal:** decide and persist the version in effect once per node listing change (the listing's ready transition and each recheck) and once at boot. `defaultNow` then reads that state without writing. The store compares whole records (or a content hash), not version numbers.
+- **Safety net:** `vectors-mgwf-version-in-effect.test.ts`, `mgwf-defaults.test.ts`, and the fallback flows (`flow:mgwf-fallback-*`).
+- **Size and risk:** two files, plus the catalog's listing subscription. The resolver and capabilities read depend on it.
+- **Blocks this feature?** No, if the two changed defaults get a new version number (plan R18.2).
+
+## MGWF-R18-RP-3 (media-generation/workflows): Persisted and shipped workflow records are trusted by type casts
+
+- **Where:**
+  - `turbollm/src/media/workflows/defaults-in-effect.ts:44` (`JSON.parse(...) as DefaultInEffect`; `keptCopy` is used without checking its fields);
+  - `domain/manifest.ts:45-50` (`json as {...}` and `raw.defaults as RawEntry[]`; `entry.models.map` throws a bare `TypeError` naming no entry when `models` is missing).
+- **Problem:** the boundary does not fail fast with a clear error; the cast hides missing fields. This breaks the code-quality standard's errors rule: fail fast at the boundary.
+- **Evidence:** a kept copy written before revision 18 has no `native`. The capabilities read would carry `undefined` where the contract says `null`, unless every reader remembers to default it. A malformed packaged manifest stops the boot with an error that names no entry.
+- **Proposal:** `parseKeptCopy(json): WorkflowRecord | null` and `parseManifestEntry(json, index)`. Each checks the fields the record needs, fills documented defaults (`native: null`), and names the entry or file in its error.
+- **Safety net:** `mgwf-defaults.test.ts` and `mgwf-manifest.test.ts`, plus new cases for a pre-revision-18 kept copy and a manifest entry without `models`.
+- **Size and risk:** two files, small. Defaults and boot depend on them.
+- **Blocks this feature?** No. The `native: null` default is part of plan R18.2.

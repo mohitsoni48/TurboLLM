@@ -2444,3 +2444,76 @@ The brief forbids a new shared helper outside `code/` and `ext/`, so the Code an
 - Test follow-up still owed (RTMD-IMPL-CX-SF-1, second bullet): the chat agent route suite's body-reader scan should name `readChatBody`, `readCodeBody`, `readExtBody` and `readJsonRequest`.
 - Test follow-up (RTMD-C-014.4 measure:rtmd-module-size): its last assertion wants every inventory route registered from a source-probe module, but the inventory lists the conversation import, folder file, message-part retry/details and chat export routes, which the spec's Scope keeps in their own modules outside the chat route groups (`chat/chat-import-routes.ts`, `chat/folder-file-routes.ts`, the media gallery export modules), covered only by the inventory check (RTMD-C-001). Moving them would be outside the target, so the product keeps them where they are; the check (or the probe) should exclude or list those modules.
 - Observed, not route-modules: `api/downloads-hf-routes.test.ts` "registerDownloadsHfRoutes mounts its routes in their registration order" and `api/routes.route-table.test.ts` "registerApi mounts every /api/v1 route in its original registration order" fail identically on the base commit 318d449b (the four `/api/v1/downloads/:id` routes are registered twice); neither file changed in this feature.
+
+## media-generation/workflows · web-typescript (implementation, contract revision 18): seam plan questions
+
+From the revision 18 seam plan (`docs/dexter/media-generation-workflows-web-typescript-plan.md`, section R18.7). No code has been written for any of these.
+
+### MGWF-R18-SF-1: The native size the shipped video defaults state (MGWF-C-066.1, MGWF-C-102)
+
+- **Status:** Open. Blocks the `native` value of `default.text_to_video` and `default.image_to_video` only.
+- **Question:** MGWF-C-066.1 says every entry states its model's native size, and video entries keep `value:mgwf.preset.video`. The bundled video entries are the SF-38 placeholder. They render frames with the SD 1.5 checkpoint (`v1-5-pruned-emaonly.safetensors`), whose native size is 512 × 512, at 832 × 480 (the landscape video preset). The test manifests state 832 × 480 for their video models.
+- **Options:**
+  - **(a) 512 × 512.** True for the model. The capabilities read then reports a native size below the 832 × 480 default preset.
+  - **(b) 832 × 480.** Matches the default preset and the test manifests, but is not the model's native size.
+  - **(c) Hold the video entries' `native` until SF-27 picks real video models.** Then MGWF-C-066.1 fails for those two entries meanwhile.
+- **Recommendation:** (a).
+
+### MGWF-R18-SF-2: An image to image default with no size: the default preset or the input image's size (MGWF-C-066, MGWF-C-062, MGWF-C-004)
+
+- **Status:** Open. Nothing new is built for it; owner to confirm.
+- **Question:** two rules disagree for the image to image default with no size:
+  - MGWF-C-066 says a job on an image-mode default that gives no size "resolves to the default preset" (512 × 512 on SD 1.5).
+  - MGWF-C-062 says that in an image mode whose workflow maps size, a missing size is the input image's size scaled into the range (256 to 2 048).
+  - MGWF-C-004's assumption says the image to image output follows the input image.
+- **Current behaviour:** MGWF-C-066.3 needs the shipped image to image default to map width and height to a scale node, so that it has presets. Once it does, `domain/size.ts` applies MGWF-C-062: a 4 000 × 3 000 photo renders at 2 048 × 1 536 on SD 1.5, 12 times its native pixel count. Before the mapping, the graph had no scale node, so a photo was encoded at its full size.
+- **Options:**
+  - **(a) Keep MGWF-C-062.** The output follows the input image, capped at the range. MGWF-C-066's sentence then applies to text to image only and should say so.
+  - **(b) Apply MGWF-C-066 to image to image too.** A sizeless job renders at the default preset, square 512 × 512, which changes the aspect of non-square inputs.
+  - **(c) Fit the input image's aspect to the native size.** The long side is 1.5 × native at most. This is a new rule.
+- **Planned build:** without an answer, the build keeps (a), which is today's resolver unchanged. MGWF-C-066.6 to .8 test text to image only.
+
+### MGWF-R18-SF-3: An imported workflow's manual list against the card body's missing files (MGWF-C-030.1, MGWF-C-074, cv-007, golden:mgwf-section-layout)
+
+- **Status:** Open. Blocks how the manual list is rendered for imported and manual-route workflows.
+- **Question:** three places disagree:
+  - flow:mgwf-imported-no-download (MGWF-C-030.1) selects `mgwf.row.manual_list` **within the imported workflow's item**, with `string:mgwf.manual.title` and `string:mgwf.manual.reason_imported`. `WorkflowItem.tsx` renders it there today.
+  - MGWF-C-074 and `mgwf_card_view` put the **active** workflow's missing files in the card body as `mgwf.row.missing_models` (cv-007).
+  - The layout golden's item content (`cards-mixed.json`, "Detail LoRA test", not active, `models_missing`) lists name, version, badges and readiness, and no manual list.
+- **Effect today:**
+  - An active imported workflow missing a file lists it twice: once in the body, once in its item's manual list.
+  - A manual-route default (remote ComfyUI, MGWF-C-028.1) also lists each file twice: `mgwf.row.missing_models` and `mgwf.row.manual_list` with sources.
+  - The mixed golden's content check may fail on the item's extra text.
+- **Options:**
+  - **(a) The manual list replaces `mgwf.row.missing_models` whenever the files must be placed by hand.** It goes in the body for the active workflow, in the item for a non-active one. The golden's content comparison then ignores an item's manual list.
+  - **(b) `mgwf.row.missing_models` always lists the files.** The manual title, reason and sources are added inside it when the route is manual. MGWF-C-030.1's check then selects the list in the body for an active import.
+  - **(c) Keep both.** The spec accepts the duplicate file names, since only the state text is limited to once.
+
+### MGWF-R18-SF-4: Where the model controls and notes sit in a card (MGWF-C-074.5, MGWF-C-020, MGWF-C-031)
+
+- **Status:** Open. Blocks the placement of those controls only.
+- **Question:** MGWF-C-074.5 says nothing of the card sits between the header and `mgwf.workflow.list` except the body parts. MGWF-C-074 names those as the missing files or nodes, the manual list and the download set. Today these sit in a row with Check again, between the header and the list:
+  - `mgwf.row.models_download`;
+  - `mgwf.row.models_remove`, offered when every file is present, so the body would otherwise be empty;
+  - the per-file download lines;
+  - `mgwf.row.download_done`;
+  - `mgwf.remove.result`.
+- **Options:**
+  - **(a) Body parts.** Download models and the download lines belong to the missing-files and download-set part. Remove downloaded models, the done note and the removal result become a body part of their own when present.
+  - **(b) Header.** Download models and Remove downloaded models follow Check again in the header, and the notes stay in the body.
+  - **(c) Footer.** Remove downloaded models and the notes go after the workflow list.
+- **Recommendation:** (a).
+
+### MGWF-R18-SF-5: "No other number equals a workflow's version" against the readiness count (MGWF-C-074.3, flow:mgwf-card-content)
+
+- **Status:** Open. Affects the check's wording, not code.
+- **Question:** run B's text to video card has the default at version 1 and the header badge `string:mgwf.readiness.models_missing` with count 1 ("1 model files missing"). Its missing file is `mgwf_t2v_1b.safetensors`, which contains a 1. A literal reading of "no other number in the card's visible text equals a workflow's version unless it is inside a `string:mgwf.row.version` or `string:mgwf.row.waiting_version` text" fails on the badge whatever the UI does.
+- **Options:**
+  - **(a) The check excludes the readiness badge's count and file names.** It counts standalone numbers outside data placeholders.
+  - **(b) Change the fixture** so the count differs from every version.
+
+### MGWF-R18-SF-6: Binding the section state hook (golden:mgwf-section-layout)
+
+- **Status:** Proposed by the implementer (plan R18.4), test author to confirm.
+- **Proposal:** the harness's section state hook "makes the daemon's capabilities read report a `fixtures/cards-*.json` state". The proposed binding follows `web/e2e/mgnb-card-blur.spec.ts`: the Playwright suite runs the real app on the Vite dev server and answers the capabilities read by `page.route` with the fixture converted to `@contract/media-workflows`. This adds no test hook to the daemon.
+- **Alternative:** if a daemon-side hook is required, a test-build-only `MediaBootOptions.workflowCardsState`.
