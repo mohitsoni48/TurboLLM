@@ -2535,3 +2535,11 @@ Raised while building on `fix/media-chat-web-typescript` (tests at `609e81ef`). 
 
 - **Status:** Informational, per SF-6.
 - **Built:** `turbollm/src/chat/turn-test-hooks.ts` (`endTurnWithEngineError`) aborts the waiting turn with an `EngineStreamError`. `generation-core.ts` treats an abort whose reason is that error as an engine failure, not a Stop. No production path aborts a turn with that reason today, so the branch exists for the hook's run of flow:mgch-turn-end-awaiting-approval.
+
+### MGCH-R20-IMPL-9: a leading command in a send with output `image` or `video` (MGCH-C-010.1 web composer body, MGCH-C-020)
+
+- **Status:** Open. Spec wording to update; the built behaviour follows the coordinator's brief and the existing MGCH-C-020 text.
+- **The gap:** MGCH-C-103 strips a leading `/image ` or `/video ` only with output `auto`, and MGCH-C-020 says output `image` or `video` uses "the message text as prompt". The web composer posts the typed text with the command and `output: 'image'`, so on 49eab8c1 the job prompt was `/image a red fox`.
+- **Built (`turbollm/src/chat/media/domain/send-route.ts`, `explicitOutputPrompt`):** with output `image` or `video`, a leading command naming that same output (as `leadingCommand` reads it) is not part of the prompt: `/image a red fox` with output `image` gives prompt `a red fox`; `/image` alone with output `image` is refused with `invalid_input` on `prompt`, as `/image` alone is with `auto` (MGCH-C-011.2). The stored user message still reads as typed (MGCH-C-010.3).
+- **Mismatched case:** a leading command naming the other output (`/video waves` with output `image`) is kept as text: the explicit output decides the kind and the whole trimmed text is the prompt, as MGCH-C-020 reads today. No client sends this (the web composer derives `output` from the command). Options: (1) keep the text as is (built); (2) strip any leading command and keep the explicit output; (3) refuse with `invalid_input` on `output`.
+- **Proposed spec change:** MGCH-C-103: "With output `image` or `video`, a leading command naming the same output is not part of the prompt." and a vector in `mgch_send_route` for `/image a red fox` with output `image` and for the mismatched case.

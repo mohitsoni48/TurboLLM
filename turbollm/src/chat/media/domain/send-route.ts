@@ -1,6 +1,7 @@
 // What the chat API does with a sent message (MGCH-C-010, MGCH-C-020, MGCH-C-023, MGCH-C-103): the model's turn, a
 // forced generation with its mode and prompt, or a refusal before anything is stored. A leading `/image ` or
-// `/video ` with output `auto` is the command whatever skills exist; skills are not an input of the route.
+// `/video ` with output `auto` is the command whatever skills exist; skills are not an input of the route. With output
+// `image` or `video`, a leading command naming the same output is not part of the prompt.
 import type { GenerateMode } from './tool-call'
 
 export type SendOutput = 'auto' | 'image' | 'video'
@@ -23,8 +24,13 @@ export type SendRoute =
 
 const COMMAND = /^\/(image|video)(?=\s|$)/
 
+export interface LeadingCommand {
+  command: 'image' | 'video'
+  prompt: string
+}
+
 /** The command a message starts with and its prompt, or null for a message the model answers. */
-export function leadingCommand(text: string): { command: 'image' | 'video'; prompt: string } | null {
+export function leadingCommand(text: string): LeadingCommand | null {
   const match = COMMAND.exec(text)
   if (!match) return null
   return { command: match[1] as 'image' | 'video', prompt: text.slice(match[0].length).trim() }
@@ -40,9 +46,17 @@ export function sendRoute(message: SentMessage): SendRoute {
 }
 
 function forcedOutput(message: SentMessage): { output: 'image' | 'video'; prompt: string } | null {
-  if (message.output === 'image' || message.output === 'video') return { output: message.output, prompt: message.text.trim() }
   const command = leadingCommand(message.text)
+  if (message.output === 'image' || message.output === 'video') return { output: message.output, prompt: explicitOutputPrompt(message, command) }
   return command ? { output: command.command, prompt: command.prompt } : null
+}
+
+/** With output `image` or `video` the text is the prompt, less a leading command naming that same output (MGCH-C-010.1:
+ *  the web composer posts `/image a red fox` with output `image`). A command naming the other output is kept as text,
+ *  since the explicit output decides the kind (MGCH-C-020). */
+function explicitOutputPrompt(message: SentMessage, command: LeadingCommand | null): string {
+  if (command && command.command === message.output) return command.prompt
+  return message.text.trim()
 }
 
 function forcedMode(output: 'image' | 'video', withImage: boolean): GenerateMode {
