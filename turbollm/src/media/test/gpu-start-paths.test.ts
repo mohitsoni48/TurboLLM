@@ -110,7 +110,11 @@ test('MGEN-C-035.4 a same-engine restart that fails, with no hold or after being
   await rig.settleStarts()
   const whileHeld = await rig.engineStatus()
   assert.equal(rig.starts().length, heldStarts, 'MGEN-C-035.4 held: the restart started a model process during the render')
-  assert.equal(whileHeld.state, 'stopped', `MGEN-C-035.4 held: while held the status reads ${JSON.stringify(whileHeld)}`)
+  assert.deepEqual(
+    { state: whileHeld.state, error: whileHeld.error ?? null },
+    { state: 'reload_pending', error: null },
+    `MGEN-C-035.4 MGEN-C-036.9 held: while held the status reports neither a failed load nor a loaded model, and reads reload pending, never Stopped: ${JSON.stringify(whileHeld)}`,
+  )
   rig.backend.release(job)
   await rig.ended(job)
   await rig.waitStarts(heldStarts + 1)
