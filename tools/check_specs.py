@@ -42,7 +42,7 @@ DEFAULTS = {
     "trace_dir": "verification/trace",
     "vectors_dir": "verification/vectors",
     "reference_dir": "../tools/reference",          # relative to the specs dir
-    "id_pattern": r"^[A-Z][A-Z0-9]*-[CAIW]-\d{3}$",
+    "id_pattern": r"^[A-Z][A-Z0-9]*-[ACILMW]-\d{3}$",
     "trace_exempt_prefixes": ["VER-"],              # areas that are proven by the checker itself
     "stub_files": ["ios.md"],                       # platform files not yet in scope
     "stub_allowed_lines": [r"^Status: stub\b.*$"],
