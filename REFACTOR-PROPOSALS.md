@@ -3187,3 +3187,41 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the file's own 13 tests, run ten times in a row.
 - **Size and risk:** one test file and possibly `forward-delete` queue code. Low.
 - **Blocks this feature?** No, but QA runs of this file can be red for timing alone.
+
+## CHEF-R15-RP-1: The extra pass is a second copy of the round's stream reader
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1055-1166` (the BUG-001 extra pass) against the round's reader at `651-816`.
+- **Problem:** about 90 lines of SSE splitting, error-chunk handling, usage and timings capture, reasoning and parser events, abort hooks and the end-of-stream flush are written twice (one thing per function; no copy-paste). The copies have already drifted: the extra pass ignores HTTP errors (CHEF-R15-SB-1), never times its reasoning (CHEF-R15-SB-3) and emits no progress.
+- **Evidence:** CHEF-C-116 has to change usage handling in the extra-pass copy only; every earlier reader fix (GitHub #177's `.catch()` on cancel, the stop-as-abort check) had to be made in both.
+- **Proposal:** one `readRoundStream(res, sinks)` returning the round's text, reasoning, tool calls, usage, timings and prompt-progress figures; the round loop and the extra pass both call it and decide what to keep.
+- **Safety net:** `generation-core*.test.ts`, `chat-routes.generation.test.ts`, `chat-routes.engine-error.test.ts`, `chat-routes.stop.test.ts`, the CHEF parser and interrupted-tail tests.
+- **Size and risk:** one file, every streamed turn; medium to high. Part of RP-27.
+- **Blocks this feature?** No.
+
+## CHEF-R15-RP-2: The request token estimate is private to the LiteRT-LM module
+
+- **Where:** `turbollm/src/engines/litert-lm-request.ts:262-274` (`messageText`), `turbollm/src/ext/context-limit.ts:18-22` (`estimateTokens`).
+- **Problem:** the only adapter that makes `estimateTokens` safe on the loop's messages (null content, array parts, tool calls, past reasoning) is a private function of an engine module, so a second caller would copy it (no copy-paste; dependencies point inward).
+- **Evidence:** CHEF-C-114 needs the same estimate for every request on a short-default engine; calling `estimateTokens` on the loop's messages directly throws on an assistant tool-call message (CHEF-R15-SB-7).
+- **Proposal:** move `messageText` unchanged into `context-limit.ts` and add `estimateRequestTokens(messages, tools)`; `litertLmToolsFor` calls it.
+- **Safety net:** the LiteRT-LM tool-fit tests (`litert-lm-request.test.ts`, `chat-routes.litert-lm-tools.test.ts`, `generation.litert-lm-tools.test.ts`) before and after the move.
+- **Size and risk:** two files, small. **Blocks this feature?** No; the revision 15 plan does it as the first step of CHEF-C-114.
+
+## CHEF-R15-RP-3: The reply stats are computed inline at the end of `runGenerationCore`
+
+- **Where:** `turbollm/src/chat/generation-core.ts:1220-1291`.
+- **Problem:** the stats rule (usage over timings, prompt-progress and delta-count fallbacks, LiteRT-LM prefill) reads a dozen turn-wide mutable variables inside the 770-line function, so it can only be tested by streaming a turn (one level of abstraction per function; pure where possible).
+- **Evidence:** CHEF-C-116's rule is fixed by `chef_turn_figures` vectors that cannot be fed to it without a stream stub.
+- **Proposal:** `reply-stats.ts` with a pure `replyStats(kept, turn)`; the loop gathers the kept round's figures and the turn's times and calls it.
+- **Safety net:** `chat-routes.generation.test.ts`, `db.message-stats.test.ts`, the stats tests of the turn and the interrupted-turn suites, run before and after the move.
+- **Size and risk:** one new file, one function shortened; small. **Blocks this feature?** No; the revision 15 plan does it before CHEF-C-116.
+
+## CHEF-R15-RP-4: A chat's sampling is spread over the engine request with no allow-list
+
+- **Where:** `turbollm/src/chat/generation-core.ts:302-307` and `1380-1382`; `turbollm/src/chat/conversation-body.ts:14-18`.
+- **Problem:** any key of a chat's stored sampling becomes a request field and overrides the request's own `model`, `messages`, `stream` and token-limit keys (fail fast at the boundary; one source of truth). The public API path already guards against this (`engineSampling` goes under the request fields).
+- **Evidence:** CHEF-R15-SB-6: `{stream: false}` breaks the turn; `max_completion_tokens` bypasses the Settings cap on mlx-lm and vLLM.
+- **Proposal:** validate sampling keys at the conversation body against the sampler names the engines take, and put the chat's sampling under the request's own fields as `engineSampling` is.
+- **Safety net:** `conversation-body` tests, `chat-routes.conversation-body.test.ts`, the sampling tests per engine (`chat-routes.litert-lm-sampling.test.ts` and the BUG-006 mapping tests).
+- **Size and risk:** two files; existing chats holding odd keys would be refused on their next edit. Medium.
+- **Blocks this feature?** No.
