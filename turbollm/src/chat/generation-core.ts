@@ -37,7 +37,6 @@ import { buildBenchResultConfig } from '../telemetry/events/perf'
 import { shouldEmitBenchResult, benchRateLimitKey, MIN_GEN_TOKENS_FOR_BENCH } from '../telemetry/runtime/bench-rate-limit'
 import { resolveProfile, type LoadProfile } from '../models/profile'
 import type { ModelInfo } from '../engines/manager'
-import { litertLmPrefillStats } from '../engines/litert-lm'
 import { isShortDefaultEngineKind } from '../engines/catalog'
 import { engineErrorReason, engineErrorText, streamChunkError } from '../engines/engine-error'
 import { engineWithholdsTools } from '../engines/compat'
@@ -53,6 +52,7 @@ import type { ToolDefinition } from '../tools/tool-registry'
 import { type ParkedCall, settleParkedCalls } from './tool-parking'
 import { readToolArguments } from './tool-arguments'
 import { askForContextReplyLength } from './reply-length'
+import { type EngineUsage, replyStats } from './reply-stats'
 
 /** Said once per turn when the in-app SDK engine is sent none of the turn's tools (ADR-447 point 7). */
 const SDK_TOOLS_WITHHELD_NOTE = 'The in-app engine does not run tools, so the tools were not sent.'
@@ -432,7 +432,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   let ttftMs = 0
   let thinkStart = 0
   let thinkEnd = 0
-  let finalUsage: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } = {}
+  let finalUsage: EngineUsage = {}
   let finalTimings: Record<string, number> = {}
   let aborted = false
   // Distinct from `aborted`: a thrown, non-AbortError exception mid-stream (e.g. the
@@ -441,6 +441,10 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
   // false/true respectively), and first_chat needs the real three-way split.
   let engineFailed = false
   let liveOut = 0
+  /** `liveOut` when the current round began, and the round's own pieces once the extra pass starts: the fallback for
+   *  the kept round's missing completion count counts only that round's output (CHEF-C-116). */
+  let roundOutputFrom = 0
+  let keptRoundOutput: number | undefined
   /** The live round's parser state, or null once its end-of-stream flush has already run.
    *  GitHub #177: the streaming parser legitimately withholds up to 29 characters as lookahead
    *  (it cannot know yet whether they are the start of a `<|channel|>analysis…` tag), and that
@@ -564,6 +568,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
     rounds: while (roundCeiling === undefined ? toolIter <= MAX_TOOL_ITER : toolIter < roundCeiling) {
       toolIter++
+      roundOutputFrom = liveOut
       // A stop between rounds ends the turn before its next request, whether or not the round's calls heeded it
       // (LoopOptions.stopBetweenToolCalls).
       ac.signal.throwIfAborted()
@@ -1076,6 +1081,9 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
       // Streamed whatever the turn's transport: this pass reads a stream.
       const reqBody = buildEngineRequest({ ...shaping, jsonTransport: false }, iterMessages, 'none')
       askReplyLength(reqBody)
+      // The reply's figures stay the round's (CHEF-C-116): this pass's usage reaches the ledgers (onUsage, the live
+      // readout, the request log) and never the reply's stats, and its streamed pieces are not the round's output.
+      keptRoundOutput = liveOut - roundOutputFrom
 
       requesting = true
       const res = await callChatUpstream(upstream, reqBody, ac.signal, undefined, ledgers ? d : undefined)
@@ -1116,19 +1124,7 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
               cancelReader()
               throw new EngineStreamError(engineErrorText(d, engineKind, engineError))
             }
-            if (chunk.usage) {
-              finalUsage = chunk.usage as typeof finalUsage
-              ports.onUsage?.(chunk.usage)
-            }
-            if (chunk.timings) finalTimings = chunk.timings as typeof finalTimings
-            // #52 item 9: the extra pass re-sends the whole conversation, so ITS prompt is the
-            // one occupying context when it is interrupted. Captured (not emitted — this pass
-            // has never streamed progress to the client and this fix does not change that).
-            const pp2 = chunk.prompt_progress as { total?: number; cache?: number } | undefined
-            if (pp2?.total) {
-              lastPromptTotal = pp2.total
-              lastPromptCached = pp2.cache ?? 0
-            }
+            if (chunk.usage) ports.onUsage?.(chunk.usage)
             const choices = chunk.choices as Array<{ delta?: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }> | undefined
             if (!choices?.length) continue
             const delta = choices[0].delta ?? {}
@@ -1232,71 +1228,17 @@ export async function runGenerationCore<S = never>(d: Deps, turn: GenerationTurn
 
   const totalMs = Date.now() - requestStart
   const thinkMs = thinkStart && thinkEnd ? thinkEnd - thinkStart : 0
-  const ctxMax = upstream.ctxMax
-
-  // An aborted turn (Stop, deleting the chat, an engine kill switch) can be cut off
-  // before the engine's final usage/timings chunk ever arrives, leaving completion_tokens at its
-  // default 0 — even though real output WAS generated, IS persisted (fullContent below), and WILL
-  // sit in context for the next turn. liveOut (incremented per streamed delta, above) is the one
-  // number we still have in that case; fall back to it instead of silently reporting "0 tokens"
-  // for a message that plainly has content (GitHub #52: "when you interrupt a model's response,
-  // the token count remains as 0+0, yet the model still sees the message in context, and the
-  // total token count remains unchanged").
-  const genTokensFallback = finalUsage.completion_tokens || liveOut
-  // The prompt half of the same problem (GitHub #52 item 9). `genTokens` has had its liveOut
-  // fallback for a while; `promptTokens` had none, so an interrupted turn rendered "0+147
-  // tokens" and ctxUsed was short by the ENTIRE prompt — the number the next turn's context
-  // budget is judged against. lastPromptTotal is the engine's own streamed prompt size (see its
-  // declaration); 0 when the engine never reported one, which reproduces the old behavior
-  // rather than fabricating a count.
-  const promptTokensFallback = finalUsage.prompt_tokens || lastPromptTotal
-
-  const stats: Partial<MessageStats> = {
-    ttftMs,
-    totalMs,
-    thinkMs,
-    // Full context occupancy: cache-reused prompt tokens still sit in the KV cache / context
-    // window (they're skipped only for recomputation), so they must stay counted here.
-    // Not for a turn that failed before the engine reported its prompt's size: a send refused
-    // on its first round (400 exceed_context_size_error, a 503 while a model loads) has no
-    // measurement, and the 0 it wrote became the reading maybeAutoCompact judges the next turn
-    // by, so a chat refused for its size was never compacted again. With no ctxUsed the gate
-    // reads the last reply that has one (lastCtxUsage).
-    ...(engineFailed && !promptTokensFallback ? {} : { ctxUsed: promptTokensFallback + genTokensFallback }),
-    ctxMax,
-    model: upstream.modelName,
-    aborted,
-  }
-  const fullPrompt = finalUsage.prompt_tokens ?? 0
-  const cachedExplicit = finalUsage.prompt_tokens_details?.cached_tokens
-  if (finalTimings.prompt_n) {
-    const processed = finalTimings.prompt_n
-    stats.promptTokens = fullPrompt || processed
-    stats.promptMs     = finalTimings.prompt_ms
-    stats.promptTps    = finalTimings.prompt_per_second
-    stats.genTokens    = finalTimings.predicted_n
-    stats.genMs        = finalTimings.predicted_ms
-    stats.tps          = finalTimings.predicted_per_second
-    stats.cachedTokens = cachedExplicit ?? Math.max(0, (fullPrompt || processed) - processed)
-  } else {
-    // No final timings — the interrupted/failed case. `fullPrompt` is 0 here whenever the usage
-    // chunk never landed, which is precisely when the streamed prompt total has to stand in.
-    stats.promptTokens = promptTokensFallback
-    stats.genTokens    = genTokensFallback
-    stats.genMs        = totalMs - ttftMs
-    stats.tps          = stats.genMs > 0 ? Math.round((stats.genTokens / stats.genMs) * 1000 * 10) / 10 : 0
-    stats.cachedTokens = cachedExplicit ?? lastPromptCached
-    // LiteRT-LM sends token counts but no timings, so derive prefill from TTFT. Only for a single-round turn: with tool
-    // calls, `ttftMs` spans earlier rounds too and would understate the speed. Only for the LOCAL engine: a Turbo Link
-    // host's engine is not this machine's, and its own stats stand.
-    if (localAccounting && engineKind === 'litert-lm' && allToolCalls.length === 0) {
-      const pf = litertLmPrefillStats(finalUsage.prompt_tokens, ttftMs)
-      if (pf) {
-        stats.promptMs = pf.promptMs
-        stats.promptTps = pf.promptTps
-      }
-    }
-  }
+  const extraPassRan = keptRoundOutput !== undefined
+  const stats = replyStats(
+    { usage: finalUsage, timings: finalTimings, promptTotal: lastPromptTotal, promptCached: lastPromptCached, outputPieces: keptRoundOutput ?? liveOut },
+    {
+      totalMs, ttftMs, thinkMs, ctxMax: upstream.ctxMax, model: upstream.modelName, aborted, engineFailed,
+      speedFromTurnClock: !extraPassRan,
+      // Only for a single-round turn: with tool calls, `ttftMs` spans earlier rounds too and would understate the speed.
+      // Only for the LOCAL engine: a Turbo Link host's engine is not this machine's, and its own stats stand.
+      prefillFromTtft: localAccounting && engineKind === 'litert-lm' && allToolCalls.length === 0,
+    },
+  )
 
   // F-022: run the heuristic referee on Research persona replies before persisting.
   // Pure string/regex — synchronous, < 5ms, no IO.
