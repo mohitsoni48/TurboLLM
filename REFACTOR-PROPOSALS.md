@@ -2830,3 +2830,30 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the guard characterisation suite, `comfy-guard.test.ts`, `comfy-guard.swap.test.ts`, the media GPU hold suites, all unchanged in their assertions.
 - **Size and risk:** the ports file, the guard, and every test that fakes the engine (about 12 files); construction only.
 - **Blocks this feature?** No, but the implementer of GPGS-C-010 must keep the old fakes working, or raise the conflict as spec feedback.
+
+## MGEN-R48-RP-7 (media-generation): the reload's loaded outcome comes from the engine state, not from the start returning
+
+- **Where:** `turbollm/src/engines/comfy-guard-reload.ts` (`follow`, `onEngineState`) and `turbollm/src/engines/manager.ts:457-499`. `start` returns only after `awaitNotStarting`, which polls the state every 200 ms on `loadTiming`.
+- **Problem:** `Manager.start` settles some time after the engine reads running. Under a test clock it does not settle until shutdown. An outcome taken from its return therefore comes late. As a workaround, the reload listens to the Manager's state while an attempt is the current one, and takes the loaded outcome at the change to running.
+- **Proposal:** make `Manager.start` resolve on the state change itself (a promise the readiness check settles), so the guard can await it and drop the listener.
+- **Safety net:** the parent reload flows and the 200-sequence test, the guard restore wait suite, and the Manager start tests.
+- **Size and risk:** `manager.ts` and the guard. Every load goes through this start path.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-8 (media-generation): `comfy-guard-reload.ts` is at the 300-line limit
+
+- **Where:** `turbollm/src/engines/comfy-guard-reload.ts` has 299 non-blank lines, and GPGS-C-102.1 allows 300.
+- **Problem:** the unit holds the choice of what to reload (deferred, paused or suspended: `takeChoice`, `reloadOnReleaseInstead`, `modelKeyLoadedOnRelease`) as well as the attempt and its outcomes. The next change will not fit.
+- **Proposal:** move the choice, with its prompt cache file, into `comfy-guard-reload-choice.ts`. `ModelReload` keeps the unload, the attempt and the outcome.
+- **Safety net:** the guard characterisation, reload outcome, swap and restore wait suites.
+- **Size and risk:** two engine files; construction only.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-9 (web): biome failures that were already in the files the backend rows and the notice touch
+
+- **Where:** `turbollm/web/src/components/Shell.tsx`: NavRail is over 50 lines with complexity 20, Shell has complexity 16, and one hook has an extra dependency. `turbollm/web/src/screens/SettingsScreen.tsx` is 961 lines, with several functions over complexity 15. `turbollm/web/src/lib/api.ts` is 811 lines.
+- **Problem:** these files already broke biome's size and complexity limits before this change. This change added the state label hook to NavRail, the notice to Shell, the row classes to the Theme row, and one request function to `api.ts`.
+- **Proposal:** move NavRail's engine chip into its own component. Move SettingsScreen's General category into `screens/settings/GeneralSection.tsx`, built on `SettingRow`.
+- **Safety net:** the Shell and Settings screen tests and the row layout end-to-end test.
+- **Size and risk:** three files; construction only.
+- **Blocks this feature?** No.

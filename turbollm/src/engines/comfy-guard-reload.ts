@@ -1,11 +1,16 @@
 // The reload unit of the ComfyUI GPU guard (gpu-guard-split GPGS-D-002): the first holder's unload, the model it
-// suspends, a load deferred or paused meanwhile, and the reload when the last holder releases. The guard owns no
-// engine state: it reads the Manager and drives Manager.stopAndWait/start/load/restart, the load route's primitives.
+// suspends, a load deferred or paused meanwhile, and the reload when the last holder releases. When to start an attempt
+// and what each outcome means is the pending reload's (pending-reload.ts, MGEN-C-116); this unit decides what an
+// attempt loads and runs it. The guard owns no engine state: it reads the Manager and drives
+// Manager.stopAndWait/start/load/restart, the load route's primitives.
 import type { ConfigStore, Engine } from '../config/config'
 import type { PromptCacheKeeper } from './comfy-guard-prompt-cache'
-import type { AutoTune, SwapLock } from './comfy-guard-ports'
+import type { AutoTune, ReloadFailureRecord, ReloadLog, SwapLock } from './comfy-guard-ports'
 import { LOAD_PAUSED } from './comfy-guard-reverse-gate'
-import type { LoadHooks, Manager, StartOpts, State } from './manager'
+import { type AttemptEnd, attemptEndOf, EngineGoneError, notRunnableReason, type ReloadChoice, type ReloadRun } from './comfy-guard-reload-attempt'
+import { isActive, ReloadStarter, STOPPING, targetOf, tellEffects } from './comfy-guard-reload-attempt'
+import { BusyError, type Manager, type StartOpts, type State } from './manager'
+import { PendingReload, type PendingReloadEffect, type ReloadTarget } from './pending-reload'
 
 export interface ModelReloadCollaborators {
   store: ConfigStore
@@ -17,26 +22,18 @@ export interface ModelReloadCollaborators {
   onReloaded: (modelKey: string, engineId: string) => void
   fileExists: (path: string) => boolean
   promptCache: PromptCacheKeeper
+  log: ReloadLog
   isClaimed(): boolean
   isHeld(): boolean
+  holderCount(): number
   acquireCount(): number
   refuseLoadWhileHeld(): void
+  recordLoadFailure(opts: StartOpts, err: Error): void // the failed-load state of a reload that never reached the engine
+  reportFailure(failure: ReloadFailureRecord): void
+  reportFailureCleared(): void
   /** Tells the hold's followers that the reload or the deferred load changed. */
   announceChange(): void
 }
-
-/** One reload: the render it began under, whether a new render refused it, and the engine it starts on. */
-interface ReloadRun {
-  render: number
-  isRefused: boolean
-  engine?: Engine
-}
-
-/** The refusal of a reload whose engine was unregistered, or moved to a binary that is missing, during the render. */
-const engineGone = (name: string): string =>
-  `${name} was updated or removed while ComfyUI was rendering, so the model was not loaded again. Load it from Models.`
-
-const isActive = (state: State): boolean => state === 'running' || state === 'starting' || state === 'stopping'
 
 export class ModelReload {
   // The model unloaded for the render: the release reloads it unless a deferred or paused load takes its place.
@@ -45,12 +42,34 @@ export class ModelReload {
   private isSuspendedLoad = false
   // A load asked for while the GPU is held: it takes the place of the reload (MGEN-C-031.3, MGEN-C-035).
   private deferred: StartOpts | null = null
-  // The model the reload is loading, until its start or restart settles.
-  private reloading: { modelKey: string } | null = null
-  // The daemon is closing: a reload still waiting to spawn spawns nothing.
+  // The daemon is closing: a reload still waiting to spawn spawns nothing, and nothing is reported for it.
   private isStopped = false
+  private readonly starter: ReloadStarter
+  private readonly pending = new PendingReload<StartOpts>()
+  // The attempt whose outcome the pending reload waits for; an attempt a new render stopped is no longer it.
+  private current: ReloadRun | null = null
+  private offEngineState: (() => void) | null = null
 
-  constructor(private readonly collaborators: ModelReloadCollaborators) {}
+  constructor(private readonly collaborators: ModelReloadCollaborators) {
+    this.starter = new ReloadStarter(collaborators)
+  }
+
+  /** The attempt the pending reload waits for, followed by the engine's state while it is the one. */
+  private follow(run: ReloadRun | null): void {
+    this.current = run
+    this.offEngineState?.()
+    this.offEngineState = run ? this.collaborators.manager.onStateChange((state) => this.onEngineState(state)) : null
+  }
+
+  /** The attempt's model running is its loaded outcome, at once: the start itself settles later (MGEN-C-036.1, .5). */
+  private onEngineState(state: State): void {
+    const loading = this.pending.pending()
+    const status = this.collaborators.manager.status()
+    if (state !== 'running' || !this.current || loading?.phase !== 'loading') return
+    if (status.model?.key !== loading.options.model.key) return
+    this.follow(null)
+    this.tell(this.pending.apply({ op: 'outcome', result: 'loaded' }))
+  }
 
   /** The first holder's unload: cancels auto-tune (its probes skip the pre-start check), suspends and force-stops the
    *  primary (saving its prompt cache first), then force-stops the pool slots, whose models are not reloaded. */
@@ -59,27 +78,54 @@ export class ModelReload {
     if (isTuning) this.collaborators.autoTune.cancel()
     const state = this.collaborators.manager.status().state
     this.collaborators.promptCache.beginUnload()
+    const unloaded = isActive(state) && !isTuning ? this.collaborators.manager.currentOpts() : null
+    this.noteAcquire(unloaded)
     // 'stopping' too: a swap stopping the previous model is killed now, and the incoming load is refused.
     if (isActive(state)) await this.stopPrimary(state, isTuning)
     else this.collaborators.promptCache.keepCarriedFile()
     await this.collaborators.stopPoolSlots()
   }
 
-  /** The last release's load: the deferred load, else the paused one or the model unloaded (reload()). */
+  /** The last release's load: the deferred load, else the paused one or the model unloaded. While an attempt is still
+   *  settling it starts nothing: that attempt's outcome starts it again if it was refused (MGEN-C-036.4). */
   reloadForRelease(): Promise<void> {
-    const deferred = this.deferred
-    this.deferred = null
-    if (deferred) {
-      if (this.hasPausedLoad()) this.collaborators.manager.clearError()
-      this.forgetSuspended()
-      this.collaborators.promptCache.dropSavedFile()
-      return this.reload(deferred, null, true)
+    if (this.pending.pending()?.phase === 'loading') {
+      this.pending.apply({ op: 'release', holders: this.collaborators.holderCount() })
+      return Promise.resolve()
     }
-    const opts = this.suspended
-    const report = this.isSuspendedLoad
-    this.forgetSuspended()
-    // Taken now: an acquire landing during the reload saves the cache of the engine it stops for its own release.
-    return this.reload(opts, this.collaborators.promptCache.takeSavedFile(), report)
+    if (this.isStopped) {
+      this.collaborators.log.warn(`[comfy-guard] reload after ComfyUI failed: ${STOPPING}`)
+      return Promise.resolve()
+    }
+    const choice = this.takeChoice()
+    if (choice?.opts) this.pending.apply({ op: 'user_load', ...targetOf(choice.opts) })
+    return this.carryOut(this.pending.apply({ op: 'release', holders: this.collaborators.holderCount() }), choice)
+  }
+
+  /** The notice's load again: the failed model with its options, now or, while a holder remains, at its release. */
+  loadAgain(): boolean {
+    const failure = this.pending.failure()
+    if (!failure) return false
+    this.pending.apply({ op: 'acquire', holders: this.collaborators.holderCount(), unloaded: null })
+    if (this.collaborators.isClaimed()) {
+      this.suspended = failure.options
+      this.isSuspendedLoad = false
+    }
+    const choice: ReloadChoice = { kind: 'suspended', opts: failure.options, report: false, savedFile: null }
+    void this.carryOut(this.pending.apply({ op: 'load_again' }), choice)
+    return true
+  }
+
+  pendingReload(): (ReloadTarget<StartOpts> & { phase: 'waiting' | 'loading' }) | null {
+    return this.pending.pending()
+  }
+
+  reloadFailure(): (ReloadTarget<StartOpts> & { reason: string }) | null {
+    return this.pending.failure()
+  }
+
+  shownEngineState(managerState: string): string {
+    return this.pending.shownEngineState(managerState)
   }
 
   hasSomethingToLoad(): boolean {
@@ -129,11 +175,20 @@ export class ModelReload {
 
   /** Key of the model the reload is loading, from the release until its start or restart settles; else null. */
   modelKeyReloading(): string | null {
-    return this.reloading?.modelKey ?? null
+    return this.starter.modelKeyReloading()
   }
 
   stop(): void {
     this.isStopped = true
+    this.starter.stop()
+  }
+
+  /** The acquire told to the pending reload; one stopping the attempt still starting ends that attempt. */
+  private noteAcquire(unloaded: StartOpts | null): void {
+    const wasLoading = this.pending.pending()?.phase === 'loading'
+    const effects = this.pending.apply({ op: 'acquire', holders: this.collaborators.holderCount(), unloaded: unloaded && targetOf(unloaded) })
+    if (wasLoading && this.pending.pending()?.phase === 'waiting') this.follow(null)
+    this.tell(effects)
   }
 
   private async stopPrimary(state: State, isTuning: boolean): Promise<void> {
@@ -147,7 +202,7 @@ export class ModelReload {
     // Only a running engine has a cache and a reachable port to save it from.
     if (state === 'running' && opts) await this.collaborators.promptCache.saveBeforeStop(opts)
     this.collaborators.promptCache.keepCarriedFile()
-    console.log('[comfy-guard] ComfyUI acquired the GPU — force-unloading the model.')
+    this.collaborators.log.info('[comfy-guard] ComfyUI acquired the GPU — force-unloading the model.')
     // A load still starting is paused, not failed: marked when stopAndWait reports it, before its first await, so a
     // release landing during the kill takes `suspended` with the mark and its reload still reports.
     await this.collaborators.manager.stopAndWait({
@@ -158,117 +213,106 @@ export class ModelReload {
     })
   }
 
-  /** A new render's acquire stops the reload as it stops any load: one spawned is suspended and killed; one not
-   *  spawned yet is refused by the checks and stays the model to reload when that render ends. */
-  private async reload(opts: StartOpts | null, savedFile: string | null, report: boolean): Promise<void> {
-    const run: ReloadRun = { render: this.collaborators.acquireCount(), isRefused: false }
-    // A load the render paused (its engine is in 'error' with the paused text) is the user's latest choice: it wins
-    // over the model the render displaced, whose saved cache is then not restored.
+  /** The deferred load, else the paused one (whose engine's error holds the paused text: the user's latest choice, over
+   *  the model the render displaced, whose saved cache is then not restored), else the model unloaded. */
+  private takeChoice(): ReloadChoice | null {
+    const deferred = this.deferred
+    this.deferred = null
     const isPaused = this.hasPausedLoad()
+    if (deferred) {
+      if (isPaused) this.collaborators.manager.clearError()
+      this.forgetSuspended()
+      this.collaborators.promptCache.dropSavedFile()
+      return { kind: 'deferred', opts: deferred, report: true, savedFile: null }
+    }
+    const opts = this.suspended
+    const report = this.isSuspendedLoad
+    this.forgetSuspended()
+    // Taken now: an acquire landing during the reload saves the cache of the engine it stops for its own release.
+    const savedFile = this.collaborators.promptCache.takeSavedFile()
+    if (isPaused) return { kind: 'paused', opts: this.collaborators.manager.restartOpts(), report: false, savedFile: null }
+    return opts ? { kind: 'suspended', opts, report, savedFile } : null
+  }
+
+  /** Writes the pending reload's log lines and reports, then starts the attempt it asks for, if any. */
+  private carryOut(effects: PendingReloadEffect<StartOpts>[], choice: ReloadChoice | null): Promise<void> {
+    this.tell(effects)
+    const start = effects.find((effect) => effect.kind === 'start')
+    if (!start) return Promise.resolve()
+    const run: ReloadRun = { render: this.collaborators.acquireCount(), isRefused: false }
+    this.follow(run)
+    return this.attempt(run, choice ?? { kind: 'suspended', opts: start.options, report: false, savedFile: null })
+  }
+
+  private async attempt(run: ReloadRun, choice: ReloadChoice): Promise<void> {
+    const opts = choice.opts
+    let end: AttemptEnd
     try {
-      if (isPaused) await this.resumePausedLoad(run)
-      else if (opts) await this.reloadModel(run, opts, savedFile, report)
-    } catch (e) {
-      this.settleFailure(run, e, isPaused ? null : opts, savedFile, report)
-    }
-  }
-
-  private async resumePausedLoad(run: ReloadRun): Promise<void> {
-    const recorded = this.collaborators.manager.restartOpts()
-    if (recorded && !this.isReloadable(recorded)) {
-      this.collaborators.manager.clearError()
-      return
-    }
-    const resume = recorded && this.onEngineNow(recorded)
-    run.engine = resume?.engine
-    console.log('[comfy-guard] ComfyUI released the GPU — loading the model whose load it paused.')
-    const checks = this.checksFor(run)
-    await this.underSwapLock(resume?.model.key, async () => {
-      const manager = this.collaborators.manager
-      await (resume && resume !== recorded ? manager.load(resume, checks) : manager.restart(checks))
-      this.noteReloaded(run, resume)
-    })
-  }
-
-  private async reloadModel(run: ReloadRun, opts: StartOpts, savedFile: string | null, report: boolean): Promise<void> {
-    if (!this.isReloadable(opts)) return
-    const start = this.onEngineNow(opts)
-    run.engine = start.engine
-    console.log('[comfy-guard] ComfyUI released the GPU — reloading the previous model.')
-    const checks = this.checksFor(run)
-    await this.underSwapLock(start.model.key, async () => {
-      await this.collaborators.manager.start(start, checks, report)
-      this.noteReloaded(run, start)
-    })
-    // After the swap lock: a cache saved from the old build of a moved engine names its version, so is not restored.
-    if (savedFile) await this.collaborators.promptCache.restoreWhenRunning(start, savedFile, run.render)
-  }
-
-  /** A failure is logged; a refusal by a new render keeps the model (and its cache) for that render's release, unless
-   *  that render's acquire suspended a model loaded since (the user's newer choice). */
-  private settleFailure(run: ReloadRun, e: unknown, opts: StartOpts | null, savedFile: string | null, report: boolean): void {
-    if (!run.isRefused) {
-      console.warn(`[comfy-guard] reload after ComfyUI failed: ${e instanceof Error ? e.message : e}`)
-      return
-    }
-    if (!opts || this.suspended) return
-    this.suspended = opts
-    this.isSuspendedLoad = report
-    this.collaborators.promptCache.keepSavedFile(savedFile)
-  }
-
-  /** Checked inside the load gate and again right before the spawn: between the two the start awaits its preflight
-   *  and a port, where an acquire found the engine stopped. An engine unregistered or moved during the render is
-   *  refused too: starting the old options ran a binary that no longer exists. */
-  private checksFor(run: ReloadRun): LoadHooks {
-    const refuse = () => {
-      if (this.isStopped) throw new Error('the daemon is stopping')
-      run.isRefused = this.collaborators.isClaimed()
-      this.collaborators.refuseLoadWhileHeld()
-      if (run.engine && this.collaborators.engineLookup(run.engine.id)?.binPath !== run.engine.binPath) {
-        throw new Error(engineGone(run.engine.name))
+      const c = this.collaborators
+      const notRunnable = opts && notRunnableReason(opts, c.engineLookup(opts.engine.id), c.fileExists, c.store.snapshot().activeEngineId)
+      if (opts && notRunnable) {
+        if (choice.kind === 'paused' && !(notRunnable instanceof EngineGoneError)) this.collaborators.manager.clearError()
+        end = { result: 'failed', error: notRunnable, isRecorded: false }
+      } else {
+        await this.starter.start(run, choice)
+        end = attemptEndOf(this.collaborators.manager.status(), opts)
       }
+    } catch (e) {
+      end = this.thrownEnd(run, e, opts)
     }
-    return { beforeStart: async () => refuse(), beforeSpawn: refuse }
+    if (run !== this.current) return
+    this.follow(null)
+    await this.settle(end, choice)
   }
 
-  /** Under the gateway's swap lock, taken before the first await: a gateway request for this model waits for the
-   *  reload instead of evicting it or loading a second copy. `modelKey` is named as reloading until `fn` settles. */
-  private underSwapLock(modelKey: string | undefined, fn: () => Promise<void>): Promise<void> {
-    const mine = modelKey ? { modelKey } : null
-    if (mine) {
-      this.reloading = mine
-      this.collaborators.announceChange()
-    }
-    return this.collaborators.swapLock(fn).finally(() => {
-      if (!mine || this.reloading !== mine) return
-      this.reloading = null
-      this.collaborators.announceChange()
-    })
-  }
-
-  /** The router records the model the reload brought up as the model last loaded (the Manager records nothing), once
-   *  it runs and no new render has begun. Called under the swap lock, so no gateway load queued behind records first. */
-  private noteReloaded(run: ReloadRun, opts: StartOpts | null | undefined): void {
+  private thrownEnd(run: ReloadRun, e: unknown, opts: StartOpts | null): AttemptEnd {
+    const error = e instanceof Error ? e : new Error(String(e))
+    // A reload the daemon's stop cut short, or whose refusal the stop overtook, reports nothing (MGEN-C-036.5, SF-6).
+    if (this.isStopped) return { result: 'stopped' }
+    if (run.isRefused) return { result: 'refused' }
     const status = this.collaborators.manager.status()
-    if (!opts || this.collaborators.acquireCount() !== run.render || status.state !== 'running') return
-    if (status.model?.key === opts.model.key) this.collaborators.onReloaded(opts.model.key, opts.engine.id)
+    if (error instanceof BusyError) return attemptEndOf(status, opts, true)
+    const isRecorded = status.state === 'error' && status.err?.message === error.message
+    return { result: error instanceof EngineGoneError ? 'failed' : 'unreported', error, isRecorded }
   }
 
-  /** `o` on its engine as the registry has it now, when an update kept the engine's id but moved its binary to another
-   *  path that exists; else `o` itself, which the checks refuse when its engine is gone or its binary missing. */
-  private onEngineNow(o: StartOpts): StartOpts {
-    const now = this.collaborators.engineLookup(o.engine.id)
-    if (!now || now.binPath === o.engine.binPath || !this.collaborators.fileExists(now.binPath)) return o
-    return { ...o, engine: now }
+  /** The attempt's one outcome (MGEN-C-116). A refused attempt keeps its model (and cache) for the release that next
+   *  leaves no holder, unless that render's acquire suspended a model loaded since (the user's newer choice). */
+  private async settle(end: AttemptEnd, choice: ReloadChoice): Promise<void> {
+    if (end.result === 'failed' || end.result === 'unreported') return this.settleFailed(end, choice.opts)
+    if (end.result === 'stopped') return void this.pending.apply({ op: 'replaced' })
+    if (end.result === 'replaced') return this.tell(this.pending.apply({ op: 'replaced' }))
+    if (end.result === 'loaded') return this.tell(this.pending.apply({ op: 'outcome', result: 'loaded' }))
+    return this.settleRefused(choice)
   }
 
-  /** A model loads only on the engine the user selected: one switched, disabled or deleted during the render leaves
-   *  the model unloaded (a paused load's refusal is cleared with it). */
-  private isReloadable(o: StartOpts): boolean {
-    if (this.isOnSelectedEngine(o)) return true
-    console.log(`[comfy-guard] ComfyUI released the GPU — not reloading ${o.model.name}: ${o.engine.name} is no longer the selected engine.`)
-    return false
+  /** A failure is logged with the model and the reason, put in the engine's failed-load state and reported; a start
+   *  that failed for any reason but its engine is logged only (GPGS-C-005.10, SPEC-FEEDBACK MGEN-R48-IMPL-SF-1). */
+  private settleFailed(end: Extract<AttemptEnd, { error: Error }>, opts: StartOpts | null): void {
+    const reason = end.error.message
+    if (end.result === 'unreported') {
+      this.pending.apply({ op: 'replaced' })
+      this.collaborators.log.warn(`[comfy-guard] ${opts?.model.name ?? 'the model'}: reload after ComfyUI failed: ${reason}`)
+      return
+    }
+    if (opts && !end.isRecorded) this.collaborators.recordLoadFailure(opts, end.error)
+    this.tell(this.pending.apply({ op: 'outcome', result: 'failed', reason }))
+  }
+
+  private async settleRefused(choice: ReloadChoice): Promise<void> {
+    if (choice.kind !== 'paused' && choice.opts && !this.suspended) {
+      this.suspended = choice.opts
+      this.isSuspendedLoad = choice.report
+      this.collaborators.promptCache.keepSavedFile(choice.savedFile)
+    }
+    const effects = this.pending.apply({ op: 'outcome', result: 'refused' })
+    if (!effects.some((effect) => effect.kind === 'start')) return this.tell(effects)
+    if (this.isStopped) return void this.pending.apply({ op: 'replaced' })
+    await this.carryOut(effects, this.takeChoice())
+  }
+
+  private tell(effects: PendingReloadEffect<StartOpts>[]): void {
+    tellEffects(effects, this.collaborators)
   }
 
   private isOnSelectedEngine(o: StartOpts): boolean {

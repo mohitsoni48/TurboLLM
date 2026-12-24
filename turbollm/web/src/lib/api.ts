@@ -672,6 +672,12 @@ export function restartEngine(): Promise<{ ok: true }> {
   return request<{ ok: true }>('/api/v1/engine/restart', { method: 'POST', json: {} })
 }
 
+/** The reload-failed notice's load again (MGEN-C-036.8): the daemon loads the failed model with its recorded options,
+ *  at once or once ComfyUI frees the GPU. */
+export function reloadAgain(): Promise<{ ok: true }> {
+  return request<{ ok: true }>('/api/v1/engine/reload-again', { method: 'POST', json: {} })
+}
+
 // ── Engine logs ───────────────────────────────────────────────────────────────
 /** `model`: a pool slot's model key (one of the response's `slots`) to read that slot's log; omitted, the primary's. */
 export function getEngineLogs(tail = 200, model?: string): Promise<EngineLogs> {

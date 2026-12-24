@@ -16,6 +16,7 @@ import { applyMgenEvent, isMgenEvent } from './mgen-stream'
 import { followGalleryNotices, type GalleryNoticeFollower } from './mggl-stream'
 import { applyMgnbEvent, isMgnbEvent } from './mgnb-stream'
 import { applyMgwfEvent, isMgwfEvent } from './mgwf-stream'
+import { applyReloadEvent, isReloadEvent } from './reload-stream'
 import { subscribeSse, type SseMessage } from './sse'
 
 export const eventsStreamUrl = '/api/v1/events'
@@ -135,15 +136,16 @@ function openStream(qc: QueryClient, resyncOnOpen: boolean): () => void {
   }
 }
 
-/** The stream also carries media generation's events for a credential that may follow it (MGEN-C-105), and
- *  media-generation/nsfw-blur's: each one changes the media status query or a record in place rather than
- *  invalidating it. The gallery sees every message first and takes
- *  the media notices (MGGL-C-005). */
+/** The stream also carries media generation's events for a credential that may follow it (MGEN-C-105),
+ *  media-generation/nsfw-blur's and the reload failures (reload-stream.ts): each one changes the media status query
+ *  or a record in place rather than invalidating it. The gallery sees every message first and takes the media
+ *  notices (MGGL-C-005). */
 function applyMessage(qc: QueryClient, msg: SseMessage, gallery: GalleryNoticeFollower): void {
   if (gallery.observe(msg.event, msg.data)) return
   if (isMgenEvent(msg.event)) applyMgenEvent(qc, msg.event, msg.data)
   else if (isMgwfEvent(msg.event)) applyMgwfEvent(qc, msg.event, msg.data)
   else if (isMgnbEvent(msg.event)) applyMgnbEvent(qc, msg.event, msg.data)
+  else if (isReloadEvent(msg.event)) applyReloadEvent(qc, msg.event, msg.data)
   else applyInvalidation(qc, msg)
 }
 

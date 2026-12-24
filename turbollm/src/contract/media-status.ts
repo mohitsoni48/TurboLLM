@@ -28,6 +28,9 @@ export type MediaGenerationStatus = {
   modes: string[]
   /** The backend selected in Settings > Media generation (`comfyui` or `forward`). */
   backend: string
+  /** The backends the daemon's platform offers (MGEN-C-009, MGEN-W-001.2): `comfyui` on a desktop daemon, `forward` on
+   *  the Android app's. One is shown as a read-only line, more as a choice. Absent from an older daemon. */
+  offered?: string[]
   /** The queue phase: `idle`, `running` or `reloading`. */
   phase: string
   hold_reason: MediaHoldReason

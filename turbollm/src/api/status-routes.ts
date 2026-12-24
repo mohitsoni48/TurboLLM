@@ -8,6 +8,7 @@ import { enabledFeatures } from '../features'
 import { isTerminalBackendAvailable } from '../terminal/terminal-routes'
 import { classifyLoadFailure } from '../telemetry/classify'
 import { buildModelStatus } from './status-view'
+import { withReload } from '../services/reload-status'
 import { failedLoadView } from './failed-load-view'
 import { jevStatus } from './jev-status'
 import { layaStatus } from './laya-status'
@@ -65,7 +66,7 @@ export function registerStatusRoutes(app: Hono, d: Deps, jobs: EngineJobs): void
     if (launchCommand) engine.launchCommand = launchCommand
     const payload = {
       version: d.version,
-      engine,
+      engine: withReload(c, d, engine),
       model: core.model,
       // Last model the user loaded (config-tracked) — lets `turbollm launch` auto-load the
       // true last-used model instead of guessing the first library entry (F-034).

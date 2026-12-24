@@ -82,6 +82,8 @@ export class MediaStatusBoard {
       availability: availability.state,
       modes: [...availability.modes],
       backend: this.deps.backend(),
+      // Forwarding is the Android app's only backend; a desktop daemon offers ComfyUI (MGEN-W-001.2).
+      offered: this.deps.forwarding ? ['forward'] : ['comfyui'],
       phase: typeof queue.phase === 'string' ? queue.phase : 'idle',
       hold_reason: (queue.hold_reason ?? null) as MediaHoldReason,
       queue_length: queued,

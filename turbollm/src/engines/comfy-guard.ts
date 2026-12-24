@@ -14,13 +14,13 @@ import { existsSync } from 'node:fs'
 import { emitInvalidation } from '../events/bus'
 import { stderrWarn } from '../observability/warn-line'
 import { GpuHolders } from './comfy-guard-holders'
-import type { ComfyGuardPorts, ComfyStatus, GpuHolder, GuardClock, GuardGateway } from './comfy-guard-ports'
+import type { ComfyGuardPorts, ComfyStatus, GpuHolder, GuardClock, GuardGateway, ReloadFailureRecord } from './comfy-guard-ports'
 import { PromptCacheKeeper } from './comfy-guard-prompt-cache'
 import { ModelReload } from './comfy-guard-reload'
 import { ReverseGate } from './comfy-guard-reverse-gate'
-import type { StartOpts } from './manager'
+import type { Manager, StartOpts } from './manager'
 
-export type { ComfyGuardPorts, ComfyStatus, FetchImpl, GpuHolder, GuardClock, GuardGateway } from './comfy-guard-ports'
+export type { ComfyGuardPorts, ComfyStatus, FetchImpl, GpuHolder, GuardClock, GuardGateway, ReloadFailureRecord } from './comfy-guard-ports'
 
 const REQUIRED_PORTS = ['store', 'manager', 'http', 'clock', 'stopPoolSlots', 'autoTune', 'swapLock', 'engineLookup', 'onReloaded'] as const
 
@@ -62,6 +62,8 @@ export class ComfyGuard {
   private readonly reverseGate: ReverseGate
   private readonly promptCache: PromptCacheKeeper
   private readonly modelReload: ModelReload
+  private readonly failureListeners = new Set<(failure: ReloadFailureRecord) => void>()
+  private readonly clearedListeners = new Set<() => void>()
 
   constructor(private readonly ports: ComfyGuardPorts) {
     for (const name of REQUIRED_PORTS) {
@@ -99,10 +101,19 @@ export class ComfyGuard {
       onReloaded: ports.onReloaded,
       fileExists: existsSync,
       promptCache: this.promptCache,
+      log: { info: (line) => console.log(line), warn: (line) => console.warn(line) },
       isClaimed: () => this.holders.isClaimed(),
       isHeld: () => this.holders.isHeld(),
+      holderCount: () => this.holders.holderList().length,
       acquireCount: () => this.holders.acquireCount(),
       refuseLoadWhileHeld: () => this.reverseGate.refuseLoadWhileHeld(),
+      recordLoadFailure: (opts, err) => recordFailedLoad(manager, opts, err),
+      reportFailure: (failure) => {
+        for (const listener of [...this.failureListeners]) listener(failure)
+      },
+      reportFailureCleared: () => {
+        for (const listener of [...this.clearedListeners]) listener()
+      },
       announceChange: () => this.holders.announceChange(),
     })
   }
@@ -184,6 +195,42 @@ export class ComfyGuard {
     return this.modelReload.modelKeyReloading()
   }
 
+  /** The pending reload of MGEN-C-116 while one waits for a holder or loads; else null. */
+  pendingReload(): { modelKey: string; modelName: string; phase: 'waiting' | 'loading' } | null {
+    const pending = this.modelReload.pendingReload()
+    return pending && { modelKey: pending.options.model.key, modelName: pending.model, phase: pending.phase }
+  }
+
+  /** The reported failed reload the notice shows, until its model runs or a newer failure replaces it; else null. */
+  reloadFailure(): ReloadFailureRecord | null {
+    const failure = this.modelReload.reloadFailure()
+    return failure && { modelKey: failure.options.model.key, modelName: failure.model, options: failure.options, reason: failure.reason }
+  }
+
+  /** The engine state the status shows for the Manager's `managerState`: reload pending, or starting while the reload
+   *  loads, never stopped while a reload is pending (MGEN-C-036.9). */
+  shownEngineState(managerState: string): string {
+    return this.modelReload.shownEngineState(managerState)
+  }
+
+  /** Calls `listener` with each reported failed reload; returns the unsubscribe. */
+  onReloadFailure(listener: (failure: ReloadFailureRecord) => void): () => void {
+    this.failureListeners.add(listener)
+    return () => this.failureListeners.delete(listener)
+  }
+
+  /** Calls `listener` when the reported failure is no longer shown (its model runs); returns the unsubscribe. */
+  onReloadFailureCleared(listener: () => void): () => void {
+    this.clearedListeners.add(listener)
+    return () => this.clearedListeners.delete(listener)
+  }
+
+  /** The notice's load again: the failed model with its recorded options, now or once no holder remains (MGEN-C-036.8).
+   *  False when no failure is recorded. */
+  loadAgain(): boolean {
+    return this.modelReload.loadAgain()
+  }
+
   snapshot(): ComfyStatus {
     const cfg = this.ports.store.snapshot().comfyui
     return {
@@ -213,4 +260,11 @@ export class ComfyGuard {
 function leaseMinutesFromEnvironment(): number {
   const minutes = Number(process.env.TURBOLLM_COMFY_LEASE_MIN)
   return Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_LEASE_MINUTES
+}
+
+/** The engine's failed-load state for a reload that never reached it. A manager without that record (a double of the
+ *  guard's older surface) keeps its state; the failure is still logged and reported. */
+function recordFailedLoad(manager: Manager, opts: StartOpts, err: Error): void {
+  const record = (manager as Partial<Pick<Manager, 'recordLoadFailure'>>).recordLoadFailure
+  record?.call(manager, opts, err)
 }

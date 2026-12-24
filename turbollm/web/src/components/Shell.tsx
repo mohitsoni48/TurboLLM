@@ -8,7 +8,7 @@ import { useRoutinesWithLatestRun } from '../lib/routine-queries'
 import { useSettings } from '../lib/queries'
 import { track } from '../lib/api'
 import { rememberWorkspacePath, resolveNavTarget } from '../lib/workspace-nav'
-import { StateChip } from './StateChip'
+import { StateChip, useEngineStateLabel } from './StateChip'
 import { BoltMark } from './Logo'
 import { HardwareBar } from './HardwareBar'
 import { RemoteChip } from './RemoteChip'
@@ -16,6 +16,7 @@ import { EngineProvisionBanner } from './EngineProvisionBanner'
 import { EngineLoadErrorBanner } from './EngineLoadErrorBanner'
 import { AppUpdateRailSlot } from './AppUpdateControl'
 import { MediaStatusChip } from '../media/MediaStatusChip'
+import { ReloadNotice } from '../media/ReloadNotice'
 import {
   Tooltip,
   TooltipContent,
@@ -112,6 +113,8 @@ export function Shell({
         <div style={{ paddingTop: 'var(--tllm-safe-top)' }}>
           {/* The media generation status chip (MGEN-C-080): the header row of every shell screen. */}
           {!onOnboarding && <MediaStatusChip />}
+          {/* The reload-failed notice (MGEN-C-036.7): beside the chip, on every shell screen. */}
+          {!onOnboarding && <ReloadNotice />}
           <EngineProvisionBanner status={status} />
           <EngineLoadErrorBanner status={status} />
         </div>
@@ -144,6 +147,7 @@ function NavRail({
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const engineState = status?.engine.state ?? 'stopped'
+  const stateLabel = useEngineStateLabel()
   const activeDownloads = status?.downloads.active ?? 0
 
   // Record the current /workspace/* sub-route (Chat conversation, Code session, or Routines) so
@@ -320,7 +324,8 @@ function NavRail({
             <button
               type="button"
               onClick={() => { track('engines', 'open_engines_from_nav_chip'); navigate('/engines') }}
-              aria-label={`Engine: ${engineState} — open Engines`}
+              data-testid="shell.engine_state"
+              aria-label={`Engine: ${stateLabel(engineState)} — open Engines`}
               className="flex items-center justify-center rounded-full transition-colors xl:justify-start"
             >
               {/* Collapsed rail: dot only */}

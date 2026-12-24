@@ -1,7 +1,7 @@
 // The types the ComfyUI GPU guard and its units share (gpu-guard-split GPGS-SF-6: types only). Kept apart from
 // comfy-guard.ts so the units can name them without importing the guard that composes them.
 import type { ConfigStore, Engine } from '../config/config'
-import type { Manager } from './manager'
+import type { Manager, StartOpts } from './manager'
 
 /** The subset of the global `fetch` the guard needs (the reverse gate and the prompt-cache save and restore). */
 export type FetchImpl = (input: string, init?: RequestInit) => Promise<{ ok: boolean; status: number }>
@@ -72,4 +72,18 @@ export interface ComfyGuardPorts {
   onReloaded: (modelKey: string, engineId: string) => void
   /** Crash-recovery lease in minutes; else TURBOLLM_COMFY_LEASE_MIN when positive, else 30. */
   leaseMinutes?: number
+}
+
+/** A reported failed reload (MGEN-C-116): the model, the load options it was to load with, and the reason shown. */
+export interface ReloadFailureRecord {
+  modelKey: string
+  modelName: string
+  options: StartOpts
+  reason: string
+}
+
+/** Where the guard's reload writes its lines: the daemon's console, a capture in tests. */
+export interface ReloadLog {
+  info(line: string): void
+  warn(line: string): void
 }

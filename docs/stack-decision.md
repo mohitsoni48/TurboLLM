@@ -397,3 +397,25 @@ stream in `holdOpen` (lanAuth's admission, as every SSE stream) and, through the
 (`ConfigStore.onUpdate` plus `keyHashStillAccepted(hash, d, { ext: true })`), aborts it once its key is no longer
 accepted; abort closes only the subscription, so the run goes on. No library, no change to `auth.ts`.
 Evidence: `src/rtmd/test/ext-revoked-stream.test.ts` (E1 from a LAN peer and from the host, E2 kept open).
+
+## media-generation revision 48 and gpu-guard-split revision 10 slice (the model reload after a render, the backend rows)
+
+### The pending reload is one plain state record (MGEN-C-116)
+How: `src/engines/pending-reload.ts` is a class that does no I/O. Its `apply(op)` returns the effects: start, log,
+report and clear. `ModelReload` (`comfy-guard-reload.ts`) feeds it the holder count, the unload, each attempt's
+outcome, the user's load and load again, and then carries out the effects. `ReloadStarter`
+(`comfy-guard-reload-attempt.ts`) runs the start. No library added.
+Evidence: `src/media/test/vectors-pending-reload.test.ts` and the guard reload outcome suite.
+
+### Reload failures go on the existing event channel, gated per credential (MGEN-C-036.7, SF-7)
+How: `src/services/event-channel.ts` joins the media feed with a reload feed. The reload feed writes the guard's
+listener calls as `engine.reload_failed` and `engine.reload_cleared`, and opens only for the owner or a credential
+that holds `models:load`. lanAuth admits `models:load` to `/api/v1/events`. `POST /api/v1/engine/reload-again` is
+registered beside the channel (`src/api/reload-routes.ts`), so `registerApi`'s route table stays the same.
+Evidence: the parent reload flows (SF-7, pr-008, pr-013, SF-5).
+
+### Web: the notice reads TanStack Query, with no new store
+How: `lib/reload-stream.ts` keeps the last reload event in the query cache under `['reload-event']`. `ReloadNotice`
+shows the newer of that event and the status read's `engine.reloadFailure`. A dismiss is saved in `localStorage`.
+`components/SettingRow.tsx` holds the General row layout's classes and the `data-part` markers.
+Evidence: the web reload notice and backend rows suites, and the row layout end-to-end test.

@@ -2508,3 +2508,35 @@ Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript
 - **Options:**
   - (a) Also admit `models:load` to the event channel, for the reload events only.
   - (b) The notice needs `config:read` too: reword the assumption.
+
+## media-generation and gpu-guard-split · web-typescript (implementation, contract revisions 48 and 10): conflicts found while building the reload
+
+### MGEN-R48-IMPL-SF-1: a start rejected for a reason other than its engine is only logged (GPGS-C-005.10, gg-042; MGEN-C-116)
+
+- **Conflict:** MGEN-C-116 says every error that is not a refusal is a reported failure: a log line, the failed-load state, the status field and the event. gpu-guard-split vector gg-042 runs on both builds. It expects a start rejected with `spawn failed: no free port` to write one warn line and report nothing.
+- **Built:** the GPGS reading. A start that throws anything other than "engine gone" or "no longer selected" writes `[comfy-guard] <model>: reload after ComfyUI failed: <reason>` as a warning and reports nothing. Two cases are reported: a start whose engine exits (the failed-load state), and an engine that is gone or no longer selected.
+- **Ask:** say which rule applies to a start that throws before the engine runs (no free port, a preflight error).
+
+### MGEN-R48-IMPL-SF-2: SF-6 (a stop reports nothing) against the guard characterisation GPGS-C-002.6 / GPGS-C-005.9
+
+- **Conflict:** the owner's SF-6 says a reload under way when the daemon stops writes no outcome line and no notice. The parent SF-6 test asserts no `[comfy-guard]` line after the announce. The guard characterisation test GPGS-C-002.6 GPGS-C-005.9 pauses the same start at its spawn point and stops the guard. It then expects exactly one warn line, `the daemon is stopping`. The spec text of GPGS-C-002.6 and .9 does not ask for that line.
+- **Built:** SF-6, because MGEN-C-036 is authoritative for gpu-guard-split (owner's SF-1/SF-2). The characterisation test therefore fails on its line count. A release that arrives after the stop still writes the line (gg-041, gg-072).
+- **Ask:** either drop the line count from the characterisation test, or say the line is wanted and that SF-6 allows it.
+
+### MGEN-R48-IMPL-SF-3: an engine gone during the render is a reported failure (GPGS-C-010.7), but two engine swap tests expect no failure
+
+- **Conflict:** GPGS-C-010.7 and MGEN-C-116 cover an engine that is removed during the render, or moved to a binary that does not exist. Both put it in the failed-load state with the engine gone text. The two engine swap tests "an engine purged during a render" and "an engine moved to a binary that is missing during a render" assert `state: 'stopped'` and `err: null` afterwards.
+- **Built:** GPGS-C-010.7. The two swap tests fail on the state: they get `error` with the engine gone text.
+- **Ask:** update the two swap tests to expect the failed-load state.
+
+### MGEN-R48-IMPL-SF-4: the judge for ERRS-C-001.11 forbids the model name in every log line, including the reload announce (ERRS-C-001.11; MGEN-C-036.5, .6)
+
+- **Conflict:** ERRS-C-001.11 says no restore skip line names the model. The `errs_warn_lines` judge in the error-surfacing restore tests uses `forbidden: [errs-model-7c1a]`, and it checks every captured line, not only the skip lines. MGEN-C-036.5 and .6 need the announce line and the outcome line to name the model. The parent never-dropped test pairs those two lines by the model name.
+- **Built:** the announce `[comfy-guard] ComfyUI released the GPU — reloading <model>.` and one outcome line that names the model. The skip lines do not name it. Cases ro-002, ro-003, ro-006, ro-013, ro-014 and ro-015 fail on `leak`, and every leak comes from the announce or outcome line.
+- **Ask:** either limit `forbidden` for ERRS-C-001.11 to that check's own lines (those containing every `names` entry), or say the announce must not name the model, which means MGEN-C-036.5 must change.
+
+### MGEN-R48-IMPL-SF-5: the event's load options carry only the context size
+
+- **Open:** MGEN-C-116 says the failure is sent with the model's "load options". The recorded start options include absolute paths: the engine binary, the model file, and files named in `extraArgs`, such as a projector. The event reaches remote credentials that hold `models:load`.
+- **Built:** `options: { ctx }`, the context size the model was loaded with. The full options stay on the daemon, and load again uses them.
+- **Ask:** name the load options the event should carry.

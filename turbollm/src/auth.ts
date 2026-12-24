@@ -824,6 +824,8 @@ export function requiredCapability(method: string, path: string): LinkCapability
   // names). Only a caller that may load models needs the confirmation this feeds, and routine
   // names are not a `models:use` read. Read-only surface: a write maps to nothing.
   if (path === '/api/v1/activity') return read ? 'models:load' : null
+  // The reload-failed notice's load again (MGEN-C-036.8): the notice shows to any credential with models:load (SF-7).
+  if (path === '/api/v1/engine/reload-again') return read ? null : 'models:load'
   // C2 (Phase 5 final review): the actual chat surface the web SPA calls — conversations
   // (send/edit/regenerate/branch/tool-approval/folder-move/save-skill/export/share/import),
   // folders, auto-memory, the tool catalog, and (read-only) hardware info. None of it touches
@@ -1149,8 +1151,9 @@ function holdToRemoteGrant(c: Context, resolved: DeepReadonly<ApiKey>, next: Nex
   // The credential read answers any admitted token what its grant holds; it needs no capability (CHEF-C-090.8).
   if (c.req.path === WHOAMI_PATH) return remoteGrant.run(true, next)
   const need = requiredCapability(c.req.method, c.req.path)
-  // The event channel also carries media events (MGEN-C-105): `media:generate` admits a caller to it as well.
-  const forMedia = c.req.path === '/api/v1/events' && hasCapability(resolved, 'media:generate')
+  // The event channel also carries media events (MGEN-C-105) and the reload failures (MGEN-C-036.7, SF-7):
+  // `media:generate` or `models:load` admits a caller to it as well.
+  const forMedia = c.req.path === '/api/v1/events' && (hasCapability(resolved, 'media:generate') || hasCapability(resolved, 'models:load'))
   // The /v1 media endpoints keep the gateway's own refusal body below (MGAP-C-070.2).
   const mediaBody = (need === 'media:generate' && !isMediaApiPath(c.req.path)) || c.req.path === '/api/v1/events'
   if (!forMedia && mediaBody && !(need && hasCapability(resolved, need))) {
