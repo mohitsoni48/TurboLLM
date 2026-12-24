@@ -33,11 +33,15 @@ export interface WorkflowRecord {
   mapping: Record<WorkflowField, Target[]>
   ranges: Partial<Record<RangedField, FieldRangeSetting>>
   multiple: number
-  presets: (Size & { name: PresetName; default: boolean })[] | null
+  presets: SizePreset[] | null
   frames: { fps: number; rule: FrameRule } | null
+  /** Defaults only: the native size of the entry's model (MGWF-C-066.1); null for an imported workflow. */
+  native: Size | null
   /** Defaults only: the model files the manifest lists. */
   models: ModelFileEntry[]
 }
+
+export type SizePreset = Size & { name: PresetName; default: boolean }
 
 export type RecordMapping = Record<WorkflowField, Target[]>
 
@@ -73,13 +77,29 @@ export interface EnteredSettings {
   multiple?: number
 }
 
+/** What a default's manifest entry states about sizes (MGWF-C-066, MGWF-C-102); an imported workflow states nothing. */
+export interface StatedSizes {
+  native: Size | null
+  /** Presets the entry lists; when absent they follow from the native size. */
+  presets: SizePreset[] | null
+}
+
+const NOTHING_STATED: StatedSizes = { native: null, presets: null }
+
 /** The ranges, presets and frame settings of a record from what was entered and what its file holds. */
-export function settleFields(kind: 'default' | 'imported', mode: Mode, graph: Graph, mapping: RecordMapping, entered: EnteredSettings): SettleOutcome {
+export function settleFields(
+  kind: 'default' | 'imported',
+  mode: Mode,
+  graph: Graph,
+  mapping: RecordMapping,
+  entered: EnteredSettings,
+  stated: StatedSizes = NOTHING_STATED,
+): SettleOutcome {
   const frames = makesVideo(mode) ? settledFrames(entered.frames) : null
   const { ranges, problems } = settledRanges(kind, mode, graph, mapping, entered, frames)
   if (problems.length > 0) return { ok: false, problems }
   const multiple = entered.multiple ?? MGWF_VALUES.sizeMultiple
-  const presets = sizePresets(kind, mode, graph, mapping, ranges, multiple)
+  const presets = sizePresets({ kind, mode, graph, mapping, ranges, multiple, stated })
   if (presets) for (const side of ['width', 'height'] as const) sideDefault(ranges, side, presets)
   return { ok: true, settled: { ranges, multiple, presets, frames } }
 }
@@ -116,20 +136,25 @@ function rangeFor(kind: 'default' | 'imported', mode: Mode, field: RangedField, 
   return fieldRange({ mode, field, entered: values, fileValue: file ?? 0, ...(fps === undefined ? {} : { fps }) })
 }
 
-function sizePresets(
-  kind: 'default' | 'imported',
-  mode: Mode,
-  graph: Graph,
-  mapping: RecordMapping,
-  ranges: SettledFields['ranges'],
-  multiple: number,
-): WorkflowRecord['presets'] {
+interface PresetSource {
+  kind: 'default' | 'imported'
+  mode: Mode
+  graph: Graph
+  mapping: RecordMapping
+  ranges: SettledFields['ranges']
+  multiple: number
+  stated: StatedSizes
+}
+
+/** The presets of a workflow whose width and height are supported: the ones its manifest entry lists, else the rule's. */
+function sizePresets({ kind, mode, graph, mapping, ranges, multiple, stated }: PresetSource): WorkflowRecord['presets'] {
   const { width, height } = ranges
   if (!width || !height) return null
+  if (stated.presets) return stated.presets.map((preset) => ({ ...preset }))
   const fileWidth = fileValue(graph, mapping, 'width')
   const fileHeight = fileValue(graph, mapping, 'height')
   const fileSize = fileWidth !== null && fileHeight !== null ? { width: fileWidth, height: fileHeight } : null
-  const offered = workflowPresets({ kind, mode, width: [width.min, width.max], height: [height.min, height.max], multiple, fileSize })
+  const offered = workflowPresets({ kind, mode, width: [width.min, width.max], height: [height.min, height.max], multiple, fileSize, native: stated.native })
   return offered.presets.map((preset) => ({ ...preset, default: preset.name === offered.default }))
 }
 

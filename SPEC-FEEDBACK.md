@@ -2517,3 +2517,48 @@ From the revision 18 seam plan (`docs/dexter/media-generation-workflows-web-type
 - **Status:** Proposed by the implementer (plan R18.4), test author to confirm.
 - **Proposal:** the harness's section state hook "makes the daemon's capabilities read report a `fixtures/cards-*.json` state". The proposed binding follows `web/e2e/mgnb-card-blur.spec.ts`: the Playwright suite runs the real app on the Vite dev server and answers the capabilities read by `page.route` with the fixture converted to `@contract/media-workflows`. This adds no test hook to the daemon.
 - **Alternative:** if a daemon-side hook is required, a test-build-only `MediaBootOptions.workflowCardsState`.
+
+
+## media-generation/workflows · web-typescript (implementation, contract revision 18): found while building
+
+### MGWF-R18-IMPL-SF-1: The shipped image to video default cannot "keep the video presets" without a graph change (MGWF-C-066.1, MGWF-C-066.9, MGWF-C-002, owner decision SF-1)
+
+- **Test:** `turbollm/src/media/workflows/test/mgwf-native-size.test.ts`, "MGWF-C-066.9 MGWF-C-066.1 the shipped video defaults report native 512 × 512 and keep value:mgwf.preset.video with landscape as default". It fails for `image_to_video`: the read reports `presets: null`.
+- **Why:** the bundled `default.image_to_video` graph maps no width or height (LoadImage, VAEEncode, RepeatLatentBatch; no size node). The contract gives presets only "when width and height are supported" (`WorkflowCapability.presets`, MGWF-C-061), so it had no presets before revision 18 either. "Keep" holds for text to video only. The same test file also asserts that the video defaults stay version 1, and MGWF-C-002 makes any graph change a new version.
+- **Options:**
+  1. Add a mapped scale node to the image to video graph (as image to image now has) and bump it to version 2. The video presets then apply. The test's "video defaults stay version 1" assertion must change.
+  2. Report the manifest's stated presets even when width and height are unmapped. This breaks the contract rule above, and a preset the user picks could not be applied to the graph.
+  3. Change the test to expect `presets: null` for image to video (native 512 × 512 only).
+- **Built:** native 512 × 512 on both video entries, no graph or version change. Nothing for the presets question.
+
+### MGWF-R18-IMPL-SF-2: MGWF-C-062.4 still expects 1024 × 1024 from the manifest-v1 text to image default (test conflict)
+
+- **Test:** `turbollm/src/media/workflows/test/mgwf-submit-resolution.test.ts:77`, "MGWF-C-062.4 a text to image job with no size resolves to the default preset’s 1024 × 1024", vector `mgwf_size/sz-012`. It passed on `9c1add4c` and fails on this candidate with 512 × 512.
+- **Why:** `fixtures/manifest-v1.json` now states native 512 × 512 and the SD 1.5 presets (square 512 default). The updated MGWF-C-060.1 test in `mgwf-capabilities-read.test.ts` requires that the same default report those presets. Its default size is then 512 × 512, so a job with no size resolves to 512 × 512 (as MGWF-C-066.6 says for the shipped default). Both tests cannot pass.
+- **Ask:** the test author should move MGWF-C-062.4's expectation to 512 × 512, or point it at a fixture whose native size is 1024.
+
+### MGWF-R18-IMPL-SF-3: Two layout assertions count the badge itself as containing the next element (flow:mgwf-card-content, golden:mgwf-section-layout)
+
+- **Tests:**
+  - `web/src/media/workflows/WorkflowsSection.cards.test.tsx` `expectHeaderThenBodyThenList` (line 123). Failing cases are "MGWF-C-074.5 … Check again is in the header right after the badge" and "MGWF-C-074.2 … while the text to video set downloads".
+  - `web/e2e/mgwf-section-layout.spec.ts` `followsOrder`, which checks the `follows` relation in all 12 captures.
+- **Why they cannot pass:** `Node.contains` returns true for the node itself.
+  - The vitest filter `!badge.contains(element)` removes the badge from `order`. `order.indexOf(badge)` is then -1, so the check requires Check again to be the first test-ID element in the header, before the title. The golden's `follows` rule requires Check again after the badge, so no element order satisfies both.
+  - In `followsOrder`, the filter `!element.contains(subject)` removes the subject (Check again) itself from `after`. The relation can then never read `follows`. Every capture reports "the subject comes before the reference".
+- **Built:** DOM order title, badge, Check again (MGWF-C-074.5). Putting Check again first in the DOM and moving it visually with CSS would satisfy the vitest check, but reading order would no longer match what is seen (WCAG 1.3.2), so it was not done.
+- **Ask:** use `element !== badge && !badge.contains(element)` in the first, and `element === subject || !element.contains(subject)` in the second.
+
+### MGWF-R18-IMPL-SF-4: The golden's layout probe scrolls each element to the centre before measuring it (golden:mgwf-section-layout)
+
+- **Test:** `web/e2e/mgwf-section-layout.spec.ts` `probe()` calls `element.scrollIntoView({ block: 'center' })`, then reads `getBoundingClientRect()`. The Settings page is taller than 900 px, so every probe scrolls. The boxes of two probes then come from different scroll positions.
+  - `gap_equals` between cards measures nonsense: -51, -110, -203.
+  - Each `above` header reads bottom 465.5, which is the viewport centre.
+  - At 390 px, `fully_visible` reports every pair of titles, badges and buttons as overlapping, because each was moved to the same centre.
+- **Evidence it is the probe, not the layout:** on this candidate the content checks, `same_text_style`, `same_button_style`, `at_end_of`, `centred_on`, `inside` and `no_horizontal_scroll` report nothing in any capture. Only the cross-element geometry fails.
+- **Ask:** scroll once, or measure page-relative boxes (`rect.top + scrollY` of the scrolling container), before comparing two elements.
+
+### MGWF-R18-IMPL-SF-5: No string for a failed capabilities read (SB-14)
+
+- **Built per the owner's fix-now decision:** `mgwf.section.read_error` shows the failure as the section already shows every failed workflow call (`failureText`: the `mgwf.`/`mgen.` text of the error code when one exists, else the code). `mgwf.section.read_retry` reads `string:mgwf.download.retry`.
+- **Visible consequence:** for `forward_unreachable` there is no key without a machine name, so the message is the code "forward_unreachable".
+- **Ask:** a `string:mgwf.` key for this message (for example "The workflows could not be read." with the reason), or confirm `string:mgen.error.forward_unreachable` with the linked host's name.

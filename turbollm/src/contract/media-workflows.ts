@@ -36,6 +36,9 @@ export type WorkflowCapability = {
   fields: Record<WorkflowField, FieldCapability>
   /** When width and height are supported: three presets, exactly one default. */
   presets: SizePreset[] | null
+  /** Defaults: the native width and height of the model the manifest entry names (MGWF-C-066.1, MGWF-C-108); null
+   *  for an imported workflow. Absent in the read of a host built before revision 18, so readers must not rely on it. */
+  native?: { width: number; height: number } | null
   /** Video modes: frames per second and the frame rule (counts offset, offset + multiple, ...). */
   frames: { fps: number; rule: { multiple: number; offset: number } } | null
   /** Defaults only: a newer shipped version waiting for its models (MGWF-C-005). */

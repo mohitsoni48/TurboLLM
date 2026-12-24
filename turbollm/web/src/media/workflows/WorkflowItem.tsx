@@ -1,10 +1,14 @@
-// One selectable workflow of a mode row (MGWF-C-003.1, MGWF-C-040, MGWF-C-047, MGWF-C-048, MGWF-C-050): name, version
-// and readiness, Use for {mode}, and for an imported workflow Edit, Replace file and Delete; its missing model files
-// when it reads models_missing, which TurboLLM never downloads for an imported workflow (MGWF-C-030).
-import type { WorkflowCapability, WorkflowMode } from '@contract/media-workflows'
+// One selectable workflow of a mode card (MGWF-C-003.1, MGWF-C-040, MGWF-C-047, MGWF-C-048, MGWF-C-050, MGWF-C-074): its
+// name, its version once as `string:mgwf.row.version`, its Default and Active badges, its own readiness only when the
+// card view gives one (not active and not ready), Use for {mode}, and for an imported workflow Edit, Replace file and
+// Delete. Its missing files are listed once, in the card body, never on the item (owner decision MGWF-R18-SF-3).
+import type { WorkflowMode } from '@contract/media-workflows'
+import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
+import type { CardItem } from './card-view'
 import { type MgwfText, useMgwfText } from './mgwf-text'
 import { readinessText } from './readiness-text'
+import { versionLabel } from './version-label'
 
 export interface ItemActions {
   choose(): void
@@ -13,19 +17,9 @@ export interface ItemActions {
   remove(): void
 }
 
-export function WorkflowItem({
-  workflow,
-  mode,
-  active,
-  actions,
-}: {
-  workflow: WorkflowCapability
-  mode: WorkflowMode
-  active: boolean
-  actions: ItemActions | null
-}) {
+export function WorkflowItem({ item, mode, actions }: { item: CardItem; mode: WorkflowMode; actions: ItemActions | null }) {
   const text = useMgwfText()
-  const imported = workflow.kind === 'imported'
+  const { workflow, badges, readiness } = item
   return (
     <li data-testid="mgwf.workflow.item" data-workflow-id={workflow.id} data-workflow-kind={workflow.kind} className="rounded-md border border-border px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
@@ -33,14 +27,21 @@ export function WorkflowItem({
           {workflow.name}
         </span>
         <span data-testid="mgwf.workflow.version" className="text-muted">
-          {workflow.version}
+          {versionLabel(workflow.version, text)}
         </span>
-        <span data-testid="mgwf.workflow.readiness" className="text-muted">
-          {readinessText(workflow.readiness, text)}
-        </span>
-        {actions && <ItemButtons text={text} mode={mode} active={active} imported={imported} actions={actions} name={workflow.name} />}
+        {badges.includes('default') && <Badge data-testid="mgwf.workflow.default_badge">{text.t('mgwf.row.default_badge')}</Badge>}
+        {badges.includes('active') && (
+          <Badge data-testid="mgwf.workflow.active_badge" variant="accent">
+            {text.t('mgwf.row.active_badge')}
+          </Badge>
+        )}
+        {readiness && (
+          <span data-testid="mgwf.workflow.readiness" className="text-muted">
+            {readinessText(readiness, text)}
+          </span>
+        )}
+        {actions && <ItemButtons text={text} mode={mode} active={badges.includes('active')} imported={workflow.kind === 'imported'} actions={actions} name={workflow.name} />}
       </div>
-      {imported && workflow.readiness.state === 'models_missing' && <ImportedManualList workflow={workflow} text={text} />}
     </li>
   )
 }
@@ -67,21 +68,5 @@ function ItemButtons({ text, mode, active, imported, actions, name }: { text: Mg
         </>
       )}
     </span>
-  )
-}
-
-function ImportedManualList({ workflow, text }: { workflow: WorkflowCapability; text: MgwfText }) {
-  return (
-    <div data-testid="mgwf.row.manual_list" className="mt-1.5 text-[12px] text-ink">
-      <p className="font-medium">{text.t('mgwf.manual.title')}</p>
-      <p className="text-muted">{text.t('mgwf.manual.reason_imported')}</p>
-      <ul>
-        {workflow.readiness.missingModels.map((file) => (
-          <li key={`${file.folderKind}/${file.name}`} data-testid="mgwf.row.manual_file">
-            {text.t('mgwf.manual.file', { name: file.name, folder: file.folderKind })}
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }

@@ -7,6 +7,7 @@ import { AppUpdateSettingsBlock } from '../components/AppUpdateControl'
 import { Button } from '../components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible'
 import { cn } from '../lib/utils'
+import { SETTINGS_STACK_GAP } from '../components/settings/settings-section'
 import { useUiStore, type Theme } from '../stores/ui'
 import {
   useComfyGate,
@@ -471,7 +472,7 @@ export function SettingsScreen() {
         </nav>
 
         {/* Content pane: only the active category's sections */}
-        <div className="min-w-0 flex-1 flex flex-col gap-6">
+        <div data-testid="settings.content" className={cn('min-w-0 flex-1 flex flex-col', SETTINGS_STACK_GAP)}>
           {activeCat === 'general' && (
             <>
               {/* Theme */}
@@ -1649,7 +1650,7 @@ function AdvancedSection({ onRestart }: { onRestart: () => void }) {
           <div className="text-[14px] font-medium text-ink">Restart daemon</div>
           <div className="text-[12px] text-muted">Stops the engine, then re-launches the daemon process</div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { track('settings', 'restart_daemon'); onRestart() }}>
+        <Button data-testid="settings.advanced.restart" variant="outline" size="sm" onClick={() => { track('settings', 'restart_daemon'); onRestart() }}>
           <RefreshCw size={13} />
           Restart daemon
         </Button>

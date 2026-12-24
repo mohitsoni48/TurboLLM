@@ -4,8 +4,32 @@
   "defaults": [
     {
       "id": "default.text_to_image",
-      "version": 1,
+      "version": 2,
       "name": "TurboLLM text to image",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 512,
+          "height": 512,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 512,
+          "height": 768,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 768,
+          "height": 512,
+          "default": false
+        }
+      ],
       "graph": {
         "4": {
           "class_type": "CheckpointLoaderSimple",
@@ -63,8 +87,8 @@
         "5": {
           "class_type": "EmptyLatentImage",
           "inputs": {
-            "width": 1024,
-            "height": 1024,
+            "width": 512,
+            "height": 512,
             "batch_size": 1
           }
         },
@@ -136,6 +160,10 @@
       "id": "default.text_to_video",
       "version": 1,
       "name": "TurboLLM text to video",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
       "graph": {
         "4": {
           "class_type": "CheckpointLoaderSimple",
@@ -286,8 +314,32 @@
     },
     {
       "id": "default.image_to_image",
-      "version": 1,
+      "version": 2,
       "name": "TurboLLM image to image",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
+      "presets": [
+        {
+          "name": "square",
+          "width": 512,
+          "height": 512,
+          "default": true
+        },
+        {
+          "name": "portrait",
+          "width": 512,
+          "height": 768,
+          "default": false
+        },
+        {
+          "name": "landscape",
+          "width": 768,
+          "height": 512,
+          "default": false
+        }
+      ],
       "graph": {
         "4": {
           "class_type": "CheckpointLoaderSimple",
@@ -375,7 +427,7 @@
           "class_type": "VAEEncode",
           "inputs": {
             "pixels": [
-              "10",
+              "12",
               0
             ],
             "vae": [
@@ -392,6 +444,19 @@
               0
             ],
             "filename_prefix": "TurboLLM"
+          }
+        },
+        "12": {
+          "class_type": "ImageScale",
+          "inputs": {
+            "upscale_method": "lanczos",
+            "width": 512,
+            "height": 512,
+            "crop": "disabled",
+            "image": [
+              "10",
+              0
+            ]
           }
         }
       },
@@ -425,6 +490,18 @@
             "10",
             "image"
           ]
+        ],
+        "width": [
+          [
+            "12",
+            "width"
+          ]
+        ],
+        "height": [
+          [
+            "12",
+            "height"
+          ]
         ]
       },
       "models": []
@@ -433,6 +510,10 @@
       "id": "default.image_to_video",
       "version": 1,
       "name": "TurboLLM image to video",
+      "native": {
+        "width": 512,
+        "height": 512
+      },
       "graph": {
         "4": {
           "class_type": "CheckpointLoaderSimple",

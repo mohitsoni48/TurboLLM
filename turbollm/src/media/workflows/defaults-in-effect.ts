@@ -42,10 +42,15 @@ export class DefaultsInEffect {
     if (!existsSync(path)) return NONE
     try {
       const value = JSON.parse(readFileSync(path, 'utf8')) as DefaultInEffect
-      return { keptCopy: value.keptCopy ?? null, lastDecision: typeof value.lastDecision === 'number' ? value.lastDecision : null }
+      return { keptCopy: keptCopyOf(value.keptCopy), lastDecision: typeof value.lastDecision === 'number' ? value.lastDecision : null }
     } catch (error) {
       this.warn(`[workflows] the kept default of ${mode} is unreadable and is ignored: ${error instanceof Error ? error.message : String(error)}`)
       return NONE
     }
   }
+}
+
+/** A kept copy as this build reads it: one written before defaults stated a native size reads as stating none. */
+function keptCopyOf(stored: WorkflowRecord | null | undefined): WorkflowRecord | null {
+  return stored ? { ...stored, native: stored.native ?? null } : null
 }

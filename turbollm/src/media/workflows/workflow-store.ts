@@ -54,7 +54,7 @@ export class WorkflowStore {
   private readRecord(path: string): WorkflowRecord | null {
     try {
       const record = JSON.parse(readFileSync(path, 'utf8')) as WorkflowRecord
-      if (record.kind === 'imported' && isMode(record.mode) && typeof record.id === 'string') return record
+      if (record.kind === 'imported' && isMode(record.mode) && typeof record.id === 'string') return { ...record, native: null }
       this.warn(`[workflows] skipped ${path}: not an imported workflow record`)
     } catch (error) {
       this.warn(`[workflows] skipped ${path}: ${error instanceof Error ? error.message : String(error)}`)

@@ -14,6 +14,7 @@ export function workflowCapability(record: WorkflowRecord, readiness: Readiness,
     readiness,
     fields: Object.fromEntries(WORKFLOW_FIELDS.map((field) => [field, fieldCapability(record, field)])) as Record<WorkflowField, FieldCapability>,
     presets: record.presets ? record.presets.map((preset) => ({ ...preset })) : null,
+    native: record.native ? { ...record.native } : null,
     frames: record.frames ? { fps: record.frames.fps, rule: { ...record.frames.rule } } : null,
     waiting,
   }

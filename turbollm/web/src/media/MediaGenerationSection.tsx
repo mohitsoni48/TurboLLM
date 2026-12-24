@@ -31,7 +31,7 @@ export function MediaGenerationSection({ onOpenComfyUi }: { onOpenComfyUi: () =>
 
   return (
     <section data-testid="mgen.settings.section" aria-labelledby={titleId} className="rounded-lg border border-border bg-panel p-4">
-      <h2 id={titleId} className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint">
+      <h2 id={titleId} data-testid="mgen.settings.heading" className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-faint">
         {t('mgen.settings.title')}
       </h2>
       <AvailabilityAnnouncer availability={status?.availability} />
