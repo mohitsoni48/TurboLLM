@@ -139,7 +139,7 @@ const openStepNumbers = () =>
     .map((s) => s.getAttribute('data-step'))
 
 /** Whether `first` comes before `second` in reading and keyboard order. */
-const before = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+const precedes = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 
 /** Tabs until `element` has focus: what a keyboard user can reach. */
 async function tabTo(user: UserEvent, element: HTMLElement): Promise<void> {
@@ -165,11 +165,12 @@ describe('availability', () => {
   })
 
   it('CU-C-002.2 the Computer screen shows a task box, the current run and a list of past runs', async () => {
-    daemon.runs = [run(), run({ id: 'r0', state: 'finished', task: 'Older task' })]
+    // No run is active: while one is, its controls take the task box's place (CU-C-031.2).
+    daemon.runs = [run({ state: 'finished' }), run({ id: 'r0', state: 'finished', task: 'Older task' })]
     open()
     const screenEl = await find('computer-screen')
     expect(await within(screenEl).findByTestId('computer-task', undefined, WAIT)).toBeInTheDocument()
-    expect(await within(screenEl).findByTestId('computer-run', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(screenEl).findByTestId('computer-run', undefined, WAIT)).toHaveTextContent('Read the news')
     expect(await within(screenEl).findByTestId('computer-history', undefined, WAIT)).toHaveTextContent('Older task')
   })
 
@@ -424,9 +425,9 @@ describe('the current run', () => {
     const task = shown.getByTestId('computer-run-task')
     expect(task).toHaveTextContent('Read the news')
     const only = await waitFor(() => shown.getByTestId('computer-step'), WAIT)
-    expect(before(task, only)).toBe(true)
-    expect(before(only, shown.getByTestId('computer-run-answer'))).toBe(true)
-    expect(before(only, shown.getByTestId('computer-run-reason'))).toBe(true)
+    expect(precedes(task, only)).toBe(true)
+    expect(precedes(only, shown.getByTestId('computer-run-answer'))).toBe(true)
+    expect(precedes(only, shown.getByTestId('computer-run-reason'))).toBe(true)
   })
 
   it('CU-C-024.5 leaving the Computer tab does not stop the run', async () => {
@@ -476,7 +477,7 @@ describe('the approval request', () => {
     const request = within(await find('computer-approval'))
     const deny = request.getByTestId('computer-deny')
     const allow = request.getByTestId('computer-allow')
-    expect(before(deny, allow)).toBe(true)
+    expect(precedes(deny, allow)).toBe(true)
     await tabTo(user, deny)
     await user.tab()
     expect(document.activeElement).toBe(allow)
