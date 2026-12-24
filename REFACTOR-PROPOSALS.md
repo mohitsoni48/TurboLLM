@@ -2871,3 +2871,13 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** a generation-core test asserting the request body for engine kind `mlx` carries a `max_tokens` when Settings has none.
 - **Size and risk:** request shaping for every MLX turn; routines and the gateway share `buildEngineRequest`.
 - **Blocks this feature?** No, but it makes MGCH-C-001 look broken on MLX models.
+
+## MGCH-R20-IMPL-RP-5 (media-generation/chat): the forced send's output is decided twice, and the command is parsed in two places
+
+- **Where:** `turbollm/src/chat/media/forced-routes.ts:39` (`output: output === 'auto' ? leadingCommand(text)?.command ?? 'image' : output`) and `:167`; `turbollm/src/chat/media/domain/send-route.ts` (`forcedOutput`); `turbollm/web/src/media/chat/composer-commands.ts` (`leadingCommand`, `LEADING_TOKEN = /^\/(\S+)(?:\s+|$)/`, against the daemon's `/^\/(image|video)(?=\s|$)/`).
+- **Problem:** `sendRoute` decides the forced output internally but returns only the mode, so the route handler re-derives the output from the text with its own fallback (`?? 'image'`), which is a second source of truth for the same decision. The web composer keeps its own command regex, which reads tokens differently from the API's (for example `/image\u00a0fox`).
+- **Evidence:** MGCH-C-010.1 (web composer body) came from the composer and the API reading the same send differently; a later change to `forcedOutput` would silently disagree with the `output` logged and stored by `freshSend`.
+- **Proposal:** `sendRoute` returns `output` on its `forced` route and the handlers use it; the composer's local check (MGCH-C-107) uses one shared command pattern exported from a module both packages import.
+- **Safety net:** `vectors-send-route.test.ts` extended with the output; `forced-output.test.ts`; `composer-commands` unit tests on the token edge cases.
+- **Size and risk:** two daemon files, one web file; the vector file is the test author's.
+- **Blocks this feature?** No.
