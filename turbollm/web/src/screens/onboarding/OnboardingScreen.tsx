@@ -6,6 +6,7 @@ import { track } from '../../lib/api'
 import { toast } from '../../components/ui/sonner'
 import type { OnboardingCtx } from '../../lib/onboarding/types'
 import type { StepDescriptor } from './steps/define'
+import { reloadTunedModel } from './reload-tuned-model'
 
 import WelcomeStep from './steps/WelcomeStep'
 import ProfileStep from './steps/ProfileStep'
@@ -105,10 +106,23 @@ function OnboardingScreenInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recommendationQuery.data])
 
+  // A second click while the first is being recorded would load the tuned model twice.
+  const skippingRef = useRef(false)
+
   const { currentStep, currentStepIndex, totalSteps, advance, goBack, skip } = machine
   if (!currentStep) return null
 
   const StepComponent = STEP_COMPONENTS[currentStep.id]
+
+  // An auto-tune leaves the engine stopped, so whoever skips gets their model back too (Back does it in LoadStep, which
+  // it lands on). A running sweep is stopped, as Continue does: left alone, it kept swapping the model under the chat
+  // Skip lands on. Not awaited: Skip stays instant. A refusal is not reported: that chat asks for a model.
+  const giveModelBack = () => {
+    const { tune } = machine.ctx
+    if (!tune) return
+    machine.patchCtx({ tune: { ...tune, stopping: false } })
+    reloadTunedModel(tune).catch(() => {})
+  }
 
   // `skip()` only persists status='skipped' server-side (mirrors PayoffStep's own
   // completeOnboarding-then-navigate pattern) — it does NOT navigate. Once it resolves,
@@ -120,17 +134,21 @@ function OnboardingScreenInner() {
   // catch this. Found live: a real click on "I don't need onboarding" left the status
   // genuinely flipped to 'skipped' server-side while the page just sat there blank.
   const handleSkip = async () => {
+    if (skippingRef.current) return
+    skippingRef.current = true
     // ADR-338 Decision 6c: "every step's skip is tracked with the step it fired from,
     // because *where* people bail is the whole diagnostic value" — one ui_action per
     // registered step (`skip_onboarding_<id>`, ui.ts's UI_ACTIONS), captured before
     // `skip()` clears currentStep. Wired by ADR-350 — the schema predates this call
     // site by days; nothing ever actually fired it until now.
     track('onboarding', `skip_onboarding_${currentStep.id.replace(/-/g, '_')}`)
+    giveModelBack()
     try {
       await skip()
     } catch (e) {
       // skip() persists before leaving the step, so the user is still on it — say why.
       toast.error(e instanceof Error ? e.message : 'Could not skip onboarding — try again.')
+      skippingRef.current = false
       return
     }
     navigate('/workspace/chat', { replace: true })

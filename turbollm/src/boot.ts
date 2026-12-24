@@ -89,7 +89,7 @@ import { isTurboLinkEnabled } from './link/gate'
 import type { Deps } from './deps'
 import { Emitter } from './telemetry/emit'
 import { classifyLoadFailure, classifyLoadErrorCode, classifyEngineErrorFingerprint } from './telemetry/classify'
-import { flush } from './telemetry/uploader'
+import { finalFlush, flush } from './telemetry/uploader'
 import { emit } from './telemetry/runtime/typed-emit'
 import { modelLoad, modelDownloaded, buildModelLoadConfig } from './telemetry/events/model'
 import { engineInstalled } from './telemetry/events/engine'
@@ -458,8 +458,10 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // signal separating "never tried" from "tried and it broke". Observed at
   // Manager's atomic swap point rather than at the two routes.ts call sites,
   // which fire load() without awaiting and so cannot see the outcome.
-  manager.onLoadSettled = (ok, err, opts) => {
-    const outcome = ok ? 'ok' : 'fail'
+  manager.onLoadSettled = (ok, err, opts, stopped) => {
+    // A load the user (or a shutdown) stopped did not fail: no failure reason or code, and no `error` event below.
+    const outcome = ok ? 'ok' : stopped ? 'cancelled' : 'fail'
+    const failure = outcome === 'fail' ? { failReason: classifyLoadFailure(err), errorCode: classifyLoadErrorCode(err) } : {}
     // ── Re-stamp every config-file harness with the model that just loaded ──────────────────────
     // Config-file harnesses (pi/opencode/kilo/openclaw) learn a model's context window ONLY from the
     // config we write. `prepareConfig` runs at LAUNCH, so it can only be right about the model loaded
@@ -523,14 +525,14 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
       const vram = estimateVram(opts.profile, entry, getSysInfo())
       emit(telemetry, modelLoad, {
         outcome,
-        ...(ok ? {} : { failReason: classifyLoadFailure(err), errorCode: classifyLoadErrorCode(err) }),
+        ...failure,
         trigger: opts.trigger ?? 'manual',
         ...buildModelLoadConfig(entry, opts.profile, opts.engine, vram),
       })
     } else {
       emit(telemetry, modelLoad, {
         outcome,
-        ...(ok ? {} : { failReason: classifyLoadFailure(err), errorCode: classifyLoadErrorCode(err) }),
+        ...failure,
         trigger: opts.trigger ?? 'manual',
       })
     }
@@ -538,7 +540,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     // an ongoing crash signal, deliberately NOT once-only — every engine failure
     // after the first is still real "what is failing?" data, unlike a once-ever
     // milestone.
-    if (!ok) telemetry.error(classifyEngineErrorFingerprint(err))
+    if (outcome === 'fail') telemetry.error(classifyEngineErrorFingerprint(err))
   }
   // Auto-tune's sweep is a SEPARATE path to a first load (Manager.start(), not
   // .load()) — a user whose first real model interaction is "let auto-tune find
@@ -592,9 +594,9 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // it never holds the process open (ADR-009: telemetry is not a failure mode).
   // `app_first_run` no longer rides this timer — see the ordering comment where the
   // Emitter is constructed for why it must precede the engine seed.
-  setTimeout(() => {
-    void flush(store.dir(), store.snapshot().telemetry.level)
-  }, 3_000).unref()
+  const telemetryLevel = () => store.snapshot().telemetry.level
+  const bootFlushTimer = setTimeout(() => void flush(store.dir(), telemetryLevel), 3_000)
+  bootFlushTimer.unref()
   // Recurring flush (ADR-299) — found missing during live end-to-end testing, not
   // designed in from the start. Without this, the 3-second boot flush above is the
   // ONLY time this daemon ever drains the queue: events would enqueue correctly
@@ -606,7 +608,7 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   // startup), so a mid-session opt-out is honoured on the very next flush. These four are daemonTicks (unref'd):
   // the restart keeper stops them, where they ran on with the consent and counts from before the restart
   // (util/daemon-ticks.ts).
-  daemonTick(() => void flush(store.dir(), store.snapshot().telemetry.level), 5 * 60_000)
+  daemonTick(() => void flush(store.dir(), telemetryLevel), 5 * 60_000)
   // Daily-usage rollover (telemetry-review follow-up): rides the same interval as the
   // queue flush above. Without this, a feature used only on a user's LAST active day
   // would never roll over — `useFeature` only rolls a feature's tally over the next
@@ -1246,7 +1248,8 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //      the keeper of its replacement (cli.ts becomeKeeper), where they would have run on unseen: an agent's turn
   //      still acting on its repository, a download still writing the .part the replacement shows paused and resumes;
   //   3. nothing recurring fires mid-teardown: the update and routine schedulers (an update or a routine tick), the
-  //      sweepers, the interactive-run sweep, ComfyUI's guard (a tick reloading a model);
+  //      sweepers, the interactive-run sweep, ComfyUI's guard (a tick reloading a model); nor the telemetry upload due
+  //      3 s after the boot;
   //   4. the MCP servers stop (their pending calls fail as "disconnected"): a restart's replacement starts its own, and
   //      a stdio server that ignores its stdin's EOF ran on beside the replacement's copy;
   //   5. the engines, the pool slots' engines, every remote-access stop still running, every tethered child, the
@@ -1258,7 +1261,10 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
   //      releaseAllWslScopes: what Code sessions' WSL commands left running inside their distros (killing wsl.exe
   //      does not reach them). It never rejects and each wsl.exe call is capped at 5 s, so it cannot hold the close.
   //      stopTethered: everything else tethered (routine runs, Code commands, git, …) gets SIGTERM, then its group is
-  //      killed after 3 s; engines and tunnels are their owners' to stop;
+  //      killed after 3 s; engines and tunnels are their owners' to stop.
+  //      finalFlush: a shutdown's last telemetry upload, at most 1.5 s, once a load manager.shutdown() cut short has
+  //      reported so. Not a restart's: its replacement drains the same queue 3 s after it boots, and an upload still
+  //      unanswered here would then be sent twice;
   //   6. only then the store closes, every connection is dropped (an SSE stream otherwise holds close() until the
   //      fallback, and an open Code terminal's WebSocket, which closeAllConnections() leaves, the same way), and the
   //      listener closes, releasing the port.
@@ -1274,10 +1280,12 @@ export async function bootDaemon(opts: BootOptions): Promise<BootedDaemon> {
     attachmentJanitor.stop()
     searchIndexBackfill.stop()
     clearInterval(cliInteractiveSweepTimer)
+    clearTimeout(bootFlushTimer)
     comfy.stop()
     toolRegistry.disconnectAll()
     const stopping: Promise<unknown>[] = [manager.shutdown(), modelRouter.shutdownPool(), remote.disableAll(), voice.stop(), releaseAllWslScopes(), stopTethered(), chatTurns.turnsEnded()]
     if (forRestart) stopping.push(downloads.pauseAll())
+    else stopping.push(finalFlush(store.dir(), telemetryLevel, { after: manager.stoppedLoadReported() }))
     stopping.push(alsoWaitFor())
     return new Promise((closed) => {
       void Promise.all(stopping).finally(() => {

@@ -453,15 +453,16 @@ export class ChatSession {
 
   // ── turns ───────────────────────────────────────────────────────────────────
 
-  /** Sends a user message to an existing chat and follows its reply. */
-  async send(convId: string, message: SentMessage, settings: TurnSettings): Promise<TurnResult> {
+  /** Sends a user message to an existing chat and follows its reply. `onAccepted` runs once, when the daemon has taken
+   *  the message (its 200): never for one it refused, and also for one taken after the screen has gone. */
+  async send(convId: string, message: SentMessage, settings: TurnSettings, onAccepted?: () => void): Promise<TurnResult> {
     const ac = new AbortController()
     // The composer is held back by `live` only, which a Regenerate starting from this view has
     // not set yet: that Regenerate keeps the chat's abort entry, and the daemon refuses this
     // send (one turn per chat). Should this one start instead, its meta takes the entry.
     if (!this.abortRefs[convId]) this.abortRefs[convId] = ac
     const { text, images, audio, replyAudio, streamAudio, voice, docContext, textAttachmentNames } = message
-    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, accepted), audio, replyAudio, streamAudio, voice), ac.signal, { audio: streamAudio }))
+    const started = await this.follow(convId, ac, followChatTurn(convId, (accepted) => sendMessage(convId, text, ac.signal, images, docContext, textAttachmentNames, settings.thinkingBudget, settings.reasoningEffort, settings.remoteModel, this.accepting(ac, () => { accepted(); onAccepted?.() }), audio, replyAudio, streamAudio, voice), ac.signal, { audio: streamAudio }))
     // follow toasts the error itself and never rethrows. An abort is the user (or Eject)
     // stopping it, not a refusal.
     return { started, aborted: ac.signal.aborted }

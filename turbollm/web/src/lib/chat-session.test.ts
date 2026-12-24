@@ -426,6 +426,23 @@ describe('ChatSession.send', () => {
     expect(args[10]).toEqual(['data:audio/wav;base64,AA'])
   })
 
+  it('runs onAccepted once for a message the daemon takes after the screen has gone', async () => {
+    script = () => frames()
+    vi.mocked(sendMessage).mockClear()
+    const { session } = makeSession()
+    const onAccepted = vi.fn()
+    session.mount()
+    const sent = session.send('c1', { text: 'hi', images: [], docContext: '', textAttachmentNames: [] }, settings, onAccepted)
+    const startPost = followCalls[0].first as (accepted: () => void) => unknown
+    startPost(() => {})
+    session.unmount()
+    expect(onAccepted).not.toHaveBeenCalled()
+    const daemonAnswered200 = vi.mocked(sendMessage).mock.calls[0][9] as () => void
+    daemonAnswered200()
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    await sent
+  })
+
   it('forwards a spoken-reply request after the clips', async () => {
     const asked = await sentArgs({ text: '', images: [], audio: ['data:audio/wav;base64,AA'], replyAudio: true, docContext: '', textAttachmentNames: [] })
     expect(asked[10]).toEqual(['data:audio/wav;base64,AA'])
