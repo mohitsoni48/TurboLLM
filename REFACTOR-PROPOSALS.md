@@ -2857,3 +2857,33 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** the Shell and Settings screen tests and the row layout end-to-end test.
 - **Size and risk:** three files; construction only.
 - **Blocks this feature?** No.
+
+## MGEN-R48-RP-10 (web): accent-coloured text actions miss WCAG AA contrast in the light theme
+
+- **Where:** every `text-accent` text action on a light surface, for example `turbollm/web/src/screens/models/LibraryDownloadsNotice.tsx:35` ("Show" on `bg-panel`) and about 120 other `text-accent` uses under `turbollm/web/src/screens`. Tokens in `turbollm/web/src/index.css:17` (`--accent: #c96442`).
+- **Problem:** `--accent` on `--panel` (#ffffff) is 3.9:1 and on `--panel-2` (#f4f2ee) 3.5:1; normal-size text needs 4.5:1. `--on-accent` white on `--accent` is also 3.9:1. Dark passes (6.4:1). No existing token reaches 4.5:1 as accent text on the light panels (`--accent-hover` reaches 4.2:1).
+- **Evidence:** axe-core flagged the reload notice's Load again button (MGEN-C-036.10). This change fixed that one control locally (ink on a panel button, as `MediaStatusChip` does) without touching tokens; the other accent actions still fail the same scan.
+- **Proposal:** add a text-safe accent token (for example `--accent-ink`, light about #a34e30, dark = `--accent`) used for accent-coloured text, keeping `--accent` for fills and borders; or darken the light `--accent`. A design decision for the owner.
+- **Safety net:** an axe scan per screen in light and dark (the browser checks already used for MGEN-C-036.10), plus screenshots of the primary buttons.
+- **Size and risk:** `index.css` and every `text-accent` use; visual change across the app.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-11 (media-generation): the reload notice moves focus by querying the document for `main`
+
+- **Where:** `turbollm/web/src/media/ReloadNotice.tsx`, `dismiss` (`document.querySelector<HTMLElement>('main')`, then sets `tabIndex` on it).
+- **Problem:** a hidden dependency on the shell's markup and a side effect on an element the component does not own (it mutates `main.tabIndex`). Breaks "no hidden side effects" and "outbound effects through an injected boundary".
+- **Evidence:** a shell without a `main`, or a second `main`, silently leaves focus on the body after dismiss, which MGEN-C-036.10 forbids; nothing reports it.
+- **Proposal:** the shell passes a focus target (a ref or an `onDismissed` callback that focuses its content region, which owns its own `tabIndex={-1}`).
+- **Safety net:** the MGEN-C-036.10 dismiss-focus tests in `ReloadNotice.test.tsx` and the shell test.
+- **Size and risk:** `ReloadNotice.tsx`, `Shell.tsx`; small.
+- **Blocks this feature?** No.
+
+## MGNB-RP-1 (media-generation/nsfw-blur): the blur row hand-writes its own row layout
+
+- **Where:** `turbollm/web/src/media/nsfw/BlurSetting.tsx:29-48`.
+- **Problem:** copies a title/control row with its own classes instead of `SettingRow`, so it drifts from the General row layout (see MGEN-R48-IMPL-SF-7 at 390 px); the help is a separate paragraph, not the switch's accessible description.
+- **Evidence:** QA screenshot `settings-390-light.png` at e8b635b6: the blur checkbox at the right end while the shares-GPU checkbox stacks under its text.
+- **Proposal:** render the row through `SettingRow` with the help as the description, once the owner decides MGEN-R48-IMPL-SF-7.
+- **Safety net:** the MGNB blur-setting tests and a row layout check like `mgen-settings-row-layout.spec.ts`.
+- **Size and risk:** one file; MGNB tests on the label structure.
+- **Blocks this feature?** No.

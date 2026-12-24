@@ -76,10 +76,17 @@ export function ReloadNotice() {
       </div>
       {shown && (
         <div data-testid="mgen.reload.notice" className="flex flex-wrap items-center gap-3 border-b border-border bg-panel-2 px-4 py-2 text-[13px] text-ink">
-          <span data-testid="mgen.reload.notice.text" className="min-w-0 flex-1">
+          {/* Below 640 px the text takes the whole line and the actions wrap under it, so it is not squeezed beside them. */}
+          <span data-testid="mgen.reload.notice.text" className="min-w-0 basis-full sm:flex-1 sm:basis-0">
             {message}
           </span>
-          <button type="button" data-testid="mgen.reload.load_again" onClick={loadAgain} className="font-medium text-accent hover:underline">
+          {/* Ink on a panel, as the media status chip, not accent text: accent on panel-2 is 3.5:1 in the light theme. */}
+          <button
+            type="button"
+            data-testid="mgen.reload.load_again"
+            onClick={loadAgain}
+            className="rounded-full border border-border bg-panel px-3 py-1 font-medium text-ink hover:border-accent"
+          >
             {t('mgen.reload.load_again', { model: shown.modelName })}
           </button>
           <button type="button" data-testid="mgen.reload.dismiss" onClick={dismiss} className="text-muted hover:text-ink">
