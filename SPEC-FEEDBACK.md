@@ -2542,3 +2542,8 @@ entries below explain why the product was not bent to them.
 - **SB-3:** built as "the chosen chat is no longer among the chat options". It resets to All chats when the chat is deleted, and also when every item of that chat is deleted, because the options list only chats that have media.
 - **SF-2:** `{title}` is the tile's accessible name. While the tile is blurred, that is the blur's hidden name, so the label never reveals the prompt.
 - **Suspected bug (SF-1):** Media's Import reads a JSON file's model in the page while the upload runs. If that read ends after the upload has finished and the chat has opened, the model-mismatch line is not passed on. Chat's own Import shows it whenever it arrives. Rare on small files. Not fixed: it needs a shared import state that outlives the route.
+
+### MGGL-R26-IMPL-9: The viewer band test failed once under load (MGGL-C-067.1, MGGL-C-067.2)
+
+- **Found:** in a full run of `playwright.mggl.config.ts` on a loaded machine, `mggl-viewer.e2e.ts:28` failed at "1440-light band-1280x720 drawn whole" (`bandsOnEdges` false). Run alone straight after, all three viewer tests passed. The change under test (sidebar toolbar wiring) does not touch the viewer.
+- **Asked:** the test author to check whether `drawnPicture` samples before the picture has finished decoding, and wait for it if so.
