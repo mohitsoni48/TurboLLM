@@ -50,11 +50,12 @@ test('a daemon SIGKILLed during a prerequisite install sends the package manager
   const log = join(dir, 'log')
   const pm = join(dir, 'pm')
   // A package manager that finishes its transaction after SIGTERM, as dnf and brew stop at a safe point. It writes to
-  // a file, never to the dead daemon's pipes (a write there would be SIGPIPE, not the signal under test).
+  // a file, never to the dead daemon's pipes (a write there would be SIGPIPE, not the signal under test). The trap comes
+  // before the pid: the test kills the daemon as soon as it reads the pid, and an untrapped SIGTERM would end the script.
   writeFileSync(pm, [
     '#!/bin/sh',
-    `echo $$ > ${join(dir, 'pid')}`,
     `trap 'echo term >> ${log}' TERM`,
+    `echo $$ > ${join(dir, 'pid')}`,
     'i=0; while [ $i -lt 15 ]; do sleep 0.1; i=$((i+1)); done',
     `echo done >> ${log}`,
     '',
