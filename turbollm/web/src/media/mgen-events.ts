@@ -35,7 +35,8 @@ function withJob(status: MediaGenerationStatus, job: Data): MediaGenerationStatu
 
 function runningOf(id: string, job: Data): MediaRunningJob {
   const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null)
-  return { id, stage: String(job.stage ?? job.state), step: numberOrNull(job.step), total: numberOrNull(job.total), percent: numberOrNull(job.percent) }
+  const model = typeof job.model === 'string' ? job.model : null
+  return { id, stage: String(job.stage ?? job.state), model, step: numberOrNull(job.step), total: numberOrNull(job.total), percent: numberOrNull(job.percent) }
 }
 
 function withQueue(status: MediaGenerationStatus, queue: Data): MediaGenerationStatus {

@@ -2938,3 +2938,13 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** `Shell.media-status-freeing.test.tsx`, `card-view.vectors.test.ts`, `card-strings.test.tsx`.
 - **Size and risk:** three files across the parent and media-generation/chat.
 - **Blocks this feature?** No.
+
+## MGEN-R48-RP-17 (daemon and web): the job's wire fields are listed three times on the daemon and parsed twice
+
+- **Where:** `turbollm/src/media/queue/job-book.ts` `snapshot()` (about lines 146-163) and `publish()` (about lines 198-215) build the same `id, state, stage, model, step, total, percent, jobs_ahead, end` fields; `turbollm/src/media/media-jobs.ts` `runningView()` builds a third subset; `turbollm/src/media/media-status.ts` `runningFrom()` and `turbollm/web/src/media/mgen-events.ts` `runningOf()` each parse a running job from an untyped record.
+- **Problem:** copy-paste of one wire shape (code-quality: one source of truth per piece of state). The queue snapshot is typed `Record<string, unknown>`, so the status re-parses what the daemon itself built.
+- **Evidence:** adding the freeing stage's `model` (MGEN-C-030.6) had to touch all five places; missing any one of them is how the real app showed "Freeing the GPU (unloading )" on one surface while another was right.
+- **Proposal:** one `jobWire(job)` in the job book that both `snapshot()` and `publish()` spread, a typed `MediaRunningJob` built by the job book for the queue snapshot (so `runningFrom` disappears), and the web's `runningOf` kept as the only parser at the wire boundary.
+- **Safety net:** the daemon's freeing-model progress suite and job lifecycle and snapshot suites under `src/media`, the web `mgen-events` suite and the Shell media status suites.
+- **Size and risk:** four daemon files, one web file; the event and snapshot shapes are a public contract, so the change must keep every field.
+- **Blocks this feature?** No.

@@ -8,6 +8,8 @@ export type MediaRunningJob = {
   /** The job's stage: a job state name (`freeing_gpu`, `rendering`, `saving`, ...) or a stage of its own
    *  (`starting_backend`, `reconnecting`). */
   stage: string
+  /** The chat model the job unloads, while its stage is `freeing_gpu`; else null (MGEN-C-030.6). */
+  model: string | null
   step: number | null
   total: number | null
   /** 0 to 100, fractional; shown rounded down (MGEN-C-085). */

@@ -2586,3 +2586,18 @@ Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript
 - **Open:** a sampler's step count is known only once its first `progress` arrives. The rev 48 rule counts the running sampler as its steps, and every other node, earlier samplers included, as one unit. When a second sampler starts, the unit total grows. Because the sent percent never decreases (`clampPercent`), the bar holds where the first sampler left it until the second sampler's steps catch up: for 9 nodes with two 20 step samplers, it holds at about 86% for the first 15 of the second sampler's 20 steps. All four shipped default workflows have one `KSampler`, so only imported workflows with several samplers (two pass video, hires fix) are affected.
 - **Options:** (A) keep this. (B) the backend reads each sampler's `steps` input from the graph when the job is accepted, so every step of every sampler is counted from the start. This is exact for `KSampler`, and it is a guess for custom samplers whose steps come from another node. (C) count earlier samplers' steps as done units, which shortens the hold but does not remove it.
 - **Built:** A. It is the plain reading of the clarify. No code was written for B or C.
+
+## media-generation · web-typescript (implementation, contract revision 48): the freeing stage's model and the chip before the first step
+
+### MGEN-R48-FIX-SF-1: what the header chip shows between "rendering" starting and the first reported step (MGEN-C-080.3)
+
+- **Brief:** show the previous stage text or a stage text without counts, using only existing approved strings, then "Rendering, step N of M" once a step is known.
+- **Why not the previous stage:** the previous stage is "Freeing the GPU (unloading {model})". The test (`Shell.media-status-freeing.test.tsx`) requires the chip to leave that text when the job reports `rendering`, and keeping it would also be wrong once the GPU is free.
+- **Built:** while the running stage is `rendering` and the job has not reported both a step and a total, the chip (and its accessible name, and the status panel's "Now: …" line, which share `StatusWords.stage` in `turbollm/web/src/media/mgen-status-text.ts`) shows `string:mgen.status.comfyui_rendering` ("ComfyUI rendering"), an approved string with no placeholders. Once the job reports a step it shows `string:mgen.stage.rendering` with the numbers. The percent next to it is unchanged (the job's percent, whole and rounded down).
+- **Ask:** confirm "ComfyUI rendering" for this window, or name another approved text. The same string is also what the chip shows during a gate-only hold (MGEN-C-080), so the two read the same.
+- **Not changed:** the chat card (`card-view.ts`) still fills `job.step ?? 0`, so it can read "Rendering, step 0 of 0" in the same window (RP-16); it belongs to the chat card feature.
+
+### MGEN-R48-FIX-SF-2: the running job's `model` is set only while the job is freeing the GPU (MGEN-C-030.6, MGEN-C-041)
+
+- **Built:** the job event, the job snapshot (status read and subscriber snapshot), the queue snapshot's `running` and the status's `running` carry `model`: the chat model's name while the job's state is `freeing_gpu`, and null in every other state (the field is always present). The status's top-level `model` is unchanged (the model being reloaded, while the phase is reloading). A job that runs while the gate node already holds the GPU never enters `freeing_gpu`, so its `model` stays null.
+- **Ask:** add `model` to the job event and snapshot shape in common.md (MGEN-C-041, MGEN-C-105) if it should be part of the contract other targets build to.

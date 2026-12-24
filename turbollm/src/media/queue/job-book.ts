@@ -95,6 +95,12 @@ export class JobBook {
     return () => this.enact(job, step)
   }
 
+  /** Moves the job to freeing_gpu, naming the chat model it unloads in its event and snapshot (MGEN-C-030.6). */
+  freeGpu(job: LiveJob, model: string): void {
+    job.progress = { ...job.progress, model }
+    this.apply(job, 'free_gpu')
+  }
+
   /** A rendering job's step; the percent sent never goes down (MGEN-C-040.2). */
   progress(job: LiveJob, p: { step: number; total: number; nodesDone: number; nodesTotal: number }): void {
     if (job.record.state !== 'rendering') return
@@ -144,6 +150,7 @@ export class JobBook {
       id: record.id,
       state: record.state,
       stage: ended ? null : (progress.stage ?? record.state),
+      model: progress.model,
       step: progress.step,
       total: progress.total,
       percent: progress.percent,
@@ -175,7 +182,8 @@ export class JobBook {
    *  once or after `publishAfter` settles. */
   private enact(job: LiveJob, step: JobStepTaken, publishAfter?: Promise<void>): void {
     job.record = step.record
-    job.progress = { ...job.progress, stage: null }
+    const model = step.record.state === 'freeing_gpu' ? job.progress.model : null
+    job.progress = { ...job.progress, stage: null, model }
     if (isEnded(step.record.state)) {
       job.progress = { ...job.progress, preview: null }
       job.abort.abort()
@@ -197,6 +205,7 @@ export class JobBook {
         id: record.id,
         state: record.state,
         stage: ended ? null : (progress.stage ?? record.state),
+        model: progress.model,
         step: progress.step,
         total: progress.total,
         percent: progress.percent,

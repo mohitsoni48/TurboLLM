@@ -13,8 +13,9 @@ import type { JobRequest } from './submission-intake'
 
 /** The GPU hold as the queue uses it (implemented over the ComfyUI guard's counted holders). */
 export interface QueueGpuHold {
-  /** Takes the queue's hold; `freeing` is called when this takes the chat model's GPU memory. Resolves once free. */
-  acquire(freeing: () => void): Promise<void>
+  /** Takes the queue's hold; `freeing` is called with the chat model's name when this takes its GPU memory. Resolves
+   *  once free. */
+  acquire(freeing: (model: string) => void): Promise<void>
   /** Gives the queue's hold back (the queue drained). */
   release(): void
   /** A sign of life from a render, renewing the hold's lease. */
@@ -210,7 +211,7 @@ export class GenerationQueue {
       if (readiness === 'start_failed') this.failWaiting('backend_start_failed')
       if (readiness !== 'ready') return holds
       if (!holds && this.deps.backend.sharesGpu()) {
-        await this.deps.hold.acquire(() => this.book.apply(job, 'free_gpu'))
+        await this.deps.hold.acquire((model) => this.book.freeGpu(job, model))
         holds = true
       }
       const prepared = this.inputs.get(id)

@@ -39,7 +39,7 @@ export class GuardGpuHold implements QueueGpuHold {
     }
   }
 
-  async acquire(freeing: () => void): Promise<void> {
+  async acquire(freeing: (model: string) => void): Promise<void> {
     const st = this.d.manager.status()
     const loaded = st.state === 'running' || st.state === 'starting' ? this.d.manager.currentOpts() : null
     const claimed = this.d.guard.gpuClaimed()
@@ -49,7 +49,7 @@ export class GuardGpuHold implements QueueGpuHold {
     // Nothing to free and nobody holding: the queue runs without a hold (MGEN-C-032.1).
     if (!loaded && !claimed && !reloadAhead) return
     if (loaded && !claimed) {
-      freeing()
+      freeing(loaded.model.name)
       this.d.swapRecord.write(loaded)
       this.status?.swappedOut(loaded.model.name)
     }

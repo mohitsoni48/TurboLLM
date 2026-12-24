@@ -85,6 +85,6 @@ export class MediaJobs implements JobService {
 }
 
 function runningView(job: LiveJob): Record<string, unknown> {
-  const { stage, step, total, percent } = job.progress
-  return { id: job.record.id, stage: stage ?? job.record.state, step, total, percent }
+  const { stage, model, step, total, percent } = job.progress
+  return { id: job.record.id, stage: stage ?? job.record.state, model, step, total, percent }
 }
