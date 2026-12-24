@@ -2444,3 +2444,67 @@ The brief forbids a new shared helper outside `code/` and `ext/`, so the Code an
 - Test follow-up still owed (RTMD-IMPL-CX-SF-1, second bullet): the chat agent route suite's body-reader scan should name `readChatBody`, `readCodeBody`, `readExtBody` and `readJsonRequest`.
 - Test follow-up (RTMD-C-014.4 measure:rtmd-module-size): its last assertion wants every inventory route registered from a source-probe module, but the inventory lists the conversation import, folder file, message-part retry/details and chat export routes, which the spec's Scope keeps in their own modules outside the chat route groups (`chat/chat-import-routes.ts`, `chat/folder-file-routes.ts`, the media gallery export modules), covered only by the inventory check (RTMD-C-001). Moving them would be outside the target, so the product keeps them where they are; the check (or the probe) should exclude or list those modules.
 - Observed, not route-modules: `api/downloads-hf-routes.test.ts` "registerDownloadsHfRoutes mounts its routes in their registration order" and `api/routes.route-table.test.ts` "registerApi mounts every /api/v1 route in its original registration order" fail identically on the base commit 318d449b (the four `/api/v1/downloads/:id` routes are registered twice); neither file changed in this feature.
+
+## media-generation · web-typescript (planning, contract revision 48): model reload after a render and the backend section rows
+
+Raised while writing the seam plan (`docs/dexter/media-generation-web-typescript-plan.md`, section 11). No code was written. Each item blocks only the code named in it.
+
+### MGEN-R48-SF-1: gpu-guard-split vector gg-029 encodes the dropped reload that MGEN-C-036.4 forbids (MGEN-C-036.4, pr-005; GPGS-C-004.4, GPGS-C-005.6)
+
+- **Conflict:** `specs/gpu-guard-split/validation/vectors/gpgs_guard.json` gg-029 says that when "the refusing holder releases before the refusal settles", the model stays suspended with `holders: []` and nothing loaded, and loads only at a later render's release. `mgen_pending_reload` pr-005 says the attempt starts again at once in exactly that case.
+- **Effect:** building MGEN-C-036.4 makes `turbollm/src/engines/comfy-guard.characterisation.test.ts` (gpu-guard-split, phase reviewed) fail on gg-029. The implementer may not change that test.
+- **Options:**
+  - (a) Revise gg-029 to expect the reload (recommended: gg-029 is the manual-test bug, plan SB-4).
+  - (b) Keep gg-029 and drop pr-005.
+
+  Under (b), MGEN-C-036.4 cannot hold.
+
+### MGEN-R48-SF-2: gpu-guard-split gg-033 and gg-034 say an engine no longer selected is only logged; MGEN pr-012 says it is a reported failure (MGEN-C-036.4, .6, .7; GPGS-C-005.3)
+
+- **Conflict:** gg-033 expects the effect `log not reloading model-m: llama.cpp not selected` and no warning. gg-034 expects the same for a paused load, with its text cleared. pr-012 expects a failure with the reason "its engine is no longer the selected engine": the warn line, the failed-load state, the notice and the event.
+- **Effect:** either suite fails, whichever is built.
+- **Options:**
+  - (a) Revise gg-033 and gg-034 to the failure.
+  - (b) Treat a switched engine as the user's choice: no failure. pr-012 is then rewritten, and MGEN-C-036.4's "never stopped with neither" needs an exception.
+- **Also undecided:** gg-034's case. A paused user load whose engine was switched is "the load the user asked for meanwhile" (MGEN-C-036), so it is a pending reload too.
+
+### MGEN-R48-SF-3: Row layout at 390 px: MGEN-C-009.3 and MGEN-C-009.4 disagree
+
+- **Conflict:** flow:mgen-settings-row-layout wants the shares-GPU checkbox at the row's right content edge at 1280 and 390 px (MGEN-C-009.3). It also wants the control placed as General > Theme places its own, at both widths (MGEN-C-009.4). The Theme row (`SettingsScreen.tsx:480`, `flex-col items-start … sm:flex-row sm:justify-between`) stacks its control under the text, at the left, below 640 px.
+- **Options:**
+  - (a) The shared row keeps the control at the end at every width, and the Theme row changes with it on phones (a visible change to General).
+  - (b) The shares row stacks like Theme on phones, and MGEN-C-009.3's 390 px clause is dropped.
+  - (c) The comparison of MGEN-C-009.4 runs at 1280 only.
+
+### MGEN-R48-SF-4: Is dismiss per browser or for every client, and does it survive a page reload? (MGEN-C-036.7, pr-009)
+
+- **Open:** "the notice stays until the model is running or the user activates dismiss". flow:mgen-reload-failure-notice dismisses in one browser and does not say what the other browser shows, or what a page reload shows.
+- **Options:**
+  - (a) Per browser, in memory: the other browser and a reload show it again until the model runs.
+  - (b) Daemon-wide: a dismiss route clears the reported failure for every client, and the existing failed-load state stays (pr-009).
+  
+  Under (b), the route needs `models:load`, and a credential that dismisses hides the notice from the owner.
+
+### MGEN-R48-SF-5: What "load again" loads after the engine was switched during the render (pr-012, MGEN-C-036.8)
+
+- **Open:** "loads the same model with the same load options". When the failure is that M's engine is no longer selected, the recorded options name the old engine.
+- **Options:**
+  - (a) Load on the recorded engine (against the user's engine selection).
+  - (b) Load M on the selected engine with that engine's profile, as the Engines Restart does (`restartEngine`). Those are then not "the same load options".
+  - (c) Offer no load again for this reason.
+
+### MGEN-R48-SF-6: The outcome of a reload that meets another start (`BusyError`) or the daemon stopping (MGEN-C-116)
+
+- **Open:** MGEN-C-116 allows three outcomes, and everything not refused is failed. Two cases are unclear.
+  - **`BusyError`:** today a start that finds another model starting throws `BusyError` (`manager.ts:501-504`). That other start is a user's or the gateway's load, which MGEN-C-116 says replaces the record. Reporting it as failed shows a notice and the failed-load state while the user's model loads.
+  - **Daemon stopping:** a reload stopped because the daemon is stopping (`comfy-guard-reload.ts:225`, gpgs gg-041) would write the failed-load state and send a notice during shutdown.
+- **Options:**
+  - (a) `BusyError` counts as "replaced by the user's load" (record removed, nothing reported), and shutdown counts as neither, only a log line.
+  - (b) Both are failures as MGEN-C-116 reads literally.
+
+### MGEN-R48-SF-7: Who sees the notice when a credential may load models but may not read the status (MGEN-C-036.7 assumption)
+
+- **Open:** the assumption shows the notice "to every client whose credential may load models". `/api/v1/status` and the invalidations need `config:read` (`auth.ts:819, 822`). The event channel admits `config:read` or `media:generate` only. A remote grant of `models:load` without `config:read` can load models but receives neither the status field nor the event.
+- **Options:**
+  - (a) Also admit `models:load` to the event channel, for the reload events only.
+  - (b) The notice needs `config:read` too: reword the assumption.

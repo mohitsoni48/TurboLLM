@@ -2761,3 +2761,43 @@ Status of RTMD-IMPL-CX-RP-1 after the integration: the Code (`readCodeBody`), ex
 - **Safety net:** golden:mgwf-section-layout's relations run against two other categories as well, and the existing `SettingsScreen*.test.tsx` suites.
 - **Size and risk:** every Settings section file; visual only, no behaviour or persisted format.
 - **Blocks this feature?** No. The Workflows implementation can introduce the shared blocks and use them; migrating the other sections is the rest of this proposal.
+
+## MGEN-R48-RP-1 (media-generation): the GPU hold has a pure model that production does not use
+
+- **Where:** `turbollm/src/media/domain/gpu-hold.ts` (imported only by `turbollm/src/media/test/vectors-gpu-hold.test.ts`), compared with `turbollm/src/engines/comfy-guard-holders.ts` and `comfy-guard-reload.ts`, which run in the daemon.
+- **Problem:** two implementations of one policy (counted holders, one unload, one reload, starts held). The vector suite proves the copy that does not ship (code-quality: one source of truth, no dead code).
+- **Evidence:** the `mgen_gpu_hold` vectors pass while the real guard drops a refused reload (plan SB-4) and lets a job render without a hold (SB-5). The manual test found the bug the vectors could not.
+- **Proposal:** have `GpuHolders` and `ModelReload` delegate their decisions to the pure model, as the revision 48 plan does for the pending reload (`engines/pending-reload.ts`), or delete the copy and run the vectors against the guard through `guard-rig.ts`.
+- **Safety net:** `gpgs_guard` replay (`comfy-guard.characterisation.test.ts`), `vectors-gpu-hold.test.ts`, the `media/test/gpu-*.test.ts` flows.
+- **Size and risk:** 3 production files; gpu-guard-split owns the guard units.
+- **Blocks this feature?** No. The plan keeps the new pending-reload model used by production, so the pattern is not repeated.
+
+## MGEN-R48-RP-2 (media-generation): engine state labels are hard-coded English and the rail chip is named by the wire enum
+
+- **Where:** `turbollm/web/src/components/StateChip.tsx:4-10` (`LABELS`), `turbollm/web/src/components/Shell.tsx:322` (`aria-label={`Engine: ${engineState} — open Engines`}`), `screens/engines/EngineStatusHeader.tsx`, `screens/engines/MonitorTab.tsx`, `screens/EnginesScreen.tsx:772`.
+- **Problem:** user-facing text not from a string catalogue, and an accessible name that differs from the visible label (code-quality: names; MGEN-C-083's rule applies only to the new `reload_pending` label).
+- **Evidence:** a screen reader hears `running` where the pill shows `Running`. The pseudo-locale check of MGEN-C-036.10 can only pass for the new state, so the chip mixes catalogued and hard-coded labels.
+- **Proposal:** one engine-state label catalogue that `StateChip` reads, with the accessible name built from the same label.
+- **Safety net:** Shell and Engines screen render tests reading the chip's text and name.
+- **Size and risk:** 5 web files; no wire change.
+- **Blocks this feature?** No (the plan fixes only the rail chip's name, SB-8, if the owner says so).
+
+## MGEN-R48-RP-3 (media-generation): a paused load is recognised by comparing the engine's error text
+
+- **Where:** `turbollm/src/engines/comfy-guard-reload.ts:278-281` (`hasPausedLoad`: `status.err?.message === LOAD_PAUSED`), `comfy-guard-reverse-gate.ts:11`, `manager.ts` `load` catch (stores the paused text as `errInfo`).
+- **Problem:** state carried as a display string. A paused load is an engine "error" whose message is compared to a constant (code-quality: no hidden state, booleans and records over sentinels).
+- **Evidence:** any change to the paused text, or an engine error that happens to read the same, changes what a release loads. The UI shows a paused load as an `error` state with that text.
+- **Proposal:** the Manager keeps an explicit "paused load" record (opts) beside its state. The guard reads it, and status shows it as a pending reload (fits MGEN-C-116's one record).
+- **Safety net:** `gpgs_guard` gg-034 and the paused-load cases, `engine-lifecycle.restart.test.ts`.
+- **Size and risk:** Manager, reload unit, reverse gate, status view; gpu-guard-split's vectors read the paused text.
+- **Blocks this feature?** No.
+
+## MGEN-R48-RP-4 (media-generation): the event channel takes one extra feed
+
+- **Where:** `turbollm/src/events/events-routes.ts:30-38` (`EventsRouteOptions.feed`), `turbollm/src/media/http/media-channel.ts`.
+- **Problem:** the channel's options are built for media alone. A second module with its own payload events (the reload failure, gated by `models:load`) has to be merged into the media feed or wrap it.
+- **Evidence:** the reload event must not need `media:generate`, but `media-channel.ts` is the only feed.
+- **Proposal:** `feeds: ChannelFeed[]`, each with its own admission check; `runConnection` starts and closes each.
+- **Safety net:** `events-routes.test.ts`, `events-channel.errs*.test.ts`, the media event tests.
+- **Size and risk:** 2 files plus their tests.
+- **Blocks this feature?** No. Plan 11.3 E proposes this as the small in-scope change.
